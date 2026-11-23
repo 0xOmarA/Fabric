@@ -1,8 +1,9 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
 package import FabricRichText
-internal import FabricSearch
+package import FabricSearch
 
 /// The account-scoped inputs the suggestions panel reads.
 package struct SearchPanelFeeds {
@@ -16,10 +17,8 @@ package struct SearchPanelFeeds {
     package var recents: (any RecentSearchKeeping)?
     /// Whether "Remember recent searches" is on (V4; on by default).
     package var remembersSearches: () -> Bool = { true }
-    /// Message previews.
-    package var previews: any SearchMessagePreviewing = NoSearchPreviews()
-    /// Whether the engine answering this account supports the mentions filter.
-    package var supportsMentions: () async -> Bool = { false }
+    /// Available query filters of the engine answering for this account.
+    package var abilities: () async -> SearchAbilities = { [.from, .with] }
     /// The conversation the window shows, which In This Conversation and ⌥⌘F write.
     package var open: () -> SearchOpenConversation? = { nil }
     /// Names the account's rooms as they appear in the sidebar, when they are already visible there.
@@ -54,8 +53,10 @@ package final class SearchPanelDriver {
         didSet {
             tasks.cancelAll()
             askNumber &+= 1
-            supportsMentions = false
-            inputs.supportsMentions = false
+            searchAbilities = []
+            inputs = SearchPanelInputs()
+            knownPeople = []
+            people?.clear()
             roomFacts = [:]
             requestedRooms = []
             namedRooms = [:]
@@ -88,13 +89,15 @@ package final class SearchPanelDriver {
     /// Counts the asks: an answer of an older ask is dropped.
     private var askNumber: UInt64 = 0
     /// The last capability read for this account, refreshed when the panel opens.
-    private var supportsMentions = false
+    private var searchAbilities: SearchAbilities = []
     /// The last complete local answer. The people lookup can finish before or after it.
     private var answeredNumber: UInt64 = 0
     /// The off-main reads.
     private let tasks: ModelTasks
     /// Whether the panel was closed by Escape while the field kept its text.
     package private(set) var closedByEscape = false
+    /// The filter list opened explicitly by its keyboard command.
+    private var showsShortcutFilters = false
     /// Whether "Message @user:server" is offered for a user.
     package var canMessage: (UserId) -> Bool = { _ in true }
 
@@ -110,8 +113,6 @@ package final class SearchPanelDriver {
     package var message: (UserId) -> Void = { _ in }
     /// A person's profile opens.
     package var openProfile: (UserId) -> Void = { _ in }
-    /// The results open with a message chosen beside them.
-    package var openMessage: (String, SearchMessagePreview) -> Void = { _, _ in }
     /// The panel closed or showed: the host places it.
     var placed: () -> Void = {}
 
@@ -144,17 +145,13 @@ package final class SearchPanelDriver {
     package func focused() {
         closedByEscape = false
         textChanged(selectFirst: false)
-        let supports = feeds.supportsMentions
+        let abilities = feeds.abilities
         tasks.spawn { [weak self] in
-            let supported = await supports()
-            guard let self, !Task.isCancelled else {
+            let supported = await abilities()
+            guard let self, !Task.isCancelled, supported != self.searchAbilities else {
                 return
             }
-            self.supportsMentions = supported
-            guard !self.reading.isTypingTerms, supported != self.inputs.supportsMentions else {
-                return
-            }
-            self.inputs.supportsMentions = supported
+            self.searchAbilities = supported
             if !self.panel.isHidden {
                 self.show(selection: self.panel.selection)
             }
@@ -169,6 +166,7 @@ package final class SearchPanelDriver {
     /// The text or the caret changed: the reading, the asks and the panel follow; the first row is selected when the
     /// text changed (3.6.8.2).
     package func textChanged(selectFirst: Bool = true) {
+        showsShortcutFilters = false
         closedByEscape = false
         let read = queryInField()
         let text = read.text
@@ -183,33 +181,38 @@ package final class SearchPanelDriver {
                 readConversations(in: [text])
             }
         }
-        let wasEmpty = reading.place == .nothing
+        let previous = reading
         reading = feeds.reader.read(text, caret: read.caret)
-        if !reading.isTypingTerms || wasEmpty {
-            inputs.supportsMentions = supportsMentions
-        }
-        if wasEmpty, reading.isTypingTerms {
-            // A matching recent conversation is already known. Carry it into the first typed frame while the
-            // directory reads the new text so the row does not disappear and then come back.
-            let recents = inputs.recentConversations.map { SearchPanelConversation($0, alias: nil) }
-            let open = feeds.open()?.conversation
-            let candidates = recents + (open.map { [$0] } ?? []).filter { candidate in
-                !recents.contains { $0.conversation.room == candidate.conversation.room }
-            }
-            inputs.conversations = candidates.filter { candidate in
-                !reading.terms.isEmpty && reading.terms.allSatisfy {
-                    SearchPanelRules.beginsAWord(of: candidate.conversation.name, with: $0)
-                }
-            }
-        }
-        if reading.place == .nothing {
-            inputs.showsFilterList = inputs.showsFilterList && text.isEmpty
-        } else {
-            inputs.showsFilterList = false
+        if reading != previous {
+            keepMatchingSuggestions(startingFromEmpty: previous.place == .nothing)
         }
         ask()
         askPeople()
         show(selection: selectFirst ? firstSelection : panel.selection)
+    }
+
+    /// Keeps known matches in place while the new text is being read and drops rows tied to the preceding read.
+    private func keepMatchingSuggestions(startingFromEmpty: Bool) {
+        inputs.valuePeople = []
+        inputs.valueConversations = []
+        let terms = reading.terms
+        guard reading.isTypingTerms, !terms.isEmpty else {
+            inputs.conversations = []
+            inputs.people = []
+            return
+        }
+        if startingFromEmpty {
+            inputs.conversations = inputs.recentConversations.map { SearchPanelConversation($0, alias: nil) }
+            if let open = feeds.open()?.conversation, !inputs.conversations.contains(where: { $0.conversation.room == open.conversation.room }) {
+                inputs.conversations.append(open)
+            }
+        }
+        inputs.conversations = inputs.conversations.filter { candidate in
+            terms.allSatisfy { SearchPanelRules.beginsAWord(of: candidate.conversation.name, with: $0) }
+        }
+        inputs.people = inputs.people.filter { person in
+            terms.allSatisfy { SearchPanelRules.beginsAWord(of: person.name, with: $0) }
+        }
     }
 
     /// Asks the people lookup for the typed words; any other reading lists no one from it.
@@ -226,8 +229,16 @@ package final class SearchPanelDriver {
         guard !panel.isHidden, reading.isTypingTerms, answeredNumber == askNumber else {
             return
         }
-        inputs.people = Self.merged(knownPeople, people?.people ?? [])
+        inputs.people = Self.merged(knownPeople, lookupPeople)
         show(selection: panel.selection)
+    }
+
+    /// The lookup's published rows if they answer the panel's current terms.
+    private var lookupPeople: [SearchPerson] {
+        guard let people, people.answerText == reading.terms.joined(separator: " ") else {
+            return []
+        }
+        return people.people
     }
 
     /// `known` in their order, each taking the lookup's picture when it has one, then the lookup's people not among them.
@@ -249,7 +260,7 @@ package final class SearchPanelDriver {
 
     /// The selection a new text starts with: the first row while typing, nothing in the focused, empty panel.
     private var firstSelection: SearchPanelSelection {
-        reading.place == .nothing && !inputs.showsFilterList ? .none : .row(0)
+        reading.place == .nothing ? .none : .row(0)
     }
 
     /// Asks the feeds what the reading needs; only the newest ask's answers apply.
@@ -258,7 +269,7 @@ package final class SearchPanelDriver {
         let number = askNumber
         let reading = reading
         asked.append(reading.text)
-        let sources = SearchPanelAskSources(directory: feeds.directory, use: feeds.use, recents: feeds.recents, previews: feeds.previews)
+        let sources = SearchPanelAskSources(directory: feeds.directory, use: feeds.use, recents: feeds.recents)
         let remembers = feeds.remembersSearches()
         let rooms = feeds.recentRooms()
         let now = feeds.now()
@@ -277,11 +288,11 @@ package final class SearchPanelDriver {
     ) async -> SearchPanelAnswer {
         var answer = SearchPanelAnswer()
         let directory = feeds.directory
+        if remembers, let recents = feeds.recents {
+            answer.recentSearches = await recents.recent()
+        }
         switch reading.place {
         case .nothing:
-            if remembers, let recents = feeds.recents {
-                answer.recentSearches = await recents.recent()
-            }
             answer.recentConversations = await directory?.conversations(of: Array(rooms.prefix(SearchPanelRules.recentConversationLimit))) ?? []
         case .modifierValue(let modifier, let value, _):
             let typed = value.trimmingCharacters(in: CharacterSet(charactersIn: "\"“”"))
@@ -302,19 +313,9 @@ package final class SearchPanelDriver {
             }
             let conversations = await directory?.conversations(matching: terms) ?? []
             let people = await directory?.people(matching: terms) ?? []
-            let short = reading.termCharacters <= SearchPanelRules.shortQuery
             answer.conversations = await ordered(conversations, query: terms, use: feeds.use, now: now)
             answer.people = await ordered(people, query: terms, use: feeds.use, now: now)
-            if !short, let last = reading.lastTerm?.text, last.count >= 2 {
-                answer.namedPerson = await directory?.people(matching: last).first { SearchPanelRules.beginsAWord(of: $0.name, with: last) }
-                answer.namedConversation = await directory?.conversations(matching: last).first {
-                    SearchPanelRules.beginsAWord(of: $0.conversation.name, with: last)
-                }
-            }
-            if !short {
-                answer.messages = await feeds.previews.previews(SearchPreviewRequest(text: reading.trimmed, terms: reading.terms, beginning: reading.lastTerm?.text, now: now))
-            }
-        case .missing, .prefixTooShort:
+        case .missing, .unreadableDate, .prefixTooShort:
             break
         }
         return answer
@@ -335,22 +336,15 @@ package final class SearchPanelDriver {
     /// Takes the feeds' answer for the newest text.
     private func answered(_ answer: SearchPanelAnswer) {
         answeredNumber = askNumber
-        let filterList = inputs.showsFilterList
-        let mentions = inputs.supportsMentions
         inputs = SearchPanelInputs(open: feeds.open())
-        inputs.showsFilterList = filterList
-        inputs.supportsMentions = mentions
         inputs.recentSearches = answer.recentSearches
         readConversations(in: answer.recentSearches)
         inputs.recentConversations = answer.recentConversations
         inputs.conversations = answer.conversations
         knownPeople = answer.people
         if reading.isTypingTerms {
-            inputs.people = Self.merged(knownPeople, people?.people ?? [])
+            inputs.people = Self.merged(knownPeople, lookupPeople)
         }
-        inputs.namedPerson = answer.namedPerson
-        inputs.namedConversation = answer.namedConversation
-        inputs.messages = answer.messages
         inputs.valuePeople = answer.valuePeople
         inputs.valueConversations = answer.valueConversations
         show(selection: panel.selection)
@@ -362,10 +356,17 @@ package final class SearchPanelDriver {
             return
         }
         inputs.open = feeds.open()
+        inputs.supportsFrom = searchAbilities.contains(.from)
+        inputs.supportsWith = searchAbilities.contains(.with)
+        inputs.supportsMentions = searchAbilities.contains(.mentions)
+        if !feeds.remembersSearches() {
+            inputs.recentSearches = []
+        }
         inputs.canMessage = canMessage
         inputs.now = feeds.now()
         inputs.calendar = feeds.calendar
-        let content = SearchPanelRules.content(reading: reading, inputs: inputs, label: panel.label)
+        let content = showsShortcutFilters ? SearchPanelRules.filterList(inputs: inputs)
+            : SearchPanelRules.content(reading: reading, inputs: inputs, label: panel.label)
         let kept: SearchPanelSelection = content == panel.content ? panel.selection : selection
         panel.show(content, selection: kept)
         placed()
@@ -378,8 +379,8 @@ package final class SearchPanelDriver {
 
     /// Closes the panel and invalidates any pending answer.
     package func hide() {
+        showsShortcutFilters = false
         askNumber &+= 1
-        inputs.showsFilterList = false
         guard !panel.isHidden else {
             return
         }
@@ -525,11 +526,12 @@ package final class SearchPanelDriver {
             textChanged()
         }
         switch panel.selection {
-        case .chip(let index) where panel.content.chips.indices.contains(index):
-            act(onChip: panel.content.chips[index])
         case .row(let index):
             act(onRow: index)
-        case .none, .chip:
+        case .chip(let index):
+            guard panel.content.chips.indices.contains(index) else { return }
+            act(onChip: panel.content.chips[index])
+        case .none:
             let text = reading.trimmed
             if !text.isEmpty {
                 perform(.run(text))
@@ -573,11 +575,26 @@ package final class SearchPanelDriver {
         perform(SearchPanelRules.action(of: rows[index], reading: reading, now: feeds.now(), calendar: feeds.calendar))
     }
 
-    /// Acts on `chip`.
-    package func act(onChip chip: SearchQuickFilter) {
-        guard let action = SearchPanelRules.action(of: chip, reading: reading, open: feeds.open()) else {
-            return
+    /// Whether the active suggestions field can apply this saved filter command.
+    func canApplyShortcutFilter(_ filter: SearchQuickFilter) -> Bool {
+        guard !panel.isHidden else { return false }
+        switch filter {
+        case .inConversation: return feeds.open() != nil
+        case .fromMe: return searchAbilities.contains(.from)
+        case .mentionsMe: return searchAbilities.contains(.mentions)
+        case .hasLink, .inThread, .more: return true
         }
+    }
+
+    /// Runs the original filter action in the rebuilt search field.
+    func applyShortcutFilter(_ filter: SearchQuickFilter) {
+        guard canApplyShortcutFilter(filter) else { return }
+        act(onChip: filter)
+    }
+
+    /// Applies the same quick filter from a chip, Return or a shortcut.
+    package func act(onChip filter: SearchQuickFilter) {
+        guard let action = SearchPanelRules.action(of: filter, reading: reading, open: feeds.open()) else { return }
         perform(action)
     }
 
@@ -612,17 +629,15 @@ package final class SearchPanelDriver {
         case .write(let edit):
             write(edit)
         case .showFilterList:
-            inputs.showsFilterList = true
+            showsShortcutFilters = true
             show(selection: .row(0))
+        case .openMessage:
+            break
         case .run(let text):
             showQuery(text)
             remember(text)
             hide()
             run(text)
-        case .openMessage(let text, let preview):
-            remember(text)
-            hide()
-            openMessage(text, preview)
         case .openConversation(let room):
             hide()
             openConversation(room)
@@ -757,7 +772,7 @@ package final class SearchPanelDriver {
     }
 
     /// Keeps `text` as the newest recent search, unless remembering is off.
-    private func remember(_ text: String) {
+    package func remember(_ text: String) {
         guard feeds.remembersSearches(), let recents = feeds.recents else {
             return
         }
@@ -771,6 +786,7 @@ package final class SearchPanelDriver {
         guard let recents = feeds.recents else {
             return
         }
+        askNumber &+= 1
         inputs.recentSearches.removeAll { $0 == query }
         show(selection: panel.selection)
         tasks.spawn { [weak self] in
@@ -787,6 +803,7 @@ package final class SearchPanelDriver {
         guard let recents = feeds.recents else {
             return
         }
+        askNumber &+= 1
         inputs.recentSearches = []
         show(selection: .none)
         tasks.spawn { [weak self] in
@@ -805,7 +822,7 @@ extension SearchTextReading {
     fileprivate var isTypingTerms: Bool {
         switch place {
         case .words, .modifierName: true
-        case .nothing, .modifierValue, .missing, .prefixTooShort: false
+        case .nothing, .modifierValue, .missing, .unreadableDate, .prefixTooShort: false
         }
     }
 }
@@ -820,12 +837,6 @@ private struct SearchPanelAnswer: Sendable {
     var conversations: [SearchPanelConversation] = []
     /// People matching the terms.
     var people: [SearchPerson] = []
-    /// The person the last term names.
-    var namedPerson: SearchPerson?
-    /// The conversation the last term names.
-    var namedConversation: SearchPanelConversation?
-    /// Message previews.
-    var messages: [SearchMessagePreview] = []
     /// A modifier's people.
     var valuePeople: [SearchPerson] = []
     /// A modifier's conversations.
@@ -840,8 +851,6 @@ private struct SearchPanelAskSources: Sendable {
     let use: any SearchUseSignals
     /// Recent searches.
     let recents: (any RecentSearchKeeping)?
-    /// Message previews.
-    let previews: any SearchMessagePreviewing
 }
 
 

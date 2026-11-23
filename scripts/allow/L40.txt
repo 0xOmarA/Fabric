@@ -7,6 +7,7 @@ Sources/FabricAppRole/Composition/QuitConfirmation.swift:askToQuit  # owned: the
 Sources/FabricAppRole/Composition/QuitConfirmation.swift:askToQuitLosingActs  # app: Quit's question about acts still being saved, which names no account and shows nothing of one; the app quits or stays after it
 Sources/FabricAppRole/Dock/MainWindowController+Dock.swift:bringForward  # app: the main window, brought forward by a Dock item
 Sources/FabricAppRole/Launch/PerfScenarioDriver.swift:idle  # app: the benchmark driver's own main window and cover window
+Sources/FabricAppRole/Settings/SettingsWindowController.swift:confirmDamagedStoreRemoval  # app: the shared UI store's damaged files belong to this Mac and the question names no account
 Sources/FabricAppRole/Settings/SettingsWindowController.swift:clearMediaCache  # app: Clear Media Cache asks about every opened account's cache and names none of them
 Sources/FabricAppRole/Window/AccountUIScope.swift:open  # scope: the account's windows, registered before they show and closed when it leaves
 Sources/FabricAppRole/Window/AccountUIScope.swift:reopen  # scope: brings back a window the scope already holds, while the account is signed in
@@ -16,9 +17,9 @@ Sources/FabricAppRole/Window/AccountUIScope.swift:confirm  # scope: the account'
 Sources/FabricAppRole/Window/AccountUIScope.swift:inform  # scope: the account's messages, dismissed when it leaves
 Sources/FabricAppRole/Window/AccountUIScope.swift:chooseReaction  # scope: the account's reaction choice, dismissed when it leaves
 Sources/FabricAppRole/Window/AccountUIScope.swift:chooseConversation  # scope: the account's Forward… chooser, dismissed when it leaves
-Sources/FabricAppRole/Window/MainWindowController+Calls.swift:shareEnded  # app: a screen share the Mac refused, which offers System Settings and names nothing of an account
 Sources/FabricAppRole/Window/MainWindowController+Commands.swift:openHelp  # app: the Help window
 Sources/FabricAppRole/Window/MainWindowController+Drafts.swift:keepDraftsBeforeQuit  # app: the quit question about a draft the file refuses, which names no account and asks only whether the app may quit
+Sources/FabricAppRole/Window/MainWindowController+Reauthentication.swift:explainRetiredReauthentication  # app: says on the window that a signed-out account's device was replaced, once its registry row retired; the account's scope is closing, so its own inform would be dismissed unread, and the message names only the account's user ID
 Sources/FabricAppRole/Window/MainWindowController+Settings.swift:showSettingsWindow  # app: the Settings window, whose account rows follow the registry (SettingsPanes.showAccounts)
 Sources/FabricAppRole/Window/MainWindowController+UnsentReply.swift:sayReplyNotKept  # app: a notification reply the store could not place, said with its own text while no conversation of it can open; nothing else of an account shows
 Sources/FabricAppRole/Window/MainWindowController+Settings.swift:refuseLeaving  # app: says on the Settings window that an account is not signed in or that the accounts cannot be read, and names no account
@@ -61,6 +62,7 @@ Sources/FabricAppRole/Composition/QuitConfirmation.swift:bringQuitQuestionForwar
 Sources/FabricUI/Timeline/TimelineRowView.swift:showWhy  # owned: Why? on an unreadable message, held by its row, which closes it when the row is reused or leaves its window, as an account leaving takes its timeline away; it shows the reason only, never a message
 Sources/FabricUI/Timeline/Interactions/HoverCard.swift:show  # owned: the hover card over a reaction pill (C49), a child panel of the window that shows the conversation, which never takes a click or the keyboard; it goes with that window, and the pointer leaving, a click or the app deactivating hides it
 Sources/FabricUI/Timeline/Interactions/TimelineViewController+Reactions.swift:showReactionsPopover  # owned: the reactions list (C66) springing from a message in the timeline's window, closed when the timeline shows another conversation or is hidden, which the account's scope does when it leaves
+Sources/FabricUI/Timeline/Interactions/TimelineViewController+Reactions.swift:fitReactionsPopover  # owned: shows the same reactions list again on the side that fits its window (C-415); the popover showReactionsPopover opened, with the same owner and closing
 Sources/FabricUI/Forms/Settings/ThemePane.swift:body  # app: the theme file's review sheet on Settings, which shows a file of this Mac and the theme's own colours and nothing of an account
 Sources/FabricUI/Shortcuts/ShortcutSettingsView.swift:body  # app: the change prompts in Keyboard Shortcuts show app-wide local bindings and no account data
 Sources/FabricUI/Forms/Sessions/SessionsView.swift:body  # owned: the Rename Device sheet's presentation state belongs to the account's SessionsModel; the scope's Settings teardown clears it and drops the pane

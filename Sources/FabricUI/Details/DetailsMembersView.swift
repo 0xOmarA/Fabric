@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
@@ -9,9 +9,8 @@ internal import FabricStrings
 /// Typing in the field asks `onFind` for the members it finds. Member rows are 60 pt with
 /// 28 pt side insets: the 36 pt avatar, the name in 15 pt Bold with "(you)", the seal and the presence dot after it as
 /// Slack's member list sets them on one line (the status message is the row's tooltip and VoiceOver reads it), the role
-/// trailing; hover adds the `rowHover` fill and the 26 pt ⋯ button, the
-/// role moving before it, as the pointer moves over a row (a tracking area over the visible rows, and again as the list
-/// scrolls under a still pointer), with the pointing hand; the row the keyboard selected shows the same fill and its ⋯.
+/// trailing and aligned before the reserved 26 pt ⋯ slot. Hover adds the fill and button, also when the list scrolls
+/// under a still pointer. The row the keyboard selected shows the same fill and ⋯.
 /// The ⋯ and a right-click on a member open the member menu `memberMenu` builds. A click or Return on a member sends
 /// `.member`. Members' photos come from `avatars`
 /// as their rows appear. A long list is paged: when a row within `pagingMargin` of the last loaded one appears and more
@@ -22,7 +21,7 @@ internal import FabricStrings
 /// members.onNearEnd = { feed.loadMore() }
 /// members.show(DetailsMembersContent(addPeople: true, partial: false, groups: groups))
 /// ```
-package final class DetailsMembersView: NSView {
+package final class DetailsMembersView: DetailsMembersSurface {
     /// How close to the last loaded row a row must appear for the next page to be asked for.
     package static let pagingMargin = 20
     /// Slack's Find members field (`channel-header/041`), above the list.
@@ -31,14 +30,28 @@ package final class DetailsMembersView: NSView {
     package var onFind: (@MainActor (String) -> Void)?
     /// The filter line's click while the tab lists only the people with devices that are not verified: list everyone.
     package var onShowEveryone: (@MainActor () -> Void)?
+    /// Repeats a recoverable local list read.
+    package var onRetry: (@MainActor () -> Void)?
+    /// The current first-read placeholder or failure.
+    private var feedback = DetailsMembersContent.Feedback.none
+    /// The skeleton for a read that passes the delay.
+    package private(set) var loadingRow: SkeletonView?
+    /// The inline weather line while a read failed.
+    package private(set) var readFailure: InlineNoticeView?
+    /// One result line for a settled query with no matching members.
+    package private(set) var noMatches: InlineNoticeView?
     /// The scroll view.
-    package let scrollView = NSScrollView()
+    package let scrollView: DetailsScrollView
     /// The member table.
-    package let table = NSTableView()
+    package let table: NSTableView
     /// The rows shown.
     package private(set) var rows: [DetailsMemberListRow] = []
     /// The row whose hover is shown, if any.
     package private(set) var hoveredRow: Int?
+    /// Invitation actions awaiting the server in this Members view.
+    private var revokingInvitations: Set<String> = []
+    /// The row with an active pointer press.
+    private var pressedRow: Int?
     /// Asks for the next page of members.
     package var onNearEnd: (@MainActor () -> Void)?
     /// Where members' photos come from; none draws monograms only.
@@ -80,14 +93,16 @@ package final class DetailsMembersView: NSView {
     /// An empty Members tab whose rows send `command`.
     package init(command: @escaping @MainActor (DetailsCommand) -> Void) {
         self.command = command
-        super.init(frame: CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: 400))
+        let table = MemberPressTable()
+        self.table = table
+        scrollView = DetailsScrollView(rows: table)
+        super.init(inset: DetailsMetrics.sideInset)
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("member"))
         column.resizingMask = .autoresizingMask
         table.addTableColumn(column)
         table.headerView = nil
         table.style = .plain
         table.intercellSpacing = .zero
-        table.backgroundColor = .clear
         table.selectionHighlightStyle = .none
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         table.usesAutomaticRowHeights = false
@@ -96,12 +111,19 @@ package final class DetailsMembersView: NSView {
         table.delegate = self
         table.target = self
         table.action = #selector(rowClicked(_:))
+        table.memberAt = { [weak self] index in
+            guard let self, self.rows.indices.contains(index), case .member(let member) = self.rows[index] else { return nil }
+            return AnyHashable(member.id)
+        }
+        table.heldRowChanged = { [weak self] in self?.showPress(atRow: $0) }
+        table.pointerDragged = { [weak self] point in
+            guard let self else { return }
+            self.hover(at: self.convert(point, from: nil))
+        }
+        table.openMember = { [weak self] in self?.activate(row: $0) }
         table.setAccessibilityLabel(L10n.memberListLabel())
-        scrollView.documentView = table
-        scrollView.hasVerticalScroller = true
-        scrollView.drawsBackground = false
         scrollView.automaticallyAdjustsContentInsets = false
-        scrollView.contentInsets = NSEdgeInsets(top: 8, left: 0, bottom: DetailsMetrics.bodyFoot, right: 0)
+        scrollView.contentInsets = NSEdgeInsets(top: MemberLookupFieldMetrics.gap, left: 0, bottom: DetailsMetrics.bodyFoot, right: 0)
         scrollView.contentView.postsBoundsChangedNotifications = true
         addSubview(scrollView)
         findField.delegate = self
@@ -125,6 +147,7 @@ package final class DetailsMembersView: NSView {
     /// reloaded, so every other row, the hover under a still pointer and its ⋯ button stay. When people joined, left or
     /// moved the table is reloaded and the hover goes to the row now under the pointer.
     package func show(_ content: DetailsMembersContent) {
+        applyFeedback(content.feedback)
         let next = content.rows
         let moreChanged = content.more != more
         more = content.more
@@ -133,6 +156,7 @@ package final class DetailsMembersView: NSView {
         }
         let old = rows
         rows = next
+        (table as? MemberPressTable)?.checkHeldMember()
         if Self.sameSlots(old, next) {
             if moreChanged {
                 askedForMore = false
@@ -165,6 +189,82 @@ package final class DetailsMembersView: NSView {
         if let pointer {
             hover(at: pointer)
         }
+    }
+
+    /// Holds the named invitation's action until its state write resolves or the invitation disappears.
+    package func beginRevokingInvitation(_ token: String) -> String? {
+        guard let (row, invite) = invitationRow(token), invite.revocable, revokingInvitations.insert(token).inserted else {
+            return nil
+        }
+        updateRevokingInvitation(atRow: row, pending: true)
+        return invite.name
+    }
+
+    /// Restores Revoke after the server refuses the write.
+    package func endRevokingInvitation(_ token: String) {
+        guard revokingInvitations.remove(token) != nil, let (row, _) = invitationRow(token) else { return }
+        updateRevokingInvitation(atRow: row, pending: false)
+    }
+
+    /// Finds the invitation this sheet actually shows, independently of the table's reuse.
+    private func invitationRow(_ token: String) -> (Int, DetailsPendingInvite)? {
+        for (row, item) in rows.enumerated() {
+            if case .pendingInvite(let invite) = item, invite.id == token { return (row, invite) }
+        }
+        return nil
+    }
+
+    /// Updates the native control in place. Rows created on scroll know the same state.
+    private func updateRevokingInvitation(atRow row: Int, pending: Bool) {
+        let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? DetailsPendingInviteCell
+        cell?.showRevoking(pending)
+    }
+
+    /// Applies list feedback independently of row identity and scrolling.
+    private func applyFeedback(_ next: DetailsMembersContent.Feedback) {
+        guard feedback != next else {
+            return
+        }
+        feedback = next
+        loadingRow?.removeFromSuperview()
+        loadingRow = nil
+        readFailure?.removeFromSuperview()
+        readFailure = nil
+        noMatches?.removeFromSuperview()
+        noMatches = nil
+        if case .failed(let canRetry) = next {
+            let retry = canRetry ? StateAction(title: L10n.detailsTryAgain()) { [weak self] in self?.onRetry?() } : nil
+            let line = makeInlineRetryNotice(sentence: L10n.detailsMembersReadFailed(), retry: retry, appearance: DesignAppearance(effectiveAppearance))
+            readFailure = line
+            addSubview(line)
+        }
+        if next == .noMatches {
+            let clear = StateAction(title: L10n.detailsClearMemberSearch()) { [weak self] in self?.clearMemberSearch() }
+            let line = makeInlineRetryNotice(
+                sentence: L10n.detailsNoMatchingMembers(), retry: clear, appearance: DesignAppearance(effectiveAppearance), showsMarker: false)
+            noMatches = line
+            addSubview(line)
+        }
+        needsLayout = true
+    }
+
+    /// Measures the list state in the same column as Find members.
+    private func layoutFeedback(in field: CGRect, top: CGFloat) -> CGFloat {
+        if feedback == .loading, loadingRow?.frame.width != field.width {
+            loadingRow?.removeFromSuperview()
+            let row = SkeletonView.detailsRow(width: field.width)
+            addSubview(row)
+            loadingRow = row
+        }
+        let line = readFailure ?? noMatches
+        let feedbackView = (loadingRow as NSView?) ?? line
+        guard let shown = feedbackView else {
+            return top
+        }
+        let height = line?.height(forWidth: field.width) ?? shown.frame.height
+        let y = isFlipped ? top : bounds.height - top - height
+        shown.frame = CGRect(x: field.minX, y: y, width: field.width, height: height)
+        return top + height + MemberLookupFieldMetrics.gap
     }
 
     /// What turns `old` into `next` when the rows both hold keep their order: the rows of `old` to take out, the rows of
@@ -289,23 +389,37 @@ package final class DetailsMembersView: NSView {
         }
     }
 
+    /// Gives the held face to the active member while leaving the hover target in place.
+    private func showPress(atRow row: Int?) {
+        let previous = pressedRow
+        guard row != previous else { return }
+        pressedRow = row
+        for index in [previous, row].compactMap({ $0 }) where rows.indices.contains(index) {
+            let view = table.rowView(atRow: index, makeIfNecessary: false) as? MemberRowView
+            view?.isPressed = index == row
+        }
+    }
+
     /// The find field at the top, as Slack's: 17 pt under the tabs' edge, 36 pt tall, 28 pt from either side; the table
     /// fills the rest from 8 pt under it.
     override package func layout() {
         super.layout()
-        let top = DetailsFindField.top
-        let inset = DetailsMetrics.sideInset
-        let field = CGRect(x: inset, y: top, width: max(bounds.width - 2 * inset, 0), height: DetailsFindField.height)
-        findField.frame = isFlipped ? field : CGRect(x: field.minX, y: bounds.height - field.maxY, width: field.width, height: field.height)
-        let listTop = top + DetailsFindField.height + DetailsFindField.gap
-        let list = CGRect(x: 0, y: listTop, width: bounds.width, height: max(bounds.height - listTop, 0))
-        scrollView.frame = isFlipped ? list : CGRect(x: 0, y: 0, width: list.width, height: list.height)
+        fitMembers(find: findField, results: scrollView, feedbackBottom: layoutFeedback(in:top:))
         table.tableColumns.first?.width = bounds.width
     }
 
     /// A click on a member row sends `.member`; Add People sends `.invitePeople`.
     @objc private func rowClicked(_ sender: Any?) {
         activate(row: table.clickedRow)
+    }
+
+    /// Clears the typed filter, asks for the full list and puts focus back on Find members.
+    private func clearMemberSearch() {
+        findField.stringValue = ""
+        findField.currentEditor()?.string = ""
+        applyFeedback(.none)
+        onFind?("")
+        FormKit.window(of: self)?.makeFirstResponder(findField)
     }
 
     /// Return on the selected row acts as a click; the menu key or Control-Return opens the selected member's menu.
@@ -399,6 +513,9 @@ extension DetailsMembersView: NSSearchFieldDelegate {
         guard notification.object as? NSSearchField === findField else {
             return
         }
+        if feedback == .noMatches {
+            applyFeedback(.none)
+        }
         onFind?(findField.stringValue)
     }
 }
@@ -435,6 +552,7 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
     package func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         let view = MemberRowView(.details)
         view.isHovered = row == hoveredRow
+        view.isPressed = row == pressedRow
         return view
     }
 
@@ -455,17 +573,20 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
                 return self != nil
             }
             return cell
-        case .loadingAll: return DetailsLineCell(text: L10n.detailsLoadingAllMembers(), font: DetailsType.meta, top: 2)
+        case .loadingAll: return DetailsLineCell(text: L10n.detailsLoadingAllMembers(), font: DetailsType.memberCoverage, placement: .notice)
         case .filterLine:
-            let line = DetailsLineCell(text: L10n.trustMembersFilterLine(), font: DetailsType.meta, top: 2)
+            let line = DetailsLineCell(text: L10n.trustMembersFilterLine(), font: DetailsType.meta, placement: .notice)
             line.setAccessibilityRole(.button)
             line.setAccessibilityLabel(L10n.trustMembersFilterLine())
             return line
-        case .header(let kind, let count): return DetailsLineCell(text: "\(kind.title) · \(count.formatted())", font: DetailsType.groupHeader, top: 8)
+        case .header(let kind, let count):
+            return DetailsLineCell(text: "\(kind.title) · \(count.formatted())", font: DetailsType.groupHeader, placement: .heading)
         case .pendingInvite(let invite):
-            return DetailsPendingInviteCell(invite: invite) { [weak self] in
+            let cell = DetailsPendingInviteCell(invite: invite) { [weak self] in
                 self?.command(.revokeInvite(invite.id))
             }
+            cell.showRevoking(revokingInvitations.contains(invite.id))
+            return cell
         case .member(let member):
             let cell = DetailsMemberCell(member: member) { [weak self] in
                 self?.command(.member(member.id))
@@ -546,72 +667,38 @@ extension DetailsMembersView {
 
 /// The Add People row (3.13.5), as Slack's Add people: a 36 pt tile in Slack's light blue (`mentionOtherFill`), radius
 /// 8, with Slack's outline person-plus 20 pt wide in `link`, then "Add People" in 15 pt Bold.
-final class DetailsAddPeopleCell: NSView {
-    /// The tile.
-    private let tile = NSView()
-    /// The symbol.
-    private let glyph = NSImageView()
-    /// The words.
-    private let words = detailsLabel(L10n.detailsAddPeople(), font: DetailsType.addPeople)
+package final class DetailsAddPeopleCell: DetailsMemberActionRow {
     /// The element VoiceOver reads and presses (`RowPressTarget`): a press on the cell itself answers failure out of
     /// process although it acts.
     let pressTarget = RowPressTarget()
 
     /// The row.
     init() {
-        super.init(frame: CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: DetailsMetrics.memberRow))
-        tile.wantsLayer = true
-        tile.layer?.cornerRadius = 8
-        tile.layer?.cornerCurve = .continuous
-        glyph.image = DetailsGlyphs.personPlus()
-        addSubview(tile)
-        tile.addSubview(glyph)
-        addSubview(words)
+        let words = detailsLabel(L10n.detailsAddPeople(), font: DetailsType.addPeople)
+        super.init(inset: DetailsMetrics.sideInset, label: words) { native in
+            let appearance = DesignAppearance(native)
+            return (FabricColor.resolved(.mentionOtherFill, in: appearance).color, FabricColor.resolved(.link, in: appearance).color,
+                    FabricColor.resolved(.nameText, in: appearance).color)
+        }
         words.hideFromVoiceOver()
-        glyph.hideFromVoiceOver()
         pressTarget.install(in: self)
         pressTarget.read = { L10n.detailsAddPeople() }
     }
 
     /// Rows are built in code only.
-    required init?(coder: NSCoder) {
+    package required init?(coder: NSCoder) {
         nil
     }
 
-    /// The tile at the 24 pt inset, the words 12 pt after it.
-    override func layout() {
-        super.layout()
-        let side = DetailsMetrics.memberAvatar
-        tile.frame = CGRect(x: DetailsMetrics.sideInset, y: (bounds.height - side) / 2, width: side, height: side)
-        glyph.frame = CGRect(x: (side - 20) / 2, y: (side - 18) / 2, width: 20, height: 18)
-        words.sizeToFit()
-        words.frame = CGRect(x: tile.frame.maxX + 12, y: (bounds.height - words.frame.height) / 2, width: words.frame.width, height: words.frame.height)
-        let appearance = DesignAppearance(effectiveAppearance)
-        tile.layer?.backgroundColor = FabricColor.resolved(.mentionOtherFill, in: appearance).color.cgColor
-        glyph.contentTintColor = FabricColor.resolved(.link, in: appearance).color
-        words.textColor = FabricColor.resolved(.nameText, in: appearance).color
-    }
-
-    /// Colours follow the appearance.
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsLayout = true
-    }
 }
 
 /// A line of the Members tab: a group header in 13 pt Semibold `metaText` with its count, or the partial-list line.
-final class DetailsLineCell: NSView {
-    /// The words.
-    private let words: NSTextField
-    /// The words' distance from the row's top.
-    private let top: CGFloat
-
-    /// A line of `text` in `font`, `top` from the row's top.
-    init(text: String, font: NSFont, top: CGFloat) {
-        words = detailsLabel(text, font: font)
-        self.top = top
-        super.init(frame: CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: DetailsMetrics.groupHeader))
-        addSubview(words)
+package final class DetailsLineCell: DetailsListLabel {
+    /// A heading or coverage notice, read through the table's accessible cell.
+    init(text: String, font: NSFont, placement: Placement) {
+        let words = detailsLabel(text, font: font)
+        super.init(label: words, placement: placement, inset: DetailsMetrics.sideInset)
+        words.textColor = FabricColor.color(.metaText)
         words.hideFromVoiceOver()
         let target = RowPressTarget()
         target.install(in: self)
@@ -620,45 +707,27 @@ final class DetailsLineCell: NSView {
     }
 
     /// Lines are built in code only.
-    required init?(coder: NSCoder) {
+    package required init?(coder: NSCoder) {
         nil
     }
 
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
-    }
-
-    /// The words at the 24 pt inset.
-    override func layout() {
-        super.layout()
-        words.sizeToFit()
-        words.frame = CGRect(x: DetailsMetrics.sideInset, y: top, width: bounds.width - 2 * DetailsMetrics.sideInset, height: words.frame.height)
-        words.textColor = FabricColor.resolved(.metaText, in: DesignAppearance(effectiveAppearance)).color
-    }
-
-    /// Colours follow the appearance.
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsLayout = true
-    }
 }
 
 /// A member row (3.13.5).
 final class DetailsMemberCell: NSView {
+    /// The component that fits the live row's portrait, identity and accessory slots.
+    private let face: DetailsMemberRowFace
     /// The member.
     private(set) var member: DetailsMember
     /// How many times the cell was given a member: once when made, once more for each `update(_:)` (tests count the rows
     /// a change drew again).
     private(set) var configurationCount = 1
     /// The avatar.
-    private let avatar = AvatarView(side: DetailsMetrics.memberAvatar, surface: .card)
-    /// The name, "(you)", the seal and the presence.
-    private let name = detailsLabel("", font: DetailsType.memberName)
+    private let avatar: AvatarView
     /// The role.
-    private let role = detailsLabel("", font: DetailsType.meta)
+    private let role: NSTextField
     /// The hover ⋯ button.
-    let more = DetailsPillButton(symbol: .ellipsis, title: nil)
+    let more: DetailsPillButton
     /// Whether the row is hovered: the ⋯ shows.
     var isHovered = false {
         didSet { needsLayout = true }
@@ -678,30 +747,41 @@ final class DetailsMemberCell: NSView {
     /// Shows the ⋯'s menu under it (`NSMenu.popUp`).
     var present: @MainActor (NSMenu, CGPoint, NSView) -> Void = { _, _, _ in }
     /// The area over the seal after a verified member's name, carrying its tooltip ("Ava Chen is verified", 3.14.5).
-    let sealTip = NSView()
+    let sealTip: NSView
     /// The element VoiceOver reads and presses for the member (`RowPressTarget`): its press opens the member, as a click
     /// does; the ⋯ beside it is a button of its own.
     let pressTarget = RowPressTarget()
     /// What VoiceOver reads for the member ("Ava Chen, you, Away, Admin").
     private(set) var spoken = ""
     /// Approve and Decline on a person asking to join, as the member's answers allow.
-    let requestButtons = DetailsRequestButtons()
+    let requestButtons: DetailsRequestButtons
     /// What Approve (true) and Decline (false) do.
     var answer: @MainActor (Bool) -> Void = { _ in }
 
     /// A row of `member` whose ⋯ calls `menu`.
     init(member: DetailsMember, menu: @escaping @MainActor () -> Void) {
+        let avatar = AvatarView(side: DetailsMetrics.memberAvatar, surface: .card)
+        let role = detailsLabel("", font: DetailsType.meta)
+        let more = DetailsPillButton(symbol: .ellipsis, title: nil, size: .member)
+        let sealTip = NSView()
+        let requestButtons = DetailsRequestButtons()
         self.member = member
         self.openMenu = menu
+        self.avatar = avatar
+        self.role = role
+        self.more = more
+        self.sealTip = sealTip
+        self.requestButtons = requestButtons
+        face = DetailsMemberRowFace(
+            inset: DetailsMetrics.sideInset, portrait: avatar, name: detailsLabel("", font: DetailsType.memberName),
+            detail: detailsLabel("", font: DetailsType.memberCoverage), time: detailsLabel("", font: DetailsType.memberCoverage),
+            role: role, more: more, sealTip: sealTip, actions: requestButtons, fitActions: requestButtons.place)
         super.init(frame: CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: DetailsMetrics.memberRow))
+        addSubview(face)
         avatar.show(member.avatar)
         more.target = self
         more.action = #selector(moreClicked(_:))
         requestButtons.onAnswer = { [weak self] approve in self?.answer(approve) }
-        for view in [avatar, name, role, more, requestButtons, sealTip] as [NSView] {
-            addSubview(view)
-        }
-        sealTip.setAccessibilityElement(false)
         pressTarget.install(in: self)
         pressTarget.role = .cell
         pressTarget.read = { [weak self] in self?.spoken }
@@ -725,10 +805,20 @@ final class DetailsMemberCell: NSView {
     private func describe() {
         toolTip = member.detail
         role.stringValue = member.role ?? ""
+        face.memberDetail.stringValue = member.request?.reason ?? ""
+        face.memberTime?.stringValue = member.request?.time ?? ""
+        if let request = member.request {
+            toolTip = request.line
+        }
         requestButtons.show(member.answers, name: member.name)
         more.setVoiceOverLabel(L10n.detailsMemberMore(name: UserText(member.name)))
         more.toolTip = more.accessibilityLabel()
         sealTip.toolTip = member.isVerified ? L10n.trustPersonVerified(name: UserText(member.name)) : nil
+        if let request = member.request {
+            let reason = request.reason.map { L10n.detailsMemberRequestReason(reason: UserText($0)) }
+            spoken = [L10n.detailsMemberAskedToJoin(name: UserText(member.name)), reason, request.time].compactMap { $0 }.joined(separator: ", ")
+            return
+        }
         spoken = ([member.name] + (member.isYou ? [L10n.detailsYou()] : []) + (member.isVerified ? [L10n.detailsVerified()] : [])
             + (member.hasDeviceWithoutKeys ? [L10n.trustMemberHasUnverifiedDevice()] : []) + member.spokenDetail
             + [member.role].compactMap { $0 }).joined(separator: ", ")
@@ -739,9 +829,13 @@ final class DetailsMemberCell: NSView {
         nil
     }
 
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
+    /// Uses the member face's top-down coordinates.
+    override var isFlipped: Bool { true }
+
+    /// Resolves the native identity colours again when the card's appearance changes.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsLayout = true
     }
 
     /// The ⋯ button: the member menu under it, or the person page where no menu is offered.
@@ -750,7 +844,7 @@ final class DetailsMemberCell: NSView {
             openMenu()
             return
         }
-        present(menu, CGPoint(x: 0, y: more.isFlipped ? more.bounds.maxY + 4 : -4), more)
+        present(menu, CGPoint(x: 0, y: more.isFlipped ? more.bounds.maxY + DetailsMemberRowMetrics.menuGap : -DetailsMemberRowMetrics.menuGap), more)
     }
 
     /// A right-click (or a control-click) on the member opens the member menu (3.13.5).
@@ -763,107 +857,34 @@ final class DetailsMemberCell: NSView {
         avatar.show(.photo(image))
     }
 
-    /// The name with "(you)" in its own Bold ink, the seal in `accent`, and the presence after them, as Slack's member
-    /// list sets them: an 8 pt `presenceOnline` dot, or a ring for Away.
-    private func nameString(in appearance: DesignAppearance) -> NSAttributedString {
-        let ink = FabricColor.resolved(.nameText, in: appearance).color
-        let string = NSMutableAttributedString(string: member.name, attributes: [.font: DetailsType.memberName, .foregroundColor: ink])
-        if member.isYou {
-            string.append(NSAttributedString(string: " \(L10n.detailsYou())", attributes: [.font: DetailsType.memberName, .foregroundColor: ink]))
-        }
-        if member.isVerified, let seal = FabricSymbol.image(SymbolUse(.checkmarkSealFill, 13)) {
-            let attachment = NSTextAttachment()
-            attachment.image = seal
-            attachment.bounds = CGRect(x: 0, y: -2, width: 14, height: 14)
-            string.append(NSAttributedString(string: " "))
-            string.append(NSAttributedString(attachment: attachment))
-            string.addAttribute(.foregroundColor, value: FabricColor.resolved(.accent, in: appearance).color, range: NSRange(location: string.length - 1, length: 1))
-        }
-        if case .presence(let mark)? = member.presence?.mark {
-            let attachment = NSTextAttachment()
-            attachment.image = Self.presenceImage(mark, in: appearance)
-            attachment.bounds = CGRect(x: 0, y: 0, width: 8, height: 8)
-            string.append(NSAttributedString(string: "  ", attributes: [.font: DetailsType.memberName]))
-            string.append(NSAttributedString(attachment: attachment))
-        }
-        return string
-    }
-
-    /// Slack's presence after a name: a filled `side` pt circle in `presenceOnline`, or a 1.6 pt `metaText` ring, with
-    /// `leading` pt of clear space before it.
-    static func presenceImage(_ mark: PresenceMark, in appearance: DesignAppearance, side: CGFloat = 8, leading: CGFloat = 0) -> NSImage {
-        let online = FabricColor.resolved(.presenceOnline, in: appearance).color
-        let away = FabricColor.resolved(.metaText, in: appearance).color
-        return NSImage(size: CGSize(width: leading + side, height: side), flipped: false) { _ in
-            let rect = CGRect(x: leading, y: 0, width: side, height: side)
-            switch mark {
-            case .online:
-                online.setFill()
-                NSBezierPath(ovalIn: rect).fill()
-            case .away:
-                away.setStroke()
-                let ring = NSBezierPath(ovalIn: rect.insetBy(dx: 0.8, dy: 0.8))
-                ring.lineWidth = 1.6
-                ring.stroke()
-            }
-            return true
-        }
-    }
-
-    /// The avatar at the 24 pt inset, the name on its one line 12 pt after it, centred on the row, the role trailing
-    /// (before the ⋯ while hovered).
+    /// Applies the room identity, notice and semantic colours before the kit fits their row.
     override func layout() {
-        super.layout()
         let appearance = DesignAppearance(effectiveAppearance)
-        let inset = DetailsMetrics.sideInset
-        let side = DetailsMetrics.memberAvatar
-        avatar.frame = CGRect(x: inset, y: (bounds.height - side) / 2, width: side, height: side)
-        let showsMore = isHovered || isFocused
-        more.isHidden = !showsMore
-        var trailing = bounds.width - inset
-        if showsMore {
-            let moreSide = DetailsMetrics.memberMore
-            more.frame = CGRect(x: trailing - moreSide, y: (bounds.height - moreSide) / 2, width: moreSide, height: moreSide)
-            trailing = more.frame.minX - 10
+        let ink = FabricColor.resolved(.nameText, in: appearance).color
+        let detail = FabricColor.resolved(.metaText, in: appearance).color
+        let suffix = member.isYou ? L10n.detailsYou() : nil
+        let seal = member.isVerified ? FabricSymbol.image(SymbolUse(.checkmarkSealFill, DetailsMemberRowMetrics.sealGlyph)) : nil
+        let presence: (online: Bool, ink: NSColor)? = if case .presence(let mark)? = member.presence?.mark {
+            (mark == .online, FabricColor.resolved(mark == .online ? .presenceOnline : .metaText, in: appearance).color)
+        } else {
+            nil
         }
-        trailing = requestButtons.place(trailing: trailing, rowHeight: bounds.height)
-        role.textColor = FabricColor.resolved(.metaText, in: appearance).color
-        role.sizeToFit()
-        role.isHidden = role.stringValue.isEmpty
-        if !role.isHidden {
-            role.frame = CGRect(x: trailing - role.frame.width, y: (bounds.height - role.frame.height) / 2, width: role.frame.width, height: role.frame.height)
-            trailing = role.frame.minX - 12
-        }
-        let leading = avatar.frame.maxX + 12
-        name.attributedStringValue = nameString(in: appearance)
-        name.sizeToFit()
-        let width = max(trailing - leading, 0)
-        name.frame = CGRect(x: leading, y: ((bounds.height - name.frame.height) / 2).rounded(), width: min(name.frame.width, width), height: name.frame.height)
-        placeSealTip()
+        face.showName(member.name, suffix: suffix, font: DetailsType.memberName, ink: ink,
+                      seal: seal.map { ($0, FabricColor.resolved(.accent, in: appearance).color) }, presence: presence)
+        face.memberDetail.textColor = detail
+        face.memberTime?.textColor = detail
+        role.textColor = detail
+        more.isHidden = !isHovered && !isFocused
+        face.frame = bounds
+        face.needsLayout = true
+        super.layout()
     }
 
-    /// Lays the seal's tooltip area over the seal the name draws (the name's words, "(you)" and a space before it); none
-    /// for a person not verified or a seal cut off by a short row.
-    private func placeSealTip() {
-        guard member.isVerified else {
-            sealTip.isHidden = true
-            return
-        }
-        var before = member.name
-        if member.isYou {
-            before += " \(L10n.detailsYou())"
-        }
-        let width = NSAttributedString(string: before + " ", attributes: [.font: DetailsType.memberName]).size().width
-        // A label's words start 2 pt in (its line fragment padding).
-        let seal = CGRect(x: name.frame.minX + 2 + width, y: name.frame.minY, width: 14, height: name.frame.height).integral
-        sealTip.isHidden = seal.maxX > name.frame.maxX + 0.5
-        sealTip.frame = seal
-    }
-
-    /// Colours follow the appearance.
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsLayout = true
+    /// Resolves the palette before the kit draws a dot or ring in the shared inline slot.
+    static func presenceImage(_ mark: PresenceMark, in appearance: DesignAppearance,
+                              side: CGFloat = DetailsMemberRowMetrics.presence, leading: CGFloat = 0) -> NSImage {
+        let ink = FabricColor.resolved(mark == .online ? .presenceOnline : .metaText, in: appearance).color
+        return DetailsInlinePresence.image(filled: mark == .online, ink: ink, side: side, leading: leading)
     }
 }
 
@@ -871,139 +892,23 @@ final class DetailsMemberCell: NSView {
 /// `controlEdge` on `cardBackground`; the magnifier's 12.5 pt of ink 12.5 pt in, the 15 pt words 37.5 pt in, their cap
 /// height centred on the field, the placeholder in `bodyText` at 85 percent (Slack's measures #3B3B3B at its darkest,
 /// darker than `metaText`) and the typed text in `bodyText`.
-package final class DetailsFindField: NSSearchField {
-    /// The field's top under the tabs' edge.
-    package static let top: CGFloat = 17
-    /// The field's height.
-    package static let height: CGFloat = 36
-    /// The space between the field and the list's first row.
-    package static let gap: CGFloat = 8
-    /// The corner radius.
-    static let radius: CGFloat = 8
-    /// The words' inset from the leading edge.
-    static let textInset: CGFloat = 37.5
-    /// The magnifier's inset from the leading edge.
-    static let glyphInset: CGFloat = 11.5
-    /// The magnifier, 12.5 pt of ink as Slack's.
-    static let glyph = SymbolUse(.magnifyingglass, 13.5)
-    /// How far the words sit under the line's centre, so their cap height centres on the field as Slack's does.
-    static let textDrop: CGFloat = 1.5
-    /// The placeholder's share of `bodyText`.
-    static let placeholderAlpha: CGFloat = 0.85
-    /// The placeholder, kept to draw in the field's colours.
-    private var placeholder = ""
-
-    /// An empty field.
+package final class DetailsFindField: MemberLookupField {
+    /// Gives the kit field its lookup cell and the details palette.
     package init() {
-        super.init(frame: CGRect(x: 0, y: 0, width: 520, height: Self.height))
-        let searchCell = DetailsFindFieldCell(textCell: "")
-        cell = searchCell
-        searchCell.field = self
-        isBezeled = false
-        isBordered = false
-        drawsBackground = false
-        isEditable = true
-        isSelectable = true
-        focusRingType = .exterior
-        font = DetailsType.row
-        usesSingleLineMode = true
-        cell?.wraps = false
-        cell?.isScrollable = true
+        super.init(editorFont: DetailsType.row, palette: { native in
+            let appearance = DesignAppearance(native)
+            let ink = FabricColor.resolved(.bodyText, in: appearance)
+            return MemberLookupField.Palette(
+                ink: ink.color, fill: FabricColor.resolved(.cardBackground, in: appearance).color,
+                edge: FabricColor.resolved(.controlEdge, in: appearance).color,
+                placeholder: ink.withAlpha(MemberLookupFieldMetrics.placeholderAlpha).color)
+        }) { ink in
+            FabricSymbol.image(SymbolUse(.magnifyingglass, DetailsHeaderTokens.membersSearchGlyph)).map { BandSearchField.tinted($0, ink) }
+        }
         identifier = NSUserInterfaceItemIdentifier("fabric.details.findMembers")
-        applyColours()
     }
 
-    /// Fields are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The placeholder string, drawn in `bodyText` at `placeholderAlpha`.
-    override package var placeholderString: String? {
-        get { placeholder }
-        set {
-            placeholder = newValue ?? ""
-            applyColours()
-        }
-    }
-
-    /// Colours follow the appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyColours()
-    }
-
-    /// The typed text's and the placeholder's colours in the field's appearance.
-    private func applyColours() {
-        let appearance = DesignAppearance(effectiveAppearance)
-        textColor = FabricColor.resolved(.bodyText, in: appearance).color
-        placeholderAttributedString = NSAttributedString(
-            string: placeholder,
-            attributes: [.font: DetailsType.row, .foregroundColor: FabricColor.resolved(.bodyText, in: appearance).withAlpha(Self.placeholderAlpha).color])
-        needsDisplay = true
-    }
-
-    /// The fill, the edge and the magnifier, then the text over them.
-    override package func draw(_ dirtyRect: NSRect) {
-        let appearance = DesignAppearance(effectiveAppearance)
-        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: Self.radius, yRadius: Self.radius)
-        FabricColor.resolved(.cardBackground, in: appearance).color.setFill()
-        shape.fill()
-        FabricColor.resolved(.controlEdge, in: appearance).color.setStroke()
-        shape.lineWidth = 1
-        shape.stroke()
-        if let symbol = FabricSymbol.image(Self.glyph) {
-            let glyph = BandSearchField.tinted(symbol, FabricColor.resolved(.bodyText, in: appearance).color)
-            let size = glyph.size
-            let rect = CGRect(x: Self.glyphInset, y: ((bounds.height - size.height) / 2).rounded(), width: size.width, height: size.height)
-            glyph.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-        }
-        super.draw(dirtyRect)
-    }
-
-    /// The focus ring hugs the rounded field.
-    override package func drawFocusRingMask() {
-        NSBezierPath(roundedRect: bounds, xRadius: Self.radius, yRadius: Self.radius).fill()
-    }
-
-    /// The ring's bounds.
-    override package var focusRingMaskBounds: NSRect {
-        bounds
-    }
+    /// The native cell is installed in code.
+    package required init?(coder: NSCoder) { nil }
 }
 
-/// The find field's cell: the text after the magnifier, one line high and centred, and no search button.
-final class DetailsFindFieldCell: AccessibleSearchFieldCell {
-    /// The text between the glyph and the cancel button.
-    override func searchTextRect(forBounds rect: NSRect) -> NSRect {
-        let font = font ?? DetailsType.row
-        let line = (font.ascender - font.descender + font.leading).rounded(.up)
-        let cancel = cancelButtonRect(forBounds: rect)
-        let inset = DetailsFindField.textInset - 2.5
-        let trailing = cancel.isEmpty ? rect.maxX - 10 : cancel.minX - 4
-        return NSRect(
-            x: rect.minX + inset, y: rect.minY + ((rect.height - line) / 2).rounded() + DetailsFindField.textDrop, width: max(trailing - rect.minX - inset, 0),
-            height: line)
-    }
-
-    /// The editor of a click sits where the placeholder is drawn.
-    override func edit(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, event: NSEvent?) {
-        super.edit(withFrame: searchTextRect(forBounds: controlView.bounds), in: controlView, editor: textObj, delegate: delegate, event: event)
-    }
-
-    /// The editor of focus moved into the field sits where the placeholder is drawn.
-    override func select(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, start selStart: Int, length selLength: Int) {
-        super.select(
-            withFrame: searchTextRect(forBounds: controlView.bounds), in: controlView, editor: textObj, delegate: delegate, start: selStart, length: selLength)
-    }
-
-    /// No search button: the field draws the glyph.
-    override func searchButtonRect(forBounds rect: NSRect) -> NSRect {
-        .zero
-    }
-
-    /// The cancel button, 16 pt, 10 pt from the trailing edge.
-    override func cancelButtonRect(forBounds rect: NSRect) -> NSRect {
-        NSRect(x: rect.maxX - 26, y: rect.minY + ((rect.height - 16) / 2).rounded(), width: 16, height: 16)
-    }
-}

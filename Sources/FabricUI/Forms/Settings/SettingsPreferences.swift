@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 package import FabricMedia
 internal import SwiftUI
 
@@ -16,6 +17,8 @@ nonisolated package enum CapturePermissionState: Sendable, Hashable {
 nonisolated package enum MediaCacheUse: Sendable, Hashable {
     /// Being measured.
     case measuring
+    /// The user confirmed a clear that is still in progress.
+    case clearing
     /// Measured, in bytes.
     case measured(Int64)
     /// The size could not be read.
@@ -202,6 +205,13 @@ package final class SettingsLocalModel: Observable {
         return storedFacts
     }
 
+    /// Changes only the cache measurement, preserving dedicated permission and camera facts.
+    package func showMediaCache(_ measurement: MediaCacheUse) {
+        var next = facts
+        next.mediaCache = measurement
+        show(next)
+    }
+
     /// Changes the values with `edit` and writes them when they changed.
     package func change(_ edit: (inout SettingsPreferenceValues) -> Void) {
         let previous = storedValues
@@ -246,52 +256,33 @@ struct PrefsErrorLine: View {
     let sentence: String
     /// Try Again's action, where the failure can be retried.
     let retry: (() -> Void)?
+    /// The remedy's measured native size.
+    let retrySize: ControlSize
     /// The display options' contrast, for the glyph.
     @Environment(\.fabricContrast) private var contrast
 
-    /// A line saying `sentence`, with Try Again when `retry` is given.
-    init(_ sentence: String, retry: (() -> Void)? = nil) {
+    /// A line saying `sentence`, with Try Again when the read or write can be repeated.
+    init(_ sentence: String, retry: (() -> Void)? = nil, retrySize: ControlSize = .regular) {
         self.sentence = sentence
         self.retry = retry
+        self.retrySize = retrySize
     }
 
-    /// The gap between the sentence and Try Again (3.21.1).
-    static let gap: CGFloat = 8
-
-    /// The line; Try Again moves under the sentence when both do not fit the measure.
+    /// Applies the Settings notice's copy, measured symbol and optional native retry.
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: Self.gap) {
-                line
-                button
-            }
-            VStack(alignment: .leading, spacing: Self.gap) {
-                line
-                button
-            }
-        }
-        .accessibilityElement(children: .contain)
-    }
-
-    /// The glyph and the sentence.
-    private var line: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(nsImage: FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 13)) ?? NSImage()).renderingMode(.template)
-                .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))).accessibilityHidden(true)
+        InlineNoticeField(
+            tint: Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast)),
+            symbol: FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 13)) ?? NSImage(), retry: retryButton
+        ) {
             PrefsText(sentence, role: .prefsCaption, colour: .fixed(.metaText))
         }
     }
 
-    /// Try Again, when the failure can be retried.
-    @ViewBuilder private var button: some View {
-        if let retry {
-            Button(action: retry) {
-                HStack(spacing: 4) {
-                    Image(nsImage: FabricSymbol.image(SymbolUse(.arrowClockwise, 12)) ?? NSImage()).renderingMode(.template).accessibilityHidden(true)
-                    Text(AccountFormCopy.tryAgain)
-                }
-            }
-            .buttonStyle(.bordered).controlSize(.regular).fixedSize().accessibilityLabel(AccountFormCopy.tryAgain)
+    /// The native Settings retry control with its original image and accessible name.
+    private var retryButton: FormFeedbackRetry? {
+        retry.map { action in
+            FormFeedbackRetry(
+                AccountFormCopy.tryAgain, symbol: FabricSymbol.image(SymbolUse(.arrowClockwise, 12)) ?? NSImage(), size: retrySize, retry: action)
         }
     }
 }

@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricProtocol
 import FabricRichText
 import FabricUI

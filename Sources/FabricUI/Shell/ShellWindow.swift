@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 internal import FabricStrings
 
 /// The main window (DESIGN.md 3.3.1): full-size content under a transparent titlebar, a hidden title, the compact
@@ -45,6 +46,22 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     /// The main window's diagnostic observations, installed by the app role or supplied by a test.
     private var movementLog: WindowMovementLog?
 
+    /// The conversation picture currently covering interactive controls.
+    package weak var conversationCover: ConversationTransitionCover?
+
+    /// Defers focus into the incoming conversation until its controls can be seen.
+    @discardableResult
+    override package func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        guard conversationCover?.deferFocus(responder) != true else { return false }
+        return super.makeFirstResponder(responder)
+    }
+
+    /// Whether `view` was refused the keyboard only for now: it lies under the picture of the conversation shown before
+    /// and takes the keyboard when the picture lifts.
+    package func defersFocus(to view: NSView) -> Bool {
+        conversationCover?.defers(view) == true
+    }
+
     /// Whether a sheet or alert is up on the window (DESIGN.md 3.29.2's "Under a sheet"): the window's views then answer
     /// no menu item, since the sheet is what the person works in.
     package var isUnderSheet: Bool {
@@ -70,6 +87,9 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     /// first shows an open right card in the conversation card's place, then collapses the list pane (3.3.3).
     package static let minimumSize = NSSize(width: MetricToken.windowMinimum.numbers[0], height: MetricToken.windowMinimum.numbers[1])
 
+    /// A pane exchange must finish in the window's current allocation.
+    private var keepsFrameDuringLayout = false
+
     /// A window of content size `size`, with 3.3.1's chrome.
     package init(
         size: NSSize, movementLog: WindowMovementLog? = WindowMovementLog.forWindow(),
@@ -90,14 +110,41 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
 
     /// Records the requested frame before handing it to AppKit.
     override package func setFrame(_ frameRect: NSRect, display flag: Bool) {
+        guard !keepsFrameDuringLayout || frameRect == frame else { return }
         movementLog?.frameRequest(.setFrame, from: frame, to: frameRect)
         super.setFrame(frameRect, display: flag)
     }
 
     /// Records the animation-capable frame request before handing it to AppKit.
     override package func setFrame(_ frameRect: NSRect, display flag: Bool, animate animateFlag: Bool) {
+        guard !keepsFrameDuringLayout || frameRect == frame else { return }
         movementLog?.frameRequest(.setFrameAnimate, from: frame, to: frameRect)
         super.setFrame(frameRect, display: flag, animate: animateFlag)
+    }
+
+    /// Allocates space inside this window when a split item asks AppKit to resize its host during a layout change.
+    func keepingFrameDuringLayout(_ change: () -> Void) {
+        let alreadyKeepingFrame = keepsFrameDuringLayout
+        keepsFrameDuringLayout = true
+        defer { keepsFrameDuringLayout = alreadyKeepingFrame }
+        change()
+    }
+
+    /// A refused frame still left AppKit's current-size constraints at the size it asked for, and they hold the content
+    /// view at that size (B-63: the title bar laid out 724 pt wide in a 472 pt window, Help outside it). They return to
+    /// the window's own size, and the window's views are laid out for it at once, so the shell fits its panes to it.
+    func keepContentAtFrameSize() {
+        guard let content = contentView, let close = standardWindowButton(.closeButton),
+            let frameView = content.ancestorShared(with: close) else { return }
+        for constraint in frameView.constraints {
+            switch constraint.identifier {
+            case "NSWindow-current-width" where constraint.constant != frame.width: constraint.constant = frame.width
+            case "NSWindow-current-height" where constraint.constant != frame.height: constraint.constant = frame.height
+            default: break
+            }
+        }
+        content.needsLayout = true
+        frameView.layoutSubtreeIfNeeded()
     }
 
     /// Records the frame implied by the requested bottom-left origin.
@@ -117,6 +164,12 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     override package func recalculateKeyViewLoop() {
         guard let content = contentView else {
             super.recalculateKeyViewLoop()
+            return
+        }
+        if let viewer = MediaViewer.showing(in: self) {
+            let stops = viewer.view.keyButtons
+            KeyViewLoop.link(stops, replacing: linkedStops.compactMap(\.view))
+            linkedStops = stops.map(WeakKeyView.init)
             return
         }
         let items = toolbar?.items.compactMap(\.view) ?? []
@@ -224,8 +277,9 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
 
     /// Offers the event to commands owned by this window's current focus.
     private func handleRegisteredShortcut(_ event: NSEvent) -> KeyEquivalentAnswer {
-        if !isComposing, !isUnderSheet, MediaViewer.showing(in: self)?.key(event) == true {
-            return .handled
+        if !isComposing, !isUnderSheet, let viewer = MediaViewer.showing(in: self) {
+            if viewer.focusedButtonTakesSpace(event) { return .notHandled }
+            if viewer.key(event) { return .handled }
         }
         return shortcuts.handle(
             event, textHasFocus: firstResponder is any NSTextInputClient,

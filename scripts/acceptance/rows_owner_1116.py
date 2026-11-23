@@ -434,17 +434,20 @@ def scroll_area_of(app: kit.App, table: Dict[str, Any]) -> Optional[Dict[str, An
     return max(holders, key=lambda n: n["path"].count("/")) if holders else None
 
 
-STRIP_WORDS = "haven't verified"
+# The band above the message box about devices: since the lead's decision of 2026-11-22 its sentence that this Mac is not
+# verified takes precedence over the one about a person's devices nobody verified (ComposerTrustCopy), and alice skips
+# verifying this Mac here, so either sentence is the strip whose top the newest message must stay above.
+STRIP_WORDS = ("haven't verified", "This Mac isn't verified")
 
 
 def strip_node(app: kit.App) -> Optional[Dict[str, Any]]:
     """The strip above the message box about a person's devices nobody verified, when it shows."""
-    return next((n for n in app.tree() if STRIP_WORDS in label(n) or STRIP_WORDS in (n.get("value") or "")), None)
+    return next((n for n in app.tree() if any(words in label(n) or words in (n.get("value") or "") for words in STRIP_WORDS)), None)
 
 
 def end_problems(t: Row, app: kit.App, name: str, first_line: str, step: str, strip_expected: bool) -> List[str]:
-    """Opens `name` from the other room, scrolls its transcript to the end by real scroll events, and returns what is
-    wrong: the newest message (named by its text, `first_line`) not whole inside the transcript's visible frame, or its
+    """Opens `name` from the other room, scrolls its transcript to the end by real scroll events (for up to 90 s, until the
+    newest message stands still), and returns what is wrong: the newest message (named by its text, `first_line`) not whole inside the transcript's visible frame, or its
     bottom below the strip or the message box; with `strip_expected`, the strip not showing."""
     steps.wait_shows_anywhere(t, app, f"Other room", 30)
     app.select(f"role=AXCell;label=Other room")
@@ -452,7 +455,8 @@ def end_problems(t: Row, app: kit.App, name: str, first_line: str, step: str, st
     app.select(f"role=AXCell;label={name}")
     steps.wait_open(t, app, name, 30)
     table = wait_seen(t, app, "the conversation's message table", lambda: transcript(app), 30)
-    wait_seen(t, app, f"the newest message “{first_line}”", lambda: b6.message_row(app, first_line), 60)
+    # The conversation opens at its first unread message (row B46), far above the newest one, whose row is then not
+    # loaded: the newest message is looked for after the real scrolling below, not before it.
     strip = None
     if strip_expected:
         try:
@@ -462,7 +466,8 @@ def end_problems(t: Row, app: kit.App, name: str, first_line: str, step: str, st
                     f"nobody verified showed above the message box in 60 s"]
     area = scroll_area_of(app, table) or table
     last = None
-    for _ in range(8):
+    deadline = time.monotonic() + 90
+    while time.monotonic() < deadline:
         app.scroll(f"path={area['path']}", by=600, times=20)
         time.sleep(1)
         now = frame(b6.message_row(app, first_line))
@@ -476,7 +481,7 @@ def end_problems(t: Row, app: kit.App, name: str, first_line: str, step: str, st
     strip = strip_node(app)
     strip_box = frame(strip) if strip else None
     t.note(f"{step}: after scrolling to the end the newest message “{label(row or {})[:80]}” is at {row_box}; the "
-           f"transcript's visible frame {area_box}; the strip {strip_box}; the message box {composer_box}")
+           f"transcript's visible frame {area_box}; the strip “{label(strip)[:70] if strip else None}” {strip_box}; the message box {composer_box}")
     problems = []
     if not row_box or not area_box:
         return [f"{step}: the newest message's row or the transcript has no frame ({row_box}, {area_box})"]
@@ -493,6 +498,20 @@ def end_problems(t: Row, app: kit.App, name: str, first_line: str, step: str, st
     return problems
 
 
+def choose_sharing(t: Row, app: kit.App, choice: str) -> None:
+    """Chooses `choice` in Settings › Privacy & Security's "Send message keys to" and closes Settings."""
+    from rows_d7 import close_settings, settings_window
+    name = kit.plist_value(t.bundle, "CFBundleName")
+    app.menu(f"{name}/Settings…")
+    window = t.wait("the Settings window", lambda: settings_window(app), 25)
+    pane = app.wait_for("the Privacy & Security settings row", 20, role="AXCell", label="Privacy", within=window)
+    app.press(f"path={pane['path']}")
+    popup = app.wait_for("the choice of the devices that get message keys", 30, role="AXPopUpButton", label="Send message keys to")
+    app.in_app_menu(f"path={popup['path']}", choice, "the devices that get message keys")
+    t.note(f"Settings › Privacy & Security: message keys go to “{choice}”")
+    close_settings(t, app)
+
+
 @row("B28", "The end of a conversation can be reached: the newest message shows whole above the message box, without "
             "and with the strip about unverified devices", unlocked=True)
 def b28(t: Row) -> None:
@@ -501,6 +520,10 @@ def b28(t: Row) -> None:
     app = t.launch(agent=False)
     device = steps.sign_in(t, app, server, alice)
     wait_seen(t, app, "the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
+    # Since 01ad71ae75 (11-19) the default sends message keys to every device, so a device its owner has not verified
+    # reads what is sent and the strip says nothing of it; under the narrower choice the strip still names it, which
+    # step 2 needs.
+    choose_sharing(t, app, "Devices Their Owners Verified")
     tag = secrets.token_hex(2)
     name = f"Deep room {tag}"
     room = bob.create_room(name, invite=[alice.user_id])

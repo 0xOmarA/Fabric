@@ -38,11 +38,6 @@ struct SearchPanelRulesTests {
         SearchPerson(user: try! UserId("@\(local):example.org"), name: name)
     }
 
-    /// A preview.
-    static let preview = SearchMessagePreview(
-        event: try! EventId("$m1"), room: try! RoomId("!glass:example.org"), sender: SearchSender(user: nil, name: "Maya"), context: .room(name: "glass", mark: .publicRoom),
-        time: "8:40 AM", body: "Trying clear glass", marks: ["glass"])
-
     /// The content for `text` and `inputs`.
     static func content(_ text: String, _ inputs: SearchPanelInputs) -> SearchPanelContent {
         var inputs = inputs
@@ -69,13 +64,11 @@ struct SearchPanelRulesTests {
         SearchPanelRules.action(of: content.rows[index], reading: read(text), now: now, calendar: calendar)
     }
 
-    /// S2: the focused, empty panel lists the quick filters (In This Conversation only while one is open), at most five
-    /// recent searches newest first, then the recent conversations, with the footer. Fails if In This Conversation shows
-    /// with nothing open, if a sixth recent search is listed, or if the sections change order.
-    @Test func searchSuggestionsShowQuickFiltersRecentSearchesAndRecents() {
+    /// The focused, empty panel offers the newest ten recent queries and the recent conversations.
+    @Test func focusedEmptyPanelShowsRecentSearchesAndConversations() {
         // Arrange
         var inputs = SearchPanelInputs(open: Self.open)
-        inputs.recentSearches = ["six", "five", "four", "three", "two", "one"]
+        inputs.recentSearches = (1...11).reversed().map { "query \($0)" }
         inputs.recentConversations = [Self.conversation("glass"), Self.conversation("left", membership: .other)]
 
         // Act
@@ -83,44 +76,21 @@ struct SearchPanelRulesTests {
         let closed = Self.content("  ", SearchPanelInputs())
 
         // Assert
-        #expect(opened.chips == [.inConversation, .fromMe, .hasLink, .inThread, .more])
+        #expect(opened.chips.isEmpty)
         #expect(opened.sections.map(\.header) == [.recentSearches, .recentConversations])
-        #expect(opened.rows == [.recentSearch("six"), .recentSearch("five"), .recentSearch("four"), .recentSearch("three"), .recentSearch("two"), .recentConversation(Self.conversation("glass"))])
+        #expect(opened.rows == (2...11).reversed().map { .recentSearch("query \($0)") } + [.recentConversation(Self.conversation("glass"))])
         #expect(opened.footer)
-        #expect(closed.chips == [.fromMe, .hasLink, .inThread, .more])
+        #expect(closed.chips.isEmpty)
         #expect(closed.sections.isEmpty)
     }
 
-    /// Q17: each quick filter writes its clause after what is typed, a space and the caret after it; More shows the
-    /// filter list. Fails if a chip replaces the text, writes another clause, or leaves the caret before the space.
-    @Test func quickFilterWritesItsClause() {
-        // Arrange
-        let reading = Self.read("budget")
-        let chips: [SearchQuickFilter] = [.inConversation, .fromMe, .mentionsMe, .hasLink, .inThread, .more]
-
-        // Act
-        let actions = chips.map { SearchPanelRules.action(of: $0, reading: reading, open: Self.open) }
-
-        // Assert
-        #expect(
-            actions == [
-                .write(SearchFieldEdit(text: "budget in:!Designreview:example.org ", caret: 36)), .write(SearchFieldEdit(text: "budget from:me ", caret: 15)),
-                .write(SearchFieldEdit(text: "budget mentions:me ", caret: 19)), .write(SearchFieldEdit(text: "budget has:link ", caret: 16)),
-                .write(SearchFieldEdit(text: "budget is:thread ", caret: 17)), .showFilterList,
-            ])
-    }
-
-    /// S3: typing keeps the quick filters under the field (the lead's decision, Slack's `search/008`) and lists the
-    /// address first, the query row, "Search in" the open conversation (absent once `in:` is written), then Conversations
-    /// (five), Filters, Messages (three), People (three). Fails if the chips go while typing, a section moves, a
-    /// limit is exceeded, or "Search in" shows beside an `in:` clause.
+    /// Typing lists the query, matching conversations, people and recent searches in stable order.
     @Test func typingListsRowsInStableOrder() {
         // Arrange
         var inputs = SearchPanelInputs(open: Self.open)
         inputs.conversations = (1...7).map { SearchPanelConversation(Self.conversation("glass \($0)"), alias: nil) }
         inputs.people = (1...5).map { Self.person("p\($0)", "Glass \($0)") }
-        inputs.namedPerson = Self.person("gla", "Glass Smith")
-        inputs.messages = Array(repeating: Self.preview, count: 4)
+        inputs.recentSearches = ["glass prototype", "sticker pack"]
 
         // Act
         let typed = Self.content("glass", inputs)
@@ -128,33 +98,12 @@ struct SearchPanelRulesTests {
         let address = Self.content("#glass:example.org", inputs)
 
         // Assert
-        #expect(typed.chips == [.inConversation, .fromMe, .hasLink, .inThread, .more])
-        #expect(typed.sections.map(\.header) == [nil, .conversations, .filters, .messages, .people])
+        #expect(typed.chips.isEmpty)
+        #expect(typed.sections.map(\.header) == [nil, .conversations, .people, .recentSearches])
         #expect(typed.sections[0].rows == [.query("glass"), .queryIn("glass", Self.open)])
-        #expect(typed.sections.map(\.rows.count) == [2, 5, 1, 3, 3])
+        #expect(typed.sections.map(\.rows.count) == [2, 5, 3, 1])
         #expect(!scoped.rows.contains { if case .queryIn = $0 { true } else { false } })
         #expect(address.rows.first == .address(.openRoom(try! RoomAlias("#glass:example.org"))))
-    }
-
-    /// M17, the owner's report ("sometimes it would match if a letter is there"): one or two letters show the query row,
-    /// conversations and people, and never messages or filters, whatever the feeds answered; three letters show them.
-    /// Fails if the panel lists messages for one letter.
-    @Test func oneLetterShowsNoMessageSuggestions() {
-        // Arrange
-        var inputs = SearchPanelInputs()
-        inputs.messages = [Self.preview]
-        inputs.namedPerson = Self.person("ava", "Ava")
-        inputs.conversations = [SearchPanelConversation(Self.conversation("alpha"), alias: nil)]
-
-        // Act
-        let one = Self.content("a", inputs)
-        let two = Self.content("ab", inputs)
-        let three = Self.content("abc", inputs)
-
-        // Assert
-        #expect(one.sections.map(\.header) == [nil, .conversations])
-        #expect(two.sections.map(\.header) == [nil, .conversations])
-        #expect(three.sections.map(\.header) == [nil, .conversations, .filters, .messages])
     }
 
     /// S5: after a modifier's colon only its values show, filtered by what follows; choosing one writes the clause and a
@@ -171,16 +120,13 @@ struct SearchPanelRulesTests {
         let dates = Self.content("before:", SearchPanelInputs())
         let yes = Self.content("on:yes", SearchPanelInputs())
         let has = Self.content("-has:li", SearchPanelInputs())
-        let hasChosen = Self.action("-has:li", has, row: 0)
 
         // Assert
         #expect(from.rows == [.value(.from, .me), .value(.from, .person(Self.person("maya", "Maya Patel")))])
         #expect(chosen == .write(SearchFieldEdit(text: "budget from:@maya:example.org ", caret: 30)))
-        #expect(dates.rows.count == 8)
-        #expect(dates.rows.prefix(4) == [.value(.before, .date(.today)), .value(.before, .date(.yesterday)), .value(.before, .date(.lastSevenDays)), .value(.before, .date(.lastThirtyDays))])
-        #expect(dates.rows.dropFirst(4).first == .value(.before, .date(.month(year: 2026, month: 11))))
-        #expect(yes.rows == [.value(.on, .date(.yesterday))])
-        #expect(hasChosen == .write(SearchFieldEdit(text: "-has:link ", caret: 10)))
+        #expect(dates.rows == [.query("before:")])
+        #expect(yes.rows.isEmpty && yes.sections.first?.notice == .unreadableDate("yes"))
+        #expect(has.rows == [.query("-has:li")])
     }
 
     /// Q12, O2: the date values write what they mean: Last 7 Days as `after:` the day seven days back, a month on `on:` as
@@ -198,9 +144,7 @@ struct SearchPanelRulesTests {
         #expect(month == "during:2026-09")
     }
 
-    /// S7: a value that names nothing says so in one row, with the closest matches under it; a date that cannot be read
-    /// says so; a date in digits is offered as typed. Fails if an unresolved filter shows nothing, or a readable date is
-    /// called unreadable.
+    /// Unreadable filter values show a notice. Calendar-checked date syntax stays searchable.
     @Test func unresolvedFilterSaysSoAndOffersMatches() {
         // Arrange
         var inputs = SearchPanelInputs()
@@ -210,13 +154,15 @@ struct SearchPanelRulesTests {
         let person = Self.content("from:avva", inputs)
         let conversation = Self.content("in:desgn", inputs)
         let someday = Self.content("before:someday", inputs)
-        let typed = Self.content("before:2026-10-02", inputs)
+        let impossible = Self.content("on:2026-02-29", inputs)
+        let typed = Self.content("on:2028-02-29", inputs)
 
         // Assert
         #expect(person.sections.first?.notice == .noPerson("avva"))
         #expect(conversation.sections.first?.notice == .noConversation("desgn"))
-        #expect(someday.sections.first?.notice == .unreadableDate("someday"))
-        #expect(typed.rows == [.value(.before, .date(.typed("2026-10-02")))])
+        #expect(someday.rows.isEmpty && someday.sections.first?.notice == .unreadableDate("someday"))
+        #expect(impossible.rows.isEmpty && impossible.sections.first?.notice == .unreadableDate("2026-02-29"))
+        #expect(typed.rows == [.query("on:2028-02-29")] && typed.sections.first?.notice == nil)
     }
 
     /// S8, S9, Q13: a modifier Fabric does not have, and a star with fewer than three letters, show one notice and
@@ -251,22 +197,6 @@ struct SearchPanelRulesTests {
         #expect(written == .write(SearchFieldEdit(text: "budget from:", caret: 12)))
     }
 
-    /// S3 row 3: a term naming a person becomes `from:` that person in place of the term. Fails if the clause is added
-    /// after the term instead of replacing it.
-    @Test func termNamingAPersonOffersTheFromFilter() throws {
-        // Arrange
-        var inputs = SearchPanelInputs()
-        inputs.namedPerson = Self.person("ava", "Ava Chen")
-        let content = Self.content("budget ava", inputs)
-        let index = try #require(content.rows.firstIndex(of: .filter(.from(Self.person("ava", "Ava Chen")))))
-
-        // Act
-        let action = Self.action("budget ava", content, row: index)
-
-        // Assert
-        #expect(action == .write(SearchFieldEdit(text: "budget from:@ava:example.org ", caret: 29)))
-    }
-
     /// R12: a name beginning with the query before one whose later word begins with it, before the rest; then by use
     /// (Slack's frecency); then alphabetically. Fails if use outranks the name's beginning, or ties are not alphabetical.
     @Test func namesOrderByBeginningThenUseThenAlphabet() {
@@ -283,25 +213,25 @@ struct SearchPanelRulesTests {
         #expect(SearchNameOrder.frecency([Self.now.addingTimeInterval(-100 * 86400)], now: Self.now) == 0)
     }
 
-    /// O6, V4: recent searches keep five, newest first, a search run again moves up, one can be removed and Clear removes
-    /// all. Fails if a sixth is kept, a repeat is listed twice, or Clear leaves one.
-    @Test func recentSearchesKeepFiveAndClear() async {
+    /// O6, V4: recent searches keep ten, newest first, a search run again moves up, one can be removed and Clear removes
+    /// all. Fails if an eleventh is kept, a repeat is listed twice, or Clear leaves one.
+    @Test func recentSearchesKeepTenAndClear() async {
         // Arrange
         let recents = InMemoryRecentSearches()
 
         // Act
-        for query in ["one", "two", "three", "four", "five", "six", "three", " "] {
+        for query in (1...12).map({ "query \($0)" }) + ["query 4", " "] {
             await recents.remember(query)
         }
         let kept = await recents.recent()
-        await recents.forget("five")
+        await recents.forget("query 5")
         let afterForget = await recents.recent()
         await recents.forgetAll()
         let afterClear = await recents.recent()
 
         // Assert
-        #expect(kept == ["three", "six", "five", "four", "two"])
-        #expect(afterForget == ["three", "six", "four", "two"])
+        #expect(kept == ["query 4"] + (3...12).reversed().filter { $0 != 4 }.map { "query \($0)" })
+        #expect(afterForget == kept.filter { $0 != "query 5" })
         #expect(afterClear.isEmpty)
     }
 

@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricPresentation
 import Foundation
 import ImageIO
@@ -22,6 +23,75 @@ struct NewMessagePaneTests {
     /// Ben, whom only the directory lists.
     nonisolated private static let ben = try! UserId("@ben:example.org")
 
+    /// A114: the recipient label shares the editor's first baseline and stays there if chips wrap.
+    @Test func recipientLabelSharesTheNativeInputBaseline() async throws {
+        // Arrange
+        let scene = try await Self.typed("")
+        let field = scene.pane.field
+        let header = try #require(Self.parent(of: field, under: scene.pane.view))
+        let label = try #require(header.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == L10n.newMessageTo() })
+
+        // Act
+        let caption = Self.baseline(label, in: header)
+        let input = Self.baseline(field.input, in: field)
+        let entry = field.convert(CGPoint(x: 0, y: input), to: header).y
+        field.setTokens((1...12).map { PersonToken(unknown: "Example recipient \($0)") })
+        scene.draw()
+        let wrappedCaption = Self.baseline(label, in: header)
+
+        // Assert
+        #expect(label.font == field.input.font)
+        #expect(abs(caption - entry) <= 0.5)
+        #expect(field.lineCount > 1 && abs(wrappedCaption - caption) <= 0.5)
+    }
+
+    /// The view under `root` whose subviews hold `child`, found top down: `NSView.superview` is an `unowned(unsafe)`
+    /// reference, which strict memory safety refuses outside an unsafe island.
+    private static func parent(of child: NSView, under root: NSView) -> NSView? {
+        if root.subviews.contains(where: { $0 === child }) {
+            return root
+        }
+        return root.subviews.lazy.compactMap { parent(of: child, under: $0) }.first
+    }
+
+    /// Owner report 16: with the To field focused and empty, its placeholder draws on the line the same words take once
+    /// typed, not on the 5 pt higher line AppKit's cell lays this font out on.
+    @Test func recipientPlaceholderSitsOnTheLineTypedTextTakes() async throws {
+        // Arrange
+        let scene = try await Self.typed("")
+        let input = scene.pane.field.input
+        try #require(scene.window.makeFirstResponder(input))
+        let editor = try #require(input.currentEditor() as? NSTextView)
+        editor.insertionPointColor = .clear
+        scene.draw()
+        let placeholder = try #require(Self.inkRows(of: input))
+
+        // Act
+        editor.insertText(L10n.newMessageToPlaceholder(), replacementRange: editor.selectedRange())
+        scene.draw()
+        let typed = try #require(Self.inkRows(of: input))
+
+        // Assert
+        #expect(abs(placeholder.top - typed.top) <= 0.5 && abs(placeholder.bottom - typed.bottom) <= 0.5,
+                "placeholder \(placeholder), typed \(typed) in a \(input.bounds.height) pt field")
+    }
+
+    /// The top and bottom, in points from the top, of everything `view` and its subviews draw.
+    private static func inkRows(of view: NSView) -> (top: CGFloat, bottom: CGFloat)? {
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        let scale = CGFloat(rep.pixelsHigh) / view.bounds.height
+        let rows = (0..<rep.pixelsHigh).filter { y in (0..<rep.pixelsWide).contains { (rep.colorAt(x: $0, y: y)?.alphaComponent ?? 0) > 0.1 } }
+        guard let first = rows.first, let last = rows.last else { return nil }
+        return (CGFloat(first) / scale, CGFloat(last + 1) / scale)
+    }
+
+    /// A native control's first baseline in its parent's coordinates.
+    private static func baseline(_ label: NSTextField, in parent: NSView) -> CGFloat {
+        let face = label.alignmentRect(forFrame: label.frame)
+        return parent.isFlipped ? face.minY + label.firstBaselineOffsetFromTop : face.maxY - label.firstBaselineOffsetFromTop
+    }
+
     /// An Accessibility press on a suggestion (VoiceOver, Voice Control, an outside driver) chooses the person, as a
     /// click does.
     @Test func accessibilityPressOnASuggestionChoosesThePerson() async throws {
@@ -38,21 +108,46 @@ struct NewMessagePaneTests {
         #expect(scene.pane.picker.panel.isHidden)
     }
 
-    /// A click on a suggestion chooses the person.
-    @Test func clickOnASuggestionChoosesThePerson() async throws {
+    /// The pressed suggestion and query survive a drag away, and a later click chooses the person once.
+    @Test func suggestionCommitsOnlyOnReleaseInside() async throws {
         // Arrange
         let scene = try await Self.typed("av")
-        let row = try #require(scene.pane.picker.panel.rows.last)
-        let click = try #require(
-            NSEvent.mouseEvent(
-                with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: scene.window.windowNumber, context: nil, eventNumber: 0,
-                clickCount: 1, pressure: 1))
+        let panel = scene.pane.picker.panel
+        let row = try #require(panel.rows.first as? SuggestionRowView)
+        scene.pane.view.layoutSubtreeIfNeeded()
+        let inside = row.convert(CGPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil)
+        let outside = row.convert(CGPoint(x: row.bounds.midX, y: row.bounds.maxY + 1), to: nil)
+        let down = try Self.pointer(.leftMouseDown, at: inside, in: scene.window)
+        let drag = try Self.pointer(.leftMouseDragged, at: outside, in: scene.window)
+        let cancel = try Self.pointer(.leftMouseUp, at: outside, in: scene.window)
+        let release = try Self.pointer(.leftMouseUp, at: inside, in: scene.window)
 
         // Act
-        row.mouseDown(with: click)
+        row.mouseDown(with: down)
+        let holding = row.showingPress && scene.pane.field.tokens.isEmpty && !panel.isHidden
+        row.mouseDragged(with: drag)
+        let draggedOff = !row.showingPress && !panel.isHidden
+        row.mouseUp(with: cancel)
+        let cancelled = scene.pane.field.tokens.isEmpty && !panel.isHidden && panel.current?.user == Self.ava
+        row.mouseUp(with: release)
+        let unmatchedRelease = scene.pane.field.tokens.isEmpty
+        row.mouseDown(with: down)
+        row.mouseUp(with: release)
 
         // Assert
-        #expect(scene.pane.field.tokens.compactMap(\.user) == [Self.ben])
+        #expect(holding)
+        #expect(draggedOff)
+        #expect(cancelled)
+        #expect(unmatchedRelease)
+        #expect(scene.pane.field.tokens.compactMap(\.user) == [Self.ava])
+        #expect(panel.isHidden)
+    }
+
+    /// Builds an event sent directly to the offscreen row.
+    private static func pointer(_ type: NSEvent.EventType, at point: CGPoint, in window: NSWindow) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(
+            with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+            clickCount: 1, pressure: 1))
     }
 
     /// ↓ then Return chooses the second person.
@@ -150,16 +245,24 @@ struct NewMessagePaneTests {
         #expect(scene.requests == [.people([Self.ava], unknown: false), .people([], unknown: false)])
     }
 
-    /// A grey chip that finds no one tells the window, which then shows no composer.
+    /// Committing and removing an unmatched recipient immediately show and clear its recovery hint.
     @Test func chipThatFindsNoOneIsTold() async throws {
         // Arrange
-        let scene = try await Self.typed("")
+        let scene = try await Self.typed("unmatched")
 
         // Act
-        scene.pane.field.add(PersonToken(unknown: "zz top"))
+        let committed = scene.pane.picker.commitTyped()
+        let chip = try #require(scene.pane.field.chips.first)
+        let message = scene.pane.notice.stringValue
+        let visible = !scene.pane.notice.isHidden
+        let help = chip.accessibilityHelp()
+        let removed = chip.removeButton.accessibilityPerformPress()
 
         // Assert
-        #expect(scene.requests == [.people([], unknown: true)])
+        #expect(committed && visible && message == L10n.newMessageUnknownChosen())
+        #expect(help?.isEmpty == false && removed)
+        #expect(scene.pane.notice.isHidden && scene.pane.field.tokens.isEmpty)
+        #expect(scene.requests == [.people([], unknown: true), .people([], unknown: false)])
     }
 
     /// Return in the emptied To field moves the cursor on to the composer under the pane.

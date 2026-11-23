@@ -11,6 +11,7 @@
 # A screen added here needs a render that writes it; a suite added here needs a shard.
 
 suite ShellRenders
+suite StoreFailureShellRenders
 suite AssembledWindowRenders
 suite SlackReplicaRenders
 suite SidebarRenders
@@ -18,12 +19,14 @@ suite RailPreviewRenders
 suite SearchRenders
 suite SearchPageRenders
 suite DetailsRenders
+suite ProfileVariantRenders
 suite PeopleReplicaRenders
 suite PinsTabRenders
 suite ThreadsTabRenders
 suite FilesTabRenders
 suite MediaViewerRenders
 suite SettingsRenders
+suite SettingsRowTextRenders
 suite SettingsReplicaRenders
 suite SettingsSheetRenders
 suite ActivityLinesRenders
@@ -32,11 +35,16 @@ suite CallWindowRenders
 suite CallCorpusRenders
 suite CallReplicaRenders
 suite FormsRenders
+suite LogExportSheetRenders
+suite AppKitFormSurfaceRenders
+suite AdministrationFormRenders
 suite FormsReplicaRenders
 suite HealthRenders
 suite AuthenticationDialogRenders
 suite ActionsRenders
 suite SendStatesRenders
+suite DockMenuRenders
+suite AccessibilityRenders
 suite ThreadImageFitRenders
 suite SmallestTileRenders
 suite ComposerRenders
@@ -52,16 +60,20 @@ screen s9/thread-image-fit.*,s9/thread-image-fit-narrowest.* Pictures, a file an
 screen s4-search/results-*,people-replica/gallery-search.* Search with results
 screen s13/group-about.*,s13/group-about-admin.*,s13/group-settings.*,s13/space-about.*,people-replica/slack-039-about.*,people-replica/slack-043-settings.* The details panel: About and Settings tabs
 screen s3/design-review-pins.*,s3/design-review-files-*.*,s3/design-review-threads.*,s3/glass-experiments-threads-empty.* The details tabs in the header: Pins, Files and Threads (and the Threads tab empty)
-screen c71/fitted.*,c71/zoomed.*,c71/loading.*,c71/failed.*,c71/video.* The media viewer over the window: fitted, zoomed, loading, failed and a video (C71)
+screen c71/fitted.*,c71/zoomed.*,c71/loading.*,c71/failed.*,c71/failed-bright-permanent.*.standard.760x480.png,c71/failed-bright-permanent.*.high.760x480.png,c71/video-loading.*,c71/video.*,c71/video-failed.* The media viewer over the window: fitted, zoomed, loading, failed and paused or unreadable video (C71)
 screen s13/group-members*,people-replica/slack-041-members.* The details panel's Members tab (the member list)
 screen s13/person-*,people-replica/slack-024-profile-card.*,people-replica/gallery-profile.* A profile (panel, page and card)
 screen s24/*,s24-replica/*,s24-this-mac/* Every Settings pane
+screen c-settings-row-text/* Calls and Messages and Media status actions
 screen s25/ring-*,s25/row23-ben-ringing.*,replica/replica-invitation.* The call ringing
-screen s25/video-connected.*,s25/audio-connected.*,s25/row23-call-window.*,replica/replica-huddle-window.*,replica/replica-mini-window-connected.* The call window live
+screen s25/video-connected.*,s25/sharing-with-camera-minimum.*,s25/audio-connected.*,s25/row23-call-window.*,replica/replica-huddle-window.*,replica/replica-mini-window-connected.* The call window live
 screen s25/ended.*,s25/ended-call-back.* The call window ended
 screen s25/row23-alice-call.*,replica/replica-mini-window.* The docked call bar in the main window
 screen s15/*,s17/*,s17-replica/*,s18/*,s24-sheets/*,s22-dialogs/*,s8/delete-modal.* Each sheet
 screen s30/*,s24-failures/*,s20/* Each alert and notice
+screen c-export-logs/* Export Logs through its disclosure, progress and outcomes
+screen c-appkit-form-surfaces/* Native sheet panels, tabs and confirmation toasts
+screen c-administration/* Server Administration in a short window
 screen s8/hover-bar.*,s8/reactions-and-replies.* The hover bar on a message
 screen s8/menu-own.*,s8/menu-others.* A message's menu
 screen s11/emoji-picker*,s8/emoji-picker.* The emoji picker
@@ -69,7 +81,22 @@ screen s4/narrowest-long-names.* The list pane at its narrowest (200 pt), with l
 screen s4/long-names.* The list pane with long names at its default width
 screen s4/home*,s4/dms.*,s4/space.*,s3/rail-* The list pane and the rail
 screen s11/* The message box
+screen s11/new-message-empty.*,s11/new-message-selected.*,s11/new-message-invalid.*,s11/new-message-suspended.* New Message's recipient and restriction states at the minimum window size
+screen s11/chip-remove-overhang.*,s11/chip-remove-held.*,s11/chip-remove-release-away.*,s11/chip-remove-focus.* The attachment Remove action during hover, hold, release away and keyboard focus
 screen replica/owner-01-dm-messages.*,replica/owner-02-dm-composer.* The owner's two Slack pictures side by side
 screen-light signin-replica/* Sign-in and first run beside Slack (light only, as Slack's captures)
-screen s22/* Standalone sign-in and registration
+screen s22/* Standalone sign-in, registration and password reset
 screen s23/* First run and recovery setup
+screen s26/document-ready.*,s26/document-loading.*,s26/document-unavailable.*,s26/document-retried.* Quick Look follows the selected document through loading, failure and retry (3.26.2)
+
+screen s8/link-preview-partial.* A message keeps its loaded preview during another link read
+screen s8/link-preview-thumbnail.* An eighty point link thumbnail below its visible Hide Preview control
+screen s8/link-preview-wide-crop.* The same column with a wide link preview crop
+screen s8/link-preview-retry-held.* The resolved preview remains visible while a second fetch is held
+screen s8/link-preview-retry-ready.* The ready preview pair with the reader's anchor visible
+screen s8/link-preview-edited-away.* An edit removes the last link and its card from the transcript
+screen s8/link-preview-policy-denied.* The conversation denies previews while the reader's anchor remains visible
+screen dock-menu/dock-menu.* The Dock menu: Not Delivered and Mentions at their cap of five, Show All Mentions, New Message
+screen dock-menu/dock-menu-accounts.* The Dock menu's account submenu, an unreadable account dimmed with its reason
+screen s32/design-review.* Design Review with its message box at the smallest (11 pt) and the largest (30 pt) text step
+screen s32/design-review-thread.* Its thread in the right card at the smallest and the largest text step

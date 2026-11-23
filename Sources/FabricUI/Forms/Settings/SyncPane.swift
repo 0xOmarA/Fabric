@@ -269,4 +269,10 @@ extension HealthLine {
             glyph: .syncing, text: SyncPageCopy.windowStatus(overview), button: (SyncPageCopy.openSettings, .fix(.showSettings(.sync))),
             progress: overview.fraction, pinned: true)
     }
+
+    /// The footer's lines with the history sync's after them while conversations are left; its line is pinned, so the
+    /// footer shows it whole after anything that needs the person now and folds the reminders (`footerRows(_:limit:)`).
+    package static func withHistorySync(_ lines: [HealthLine], _ overview: SyncPageOverview?) -> [HealthLine] {
+        lines + [historySync(overview)].compactMap { $0 }
+    }
 }

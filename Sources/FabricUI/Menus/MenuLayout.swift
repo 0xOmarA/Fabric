@@ -118,6 +118,8 @@ nonisolated package enum MenuLayout {
             .item(WindowShortcuts.unreadFilter.menuItem),
             .item(WindowShortcuts.peopleFilter.menuItem),
             .item(WindowShortcuts.mentionsFilter.menuItem),
+            .item(NavigationShortcuts.allUnreads.menuItem),
+            .accounts,
             .separator,
             .item(WindowShortcuts.threads.menuItem),
             .separator,
@@ -156,10 +158,7 @@ nonisolated package enum MenuLayout {
                 WindowShortcuts.nextUnread.menuItem),
             .item(
                 WindowShortcuts.previousUnread.menuItem),
-        ] + PinnedShortcut.allCases.map { pin in
-            .item(WindowShortcuts.pinned(pin).menuItem)
-        } + [
-            .item(WindowShortcuts.firstUnpinned.menuItem),
+            .submenu(favourites),
             .separator,
             .item(WindowShortcuts.jumpToLatest.menuItem),
             .item(MessageShortcuts.jumpToFirstUnread.menuItem),
@@ -172,6 +171,14 @@ nonisolated package enum MenuLayout {
             .item(WindowShortcuts.leaveConversation.menuItem),
             .item(WindowShortcuts.forgetConversation.menuItem),
             .item(WindowShortcuts.removeFromList.menuItem),
+        ])
+
+    /// The live Favourites section, with the first conversation after it as the final choice.
+    private static let favourites = MenuSpec(
+        title: .menuGoToFavourite, role: .favourites,
+        entries: PinnedShortcut.allCases.map { .item(WindowShortcuts.pinned($0).menuItem) } + [
+            .separator,
+            .item(WindowShortcuts.firstUnpinned.menuItem),
         ])
 
     /// Format.
@@ -211,6 +218,7 @@ nonisolated package enum MenuLayout {
         title: .menuHelp, role: .help,
         entries: [
             .item(WindowShortcuts.fabricHelp.menuItem),
+            .item(WindowShortcuts.keyboardShortcutsMenuAlias),
             .separator,
             .item(WindowShortcuts.exportLogs.menuItem),
             .item(WindowShortcuts.reportProblem.menuItem),
@@ -243,6 +251,8 @@ nonisolated package enum MenuRole: Sendable, Hashable {
     case view
     /// Conversation.
     case conversation
+    /// Conversation › Go to Favourite.
+    case favourites
     /// Format.
     case format
     /// Window.
@@ -263,6 +273,8 @@ nonisolated package indirect enum MenuEntry: Sendable {
     case services
     /// Conversation › Tags ›, whose items W14.4 fills when the submenu opens.
     case tags
+    /// The native submenu for switching signed-in accounts.
+    case accounts
     /// A separator.
     case separator
 }

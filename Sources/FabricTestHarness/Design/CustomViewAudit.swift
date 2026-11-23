@@ -46,9 +46,12 @@ package struct CustomViewCatalog: Sendable, Equatable {
         entries: [
             "AvatarView", "MemberStackView", "CountTileView", "FacepileView", "CountPillView", "UnreadDotView", "TypingDotsView", "FieldView",
             "ListWashView", "FloatingCardView", "BannerCardView", "TextStateView", "ListStateView", "FullPageStateView", "SkeletonView",
-            "LocalNoticeBandView", "InlineErrorLineView", "ContentButton", "SheetHeaderView", "SheetTabsView", "ContentCardView", "FlippedRowView",
+            "LocalNoticeBandView", "ContentButton", "SheetHeaderView", "SheetTabsView", "ContentCardView",
             "ToastView", "NewMessagesCapsule", "CardEdgeOverlay", "TintedPushButton", "DecorativeImageView",
-        ].map { ListedView(className: "FabricUI." + $0, listedBy: .designSystem, reason: "a shared component of DESIGN.md 2.1") })
+        ].map { ListedView(className: "FabricUI." + $0, listedBy: .designSystem, reason: "a shared component of DESIGN.md 2.1") } + [
+            ListedView(className: "FabricComponents.FlippedFormDocumentView", listedBy: .designSystem, reason: "the shared flipped form container"),
+            ListedView(className: "FabricComponents.InlineNoticeView", listedBy: .designSystem, reason: "the shared C69 inline notice"),
+        ])
 }
 
 /// One listed custom view class.

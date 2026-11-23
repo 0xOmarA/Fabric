@@ -229,6 +229,8 @@ nonisolated package enum SetupCopy {
     package static let deviceGrantTitle = "Sign in with another device"
     /// The device grant page's body.
     package static let deviceGrantBody = "Scan with a device where you're signed in"
+    /// Visible only while a short device sign-in needs scrolling.
+    static let deviceGrantScrollHint = "Scroll to see the code and its entry address"
     /// The device grant's status line.
     package static let waiting = "Waiting…"
     /// The QR code's VoiceOver label.
@@ -416,6 +418,10 @@ nonisolated package enum SetupCopy {
     package static let useRecoveryKey = "Use Recovery Key"
     /// Verify This Mac's leading footer button.
     package static let skipForNow = "Skip for Now"
+    /// Status while the account records that the recovery key has been saved.
+    package static let recordingSavedKey = "Recording that you saved the recovery key…"
+    /// Why the confirmation did not start while another security action runs.
+    package static let securityActionInProgress = "Another security action is in progress. Try again when it finishes."
     /// Keep Your Messages Safe's title.
     package static let keepSafeTitle = "Keep your messages safe"
     /// Keep Your Messages Safe's body.
@@ -440,10 +446,26 @@ nonisolated package enum SetupCopy {
     package static let recoveryKeyLabel = "Recovery key"
     /// Keep Your Messages Safe's leading footer button.
     package static let later = "Later"
+    /// First-run overview read failed; the independent steps remain available.
+    package static let firstRunSecurityReadFailed = "Couldn’t check this account’s security setup."
+    /// The retried security overview is being read.
+    package static let firstRunSecurityReading = "Checking this account’s security setup…"
     /// Get Notified's title.
     package static let notifyTitle = "Get notified"
     /// Get Notified's body.
     package static let notifyBody = "Fabric can notify you about new messages, even when it's closed."
+    /// The background permission step's own heading.
+    package static let loginItemsTitle = "Run in the background"
+    /// The notification step's pending state.
+    package static let awaitingNotificationPermission = "Waiting for your answer in macOS…"
+    /// The notification request failed and can be retried from the same step.
+    package static let notificationPermissionUnavailable = "Couldn’t finish asking macOS about notifications. Choose Turn On Notifications to ask again, or Not Now."
+    /// Distinguishes the overview retry from the retry of the permission action.
+    package static let firstRunRetrySecurity = "Retry Security Check"
+    /// The user's permission decision shown on the next step.
+    package static let notificationPermissionAllowed = "Notifications are on."
+    /// The user's permission decision shown on the next step.
+    package static let notificationPermissionDeclined = "Notifications are off."
     /// The Login Items step's body, explaining the system's prompt before it appears.
     package static let loginItemsBody =
         "To get new messages while it's closed, Fabric runs a background item. macOS asks you to allow it in Login Items."
@@ -451,6 +473,8 @@ nonisolated package enum SetupCopy {
     package static let notNow = "Not Now"
     /// Get Notified's primary.
     package static let turnOnNotifications = "Turn On Notifications"
+    /// The primary action for the Login Items handoff within Get Notified.
+    package static let allowBackgroundActivity = "Allow Background Activity"
     /// Done's title.
     package static let doneTitle = "You're signed in"
     /// Done's body, the Matrix ID emphasised.

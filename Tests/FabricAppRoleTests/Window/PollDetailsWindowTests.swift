@@ -46,9 +46,11 @@ struct PollDetailsWindowTests {
 
         // Act
         open.window.timeline.perform(.pollDetails, on: row)
-        await open.scene.settle { surfaces.pollDetails != nil }
+        let showedShellImmediately = surfaces.pollDetails?.content.groups.isEmpty == true
+        await open.scene.settle { surfaces.pollDetails?.content.groups.isEmpty == false }
         let groups = surfaces.pollDetails?.content.groups
         surfaces.pollDetails?.loadViewIfNeeded()
+        await open.scene.settle { surfaces.pollDetails?.avatarViews.first?.content == .photo(photo) }
         let voterPhoto = surfaces.pollDetails?.avatarViews.first?.content
         let heldWhileShown = open.session.ui.presented.contains(.pollDetails)
         surfaces.pollDetails?.dismiss?()
@@ -56,6 +58,7 @@ struct PollDetailsWindowTests {
         await open.close()
 
         // Assert
+        #expect(showedShellImmediately)
         #expect(groups?.map(\.title) == ["Wednesday", "Tuesday", "No Votes"])
         #expect(groups?.first?.rows.map(\.user) == ["@alice:fabric.test"])
         #expect(groups?.last?.rows.map(\.user) == ["@me:fabric.test"])

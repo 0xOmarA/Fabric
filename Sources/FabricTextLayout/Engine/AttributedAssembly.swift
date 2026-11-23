@@ -10,12 +10,17 @@ internal import Foundation
 /// dictionary.
 enum AttributedAssembly {
     /// The attributed string of `content` laid out at `width`.
-    static func attributedString(of content: BuiltContent, metrics: StyleMetrics, width: Double) -> NSAttributedString {
+    static func attributedString(
+        of content: BuiltContent, metrics: StyleMetrics, width: Double, searchHighlights: [Range<Int>] = []
+    ) -> NSAttributedString {
         let string = NSMutableAttributedString(string: content.text)
         let mutable = string as CFMutableAttributedString
         for run in content.runs {
             let attributes = LayoutResources.attributes(for: run.attributes, metrics: metrics)
             CFAttributedStringSetAttributes(mutable, CFRange(run.range), attributes as CFDictionary, true)
+            if !searchHighlights.isEmpty, case .glyphs = run.attributes.content {
+                applySearchHighlights(searchHighlights, to: run, in: mutable)
+            }
         }
         for paragraph in content.paragraphs where !paragraph.range.isEmpty {
             let style = LayoutResources.paragraphStyle(
@@ -23,6 +28,19 @@ enum AttributedAssembly {
             CFAttributedStringSetAttribute(mutable, CFRange(paragraph.range), kCTParagraphStyleAttributeName, style)
         }
         return string
+    }
+
+    /// Applies the result ink and face before Core Text measures or breaks the line.
+    private static func applySearchHighlights(_ highlights: [Range<Int>], to run: AttributeRun, in string: CFMutableAttributedString) {
+        for highlight in highlights where highlight.overlaps(run.range) {
+            let overlap = CFRange(highlight.clamped(to: run.range))
+            CFAttributedStringSetAttribute(string, overlap, LayoutResources.inkRoleAttribute as CFString, LineInkRole.searchMatch.rawValue as CFString)
+            let font = run.attributes.font
+            if font.family == .text {
+                let markedFont = FontKey(family: font.family, weight: .semibold, slant: font.slant, size: font.size)
+                CFAttributedStringSetAttribute(string, overlap, kCTFontAttributeName, LayoutResources.font(for: markedFont))
+            }
+        }
     }
 }
 
@@ -53,7 +71,7 @@ extension ParagraphFormat {
         case .tableRow(let columns) where columns > 1:
             let column = max((width - indents.following) / Double(columns), 1)
             return (1..<columns).map { indents.following + Double($0) * column }
-        case .tableRow, .text, .code, .rule:
+        case .tableRow, .text, .emojiOnly, .code, .rule:
             return []
         }
     }

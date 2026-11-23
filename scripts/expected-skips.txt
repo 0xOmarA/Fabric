@@ -17,6 +17,8 @@ FabricCapabilityTests.SynapseFirstSyncReportTests/firstSyncOfTheAcceptanceRowsAc
 FabricDesignTests.LocaleRendersChild/childRendersItsLocale()	the entry point of a child process its parent test starts; it runs inside that test, never on its own
 FabricDesignTests.ShellRightToLeftChild/childPlacesTheRingMirrorOverTheListPane()	the entry point of a child process its parent test starts; it runs inside that test, never on its own
 FabricDesignTests.ShellRightToLeftChild/childRendersTheShellRightToLeft()	the entry point of a child process its parent test starts; it runs inside that test, never on its own
+FabricDesignTests.ThemeWindowRendersChild/aChosenThemeRedrawsEveryOpenWindowInPlace()	the entry point of a child process its parent test starts; it runs inside that test, never on its own
+FabricDesignTests.ThemeWindowRendersChild/twoMadeUpThemesDrawTheWholeWindow()	the entry point of a child process its parent test starts; it runs inside that test, never on its own
 FabricHostTests.OwnFootprintReportTests/heapInUseCountsABlockTheProcessHolds()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricHostTests.OwnFootprintReportTests/processMarkKeepsTheMaximumAReadingAnswered()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricIntegrationTests.MediaTransferReportTests/encryptedFourGigabyteTransferFootprintReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check

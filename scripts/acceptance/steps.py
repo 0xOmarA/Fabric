@@ -18,16 +18,20 @@ UNREADABLE_WORDS = (
 )
 
 
-# The verification surface's name (Sources/FabricUI/Forms/Security/VerificationCopy.swift `title`). Since develop
-# 9d9d0b389 the flow is a sheet on the main window's topmost sheet (first run's pages while they show), an AXSheet named
-# "Verify" inside the main window; before, it was a window of its own titled "Verify". Rows find it with
-# `verification_surface`, which accepts either.
+# The verification surface is an AXSheet inside the main window. The current named sheet uses "Verify <subject>"
+# (VerificationSubject.title); older copies use "Verify" for an attached sheet or a separate window.
 VERIFICATION_TITLE = "Verify"
 
 
 def verification_surface(tree):
-    """The node of the verification surface in one tree read: an AXSheet or an AXWindow titled "Verify", or None."""
-    return next((n for n in tree if n.get("role") in ("AXSheet", "AXWindow") and n.get("title") == VERIFICATION_TITLE), None)
+    """The named verification surface in one tree read, preferring the innermost sheet."""
+    for node in reversed(tree):
+        name = kit.name_of(node)
+        if node.get("role") == "AXSheet" and (name == VERIFICATION_TITLE or name.startswith(VERIFICATION_TITLE + " ")):
+            return node
+        if node.get("role") == "AXWindow" and name == VERIFICATION_TITLE:
+            return node
+    return None
 
 
 # The titles of the first-run pages the window shows after every sign-in (Sources/FabricUI/Onboarding/SetupCopy.swift),
@@ -35,9 +39,14 @@ def verification_surface(tree):
 # Mac's Skip for Now; Done on the last page). Each page has its own: every page also carries a Back that is disabled,
 # so a skip looked up from a shared list could find that one when the page's own was not drawn yet, and a press on a
 # disabled button changes nothing.
-FIRST_RUN_TITLES = ("Verify this Mac", "Enter your recovery key", "Keep your messages safe", "Get notified", "You're signed in")
-FIRST_RUN_SKIP = {"Verify this Mac": "Skip for Now", "Enter your recovery key": "Back", "Keep your messages safe": "Later",
-                  "Get notified": "Not Now", "You're signed in": "Done"}
+FIRST_RUN_SKIP = {
+    "Verify this Mac": "Skip for Now",
+    "Enter your recovery key": "Back",
+    "Keep your messages safe": "Later",
+    "Get notified": "Not Now",
+    "Run in the background": "Not Now",
+    "You're signed in": "Done",
+}
 # How long a first-run page may take, from the moment its title can be read, to offer its skip enabled.
 FIRST_RUN_PAGE_BOUND = 20
 # How many reads in a row, a quarter of a second apart, must find the window with no sheet before the first-run pages
@@ -50,7 +59,7 @@ FIRST_RUN_CLOSED_READS = 4
 def first_run_page(app: kit.App) -> Optional[str]:
     """The title of the first-run page the window shows, or None while it shows none."""
     shown = set(app.texts())
-    return next((title for title in FIRST_RUN_TITLES if title in shown), None)
+    return next((title for title in FIRST_RUN_SKIP if title in shown), None)
 
 
 def window_shows_a_sheet(app: kit.App) -> Optional[bool]:
@@ -117,8 +126,8 @@ def skip_first_run(t: kit.Row, app: kit.App, timeout: float = 60, required: bool
         except kit.Fail:
             raise kit.Fail(f"the first-run page “{page}” did not offer {skip}, enabled, within {FIRST_RUN_PAGE_BOUND} s "
                            f"of its title; its buttons: {buttons(app)}") from None
-        # Get Notified's two halves share their title and their skip, so a page counts as left once the window's words
-        # change; they are read after the skip is offered, so the page's own drawing does not count as leaving it.
+        # Two pages can have the same skip button. Read the words after it becomes available so the page's
+        # own drawing does not count as leaving it.
         before = app.texts()
         t.note(f"the first-run page “{page}” offers {skip}; pressed")
         app.press(f"role=AXButton;exact={skip}")
@@ -188,6 +197,27 @@ BIDI_MARKS = dict.fromkeys(map(ord, "\u200e\u200f\u202a\u202b\u202c\u202d\u202e\
 def plain_name(text: str) -> str:
     """`text` without direction marks or isolates, for comparing names."""
     return text.translate(BIDI_MARKS).strip()
+
+
+def is_title_of(node: Dict[str, Any], name: str) -> bool:
+    """Whether `node` is the conversation header's title button of `name`. It reads the name first, then the kind and
+    whether the conversation is encrypted ("Plans, Private channel, Encrypted", ConversationHeaderView since C-383,
+    2026-11-21); before that it read the name alone. Direction marks around the name are ignored."""
+    if node.get("role") != "AXButton":
+        return False
+    for text in (node.get("title"), node.get("description")):
+        spoken = plain_name(text or "")
+        if spoken == plain_name(name) or spoken.startswith(plain_name(name) + ", "):
+            return True
+    return False
+
+
+def header_title(nodes: List[Dict[str, Any]], name: str) -> Optional[Dict[str, Any]]:
+    """The title button of `name` inside the conversation header among `nodes`, or None."""
+    header = next((n for n in nodes if n["role"] == "AXGroup" and HEADER in (n.get("title"), n.get("description"))), None)
+    if header is None:
+        return None
+    return next((n for n in nodes if n["path"].startswith(header["path"] + "/") and is_title_of(n, name)), None)
 
 
 class Conversation:

@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricMedia
 import FabricPresentation
@@ -47,8 +48,8 @@ struct HandedFileNameTests {
             at: 1_700_000_100_000)
     }
 
-    /// The same picture is labelled by the name it was sent with in all five places that show it: its message row's file
-    /// name line, the viewer's title, the Files tab's row, the gallery cell and search's preview title; only what is handed
+    /// The same picture is labelled by the name it was sent with in all four places that show it: its message row's file
+    /// name line, the viewer's title, the Files tab's row and search's preview title; only what is handed
     /// to the system carries the type.
     @Test func everyLabelShowsTheNameAsSent() async throws {
         // Arrange
@@ -72,10 +73,8 @@ struct HandedFileNameTests {
         viewer.show(try #require(MediaViewerItem(item)), preview: nil, position: 1, count: 1, hasPrevious: false, hasNext: false)
         let document = FilesDocumentItem()
         document.configure(entry, day: "Today", files: rig.repository, limit: 0, onOpen: {})
-        let cell = GalleryItem()
-        cell.configure(entry, files: rig.repository, limit: 0, onOpen: { _ in })
         let series = try #require(QuickLookSeries(entries: [entry], index: 0))
-        let preview = try #require(QuickLookSeriesWindowController(series: series, open: { _ in nil }, onClose: { _ in }))
+        let preview = try #require(QuickLookSeriesWindowController(series: series, open: { _ in .failure(.interrupted) }, onClose: { _ in }))
         let previewTitle = preview.window?.title
         preview.window?.close()
 
@@ -83,7 +82,6 @@ struct HandedFileNameTests {
         #expect(rowLine == "IMG_31be47")
         #expect(viewer.title.stringValue == "IMG_31be47")
         #expect(document.nameLabel.stringValue == "IMG_31be47")
-        #expect(cell.nameLabel.stringValue == "IMG_31be47")
         #expect(previewTitle == "IMG_31be47")
         #expect(entry.saveName == "IMG_31be47.png")
         window.close()

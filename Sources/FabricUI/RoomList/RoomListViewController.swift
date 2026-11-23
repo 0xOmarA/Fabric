@@ -1,9 +1,11 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricCore
 internal import FabricPlatform
+internal import FabricProtocol
 package import FabricPresentation
 package import FabricRuntime
+internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
 internal import SwiftUI
@@ -27,6 +29,19 @@ internal import SwiftUI
 /// list.show(RoomListModel(account: key, reader: pool, feed: feed, scheduler: scheduler, freshness: board))
 /// ```
 package final class RoomListViewController: NSViewController, FrameClient {
+    /// The mounted rows and header use the destination's palette without replacing their views.
+    package var sidebarPalette = SidebarPalette.workspace {
+        didSet {
+            guard sidebarPalette != oldValue else { return }
+            header.sidebarPalette = sidebarPalette
+            if isViewLoaded { footerEdge.needsDisplay = true }
+            table.enumerateAvailableRowViews { view, _ in
+                (view as? RoomListRowView)?.sidebarPalette = sidebarPalette
+            }
+            emptyState = nil
+            updateEmptyList()
+        }
+    }
     /// The window-wide services.
     private let environment: RoomListEnvironment
     /// The density of the Home list's rows: compact, Slack's 28 pt rows, in the app (3.4.4: the Home list never draws
@@ -38,6 +53,32 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package let headerRule = ListHeaderRule()
     /// The scroll view.
     private let scrollView = ListScrollView()
+    /// The boundary just above the health footer.
+    private lazy var footerEdge = makeFooterEdge()
+    /// First-sync decoration fills the space after the last committed native row.
+    private var loadingRows: SidebarLoadingRows?
+    /// Keeps short loads from showing placeholders at all.
+    private let loadingDelay = ModelTasks()
+    /// Whether the first-sync grace period has started.
+    private var awaitsFirstSync = false
+    /// Retains the actionable failure of one scoped store read beside the last usable list.
+    private var failedScope: (space: RoomId, notice: InlineNoticeView)?
+    /// The scoped Retry target, when a space read failed.
+    package var scopeRetryButton: NSButton? { failedScope?.notice.retry }
+    /// The C38 view occupying an empty list body.
+    private var emptyView: NSView?
+    /// The visible empty state of this scope.
+    private var emptyState: EmptyListState?
+    /// The first-conversation state while the account's Home list has no rows.
+    package var emptyAccountView: ListStateView? { emptyView as? ListStateView }
+    /// Try Again under "Conversations couldn't be loaded." while the list's first read failed, nil otherwise.
+    package var readFailureRetry: NSButton? { emptyState == .failed ? (emptyView as? SidebarEmptyFilterView)?.button : nil }
+    /// The first-conversation actions that the window can offer.
+    package var emptyAccountActions: () -> [StateAction] = { [] }
+    /// Keeps the roomless card in step with the account's Home state.
+    package var emptyAccountChanged: () -> Void = {}
+    /// The current account's Explore Space action when it is available.
+    package var exploreUnjoined: (RoomId) -> (() -> Void)? = { _ in nil }
     /// The observation of the clip view's scrolling, ended with the controller.
     private var scrollObservation: NotificationObservation?
     /// The observations of the table's and the clip view's frames, which recheck the mentions capsule.
@@ -46,6 +87,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package let table = RoomListTableView(identifier: "rooms")
     /// The "Unread mentions" capsule, shown while a row with an unread mention is scrolled out of view.
     package let mentionsCapsule = UnreadMentionsCapsule()
+    /// Keeps the view's contrast and glass settings tied to the current window.
+    private var mentionsDisplay: DisplayOptionsRegistration?
     /// The new conversations held for want of a connection, at the list's top (DESIGN 3.12.3).
     package let heldStrip = HeldConversationsStrip()
     /// The capsule's host on the list pane (DESIGN.md 5.5's `list-capsule-host`): the one place glass sits on the pane.
@@ -79,12 +122,24 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The section header that holds the keyboard cursor (C33: a header takes focus from Up and Down), if one does;
     /// the selected row keeps its selection meanwhile.
     package private(set) var focusedHeader: SidebarSectionID?
-    /// The collapsed sections.
-    package private(set) var collapsed: Set<SidebarSectionID> = [.lowPriority]
+    /// Local scope choices also work in a standalone sidebar without a window preferences store.
+    private var rememberedDisclosures: [String: Set<String>] = [:]
+    /// The account's relaunch storage supplied by the window.
+    private var disclosureMemory: SidebarDisclosureMemory?
+    /// The stable identities currently collapsed in the shown scope.
+    private var collapsedKeys: Set<String> = [SidebarSectionID.lowPriority.disclosureKey]
+    /// The current layout's resolved collapsed sections, with fresh subspace titles and positions.
+    package var collapsed: Set<SidebarSectionID> {
+        let known = SidebarSectionID.baseDisclosures + space.disclosureSections
+        let tags = collapsedKeys.compactMap(SidebarSectionID.disclosureTag(for:))
+        return Set(known.filter { collapsedKeys.contains($0.disclosureKey) } + tags)
+    }
     /// The filter on top of the scope.
     package private(set) var filter = SidebarFilter()
     /// The scope the model's page was read in.
     package private(set) var scope = ListScopeTitle.account
+    /// Lets the shell present a change between the Home list and DMs with the destination's rows ready.
+    package var presentScope: (_ scope: ListScopeTitle, _ apply: () -> Void) -> Void = { _, apply in apply() }
     /// A space scope's own children and subspace sections (3.5.4).
     package private(set) var space = SidebarSpace.none
     /// The space menu of a space (3.5.2), which the list header's name and chevron open in its scope; the window sets it.
@@ -164,6 +219,25 @@ package final class RoomListViewController: NSViewController, FrameClient {
         density = environment.density
         hover = HoverTracker(container: .sidebar, clock: environment.clock)
         super.init(nibName: nil, bundle: nil)
+        let apply: (DisplayOptions) -> Void = { [weak capsule = mentionsCapsule] options in
+            capsule?.showDisplayOptions(
+                increasedContrast: options.contrast == .increased, reducesTransparency: options.transparency == .reduced)
+        }
+        apply(environment.options.options)
+        mentionsDisplay = environment.options.observe(apply)
+    }
+
+    /// Gives back the observation on the account window's display settings.
+    isolated deinit {
+        mentionsDisplay?.cancel()
+    }
+
+    /// The footer boundary, drawn in the sidebar's palette, or the workspace one once the list is gone.
+    private func makeFooterEdge() -> SidebarFooterEdge {
+        SidebarFooterEdge { [weak self] native in
+            let palette = self?.sidebarPalette ?? .workspace
+            return palette.color(.listRule, in: palette.appearance(native))
+        }
     }
 
     /// Controllers are built in code only.
@@ -182,25 +256,15 @@ package final class RoomListViewController: NSViewController, FrameClient {
             }
         }
         hover.changed = { [weak self] _, _ in self?.showHover() }
-        scrollView.hasVerticalScroller = true
-        scrollView.autohidesScrollers = true
-        scrollView.scrollerStyle = .overlay
-        scrollView.drawsBackground = false
-        // The list takes no inset, the window's own or the footer lines': it ends where the lines begin (`frameList`).
-        scrollView.automaticallyAdjustsContentInsets = false
-        scrollView.documentView = table
+        scrollView.show(table)
         scrollView.contentView.postsBoundsChangedNotifications = true
-        table.backgroundColor = .clear
-        table.selectionHighlightStyle = .regular
-        // Letters typed while the list has the keyboard never pick a conversation by name, as Slack's sidebar never does:
-        // the window hands them to the composer (`ShellWindow.typing`).
-        table.allowsTypeSelect = false
+        table.useConversationAppearance()
         table.dataSource = self
         table.delegate = self
         table.onRowSwipe = { [weak self] horizontal, vertical, phase, index in
             self?.trackSwipe(horizontal: horizontal, vertical: vertical, phase: phase, at: index) ?? false
         }
-        table.onOrdinaryScroll = { [weak self] in self?.swipe.close() }
+        table.onOrdinaryScroll = { [weak self] in self?.swipe.close("an ordinary scroll") }
         table.target = self
         table.action = #selector(rowClicked(_:))
         table.setAccessibilityLabel(L10n.roomListLabel())
@@ -258,6 +322,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         container.addSubview(header)
         container.addSubview(headerRule)
         container.addSubview(scrollView)
+        container.addSubview(footerEdge)
         container.addSubview(heldStrip)
         mentionsCapsule.isHidden = true
         mentionsCapsuleHost.autoresizingMask = [.minXMargin, .maxXMargin, .maxYMargin]
@@ -265,6 +330,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         mentionsCapsule.button.target = self
         mentionsCapsule.button.action = #selector(scrollToUnreadMention(_:))
         view = container
+        requestFrame()
         scrollObservation = NotificationObservation(
             center: .default, names: [NSView.boundsDidChangeNotification], object: scrollView.contentView, delivery: .duringPost
         ) { [weak self] in
@@ -283,12 +349,6 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// and tracks the pointer over the list.
     package override func viewDidLayout() {
         super.viewDidLayout()
-        let bounds = view.bounds
-        let headerHeight = header.height
-        header.frame = NSRect(x: 0, y: bounds.height - headerHeight, width: bounds.width, height: headerHeight)
-        let ruleHeight = headerRuleHeight
-        headerRule.isHidden = ruleHeight == 0
-        headerRule.frame = NSRect(x: 0, y: bounds.height - headerHeight - ruleHeight, width: bounds.width, height: ruleHeight)
         frameList()
         remeasurePreviews()
         if let tracking {
@@ -312,11 +372,56 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Frames the list from the footer lines' top edge (`footerHeight`, the pane's foot while none show) up to the
     /// header's rule: the footer has no backdrop, so a list that ran on under it would draw its rows under the lines.
     private func frameList() {
-        let bounds = view.bounds
-        let stripTop = bounds.height - header.height - headerRuleHeight
-        heldStrip.frame = NSRect(x: 0, y: stripTop - heldStrip.height, width: bounds.width, height: heldStrip.height)
-        let top = stripTop - heldStrip.height
-        scrollView.frame = NSRect(x: 0, y: footerHeight, width: bounds.width, height: max(top - footerHeight, 0))
+        let inset = FabricMetric[.listRowInset]
+        let width = max(view.bounds.width - inset * 2, 0)
+        let noticeHeight = failedScope?.notice.height(forWidth: width) ?? 0
+        let layout = SidebarViewportLayout(
+            in: view.bounds, headerHeight: header.height, ruleHeight: headerRuleHeight, heldHeight: heldStrip.height,
+            footerHeight: footerHeight, liveListHeight: 2 * rowDensity.rowHeight(environment.listSize),
+            noticeHeight: noticeHeight > 0 ? noticeHeight + FabricMetric[.space4] : 0)
+        failedScope?.notice.frame = CGRect(x: inset, y: layout.notice.maxY - noticeHeight, width: width, height: noticeHeight)
+        header.frame = layout.header
+        headerRule.frame = layout.headerRule
+        headerRule.isHidden = layout.headerRule.height == 0
+        heldStrip.frame = layout.held
+        let pair = footerHeight > 0 && scrollView.contentView.documentVisibleRect.minY <= 0 ? section(endingNear: layout.availableListHeight) : nil
+        var frame = layout.listFrame(endingIn: pair)
+        listFoot = frame.minY
+        if capsuleBand > 0 {
+            // The capsule's band at the list's foot: rows end above it, so the capsule covers no row in view.
+            frame.origin.y += min(capsuleBand, frame.height)
+            frame.size.height = max(frame.height - capsuleBand, 0)
+        }
+        if scrollView.frame != frame { scrollView.frame = frame }
+        footerEdge.frame = layout.footerRule
+        footerEdge.isHidden = !layout.showsFooterRule
+        emptyView?.frame = scrollView.frame
+        placeLoadingRows()
+    }
+
+    /// Gives the visible part of the first-sync placeholder the space beyond the last committed row.
+    private func placeLoadingRows() {
+        guard let loadingRows else { return }
+        let bottom = rows.isEmpty ? 0 : table.rect(ofRow: rows.count - 1).maxY
+        let visible = scrollView.contentView.documentVisibleRect
+        let occupied = max(bottom - visible.minY, 0)
+        let frame = scrollView.frame
+        loadingRows.frame = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: max(frame.height - occupied, 0))
+    }
+
+    /// A cutoff inside a section heading or its first room returns the range they occupy together.
+    private func section(endingNear height: CGFloat) -> ClosedRange<CGFloat>? {
+        let cutoff = table.row(at: NSPoint(x: 0, y: height))
+        for index in [cutoff, cutoff - 1] where rows.indices.contains(index) {
+            guard case .header = rows[index] else { continue }
+            let heading = table.rect(ofRow: index)
+            let first = index + 1
+            if rows.indices.contains(first), case .room = rows[first] {
+                return heading.minY...table.rect(ofRow: first).maxY
+            }
+            return heading.minY...heading.maxY
+        }
+        return nil
     }
 
     /// Shows a row at the list's top for each held new conversation or room, and lays the list out under them.
@@ -331,6 +436,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return
         }
         self.model = model
+        stopLoadingRows()
+        updateScopedRetry(nil)
+        showEmptyView(nil, as: nil)
         model.setUnreadRows(needsUnreadRows)
         displayed = []
         rows = []
@@ -346,22 +454,29 @@ package final class RoomListViewController: NSViewController, FrameClient {
         guard let model else {
             return
         }
-        let (target, scope, sections) = observedItems(of: model)
-        if scope != self.scope {
-            let viewChanged = (scope == .directMessages) != (self.scope == .directMessages)
-            self.scope = scope
-            model.setUnreadRows(needsUnreadRows)
-            header.show(headerContent)
-            view.needsLayout = true
-            if viewChanged {
-                rows = []
-                table.reloadData()
-                reloadRows()
-            }
+        defer {
+            updateEmptyList()
+            updateLoadingRows(model)
+            updateScopedRetry(model.failedSpace)
         }
-        let space = SidebarSpace(sections, locale: environment.locale)
-        if space != self.space {
-            self.space = space
+        let (target, scope, sections) = observedItems(of: model)
+        let nextSpace = SidebarSpace(sections, locale: environment.locale)
+        if (scope == .directMessages) != (self.scope == .directMessages) {
+            presentScope(scope) {
+                self.takeScope(scope, of: model)
+                self.space = nextSpace
+                self.rows = []
+                self.table.reloadData()
+                self.apply(target)
+                self.pending = .none
+            }
+            return
+        }
+        if scope != self.scope {
+            takeScope(scope, of: model)
+        }
+        if nextSpace != space {
+            space = nextSpace
             if target == displayed {
                 reloadRows()
             }
@@ -401,6 +516,15 @@ package final class RoomListViewController: NSViewController, FrameClient {
             apply(frozen)
             pending = .frozen(since: since)
         }
+    }
+
+    /// Presents the title and row configuration for the scope that delivered this page.
+    private func takeScope(_ scope: ListScopeTitle, of model: RoomListModel) {
+        self.scope = scope
+        restoreDisclosure()
+        model.setUnreadRows(needsUnreadRows)
+        header.show(headerContent)
+        view.needsLayout = true
     }
 
     /// The pointer entered the list.
@@ -534,8 +658,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return true
     }
 
-    /// Return in the list (3.4.10, ES 1.8.7): opens the conversation under the keyboard cursor and keeps focus in the
-    /// list, or collapses or expands the section whose header has the cursor; false with no cursor.
+    /// Return in the list (3.4.10, ES 1.8.7): opens the conversation under the keyboard cursor, or collapses or
+    /// expands the section whose header has the cursor; false with no cursor.
     package func openUnderCursor() -> Bool {
         let index = cursorIndex
         guard rows.indices.contains(index) else {
@@ -580,7 +704,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Tells each loaded header and room row whether it holds the keyboard cursor (only while the table has keyboard
     /// focus), which draws its focus ring.
     private func showKeyboardFocus() {
-        let shown = table.keyboardFocus == .focused ? focusedHeader : nil
+        let shown = table.showsKeyboardRing ? focusedHeader : nil
         table.enumerateAvailableRowViews { view, index in
             if let view = view as? SidebarSectionHeaderView {
                 view.keyboardFocused = view.header.map { $0.section == shown } ?? false
@@ -593,18 +717,214 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Whether the room row at `index` holds the list's keyboard cursor: the list has keyboard focus, no header has
     /// the cursor, and the row is the selected one (C33, C34).
     private func holdsKeyboardCursor(_ index: Int) -> Bool {
-        table.keyboardFocus == .focused && focusedHeader == nil && index == table.selectedRow
+        table.showsKeyboardRing && focusedHeader == nil && index == table.selectedRow
+    }
+
+    /// Restores and retains disclosure choices for the account owned by this sidebar.
+    package func rememberDisclosure(_ memory: SidebarDisclosureMemory) {
+        disclosureMemory = memory
+        rememberedDisclosures = [:]
+        restoreDisclosure()
+        model?.setUnreadRows(needsUnreadRows)
+        if isViewLoaded { reloadRows() }
+    }
+
+    /// A scope key separate from the display name and from any user tag.
+    private var disclosureScope: String {
+        switch scope {
+        case .account: "home"
+        case .directMessages: "direct"
+        case .space(let room, _, _): room.rawValue
+        }
+    }
+
+    /// Loads a scope's choices without disturbing which rows are selected and unread.
+    private func restoreDisclosure() {
+        let key = disclosureScope
+        if let stored = disclosureMemory?.load(key) {
+            collapsedKeys = Set(stored)
+        } else {
+            collapsedKeys = rememberedDisclosures[key] ?? [SidebarSectionID.lowPriority.disclosureKey]
+        }
     }
 
     /// Collapses or expands `section`.
     package func toggle(_ section: SidebarSectionID) {
-        if collapsed.contains(section) {
-            collapsed.remove(section)
-        } else {
-            collapsed.insert(section)
-        }
-        model?.setUnreadRows(needsUnreadRows)
+        let key = section.disclosureKey
+        if !collapsedKeys.insert(key).inserted { collapsedKeys.remove(key) }
+        saveDisclosure()
+        foldingSection = DisplayOptions.reading(.shared).motion == .reduced ? nil : section
         reloadRows()
+        foldingSection = nil
+    }
+
+    /// Saves changed disclosure keys and updates the room pages needed to draw them.
+    private func saveDisclosure() {
+        rememberedDisclosures[disclosureScope] = collapsedKeys
+        disclosureMemory?.save(disclosureScope, collapsedKeys.sorted())
+        model?.setUnreadRows(needsUnreadRows)
+    }
+
+    /// The section a person is folding or unfolding during this update: its rows slide over 250 ms and its caret turns
+    /// over 150 ms (DESIGN §2.10, B-24); nil for every other update and under Reduce Motion, which swap at once.
+    private var foldingSection: SidebarSectionID?
+
+    /// Shows the compact placeholder during first sync, as outstanding rows commit into its slots, in every scope; and
+    /// while the account's list is empty but the account is not live yet, since its conversations may still arrive.
+    private func updateLoadingRows(_ model: RoomListModel) {
+        let loading: Bool = switch model.content {
+        case .loading: rows.isEmpty || model.freshness == .neverLoaded
+        case .loaded(let loaded):
+            model.freshness == .neverLoaded
+                || (rows.isEmpty && model.freshness != .live && loaded.output.more == .complete && scope == .account && !filter.isOn
+                    && model.filter == .all)
+        case .failedKeeping, .failed: false
+        }
+        guard isViewLoaded, loading else {
+            stopLoadingRows()
+            return
+        }
+        placeLoadingRows()
+        guard !awaitsFirstSync else { return }
+        awaitsFirstSync = true
+        let clock = environment.clock
+        let deadline = clock.now().advanced(by: MotionToken.loadingDelay.duration)
+        loadingDelay.spawn { [weak self] in
+            guard (try? await clock.sleep(until: deadline)) != nil, let self, awaitsFirstSync else { return }
+            let loading = SidebarLoadingRows(listSize: environment.listSize, label: L10n.roomListLoading())
+            loadingRows = loading
+            loading.showsRows = true
+            view.addSubview(loading, positioned: .below, relativeTo: scrollView)
+            placeLoadingRows()
+        }
+    }
+
+    /// Removes the decoration when the first load finishes or another scope takes its place.
+    private func stopLoadingRows() {
+        guard awaitsFirstSync else { return }
+        awaitsFirstSync = false
+        loadingDelay.cancelAll()
+        loadingRows?.removeFromSuperview()
+        loadingRows = nil
+    }
+
+    /// Keeps the previous results usable and puts the retry above them when the requested space fails.
+    private func updateScopedRetry(_ space: RoomId?) {
+        guard isViewLoaded, failedScope?.space != space else { return }
+        failedScope?.notice.removeFromSuperview()
+        failedScope = nil
+        if let space {
+            let retry = StateAction.tryAgain { [weak self] in
+                guard let self, model?.failedSpace == space else { return }
+                model?.refresh()
+            }
+            let notice = makeInlineRetryNotice(sentence: "Conversations in this space couldn’t be loaded.", retry: retry,
+                appearance: DesignAppearance(view.effectiveAppearance))
+            failedScope = (space, notice)
+            view.addSubview(notice)
+        }
+        frameList()
+    }
+
+    /// The inputs retained while the empty view remains the same.
+    private enum EmptyListState: Equatable {
+        /// A new account's Home, with the available action titles.
+        case account([String])
+        /// An empty scope or filter with its own message and optional action.
+        case filtered(ListScopeTitle, line: String, actionTitle: String?)
+        /// The first read of the list failed; Try Again reads it again.
+        case failed
+    }
+
+    /// Follows an exhausted read of the actual scope, after table filtering has applied, and a failed first read.
+    private func updateEmptyList() {
+        if isViewLoaded, rows.isEmpty, let model, case .failed = model.content {
+            guard emptyState != .failed else { return }
+            let appearance = sidebarPalette.appearance(view.effectiveAppearance)
+            let text = stateText(L10n.roomListReadFailed(), role: .listEmptyLine, colour: .theme(.listMeta), appearance: appearance, alignment: .center)
+            let heading = NSMutableAttributedString(attributedString: text)
+            heading.addAttribute(.foregroundColor, value: sidebarPalette.color(.listMeta, in: appearance), range: NSRange(location: 0, length: heading.length))
+            let retry = SidebarEmptyFilterView.Command(pushTitle: L10n.designTryAgain()) { [weak self] in self?.model?.refresh() }
+            let tone = sidebarPalette.paneTone(in: appearance)
+            let status = SidebarEmptyFilterView(
+                heading: heading, command: retry, buttonAppearance: tone.controlAppearance(contrast: appearance), wrapsHeading: true)
+            showEmptyView(status, as: .failed)
+            return
+        }
+        guard isViewLoaded, rows.isEmpty, let model, case .loaded(let loaded) = model.content, loaded.output.more == .complete else {
+            showEmptyView(nil, as: nil)
+            return
+        }
+        let appearance = sidebarPalette.appearance(view.effectiveAppearance)
+        if scope == .account, !filter.isOn, model.filter == .all {
+            guard model.freshness == .live else {
+                showEmptyView(nil, as: nil)
+                return
+            }
+            let actions = emptyAccountActions()
+            let kind = EmptyListState.account(actions.map(\.title))
+            guard emptyState != kind else { return }
+            showEmptyView(SidebarNewAccountState.list(actions: actions, appearance: appearance), as: kind)
+            return
+        }
+        let command = emptyFilterCommand(unjoined: loaded.output.sections.unjoined, appearance: appearance)
+        let line = emptyFilterLine
+        let kind = EmptyListState.filtered(scope, line: line, actionTitle: command?.title.string)
+        guard emptyState != kind else { return }
+        let text = stateText(line, role: .listEmptyLine, colour: .theme(.listMeta), appearance: appearance, alignment: .center)
+        let heading = NSMutableAttributedString(attributedString: text)
+        heading.addAttribute(.foregroundColor, value: sidebarPalette.color(.listMeta, in: appearance), range: NSRange(location: 0, length: heading.length))
+        let tone = sidebarPalette.paneTone(in: appearance)
+        let status = SidebarEmptyFilterView(
+            heading: heading, command: command, buttonAppearance: tone.controlAppearance(contrast: appearance), wrapsHeading: filter.tag != nil)
+        showEmptyView(status, as: kind)
+    }
+
+    /// The short message naming what was filtered out.
+    private var emptyFilterLine: String {
+        if scope == .directMessages {
+            return filter.unread ? "No Unread Direct Messages" : "No Direct Messages"
+        }
+        if let tag = filter.tag {
+            return "No Conversations Tagged \(tag)"
+        }
+        if filter.unread || model?.filter == .unread {
+            return "No Unread Conversations"
+        }
+        return "No Conversations in \(headerContent.title)"
+    }
+
+    /// The action available below the short message, if one applies to the scope.
+    private func emptyFilterCommand(unjoined: Int, appearance: DesignAppearance) -> SidebarEmptyFilterView.Command? {
+        if scope != .directMessages, filter.tag != nil {
+            return .init(pushTitle: L10n.searchPageClearFilters()) { [weak self] in self?.setFilter(SidebarFilter()) }
+        }
+        if case .space(let space, _, _) = scope, unjoined > 0, let explore = exploreUnjoined(space) {
+            let count = unjoined.formatted(.number.locale(environment.locale))
+            let words = unjoined == 1 ? "+ \(count) more conversation to join" : "+ \(count) more conversations to join"
+            let title = stateText(words, role: .listMoreRow, colour: .theme(.listText), appearance: appearance, alignment: .center)
+            return .init(title: title, kind: .joinableRooms, perform: explore)
+        }
+        if scope == .directMessages, !filter.unread, let action = emptyAccountActions().first(where: { $0.title == L10n.menuNewMessage() }) {
+            return .init(pushTitle: action.title, perform: action.perform)
+        }
+        return nil
+    }
+
+    /// Replaces the body state and tells the card when the account's Home changed.
+    private func showEmptyView(_ next: NSView?, as state: EmptyListState?) {
+        guard state != emptyState else { return }
+        let hadNewAccount = emptyAccountView != nil
+        emptyView?.removeFromSuperview()
+        emptyView = next
+        emptyState = state
+        if let next {
+            next.frame = scrollView.frame
+            view.addSubview(next)
+        }
+        if hadNewAccount || emptyAccountView != nil {
+            emptyAccountChanged()
+        }
     }
 
     /// Whether the visible room list has any collapsible groups.
@@ -619,18 +939,18 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// Changes every displayed section to the same disclosure state as the section the person clicked or focused.
     package func toggleAllSidebarSections(from section: SidebarSectionID? = nil) {
-        let sections = Set(rows.compactMap { row -> SidebarSectionID? in
-            if case .header(let header) = row { return header.section }
+        let keys = Set(rows.compactMap { row -> String? in
+            if case .header(let header) = row { return header.section.disclosureKey }
             return nil
         })
-        guard !sections.isEmpty else { return }
-        let expand = (section ?? focusedHeader).map { collapsed.contains($0) } ?? sections.isSubset(of: collapsed)
+        guard !keys.isEmpty else { return }
+        let expand = (section ?? focusedHeader).map { collapsedKeys.contains($0.disclosureKey) } ?? keys.isSubset(of: collapsedKeys)
         if expand {
-            collapsed.subtract(sections)
+            collapsedKeys.subtract(keys)
         } else {
-            collapsed.formUnion(sections)
+            collapsedKeys.formUnion(keys)
         }
-        model?.setUnreadRows(needsUnreadRows)
+        saveDisclosure()
         reloadRows()
     }
 
@@ -673,7 +993,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package func openTagFilter() {
         guard let menu = filterMenu().items.compactMap(\.submenu).first else { return }
         let button = header.filter
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.isFlipped ? button.bounds.maxY + 4 : -4), in: button)
+        // Inside the sidebar column, as the Filter menu itself opens (A115).
+        menu.popUp(positioning: nil, at: Self.filterMenuOrigin(button: button.bounds, menuWidth: menu.size.width, flipped: button.isFlipped), in: button)
     }
 
     /// Opens a contextual sidebar menu at the current keyboard cursor.
@@ -690,8 +1011,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private var needsUnreadRows: Bool {
         switch scope {
         case .directMessages: filter.unread
-        case .account: filter.unread || collapsed.contains { $0 != .lowPriority }
-        case .space: filter.unread || !collapsed.isEmpty
+        case .account: filter.unread || collapsedKeys.contains { $0 != SidebarSectionID.lowPriority.disclosureKey }
+        case .space: filter.unread || !collapsedKeys.isEmpty
         }
     }
 
@@ -708,6 +1029,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         header.show(headerContent)
         view.needsLayout = true
         reloadRows()
+        updateEmptyList()
         onFilterChange(filter)
     }
 
@@ -719,6 +1041,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// The Filter menu over `tags`, the account's user tags by display name.
     package func filterMenu(tags: [String]) -> NSMenu {
+        var choices = Set(tags)
+        if let selectedTag = filter.tag { choices.insert(selectedTag) }
+        let tags = choices.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         let menu = NSMenu()
         let unread = NSMenuItem(title: L10n.menuUnreadFilter(), action: #selector(toggleUnreadFilter(_:)), keyEquivalent: "")
         unread.target = self
@@ -751,6 +1076,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private func observedItems(of model: RoomListModel) -> ([RoomListItem], ListScopeTitle, SpaceSections) {
         withObservationTracking {
             let content = model.content
+            _ = model.freshness
+            _ = model.failedSpace
             switch content {
             case .loaded(let loaded), .failedKeeping(let loaded, _): return (content.items, loaded.output.scope, loaded.output.sections)
             case .loading, .failed: return (content.items, .account, .none)
@@ -772,6 +1099,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// Lays the rooms out in sections and applies the change to the table, keeping the selected row selected.
     private func reloadRows() {
+        let sectionBefore = selectedSection
+        let selectedWasVisible = selectedRoom.flatMap(row(of:)).map { table.rows(in: table.visibleRect).contains($0) } ?? false
         let next = layoutRows()
         let diff = ListDiffer.diff(from: rows, to: next)
         let plan = TableUpdatePlan(from: rows.map(\.id), to: next.map(\.id), diff: diff)
@@ -784,15 +1113,25 @@ package final class RoomListViewController: NSViewController, FrameClient {
             self.focusedHeader = nil
         }
         restoringSelection = .restoring
-        table.beginUpdates()
-        plan.apply(to: table)
-        table.endUpdates()
+        if foldingSection == nil {
+            table.beginUpdates()
+            plan.apply(to: table)
+            table.endUpdates()
+        } else {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = MotionToken.standard.seconds
+                table.beginUpdates()
+                plan.apply(to: table, animation: [.slideUp, .effectFade])
+                table.endUpdates()
+            }
+        }
         for index in plan.updates {
             switch (rows[index], table.rowView(atRow: index, makeIfNecessary: false)) {
             case (.room(let item, _), let view as RoomListRowView):
                 configure(view, with: item)
             case (.header(let header), let view as SidebarSectionHeaderView):
-                view.configure(header, listSize: environment.listSize)
+                let turn = header.section == foldingSection ? MotionToken.quick.seconds : 0
+                view.configure(header, listSize: environment.listSize, caretTurn: turn)
             default:
                 break
             }
@@ -816,12 +1155,29 @@ package final class RoomListViewController: NSViewController, FrameClient {
             noteHeights(of: resized)
         }
         statistics.heightNotes += resized.count
+        if footerHeight > 0, isViewLoaded { frameList() }
         restoringSelection = .idle
         restoreSelection()
+        if selectedWasVisible, let sectionBefore, let selectedSection, selectedSection != sectionBefore {
+            revealSelectedRow(in: selectedSection)
+        }
         showKeyboardFocus()
         rowsMovedUnderThePointer()
         updateMentionsCapsule()
         loadMoreIfNeeded()
+    }
+
+    /// The open conversation's row moved to `section` (starred, moved to Low Priority, tagged): its section's header and
+    /// the row come into view together, so the row the person was looking at stays on screen (B-106). The scroll is
+    /// immediate, which is also what Reduce Motion asks for.
+    private func revealSelectedRow(in section: SidebarSectionID) {
+        guard let selectedRoom, let index = row(of: selectedRoom) else {
+            return
+        }
+        if let header = rows.firstIndex(where: { $0.id == .header(section) }) {
+            table.scrollRowToVisible(header)
+        }
+        table.scrollRowToVisible(index)
     }
 
     /// The row under `point` (window coordinates) for the hover: the row the layout puts there, where a click would land
@@ -838,8 +1194,21 @@ package final class RoomListViewController: NSViewController, FrameClient {
         case .outsideWindow:
             break
         }
-        let index = table.row(at: table.convert(point, from: nil))
-        return rows.indices.contains(index) ? rows[index].id : nil
+        let local = table.convert(point, from: nil)
+        let index = table.row(at: local)
+        guard rows.indices.contains(index), isOnFace(of: index, at: local) else {
+            return nil
+        }
+        return rows[index].id
+    }
+
+    /// Whether `point` (table coordinates) is on the drawn part of row `index`: any point of a room's row, only the
+    /// heading of a section header and not the gap above it (B-110).
+    private func isOnFace(of index: Int, at point: NSPoint) -> Bool {
+        guard case .header(let header) = rows[index] else {
+            return true
+        }
+        return SidebarSectionHeaderView.face(of: table.rect(ofRow: index), first: header.first).contains(point)
     }
 
     /// Shows the hover look on the loaded row the hover is on and on no other, and the pointing hand while one is.
@@ -864,11 +1233,12 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The rows for the current rooms, filter and selection. The selected room's row is the copy in
     /// `selectedSection`; when that copy is gone (or was never placed), the room's first row becomes the selection.
     private func layoutRows() -> [SidebarRow] {
+        let collapsed = collapsed
         let layout = { (section: SidebarSectionID?) -> [SidebarRow] in
             self.scope == .directMessages
                 ? SidebarLayout.directMessageRows(of: self.displayed, selected: self.selectedRoom, filter: self.filter)
                 : SidebarLayout.rows(
-                    of: self.displayed, collapsed: self.collapsed, selected: self.selectedRoom, selectedIn: section, filter: self.filter, space: self.space,
+                    of: self.displayed, collapsed: collapsed, selected: self.selectedRoom, selectedIn: section, filter: self.filter, space: self.space,
                     locale: self.environment.locale)
         }
         var next = layout(selectedSection)
@@ -951,9 +1321,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// that became the first would shrink over the rows already in place below it. Slack swaps its lists with no
     /// animation.
     private func noteHeights(of indexes: IndexSet) {
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0
-            context.allowsImplicitAnimation = false
+        RowHeightChange.commit {
             table.noteHeightOfRows(withIndexesChanged: indexes)
         }
     }
@@ -968,6 +1336,51 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
     }
 
+    /// The table rows whose names read unread, the open conversation aside: what "Unread messages" points at (C-421).
+    private var unreadRows: [Int] {
+        rows.indices.filter { index in
+            guard let item = rows[index].item, item.id != selectedRoom else {
+                return false
+            }
+            return RowNameWeight.isBold(item)
+        }
+    }
+
+    /// What the capsule points at: the rows with an unread mention while one is out of view, else every unread row
+    /// while one is out of view, as Slack's sidebar offers "Unread messages" (C-421); nil when every one is in view.
+    private var capsuleTarget: (rows: [Int], direction: UnreadMentionsDirection, mentions: Bool)? {
+        let visible = visibleRows
+        let mentions = mentionRows
+        if let direction = UnreadMentionsDirection.of(mentionRows: mentions, visible: visible) {
+            return (mentions, direction, true)
+        }
+        let unread = unreadRows
+        return UnreadMentionsDirection.of(mentionRows: unread, visible: visible).map { (unread, $0, false) }
+    }
+
+    /// The 1 pt rule at the list's foot, shown while rows continue below the visible ones, so a row cut by the footer
+    /// or the pane's edge reads as scrolled, not broken (C-421).
+    package let footEdge = SidebarDropLayerView()
+    /// The height kept at the list's foot for the shown capsule (its height and a gap above and below), 0 while it
+    /// hides: the list's rows end above it, so the capsule never lies on a row in view, the selected one included.
+    private var capsuleBand: CGFloat = 0
+    /// The list's foot before the capsule's band, where the capsule sits.
+    private var listFoot: CGFloat = 0
+
+    /// Places and shows the foot rule.
+    private func updateFootEdge() {
+        guard isViewLoaded else {
+            return
+        }
+        if !view.subviews.contains(where: { $0 === footEdge }) {
+            view.addSubview(footEdge, positioned: .above, relativeTo: scrollView)
+        }
+        let visible = scrollView.contentView.documentVisibleRect
+        footEdge.isHidden = table.bounds.height - visible.maxY <= 0.5
+        footEdge.fill = sidebarPalette.color(.listRule, in: sidebarPalette.appearance(view.effectiveAppearance))
+        footEdge.frame = NSRect(x: scrollView.frame.minX, y: scrollView.frame.minY, width: scrollView.frame.width, height: SidebarFooterEdge.ruleHeight)
+    }
+
     /// The table rows in view.
     private var visibleRows: Range<Int> {
         let range = table.rows(in: scrollView.contentView.documentVisibleRect)
@@ -979,16 +1392,24 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// host, the pane's `list-capsule-host`, as large as the capsule; a hidden capsule's host leaves the view tree, so no
     /// glass of it is ever drawn.
     private func updateMentionsCapsule() {
-        guard isViewLoaded, let direction = UnreadMentionsDirection.of(mentionRows: mentionRows, visible: visibleRows) else {
+        updateFootEdge()
+        guard isViewLoaded, let target = capsuleTarget else {
             mentionsCapsule.isHidden = true
             if case .attached = capsulePlacement {
                 mentionsCapsuleHost.removeFromSuperview()
                 capsulePlacement = .detached
             }
+            keepCapsuleBand(0)
             return
         }
-        if mentionsCapsule.direction != direction || mentionsCapsule.isHidden {
-            mentionsCapsule.show(direction)
+        let direction = target.direction
+        if target.mentions {
+            if mentionsCapsule.direction != direction || mentionsCapsule.isHidden || mentionsCapsule.shownCaption != L10n.listUnreadMentions() {
+                mentionsCapsule.show(direction)
+            }
+        } else if mentionsCapsule.direction != direction || mentionsCapsule.isHidden || mentionsCapsule.shownCaption != L10n.listUnreadMessages() {
+            let spoken = direction == .below ? L10n.a11yUnreadMessagesBelow() : L10n.a11yUnreadMessagesAbove()
+            mentionsCapsule.show(direction, caption: L10n.listUnreadMessages(), spoken: spoken)
         }
         if case .detached = capsulePlacement {
             view.addSubview(mentionsCapsuleHost)
@@ -996,22 +1417,38 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         mentionsCapsule.isHidden = false
         let size = mentionsCapsule.intrinsicContentSize
+        keepCapsuleBand(size.height + 2 * UnreadMentionsCapsule.bottomGap)
         mentionsCapsuleHost.frame = NSRect(
-            x: ((view.bounds.width - size.width) / 2).rounded(), y: scrollView.frame.minY + UnreadMentionsCapsule.bottomGap,
+            x: ((view.bounds.width - size.width) / 2).rounded(), y: listFoot + UnreadMentionsCapsule.bottomGap,
             width: size.width, height: size.height)
         mentionsCapsule.frame = mentionsCapsuleHost.bounds
     }
 
-    /// Scrolls the nearest row with an unread mention into view; the selection stays.
-    @objc private func scrollToUnreadMention(_ sender: Any?) {
-        let visible = visibleRows
-        guard let direction = UnreadMentionsDirection.of(mentionRows: mentionRows, visible: visible),
-            let row = direction.nearest(of: mentionRows, visible: visible)
-        else {
+    /// Keeps `band` at the list's foot for the capsule, laying the list out again when it changes.
+    private func keepCapsuleBand(_ band: CGFloat) {
+        guard band != capsuleBand else {
             return
         }
-        table.scrollRowToVisible(row)
+        capsuleBand = band
+        frameList()
+        updateFootEdge()
+    }
+
+    /// Scrolls the nearest row with an unread mention into view; the selection stays.
+    @objc private func scrollToUnreadMention(_ sender: Any?) {
+        guard let target = capsuleTarget, let row = target.direction.nearest(of: target.rows, visible: visibleRows) else {
+            return
+        }
+        let clearance = mentionsCapsule.intrinsicContentSize.height + UnreadMentionsCapsule.bottomGap
+        table.scrollToVisible(Self.revealRect(ofRow: table.rect(ofRow: row), clearing: clearance))
         updateMentionsCapsule()
+    }
+
+    /// The rect to scroll into view so the whole row `row` (flipped table coordinates) shows above the floating
+    /// capsule: the row extended down by the capsule's height and its gap to the list's foot, so the jump never lands
+    /// under its own button (B-107).
+    package static func revealRect(ofRow row: NSRect, clearing clearance: CGFloat) -> NSRect {
+        NSRect(x: row.minX, y: row.minY, width: row.width, height: row.height + max(clearance, 0))
     }
 
     /// Selects the selected row, or none.
@@ -1027,6 +1464,19 @@ package final class RoomListViewController: NSViewController, FrameClient {
         restoringSelection = .idle
     }
 
+    /// An invitation's pending or refused decline follows its room when the table reuses a row.
+    private var invitationDeclines: [RoomId: InvitationDeclineStatus] = [:]
+
+    /// Updates only the affected invitation's status in the sidebar.
+    package func showInvitationDecline(_ status: InvitationDeclineStatus?, in room: RoomId) {
+        guard invitationDeclines[room] != status else { return }
+        invitationDeclines[room] = status
+        table.enumerateAvailableRowViews { view, _ in
+            guard let row = view as? RoomListRowView, row.item?.id == room else { return }
+            row.showInvitationDecline(status)
+        }
+    }
+
     /// Configures a room row view.
     private func configure(_ view: RoomListRowView, with item: RoomListItem) {
         let density = rowDensity
@@ -1036,9 +1486,30 @@ package final class RoomListViewController: NSViewController, FrameClient {
         case .compact: time = ""
         }
         view.windowKey = windowKey
+        view.sidebarPalette = sidebarPalette
         view.configure(
             item, density: density, listSize: environment.listSize, locale: environment.locale, time: time, avatars: environment.avatars,
-            presence: item.directPeer.flatMap(presence))
+            presence: item.directPeer.flatMap(presence),
+            invitationDecline: item.section == .invites && item.standing != .knocked ? invitationDeclines[item.id] : nil,
+            draft: draftRooms.contains(item.id))
+    }
+
+    /// The rooms holding an unsent draft in the room or one of its threads; their rows draw the pencil (C-241). The
+    /// session sets it after reading the drafts file.
+    package var draftRooms: Set<RoomId> = [] {
+        didSet {
+            guard draftRooms != oldValue, isViewLoaded else { return }
+            redrawDraftMarks(of: draftRooms.symmetricDifference(oldValue))
+        }
+    }
+    /// Draws the pencil again on the shown rows of `changed`, the rooms whose draft came or went.
+    private func redrawDraftMarks(of changed: Set<RoomId>) {
+        table.enumerateAvailableRowViews { view, index in
+            guard let row = view as? RoomListRowView, rows.indices.contains(index), case .room(let item, _) = rows[index], changed.contains(item.id) else {
+                return
+            }
+            configure(row, with: item)
+        }
     }
 
     /// The presence the account holds for a person, which one-to-one direct conversation rows show on their avatar
@@ -1080,7 +1551,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private func observeKeyState(of window: NSWindow?) {
         keyObservations = []
         guard let window else {
-            swipe.close()
+            swipe.close("the list left its window")
             return
         }
         keyObservations = [
@@ -1096,7 +1567,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The window became key or resigned it: the selected pill takes `listSelectedInactive` while the window is not
     /// key.
     package func windowKeyChanged(_ state: WindowKeyState) {
-        if state == .notKey { swipe.close() }
+        if state == .notKey { swipe.close("the window resigned key") }
         windowKey = state
         table.enumerateAvailableRowViews { view, _ in
             (view as? RoomListRowView)?.windowKey = state
@@ -1111,6 +1582,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private func press(_ room: RoomId) -> Bool {
         guard row(of: room) != nil else {
             return false
+        }
+        // A row's own click (the first click into a window that was not key): its focus draws no keyboard ring.
+        if let type = NSApplication.shared.currentEvent?.type, Self.pointerEvents.contains(type) {
+            table.notePointerPress()
         }
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
@@ -1127,6 +1602,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
     @objc private func rowClicked(_ sender: Any?) {
         let index = table.clickedRow
         guard rows.indices.contains(index), case .header(let header) = rows[index] else {
+            return
+        }
+        if let event = NSApplication.shared.currentEvent, Self.pointerEvents.contains(event.type),
+           !isOnFace(of: index, at: table.convert(event.locationInWindow, from: nil)) {
             return
         }
         activateSidebarHeader(header.section)
@@ -1148,7 +1627,14 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Opens the Filter menu under the Filter button.
     @objc private func showFilterMenu(_ sender: NSButton) {
         let menu = filterMenu()
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.isFlipped ? sender.bounds.maxY + 4 : -4), in: sender)
+        menu.popUp(positioning: nil, at: Self.filterMenuOrigin(button: sender.bounds, menuWidth: menu.size.width, flipped: sender.isFlipped), in: sender)
+    }
+
+    /// Where the Filter menu opens in its button's coordinates: 4 pt below the button with its trailing edge on the
+    /// button's trailing edge, so it grows into the sidebar and never across the column edge onto the conversation
+    /// (A115).
+    package static func filterMenuOrigin(button: NSRect, menuWidth: CGFloat, flipped: Bool) -> NSPoint {
+        NSPoint(x: button.maxX - menuWidth, y: flipped ? button.maxY + 4 : button.minY - 4)
     }
 
     /// New Message does what ⌘N does. Its name is not the menu's `newMessage(_:)`: with focus in the list this controller
@@ -1199,7 +1685,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// Loads more rows when the viewport nears the end.
     private func scrolled() {
-        swipe.close()
+        swipe.close("the list scrolled")
+        if footerHeight > 0, isViewLoaded { frameList() } else { placeLoadingRows() }
         hover.recompute(.scroll)
         updateMentionsCapsule()
         let visible = scrollView.contentView.documentVisibleRect
@@ -1208,10 +1695,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
     }
 
-    /// The user tags the Filter menu lists, by display name: the listed rows' (in the whole account the model loads
-    /// the first rooms of every tag, so every tag is among them).
+    /// The user tags of the whole account, independent of whether the current space matches them.
     private var filterTags: [String] {
-        Set(displayed.flatMap { $0.userTags.map(\.displayName) }).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        model?.accountTags.map(\.displayName) ?? displayed.flatMap { $0.userTags.map(\.displayName) }
     }
 
     /// Records accessibility focus on a row.
@@ -1238,7 +1724,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             let view =
                 tableView.makeView(withIdentifier: SidebarSectionHeaderView.reuseIdentifier, owner: nil) as? SidebarSectionHeaderView ?? SidebarSectionHeaderView()
             view.configure(header, listSize: environment.listSize)
-            view.keyboardFocused = table.keyboardFocus == .focused && focusedHeader == header.section
+            view.keyboardFocused = table.showsKeyboardRing && focusedHeader == header.section
             view.onToggle = { [weak self] section in
                 self?.activateSidebarHeader(section)
             }
@@ -1277,9 +1763,13 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         guard letsSwipe else { return false }
         return swipe.track(horizontal: horizontal, vertical: vertical, phase: phase, in: table, at: index,
                            actions: { swipeActions(forRow: $0, edge: $1) }, perform: { [weak self] kind, view in
+            // A press on an action the strip shows performs it in a window that is not key too, as Slack's does (the
+            // owner's report 6: a real click there did nothing, as `swipeActions(forRow:edge:)` offers no action
+            // outside the key window); only starting a swipe needs the key window.
             guard let self else { return }
             let index = table.row(for: view)
-            swipeActions(forRow: index, edge: kind.edge).first { $0.kind == kind }?.perform()
+            guard rows.indices.contains(index) else { return }
+            rowSwipes(rows[index]).first { $0.kind == kind }?.perform()
         })
     }
 
@@ -1389,18 +1879,29 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
     /// Section headers are never selected: a click collapses them, and Up and Down put the keyboard cursor on them
     /// without selecting them (`step(_:)`); any other selecting key moves past them.
     package func tableView(_ tableView: NSTableView, selectionIndexesForProposedSelection proposed: IndexSet) -> IndexSet {
+        Self.selection(proposing: proposed, rows: rows, selected: tableView.selectedRowIndexes, during: NSApplication.shared.currentEvent?.type)
+    }
+
+    /// Every event of a pointer press, its press, drag and release: the table's click tracking proposes a header on any
+    /// of them, and none may move the selection off the open conversation (B-111).
+    private static let pointerEvents: Set<NSEvent.EventType> = [
+        .leftMouseDown, .leftMouseDragged, .leftMouseUp, .rightMouseDown, .rightMouseDragged, .rightMouseUp,
+        .otherMouseDown, .otherMouseDragged, .otherMouseUp,
+    ]
+
+    /// The selection the table takes for `proposed` during an `event` of that type: a room's row as proposed; for a
+    /// header, the current `selected` rows when a pointer press proposed it (the press only folds the section), else the
+    /// nearest room past the header in the key's direction.
+    package static func selection(proposing proposed: IndexSet, rows: [SidebarRow], selected: IndexSet, during event: NSEvent.EventType?) -> IndexSet {
         guard let index = proposed.first, rows.indices.contains(index), rows[index].item == nil else {
             return proposed
         }
-        switch NSApplication.shared.currentEvent?.type {
-        case .leftMouseDown?, .rightMouseDown?, .otherMouseDown?:
-            return tableView.selectedRowIndexes
-        default:
-            break
+        if let event, pointerEvents.contains(event) {
+            return selected
         }
-        let forward = index > tableView.selectedRow
+        let forward = index > (selected.first ?? -1)
         let candidates = forward ? Array(rows.indices.suffix(from: index + 1)) : Array(rows.indices.prefix(index).reversed())
-        return candidates.first { rows[$0].item != nil }.map { IndexSet(integer: $0) } ?? tableView.selectedRowIndexes
+        return candidates.first { rows[$0].item != nil }.map { IndexSet(integer: $0) } ?? selected
     }
 
     /// The type-select string of a row: its title; headers take none.
@@ -1414,28 +1915,39 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
     /// A user's selection opens the room, saying whether the pointer or the keyboard chose it (which decides where
     /// keyboard focus goes, ES 1.8.7).
     package func tableViewSelectionDidChange(_ notification: Notification) {
-        swipe.close()
-        showKeyboardFocus()
+        swipe.close("the selection changed")
         let index = table.selectedRow
         guard case .idle = restoringSelection, rows.indices.contains(index), case .room(let item, let section) = rows[index] else {
+            showKeyboardFocus()
             return
         }
+        // A selection no key made (a click, the pointer's first click, an assistive app's choice) draws no keyboard
+        // ring until a key moves the cursor (C33).
+        if !table.isMovingKeyboardCursor {
+            table.notePointerPress()
+        }
+        showKeyboardFocus()
         selectedRoom = item.id
         selectedSection = section
         focus(nil)
-        let origin: OpenOrigin = table.keyboardFocus == .focused ? .keyboard : .pointer
+        let origin: OpenOrigin = table.isMovingKeyboardCursor ? .selection : .pointer
         environment.open(item.id, origin)
         reloadRows()
     }
 }
 
-/// The list's scroll view: overlay scrollers whatever the pointing device, as Slack's sidebar never gives a scroller
-/// track any of its width, so rows keep their geometry (3.4.4) on every Mac.
-private final class ListScrollView: NSScrollView {
-    /// Always overlay: the system's style changes (a mouse plugged in) do not narrow the rows.
-    override var scrollerStyle: NSScroller.Style {
-        get { super.scrollerStyle }
-        set { super.scrollerStyle = .overlay }
+/// Reads and saves the account's stable disclosure keys, by sidebar scope.
+@MainActor
+package struct SidebarDisclosureMemory {
+    /// The stored keys, nil when the user has no choice for the scope yet.
+    let load: (String) -> [String]?
+    /// The complete replacement keys for one scope, including an explicitly expanded scope.
+    let save: (String, [String]) -> Void
+
+    /// Binds the sidebar to the window's own persistence.
+    package init(load: @escaping (String) -> [String]?, save: @escaping (String, [String]) -> Void) {
+        self.load = load
+        self.save = save
     }
 }
 
@@ -1582,6 +2094,8 @@ nonisolated package struct PreviewLineCounts: Sendable, Equatable {
 package struct RoomListEnvironment {
     /// Where frames come from.
     package let scheduler: any FrameScheduling
+    /// The window's live display settings.
+    package let options: DisplayOptionsSource
     /// The continuous clock pointer holds are measured on.
     package let clock: any InstantClock
     /// Accessibility notifications.
@@ -1604,9 +2118,11 @@ package struct RoomListEnvironment {
     /// An environment from its parts.
     package init(
         scheduler: any FrameScheduling, clock: any InstantClock, poster: any AccessibilityPosting, locale: Locale, density: RoomListDensity,
-        listSize: ListSize = .medium, avatars: any RoomAvatarImages, now: @escaping () -> Date = Date.init, open: @escaping (RoomId, OpenOrigin) -> Void
+        listSize: ListSize = .medium, avatars: any RoomAvatarImages, now: @escaping () -> Date = Date.init,
+        options: DisplayOptionsSource = .shared, open: @escaping (RoomId, OpenOrigin) -> Void
     ) {
         self.scheduler = scheduler
+        self.options = options
         self.clock = clock
         self.poster = poster
         self.locale = locale
@@ -1623,8 +2139,10 @@ package struct RoomListEnvironment {
 nonisolated package enum OpenOrigin: Sendable, Equatable {
     /// A pointer click: focus moves to the room's composer.
     case pointer
-    /// The keyboard inside the list: focus stays in the list.
+    /// The keyboard explicitly opened a conversation: focus moves to its composer.
     case keyboard
+    /// The user moved the list cursor: the visible conversation follows while the list keeps the keyboard.
+    case selection
 }
 
 /// Counts of one room list view, so tests check the reorder rules with numbers.

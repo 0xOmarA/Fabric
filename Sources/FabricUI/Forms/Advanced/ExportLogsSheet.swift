@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import SwiftUI
 
 /// Help › Export Logs… and Help › Report a Problem (ES 1.11, PN 1.14): a sheet on the main window holding FabricUI's
@@ -21,23 +21,25 @@ package final class ExportLogsSheet: FormSheetHostingController<AnyView> {
     package let closeButton: ContentButton
 
     /// A sheet over `model`, choosing the file with `chooser`, ending through `close`.
-    package init(model: LogExportModel, chooser: any FileChoosing, close: @escaping (ExportLogsSheet) -> Void) {
+    package init(
+        model: LogExportModel, chooser: any FileChoosing, purpose: LogExportPurpose = .export, close: @escaping (ExportLogsSheet) -> Void
+    ) {
         let button = ContentButton(title: "Close", style: .outlined)
         self.model = model
         self.close = close
         closeButton = button
-        let shell = SheetShell(LogExportCopy.title, size: .logExport) {
+        let shell = SheetShell(purpose.title, size: .logExport) {
             EmptyView()
         } close: {
             EmptyView()
         } content: {
-            LogExportRows(model: model, chooser: chooser).frame(width: PreferencesRows.measure, alignment: .leading)
-                .padding(SheetShellMetrics.exportRowInset)
+            LogExportRows(model: model, chooser: chooser, purpose: purpose)
+                .padding(.vertical, SheetShellMetrics.exportRowInset)
         } footer: {
-            LogExportCloseButton(button: button)
+            NativeFormControl(size: SheetShellMetrics.exportCloseSize, make: { button }, update: { _ in })
                 .frame(width: SheetShellMetrics.exportCloseSize.width, height: SheetShellMetrics.exportCloseSize.height)
         }
-        super.init(rootView: AnyView(shell), title: LogExportCopy.title)
+        super.init(rootView: AnyView(shell), title: purpose.title)
         button.target = self
         button.action = #selector(closeSheet(_:))
         button.keyEquivalent = "\u{1b}"
@@ -52,16 +54,4 @@ package final class ExportLogsSheet: FormSheetHostingController<AnyView> {
     @objc package func closeSheet(_ sender: Any?) {
         close(self)
     }
-}
-
-/// Places the window controller's native button in the shell's footer.
-private struct LogExportCloseButton: NSViewRepresentable {
-    /// The native button supplying Escape, focus and the outlined style.
-    let button: ContentButton
-
-    /// The sheet hosts the configured button.
-    func makeNSView(context: Context) -> ContentButton { button }
-
-    /// The controller owns the Close action and title.
-    func updateNSView(_ view: ContentButton, context: Context) {}
 }

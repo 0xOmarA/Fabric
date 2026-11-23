@@ -102,10 +102,8 @@ struct CorpusSceneRenders {
     }
 
     /// Row 19's notifications fact: a scene whose presenter reports the permission denied selects the notifications tier
-    /// once the fact has held `DeliveryNoticeHold.settle`, the clock moved by it only once the session's own read of the
-    /// board has landed (`lastRead`, when the hold starts; the read can land after the scene first rests), and the main window draws it as Slack's permission banner along its foot (`states/038`), light and dark: "Notifications
-    /// are off for Fabric." and its "Turn on notifications" link are drawn with ink in their frames. Each render is written
-    /// beside Slack's banner: its permission banner in light (`states/038`), its foot banner in dark (`dark-extra/004`).
+    /// once the fact has held `DeliveryNoticeHold.settle`, with the clock moved by that hold after the session's own read.
+    /// The list pane draws the permission explanation and its remedy in both appearances.
     @Test
     func rowNineteenRendersTheNotificationsLine() async throws {
         // Arrange
@@ -125,19 +123,15 @@ struct CorpusSceneRenders {
             }
             await scene.advanceFromRest(by: DeliveryNoticeHold.settle)
             try await scene.settle("the notifications tier") { session.health.selection == expected }
-            let banner = try #require(NotificationsBannerContent.of(.notificationsNotAuthorized(.denied)))
+            let line = try #require(NotificationsBannerContent.of(.notificationsNotAuthorized(.denied))?.sidebarLine)
+            let remedy = try #require(line.button?.title)
             var outputs: [RenderOutput] = []
             for appearance in RenderSet.a.appearances {
                 let key = try RenderKey(surface: "s3", state: "row-19-notifications-line", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
             _ = try DesignAudits.write(outputs, surface: "s3-row-19-notifications-line", context: .other, into: folder)
-            for output in outputs {
-                let light = output.sidecar.render.appearance == .light
-                _ = try CallReplica.sideBySide(
-                    output, reference: light ? "states/038-permission-banner-notifications-window-bottom-light.jpg" : "dark-extra/004-window-new-line-thread-replies-banner-dark.png")
-            }
-            return (outputs, [banner.sentence, banner.link])
+            return (outputs, [line.text, remedy])
         }
 
         // Assert
@@ -183,7 +177,7 @@ struct CorpusSceneRenders {
         // Assert
         #expect(run.value.map(\.sidecar.render.appearance) == RenderSet.a.appearances)
         for output in run.value {
-            let line = SidebarLook.footerLines(in: output.sidecar).first?.text ?? HealthLine.catchingUp(.serverPreparing).text
+            let line = SidebarLook.footerLines(in: output.sidecar).first(where: \.spinner)?.text ?? HealthLine.catchingUp(.serverPreparing).text
             let problems = Self.drawn([line], in: output) + SidebarLook.catchUpProblems(in: output.sidecar)
             #expect(problems.isEmpty, "\(output.sidecar.render): \(problems)")
         }

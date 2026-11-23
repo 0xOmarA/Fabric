@@ -201,7 +201,7 @@ def d9(t: Row) -> None:
             f"({seen['paths']})")
     flow = d3.PeerFlow(t, phone, alice, mac, None, request["transaction_id"])
     flow.send("m.key.verification.ready", {"from_device": phone.device_id, "methods": d3.METHODS})
-    t.wait("the sheet's method choice", lambda: d3.sheet_says(app, CHOOSE), 60)
+    t.wait("the sheet's method choice", lambda: d3.method_choice_shown(app), 60)
     d3.press_in_sheet(t, app, "Compare Emoji")
     start = flow.take("m.key.verification.start")
     phone.call("ext_ei_nio_forget", txn=flow.id)  # the phone speaks this flow itself; nio's own SAS must not answer it

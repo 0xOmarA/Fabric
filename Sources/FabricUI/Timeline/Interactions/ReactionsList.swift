@@ -17,35 +17,56 @@ internal import FabricStrings
 /// ```
 @MainActor
 package final class ReactionsListController: NSViewController {
-    /// The list's width.
-    package static let width: CGFloat = 300
+    /// The shipped width and scroll cap come from the common reaction surface.
+    package static let width = ReactionsPopoverView.width
     /// The tallest the list grows before it scrolls.
-    package static let maximumHeight: CGFloat = 420
-    /// The title row's height.
-    static let titleHeight: CGFloat = 36
-    /// A header or person row's height.
-    static let rowHeight = CompactListRowVariant.reaction(scroller: FormKit.listScrollerWidth).height
-    /// The gap between groups.
-    static let groupGap: CGFloat = 8
+    package static let maximumHeight = ReactionsPopoverView.maximumHeight
+    /// The compact group and person anatomy.
+    private static let variant = CompactListRowVariant.reaction(scroller: FormKit.listScrollerWidth)
 
     /// The pills of the message, which order the groups and give the counts until the read lands.
     private let reactions: [ReactionItem]
     /// Writes when each person reacted.
     private let times: TimeFormatter
+    /// The present, which the short times are relative to ("3:28 AM" today, "Yesterday", "Oct 28th"; C-416).
+    private let now: () -> Date
     /// The account's media source.
     private weak var avatars: (any RoomAvatarImages)?
     /// The rows under the title, in order (tests read them).
     package private(set) var rows: [ReactionsListRow] = []
-    /// The scroll view holding the rows.
-    private let scroll = NSScrollView()
-    /// The rows' document view.
-    private let document = ReactionsListDocument()
+    /// The view keeps the known groups while it waits for the people.
+    private let wait: @MainActor () async throws -> Void
+    /// The native presenter follows the view's fitted height as the data arrives.
+    package var fitPopover: (CGSize) -> Void = { _ in }
+    /// The height the list asks for before its presenter's limit.
+    package var naturalHeight: CGFloat { surface.naturalHeight }
+    /// The shortest list worth showing: the title and two rows.
+    package var minimumHeight: CGFloat { surface.minimumHeight }
+    /// The tallest the presenter has room for (C-415); the people scroll past it.
+    package var heightLimit: CGFloat {
+        get { surface.heightLimit }
+        set { surface.heightLimit = newValue }
+    }
+    /// The shared result surface.
+    private lazy var surface = ReactionsPopoverView(
+        title: L10n.reactionsListTitle(),
+        font: FabricFont.font(size: ReactionsPopoverView.titlePointSize, weight: .semibold, design: .standard), ink: FabricColor.color(.bodyText),
+        variant: Self.variant, loadingLabel: L10n.designLoading()
+    ) { appearance in
+        FabricColor.resolved(SkeletonSurface.card.role, in: DesignAppearance(appearance)).color
+    }
 
-    /// A list of `reactions`' people, reading until `show(_:)` gives them.
-    package init(reactions: [ReactionItem], times: TimeFormatter, avatars: (any RoomAvatarImages)? = nil) {
+    /// A list of `reactions`' people, reading until `show(_:)` gives them. `wait` ends the grace period before the
+    /// loading rows appear, on the host's clock; without one the grace period never ends and only the headers show.
+    package init(
+        reactions: [ReactionItem], times: TimeFormatter, avatars: (any RoomAvatarImages)? = nil, now: @escaping () -> Date = Date.init,
+        wait: @escaping @MainActor () async throws -> Void = { throw CancellationError() }
+    ) {
         self.reactions = reactions
         self.times = times
+        self.now = now
         self.avatars = avatars
+        self.wait = wait
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -56,23 +77,11 @@ package final class ReactionsListController: NSViewController {
 
     /// The title, then the scrolling rows; the groups' headers while the read is under way.
     override package func loadView() {
-        let root = NSView(frame: CGRect(x: 0, y: 0, width: Self.width, height: Self.titleHeight + Self.rowHeight))
-        let title = NSTextField(labelWithString: L10n.reactionsListTitle())
-        title.font = FabricFont.font(size: 13.5, weight: .semibold, design: .standard)
-        title.textColor = FabricColor.color(.bodyText)
-        title.setVoiceOverRole(.staticText)
-        title.translatesAutoresizingMaskIntoConstraints = true
-        title.frame = CGRect(x: 14, y: Self.rowHeight, width: Self.width - 28, height: Self.titleHeight)
-        title.autoresizingMask = [.minYMargin]
-        root.addSubview(title)
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.documentView = document
-        scroll.autoresizingMask = [.width, .height]
-        root.addSubview(scroll)
-        root.setAccessibilityLabel(L10n.reactionsListTitle())
-        view = root
+        view = surface
+        surface.sizeChanged = { [weak self] size in
+            self?.preferredContentSize = size
+            self?.fitPopover(size)
+        }
         show(.groups(reactions.map { ReactionListGroup(key: $0.key, people: []) }), reading: true)
     }
 
@@ -110,6 +119,8 @@ package final class ReactionsListController: NSViewController {
     private func show(_ list: ReactionsList, reading: Bool) {
         var rows: [ReactionsListRow] = []
         var photos: [UserId: MxcUri] = [:]
+        let style = RelativeTimeStyle(formatter: times)
+        let present = now()
         switch list {
         case .unknown:
             for reaction in reactions {
@@ -122,72 +133,31 @@ package final class ReactionsListController: NSViewController {
                 rows.append(.header(key: group.key, name: EmojiNames.reaction(group.key), count: count))
                 for person in group.people {
                     let name = person.isAccount ? L10n.actionsReactorYou() : SenderText.text(of: person.label).revealForDisplay()
-                    rows.append(.person(user: person.user, name: name, time: times.moment(of: person.time)))
+                    rows.append(.person(user: person.user, name: name, time: style.resultTime(of: TimeFormatter.date(of: person.time), now: present)))
                     photos[person.user] = person.avatar
                 }
             }
         }
         self.rows = rows
-        document.show(rows, photos: photos, avatars: avatars)
-        let height = min(Self.maximumHeight, Self.titleHeight + document.frame.height)
-        view.setFrameSize(CGSize(width: Self.width, height: height))
-        preferredContentSize = view.frame.size
-        scroll.frame = CGRect(x: 0, y: 0, width: Self.width, height: height - Self.titleHeight)
-    }
-}
-
-/// One row of the reactions list.
-package enum ReactionsListRow: Sendable, Equatable {
-    /// A reaction's header: its key, its name, how many reacted.
-    case header(key: String, name: String, count: Int64)
-    /// A person who reacted: their name ("You" for the account) and when.
-    case person(user: UserId, name: String, time: String)
-    /// A line in place of the people.
-    case notice(String)
-
-    /// What VoiceOver reads for the row.
-    package var spoken: String {
-        switch self {
-        case .header(_, let name, let count): L10n.a11yReaction(reaction: name, count: Int(clamping: count))
-        case .person(_, let name, let time): "\(name), \(time)"
-        case .notice(let text): text
-        }
-    }
-}
-
-/// The rows of the reactions list, from the top.
-final class ReactionsListDocument: NSView {
-    /// Drawn from the top.
-    override var isFlipped: Bool {
-        true
-    }
-
-    /// Lays out one view per row, groups `groupGap` apart.
-    func show(_ rows: [ReactionsListRow], photos: [UserId: MxcUri], avatars: (any RoomAvatarImages)?) {
-        for view in subviews {
-            view.removeFromSuperview()
-        }
-        var y: CGFloat = 0
-        for (index, row) in rows.enumerated() {
-            if case .header = row, index > 0 {
-                y += ReactionsListController.groupGap
-            }
+        let arranged = rows.map { row -> ReactionsPopoverView.Row in
             let view = Self.view(for: row, photos: photos, avatars: avatars)
-            view.frame = CGRect(x: 0, y: y, width: ReactionsListController.width, height: ReactionsListController.rowHeight)
-            addSubview(view)
-            y += ReactionsListController.rowHeight
+            if case .header = row { return .init(view: view, startsGroup: true) }
+            return .init(view: view)
         }
-        setFrameSize(CGSize(width: ReactionsListController.width, height: y + ReactionsListController.groupGap))
+        if reading {
+            surface.beginReading(arranged, wait: wait)
+        } else {
+            _ = surface.show(arranged)
+        }
     }
 
     /// Supplies the data and typography of a reaction row to the compact kit.
     private static func view(for row: ReactionsListRow, photos: [UserId: MxcUri], avatars: (any RoomAvatarImages)?) -> CompactListRowView {
-        let variant = CompactListRowVariant.reaction(scroller: FormKit.listScrollerWidth)
         switch row {
         case .header(let key, let name, let count):
             let view = CompactListRowView(variant: variant, role: .group, spoken: row.spoken)
             show("\(key)  \(name)", font: FabricFont.font(.popoverGroup), ink: .bodyText, in: view.title)
-            show(RowInteractionsLayout.countText(count), font: FabricFont.font(size: 12, weight: .regular, design: .monospacedDigits), ink: .metaText, in: view.detail)
+            show(RowInteractionsLayout.countText(count), font: FabricFont.font(size: FabricFont.font(.popoverDetail).pointSize, weight: .regular, design: .monospacedDigits), ink: .metaText, in: view.detail)
             view.detail.alignment = .right
             return view
         case .person(let user, let name, let time):
@@ -211,5 +181,24 @@ final class ReactionsListDocument: NSView {
         label.stringValue = text
         label.font = font
         label.textColor = FabricColor.color(ink)
+    }
+}
+
+/// One row of the reactions list.
+package enum ReactionsListRow: Sendable, Equatable {
+    /// A reaction's header: its key, its name, how many reacted.
+    case header(key: String, name: String, count: Int64)
+    /// A person who reacted: their name ("You" for the account) and when.
+    case person(user: UserId, name: String, time: String)
+    /// A line in place of the people.
+    case notice(String)
+
+    /// What VoiceOver reads for the row.
+    package var spoken: String {
+        switch self {
+        case .header(_, let name, let count): L10n.a11yReaction(reaction: name, count: Int(clamping: count))
+        case .person(_, let name, let time): "\(name), \(time)"
+        case .notice(let text): text
+        }
     }
 }

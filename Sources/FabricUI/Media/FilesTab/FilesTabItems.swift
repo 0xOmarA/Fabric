@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricCore
 internal import FabricMedia
 internal import FabricPresentation
@@ -8,9 +9,13 @@ internal import FabricProtocol
 /// gives the subscription back when it is reused or leaves the screen, so a long tab never keeps downloads running
 /// for items nobody sees (MEDIA-03). An encrypted room's thumbnails come through the repository's own decryption, the
 /// path every thumbnail of the app takes.
-class FilesThumbnailItem: NSCollectionViewItem {
+class FilesThumbnailItem: FileCardItem {
     /// The entry shown.
     private(set) var entry: GalleryEntry?
+    /// A fetch for an original variant is still preparing that same file.
+    private(set) var preparingOriginal = false
+    /// Refreshes the controls for the current file when preparation changes.
+    var originalChanged: () -> Void = {}
     /// What opening the entry does.
     private var onOpen: () -> Void = {}
     /// The thumbnail's subscription task.
@@ -37,7 +42,7 @@ class FilesThumbnailItem: NSCollectionViewItem {
     var menuActions: () -> [FilesMenuAction] = { [] }
     /// Does one of the item's menu actions.
     var onMenuAction: (FilesMenuAction) -> Void = { _ in }
-    /// The element that lists the item to an assistive client, the tab's "Files" group (`FilesGridArea`), which the
+    /// The element that lists the item to an assistive client, the tab's "Files" group that the
     /// item's view names as its parent.
     weak var listingParent: NSView?
 
@@ -54,8 +59,11 @@ class FilesThumbnailItem: NSCollectionViewItem {
     @discardableResult
     func showHover(_ target: FilesHoverTarget?, actions: [FilesItemAction]) -> Bool {
         let on = entry.map { target?.event == $0.id } ?? false
-        if on {
+        if bar.actions != actions {
             bar.show(actions)
+            view.needsLayout = true
+        }
+        if on {
             if case .action(_, let action)? = target {
                 bar.light(action)
             } else {
@@ -84,6 +92,13 @@ class FilesThumbnailItem: NSCollectionViewItem {
         return bar.action(at: bar.convert(point, from: nil))
     }
 
+    /// Attaches the file's current opening, context menu and accessibility hooks.
+    func bind(_ card: FileEntryCard) {
+        showCard(card, open: { [weak self] in self?.open() }, menu: { [weak self] in self?.makeMenu() },
+                 actions: { [weak self] in self?.customActions() }, parent: { [weak self] in self?.listingParent })
+        bar.isHidden = true
+    }
+
     /// Draws the hover and selected looks; each kind of item its own way.
     func drawLook() {}
 
@@ -92,6 +107,7 @@ class FilesThumbnailItem: NSCollectionViewItem {
     func show(_ entry: GalleryEntry, pixels: Int, files: any MediaFiles, limit: Int64, onOpen: @escaping () -> Void) {
         loadViewIfNeeded()
         tasks.cancelAll()
+        preparingOriginal = false
         self.entry = entry
         self.onOpen = onOpen
         drawsThumbnail = false
@@ -104,6 +120,9 @@ class FilesThumbnailItem: NSCollectionViewItem {
         tasks.spawn { [weak self] in
             let subscription = await files.subscribe(request, for: MediaConsumer())
             for await state in subscription.states {
+                if request.key.variant == .original {
+                    self?.followOriginal(state, for: entry.id)
+                }
                 if case .ready(.still(let decoded)) = state {
                     self?.thumbnailArrived(decoded.image, for: entry.id)
                 }
@@ -135,10 +154,24 @@ class FilesThumbnailItem: NSCollectionViewItem {
         tasks.cancelAll()
     }
 
+    /// Reads preparation only while the subscription still belongs to this item.
+    private func followOriginal(_ state: MediaFetchState, for event: EventId) {
+        guard entry?.id == event, !Task.isCancelled else { return }
+        let pending = switch state {
+        case .queued, .downloading, .verifying, .decoding: true
+        case .idle, .ready, .failed: false
+        }
+        guard preparingOriginal != pending else { return }
+        preparingOriginal = pending
+        originalChanged()
+    }
+
     /// Gives the thumbnail subscription back when the item is reused, and drops a hover the item had.
     override func prepareForReuse() {
         super.prepareForReuse()
         tasks.cancelAll()
+        preparingOriginal = false
+        originalChanged = {}
         entry = nil
         hovered = false
         bar.isHidden = true
@@ -169,275 +202,116 @@ class FilesThumbnailItem: NSCollectionViewItem {
     }
 }
 
-/// A square tile of Photos & Videos: the thumbnail filling the square (radius 8, a 1 pt `hairline` edge), or the
-/// kind's symbol while there is nothing small enough to fetch. A playable video keeps its play mark over either state.
+/// Binds the grid's visual entry and thumbnail subscription to a reusable preview tile.
 final class FilesTileItem: FilesThumbnailItem {
-    /// The identifier the grid registers the class under.
+    /// The collection view's registered preview item.
     static let identifier = NSUserInterfaceItemIdentifier("FilesTileItem")
-    /// The decode size: a 160 pt tile at 2x.
+    /// Decodes a 160 pt image at the standard backing scale.
     static let thumbnailPixels = 320
+    /// The rendered tile for the lifetime of this reusable item.
+    private lazy var tile: FilePreviewTile = {
+        /// The play affordance for a video with a readable source.
+        let play = VideoPlayMark()
+        /// The actions installed in this tile and measured as the host updates them.
+        let actions = bar
+        return FilePreviewTile(play: play, placePlay: play.centre, actions: actions, actionHeight: FilesItemBar.height,
+                               actionWidth: { actions.width }) {
+            /// The system appearance used to resolve the file card.
+            let appearance = DesignAppearance($0)
+            return (
+                FabricColor.resolved(.tileFill, in: appearance).color, FabricColor.resolved(.metaText, in: appearance).color,
+                FabricColor.resolved(.hairline, in: appearance).color, FabricColor.resolved(.metaText, in: appearance).color,
+                FabricColor.resolved(.accent, in: appearance).color)
+        }
+    }()
 
-    /// The square.
-    private let square = NSView()
-    /// The kind's symbol.
-    private let symbol = NSImageView()
-    /// The play mark over a video that the viewer can open.
-    private let play = VideoPlayMark()
+    /// Installs the thumbnail, play mark and context actions together.
+    override func loadView() { bind(tile) }
 
-    /// Builds the square.
-    override func loadView() {
-        let root = FilesItemView()
-        root.owner = self
-        square.wantsLayer = true
-        square.layer?.cornerRadius = 8
-        square.layer?.masksToBounds = true
-        square.layer?.borderWidth = 1
-        square.layer?.contentsGravity = .resizeAspectFill
-        symbol.imageScaling = .scaleProportionallyDown
-        symbol.contentTintColor = FabricColor.color(.metaText)
-        symbol.hideFromVoiceOver()
-        square.addSubview(symbol)
-        play.isHidden = true
-        square.addSubview(play)
-        root.addSubview(square)
-        bar.isHidden = true
-        root.addSubview(bar)
-        view = root
-        refreshColours()
-    }
-
-    /// Shows `entry`.
+    /// Requests the live thumbnail and supplies the playable-video capability.
     func configure(_ entry: GalleryEntry, files: any MediaFiles, limit: Int64, onOpen: @escaping () -> Void) {
         loadViewIfNeeded()
-        square.layer?.contents = nil
+        let playable: Bool
         if entry.kind == .video, case .request = GalleryMediaRequests.original(of: entry) {
-            play.isHidden = false
+            playable = true
         } else {
-            play.isHidden = true
+            playable = false
         }
-        symbol.isHidden = !play.isHidden
-        symbol.image = FabricSymbol.image(SymbolUse(entry.kind == .video ? .filmFill : .photoFill, 24))
+        tile.showPlaceholder(FabricSymbol.image(SymbolUse(entry.kind == .video ? .filmFill : .photoFill, FileEntryMetrics.visualGlyph)),
+                             playable: playable)
         show(entry, pixels: Self.thumbnailPixels, files: files, limit: limit, onOpen: onOpen)
     }
 
-    /// Fills the square with the thumbnail.
-    override func draw(_ image: CGImage) {
-        square.layer?.contents = image
-        symbol.isHidden = true
-    }
+    /// Updates the tile in place when the repository supplies a thumbnail.
+    override func draw(_ image: CGImage) { tile.showThumbnail(image) }
 
-    /// Places the square and its marks.
-    override func viewDidLayout() {
-        super.viewDidLayout()
-        square.frame = view.bounds
-        symbol.frame = view.bounds.insetBy(dx: view.bounds.width / 3, dy: view.bounds.height / 3)
-        play.centre(in: square.bounds)
-        bar.frame = CGRect(x: max(view.bounds.width - 8 - bar.width, 8), y: 8, width: bar.width, height: FilesItemBar.height)
-    }
-
-    /// The square's fill and edge.
-    func refreshColours() {
-        square.layer?.backgroundColor = FabricColor.color(.tileFill).cgColor
-        drawLook()
-    }
-
-    /// The edge: 1 pt `hairline` at rest, 1.5 pt `accent` while selected with the grid focused (the chosen tile's edge
-    /// of search's Files tab, 3.6.3), 1.5 pt `metaText` while selected without the focus.
+    /// Updates the shared selection and keyboard outline.
     override func drawLook() {
-        guard isViewLoaded else {
-            return
-        }
-        square.layer?.borderWidth = isSelected ? 1.5 : 1
-        square.layer?.borderColor = FabricColor.color(isSelected ? (focused ? .accent : .metaText) : .hairline).cgColor
+        guard isViewLoaded else { return }
+        tile.showSelection(isSelected, focused: focused)
     }
 
-    /// The edge's colour now (tests read the drawn layer through it).
-    var edgeColour: CGColor? {
-        square.layer?.borderColor
-    }
+    /// The measured selection edge for this item.
+    var edgeColour: CGColor? { tile.edgeColour }
 
-    /// The edge's width now.
-    var edgeWidth: CGFloat {
-        square.layer?.borderWidth ?? 0
-    }
+    /// The edge's width in the current state.
+    var edgeWidth: CGFloat { tile.edgeWidth }
 }
 
-/// A 56 pt row of Documents: a 36 pt thumbnail (radius 6), 12 pt, the name in 14 pt Semibold on one line truncated
-/// in the middle with the full name as its tooltip, and "Ava Chen · Oct 12" in 12 pt `metaText`.
-///
-/// The thumbnail is the message's own thumbnail when it carries one, decrypted through the repository as every
-/// thumbnail is, and otherwise the document glyph on a `tileFill` tile, as search's document rows draw it: a file is
-/// never downloaded to draw its row.
+/// Binds a document entry and its sender/date line to the shared card.
 final class FilesDocumentItem: FilesThumbnailItem {
-    /// The identifier the grid registers the class under.
+    /// The collection view's registered document item.
     static let identifier = NSUserInterfaceItemIdentifier("FilesDocumentItem")
-    /// The decode size: a 36 pt thumbnail at 2x.
+    /// A 36 pt preview decoded at the standard backing scale.
     static let thumbnailPixels = 72
+    /// The measured document layout and interaction states.
+    private lazy var row: FileDocumentRow = {
+        /// The actions installed in this row and measured as the host updates them.
+        let actions = bar
+        return FileDocumentRow(
+            nameFont: FabricFont.font(size: FileEntryMetrics.documentName, weight: .semibold, design: .standard),
+            metaFont: FabricFont.font(size: FileEntryMetrics.documentMeta, weight: .regular, design: .standard),
+            symbol: FabricSymbol.image(SymbolUse(.docFill, FileEntryMetrics.fileGlyph)), actions: actions, actionHeight: FilesItemBar.height,
+            actionWidth: { actions.width }, reservedActionWidth: FilesActionBar.width(for: FilesItemAction.allCases.count)) {
+                /// The system appearance used to resolve the file card.
+                let appearance = DesignAppearance($0)
+                return DocumentCardColours(
+                    fill: FabricColor.resolved(.resultCard, in: appearance).color, edge: FabricColor.resolved(.resultCardEdge, in: appearance).color,
+                    focus: FabricColor.resolved(.accent, in: appearance).color, selected: FabricColor.resolved(.selectedCardTint, in: appearance).color,
+                    hover: FabricColor.resolved(.rowHover, in: appearance).color, thumbnail: FabricColor.resolved(.tileFill, in: appearance).color,
+                    name: FabricColor.resolved(.nameText, in: appearance).color, metadata: FabricColor.resolved(.metaText, in: appearance).color)
+            }
+    }()
 
-    /// The thumbnail.
-    private let thumbnail = NSView()
-    /// The document glyph shown until (and unless) the message's own thumbnail arrives.
-    private let glyph = NSImageView()
-    /// The name.
-    let nameLabel = NSTextField(labelWithString: "")
-    /// The second line.
-    let lineLabel = NSTextField(labelWithString: "")
+    /// Keeps the visible filename available to the accessibility and card geometry checks.
+    var nameLabel: NSTextField { row.nameLabel }
 
-    /// Builds the row.
-    override func loadView() {
-        let root = FilesItemView()
-        root.owner = self
-        thumbnail.wantsLayer = true
-        thumbnail.layer?.cornerRadius = 6
-        thumbnail.layer?.masksToBounds = true
-        thumbnail.layer?.contentsGravity = .resizeAspectFill
-        thumbnail.layer?.backgroundColor = FabricColor.color(.tileFill).cgColor
-        glyph.image = FabricSymbol.image(SymbolUse(.docFill, 16))
-        glyph.contentTintColor = FabricColor.color(.metaText)
-        glyph.hideFromVoiceOver()
-        thumbnail.addSubview(glyph)
-        nameLabel.font = FabricFont.font(size: 14, weight: .semibold, design: .standard)
-        nameLabel.lineBreakMode = .byTruncatingMiddle
-        nameLabel.maximumNumberOfLines = 1
-        nameLabel.textColor = FabricColor.color(.nameText)
-        lineLabel.font = FabricFont.font(size: 12, weight: .regular, design: .standard)
-        lineLabel.textColor = FabricColor.color(.metaText)
-        lineLabel.lineBreakMode = .byTruncatingTail
-        for label in [nameLabel, lineLabel] {
-            label.hideFromVoiceOver()
-        }
-        for subview in [thumbnail, nameLabel, lineLabel] {
-            root.addSubview(subview)
-        }
-        root.wantsLayer = true
-        root.layer?.cornerRadius = 8
-        stateLayer.cornerRadius = 8
-        root.layer?.insertSublayer(stateLayer, at: 0)
-        bar.isHidden = true
-        root.addSubview(bar)
-        view = root
-    }
+    /// The sender and date as the card draws them.
+    var lineLabel: NSTextField { row.lineLabel }
 
-    /// The hover or selected fill, over the row's white card and under its content.
-    private let stateLayer = CALayer()
+    /// Installs the document's full card.
+    override func loadView() { bind(row) }
 
-    /// The row is a white card on the tab's field, as Slack's Files tab lays its documents (`channel-header/034`): a
-    /// `resultCard` fill with a 1 pt `resultCardEdge`; over it `rowHover` while hovered, `selectedCardTint` while
-    /// selected, the edge 1.5 pt `accent` while the grid holds the focus.
+    /// The overlay's current selection or hover fill.
+    var fillColour: CGColor? { row.fillColour }
+
+    /// Updates interaction with the same semantics as the collection.
     override func drawLook() {
-        guard isViewLoaded else {
-            return
-        }
-        let fill: ColourRole? = isSelected ? .selectedCardTint : (hovered ? .rowHover : nil)
-        view.layer?.backgroundColor = FabricColor.color(.resultCard).cgColor
-        stateLayer.backgroundColor = fill.map { FabricColor.color($0).cgColor }
-        let accentEdge = isSelected && focused
-        view.layer?.borderWidth = accentEdge ? 1.5 : 1
-        view.layer?.borderColor = FabricColor.color(accentEdge ? .accent : .resultCardEdge).cgColor
+        guard isViewLoaded else { return }
+        row.showSelection(isSelected, focused: focused, hovered: hovered)
     }
 
-    /// The row's hover or selected fill now, nil at rest (tests read the drawn layer through it).
-    var fillColour: CGColor? {
-        stateLayer.backgroundColor
-    }
-
-    /// Shows `entry`, shared on `day`.
+    /// Supplies the document's display name and sender while obtaining its thumbnail.
     func configure(_ entry: GalleryEntry, day: String, files: any MediaFiles, limit: Int64, onOpen: @escaping () -> Void) {
         loadViewIfNeeded()
-        let name = entry.shownName
-        nameLabel.stringValue = name
-        nameLabel.toolTip = name
-        let sender: String =
-            switch entry.sender {
-            case .named(let named): named.revealForDisplay()
-            case .userId(let user): user.rawValue
-            }
-        lineLabel.stringValue = MediaStrings.documentLine(sender: sender, day: day)
-        thumbnail.layer?.contents = nil
-        glyph.isHidden = false
+        let sender: String = switch entry.sender {
+        case .named(let name): name.revealForDisplay()
+        case .userId(let user): user.rawValue
+        }
+        row.show(name: entry.shownName, metadata: MediaStrings.documentLine(sender: sender, day: day))
         show(entry, pixels: Self.thumbnailPixels, files: files, limit: limit, onOpen: onOpen)
     }
 
-    /// Shows the message's own thumbnail.
-    override func draw(_ image: CGImage) {
-        thumbnail.layer?.contents = image
-        glyph.isHidden = true
-    }
-
-    /// Places the fill, the thumbnail and the two lines.
-    override func viewDidLayout() {
-        super.viewDidLayout()
-        stateLayer.frame = view.bounds
-        let height = view.bounds.height
-        thumbnail.frame = CGRect(x: 8, y: (height - 36) / 2, width: 36, height: 36)
-        glyph.frame = CGRect(x: 9, y: 8, width: 18, height: 20)
-        let x = thumbnail.frame.maxX + 12
-        bar.frame = CGRect(
-            x: max(view.bounds.width - 12 - bar.width, x), y: (height - FilesItemBar.height) / 2, width: bar.width, height: FilesItemBar.height)
-        let width = max((hovered ? bar.frame.minX - 8 : view.bounds.width - 8) - x, 0)
-        nameLabel.frame = CGRect(x: x, y: height / 2 - 19, width: width, height: 18)
-        lineLabel.frame = CGRect(x: x, y: height / 2 + 1, width: width, height: 16)
-    }
-}
-
-/// An item's root view: top-left coordinates, opens the entry on a double click and as the accessibility press, and
-/// reads as one button.
-private final class FilesItemView: NSView {
-    /// The item this view belongs to.
-    weak var owner: FilesThumbnailItem?
-
-    /// Installs the double click and the accessibility behaviour.
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        let click = NSClickGestureRecognizer(target: self, action: #selector(doubleClicked))
-        click.numberOfClicksRequired = 2
-        addGestureRecognizer(click)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.button)
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
-    }
-
-    /// Opens the entry.
-    @objc private func doubleClicked() {
-        owner?.open()
-    }
-
-    /// The accessibility press opens the entry.
-    override func accessibilityPerformPress() -> Bool {
-        owner?.open()
-        return true
-    }
-
-    /// The layers' colours follow the appearance: the look is drawn again in it.
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        owner?.drawLook()
-    }
-
-    /// The item's menu actions (Save…, Copy Link, Forward…, Show in Conversation and the rest), for VoiceOver.
-    override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
-        owner?.customActions()
-    }
-
-    /// The "Files" group that lists the item: AppKit would name the collection view, which lists no item to an assistive
-    /// client, so VoiceOver's move up from a file went elsewhere (row K6).
-    override func accessibilityParent() -> Any? {
-        owner?.listingParent ?? super.accessibilityParent()
-    }
-
-    /// The item's menu, which a secondary click opens: built when asked, so it offers what the item can do now. Setting
-    /// a menu is ignored; the item's own is always the one.
-    override var menu: NSMenu? {
-        get { owner?.makeMenu() }
-        set {}
-    }
+    /// The real thumbnail replaces the shared fallback glyph.
+    override func draw(_ image: CGImage) { row.showThumbnail(image) }
 }

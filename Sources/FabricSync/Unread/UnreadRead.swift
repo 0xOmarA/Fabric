@@ -66,7 +66,7 @@ private struct GapResolver {
             counter = nil
             return
         }
-        let walk = try ScopeWalk.prepare(room: room, account: account, in: snapshot)
+        let walk = try ScopeWalk.prepare(room: room, account: account, markedUnread: .honoured, in: snapshot)
         let gaps = try walk.main.map { sequence throws(StoreFailure) in try snapshot.query(SequenceGapsQuery.all, sequence) } ?? []
         counter = GapContext(walk: walk, gaps: gaps)
     }

@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricStrings
@@ -255,7 +256,8 @@ struct SeenBySheetTests {
         sheet.showPhotos([late: picture])
         let after = sheet.rowFace(25)
         let row = try checkedRow(25, of: sheet.table.numberOfRows, "the Seen by sheet's table")
-        let drawn = (sheet.table.view(atColumn: 0, row: row, makeIfNecessary: true) as? SeenByRowView)?.face
+        let cell = sheet.table.view(atColumn: 0, row: row, makeIfNecessary: true) as? ReceiptReaderList.Cell
+        let drawn = (cell?.portrait as? AvatarView)?.content
 
         // Assert
         #expect(wanted.count == 30 && wanted.contains(late))

@@ -4,6 +4,24 @@ internal import FabricStrings
 internal import Foundation
 internal import SwiftUI
 
+/// The current identity server stays selected until the account's addresses have been read.
+nonisolated package enum IdentityAddressCheck: Sendable, Equatable {
+    /// No server change needs an address check.
+    case idle
+    /// The account's existing addresses are being read.
+    case checking
+    /// Those addresses could not be read. The current server is retained and the check can be retried.
+    case unreadable
+}
+
+/// The status of the choice while the account's addresses are being read.
+nonisolated package enum IdentityAddressCheckCopy {
+    /// The current choice is kept while gathering the facts.
+    package static let checking = "Checking which addresses people can find…"
+    /// Explains why the current server is still selected.
+    package static let unreadable = "Fabric couldn’t check which addresses people can find. Your identity server hasn’t changed."
+}
+
 /// What Server Settings' identity server section shows (DESIGN 3.24.4), read by the composition from the account's
 /// `m.identity_server` and its homeserver's discovery. The section is absent when the form's `identityServer` is nil.
 nonisolated package struct IdentityServerFacts: Sendable, Equatable {
@@ -16,13 +34,19 @@ nonisolated package struct IdentityServerFacts: Sendable, Equatable {
     /// Whether the server in use has terms the user has not accepted: Accept Terms… shows, and inviting by email waits
     /// for them.
     package var termsMissing: Bool
+    /// The check for the pending server change.
+    package var addressCheck: IdentityAddressCheck
 
     /// Facts of their parts.
-    package init(current: IdentityServerShown, suggestion: IdentityServerSuggestion?, failure: String? = nil, termsMissing: Bool = false) {
+    package init(
+        current: IdentityServerShown, suggestion: IdentityServerSuggestion?, failure: String? = nil, termsMissing: Bool = false,
+        addressCheck: IdentityAddressCheck = .idle
+    ) {
         self.current = current
         self.suggestion = suggestion
         self.failure = failure
         self.termsMissing = termsMissing
+        self.addressCheck = addressCheck
     }
 
     /// The pop-up's entries: Ask when needed (only while nothing is chosen), the server in use, the suggestion under
@@ -109,6 +133,8 @@ nonisolated package enum IdentityServerItem: Sendable, Hashable {
 nonisolated package enum IdentityServerAction: Sendable, Hashable {
     /// The user chose an item of the pop-up.
     case choose(IdentityServerItem)
+    /// Checks the old server's addresses again before applying the selected change.
+    case retryAddressCheck
     /// The sheet's Use with the typed address.
     case use(String)
     /// The sheet's Cancel or close ×; Cancel stops a check that runs.
@@ -134,17 +160,25 @@ nonisolated package struct IdentityServerLeaveState: Sendable, Hashable {
     package let server: String
     /// The addresses it may find the account by, in the account's order.
     package let addresses: [String]
+    /// The addresses whose stop succeeded during this question.
+    package var stopped: Set<String>
     /// Whether the stops run.
     package var stopping: Bool
     /// What went wrong with the last stop, when one failed: nothing was switched.
     package var problem: String?
 
     /// A question about `addresses` at `server`.
-    package init(server: String, addresses: [String], stopping: Bool = false, problem: String? = nil) {
+    package init(server: String, addresses: [String], stopped: Set<String> = [], stopping: Bool = false, problem: String? = nil) {
         self.server = server
         self.addresses = addresses
+        self.stopped = stopped
         self.stopping = stopping
         self.problem = problem
+    }
+
+    /// The addresses that still offer the stop action.
+    package var pendingAddresses: [String] {
+        addresses.filter { !stopped.contains($0) }
     }
 }
 
@@ -173,6 +207,22 @@ struct IdentityServerSection: View {
             ) {
                 IdentityServerPopUp(entries: facts.entries, checked: facts.checked) { model.perform(.identityServer(.choose($0))) }
                     .accessibilityLabel(L10n.identityServerTitle())
+            }
+            switch facts.addressCheck {
+            case .idle:
+                EmptyView()
+            case .checking:
+                FormFeedbackLine(.progress) {
+                    SlackSpinner().frame(width: FormFeedbackStyle.progressSide, height: FormFeedbackStyle.progressSide)
+                } words: {
+                    PrefsText(IdentityAddressCheckCopy.checking, role: .prefsHelp, colour: .fixed(.metaText))
+                } action: {
+                    EmptyView()
+                }
+            case .unreadable:
+                PrefsStatusLine(IdentityAddressCheckCopy.unreadable, button: PrefsButton(AccountFormCopy.tryAgain) {
+                    model.perform(.identityServer(.retryAddressCheck))
+                })
             }
             if facts.termsMissing {
                 PrefsText(L10n.identityServerTermsMissing(), role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.bottom, 8)
@@ -300,36 +350,18 @@ struct IdentityServerSheet: View {
 
     /// "Checking…" with its spinner.
     private var progress: some View {
-        HStack(spacing: 8) {
+        FormFeedbackLine(.progress) {
             SlackSpinner()
+        } words: {
             PrefsText(L10n.identityServerChecking(), role: .prefsHelp, colour: .fixed(.metaText))
+        } action: {
+            EmptyView()
         }
     }
 
     /// Cancel and the close ×.
     private func close() {
         model.perform(.identityServer(.closeSheet))
-    }
-}
-
-/// The sheet Server Settings show: the terms sheet while the identity server's terms are asked (over the Identity
-/// Server sheet when its check asked), else the Identity Server sheet.
-struct IdentityServerSheets: View {
-    /// The form.
-    let model: AccountFormModel
-
-    /// The sheet.
-    var body: some View {
-        if let leave = model.identityServerLeave {
-            IdentityServerLeaveSheet(model: model, state: leave)
-        } else if let terms = model.termsSheet {
-            IdentityTermsSheet(
-                terms: terms, agree: { model.perform(.identityServer(.agreeTerms)) }, decline: { model.perform(.identityServer(.declineTerms)) }
-            )
-            .id(terms)
-        } else {
-            IdentityServerSheet(model: model)
-        }
     }
 }
 
@@ -346,21 +378,34 @@ struct IdentityServerLeaveSheet: View {
 
     /// The sheet.
     var body: some View {
-        let leave = { model.perform(.identityServer(.leave(stopping: state.addresses.filter { !kept.contains($0) }))) }
-        FormSheet(L10n.identityServerLeaveTitle(), size: .compact, leading: state.stopping ? AnyView(SlackSpinner()) : nil, close: close, shortcuts: [
+        let leave = { model.perform(.identityServer(.leave(stopping: state.pendingAddresses.filter { !kept.contains($0) }))) }
+        FormSheet(L10n.identityServerLeaveTitle(), size: .compact, allowsClose: !state.stopping, close: close, shortcuts: [
             SheetShortcutAction(SearchCallFileShortcuts.keepIdentityServer, enabled: !state.stopping, perform: close),
             SheetShortcutAction(SearchCallFileShortcuts.leaveIdentityServer, enabled: !state.stopping, perform: leave),
         ]) {
             PrefsText(L10n.identityServerLeaveBody(server: state.server), role: .prefsBody, colour: .fixed(.bodyText))
             VStack(alignment: .leading, spacing: PrefsRadioGroup.spacing) {
                 ForEach(state.addresses, id: \.self) { address in
-                    PrefsChoiceLine(
-                        kind: .checkbox, title: L10n.identityServerLeaveStop(address: address), help: nil, isOn: !kept.contains(address),
-                        titleColour: .fixed(.bodyText), helpColour: .fixed(.metaText)
-                    ) { toggle(address) }
+                    if state.stopped.contains(address) {
+                        PrefsText(Self.stopCompleted(address), role: .prefsBody, colour: .fixed(.metaText))
+                    } else {
+                        PrefsChoiceLine(
+                            kind: .checkbox, title: L10n.identityServerLeaveStop(address: address), help: nil, isOn: !kept.contains(address),
+                            titleColour: .fixed(.bodyText), helpColour: .fixed(.metaText)
+                        ) { toggle(address) }
+                    }
                 }
             }
             .disabled(state.stopping)
+            if state.stopping {
+                FormFeedbackLine(.progress) {
+                    SlackSpinner()
+                } words: {
+                    PrefsText("Stopping discovery…", role: .prefsBody, colour: .fixed(.bodyText))
+                } action: {
+                    EmptyView()
+                }
+            }
             if let problem = state.problem {
                 PrefsErrorLine(problem)
             }
@@ -371,6 +416,11 @@ struct IdentityServerLeaveSheet: View {
                 .buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize().keyboardShortcut(.defaultAction)
                 .accessibilityLabel(AccountFormCopy.continueTitle).disabled(state.stopping)
         }
+    }
+
+    /// A completed stop has a status line and no remaining choice.
+    private static func stopCompleted(_ address: String) -> String {
+        "Discovery stopped for \(address)."
     }
 
     /// Checks or unchecks `address`'s box.

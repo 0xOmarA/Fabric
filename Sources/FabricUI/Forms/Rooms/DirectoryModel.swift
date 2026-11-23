@@ -191,6 +191,14 @@ nonisolated package enum DirectoryNotice: Sendable, Equatable {
     case needsFullAccount(AccountAction)
 }
 
+/// A failed directory read and the page its Retry action repeats.
+nonisolated package struct DirectoryListingRetry: Sendable, Equatable {
+    /// The reason the read stopped.
+    package let notice: DirectoryNotice
+    /// Nil for the first page, otherwise the cursor sent for the next page.
+    package let cursor: String?
+}
+
 /// What a directory row offers for its room (DESIGN 3.16 "Join rule per row"), the fact the row's button follows.
 nonisolated package enum DirectoryOffer: Sendable, Equatable {
     /// Join.
@@ -233,6 +241,10 @@ nonisolated package struct DirectoryState: Sendable, Equatable {
     package let activity: DirectoryActivity
     /// What went wrong with the last action.
     package let notice: DirectoryNotice?
+    /// The room that owns the current join or request refusal, when it is still in the results.
+    package var noticeRoom: RoomId? = nil
+    /// The failed listing request's scope for the Retry action.
+    package var listingRetry: DirectoryListingRetry? = nil
 }
 
 /// The model of the room directory (ES 1.8.1): search with paging, and join or knock as each room's join rule
@@ -296,6 +308,7 @@ package final class DirectoryModel: StateModel<DirectoryState> {
     /// nothing and say so; an empty text lists the directory for every account.
     package func search(text: String, server: ServerName?) {
         let query = DirectoryQuery(text: text.trimmingCharacters(in: .whitespacesAndNewlines), server: server)
+        let retained = state.query == query ? state.rooms : []
         nextBatch = nil
         guard query.text.isEmpty || capabilities.offers(.searchDirectory) else {
             searches.cancel()
@@ -304,8 +317,8 @@ package final class DirectoryModel: StateModel<DirectoryState> {
                     query: query, rooms: [], hasMore: false, joined: state.joined, knocked: state.knocked, standing: state.standing, activity: .idle, notice: .needsFullAccount(.searchDirectory)))
             return
         }
-        move(to: DirectoryState(query: query, rooms: [], hasMore: false, joined: state.joined, knocked: state.knocked, standing: state.standing, activity: .searching, notice: nil))
-        fetch(query, since: nil, appending: [])
+        move(to: DirectoryState(query: query, rooms: retained, hasMore: false, joined: state.joined, knocked: state.knocked, standing: state.standing, activity: .searching, notice: nil))
+        fetch(query, since: nil, appending: [], retaining: retained)
     }
 
     /// Loads the next page of the current search.
@@ -314,7 +327,17 @@ package final class DirectoryModel: StateModel<DirectoryState> {
             return
         }
         move(to: DirectoryState(query: query, rooms: state.rooms, hasMore: true, joined: state.joined, knocked: state.knocked, standing: state.standing, activity: .loadingMore, notice: nil))
-        fetch(query, since: since, appending: state.rooms)
+        fetch(query, since: since, appending: state.rooms, retaining: state.rooms)
+    }
+
+    /// Repeats the failed read using the submitted query and cursor.
+    package func retryListing() {
+        guard state.activity == .idle, let retry = state.listingRetry, let query = state.query else { return }
+        if retry.cursor == nil {
+            search(text: query.text, server: query.server)
+        } else {
+            loadMore()
+        }
     }
 
     /// What the directory offers for `room` now: Joined or Request sent once the user did so from this list, else
@@ -381,7 +404,7 @@ package final class DirectoryModel: StateModel<DirectoryState> {
         move(
             to: DirectoryState(
                 query: state.query, rooms: state.rooms, hasMore: state.hasMore, joined: state.joined, knocked: state.knocked, standing: state.standing,
-                activity: .joining(room.id), notice: nil))
+                activity: .joining(room.id), notice: nil, listingRetry: state.listingRetry))
         let directory = directory
         joins.start(limit: Self.limit, operation: { await directory.cancelRequest(room) }) { [weak self] end in
             self?.cancelled(room, end)
@@ -405,7 +428,7 @@ package final class DirectoryModel: StateModel<DirectoryState> {
         move(
             to: DirectoryState(
                 query: state.query, rooms: state.rooms, hasMore: state.hasMore, joined: state.joined, knocked: knocked, standing: standing,
-                activity: activity, notice: notice))
+                activity: activity, notice: notice, listingRetry: state.listingRetry))
     }
 
     /// Reads the account's own standing in `rooms` from its store and shows it on their rows.
@@ -419,12 +442,9 @@ package final class DirectoryModel: StateModel<DirectoryState> {
             guard let self, case .finished(let found) = end else {
                 return
             }
-            var standing = state.standing
-            standing.merge(found) { _, new in new }
-            move(
-                to: DirectoryState(
-                    query: state.query, rooms: state.rooms, hasMore: state.hasMore, joined: state.joined, knocked: state.knocked, standing: standing,
-                    activity: state.activity, notice: state.notice))
+            var updated = state
+            updated.standing.merge(found) { _, new in new }
+            move(to: updated)
         }
     }
 
@@ -438,13 +458,13 @@ package final class DirectoryModel: StateModel<DirectoryState> {
             move(
                 to: DirectoryState(
                     query: state.query, rooms: state.rooms, hasMore: state.hasMore, joined: state.joined, knocked: state.knocked, standing: state.standing, activity: .idle,
-                    notice: .needsFullAccount(.knock)))
+                    notice: .needsFullAccount(.knock), listingRetry: state.listingRetry))
             return
         }
         move(
             to: DirectoryState(
                 query: state.query, rooms: state.rooms, hasMore: state.hasMore, joined: state.joined, knocked: state.knocked, standing: state.standing, activity: .joining(room.id),
-                notice: nil))
+                notice: nil, listingRetry: state.listingRetry))
         let directory = directory
         let server = state.query?.server
         joins.start(limit: Self.limit, operation: { await directory.join(room, as: action, via: server, reason: reason) }) { [weak self] end in
@@ -476,11 +496,11 @@ package final class DirectoryModel: StateModel<DirectoryState> {
         move(
             to: DirectoryState(
                 query: state.query, rooms: state.rooms, hasMore: state.hasMore, joined: joined, knocked: knocked, standing: state.standing, activity: activity,
-                notice: notice))
+                notice: notice, noticeRoom: notice == nil ? nil : room.id, listingRetry: state.listingRetry))
     }
 
     /// Requests a page and appends it to `earlier`.
-    private func fetch(_ query: DirectoryQuery, since: String?, appending earlier: [PublicRoomSummary]) {
+    private func fetch(_ query: DirectoryQuery, since: String?, appending earlier: [PublicRoomSummary], retaining retained: [PublicRoomSummary]) {
         let directory = directory
         searches.start(limit: Self.limit, operation: { await directory.search(query, since: since) }) { [weak self] end in
             guard let self else {
@@ -494,12 +514,21 @@ package final class DirectoryModel: StateModel<DirectoryState> {
                         query: query, rooms: earlier + page.rooms, hasMore: page.nextBatch != nil, joined: state.joined, knocked: state.knocked, standing: state.standing, activity: .idle, notice: nil))
                 readStanding(of: earlier + page.rooms)
             case .finished(.failed(let failure)):
-                move(to: DirectoryState(query: query, rooms: earlier, hasMore: since != nil, joined: state.joined, knocked: state.knocked, standing: state.standing, activity: .idle, notice: .failed(failure)))
+                listingFailed(.failed(failure), query: query, since: since, retaining: retained)
             case .finished(.hiddenFromGuests(let server)):
+                nextBatch = nil
                 move(to: DirectoryState(query: query, rooms: earlier, hasMore: false, joined: state.joined, knocked: state.knocked, standing: state.standing, activity: .idle, notice: .hiddenFromGuests(server)))
             case .timedOut:
-                move(to: DirectoryState(query: query, rooms: earlier, hasMore: since != nil, joined: state.joined, knocked: state.knocked, standing: state.standing, activity: .idle, notice: .timedOut))
+                listingFailed(.timedOut, query: query, since: since, retaining: retained)
             }
         }
+    }
+
+    /// Keeps the rooms already displayed and records the failed page without changing its cursor.
+    private func listingFailed(_ notice: DirectoryNotice, query: DirectoryQuery, since: String?, retaining rooms: [PublicRoomSummary]) {
+        move(to: DirectoryState(
+            query: query, rooms: rooms, hasMore: since != nil, joined: state.joined, knocked: state.knocked, standing: state.standing,
+            activity: .idle, notice: notice, listingRetry: DirectoryListingRetry(notice: notice, cursor: since)
+        ))
     }
 }

@@ -1,5 +1,6 @@
 package import AppKit
-internal import FabricCore
+package import FabricComponents
+package import FabricCore
 internal import FabricAccount
 internal import FabricAPI
 package import FabricPresentation
@@ -63,6 +64,10 @@ package final class DirectoryPageController: NSViewController {
     package private(set) var roomRows: [RoomRowView] = []
     /// The stops the page linked last, in a window of its own.
     private var linkedStops: [NSView] = []
+    /// The scrolling documents watched so the key-view loop follows their rows (`PageKeyViews.watchDocuments`).
+    private var documentWatches: [NotificationObservation] = []
+    /// Extra layout passes asked for because the loop was linked over a stop not laid out yet (at most two in a row).
+    private var unsizedRelinks = 0
     /// The rows' column.
     private let column = FormKit.column([], spacing: 12)
     /// The rows' one hover (3.16.1: `rowHover` on the row under the pointer, and its Join or Ask to Join green).
@@ -104,7 +109,7 @@ package final class DirectoryPageController: NSViewController {
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
-        let document = FlippedDocumentView()
+        let document = FlippedFormDocumentView()
         document.translatesAutoresizingMaskIntoConstraints = false
         scroll.documentView = document
         document.addSubview(column)
@@ -175,7 +180,17 @@ package final class DirectoryPageController: NSViewController {
         super.viewDidLayout()
         hover.laidOut()
         if placement != .page {
+            if documentWatches.isEmpty {
+                documentWatches = PageKeyViews.watchDocuments(in: view) { [weak self] in self?.view.needsLayout = true }
+            }
             linkedStops = PageKeyViews.link(view, replacing: linkedStops)
+            // A row built in this pass may not have its frame yet; its place in reading order comes from the next pass.
+            if linkedStops.contains(where: { $0.frame.isEmpty }), unsizedRelinks < 2 {
+                unsizedRelinks += 1
+                view.needsLayout = true
+            } else {
+                unsizedRelinks = 0
+            }
         }
     }
 
@@ -311,11 +326,23 @@ package final class DirectoryPageController: NSViewController {
         var hoverable: [any RoomRowsHoverable] = []
         defer { hover.show(hoverable) }
         roomRows = []
-        if state.activity == .searching && state.rooms.isEmpty {
-            views.append(Self.container(rows: (0..<6).map { _ in SkeletonRowView() }))
+        let guestDenial: String? = if case .hiddenFromGuests(let server)? = state.notice {
+            GuestCopy.directoryHidden(server)
+        } else {
+            nil
+        }
+        if let guestDenial {
+            let text = FormKit.label(guestDenial, font: FormKit.metaFont, ink: .metaText, lines: 2)
+            text.alignment = .center
+            views.append(Self.centered([text]))
+        } else if state.activity == .searching && state.rooms.isEmpty {
+            views.append(Self.container(rows: (0..<6).map { _ in makeDirectoryLoadingRow() }))
         } else if !state.rooms.isEmpty {
             let roomRows = state.rooms.map { room in
-                DirectoryRows.row(room: room, offer: model.offer(for: room), joining: state.activity == .joining(room.id), page: self)
+                let refusal = state.noticeRoom == room.id ? state.notice.map(RoomCopy.notice) : nil
+                return DirectoryRows.row(
+                    room: room, offer: model.offer(for: room), joining: state.activity == .joining(room.id), refusal: refusal, page: self
+                )
             }
             hoverable = roomRows
             self.roomRows = roomRows
@@ -329,12 +356,12 @@ package final class DirectoryPageController: NSViewController {
             }
             var rows: [NSView] = roomRows
             if state.activity == .loadingMore {
-                rows += (0..<3).map { _ in SkeletonRowView() }
+                rows += (0..<3).map { _ in makeDirectoryLoadingRow() }
             }
             let list = Self.container(rows: rows)
             list.setAccessibilityLabel(FormsCopy.publicRoomsOn(server))
             views.append(list)
-            if state.hasMore && state.activity != .loadingMore {
+            if state.hasMore && state.activity != .loadingMore && state.listingRetry == nil {
                 let more = FormKit.button(FormsCopy.loadMore, style: .outlined)
                 more.target = self
                 more.action = #selector(loadMorePressed)
@@ -351,8 +378,17 @@ package final class DirectoryPageController: NSViewController {
         } else if let query = state.query, state.activity == .idle, state.notice == nil {
             views.append(emptyState(searched: !query.text.isEmpty, server: query.server?.rawValue ?? server))
         }
-        if let notice = state.notice {
-            views.append(FormWeatherLine(RoomCopy.notice(notice)))
+        if let notice = state.notice, guestDenial == nil, !state.rooms.contains(where: { $0.id == state.noticeRoom }) {
+            if state.listingRetry?.notice != notice {
+                views.append(FormWeatherLine(RoomCopy.notice(notice)))
+            }
+        }
+        if let retry = state.listingRetry {
+            let line = FormWeatherLine(
+                RoomCopy.notice(retry.notice), buttonTitle: FormsCopy.tryAgain, target: self, action: #selector(retryListingPressed)
+            )
+            line.button?.isEnabled = state.activity == .idle
+            views.append(line)
         }
         for item in views {
             column.addArrangedSubview(item)
@@ -392,9 +428,17 @@ package final class DirectoryPageController: NSViewController {
         if searched {
             views.append(FormKit.label(FormsCopy.noResultsBody, font: FabricFont.font(.emptyBody), ink: .metaText))
         }
+        return Self.centered(views)
+    }
+
+    /// Centres a status or empty result in the directory's content column.
+    private static func centered(_ views: [NSView]) -> NSStackView {
         let stack = FormKit.column(views, spacing: 4)
         stack.alignment = .centerX
         stack.edgeInsets = NSEdgeInsets(top: 32, left: 0, bottom: 0, right: 0)
+        for view in views {
+            view.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor).isActive = true
+        }
         return stack
     }
 
@@ -406,6 +450,11 @@ package final class DirectoryPageController: NSViewController {
     /// The account's server was chosen in the chip's menu.
     @objc private func ownServerChosen() {
         model.search(text: searchBox?.text ?? "", server: nil)
+    }
+
+    /// Repeats the failed request without resubmitting uncommitted text in the search field.
+    @objc private func retryListingPressed() {
+        model.retryListing()
     }
 
     /// Load More was pressed.
@@ -541,6 +590,8 @@ package struct RoomRowContent {
     package let joined: Bool
     /// The caption of line 3, when the outcome has one.
     package let caption: String?
+    /// Whether the caption describes a room action's refusal.
+    package let showsRefusal: Bool
     /// The trailing buttons and indicators, leading to trailing.
     package let trailing: [NSView]
     /// The trailing buttons that turn green while the row is hovered: the outcome's Join, Ask to Join or Ask Again.
@@ -549,7 +600,7 @@ package struct RoomRowContent {
     /// Content of its parts.
     package init(
         id: String, name: String, glyph: SymbolName, memberCount: Int, topic: String?, joined: Bool, caption: String?, trailing: [NSView],
-        litWithRow: [FormButton] = []
+        litWithRow: [FormButton] = [], showsRefusal: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -558,6 +609,7 @@ package struct RoomRowContent {
         self.topic = topic
         self.joined = joined
         self.caption = caption
+        self.showsRefusal = showsRefusal
         self.trailing = trailing
         self.litWithRow = litWithRow
     }
@@ -598,10 +650,10 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
         hoverElement = .room(content.id)
         litWithRow = content.litWithRow
         super.init(fill: nil, edge: nil, radius: 0)
-        let glyph = FormKit.symbol(content.glyph, size: 12.5, weight: .semibold, ink: .metaText)
+        let glyph = FormKit.symbol(content.glyph, size: DirectoryRoomRowLayout.joinGlyphSize, weight: .semibold, ink: .metaText)
         glyph.hideFromVoiceOver()
-        let title = FormKit.label(content.name, font: FabricFont.font(size: 14, weight: .bold, design: .standard), ink: .bodyText)
-        let line1 = FormKit.row([glyph, title], spacing: 4)
+        let title = FormKit.label(content.name, font: FabricFont.font(size: DirectoryRoomRowLayout.titleSize, weight: .bold, design: .standard), ink: .bodyText)
+        let line1 = FormKit.row([glyph, title], spacing: DirectoryRoomRowLayout.titleGap)
         var parts: [(String, NSFont, ColourRole)] = []
         let meta = FormKit.metaFont
         if content.joined {
@@ -615,29 +667,22 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
         let line2 = FormKit.label(parts: parts)
         var lines: [NSView] = [line1, line2]
         if let caption = content.caption {
-            lines.append(FormKit.label(caption, font: FormKit.helpFont, ink: .metaText))
+            let font = FabricFont.font(size: DirectoryRoomRowLayout.captionSize, weight: .regular, design: .standard)
+            let label = FormKit.label(caption, font: font, ink: .metaText)
+            if content.showsRefusal {
+                let notice = NSStackView()
+                let mark = FormKit.symbol(.exclamationmarkTriangle, size: FormFeedbackStyle.refusalMarkSide, ink: .metaText)
+                FormFeedbackStyle.refusal.install(in: notice, mark: mark, words: label, action: nil)
+                lines.append(notice)
+            } else {
+                lines.append(label)
+            }
         }
-        let text = FormKit.column(lines, spacing: 3)
-        let avatar = AvatarView(side: 36, surface: .card)
+        let text = FormKit.column(lines, spacing: DirectoryRoomRowLayout.lineGap)
+        let avatar = AvatarView(side: DirectoryRoomRowLayout.portraitSide, surface: .card)
         avatar.show(.roomMonogram(roomID: content.id, name: content.name))
-        avatar.translatesAutoresizingMaskIntoConstraints = false
-        let end = FormKit.row(content.trailing, spacing: 8)
-        for view in [avatar, text, end] as [NSView] {
-            addSubview(view)
-        }
-        end.setContentCompressionResistancePriority(.required, for: .horizontal)
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: lines.count > 2 ? 82 : 64),
-            avatar.widthAnchor.constraint(equalToConstant: 36),
-            avatar.heightAnchor.constraint(equalToConstant: 36),
-            avatar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
-            avatar.centerYAnchor.constraint(equalTo: centerYAnchor),
-            text.leadingAnchor.constraint(equalTo: avatar.trailingAnchor, constant: 12),
-            text.centerYAnchor.constraint(equalTo: centerYAnchor),
-            text.trailingAnchor.constraint(lessThanOrEqualTo: end.leadingAnchor, constant: -12),
-            end.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
-            end.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
+        let end = FormKit.row(content.trailing, spacing: DirectoryRoomRowLayout.actionGap)
+        DirectoryRoomRowLayout.install(in: self, portrait: avatar, text: text, actions: end, hasCaption: content.caption != nil)
         setAccessibilityElement(true)
         setAccessibilityRole(.row)
         let kind = content.glyph == .number ? "public room" : "private room"
@@ -770,7 +815,7 @@ package enum DirectoryRowsText {
 @MainActor
 private enum DirectoryRows {
     /// The row of `room` offering `offer`, its buttons reporting to `page`.
-    static func row(room: PublicRoomSummary, offer: DirectoryOffer, joining: Bool, page: DirectoryPageController) -> RoomRowView {
+    static func row(room: PublicRoomSummary, offer: DirectoryOffer, joining: Bool, refusal: String? = nil, page: DirectoryPageController) -> RoomRowView {
         let name = room.name?.revealForDisplay() ?? room.alias?.rawValue ?? room.id.rawValue
         var trailing: [NSView] = []
         var lit: [FormButton] = []
@@ -799,7 +844,8 @@ private enum DirectoryRows {
         let row = RoomRowView(
             RoomRowContent(
                 id: room.id.rawValue, name: name, glyph: JoinRuleGlyph.of(room.joinRule), memberCount: room.memberCount,
-                topic: room.topic?.revealForDisplay(), joined: offer == .joined, caption: caption(offer), trailing: trailing + lit, litWithRow: lit))
+                topic: room.topic?.revealForDisplay(), joined: offer == .joined, caption: refusal ?? caption(offer),
+                trailing: trailing + lit, litWithRow: lit, showsRefusal: refusal != nil))
         // Return on a row is a click on the row (3.16.6): a joined room opens, a world-readable one shows its preview.
         if offer == .joined, let open = page.openRoom {
             let id = room.id
@@ -840,44 +886,10 @@ private enum DirectoryRows {
     }
 }
 
-/// A skeleton row of the loading state ([C38]): a 36 pt rounded block and two 8 pt bars at 40 and 70 percent of the
-/// text column, in `skeleton`, never shimmering.
-package final class SkeletonRowView: NSView {
-    /// A 64 pt skeleton row.
-    package init() {
-        super.init(frame: .zero)
-        translatesAutoresizingMaskIntoConstraints = false
-        let block = FormSurfaceView(fill: .skeleton, edge: nil, radius: 8)
-        let first = FormSurfaceView(fill: .skeleton, edge: nil, radius: 4)
-        let second = FormSurfaceView(fill: .skeleton, edge: nil, radius: 4)
-        let guide = NSLayoutGuide()
-        addLayoutGuide(guide)
-        for view in [block, first, second] {
-            addSubview(view)
-        }
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 64),
-            block.widthAnchor.constraint(equalToConstant: 36),
-            block.heightAnchor.constraint(equalToConstant: 36),
-            block.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
-            block.centerYAnchor.constraint(equalTo: centerYAnchor),
-            guide.leadingAnchor.constraint(equalTo: block.trailingAnchor, constant: 12),
-            guide.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
-            first.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
-            first.widthAnchor.constraint(equalTo: guide.widthAnchor, multiplier: 0.4),
-            first.heightAnchor.constraint(equalToConstant: 8),
-            first.bottomAnchor.constraint(equalTo: centerYAnchor, constant: -4),
-            second.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
-            second.widthAnchor.constraint(equalTo: guide.widthAnchor, multiplier: 0.7),
-            second.heightAnchor.constraint(equalToConstant: 8),
-            second.topAnchor.constraint(equalTo: centerYAnchor, constant: 4),
-        ])
-        setAccessibilityElement(false)
-    }
-
-    /// Rows are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
+/// Supplies the directory's appearance to the static loading row used by public rooms and spaces.
+@MainActor func makeDirectoryLoadingRow() -> SkeletonPlaceholderRow {
+    SkeletonPlaceholderRow(.directoryRoom) { appearance in
+        FabricColor.resolved(.skeleton, in: DesignAppearance(appearance)).color
     }
 }
 
@@ -1013,45 +1025,17 @@ package final class FilterChip: FormSurfaceView, PointerHoverable {
     }
 }
 
-/// The 2 pt `focusRing` ring a directory row, the server chip or a space browser group header shows while it holds
-/// keyboard focus (DESIGN.md 3.16.6), drawn by its layer; it takes no clicks and VoiceOver does not read it.
-package final class KeyFocusRingView: NSView {
-    /// A hidden ring with corners of `radius`.
+/// The shared row focus outline in Fabric's appearance role.
+package final class KeyFocusRingView: FormFocusOutlineView {
+    /// A hidden ring whose palette follows the directory's current appearance.
     package init(radius: CGFloat) {
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.borderWidth = 2
-        layer?.cornerRadius = radius
-        layer?.cornerCurve = .continuous
-        isHidden = true
-        applyColour()
+        super.init(radius: radius) { native in
+            FabricColor.resolved(.focusRing, in: DesignAppearance(native)).color
+        }
     }
 
-    /// Rings are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Re-resolves the colour.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyColour()
-    }
-
-    /// Never takes the pointer.
-    override package func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
-
-    /// Decoration, not an element.
-    override package func isAccessibilityElement() -> Bool {
-        false
-    }
-
-    /// `focusRing` in the current appearance.
-    private func applyColour() {
-        layer?.borderColor = FabricColor.resolved(.focusRing, in: DesignAppearance(effectiveAppearance)).color.cgColor
-    }
+    /// Focus outlines are built in code.
+    package required init?(coder: NSCoder) { nil }
 }
 
 /// Keeps keyboard focus on a room's row across a redraw: a page draws its rows anew when its model's state changes (a
@@ -1088,17 +1072,32 @@ package struct RoomRowsKeyFocus {
 package enum PageKeyViews {
     /// Links the stops under `root`, replacing `previous`; the stops linked.
     package static func link(_ root: NSView, replacing previous: [NSView]) -> [NSView] {
+        // The rows in the scrolling document are laid out after the page's own pass: reading order needs their frames.
+        root.layoutSubtreeIfNeeded()
         let chain = KeyViewLoop.chain(toolbar: [], regions: [], rest: root)
         KeyViewLoop.link(chain, replacing: previous)
         return chain.stops
     }
-}
 
-/// A flipped, clear document view, so a scroll view's content starts at its top.
-private final class FlippedDocumentView: NSView {
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
+    /// Calls `relink` whenever a scrolling document under `root` changes size or scrolls: those documents lay their rows
+    /// out after the page's own pass, so the loop the page linked would otherwise keep the rows' earlier places.
+    package static func watchDocuments(in root: NSView, relink: @escaping @MainActor () -> Void) -> [NotificationObservation] {
+        scrollViews(in: root).flatMap { scroll -> [NotificationObservation] in
+            scroll.contentView.postsBoundsChangedNotifications = true
+            var watches = [NotificationObservation(
+                center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost, handler: relink)]
+            if let document = scroll.documentView {
+                document.postsFrameChangedNotifications = true
+                watches.append(NotificationObservation(
+                    center: .default, names: [NSView.frameDidChangeNotification], object: document, delivery: .duringPost, handler: relink))
+            }
+            return watches
+        }
+    }
+
+    /// The scroll views under `view`, outermost first.
+    private static func scrollViews(in view: NSView) -> [NSScrollView] {
+        (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews(in:))
     }
 }
 

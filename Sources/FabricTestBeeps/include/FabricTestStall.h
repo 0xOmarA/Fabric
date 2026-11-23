@@ -81,6 +81,11 @@ typedef struct {
 /// The machine's runnable threads by scheduler priority now (`FabricRunnableThreads`).
 FabricRunnableThreads fabric_test_machine_runnable_threads(void);
 
+/// How many threads of the process's own child processes (the servers and tools a test starts and waits on) are running
+/// or ready to run now (`proc_pidinfo`, which attaches to nothing), 0 when there are none or none can be read: a test
+/// process parked on a child the machine starves is starved, not parked.
+int fabric_test_children_running_threads(void);
+
 /// 1 once the process's font warm-up finished, 0 before.
 int fabric_test_fonts_warmed(void);
 

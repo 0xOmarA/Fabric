@@ -790,6 +790,39 @@ func refuseUnlessEnabled(_ element: AXUIElement, _ query: String) {
     fail(6, "press refused: the \(text(element, kAXRoleAttribute)) “\(name)” that \(query) matches is not enabled")
 }
 
+/// The front application's pid as LaunchServices records it (`lsappinfo front`), which a system prompt's agent holding the
+/// front shows truly; nil when it cannot be read.
+func launchServicesFront() -> pid_t? {
+    func run(_ arguments: [String]) -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/lsappinfo")
+        process.arguments = arguments
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return "" }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return String(decoding: data, as: UTF8.self)
+    }
+    let asn = run(["front"]).trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !asn.isEmpty else { return nil }
+    // The record holds "pid = 123" among other fields, whatever `-only` asks for.
+    let info = run(["info", "-only", "pid", asn])
+    guard let label = info.range(of: "pid = ") else { return nil }
+    return pid_t(String(info[label.upperBound...].prefix { $0.isNumber }))
+}
+
+/// Whether `pid` becomes the front application within `seconds`, read every tenth of a second.
+func raised(_ pid: pid_t, within seconds: Double) -> Bool {
+    let deadline = Date().addingTimeInterval(seconds)
+    repeat {
+        if launchServicesFront() == pid { return true }
+        usleep(100_000)
+    } while Date() < deadline
+    return launchServicesFront() == pid
+}
+
 func report(_ result: AXError, _ what: String) -> Never {
     if result == .failure, ["press", "select"].contains(what) {
         print("\(what): answered kAXErrorFailure; the outcome is checked independently")
@@ -1555,9 +1588,32 @@ case "raise":
     }
     let application = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(application, 5)
-    let front = AXUIElementSetAttributeValue(application, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+    // FABRIC_RAISE_WITHOUT_AXFRONTMOST=1 leaves AXFrontmost unset, as when a system prompt's agent keeps it from being
+    // honoured, so the proof of the LaunchServices activation below can run whoever is in front.
+    let skipAX = ProcessInfo.processInfo.environment["FABRIC_RAISE_WITHOUT_AXFRONTMOST"] == "1"
+    let front = skipAX ? AXError.success : AXUIElementSetAttributeValue(application, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
     if let window = (attribute(application, kAXWindowsAttribute) as? [AXUIElement])?.first(where: { text($0, kAXSubroleAttribute) == "AXStandardWindow" }) {
         _ = AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
+    }
+    // AXFrontmost is not honoured while a system prompt's agent (UserNotificationCenter's "Allow … to find devices on
+    // local networks?") is the front application: the front is read from LaunchServices, never assumed, and a copy
+    // that did not come forward is activated by LaunchServices through its own bundle path (each instance runs its own
+    // copy, so the path names this process). The prompt is never touched.
+    if !raised(pid, within: 1.0) {
+        if let bundle = NSRunningApplication(processIdentifier: pid)?.bundleURL {
+            // An activation takes the person's focus, so LaunchServices brings the copy forward only while the run does
+            // not ask for the built-in display (WindowScreenRequest.allowsActivation), as the driver's own opens do.
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = ProcessInfo.processInfo.environment["FABRIC_WINDOW_SCREEN"]?.lowercased() != "builtin"
+            let answered = DispatchSemaphore(value: 0)
+            NSWorkspace.shared.openApplication(at: bundle, configuration: configuration) { _, _ in answered.signal() }
+            _ = answered.wait(timeout: .now() + 5)
+        }
+        guard raised(pid, within: 3.0) else {
+            fail(4, "raise: pid \(pid) is not frontmost after AXFrontmost and a LaunchServices activation; the front is pid \(launchServicesFront() ?? 0)")
+        }
+        print("raise: ok (activated through LaunchServices; AXFrontmost answered \(front.rawValue))")
+        exit(0)
     }
     report(front, "raise")
 case "banners", "banner":

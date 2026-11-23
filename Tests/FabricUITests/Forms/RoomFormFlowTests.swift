@@ -705,6 +705,43 @@ struct RoomFormFlowTests {
         #expect(save()?.isEnabled == true)
     }
 
+    /// A saved room portrait uses the shared 96 pt binding, and the removal is only a draft until Save.
+    @Test func nameAndPhotoShowsTheExistingImageAndOffersItsRemoval() async throws {
+        // Arrange
+        let address = try MxcUri("mxc://example.org/room-portrait")
+        let settings = RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed, avatar: address)
+        let source = try DeliveringAvatars()
+        let gateway = ScriptedRoomGateways()
+        gateway.avatarSource = source
+        let model = RoomSettingsModel(room: Self.room, settings: settings, editor: gateway, time: ManualTimeSource().timeSource)
+        let sheet = SettingsEditSheet(model: model, kind: .name)
+        let window = ShownWindow.holding(sheet)
+        defer { window.close() }
+        let avatar = try #require(Self.views(of: AvatarView.self, in: sheet.view).first)
+        let visible = avatar.content
+        let menu = sheet.photoMenu().items.map(\.title)
+        let actions = try #require(sheet.editPhotoButton?.accessibilityCustomActions())
+
+        // Act
+        let remove = try #require(actions.first { $0.name == AccountFormCopy.removePhoto })
+        let removed = remove.handler?()
+        let draft = sheet.photo
+        let card = try #require(Self.views(of: AvatarView.self, in: sheet.view).first)
+        let appliedBeforeSave = gateway.asked
+        let save = try #require(Self.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges })
+        Self.press(save)
+        await model.settled()
+
+        // Assert
+        #expect(visible == .photo(source.image) && avatar.side == 96)
+        #expect(source.asked.map(\.uri) == [address])
+        #expect(menu == [FormsCopy.choosePhoto, AccountFormCopy.removePhoto])
+        #expect(removed == true && draft == .remove)
+        #expect(card.content == .roomMonogram(roomID: Self.room.rawValue, name: "Plans"))
+        #expect(appliedBeforeSave.isEmpty)
+        #expect(gateway.asked == ["apply removePhoto"])
+    }
+
     /// A chosen file that is not a picture is not taken: the photo stays as it was, Save Changes stays off, and the
     /// sheet says why under the photo; the file is read once, when it is chosen, never again as the sheet redraws.
     @Test func aFileThatIsNotAPictureIsRefusedWithAWord() async throws {

@@ -1,8 +1,10 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 @testable import FabricUI
@@ -15,6 +17,38 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct HoverBarReachTests {
+    /// At minimum transcript width a long neighboring sentence leaves a hit-testable More action clear of both rows.
+    @Test(arguments: [LayoutDirection.leftToRight, .rightToLeft])
+    func narrowHoverActionsLeaveThePreviousSentenceAndHeaderClear(direction: LayoutDirection) async throws {
+        // Arrange
+        let content = #"{"msgtype":"m.text","body":"The preceding message is still fully legible."}"#
+        let scene = try await HoverScene.make(direction: direction, contents: [0: content], width: 456)
+        let upper = try #require(scene.row(scene.upper))
+        let lower = try #require(scene.row(scene.lower))
+        let ink = [upper, lower].flatMap { row in row.textFrames.map { row.convert($0, to: nil) } }
+        let timeline = scene.window.timeline
+        let wanted = HoverBarCells.cells(for: scene.lower, context: timeline.rowContext, recents: timeline.environment.reactions.list)
+        let width = TimelineHoverBar.width(of: wanted.cells)
+        let inset = FabricMetric[.hoverBarInset]
+        let viewport = timeline.view.convert(timeline.view.bounds, to: nil)
+        let x = direction == .rightToLeft ? viewport.minX + inset : viewport.maxX - inset - width
+        let preferred = CGRect(x: x, y: scene.line + FabricMetric[.hoverBarRise] - TimelineHoverBar.height, width: width, height: TimelineHoverBar.height)
+
+        // Act
+        let pointer = PointerPath(window: scene.window.window)
+        pointer.move(to: scene.inLowerRowAwayFromBar)
+        let frame = scene.barFrame()
+        let isHidden = timeline.hoverBar.isHidden
+        let target = scene.hitCell(at: CGPoint(x: frame.midX, y: frame.midY))
+        await scene.close()
+
+        // Assert
+        #expect(ink.contains { preferred.intersects($0) }, "preferred \(preferred), message ink \(ink)")
+        #expect(!isHidden && frame.width > 0 && frame != preferred)
+        #expect(ink.allSatisfy { $0.insetBy(dx: -8, dy: -8).intersection(frame).isEmpty }, "placed \(frame), message ink \(ink)")
+        #expect(target?.barCell == .more)
+    }
+
     /// The pointer goes from the hovered row into the bar's lower half, across the line between the rows into its upper
     /// half, over the row before: the bar stays where it was, its row keeps its hover look and the row under the bar takes
     /// none. Every cell is hit over its full height, its part over the row before included, and a press on the Reply cell
@@ -111,6 +145,8 @@ struct HoverBarReachTests {
         let barAbove = scene.barFrame()
         pointer.move(to: CGPoint(x: barAbove.midX, y: barAbove.midY))
         pointer.move(to: CGPoint(x: beyondWindow, y: barAbove.midY))
+        let lingering = scene.state()
+        await scene.window.endLinger { scene.window.timeline.hoverBar.isHidden }
         let gone = (scene.state(), scene.window.timeline.hoverBar.isHidden)
         await scene.close()
 
@@ -118,6 +154,7 @@ struct HoverBarReachTests {
         #expect(besideOwnRow.0 == scene.hoveredLower && besideOwnRow.1 == bar, "\(besideOwnRow)")
         #expect(overRowAbove.0 == scene.hoveredLower && overRowAbove.1 == bar, "in the bar over the row above: \(overRowAbove)")
         #expect(besideRowAbove == scene.hoveredUpper, "\(besideRowAbove)")
+        #expect(lingering == scene.hoveredUpper)
         #expect(gone.0 == "none hovered" && gone.1, "\(gone)")
     }
 
@@ -199,8 +236,8 @@ struct HoverScene {
 
     /// The scene in `direction` with `messages` messages, the account's `ownReaction` on the first when given, a thread
     /// reply to message `threadOn` when given (so it draws its replies bar), the messages of `contents` with that event
-    /// content in place of their plain text, the rows laid out.
-    static func make(direction: LayoutDirection, messages: Int = 2, ownReaction: String? = nil, threadOn: Int? = nil, contents: [Int: String] = [:]) async throws -> HoverScene {
+    /// content in place of their plain text, and the rows laid out at `width`.
+    static func make(direction: LayoutDirection, messages: Int = 2, ownReaction: String? = nil, threadOn: Int? = nil, contents: [Int: String] = [:], width: CGFloat = TimelineWindow.size.width) async throws -> HoverScene {
         let store = try await ListsStore.make()
         let room = try RoomId("!reach:example.org")
         try await store.join(room, name: "Reach", members: [ListsStore.alice, ListsStore.bob])
@@ -228,7 +265,10 @@ struct HoverScene {
                             at: 1_699_950_000_000 + Int64(messages) * 400_000 + 1000)
                     ]
                 } ?? []))
-        let window = TimelineWindow(store: store)
+        let window = TimelineWindow(store: store, manualMotion: true)
+        if width != TimelineWindow.size.width {
+            window.window.setContentSize(NSSize(width: width, height: TimelineWindow.size.height))
+        }
         window.timeline.view.userInterfaceLayoutDirection = direction == .rightToLeft ? .rightToLeft : .leftToRight
         _ = await window.show(room)
         // The rows can show before the room's power rules are read; until they are, whether the account may send is
@@ -238,7 +278,7 @@ struct HoverScene {
         window.layout()
         let items = window.timeline.displayed
         let rows = window.rowViews()
-        let middle = CGPoint(x: TimelineWindow.size.width / 2, y: TimelineWindow.size.height / 2)
+        let middle = CGPoint(x: width / 2, y: TimelineWindow.size.height / 2)
         let lowerIndex =
             messages == 2
             ? try #require(items.firstIndex { $0.id == .item(.event(try EventId("$m1"))) })

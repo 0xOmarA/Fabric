@@ -1,6 +1,9 @@
 package import AppKit
+package import FabricComponents
+package import FabricPresentation
 package import FabricRichText
 internal import FabricCore
+internal import FabricTextLayout
 
 /// The composer's text view (ES 1.8.6): an `NSTextView` whose text storage is the message being written.
 ///
@@ -22,7 +25,7 @@ internal import FabricCore
 /// let view = ComposerTextView(typography: .standard)
 /// view.actions = controller
 /// ```
-package final class ComposerTextView: NSTextView {
+package final class ComposerTextView: ComposerNativeEditorView {
     /// The controller.
     package weak var actions: (any ComposerTextViewActions)?
     /// The conversation card around the box, which takes drags of files dropped on it (`ComposerTextView+Drop`); the
@@ -50,6 +53,8 @@ package final class ComposerTextView: NSTextView {
     package internal(set) var statistics = ComposerTypingStatistics()
     /// Hears the view gaining (`true`) or losing the keyboard focus (the formatting row dims without it).
     package var focusChanged: @MainActor (Bool) -> Void = { _ in }
+    /// Pages the transcript that owns this field. Without a visible transcript, AppKit handles the command.
+    package var scrollTranscriptPage: ((ReadingDirection) -> Bool)?
     /// Hears every change of the storage, an input method's marked text included (the placeholder hides under it),
     /// which the controller only hears of once committed.
     package var contentChanged: @MainActor () -> Void = {}
@@ -104,16 +109,12 @@ package final class ComposerTextView: NSTextView {
     package init(typography: ComposerTypography) {
         self.typography = typography
         inlineCodeLayout = ComposerInlineCode(typography: typography)
-        let container = NSTextContainer(size: NSSize(width: 400, height: Double.greatestFiniteMagnitude))
-        container.widthTracksTextView = true
-        container.lineFragmentPadding = 0
-        let layoutManager = NSTextLayoutManager()
-        layoutManager.textContainer = container
-        contentStorage = NSTextContentStorage()
-        contentStorage.addTextLayoutManager(layoutManager)
-        super.init(frame: NSRect(x: 0, y: 0, width: 400, height: 60), textContainer: container)
+        let system = ComposerNativeEditor.textSystem()
+        contentStorage = system.storage
+        super.init(frame: system.frame, textContainer: system.container)
         contentStorage.delegate = inlineCodeLayout
         configureTextSystem()
+        documentDecoration = { [weak self] in self?.composerDecoration() }
     }
 
     /// Composers are built in code only.
@@ -168,6 +169,10 @@ package final class ComposerTextView: NSTextView {
         case .editLastMessage: editLastSentMessage()
         case .cancelReplyOrEdit: actions?.composerShouldCancelReplyOrEdit(self)
         case .returnFocus: actions?.composerShouldReturnFocus(self)
+        case .scrollTranscript(let direction):
+            if isUnderSheet || scrollTranscriptPage?(direction) != true, let fallback {
+                super.doCommand(by: fallback)
+            }
         case .moveFocus(let direction): actions?.composer(self, moveFocus: direction)
         case .popup(let command): actions?.composer(self, popupCommand: command)
         }
@@ -329,22 +334,7 @@ package final class ComposerTextView: NSTextView {
     /// person's spelling choices say (`applySpelling`), dictation and Writing Tools on; smart quotes and dashes off,
     /// because they corrupt code; link detection off, because what is shown is what is sent.
     private func configureTextSystem() {
-        isRichText = true
-        importsGraphics = false
-        allowsUndo = true
-        isEditable = true
-        isSelectable = true
-        applySpelling()
-        isAutomaticQuoteSubstitutionEnabled = false
-        isAutomaticDashSubstitutionEnabled = false
-        isAutomaticLinkDetectionEnabled = false
-        isAutomaticDataDetectionEnabled = false
-        writingToolsBehavior = .complete
-        isVerticallyResizable = true
-        isHorizontallyResizable = false
-        autoresizingMask = [.width]
-        typingAttributes = typography.plainAttributes
-        setAccessibilityIdentifier("composer")
+        ComposerNativeEditor.configure(self, typingAttributes: typography.plainAttributes, applySpelling: applySpelling)
         followSpelling()
     }
 
@@ -365,16 +355,19 @@ package final class ComposerTextView: NSTextView {
         isAutomaticTextReplacementEnabled = choices.correctsAutomatically
     }
 
-    /// Draws the blocks' marks (bullets and numbers, quote bars, code boxes, inline code chips) behind the text, then
-    /// the text.
-    override package func draw(_ dirtyRect: NSRect) {
+    /// Gives the shared editor the current document marks and colour roles.
+    private func composerDecoration() -> ComposerDocumentDecoration? {
         if !marksValid || marksWidth != bounds.width {
-            drawnMarks = ComposerMarkPainter.marks(of: self, blocks: blockMarks())
-            marksValid = true
-            marksWidth = bounds.width
+            _ = currentMarks()
         }
-        ComposerMarkPainter.draw(drawnMarks.filter { $0.rect.intersects(dirtyRect) }, typography: typography)
-        super.draw(dirtyRect)
+        guard !drawnMarks.isEmpty else { return nil }
+        return ComposerDocumentDecoration(
+            marks: drawnMarks,
+            block: (FabricColor.color(.codeBlockFill), FabricColor.color(.codeBlockEdge)),
+            inline: (
+                FabricColor.color(.inlineCodeFill), FabricColor.color(.inlineCodeEdge),
+                CGFloat(InlineCodeLayout.border), CGFloat(InlineCodeLayout.radius)),
+            quote: FabricColor.color(.quoteBar), marker: (typography.font(for: .plain, in: nil), FabricColor.color(.composerText)))
     }
 }
 

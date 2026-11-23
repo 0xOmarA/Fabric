@@ -10,13 +10,18 @@ package struct StatusLineLook {
     package let glyphAppearance: NSAppearance?
     /// A tint for a symbolic glyph. Waiting indicators follow AppKit.
     package let glyphTint: NSColor?
+    /// The sentence's ink for the current backing surface and appearance.
+    package let text: NSColor?
 
     /// The host resolves semantic colours against the surface's current appearance.
-    package init(track: NSColor, progress: NSColor, glyphAppearance: NSAppearance? = nil, glyphTint: NSColor? = nil) {
+    package init(
+        track: NSColor, progress: NSColor, glyphAppearance: NSAppearance? = nil, glyphTint: NSColor? = nil, text: NSColor? = nil
+    ) {
         self.track = track
         self.progress = progress
         self.glyphAppearance = glyphAppearance
         self.glyphTint = glyphTint
+        self.text = text
     }
 }
 
@@ -68,7 +73,7 @@ open class StatusLineView: NSView {
     /// The complete explanation may grow beyond the usual two-line limit.
     private let wrapsFullText: Bool
     /// Fraction of completed work, if the host has a measurement.
-    private let progress: Double?
+    private var progress: Double?
     /// Resolves native appearance and current colours.
     private let look: (NSAppearance) -> StatusLineLook
     /// The current reduced-motion value.
@@ -117,6 +122,9 @@ open class StatusLineView: NSView {
         addSubview(glyph)
         addSubview(label)
         if let button {
+            if placement == .overflow {
+                button.attributedTitle = NSAttributedString(string: text, attributes: attributes)
+            }
             button.target = self
             button.action = #selector(activate)
             addSubview(button)
@@ -240,7 +248,9 @@ open class StatusLineView: NSView {
         let glyphFrame = CGRect(
             x: (metrics.glyphCentre - glyphSize.width / 2).rounded(), y: ((Self.height - glyphSize.height) / 2).rounded(),
             width: glyphSize.width, height: glyphSize.height)
-        let textWidth = max(width - metrics.textLeading - metrics.trailing, 0)
+        let dismissesWithoutAction = button == nil && dismissControl != nil
+        let dismissReserve = dismissesWithoutAction ? Self.dismissSide + Self.dismissGap : 0
+        let textWidth = max(width - metrics.textLeading - metrics.trailing - dismissReserve, 0)
         let textHeight = font.boundingRectForFont.height.rounded(.up)
         let labelFrame = CGRect(x: metrics.textLeading, y: ((Self.height - textHeight) / 2).rounded(), width: textWidth, height: textHeight)
         var result = Geometry(height: bar == nil ? Self.height : Self.progressHeight, glyph: glyphFrame, label: labelFrame)
@@ -290,6 +300,11 @@ open class StatusLineView: NSView {
             result.label.size.height = wrapsFullText ? wrapped : min(wrapped, twoLines)
             result.glyph.origin.y = firstLineGlyphY(label: result.label, glyph: glyphFrame, font: font)
             result.height = result.label.maxY + metrics.wrappedInset
+        }
+        if dismissesWithoutAction {
+            result.dismiss = CGRect(
+                x: width - metrics.trailing - Self.dismissSide, y: (result.glyph.midY - Self.dismissSide / 2).rounded(),
+                width: Self.dismissSide, height: Self.dismissSide)
         }
         return result
     }
@@ -362,6 +377,40 @@ open class StatusLineView: NSView {
         paint()
     }
 
+    /// Updates a determinate row in place, keeping its mounted view and announced status.
+    package func updateProgress(_ fraction: Double, text: String) {
+        guard bar != nil else {
+            return
+        }
+        progress = fraction
+        if label.stringValue != text {
+            label.attributedStringValue = Self.replacingText(of: label.attributedStringValue, with: text)
+            label.toolTip = text
+            setAccessibilityLabel(text)
+        }
+        needsLayout = true
+    }
+
+    /// Updates the disclosure's count without replacing its keyboard target.
+    package func updateOverflow(text: String, spoken: String) {
+        guard placement == .overflow, let button, button.title != text else {
+            return
+        }
+        let title = Self.replacingText(of: button.attributedTitle, with: text)
+        button.title = text
+        button.attributedTitle = title
+        label.toolTip = spoken
+        setAccessibilityLabel(spoken)
+        needsLayout = true
+    }
+
+    /// Replaces visible words while keeping the existing text attributes.
+    private static func replacingText(of original: NSAttributedString, with replacement: String) -> NSAttributedString {
+        let copy = NSMutableAttributedString(attributedString: original)
+        copy.replaceCharacters(in: NSRange(location: 0, length: copy.length), with: replacement)
+        return copy
+    }
+
     /// The bar's width share (tests).
     package var barFillWidth: CGFloat? {
         bar?.fill.frame.width
@@ -396,6 +445,13 @@ open class StatusLineView: NSView {
     /// Applies the surface's native appearance and semantic colours.
     private func paint() {
         let style = look(effectiveAppearance)
+        let words = label.attributedStringValue
+        let currentInk = (try? AttributedString(words, including: \.appKit))?.runs.first?.appKit.foregroundColor
+        if let ink = style.text, words.length > 0, currentInk != ink {
+            let recoloured = NSMutableAttributedString(attributedString: words)
+            recoloured.addAttribute(.foregroundColor, value: ink, range: NSRange(location: 0, length: recoloured.length))
+            label.attributedStringValue = recoloured
+        }
         bar?.track.layer?.backgroundColor = style.track.cgColor
         bar?.fill.layer?.backgroundColor = style.progress.cgColor
         glyph.appearance = style.glyphAppearance

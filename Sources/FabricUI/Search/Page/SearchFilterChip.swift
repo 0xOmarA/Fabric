@@ -1,5 +1,6 @@
 package import FabricSearch
 package import AppKit
+package import FabricComponents
 package import FabricPresentation
 
 /// What a chip of the filter row is (S13).
@@ -40,6 +41,8 @@ package final class SearchFilterChip: NSButton {
     private let spokenName: String
     /// A person in the In chip, using the sidebar's avatar source.
     private var avatar: AvatarView?
+    /// The picker may return the keyboard here without adding the chip to the ordinary Tab loop.
+    private var restoringPopoverFocus = false
 
     /// A chip of `role` showing `symbol` and `words`, chosen or not; `spokenName` is what VoiceOver names a menu chip.
     package init(role: SearchChipRole, symbol: SymbolName, words: String, chosen: Bool, spokenName: String) {
@@ -59,6 +62,19 @@ package final class SearchFilterChip: NSButton {
     /// Chips are built in code only.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// AppKit can restore focus to a visible, enabled opener after the picker closes.
+    override package var acceptsFirstResponder: Bool {
+        restoringPopoverFocus || super.acceptsFirstResponder
+    }
+
+    /// Restores the keyboard to this picker’s opener.
+    func restorePopoverFocus(in window: NSWindow) -> Bool {
+        guard isEnabled, !isHiddenOrHasHiddenAncestor else { return false }
+        restoringPopoverFocus = true
+        defer { restoringPopoverFocus = false }
+        return window.makeFirstResponder(self)
     }
 
     /// Shows `words`, chosen or not.
@@ -108,8 +124,7 @@ package final class SearchFilterChip: NSButton {
     /// Places the avatar in the glyph's slot.
     override package func layout() {
         super.layout()
-        let side = SearchPageMetrics.chipSymbolSide
-        avatar?.frame = CGRect(x: SearchPageMetrics.chipPadding, y: (bounds.height - side) / 2, width: side, height: side)
+        avatar?.frame = Self.face.slots(words: words, end: end, in: bounds, rightToLeft: drawsRightToLeft).leading
     }
 
     /// Whether the chip opens a menu or popover: it draws the chevron.
@@ -127,15 +142,26 @@ package final class SearchFilterChip: NSButton {
 
     /// The width of a chip of `words` with `trailing`.
     static func width(words: String, trailing: SymbolName?) -> CGFloat {
-        let text = (words as NSString).size(withAttributes: [.font: font]).width
-        let end: CGFloat = trailing.map { trailingGap($0) + SearchPageMetrics.chipTrailingSide } ?? 0
-        return SearchPageMetrics.chipPadding * 2 + SearchPageMetrics.chipSymbolSide + SearchPageMetrics.chipSymbolGap + text + end
+        face.width(words: words, end: trailing.map { $0 == .xmark ? .removal : .disclosure })
     }
 
-    /// The space before the trailing symbol, in points.
-    private static func trailingGap(_ symbol: SymbolName) -> CGFloat {
-        symbol == .xmark ? SearchPageMetrics.chipRemoveGap : SearchPageMetrics.chipMenuGap
+    /// The shared rendering and geometry of the chip's face.
+    private static var face: SearchFilterChipFace {
+        let metrics = SearchPageMetrics.self
+        return SearchFilterChipFace(
+            metrics: .init(
+                inset: metrics.chipPadding, symbol: metrics.chipSymbolSide, symbolGap: metrics.chipSymbolGap, mark: metrics.chipTrailingSide,
+                disclosureGap: metrics.chipMenuGap, removalGap: metrics.chipRemoveGap, radius: metrics.chipRadius, stroke: metrics.chipStroke),
+            font: font)
     }
+
+    /// The ending action slot, if present.
+    private var end: SearchFilterChipFace.End? {
+        trailing.map { $0 == .xmark ? .removal : .disclosure }
+    }
+
+    /// The symbols and label follow the interface direction.
+    private var drawsRightToLeft: Bool { userInterfaceLayoutDirection == .rightToLeft }
 
     /// The symbol after the words: the chevron of a menu chip, the `xmark` of a More filter.
     private var trailing: SymbolName? {
@@ -152,39 +178,16 @@ package final class SearchFilterChip: NSButton {
 
     /// Draws the capsule, the symbol, the words and the chevron.
     override package func draw(_ dirtyRect: NSRect) {
-        let bounds = bounds
-        let radius = SearchPageMetrics.chipRadius
         let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
         let ink = FabricColor.resolved(chosen ? .filterChipChosenText : .bodyText, in: appearance).color
-        if chosen {
-            FabricColor.resolved(.filterChipChosen, in: appearance).color.setFill()
-            NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
-        } else {
-            let stroke = SearchPageMetrics.chipStroke
-            let inside = stroke / 2
-            let edge = NSBezierPath(roundedRect: bounds.insetBy(dx: inside, dy: inside), xRadius: radius - inside, yRadius: radius - inside)
-            FabricColor.resolved(isHighlighted ? .rowHover : .cardBackground, in: appearance).color.setFill()
-            edge.fill()
-            FabricColor.resolved(.controlEdge, in: appearance).color.setStroke()
-            edge.lineWidth = stroke
-            edge.stroke()
+        let fill = FabricColor.resolved(chosen ? .filterChipChosen : isHighlighted ? .rowHover : .cardBackground, in: appearance).color
+        let edge = chosen ? nil : FabricColor.resolved(.controlEdge, in: appearance).color
+        let glyph = avatar == nil ? FabricSymbol.image(SymbolUse(symbol, SearchPageMetrics.chipSymbolSide), hierarchicalColour: ink) : nil
+        let mark = trailing.flatMap {
+            FabricSymbol.image(SymbolUse($0, SearchPageMetrics.chipTrailingSide, .semibold), hierarchicalColour: ink)
         }
-        var x = SearchPageMetrics.chipPadding
-        let glyphSide = SearchPageMetrics.chipSymbolSide
-        if avatar == nil, let image = FabricSymbol.image(SymbolUse(symbol, glyphSide), hierarchicalColour: ink) {
-            let size = image.size
-            image.draw(in: CGRect(x: x + (glyphSide - size.width) / 2, y: (bounds.height - size.height) / 2, width: size.width, height: size.height))
-        }
-        x += glyphSide + SearchPageMetrics.chipSymbolGap
-        let attributes: [NSAttributedString.Key: Any] = [.font: Self.font, .foregroundColor: ink]
-        let size = (words as NSString).size(withAttributes: attributes)
-        (words as NSString).draw(at: CGPoint(x: x, y: (bounds.height - size.height) / 2), withAttributes: attributes)
-        x += size.width
-        if let trailing, let image = FabricSymbol.image(SymbolUse(trailing, SearchPageMetrics.chipTrailingSide, .semibold), hierarchicalColour: ink) {
-            x += Self.trailingGap(trailing)
-            let side = image.size
-            image.draw(in: CGRect(x: x, y: (bounds.height - side.height) / 2, width: side.width, height: side.height))
-        }
+        Self.face.draw(
+            in: bounds, words: words, end: end, images: (glyph, mark), rightToLeft: drawsRightToLeft, ink: ink, fill: fill, edge: edge)
     }
 
     /// The page draws top to bottom.
@@ -221,15 +224,14 @@ package final class SearchFilterChip: NSButton {
 }
 
 /// The 1 pt `hairline` between In and the toggles, 20 pt tall, 8 pt each side (`search/022`).
-package final class SearchFilterDivider: NSView {
-    /// Draws the line.
-    override package func draw(_ dirtyRect: NSRect) {
-        FabricColor.color(.hairline).setFill()
-        CGRect(x: (bounds.width - 1) / 2, y: 0, width: 1, height: bounds.height).fill()
+package final class SearchFilterDivider: SearchFilterDividerView {
+    /// Uses the kit's measured line and the search page's current palette.
+    package init() {
+        super.init(stroke: SearchPageMetrics.filterDividerStroke) { appearance in
+            FabricColor.resolved(.hairline, in: DesignAppearance(appearance)).color
+        }
     }
 
-    /// Not read by VoiceOver.
-    override package func isAccessibilityElement() -> Bool {
-        false
-    }
+    /// The page supplies the line's design roles.
+    package required init?(coder: NSCoder) { nil }
 }

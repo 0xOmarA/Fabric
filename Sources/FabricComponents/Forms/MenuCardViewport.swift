@@ -19,6 +19,16 @@ nonisolated package struct MenuCardViewport {
         self.pinnedStart = listHeight > bounds.height ? pinnedStart : nil
     }
 
+    /// The portion of the host below the toolbar, in the host's own coordinates.
+    package static func placementBounds(in host: CGRect, contentLayout: CGRect, toolbar: CGRect?, flipped: Bool) -> CGRect {
+        let layout = host.intersection(contentLayout)
+        let visible = layout.isEmpty ? host : layout
+        guard let toolbar, !toolbar.isEmpty else { return visible }
+        let lower = flipped ? min(visible.maxY, max(visible.minY, toolbar.maxY)) : visible.minY
+        let upper = flipped ? visible.maxY : max(visible.minY, min(visible.maxY, toolbar.minY))
+        return CGRect(x: visible.minX, y: lower, width: visible.width, height: upper - lower)
+    }
+
     /// Caps the measured size and keeps both edges of the result inside the host, even when a submenu opens to the left.
     package static func fittedSize(_ natural: CGSize, in host: CGRect) -> CGSize {
         CGSize(width: min(natural.width, max(0, host.width - 2 * margin)),

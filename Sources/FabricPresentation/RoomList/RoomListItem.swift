@@ -35,6 +35,12 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
     package let access: RoomAccessGlyph
     /// Whether its alerts are hidden (a mute or mentions-only room rule, W7.2's read).
     package let alerts: RowAlerts
+    /// A group direct conversation's two stacked members (C28 rule 2), each with their photo; empty for any other room.
+    package let stack: [StackMember]
+    /// Whether the room carries the Favourites tag, regardless of its row's section.
+    package let favourite: Bool
+    /// Whether the room carries the Low Priority tag.
+    package let lowPriority: Bool
     /// The user tags it carries (`tags.md` `u.*` and bare tags), each with its `order`, for the tag sections.
     package let userTags: [RowUserTag]
     /// Its latest activity's server time in milliseconds, 0 when never bumped (the Home row's time).
@@ -66,7 +72,8 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
         encryption: EncryptionDisplay, sendQueue: SendQueueState, health: SummaryHealth, kind: RoomKind = .room, access: RoomAccessGlyph = .closed,
         alerts: RowAlerts = .shown, userTags: [RowUserTag] = [], activity: Int64 = 0, directMessageDate: DirectMessageDate? = nil,
         standing: RoomListStanding = .member, otherMembers: Int? = nil,
-        directPeer: UserId? = nil, groupLead: UserId? = nil, personAvatar: MxcUri? = nil, face: ConversationFace? = nil
+        directPeer: UserId? = nil, groupLead: UserId? = nil, personAvatar: MxcUri? = nil, face: ConversationFace? = nil,
+        favourite: Bool? = nil, lowPriority: Bool? = nil, stack: [StackMember] = []
     ) {
         self.id = id
         self.section = section
@@ -81,6 +88,9 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
         self.kind = kind
         self.access = access
         self.alerts = alerts
+        self.stack = stack
+        self.favourite = favourite ?? (section == .favourites)
+        self.lowPriority = lowPriority ?? (section == .lowPriority)
         self.userTags = userTags
         self.activity = activity
         self.directMessageDate = directMessageDate
@@ -165,6 +175,21 @@ nonisolated package enum RoomAvatar: Sendable, Hashable {
 }
 
 /// What a room row's second line shows (DC 10.3).
+/// One member of a group conversation's two-person stack: who, and the photo their member event names.
+nonisolated package struct StackMember: Sendable, Hashable {
+    /// The member.
+    package let user: UserId
+    /// Their photo, nil without one.
+    package let photo: MxcUri?
+
+    /// A stacked member.
+    package init(user: UserId, photo: MxcUri?) {
+        self.user = user
+        self.photo = photo
+    }
+}
+
+/// What a room's row says under its name: the latest message's text or another kind of preview.
 nonisolated package enum RoomPreview: Sendable, Hashable {
     /// The latest message's plain projection, truncated by the summary projection.
     case text(UserText)
@@ -182,6 +207,9 @@ nonisolated package enum RoomPreview: Sendable, Hashable {
     case media
     /// The user's own message that is still on its way or failed.
     case outgoing(TransactionId)
+    /// The user's own message waiting only because the account is suspended: "Waiting · Account suspended", the
+    /// transcript's words, never "Sending" and never a failure mark (DESIGN §3.12.2, C-244).
+    case waitingSuspended(TransactionId)
     /// A pending invitation: "Sam Taylor (@sam:example.org) invited you", with the inviter's name and always their user
     /// ID, since the name is theirs to choose (DESIGN.md C34; hostile-input A6).
     case invitation(from: InviterName)

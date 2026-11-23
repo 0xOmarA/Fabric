@@ -22,7 +22,7 @@ nonisolated package struct ReactionLayoutMetrics {
 
 /// The two labels in a reaction pill.
 nonisolated package struct ReactionLabel: Sendable, Equatable {
-    /// The reaction key as drawn.
+    /// The complete reaction key, including text reactions from the server.
     package let emoji: String
     /// The visible count.
     package let count: String
@@ -45,6 +45,8 @@ nonisolated package struct ReactionLayout: Equatable {
         package let frame: CGRect
         /// The origin of the emoji within the capsule.
         package let emojiOrigin: CGPoint
+        /// The one-line clipping slot when the key exceeds the space left after its count.
+        package let emojiClip: CGRect?
         /// The origin of the count within the capsule.
         package let countOrigin: CGPoint
         /// The labels whose sizes produced these frames.
@@ -78,15 +80,19 @@ nonisolated package struct ReactionLayout: Equatable {
         for label in labels {
             let emoji = NSAttributedString(string: label.emoji, attributes: [.font: emojiFont]).size()
             let count = NSAttributedString(string: label.count, attributes: [.font: countFont]).size()
-            let countX = metrics.padding + emoji.width + Self.countGap
-            let advance = ceil(countX + count.width + metrics.padding)
+            let availableForEmoji = max(width - metrics.padding * 2 - Self.countGap - count.width, 0)
+            let emojiWidth = min(emoji.width, availableForEmoji)
+            let countX = metrics.padding + emojiWidth + Self.countGap
+            let advance = min(ceil(countX + count.width + metrics.padding), width)
             let frame = Self.place(advance, within: width, metrics: metrics, origin: &origin)
+            let emojiOrigin = CGPoint(x: metrics.padding, y: (metrics.height - emoji.height) / 2)
+            let clip = emoji.width > emojiWidth ? CGRect(origin: emojiOrigin, size: CGSize(width: emojiWidth, height: ceil(emoji.height) + 1)) : nil
             measured.append(Pill(
-                frame: frame, emojiOrigin: CGPoint(x: metrics.padding, y: (metrics.height - emoji.height) / 2),
-                countOrigin: CGPoint(x: countX, y: (metrics.height - count.height) / 2), label: label, emojiFont: emojiFont, countFont: countFont))
+                frame: frame, emojiOrigin: emojiOrigin, emojiClip: clip, countOrigin: CGPoint(x: countX, y: (metrics.height - count.height) / 2),
+                label: label, emojiFont: emojiFont, countFont: countFont))
         }
         pills = measured
-        addSlot = Self.place(metrics.addWidth, within: width, metrics: metrics, origin: &origin)
+        addSlot = Self.place(min(metrics.addWidth, width), within: width, metrics: metrics, origin: &origin)
     }
 
     /// Places a capsule, starting a line when it would exceed the available column.

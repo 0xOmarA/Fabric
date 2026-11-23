@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricPlatform
 import FabricPresentation
@@ -120,40 +121,38 @@ struct SearchTokenFieldTests {
     /// What the field draws now, read from its pixels: for each token shape, whether its fill shows just inside its
     /// leading end and whether the token ink shows inside it.
     static func drawn(_ field: BandSearchField) -> [(fill: Bool, ink: Bool, seen: String)] {
-        field.layoutSubtreeIfNeeded()
-        guard let bitmap = field.bitmapImageRepForCachingDisplay(in: field.bounds) else {
+        guard let grab = pixels(of: field), let grid = try? PixelGrid(grab.bitmap) else {
             return []
         }
-        field.cacheDisplay(in: field.bounds, to: bitmap)
-        let scale = CGFloat(bitmap.pixelsWide) / max(field.bounds.width, 1)
-        func colour(at point: CGPoint) -> NSColor? {
-            let x = Int(point.x * scale)
-            let y = field.isFlipped ? Int(point.y * scale) : Int((field.bounds.height - point.y) * scale)
-            guard x >= 0, y >= 0, x < bitmap.pixelsWide, y < bitmap.pixelsHigh else {
-                return nil
-            }
-            return bitmap.colorAt(x: x, y: y)
+        let appearance = DesignAppearance(field.effectiveAppearance)
+        let fill = FabricColor.resolved(.searchTokenFill, in: appearance)
+        let ink = FabricColor.resolved(.searchTokenText, in: appearance)
+        // The measured 1× reference includes strokes at half coverage. Read the bitmap in sRGB and allow those
+        // mixtures of fill and ink, while still requiring a stroke with a distinct colour from the fill.
+        let strokes = (4...8).map { fill.mixed(toward: ink, by: CGFloat($0) / 8) }
+        /// A pixel is within the tolerance of the intended opaque colour.
+        func matches(_ pixel: SRGBValue, _ colour: SRGBValue) -> Bool {
+            pixel.alpha > 0.95 && abs(pixel.red - colour.red) <= 0.08 && abs(pixel.green - colour.green) <= 0.08
+                && abs(pixel.blue - colour.blue) <= 0.08
         }
         return field.tokenShapes.map { shape in
             var fills = 0
             var inks = 0
-            var counts: [String: Int] = [:]
+            var counts: [UInt32: Int] = [:]
             for x in stride(from: shape.minX + 0.25, to: shape.maxX, by: 0.5) {
                 for y in stride(from: shape.minY + 0.25, to: shape.maxY, by: 0.5) {
-                    let sampled = colour(at: CGPoint(x: x, y: y))
-                    if let rgb = sampled?.usingColorSpace(.sRGB) {
-                        let key = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent].map { String(Int($0 * 255), radix: 16) }.joined(separator: ",")
-                        counts[key, default: 0] += 1
-                    }
-                    if isRole(sampled, .searchTokenFill, in: field, tolerance: 0.08) {
+                    let row = field.isFlipped ? y : field.bounds.height - y
+                    let sampled = grid[x: Int(x * grab.scale), y: Int(row * grab.scale)]
+                    counts[sampled.hex, default: 0] += 1
+                    if matches(sampled, fill) {
                         fills += 1
-                    } else if isRole(sampled, .searchTokenText, in: field, tolerance: 0.08) {
+                    } else if strokes.contains(where: { matches(sampled, $0) }) {
                         inks += 1
                     }
                 }
             }
             let area = Int((shape.width * 2) * (shape.height * 2))
-            let mode = counts.max { $0.value < $1.value }?.key ?? "none"
+            let mode = counts.max { $0.value < $1.value }.map { String($0.key, radix: 16) } ?? "none"
             return (fills * 3 > area, inks > 0, "\(fills) fill and \(inks) ink pixels of \(area) in \(shape), most often \(mode)")
         }
     }
@@ -397,6 +396,44 @@ struct SearchTokenFieldTests {
         window.close()
     }
 
+    /// An idle room token elides inside its field while retaining the full query for its next edit.
+    @Test(arguments: [214.0, 400.0], [false, true])
+    func idleRoomTokenReservesTheClearButton(width: CGFloat, dark: Bool) throws {
+        // Arrange
+        let query = "budget in:#" + String(repeating: "quarterly-planning-", count: 12) + "rooms"
+        let (field, _, window) = try Self.editing(query)
+        defer { window.close() }
+        field.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        field.setFrameSize(CGSize(width: width, height: field.bounds.height))
+        window.makeFirstResponder(window)
+        let cell = try #require(field.cell as? NSSearchFieldCell)
+        let text = cell.searchTextRect(forBounds: field.bounds)
+
+        // Act
+        let idle = field.idleLayout(in: field.bounds)
+        let truncated = idle.layout.truncatedGlyphRange(inLineFragmentForGlyphAt: 0)
+        let shape = try #require(field.tokenShapes.first)
+        let drawing = Self.drawn(field)
+        let grab = try #require(Self.pixels(of: field))
+        let clearPixels = stride(from: text.maxX + 1, to: field.bounds.maxX - 1, by: 0.5).flatMap { x in
+            stride(from: field.bounds.minY + 1, to: field.bounds.maxY - 1, by: 1).map { y in
+                Self.colour(in: grab, at: CGPoint(x: x, y: y), height: field.bounds.height)
+            }
+        }
+        let idleQuery = field.currentText
+        let wasIdle = field.currentEditor() == nil
+        window.makeFirstResponder(field)
+
+        // Assert
+        #expect(truncated.location != NSNotFound && truncated.length > 0)
+        #expect(shape.maxX <= text.maxX && shape.width >= 65)
+        #expect(wasIdle)
+        #expect(drawing.count == 1 && drawing.first?.fill == true && drawing.first?.ink == true, "\(drawing)")
+        #expect(!clearPixels.contains { Self.isRole($0, .searchTokenFill, in: field, tolerance: 0.035) })
+        #expect(idleQuery == query && field.currentText == query)
+        #expect(idle.storage.string == query)
+    }
+
     /// Mistake caught: an editor that shrinks to its text. Focused while empty, then given a query from outside the
     /// keyboard (as Find in Conversation writes its `in:` clause), the field's editor spans the field's text area and
     /// draws the query and its token; an editor left at the empty text's width drew nothing.
@@ -528,6 +565,55 @@ struct SearchTokenFieldTests {
         #expect(idleEditor == nil)
         #expect(compared > 1_000 && fills > compared / 3, "compared \(compared), fill \(fills)")
         #expect(differing * 100 <= compared, "\(differing) of \(compared) pixels differ between idle and editing")
+    }
+
+    /// A long idle filter elides inside the toolbar field and leaves its clear button and Help area unobscured.
+    @Test(arguments: [NSAppearance.Name.aqua, .darkAqua], [CGFloat(760), 1_680])
+    func longIdleTokenStaysInsideTheSearchTextArea(appearance: NSAppearance.Name, width: CGFloat) throws {
+        // Arrange
+        let field = BandSearchField()
+        let query = "in:#" + String(repeating: "long-room-name-", count: 16)
+        field.tokenizer = { text in
+            [SearchFieldToken(range: NSRange(location: 0, length: (text as NSString).length), kind: .conversation)]
+        }
+        let (band, window) = Self.band(field)
+        defer { window.close() }
+        let nativeAppearance = NSAppearance(named: appearance)
+        band.appearance = nativeAppearance
+        field.appearance = nativeAppearance
+        band.windowWidth = width
+        band.setFrameSize(CGSize(width: width, height: 28))
+
+        // Act
+        field.stringValue = query
+        band.layoutSubtreeIfNeeded()
+        let idle = field.idleLayout(in: field.bounds)
+        let truncated = idle.layout.truncatedGlyphRange(inLineFragmentForGlyphAt: 0)
+        withExtendedLifetime(idle.storage) {}
+        let area = field.convert(idle.viewport, to: band)
+        let fieldFrame = field.convert(field.bounds, to: band)
+        let grab = try #require(Self.pixels(of: band))
+        if let destination = ProcessInfo.processInfo.environment["FABRIC_COMPONENT_GALLERY_DIR"] {
+            let url = URL(fileURLWithPath: destination).appendingPathComponent("search-token-\(appearance.rawValue)-\(Int(width)).png")
+            try #require(grab.bitmap.representation(using: .png, properties: [:])).write(to: url)
+        }
+        let pixels = try PixelGrid(grab.bitmap)
+        let fill = FabricColor.resolved(.searchTokenFill, in: DesignAppearance(bestMatch: appearance))
+        let samples: [CGFloat] = [-3, 0, 3]
+        func tokenFill(at x: CGFloat) -> Bool {
+            samples.contains { delta in
+                let pixelX = Int(x * grab.scale)
+                let pixelY = Int((band.bounds.height - area.midY - delta) * grab.scale)
+                return pixels[x: pixelX, y: pixelY].deltaE(to: fill) < 2
+            }
+        }
+        let visible = stride(from: area.minX + 4, to: area.maxX - 4, by: 2).contains(where: tokenFill(at:))
+        let leaked = stride(from: area.maxX + 1, to: min(fieldFrame.maxX + 8, band.bounds.maxX), by: 1).contains(where: tokenFill(at:))
+
+        // Assert
+        #expect(truncated.length > 0 && truncated.location != NSNotFound)
+        #expect(visible && !leaked)
+        #expect(field.currentEditor() == nil && field.stringValue == query)
     }
 
     /// A band laid out in a deferred window.

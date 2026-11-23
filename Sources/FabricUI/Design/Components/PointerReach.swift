@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricCore
 internal import FabricComponents
 internal import FabricPresentation
 
@@ -131,6 +132,24 @@ package final class PointerHover: NSResponder {
         self.area = area
     }
 
+    /// Tracks the pointer over `rect` of `host` too, in place of the rectangle given before: for a view whose click
+    /// reaches beyond its bounds (a rail tab's label, `RailTileButton.reach`), so one hover covers all of it. The view is
+    /// hovered there by the same rule, where a click would reach it.
+    package func extend(over rect: CGRect, in host: NSView) {
+        if let extra, let extraHost {
+            extraHost.removeTrackingArea(extra)
+        }
+        let area = NSTrackingArea(rect: rect, options: [.mouseEnteredAndExited, .mouseMoved, activity], owner: self)
+        host.addTrackingArea(area)
+        extra = area
+        extraHost = host
+    }
+
+    /// The tracking area of `extend(over:in:)`, if any.
+    private var extra: NSTrackingArea?
+    /// The view holding `extra`.
+    private weak var extraHost: NSView?
+
     /// Forgets the hover without telling the view, for a view reused for other content that drops its hover itself.
     package func reset() {
         feedback.reset(layer: view?.layer)
@@ -146,9 +165,15 @@ package final class PointerHover: NSResponder {
         follow(event)
     }
 
-    /// The pointer left the view.
+    /// The pointer left the view or its extension: with an extension, hovered still only where a click at the new place
+    /// would reach the view (from a rail tab's tile into its label, which the tile's click reaches); without one, the
+    /// pointer left the only place the view is hovered, so it goes with no window hit test.
     package override func mouseExited(with event: NSEvent) {
-        set(false)
+        if extra == nil {
+            set(false)
+        } else {
+            follow(event)
+        }
     }
 
     /// Hovers the view where a click at the event's place would reach it.
@@ -161,13 +186,13 @@ package final class PointerHover: NSResponder {
         guard window.isVisible else {
             return
         }
-        let point: CGPoint? = if window.attachedSheet == nil,
-            NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber
-        {
-            window.mouseLocationOutsideOfEventStream
-        } else {
-            nil
-        }
+        let localPoint = window.mouseLocationOutsideOfEventStream
+        let isInWindow = window.contentView.map { $0.bounds.contains($0.convert(localPoint, from: nil)) } ?? false
+        // A key window owns its AppKit pointer. The Window Server may report a different window number for an
+        // overlay while the key window is already laying out the views beneath it.
+        let hasReach = window.isKeyWindow
+            || NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber
+        let point = window.attachedSheet == nil && isInWindow && hasReach ? localPoint : nil
         refresh(in: window, at: point)
     }
 
@@ -209,7 +234,7 @@ package final class PointerHover: NSResponder {
         }
         feedback.update(
             reachable: hovered, invalidateCoveredLook: invalidateCoveredLook, fade: MotionToken.quick.seconds, layer: view.layer,
-            change: view.pointerHoverChanged)
+            fadeContents: true, change: view.pointerHoverChanged)
     }
 }
 

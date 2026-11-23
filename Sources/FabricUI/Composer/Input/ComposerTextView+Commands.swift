@@ -139,7 +139,7 @@ extension ComposerTextView {
         let formatted = NSMutableAttributedString(string: String(text.prefix(while: { $0 == "\n" })), attributes: typography.plainAttributes)
         formatted.append(ComposerSerializer.attributedString(from: document, typography: typography))
         let trailingLines = text.reversed().prefix(while: { $0 == "\n" })
-        formatted.append(NSAttributedString(string: String(trailingLines), attributes: typography.plainAttributes))
+        formatted.append(typography.text(String(trailingLines)))
         return formatted
     }
 }

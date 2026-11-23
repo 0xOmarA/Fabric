@@ -14,6 +14,7 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct VisiblePicturesFirstCapabilityTests {
     /// An open room draws every visible picture, and scrolling back brings every one of its forty pictures into view.
+    /// The launch opens no conversation, so no picture is asked for before the test opens the room.
     @Test func everyPictureOnScreenIsDrawnAfterOpeningAConversationOfFortyPictures() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -21,6 +22,8 @@ struct VisiblePicturesFirstCapabilityTests {
             let reader = try await scenario.server.registerUser(prefix: "picture-reader")
             let room = try await sender.createRoom(named: "Forty pictures", members: [reader])
             let sent = try await Self.sendPictures(using: sender, in: room)
+            let lobby = try await sender.createRoom(named: "Lobby", members: [reader])
+            _ = try await sender.sendText("Welcome", to: lobby)
             let app = try await scenario.launchApp()
             let session = try await app.signIn(reader)
             try await app.settle("the picture room in the list") { session.listModel.content.items.contains { $0.id == room } }

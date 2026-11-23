@@ -96,6 +96,8 @@ nonisolated package enum SearchCaretPlace: Sendable, Hashable {
     case modifierValue(SearchPanelModifier, value: String, range: Range<Int>)
     /// The clause at the caret is a modifier Fabric does not have (Q13, S8).
     case missing(SearchMissingModifier)
+    /// The date clause at the caret names no calendar interval (S7).
+    case unreadableDate(String)
     /// The clause at the caret is a term ending in `*` with fewer than three letters before it (M15, S9).
     case prefixTooShort
 }
@@ -506,7 +508,7 @@ nonisolated package struct SearchPanelContent: Sendable, Hashable {
 
     /// Whether nothing shows.
     package var isHidden: Bool {
-        chips.isEmpty && sections.allSatisfy { $0.rows.isEmpty && $0.notice == nil }
+        !footer && chips.isEmpty && sections.allSatisfy { $0.rows.isEmpty && $0.notice == nil }
     }
 
     /// The selectable rows, top to bottom.
@@ -527,20 +529,16 @@ nonisolated package struct SearchPanelInputs {
     package var conversations: [SearchPanelConversation] = []
     /// People matching the terms, in R12's order.
     package var people: [SearchPerson] = []
-    /// A person the last term names, for the Filters section.
-    package var namedPerson: SearchPerson?
-    /// A conversation the last term names, for the Filters section.
-    package var namedConversation: SearchPanelConversation?
-    /// Up to three message previews.
-    package var messages: [SearchMessagePreview] = []
     /// At a modifier: the people or conversations its value matches, in R12's order.
     package var valuePeople: [SearchPerson] = []
     /// At a modifier: the conversations its value matches.
     package var valueConversations: [SearchPanelConversation] = []
     /// Whether the answering search engine honours mentions.
     package var supportsMentions = false
-    /// Whether More's filter list is showing.
-    package var showsFilterList = false
+    /// Whether the answering engine honours a sender.
+    package var supportsFrom = true
+    /// Whether the answering engine honours participants.
+    package var supportsWith = true
     /// Whether "Message @user:server" may be offered for a user.
     package var canMessage: (UserId) -> Bool = { _ in true }
     /// Today, which the date offers count from.
@@ -598,76 +596,63 @@ nonisolated package enum SearchPanelAction: Sendable, Hashable {
 /// ```
 nonisolated package enum SearchPanelRules {
     /// The most recent searches listed (O6, V4).
-    package static let recentSearchLimit = 5
+    package static let recentSearchLimit = 10
     /// The most recent conversations listed.
     package static let recentConversationLimit = 6
     /// The most conversations listed while typing.
     package static let conversationLimit = 5
     /// The most people listed while typing.
     package static let peopleLimit = 3
-    /// The most messages previewed.
-    package static let messageLimit = 3
     /// The most values listed after a modifier's colon.
     package static let valueLimit = 8
     /// The most closest matches under an unresolved filter (S7).
     package static let closestLimit = 5
-    /// The most letters of a field that shows no filters and no messages (M17).
-    package static let shortQuery = 2
 
-    /// What the panel shows: the quick filters directly under the field in every state (Slack keeps them there while a
-    /// query is typed, `search/008`; the lead's decision of 2026-11-16), then the state's sections. `label` names a value
-    /// as the panel draws it, which date and fixed values are filtered by.
+    /// Suggestions beyond the native field and the text used to match value labels.
     package static func content(reading: SearchTextReading, inputs: SearchPanelInputs, label: (SearchValueOffer) -> String) -> SearchPanelContent {
-        let state = sections(reading: reading, inputs: inputs, label: label)
-        return SearchPanelContent(chips: chips(open: inputs.open, supportsMentions: inputs.supportsMentions), sections: state.sections, footer: true)
-    }
-
-    /// In This Conversation needs an open conversation. Mentions Me needs an engine that answers it.
-    package static func chips(open: SearchOpenConversation?, supportsMentions: Bool = false) -> [SearchQuickFilter] {
-        SearchQuickFilter.allCases.filter { chip in
-            switch chip {
-            case .inConversation: open != nil
-            case .mentionsMe: supportsMentions
-            default: true
-            }
-        }
-    }
-
-    /// The state's sections, below the quick filters.
-    static func sections(reading: SearchTextReading, inputs: SearchPanelInputs, label: (SearchValueOffer) -> String) -> SearchPanelContent {
-        if inputs.showsFilterList {
-            let modifiers = offeredModifiers(SearchPanelModifier.allCases, inputs: inputs)
-            return SearchPanelContent(chips: [], sections: [SearchPanelSection(header: .filterList, rows: modifiers)], footer: true)
-        }
         switch reading.place {
         case .nothing:
             return focusedEmpty(inputs: inputs)
         case .modifierValue(let modifier, let value, _):
-            guard modifier != .mentions || inputs.supportsMentions else {
-                return .hidden
+            guard offersSuggestions(for: modifier, inputs: inputs) else {
+                return SearchPanelContent(chips: [], sections: [SearchPanelSection(header: nil, rows: [.query(reading.trimmed)])], footer: true)
             }
             return values(of: modifier, value: value, inputs: inputs, label: label)
         case .missing(let missing):
             return SearchPanelContent(chips: [], sections: [SearchPanelSection(header: nil, notice: .missing(missing), rows: [])], footer: false)
+        case .unreadableDate(let value):
+            return SearchPanelContent(chips: [], sections: [SearchPanelSection(header: nil, notice: .unreadableDate(value), rows: [])], footer: false)
         case .prefixTooShort:
             return SearchPanelContent(chips: [], sections: [SearchPanelSection(header: nil, notice: .prefixTooShort, rows: [])], footer: false)
         case .modifierName(let modifiers, _):
             let typing = typing(reading: reading, inputs: inputs)
-            let offered = SearchPanelSection(header: nil, rows: offeredModifiers(modifiers, inputs: inputs))
-            return SearchPanelContent(chips: [], sections: [offered] + typing.sections, footer: true)
+            let offered = modifiers.filter { offersSuggestions(for: $0, inputs: inputs) }.map(SearchPanelRow.modifier)
+            guard !offered.isEmpty else { return typing }
+            return SearchPanelContent(chips: [], sections: [SearchPanelSection(header: nil, rows: offered)] + typing.sections, footer: true)
         case .words:
             return typing(reading: reading, inputs: inputs)
         }
     }
 
-    /// The requested modifiers the panel can offer as completions.
-    private static func offeredModifiers(_ modifiers: [SearchPanelModifier], inputs: SearchPanelInputs) -> [SearchPanelRow] {
-        modifiers.filter { $0 != .mentions || inputs.supportsMentions }.map(SearchPanelRow.modifier)
+    /// The explicitly opened filter list, with the rebuilt panel's available modifier rows.
+    package static func filterList(inputs: SearchPanelInputs) -> SearchPanelContent {
+        let rows = SearchPanelModifier.allCases.filter { offersSuggestions(for: $0, inputs: inputs) }.map(SearchPanelRow.modifier)
+        return SearchPanelContent(chips: [], sections: [SearchPanelSection(header: .filterList, rows: rows)], footer: true)
     }
 
-    /// Focused and empty (S2): the quick filters, Recent Searches, Recent Conversations.
+    /// The modifier completions that can narrow to a person or conversation.
+    private static func offersSuggestions(for modifier: SearchPanelModifier, inputs: SearchPanelInputs) -> Bool {
+        switch modifier {
+        case .from: inputs.supportsFrom
+        case .with: inputs.supportsWith
+        case .mentions: inputs.supportsMentions
+        case .in: true
+        default: false
+        }
+    }
+
+    /// Focused and empty: recent searches and conversations.
     static func focusedEmpty(inputs: SearchPanelInputs) -> SearchPanelContent {
-        let chips = chips(open: inputs.open, supportsMentions: inputs.supportsMentions)
         var sections: [SearchPanelSection] = []
         let recents = Array(inputs.recentSearches.prefix(recentSearchLimit))
         if !recents.isEmpty {
@@ -677,12 +662,10 @@ nonisolated package enum SearchPanelRules {
         if !conversations.isEmpty {
             sections.append(SearchPanelSection(header: .recentConversations, rows: conversations.map(SearchPanelRow.recentConversation)))
         }
-        return SearchPanelContent(chips: chips, sections: sections, footer: true)
+        return SearchPanelContent(chips: [], sections: sections, footer: true)
     }
 
-    /// Typing a term (S3): the address, the query rows, Conversations, Filters, Messages, People. Filters and message
-    /// previews become eligible at three letters (M17), below the conversations that can already be on screen. The
-    /// homeserver can add to People after the local answer, so People goes last.
+    /// The typed query, matching conversations, people and recent searches.
     static func typing(reading: SearchTextReading, inputs: SearchPanelInputs) -> SearchPanelContent {
         let query = reading.trimmed
         var top: [SearchPanelRow] = []
@@ -699,28 +682,13 @@ nonisolated package enum SearchPanelRules {
         if !conversations.isEmpty {
             sections.append(SearchPanelSection(header: .conversations, rows: conversations.map { .conversation($0.conversation, query: terms) }))
         }
-        let short = reading.termCharacters <= shortQuery
-        if !short {
-            var filters: [SearchPanelRow] = []
-            if let person = inputs.namedPerson {
-                filters.append(.filter(.from(person)))
-            }
-            if let conversation = inputs.namedConversation {
-                filters.append(.filter(.inConversation(conversation)))
-            }
-            if !filters.isEmpty {
-                sections.append(SearchPanelSection(header: .filters, rows: filters))
-            }
-        }
-        if !short {
-            let messages = inputs.messages.prefix(messageLimit)
-            if !messages.isEmpty {
-                sections.append(SearchPanelSection(header: .messages, rows: messages.map(SearchPanelRow.message)))
-            }
-        }
         let people = inputs.people.prefix(peopleLimit)
         if !people.isEmpty {
             sections.append(SearchPanelSection(header: .people, rows: people.map { .person($0, query: terms) }))
+        }
+        let recents = inputs.recentSearches.prefix(recentSearchLimit).filter { beginsAWord(of: $0, with: query) }
+        if !recents.isEmpty {
+            sections.append(SearchPanelSection(header: .recentSearches, rows: recents.map(SearchPanelRow.recentSearch)))
         }
         return SearchPanelContent(chips: [], sections: sections, footer: true)
     }
@@ -747,20 +715,7 @@ nonisolated package enum SearchPanelRules {
             if !typed.isEmpty, offers.isEmpty {
                 notice = .noConversation(typed)
             }
-        case .dates:
-            let all = dateOffers(now: inputs.now, calendar: inputs.calendar).map(SearchValueOffer.date)
-            offers = typed.isEmpty ? all : all.filter { beginsAWord(of: label($0), with: typed) }
-            if !typed.isEmpty, offers.isEmpty {
-                if readsAsDate(typed) {
-                    offers = [.date(.typed(typed))]
-                } else {
-                    notice = .unreadableDate(typed)
-                }
-            }
-        case .fixed:
-            let all = SearchFixedOffer.values(of: modifier).map(SearchValueOffer.fixed)
-            offers = typed.isEmpty ? all : all.filter { beginsAWord(of: label($0), with: typed) || $0.fixedWritten?.hasPrefix(fold(typed)) == true }
-        case .none:
+        case .dates, .fixed, .none:
             offers = []
         }
         let limit = notice == nil ? valueLimit : closestLimit
@@ -769,29 +724,6 @@ nonisolated package enum SearchPanelRules {
             return .hidden
         }
         return SearchPanelContent(chips: [], sections: [SearchPanelSection(header: nil, notice: notice, rows: rows)], footer: true)
-    }
-
-    /// The dates offered: Today, Yesterday, Last 7 Days, Last 30 Days and the last six months, this one first.
-    package static func dateOffers(now: Date, calendar: Calendar) -> [SearchDateOffer] {
-        var offers: [SearchDateOffer] = [.today, .yesterday, .lastSevenDays, .lastThirtyDays]
-        let components = calendar.dateComponents([.year, .month], from: now)
-        guard let year = components.year, let month = components.month else {
-            return offers
-        }
-        for back in 0..<6 {
-            let index = year * 12 + (month - 1) - back
-            offers.append(.month(year: index / 12, month: index % 12 + 1))
-        }
-        return offers
-    }
-
-    /// Whether `text` is a date the language reads by its digits: `2026`, `2026-10` or `2026-10-02`.
-    static func readsAsDate(_ text: String) -> Bool {
-        let parts = text.split(separator: "-", omittingEmptySubsequences: false)
-        guard (1...3).contains(parts.count), parts[0].count == 4 else {
-            return false
-        }
-        return parts.allSatisfy { !$0.isEmpty && $0.count <= 4 && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) }
     }
 
     /// The address row of `text` (3.6.8.2 row 1): a pasted link first, then a room address or a user ID. A text longer
@@ -946,12 +878,5 @@ nonisolated package enum SearchPanelRules {
         }
         let words = fold(name).split { !$0.isLetter && !$0.isNumber }
         return fold(name).hasPrefix(folded) || words.contains { $0.hasPrefix(folded) }
-    }
-}
-
-extension SearchValueOffer {
-    /// The written value of a fixed offer.
-    nonisolated fileprivate var fixedWritten: String? {
-        if case .fixed(let value) = self { value.written } else { nil }
     }
 }

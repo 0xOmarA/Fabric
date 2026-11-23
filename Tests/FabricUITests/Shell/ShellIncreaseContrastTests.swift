@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import Testing
 
@@ -31,7 +32,7 @@ struct ShellIncreaseContrastTests {
     /// The edge a card draws inside its outline, above its content: the stroke of its overlay's edge layer.
     static func edgeStroke(of card: FloatingCardView) -> (width: CGFloat, colour: SRGBValue?)? {
         let overlay = card.subviews.first { $0 is CardEdgeOverlay }
-        guard let edge = overlay?.layer?.sublayers?.compactMap({ $0 as? InsideEdgeLayer }).first, !edge.isHidden else {
+        guard let edge = overlay?.layer?.sublayers?.compactMap({ $0 as? ComponentInsideEdgeLayer }).first, !edge.isHidden else {
             return nil
         }
         return (edge.lineWidth, value(of: edge.strokeColor))
@@ -112,7 +113,7 @@ struct ShellIncreaseContrastTests {
     /// What the header draws that 3.7.4 changes under Increase Contrast: the underline's colour, the badge's edge and
     /// words, and the facepile's edge pixels.
     static func drawn(_ header: ConversationHeaderView) throws -> (underline: SRGBValue?, badgeEdge: CGFloat, badgeEdgeColour: SRGBValue?, badgeWords: SRGBValue?, facepile: [SRGBValue]) {
-        let badge = try #require(header.subviews.compactMap { $0 as? NotEncryptedBadge }.first)
+        let badge = try #require(header.subviews.compactMap { $0 as? HeaderPrivacyBadge }.first)
         badge.updateLayer()
         let words = badge.subviews.compactMap { $0 as? NSTextField }.first?.textColor
         var wordsValue: SRGBValue?

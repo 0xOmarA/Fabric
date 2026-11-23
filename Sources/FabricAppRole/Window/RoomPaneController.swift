@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
@@ -26,7 +27,7 @@ package final class RoomPaneController: NSViewController {
     /// The window's timeline controller.
     package let timeline: TimelineViewController
     /// What the pane shows.
-    package private(set) var content = PaneContent.status("")
+    package private(set) var content = PaneContent.status(nil)
     /// The banner shown above the timeline, if any.
     private var banner: NSView?
     /// The timeline whose trust statement the composer's trust row follows.
@@ -34,7 +35,7 @@ package final class RoomPaneController: NSViewController {
     /// The composer's surface at the card's foot: the shown room's composer, or the bar in its place ([C55], [C60]).
     package let composerSurface: ComposerSurfaceView
     /// The status line shown instead of a room.
-    private let status = NSTextField(wrappingLabelWithString: "")
+    private let status = CenteredStatusLine(font: FabricFont.font(.emptyTitle), color: FabricColor.color(.metaText))
     /// Holds everything the pane draws (the banner, the transcript, the notice, the composer or its bar, the status
     /// line), filling the pane; the locked account's state hides it whole (`LockedAccountSlots`), so a room shown while
     /// the lock holds stays out of sight, and the pane never hides it itself. Files dropped anywhere on it go to the
@@ -47,9 +48,14 @@ package final class RoomPaneController: NSViewController {
     /// The content of the header's tab chosen in place of the message list (Threads, Pins or Files, DESIGN.md 3.7.3),
     /// or nil while the Messages tab shows the transcript and the composer.
     package private(set) var tabContent: NSViewController?
+    /// The window's focus destination when a conversation tab replaces the focused transcript or composer.
+    var focusTabContent: (NSViewController) -> Void = { _ in }
     /// Whether `tabContent` shows nothing yet (`TabContentWait`): its view stays hidden and the messages stay up until
     /// it shows something, so no frame shows an empty tab.
     private var tabWaits = false
+
+    /// Whether the recipient editor covers the room without replacing its transcript or composer.
+    private var newMessageCoversPane = false
 
     /// Whether the tab's content shows in place of the message list and the composer.
     private var tabShows: Bool {
@@ -91,6 +97,8 @@ package final class RoomPaneController: NSViewController {
     package var showSource: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Report… on a row: the window's report form for the event.
     package var reportEvent: (EventId, TimelineKey) -> Void = { _, _ in }
+    /// Mark Unread from Here on a message of the conversation's timeline.
+    package var markUnreadFrom: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Try Again on an unsent message: the window sends it again with its transaction ID (DESIGN 3.12.3).
     package var retryOutgoing: (TransactionId, TimelineKey) -> Void = { _, _ in }
     /// Asks for consent before sending a message that was held and then kept unencrypted.
@@ -121,9 +129,11 @@ package final class RoomPaneController: NSViewController {
     /// drops the message only once the file's send is recorded, so a file that cannot be sent keeps the text (DESIGN
     /// 3.12.3).
     package var sendAsFile: (FileToSend, MessagePlacement, TransactionId, TimelineKey) -> Void = { _, _, _, _ in }
+    /// Opens the account's published support contacts from an unsent message.
+    package var contactServerSupport: (TimelineKey) -> Void = { _ in }
     /// Review Devices… on a message the trust policy holds back: the window shows the person whose changed identity
     /// holds it, so the user can verify them (DESIGN 3.12.2, C69).
-    package var reviewDevices: (TransactionId, TimelineKey) -> Void = { _, _ in }
+    package var reviewDevices: (TransactionId, [HeldPerson], TimelineKey) -> Void = { _, _, _ in }
     /// Review Devices… on the composer's trust row: the window shows the first person whose identity changed, so the
     /// user can verify them (DESIGN 3.11.8, 3.14.6).
     package var reviewChangedIdentities: (TimelineKey) -> Void = { _ in }
@@ -191,7 +201,11 @@ package final class RoomPaneController: NSViewController {
         addChild(timeline)
         body.addSubview(timeline.view)
         composerSurface.replyPreview = { [weak self] event in
-            ComposerReplyPreview.of(event, in: self?.timeline.displayed ?? [])
+            self?.timeline.composerReplyPreview(to: event) ?? .waiting
+        }
+        timeline.mediaTileChanged = { [weak self] row in
+            guard case .item(.event(let event)) = row else { return }
+            self?.composerSurface.replyPreviewMayHaveChanged(event: event)
         }
         timeline.displayedChanged = { [weak self] in
             guard let self else {
@@ -235,10 +249,6 @@ package final class RoomPaneController: NSViewController {
         body.addSubview(composerSurface)
         composerSurface.overlayHost = body
         body.dropSurface = composerSurface
-        status.alignment = .center
-        status.font = FabricFont.font(.emptyTitle)
-        status.textColor = FabricColor.color(.metaText)
-        status.setVoiceOverRole(.staticText)
         body.addSubview(status)
         view = container
         apply(content)
@@ -261,9 +271,12 @@ package final class RoomPaneController: NSViewController {
             tabContent?.view.frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(top, 0))
             composerSurface.frame.size.width = bounds.width
             let accessory = composerSurface.accessoryHeight(cardHeight: bounds.height)
-            composerSurface.frame = NSRect(x: 0, y: 0, width: bounds.width, height: accessory)
+            let composerFrame = NSRect(x: 0, y: 0, width: bounds.width, height: accessory)
             let listBottom = accessory + ComposerLayout.listGap
-            timeline.view.frame = NSRect(x: 0, y: listBottom, width: bounds.width, height: max(top - listBottom, 0))
+            let listFrame = NSRect(x: 0, y: listBottom, width: bounds.width, height: max(top - listBottom, 0))
+            ComposerGrowth.place(
+                composer: composerSurface, at: composerFrame, transcript: timeline.view, at: listFrame,
+                duration: composerSurface.takeGrowthDuration(motion: timeline.environment.options.options.motion))
             status.frame = .zero
         case .newConversation:
             timeline.view.frame = .zero
@@ -272,11 +285,11 @@ package final class RoomPaneController: NSViewController {
             composerSurface.frame = NSRect(x: 0, y: 0, width: bounds.width, height: accessory)
             // The draft's line sits where the messages would be: the middle of the space above the composer.
             let above = max(top - accessory, 0)
-            status.frame = NSRect(x: 24, y: accessory + above / 2 - 20, width: max(bounds.width - 48, 0), height: 40)
+            status.center(in: CGRect(x: 0, y: accessory, width: bounds.width, height: above), region: .conversation)
         case .status:
             timeline.view.frame = .zero
             composerSurface.frame = .zero
-            status.frame = NSRect(x: 24, y: bounds.height / 2 - 20, width: max(bounds.width - 48, 0), height: 40)
+            status.center(in: bounds, region: .conversation)
         }
     }
 
@@ -286,6 +299,9 @@ package final class RoomPaneController: NSViewController {
         composer.host = self
         composer.prompts = self
         composer.window = hostWindow
+        composer.textView.scrollTranscriptPage = { [weak timeline] direction in
+            timeline?.scrollPage(direction) ?? false
+        }
         standingBar?.removeFromSuperview()
         standingBar = bar
         standing = .composer
@@ -298,6 +314,7 @@ package final class RoomPaneController: NSViewController {
     /// kept for it: the account can no longer send there, so a save could only fail.
     package func showStanding(_ standing: PaneStanding) {
         self.standing = standing
+        timeline.expectsArrivals = standing == .composer
         let showsBar: Bool
         switch standing {
         case .composer:
@@ -345,8 +362,21 @@ package final class RoomPaneController: NSViewController {
         return composer
     }
 
-    /// Shows `text` instead of a room.
-    package func showStatus(_ text: String) {
+    /// Hides or reveals the existing pane without resetting its timeline, draft or selected tab.
+    func setNewMessageCover(_ covered: Bool) {
+        guard newMessageCoversPane != covered else { return }
+        newMessageCoversPane = covered
+        view.isHidden = covered
+        updateTimelineAttention()
+    }
+
+    /// The transcript reports visible rows only when neither an alternate tab nor the recipient editor covers it.
+    private func updateTimelineAttention() {
+        timeline.setAttention(newMessageCoversPane || tabContent != nil ? .setAside : .reported)
+    }
+
+    /// Clears the room and displays the optional fallback.
+    package func showStatus(_ text: String?) {
         showTabContent(nil)
         timeline.hide()
         apply(.status(text))
@@ -385,7 +415,7 @@ package final class RoomPaneController: NSViewController {
                 }
             }
         }
-        timeline.setAttention(controller == nil ? .reported : .setAside)
+        updateTimelineAttention()
         showTabOrMessages()
     }
 
@@ -395,6 +425,11 @@ package final class RoomPaneController: NSViewController {
             return
         }
         if case .room = content {
+            if tabShows, let tabContent, let responder = hostWindow?.firstResponder as? NSView,
+                responder.isDescendant(of: timeline.view) || responder.isDescendant(of: composerSurface)
+            {
+                focusTabContent(tabContent)
+            }
             timeline.view.isHidden = tabShows
             composerSurface.isHidden = tabShows
         }
@@ -426,7 +461,7 @@ package final class RoomPaneController: NSViewController {
             composerSurface.showReplacement(standingBar.flatMap { $0.isHidden ? nil : $0 })
             timeline.view.isHidden = tabShows
             composerSurface.isHidden = tabShows
-            status.isHidden = true
+            status.show(nil)
         case .newConversation(let composer, let line):
             standingBar?.removeFromSuperview()
             standingBar = nil
@@ -435,20 +470,16 @@ package final class RoomPaneController: NSViewController {
             composerSurface.bind(composer)
             timeline.view.isHidden = true
             composerSurface.isHidden = false
-            status.stringValue = line
-            status.setVoiceOverLabel(line)
-            status.isHidden = false
+            status.show(line)
         case .status(let text):
             standingBar?.removeFromSuperview()
             standingBar = nil
             standing = .composer
-            status.stringValue = text
-            status.setVoiceOverLabel(text)
             composerSurface.showReplacement(nil)
             composerSurface.bind(nil)
             timeline.view.isHidden = true
             composerSurface.isHidden = true
-            status.isHidden = false
+            status.show(text)
         }
         view.needsLayout = true
         restoreParkedEdit()
@@ -514,7 +545,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .copy:
             copyText(of: item)
             return
-        case .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .dismissNotice:
+        case .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .contactServerSupport, .reviewDevices, .sendAnyway, .deleteUnsent, .dismissNotice:
             fix(action, on: item, in: timeline)
             return
         case .saveToFile:
@@ -541,7 +572,8 @@ extension RoomPaneController: TimelineActionHandling {
         case .viewReactions:
             // The timeline shows the list itself (`TimelineViewController.showReactions`); nothing reaches the app.
             return
-        case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report, .endPoll, .pollDetails:
+        case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report, .endPoll, .pollDetails,
+            .markUnreadFromHere:
             break
         }
         guard let event = item.shownEvent else {
@@ -592,7 +624,13 @@ extension RoomPaneController: TimelineActionHandling {
             showSource(event, timeline)
         case .report:
             reportEvent(event, timeline)
-        case .copy, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
+        case .markUnreadFromHere:
+            // The conversation's own line: a thread's rows never offer it (`TimelineRowAction.available`).
+            guard timeline.thread == .main else {
+                return
+            }
+            markUnreadFrom(event, timeline)
+        case .copy, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .contactServerSupport, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
             .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
             .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .viewReactions, .pollDetails:
             break
@@ -702,14 +740,18 @@ extension RoomPaneController: TimelineActionHandling {
             if let url = SendingFixes.administratorURL(of: echo), let link = try? LinkURL(url.absoluteString) {
                 navigate(.external(link))
             }
+        case .contactServerSupport:
+            if SendingFixes.canUseServerSupport(echo) {
+                contactServerSupport(timeline)
+            }
         case .reviewDevices:
-            reviewDevices(echo.transaction, timeline)
+            reviewDevices(echo.transaction, echo.heldPeople, timeline)
         case .sendAnyway:
             sendAnyway(echo.transaction, echo.heldPeople, timeline)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .showMessage,
             .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
             .saveToFile, .cancelUpload, .open, .openInMaps, .endPoll,
-            .viewReactions, .pollDetails:
+            .viewReactions, .pollDetails, .markUnreadFromHere:
             break
         }
     }
@@ -787,7 +829,7 @@ extension RoomPaneController: TimelineActionHandling {
 
     /// Shows `editor` in its message's row and follows it until it ends; whether the row is shown.
     private func install(_ editor: InlineEditor) -> Bool {
-        guard timeline.showInlineEditor(editor.view, for: editor.message.event) else {
+        guard timeline.showInlineEditor(editor.view, for: editor.message.event, from: composerSurface) else {
             return false
         }
         inlineEditor = editor
@@ -818,7 +860,7 @@ extension RoomPaneController: TimelineActionHandling {
         }
         inlineEditor = nil
         editor.close()
-        timeline.hideInlineEditor()
+        timeline.hideInlineEditor(toward: composerSurface)
     }
 
     /// The edit leaves with its room: kept when it holds typed changes, ended otherwise.
@@ -987,8 +1029,8 @@ extension RoomPaneController: ComposerPrompting {
 package enum PaneContent {
     /// A room, with its composer.
     case room(ComposerController)
-    /// A status line instead of a room.
-    case status(String)
+    /// A fallback line or an empty body while a full page owns the presentation.
+    case status(String?)
     /// New Message's conversation before it exists (DESIGN.md 3.17.1): an empty body with this composer at its foot.
     case newConversation(ComposerController, line: String)
 }

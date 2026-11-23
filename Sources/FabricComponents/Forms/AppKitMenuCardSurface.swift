@@ -1,0 +1,224 @@
+package import AppKit
+
+/// The C65 card surface draws compact menu rows, their clipped viewport and any pinned final action.
+@MainActor
+package enum AppKitMenuCardSurface {
+    /// The card's width, and the least a submenu's takes.
+    package static let width: CGFloat = 300
+    /// The least width of a submenu's card (the Seen by list).
+    package static let submenuWidth: CGFloat = 220
+    /// A row's height.
+    package static let rowHeight: CGFloat = 28
+    /// A row's height with a subtitle under its title.
+    package static let subtitledRowHeight: CGFloat = 46
+    /// The space above the first row and below the last.
+    package static let padding: CGFloat = 12
+    /// A separator's height: 8 pt, the 1 pt line, 8 pt.
+    package static let separatorHeight: CGFloat = 17
+    /// The symbol's leading inset and side.
+    package static let symbolInset: CGFloat = 24
+    /// The symbol's side.
+    package static let symbolSide: CGFloat = 20
+    /// Where a title starts when the menu has symbols.
+    package static let titleInset: CGFloat = 52
+    /// Where a title starts when the menu has none.
+    package static let plainTitleInset: CGFloat = 24
+    /// The key hint's trailing inset.
+    package static let trailingInset: CGFloat = 24
+    /// The card's corner radius.
+    package static let cornerRadius: CGFloat = 6
+
+    /// The type and semantic ink for the current appearance.
+    package struct Look {
+        /// The primary title font.
+        package let font: NSFont
+        /// Secondary labels and keyboard equivalents.
+        package let hintFont: NSFont
+        /// The submenu disclosure.
+        package let chevronFont: NSFont
+        /// The menu's opaque fill.
+        package let fill: NSColor
+        /// Its border and separator ink.
+        package let edge: NSColor
+        /// The background of a highlighted row.
+        package let highlight: NSColor
+        /// Text and symbols over the highlighted background.
+        package let selected: NSColor
+        /// Unselected text and symbols.
+        package let body: NSColor
+        /// Disabled items and secondary labels.
+        package let subtle: NSColor
+        /// Destructive item text and symbols.
+        package let destructive: NSColor
+
+        /// Supplies the current type and colour roles when the card is drawn.
+        package init(
+            font: NSFont, hintFont: NSFont, chevronFont: NSFont, fill: NSColor, edge: NSColor,
+            highlight: NSColor, selected: NSColor, body: NSColor, subtle: NSColor, destructive: NSColor
+        ) {
+            self.font = font
+            self.hintFont = hintFont
+            self.chevronFont = chevronFont
+            self.fill = fill
+            self.edge = edge
+            self.highlight = highlight
+            self.selected = selected
+            self.body = body
+            self.subtle = subtle
+            self.destructive = destructive
+        }
+    }
+
+    /// One action's content and visible state.
+    package struct Item {
+        /// Menu title, excluding any trailing column.
+        package let title: String
+        /// Secondary text under the title.
+        package let subtitle: String?
+        /// A shortcut or right-aligned detail.
+        package let trailing: String?
+        /// A portrait or a symbol at the start of the row.
+        package let image: NSImage?
+        /// Whether the row is able to act.
+        package let isEnabled: Bool
+        /// Whether the pointer or keyboard highlights it.
+        package let isHighlighted: Bool
+        /// Whether the action uses the destructive role.
+        package let isDestructive: Bool
+        /// Whether the row leads to another card.
+        package let hasSubmenu: Bool
+
+        /// Creates the visible part of a native menu item.
+        package init(
+            title: String, subtitle: String?, trailing: String?, image: NSImage?,
+            isEnabled: Bool, isHighlighted: Bool, isDestructive: Bool, hasSubmenu: Bool
+        ) {
+            self.title = title
+            self.subtitle = subtitle
+            self.trailing = trailing
+            self.image = image
+            self.isEnabled = isEnabled
+            self.isHighlighted = isHighlighted
+            self.isDestructive = isDestructive
+            self.hasSubmenu = hasSubmenu
+        }
+    }
+
+    /// Applies the rounded surface shadow while letting it extend beyond the card.
+    package static func install(on view: NSView) {
+        view.wantsLayer = true
+        view.layer?.cornerRadius = cornerRadius
+        view.layer?.masksToBounds = false
+        view.shadow = shadow()
+    }
+
+    /// Slack's shadow under its menu card and emoji picker: black at 18 percent, 12 pt blur, 4 pt down.
+    @MainActor
+    package static func shadow() -> NSShadow {
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.18)
+        shadow.shadowOffset = NSSize(width: 0, height: -4)
+        shadow.shadowBlurRadius = 12
+        return shadow
+    }
+
+    /// Draws the card, its rows, the highlight and the separators.
+    package static func draw(
+        frames: [CGRect], in viewport: MenuCardViewport, offset: CGFloat, symbols: Bool, look: Look, itemAt: (Int) -> Item?
+    ) {
+        let bounds = viewport.bounds
+        let card = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: cornerRadius, yRadius: cornerRadius)
+        look.fill.setFill()
+        card.fill()
+        NSGraphicsContext.saveGraphicsState()
+        card.addClip()
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(rect: viewport.listClip).addClip()
+        for (index, frame) in frames.enumerated() where !viewport.isPinned(frame) {
+            draw(frame, in: viewport, offset: offset, symbols: symbols, look: look) { itemAt(index) }
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        for (index, frame) in frames.enumerated() where viewport.isPinned(frame) {
+            draw(frame, in: viewport, offset: offset, symbols: symbols, look: look) { itemAt(index) }
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        look.edge.setStroke()
+        card.lineWidth = 1
+        card.stroke()
+    }
+
+    /// Draws a visible row without changing its text alignment when the viewport clips it.
+    private static func draw(
+        _ frame: CGRect, in viewport: MenuCardViewport, offset: CGFloat, symbols: Bool, look: Look, itemAt: () -> Item?
+    ) {
+        guard !viewport.visible(frame, offset: offset).isEmpty else { return }
+        let rect = viewport.drawn(frame, offset: offset)
+        if let item = itemAt() {
+            draw(item, in: rect, symbols: symbols, look: look)
+        } else {
+            look.edge.setFill()
+            NSRect(x: rect.minX, y: rect.midY - 0.5, width: rect.width, height: 1).fill()
+        }
+    }
+
+    /// Draws one item's row.
+    private static func draw(_ item: Item, in rect: NSRect, symbols: Bool, look: Look) {
+        let lit = item.isHighlighted && item.isEnabled
+        if lit {
+            look.highlight.setFill()
+            rect.fill()
+        }
+        let ink: NSColor =
+            if lit { look.selected } else if !item.isEnabled { look.subtle } else if item.isDestructive {
+                look.destructive
+            } else { look.body }
+        let quiet = lit ? look.selected : look.subtle
+        let lineTop = rect.minY + (rowHeight - ceil(look.font.ascender - look.font.descender)) / 2
+        if let image = item.image {
+            let side = symbolSide
+            let slot = NSRect(x: symbolInset, y: rect.minY + (rowHeight - side) / 2, width: side, height: side)
+            Self.draw(image, in: slot, tint: image.isTemplate ? ink : nil)
+        }
+        let leading = symbols ? titleInset : plainTitleInset
+        var titleRight = rect.maxX - trailingInset
+        if item.hasSubmenu {
+            let chevron = NSAttributedString(string: "›", attributes: [.font: look.chevronFont, .foregroundColor: quiet])
+            let size = chevron.size()
+            chevron.draw(at: NSPoint(x: titleRight - size.width, y: rect.minY + (rowHeight - size.height) / 2 - 1))
+            titleRight -= size.width + 12
+        }
+        if let trailing = item.trailing {
+            let hint = NSAttributedString(string: trailing, attributes: [.font: look.hintFont, .foregroundColor: quiet])
+            let size = hint.size()
+            hint.draw(at: NSPoint(x: titleRight - size.width, y: rect.minY + (rowHeight - size.height) / 2))
+            titleRight -= size.width + 12
+        }
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        let title = NSAttributedString(string: item.title, attributes: [.font: look.font, .foregroundColor: ink, .paragraphStyle: paragraph])
+        title.draw(with: NSRect(x: leading, y: lineTop, width: max(titleRight - leading, 0), height: ceil(look.font.ascender - look.font.descender) + 1), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+        if let subtitle = item.subtitle, !subtitle.isEmpty {
+            let under = NSAttributedString(string: subtitle, attributes: [.font: look.hintFont, .foregroundColor: quiet, .paragraphStyle: paragraph])
+            under.draw(with: NSRect(x: leading, y: rect.minY + 24, width: max(rect.maxX - trailingInset - leading, 0), height: 18), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+        }
+    }
+
+    /// Draws `image` in `slot`, a template image in `tint`.
+    private static func draw(_ image: NSImage, in slot: NSRect, tint: NSColor?) {
+        let fit = min(slot.width / max(image.size.width, 1), slot.height / max(image.size.height, 1))
+        let scale = image.isTemplate ? min(fit, max(slot.width, slot.height) / max(image.size.width, image.size.height, 1)) : fit
+        let size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
+        let frame = NSRect(x: slot.midX - size.width / 2, y: slot.midY - size.height / 2, width: size.width, height: size.height)
+        guard let tint else {
+            image.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            return
+        }
+        let tinted = NSImage(size: size, flipped: false) { rect in
+            image.draw(in: rect)
+            tint.set()
+            rect.fill(using: .sourceAtop)
+            return true
+        }
+        tinted.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+    }
+}

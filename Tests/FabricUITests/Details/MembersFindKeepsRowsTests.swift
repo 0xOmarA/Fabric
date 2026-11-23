@@ -1,7 +1,10 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricPresentation
+import FabricStrings
 import FabricTestScratchTesting
+import FabricTestTime
 @testable import FabricUI
 import Foundation
 import Testing
@@ -15,6 +18,45 @@ import Testing
 struct MembersFindKeepsRowsTests {
     /// The room's members besides the account, each named after their user ID (`ListsStore`: "@anna" is "Anna").
     static let people = ["anna", "andrew", "ann", "annika", "bob", "carol", "dan", "anders", "eve", "frank"]
+
+    /// A completed query shows one empty line below Find members. Clearing it restores the list and keyboard focus.
+    @Test func noMatchesCanBeCleared() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let room = try RoomId("!crowd:example.org")
+        try await store.join(room, name: "Crowd", members: [try UserId("@anna:example.org")])
+        let frames = HandFrameSource()
+        let scheduler = FrameScheduler(source: frames)
+        let model = MemberListModel(room: room, reader: store.readers, feed: store.feed, scheduler: scheduler, loading: IgnoredMemberLoading())
+        let view = DetailsMembersView { _ in }
+        let facts = DetailsMemberFacts(own: ListsStore.me, canInvite: true, capabilities: try DetailsMembersFeedTests.capabilities(users: [:]))
+        let feed = DetailsMembersFeed(model: model, facts: facts, scheduler: scheduler, clock: store.time.continuous) { view.show($0) }
+        view.onFind = { feed.find($0) }
+        let window = DetailsMembersViewTests.shown(view, height: 640)
+        await frames.run { Self.listed(view).contains("Anna") && !frames.running }
+
+        // Act
+        view.findField.stringValue = "no one"
+        view.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: view.findField))
+        let waitedForRead = view.noMatches == nil && Self.listed(view).contains("Anna")
+        await frames.run { view.noMatches != nil && !frames.running }
+        view.layoutSubtreeIfNeeded()
+        let line = view.noMatches
+        let isBelowFind = if view.isFlipped { line?.frame.minY == view.findField.frame.maxY + 8 } else { line?.frame.maxY == view.findField.frame.minY - 8 }
+        let onlySearchFeedback = Self.listed(view).isEmpty && !view.rows.contains(.addPeople) && view.readFailure == nil && view.loadingRow == nil
+        line?.retry?.performClick(nil)
+        await frames.run { Self.listed(view).contains("Anna") && !frames.running }
+        let focusRestored = view.findField.currentEditor().map { $0 === window.firstResponder } == true
+        withExtendedLifetime(feed) {}
+        await store.release()
+
+        // Assert
+        #expect(waitedForRead && isBelowFind && onlySearchFeedback)
+        #expect(line?.sentence.stringValue == L10n.detailsNoMatchingMembers())
+        #expect(line?.retry?.title == L10n.detailsClearMemberSearch())
+        #expect(view.findField.stringValue.isEmpty && view.noMatches == nil && Self.listed(view).contains("Anna"))
+        #expect(focusRestored)
+    }
 
     /// "a", "an", "ann", back to "an" and to nothing: in every frame of every keystroke, no row both lists keep is
     /// remade, configured again or drawn differently, and the people on screen are never fewer than the smaller of the
@@ -30,7 +72,7 @@ struct MembersFindKeepsRowsTests {
         let model = MemberListModel(room: room, reader: store.readers, feed: store.feed, scheduler: scheduler, loading: IgnoredMemberLoading())
         let view = DetailsMembersView { _ in }
         let facts = DetailsMemberFacts(own: ListsStore.me, canInvite: false, capabilities: try DetailsMembersFeedTests.capabilities(users: [:]))
-        let feed = DetailsMembersFeed(model: model, facts: facts, scheduler: scheduler) { view.show($0) }
+        let feed = DetailsMembersFeed(model: model, facts: facts, scheduler: scheduler, clock: store.time.continuous) { view.show($0) }
         view.onFind = { feed.find($0) }
         let window = DetailsMembersViewTests.shown(view, height: 900)
         await frames.run { Self.listed(view) == Self.found(by: "") && !frames.running }

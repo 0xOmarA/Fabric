@@ -33,3 +33,84 @@ struct AppKitConfirmationGalleryTests {
         #expect(long.height - wrapped.height == 12)
     }
 }
+
+/// Renders the card and its native actions over the scrim.
+@MainActor
+struct ConfirmationActionGalleryTests {
+    /// The quiet and destructive faces retain their dimensions through a press.
+    @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
+    func confirmationRetainsItsLayoutDuringPress(appearance: ComponentGalleryAppearance, pressed: Bool) throws {
+        // Arrange
+        let headline = NSFont.systemFont(ofSize: AppKitConfirmationLayout.headingSize, weight: .black)
+        let body = NSFont.systemFont(ofSize: AppKitConfirmationLayout.bodySize)
+        let bold = NSFont.systemFont(ofSize: AppKitConfirmationLayout.bodySize, weight: .bold)
+        let cancel = AppKitConfirmationButton(title: "Cancel", font: bold, outlined: true, focusInk: { _ in .controlAccentColor }) { _, _, _ in
+            ContentButtonColours(fill: .windowBackgroundColor, ink: .labelColor, edge: .separatorColor)
+        }
+        let confirm = AppKitConfirmationButton(title: "Delete", font: bold, outlined: false, focusInk: { _ in .controlAccentColor }) { _, state, _ in
+            ContentButtonColours(fill: state == .pressed ? NSColor.systemRed.blended(withFraction: 0.2, of: .black) : NSColor.systemRed, ink: .white)
+        }
+        let portrait = NSImageView(image: NSImage(systemSymbolName: "person.crop.square.fill", accessibilityDescription: nil) ?? NSImage())
+        let preview = MessageTargetPreviewView(
+            MessageTargetPreviewContent(sender: "Mira", time: "9:41", text: "The draft is ready to review."), portrait: portrait,
+            fonts: (bold, .systemFont(ofSize: MessageTargetPreviewView.timeSize), body),
+            colours: { (.labelColor, .secondaryLabelColor, .separatorColor) })
+        let question = "Delete this message? This cannot be undone."
+        let parts = AppKitConfirmationLayout(
+            titleFont: headline, question: question, questionFont: body, previewHeight: preview.measuredHeight(for: AppKitConfirmationLayout.contentWidth),
+            cancellation: cancel.intrinsicContentSize, confirmation: confirm.intrinsicContentSize)
+        let card = ConfirmationSample(parts: parts, question: question, fonts: (headline, body))
+        let size = CGSize(width: AppKitConfirmationLayout.width + 32, height: parts.height + 32)
+        let scrim = AppKitFormSurface(radius: 0) { _ in (NSColor.black.withAlphaComponent(0.5), nil, nil) }
+        card.frame = CGRect(x: 16, y: 16, width: AppKitConfirmationLayout.width, height: parts.height)
+        confirm.frame = parts.delete
+        cancel.frame = parts.cancel
+        preview.frame = parts.preview
+        card.addSubview(preview)
+        card.addSubview(cancel)
+        card.addSubview(confirm)
+        scrim.addSubview(card)
+
+        // Act
+        confirm.highlight(pressed)
+        let pixels = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in scrim })
+        try writeComponentGallery(pixels, named: "confirmation-\(appearance)-\(pressed ? "pressed" : "rest")")
+
+        // Assert
+        #expect(confirm.frame.height == 36 && cancel.frame.width >= 80)
+        #expect(confirm.faceState == (pressed ? .pressed : .rest))
+        #expect(cancel.frame.maxX + 12 == confirm.frame.minX)
+        #expect(card.bounds.contains(parts.sentence))
+    }
+}
+
+/// The gallery places both labels at the production card's drawn frames.
+@MainActor
+private final class ConfirmationSample: NSView {
+    /// The card's measured content.
+    private let parts: AppKitConfirmationLayout
+    /// The visible question.
+    private let question: String
+    /// Typography supplied by the caller.
+    private let fonts: (NSFont, NSFont)
+
+    /// Creates the card in the same coordinate system as the app's modal.
+    init(parts: AppKitConfirmationLayout, question: String, fonts: (NSFont, NSFont)) {
+        self.parts = parts
+        self.question = question
+        self.fonts = fonts
+        super.init(frame: .zero)
+    }
+
+    /// The gallery creates its own sample.
+    required init?(coder: NSCoder) { nil }
+
+    /// Layout runs down from the modal's heading.
+    override var isFlipped: Bool { true }
+
+    /// Uses the kit's drawing and appearance roles.
+    override func draw(_ dirtyRect: NSRect) {
+        parts.draw(
+            in: bounds, heading: "Delete message?", question: question, fonts: fonts, fill: .windowBackgroundColor, ink: .labelColor)
+    }
+}

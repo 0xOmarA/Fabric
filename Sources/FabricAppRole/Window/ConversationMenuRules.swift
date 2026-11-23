@@ -158,6 +158,7 @@ package struct ConversationMenuRules {
                 switch response.answer {
                 case .enabled: return .join(JoinItem(purpose: .answer, enablement: .enabled))
                 case .disabled: return .join(JoinItem(purpose: .answer, enablement: .disabled))
+                case .pending: return .hidden
                 case .absent:
                     guard facts.capabilities.availability(of: .placeCall) == .offered, case .placeable = joined.placing else {
                         return .hidden

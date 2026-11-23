@@ -23,8 +23,8 @@ internal import FabricSync
 ///   private receipts are never shown (the server does not share them).
 ///
 /// The menu reads who has seen the message when it opens and does not follow receipts while it stays open; the Seen by
-/// row reads "Seen by" until the read lands, then takes its count, and is left out where the store cannot say (a message
-/// of an older window loaded apart from the live one). Menus are keyboard and VoiceOver reachable as AppKit draws them.
+/// row reads "Seen by" until the read lands. It shows the count, the empty result or a read failure at the same spot.
+/// Events in older windows apart from the live sequence have no receipt row. AppKit supplies menu navigation.
 ///
 /// ```swift
 /// let section = MessageMenuReceipts.append(to: menu, item: item, times: model.formatter, today: today)
@@ -41,7 +41,7 @@ package final class MessageMenuReceipts {
     private let separator: NSMenuItem
     /// The delivery row, on the account's own message.
     package let delivery: NSMenuItem?
-    /// The Seen by row, on a stored message, until a read says the store cannot name its readers.
+    /// The Seen by row, on a stored message, while it is reading or has a result to report.
     package private(set) var seenBy: NSMenuItem?
     /// The Seen by list's people with their pictures, which take each picture as it arrives.
     private var people: [(item: NSMenuItem, photo: MxcUri, user: UserId)] = []
@@ -191,8 +191,8 @@ package final class MessageMenuReceipts {
         }
     }
 
-    /// Fills the Seen by row with `seen`, read when the menu opened: the count and its list, "Not seen yet", or nothing
-    /// where the store cannot say. A person chosen in the list sends `selector` to `target` with their `UserId` boxed as
+    /// Fills the Seen by row with the read's count and list, empty result or error. An uncovered event has no row.
+    /// A person chosen in the list sends `selector` to `target` with their `UserId` boxed as
     /// the item's represented object (`SeenByPerson`). Times are written by `times`, the time alone on `today` and with
     /// their day before it otherwise.
     package func fill(
@@ -205,6 +205,11 @@ package final class MessageMenuReceipts {
         switch seen {
         case .unknown:
             leaveOutSeenBy()
+        case .unavailable:
+            item.title = L10n.actionsMenuSeenByUnavailable()
+            item.submenu = nil
+            item.isEnabled = false
+            people = []
         case .readers(let readers) where readers.isEmpty:
             item.title = L10n.actionsMenuNotSeenYet()
             item.isEnabled = false

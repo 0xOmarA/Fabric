@@ -7,13 +7,35 @@ import FabricUI
 import Foundation
 import Testing
 
-/// A theme brought in through Settings › Appearance in the composed app (DESIGN.md 2.7.6): the main window with Design
-/// Review open, rendered under Aubergine and under the made-up example theme Harbour (`docs/design/themes/
-/// harbour.example.json`) in light and dark, and under Increase Contrast. The suite opts in to the process-wide
-/// running theme so it exercises live redraw. Ordinary design scenes keep their own theme store when they launch.
+/// The theme renders, run in a process of their own (`ThemeChild`): they switch the process's running theme, which every
+/// drawing of the process reads, so beside or before any other design suite they changed that suite's pictures. This
+/// process's own theme stays Aubergine, unchanged, however the child's renders went.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThemeWindowRenders {
+    /// The child runs both theme renders and passes; this process's running theme never changed while it ran.
+    @Test func theThemeRendersRunInAProcessOfTheirOwn() async throws {
+        // Arrange
+        let changes = RunningTheme.shared.changes
+
+        // Act
+        let child = try await ThemeChild.run()
+
+        // Assert
+        #expect(child.status == 0, "\(child.summary)\n\(child.log.suffix(4000))")
+        #expect(child.log.contains("twoMadeUpThemesDrawTheWholeWindow") && child.log.contains("aChosenThemeRedrawsEveryOpenWindowInPlace"), "\(child.summary)")
+        #expect(RunningTheme.shared.changes == changes && RunningTheme.shared.theme == .aubergine)
+    }
+}
+
+/// A theme brought in through Settings › Appearance in the composed app (DESIGN.md 2.7.6): the main window with Design
+/// Review open, rendered under Aubergine and under the made-up example theme Harbour (`docs/design/themes/
+/// harbour.example.json`) in light and dark, and under Increase Contrast. The suite opts in to the process-wide
+/// running theme so it exercises live redraw, so it runs only in the child `ThemeWindowRenders` starts and does
+/// nothing in an ordinary run. Ordinary design scenes keep their own theme store when they launch.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct ThemeWindowRendersChild {
     /// The example theme's file.
     static var harbour: [UInt8] {
         get throws {
@@ -33,10 +55,12 @@ struct ThemeWindowRenders {
     /// Aubergine's dark); the field takes each theme's hue; and under Meadow the conversation card is Meadow's card
     /// colour, so the content roles reach the window (piece 3 of R11). Launching a second offscreen scene between
     /// Meadow's renders must leave the running theme selected by this window in place.
-    @Test func twoMadeUpThemesDrawTheWholeWindow() async throws {
+    /// The scene chooses its themes on the process's running theme; every later render of the process reads Aubergine.
+    @Test(.enabled(if: ThemeChild.isChild)) func twoMadeUpThemesDrawTheWholeWindow() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "themes-whole")
         let files = [("harbour", try Self.example("harbour")), ("meadow", try Self.example("meadow"))]
+        defer { RunningTheme.shared.switchTo(.aubergine, windows: []) }
 
         // Act
         let run = try await DesignScene.run(seeding: AssembledWindowRenders.parts, runningTheme: .shared) { scene, corpus in
@@ -102,10 +126,12 @@ struct ThemeWindowRenders {
     /// renders differ. Under Increase Contrast the window is pixel for pixel Aubergine's high-contrast window, but for the
     /// two views an offscreen window cannot draw high-contrast (`standardOnlyOffscreen`); turning it off brings Harbour
     /// back unchanged, and choosing Aubergine again draws Aubergine's window pixel for pixel.
-    @Test func aChosenThemeRedrawsEveryOpenWindowInPlace() async throws {
+    /// A failure before the scene chooses Aubergine again must not leave Harbour to the process's later renders.
+    @Test(.enabled(if: ThemeChild.isChild)) func aChosenThemeRedrawsEveryOpenWindowInPlace() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "themes")
         let file = try Self.harbour
+        defer { RunningTheme.shared.switchTo(.aubergine, windows: []) }
 
         // Act
         let run = try await DesignScene.run(seeding: AssembledWindowRenders.parts, runningTheme: .shared) { scene, corpus in

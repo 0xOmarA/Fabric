@@ -1,5 +1,7 @@
 import AppKit
+import FabricAPI
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricNotify
 import FabricPresentation
@@ -29,7 +31,7 @@ struct SeamResultsPageWindowTests {
         let engines = try Self.launchEngines(time: time.timeSource)
         let open = try await OpenWindow.launch(
             rooms: 1, extra: [.text(event.rawValue, in: room, body: "the observatory opens tonight", at: 1_700_000_100_000)], time: time,
-            search: engines)
+            search: engines, attention: .standIn(SuiteAttention(.idle)))
         await open.waitUntilOwned()
         let messages = open.session.surface.messageSearch
         for _ in 0..<120 {
@@ -108,7 +110,7 @@ struct SeamResultsPageWindowTests {
         let other = try RoomId("!beta22:example.org")
         let time = ManualTimeSource()
         let engines = try Self.launchEngines(override: engine == .blindIndex ? "blind-index" : nil, time: time.timeSource)
-        let open = try await OpenWindow.launch(rooms: 0, time: time, search: engines) { scene, account in
+        let open = try await OpenWindow.launch(rooms: 0, time: time, search: engines, attention: .standIn(SuiteAttention(.idle))) { scene, account in
             try await Self.seedPrivateConversations(room, other: other, in: scene, account: account.key)
         }
         await open.waitUntilOwned()
@@ -210,7 +212,7 @@ struct SeamResultsPageWindowTests {
         let body = "Could Jordan help with the launch?"
         let older = SceneMessage.text("$older-name:example.org", in: room, body: body, at: start)
         let inside = SceneMessage.text("$inside-name:example.org", in: room, body: body, at: start + 20)
-        let open = try await OpenWindow.launch(rooms: 0, time: time, search: engines) { scene, account in
+        let open = try await OpenWindow.launch(rooms: 0, time: time, search: engines, attention: .standIn(SuiteAttention(.idle))) { scene, account in
             try await scene.join([SceneRoom(room: room, name: "Mentions")], in: account.key)
             try await scene.name(account.userId, "Jordan", in: room, of: account.key)
             try await scene.sync([older, inside], in: account.key)
@@ -332,16 +334,15 @@ struct SeamResultsPageWindowTests {
     }
 
     /// With the default app composition, the gate turns once the move writes the account into the file.
-    /// The file answers the same typed query with the words marked as the file graded them,
-    /// and Most Relevant, Newest and Oldest offered. Both the suggestions panel and the results page offer
-    /// Mentions Me once the gate turns. The move rests a second before each step on the test's clock.
-    /// Mistake: the window still asking today's engine with the switch on, the file's spans dropped, or the sorts of
-    /// today's engine offered over the file.
-    @Test func theDefaultAppSearchesTheFileOnceTheMoveEnds() async throws {
+    /// The input source stays idle so the move can write during the test's manual clock advances.
+    /// C-358: the toolbar offers matching names and queries. The results page exposes the file engine's complete
+    /// facet bar and sorts once the move finishes.
+    @Test func theDefaultAppOffersFacetsOnResultsAfterTheMoveEnds() async throws {
         // Arrange
         let time = ManualTimeSource()
         let engines = try Self.launchEngines(time: time.timeSource)
-        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time, search: engines)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time, search: engines, attention: .standIn(SuiteAttention(.idle)))
+        open.scene.transport.answer(.post, "/_matrix/client/v3/user_directory/search", status: 200, body: #"{"limited":false,"results":[]}"#)
         await open.waitUntilOwned()
         let search = open.session.surface.messageSearch
         var seconds = 0
@@ -356,7 +357,9 @@ struct SeamResultsPageWindowTests {
         let field = open.window.searchField
         await SearchPanelWindowTests.focus(open, field)
         let panelVisible = !field.driver.panel.isHidden
-        let suggestionChips = field.driver.panel.chipRow?.chipViews.map(\.chip) ?? []
+        await SearchPanelWindowTests.type("message", open, field)
+        let suggestions = field.driver.panel.content
+        let suggestionHeaders = suggestions.sections.compactMap(\.header)
 
         let page = try await Self.search("message", in: open)
         let events = page.cards.map(\.result.record.event)
@@ -370,10 +373,9 @@ struct SeamResultsPageWindowTests {
         #expect(AppLaunchOptions.production.searchEngine == .searchFile)
         #expect(turned == .searchFile)
         #expect(panelVisible)
-        #expect(suggestionChips.contains(.fromMe))
-        #expect(suggestionChips.contains(.mentionsMe))
-        #expect(chips.contains(.toggle(.hasLink)))
-        #expect(chips.contains(.toggle(.mentionsMe)))
+        #expect(suggestions.chips.isEmpty)
+        #expect(suggestionHeaders.allSatisfy { [.conversations, .people, .recentSearches].contains($0) })
+        #expect(chips == [.from, .in, .toggle(.mentionsMe), .toggle(.hasLink), .toggle(.inThread), .toggle(.lastSevenDays), .more])
         #expect(events.count == 30)
         #expect(Set(events).count == 30)
         #expect(events.allSatisfy { $0.rawValue.hasPrefix("$m") })

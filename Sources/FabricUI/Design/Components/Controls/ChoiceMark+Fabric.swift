@@ -54,12 +54,13 @@ package class FabricChoiceMark: ChoiceMarkView {
             switch variant {
             case .preferences: (.prefsChoiceFill, .prefsChoiceWell, .prefsChoiceEdge)
             case .details: (.checkboxOn, .cardBackground, .metaText)
+            case .setup: (.link, .cardBackground, .prefsChoiceEdge)
             }
         return ChoiceMarkPalette(
             on: FabricColor.color(.fixed(roles.on), contrast: contrast),
             off: FabricColor.color(.fixed(roles.off), contrast: contrast),
             edge: FabricColor.color(.fixed(roles.edge), contrast: contrast),
-            ink: FabricColor.color(.fixed(.prefsChoiceMark), contrast: contrast),
+            ink: FabricColor.color(.fixed(variant == .setup ? .onPrimary : .prefsChoiceMark), contrast: contrast),
             pressedOverlay: { appearance in
                 ContentButtonLook.fill(of: .outlined, in: .pressed, appearance: DesignAppearance(appearance, contrast: contrast))
             })

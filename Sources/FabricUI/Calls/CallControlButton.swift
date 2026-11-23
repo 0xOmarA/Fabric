@@ -68,7 +68,7 @@ package class CallPressableButton: ActionButtonView {
     var onPressedChange: () -> Void = {}
 
     /// A button with the hand installed.
-    override init(frame: NSRect) {
+    override package init(frame: NSRect) {
         super.init(frame: frame)
         pointerHand.install(on: self)
         (cell as? CallPressableCell)?.changed = { [weak self] in

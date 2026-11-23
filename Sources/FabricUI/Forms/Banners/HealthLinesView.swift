@@ -6,14 +6,13 @@ package import FabricPresentation
 /// as its last rows. A pinned line (one that needs the person now, then a running sync's share) always shows whole, first;
 /// the other lines take the rows left of `rowLimit`, highest-ranked on top, and those that do not fit stand as "N more…"
 /// (`HealthLine.footerRows(_:limit:)`), which opens Fabric's own drawn card listing every line (`HealthDetailSurface`, never the system's popover). The lowest
-/// row's bottom is 8 pt above the pane's bottom edge. Lines are content on the pane: list roles only, never glass,
-/// never red.
+/// row's bottom is 8 pt above the pane's bottom edge. The host supplies the palette for the backing surface.
 ///
 /// ```swift
 /// let footer = HealthLinesView(actions: appActions)
 /// footer.show([HealthLine.of(.offline, wording: wording)])
 /// ```
-package final class HealthLinesView: NSView {
+package final class HealthLinesView: StatusLineStackView {
     /// The lines, highest-ranked first.
     package private(set) var lines: [HealthLine] = []
     /// The rows drawn, top to bottom (a line's row, or the "N more…" row).
@@ -22,44 +21,25 @@ package final class HealthLinesView: NSView {
     private let actions: any BannerActions
     /// The display options the waiting spinners follow (Reduce Motion rests them, 3.20.7).
     private let options: DisplayOptionsSource
-    /// Called when the footer's height changed.
-    package var heightChanged: () -> Void = {}
-    /// Called once AppKit changed where the footer is drawn: its frame, or whether it or a view holding it is hidden.
-    /// What sits against the footer's top (the ring mirror, 3.25.3) follows this, where the footer is, rather than the
-    /// height it asked for, which AppKit applies on its own pass, and the hidden state it applies with it.
-    package var placementChanged: () -> Void = {}
+    /// The surface the footer is drawn against.
+    package private(set) var palette: HealthLinePalette = .listPane
     /// Called with the fact of a dismissible line whose close ✕ (or VoiceOver's Dismiss) was pressed.
     package var dismissed: (HealthBanner) -> Void = { _ in }
     /// The drawn card of every line or of a line's whole sentence, while it shows.
     package private(set) var detail: HealthDetailSurface?
-
-    /// The most rows the footer draws.
-    package static let maximumRows = 2
-    /// The space under the lowest row.
-    package static let bottomInset = HealthLineMetrics.footerBottom
+    /// The detail stays mounted while this same row survives a refresh.
+    private weak var detailAnchor: HealthLineRowView?
 
     /// An empty footer whose buttons act through `actions` and whose spinners follow `options`.
     package init(actions: any BannerActions, options: DisplayOptionsSource = .shared) {
         self.actions = actions
         self.options = options
-        super.init(frame: CGRect(x: 0, y: 0, width: 260, height: 0))
-        setAccessibilityElement(false)
+        super.init()
     }
 
     /// Footers are built in code only.
     package required init?(coder: NSCoder) {
         nil
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// The footer is no element of its own, whatever its slot under the list pane sets on it: its rows are, each a
-    /// group, and an empty footer reads nothing.
-    override package func isAccessibilityElement() -> Bool {
-        false
     }
 
     /// How many rows the footer may take: `maximumRows` in a tall window; one notice and "N more…" in a shorter one,
@@ -84,99 +64,68 @@ package final class HealthLinesView: NSView {
     private func showAgain() {
         let current = lines
         lines = []
-        show(current)
+        show(current, palette: palette)
     }
 
-    /// Shows `lines`, highest-ranked first; the same lines change nothing.
-    package func show(_ lines: [HealthLine]) {
-        guard lines != self.lines else {
+    /// Shows `lines`, highest-ranked first, with colours for the current sidebar surface.
+    package func show(_ lines: [HealthLine], palette: HealthLinePalette? = nil) {
+        let palette = palette ?? self.palette
+        guard lines != self.lines || palette != self.palette else {
             return
         }
         self.lines = lines
-        closeDetail()
-        rows.forEach { $0.removeFromSuperview() }
+        let prior = palette == self.palette ? rows : []
+        self.palette = palette
+        let fitted = HealthLine.footerRows(lines, limit: rowLimit)
+        let visible = fitted.shown
         let actions = actions
         let dismiss = dismissal
-        let fitted = HealthLine.footerRows(lines, limit: rowLimit)
-        rows = fitted.shown.map {
-            HealthLineRowView(line: $0, palette: .listPane, options: options, dismiss: dismiss) { action in Self.perform(action, actions: actions) }
+        let options = options
+        var next = HealthLineRowView.reconcile(visible, keeping: prior) { line in
+            HealthLineRowView(line: line, palette: palette, options: options, dismiss: dismiss) { action in
+                Self.perform(action, actions: actions)
+            }
         }
         if fitted.folded > 0 {
-            rows.append(HealthLineRowView(moreCount: fitted.folded) { [weak self] row in self?.showAll(from: row) })
+            let count = fitted.folded
+            let more = prior.last.flatMap { $0.line == nil ? $0 : nil }
+                ?? HealthLineRowView(moreCount: count, palette: palette) { [weak self] row in self?.showAll(from: row) }
+            more.updateOverflow(text: "\(count) more…", spoken: "\(count) more")
+            next.append(more)
         }
-        for row in rows {
+        let anchorLost = detailAnchor.map { anchor in !next.contains(where: { $0 === anchor }) } ?? false
+        let added = next.filter { row in !prior.contains(where: { $0 === row }) }
+        rows = next
+        installRows(rows)
+        if anchorLost {
+            closeDetail()
+        }
+        for row in added {
             row.detailsAnchor = { [weak self] row, text in self?.showDetails(text, from: row) }
-            addSubview(row)
         }
-        invalidateIntrinsicContentSize()
-        needsLayout = true
-        reportedHeight = contentHeight
-        heightChanged()
-    }
-
-    /// The footer's height at its width: its rows and the 8 pt under them, or nothing.
-    package var contentHeight: CGFloat {
-        contentHeight(forWidth: bounds.width)
-    }
-
-    /// The footer's height in a pane `width` wide.
-    package func contentHeight(forWidth width: CGFloat) -> CGFloat {
-        rows.isEmpty ? 0 : rows.map { $0.rowHeight(forWidth: width) }.reduce(0, +) + Self.bottomInset
-    }
-
-    /// The height last reported, so a width that changes a row's form reports once.
-    private var reportedHeight: CGFloat = 0
-
-    /// The footer's height for Auto Layout.
-    override package var intrinsicContentSize: NSSize {
-        NSSize(width: NSView.noIntrinsicMetric, height: contentHeight)
-    }
-
-    /// The frame's size changed: reported to `placementChanged` once applied.
-    override package func setFrameSize(_ newSize: NSSize) {
-        let old = frame.size
-        super.setFrameSize(newSize)
-        if old != newSize {
-            placementChanged()
+        if let detail, let popover = detail.content as? HealthLinesPopoverController {
+            popover.update(lines)
+            detail.card.setAccessibilityLabel("\(lines.count) lines")
+            positionDetail()
         }
     }
 
-    /// The frame's origin changed: reported to `placementChanged` once applied.
+    /// Keeps the detail aligned when the footer's origin changes.
     override package func setFrameOrigin(_ newOrigin: NSPoint) {
-        let old = frame.origin
         super.setFrameOrigin(newOrigin)
-        if old != newOrigin {
-            placementChanged()
-        }
+        positionDetail()
     }
 
-    /// The footer, or a view holding it, was hidden.
+    /// Losing the footer's visibility also loses the detail anchor.
     override package func viewDidHide() {
         super.viewDidHide()
-        placementChanged()
+        closeDetail()
     }
 
-    /// The footer, or a view holding it, was shown again.
-    override package func viewDidUnhide() {
-        super.viewDidUnhide()
-        placementChanged()
-    }
-
-    /// Rows from the top, each the pane's width.
+    /// Keeps the detail aligned after applying the shared row placement.
     override package func layout() {
         super.layout()
-        let total = contentHeight
-        var y = max(bounds.height - total, 0)
-        for row in rows {
-            let height = row.rowHeight(forWidth: bounds.width)
-            row.frame = CGRect(x: 0, y: y, width: bounds.width, height: height)
-            y += height
-        }
-        if abs(total - reportedHeight) > 0.5 {
-            reportedHeight = total
-            invalidateIntrinsicContentSize()
-            heightChanged()
-        }
+        positionDetail()
     }
 
     /// Carries out a line's fix; Details… shows its sentence from the row itself.
@@ -204,47 +153,58 @@ package final class HealthLinesView: NSView {
 
     /// The drawn card with a line's whole sentence (Details…): 15 pt `bodyText`, Slack's dialog text, 16 pt in.
     private func showDetails(_ text: String, from row: HealthLineRowView) {
-        let label = NSTextField(wrappingLabelWithString: text)
-        label.font = FabricFont.font(size: 15, weight: .regular, design: .standard)
-        label.textColor = FabricColor.color(.fixed(.bodyText))
-        label.isSelectable = false
-        let width = HealthDetailSurface.width - 2 * HealthDetailSurface.padding
-        let size = label.sizeThatFits(CGSize(width: width, height: CGFloat.greatestFiniteMagnitude))
-        let container = FlippedClearView(frame: CGRect(x: 0, y: 0, width: HealthDetailSurface.width, height: size.height.rounded(.up) + 2 * HealthDetailSurface.padding))
-        label.frame = CGRect(x: HealthDetailSurface.padding, y: HealthDetailSurface.padding, width: width, height: size.height.rounded(.up))
-        container.addSubview(label)
         let controller = NSViewController()
-        controller.view = container
+        controller.view = HealthDetailBody(
+            sentence: text, font: FabricFont.font(size: HealthDetailBody.sentenceSize, weight: .regular, design: .standard),
+            ink: FabricColor.color(.fixed(.bodyText)))
         present(controller, label: text, from: row)
     }
 
     /// Shows `controller`'s view in Fabric's drawn card beside `row`, over the window's content; it closes on a click
-    /// outside it, on Escape, and whenever the footer's lines change (as they do when the shown account leaves).
+    /// outside it, on Escape, when its anchor leaves, or when the account changes.
     private func present(_ controller: NSViewController, label: String, from row: HealthLineRowView) {
         closeDetail()
         guard row.isInWindow, let window = FormKit.window(of: row), let host = window.contentView else {
             return
         }
-        let surface = HealthDetailSurface(content: controller, label: label) { [weak self] surface in
+        let surface = Self.makeDetailSurface(content: controller, label: label) { [weak self] surface in
             if self?.detail === surface {
                 self?.detail = nil
+                self?.detailAnchor = nil
             }
         }
-        surface.hostWindow = window
-        surface.returnTo = HealthDetailSurface.owner(of: window.firstResponder) ?? row
-        surface.runsDown = host.isFlipped
-        surface.frame = host.bounds
-        surface.autoresizingMask = [.width, .height]
-        host.addSubview(surface)
-        surface.place(beside: host.convert(row.bounds, from: row))
         detail = surface
-        window.makeFirstResponder(surface)
+        detailAnchor = row
+        surface.mount(in: window, over: host, beside: host.convert(row.bounds, from: row), fallbackFocus: row)
     }
 
-    /// Takes the drawn card down, if it shows.
-    private func closeDetail() {
+    /// Resolves native appearance for the component that draws and closes the card.
+    package static func makeDetailSurface(
+        content: NSViewController, label: String, closed: @escaping (HealthDetailSurface) -> Void
+    ) -> HealthDetailSurface {
+        HealthDetailSurface(content: content, label: label, look: { native in
+            let appearance = DesignAppearance(native)
+            let shadow = CardShadow.shadows(in: appearance).last.map {
+                (colour: $0.colour.color, radius: $0.blur / 2, y: -$0.offsetY)
+            }
+            return HealthDetailSurface.Look(
+                fill: FabricColor.resolved(.cardBackground, in: appearance).color,
+                edge: FabricColor.resolved(.controlEdge, in: appearance).color, shadow: shadow)
+        }, closed: closed)
+    }
+
+    /// Keeps the card on the same disclosure when its placement or content height changes.
+    private func positionDetail() {
+        if let detail, let detailAnchor {
+            detail.follow(anchor: detailAnchor)
+        }
+    }
+
+    /// Takes the drawn card down when its account or anchor leaves.
+    package func closeDetail() {
         let shown = detail
         detail = nil
+        detailAnchor = nil
         shown?.close()
     }
 
@@ -257,171 +217,12 @@ package final class HealthLinesView: NSView {
     }
 }
 
-/// Fabric's own drawn card for the footer's "N more…" and Details… (DESIGN.md 3.20.2), in place of the system's popover:
-/// Slack draws its own surfaces, a `cardBackground` card of radius 8 with a 1 pt `controlEdge` and `cardShadow`, 320 pt
-/// wide, its leading edge 8 pt after the row it comes from and its bottom on the row's bottom, kept 8 pt inside the
-/// window. It lies over the window's content in a clear layer that closes it on any click outside the card and on
-/// Escape.
-package final class HealthDetailSurface: NSView {
-    /// The card's width.
-    package static let width: CGFloat = 320
-    /// The text's inset in a Details… card.
-    package static let padding: CGFloat = 16
-    /// The card's corner radius.
-    package static let radius: CGFloat = 8
-    /// The space between the card and the row, and the window's edges.
-    package static let gap: CGFloat = 8
-
-    /// The card.
-    package let card = NSView()
-    /// The content's clip, in the card's corners.
-    private let clip = NSView()
-    /// The content's controller, kept while the card shows.
-    package let content: NSViewController
-    /// Hears the card close.
-    private let closed: (HealthDetailSurface) -> Void
-    /// Whether the card has closed.
-    package private(set) var isClosed = false
-    /// The window the card shows in, whose first responder it is while it shows.
-    weak var hostWindow: NSWindow?
-    /// What had the keyboard before the card took it (the line's Details… pressed from the keyboard), given it back when
-    /// the card closes, so the next Tab goes on from the footer line and VoiceOver's cursor is not left on nothing.
-    weak var returnTo: NSResponder?
-    /// Whether the card's coordinates run down, as its host's do, so a point in the host is a point in the card's layer.
-    var runsDown = false
-
-    /// The host's direction of y.
-    override package var isFlipped: Bool {
-        runsDown
-    }
-
-    /// A card showing `content`'s view, which VoiceOver reads as `label`; `closed` hears it go.
-    package init(content: NSViewController, label: String, closed: @escaping (HealthDetailSurface) -> Void) {
-        self.content = content
-        self.closed = closed
-        super.init(frame: .zero)
-        card.wantsLayer = true
-        clip.wantsLayer = true
-        clip.layer?.masksToBounds = true
-        clip.layer?.cornerRadius = Self.radius
-        clip.layer?.cornerCurve = .continuous
-        let view = content.view
-        card.frame = CGRect(origin: .zero, size: CGSize(width: Self.width, height: view.frame.height))
-        clip.frame = card.bounds
-        clip.autoresizingMask = [.width, .height]
-        view.frame = clip.bounds
-        view.autoresizingMask = [.width, .height]
-        clip.addSubview(view)
-        card.addSubview(clip)
-        addSubview(card)
-        card.setAccessibilityElement(true)
-        card.setAccessibilityRole(.group)
-        card.setAccessibilityLabel(label)
-        setAccessibilityElement(false)
-        paint()
-    }
-
-    /// Surfaces are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Places the card beside `anchor`, a rect in this view's coordinates: 8 pt after its trailing edge, its bottom on
-    /// the anchor's bottom, kept 8 pt inside the bounds.
-    package func place(beside anchor: CGRect) {
-        let size = card.frame.size
-        let x = min(anchor.maxX + Self.gap, bounds.width - size.width - Self.gap)
-        let bottomAligned = isFlipped ? anchor.maxY - size.height : anchor.minY
-        let y = min(max(bottomAligned, Self.gap), max(bounds.height - size.height - Self.gap, Self.gap))
-        card.frame = CGRect(x: max(x, Self.gap), y: y, width: size.width, height: size.height)
-    }
-
-    /// Closes the card, once.
-    package func close() {
-        guard !isClosed else {
-            return
-        }
-        isClosed = true
-        if let hostWindow, hostWindow.firstResponder === self {
-            // A view that left the window since cannot take the keyboard back; the window keeps it then.
-            let back = returnTo.flatMap { responder -> NSResponder? in
-                guard let view = responder as? NSView else {
-                    return responder
-                }
-                return FormKit.window(of: view) === hostWindow && !view.isHiddenOrHasHiddenAncestor && !view.isDescendant(of: self) ? view : nil
-            }
-            hostWindow.makeFirstResponder(back)
-        }
-        removeFromSuperview()
-        closed(self)
-    }
-
-    /// The responder to give the keyboard back to for `responder`: a text field's, not the window's shared field editor
-    /// it was editing through.
-    static func owner(of responder: NSResponder?) -> NSResponder? {
-        if let editor = responder as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSResponder {
-            return field
-        }
-        return responder
-    }
-
-    /// Clicks on the card go to it; any other click lands here and closes it.
-    override package func hitTest(_ point: NSPoint) -> NSView? {
-        guard !isClosed else {
-            return nil
-        }
-        // The layer fills its host from the host's origin in the host's direction, so the host's point is its own.
-        let local = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
-        if card.frame.contains(local) {
-            return super.hitTest(point)
-        }
-        return self
-    }
-
-    /// A click outside the card closes it.
-    override package func mouseDown(with event: NSEvent) {
-        close()
-    }
-
-    /// The card takes Escape.
-    override package var acceptsFirstResponder: Bool {
-        true
-    }
-
-    /// Escape closes the card.
-    override package func cancelOperation(_ sender: Any?) {
-        close()
-    }
-
-    /// The colours follow the appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        paint()
-    }
-
-    /// The card's fill, edge and shadow in the current appearance.
-    private func paint() {
-        let appearance = DesignAppearance(effectiveAppearance)
-        guard let layer = card.layer else {
-            return
-        }
-        layer.backgroundColor = FabricColor.resolved(.cardBackground, in: appearance).color.cgColor
-        layer.cornerRadius = Self.radius
-        layer.cornerCurve = .continuous
-        layer.borderWidth = 1
-        layer.borderColor = FabricColor.resolved(.controlEdge, in: appearance).color.cgColor
-        let shadow = CardShadow.shadows(in: appearance).last
-        layer.shadowOpacity = shadow == nil ? 0 : 1
-        layer.shadowRadius = (shadow?.blur ?? 0) / 2
-        layer.shadowOffset = CGSize(width: 0, height: -(shadow?.offsetY ?? 0))
-        layer.shadowColor = shadow.map { NSColor(srgbRed: $0.colour.red, green: $0.colour.green, blue: $0.colour.blue, alpha: $0.colour.alpha).cgColor }
-    }
-}
-
 /// The colours a line row draws in: the list pane's list roles, or the card roles inside a popover.
 package enum HealthLinePalette: Sendable {
     /// On the list pane (C36): `listText`, `listMeta`, the pane's tone for its controls.
     case listPane
+    /// On the Mentions card and the Direct Messages pane, resolved against the window's appearance.
+    case mentions
     /// Inside a popover: `bodyText`, `metaText`, the window's appearance.
     case popover
 
@@ -429,7 +230,7 @@ package enum HealthLinePalette: Sendable {
     var text: PaintRole {
         switch self {
         case .listPane: .theme(.listText)
-        case .popover: .fixed(.bodyText)
+        case .mentions, .popover: .fixed(.bodyText)
         }
     }
 
@@ -437,7 +238,7 @@ package enum HealthLinePalette: Sendable {
     var meta: PaintRole {
         switch self {
         case .listPane: .theme(.listMeta)
-        case .popover: .fixed(.metaText)
+        case .mentions, .popover: .fixed(.metaText)
         }
     }
 
@@ -445,7 +246,7 @@ package enum HealthLinePalette: Sendable {
     var fill: PaintRole {
         switch self {
         case .listPane: .theme(.listTextUnread)
-        case .popover: .fixed(.bodyText)
+        case .mentions, .popover: .fixed(.bodyText)
         }
     }
 
@@ -453,7 +254,7 @@ package enum HealthLinePalette: Sendable {
     var link: PaintRole {
         switch self {
         case .listPane: .theme(.listText)
-        case .popover: .fixed(.link)
+        case .mentions, .popover: .fixed(.link)
         }
     }
 
@@ -461,7 +262,7 @@ package enum HealthLinePalette: Sendable {
     var track: PaintRole {
         switch self {
         case .listPane: .theme(.listTile)
-        case .popover: .fixed(.tileFill)
+        case .mentions, .popover: .fixed(.tileFill)
         }
     }
 }
@@ -469,9 +270,9 @@ package enum HealthLinePalette: Sendable {
 /// Supplies account status, app symbols and the current controls to the kit's C36 line.
 package final class HealthLineRowView: StatusLineView, PointerHoverable {
     /// The line's account fact, absent on the overflow disclosure.
-    package let line: HealthLine?
+    package private(set) var line: HealthLine?
     /// The host's close control, which supplies the pointer and key stop.
-    package let dismissButton: HealthLineDismissButton?
+    package let dismissButton: HealthPlateButton?
     /// Reports pointer changes from the host window.
     private let pointerHover: PointerHover?
     /// Where Details… opens the complete sentence.
@@ -485,8 +286,8 @@ package final class HealthLineRowView: StatusLineView, PointerHoverable {
         self.line = line
         let anchor = RowAnchor()
         let artwork = Self.artwork(line.glyph, palette: palette)
-        let button = line.button.map { HealthLineLink(title: $0.title, ink: palette.link) }
-        let close = line.dismissal != nil && dismiss != nil ? HealthLineDismissButton(palette: palette) : nil
+        let button = line.button.map { ContentLinkButton(title: $0.title, font: Self.actionFont, ink: palette.link, underline: .always, role: .status) }
+        let close = line.dismissal != nil && dismiss != nil ? HealthPlateButton(palette: palette, dismiss: true) : nil
         dismissButton = close
         pointerHover = close == nil ? nil : PointerHover(activity: .activeInActiveApp)
         let applyDismiss: () -> Void = {
@@ -512,22 +313,25 @@ package final class HealthLineRowView: StatusLineView, PointerHoverable {
             },
             dismiss: applyDismiss)
         anchor.row = self
-        close?.focusChanged = { [weak self, weak close] in self?.setDismissFocused(close?.hasKeyboardFocus == true) }
+        close?.focusChanged = { [weak self] focused in self?.setDismissFocused(focused) }
         pointerHover?.install(on: self)
     }
 
+    /// A status remedy uses the line font in bold.
+    private static var actionFont: NSFont {
+        FabricFont.font(size: FabricFont.font(.healthLine).pointSize, weight: .bold, design: .standard)
+    }
+
     /// The sidebar overflow disclosure, which asks its host to open the full list.
-    package init(moreCount: Int, open: @escaping (HealthLineRowView) -> Void) {
+    package init(moreCount: Int, palette: HealthLinePalette = .listPane, open: @escaping (HealthLineRowView) -> Void) {
         line = nil
         dismissButton = nil
         pointerHover = nil
         let anchor = RowAnchor()
         let text = "\(moreCount) more…"
-        let palette = HealthLinePalette.listPane
         let button = HealthPlateButton(palette: palette)
         button.title = text
         let attributes = Self.attributes(palette)
-        button.attributedTitle = NSAttributedString(string: text, attributes: attributes)
         let artwork = Artwork(glyph: Self.symbol(.ellipsisCircle), tint: palette.meta)
         super.init(
             text: text, accessibilityLabel: "\(moreCount) more", placement: .overflow, glyph: artwork.glyph,
@@ -542,6 +346,33 @@ package final class HealthLineRowView: StatusLineView, PointerHoverable {
     /// Rows are built from presentation data.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// A determinate row keeps its identity while the same operation advances.
+    private func canPresent(_ fact: HealthLine) -> Bool {
+        guard let line else {
+            return false
+        }
+        return line == fact || (line.progress != nil && fact.progress != nil && line.glyph == fact.glyph
+            && line.button == nil && fact.button == nil && line.dismissal == nil && fact.dismissal == nil)
+    }
+
+    /// Keeps each row where its fact or progress operation still exists.
+    static func reconcile(
+        _ facts: [HealthLine], keeping existing: [HealthLineRowView], make: (HealthLine) -> HealthLineRowView
+    ) -> [HealthLineRowView] {
+        var available = existing
+        return facts.map { fact in
+            guard let index = available.firstIndex(where: { $0.canPresent(fact) }) else {
+                return make(fact)
+            }
+            let row = available.remove(at: index)
+            if let fraction = fact.progress, row.line != fact {
+                row.line = fact
+                row.updateProgress(fraction, text: fact.text)
+            }
+            return row
+        }
     }
 
     /// Forward the existing window hit test into the kit's dismiss affordance.
@@ -589,61 +420,8 @@ package final class HealthLineRowView: StatusLineView, PointerHoverable {
         return StatusLineLook(
             track: FabricColor.resolved(palette.track, in: appearance).color,
             progress: FabricColor.resolved(palette.fill, in: appearance).color,
-            glyphAppearance: control, glyphTint: artwork.tint.map { FabricColor.resolved($0, in: tintAppearance).color })
-    }
-}
-
-/// A footer line's action as Slack draws its sidebar's links: borderless, its words 12.5 pt Lato Bold and underlined in
-/// `ink`, sized to the words; no bezel and no key equivalent. The pointing hand shows over it, and it acts on the first
-/// click from another app, as AppKit's buttons do (none of the lines' fixes does anything another person sees).
-package final class HealthLineLink: NSButton {
-    /// The words' colour.
-    package let ink: PaintRole
-    /// The pointing hand while the pointer is over the link where a click reaches it.
-    package let pointerHand = PointerHand()
-
-    /// A link reading `title` in `ink`. The row can bind activation after construction.
-    init(title: String, ink: PaintRole, target: AnyObject? = nil, action: Selector? = nil) {
-        self.ink = ink
-        super.init(frame: .zero)
-        self.title = title
-        self.target = target
-        self.action = action
-        isBordered = false
-        setButtonType(.momentaryChange)
-        keyEquivalent = ""
-        (cell as? NSButtonCell)?.highlightsBy = []
-        paint()
-        setFrameSize(intrinsicContentSize)
-        pointerHand.install(on: self)
-    }
-
-    /// Links are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The words' font: the line's size in Lato Bold.
-    package static var font: NSFont {
-        FabricFont.font(size: FabricFont.font(.healthLine).pointSize, weight: .bold, design: .standard)
-    }
-
-    /// The words' size, at least 16 pt tall.
-    override package var intrinsicContentSize: NSSize {
-        NSSize(width: attributedTitle.size().width.rounded(.up), height: max(attributedTitle.size().height.rounded(.up), 16))
-    }
-
-    /// The colour follows the appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        paint()
-    }
-
-    /// The underlined words in `ink`.
-    private func paint() {
-        attributedTitle = NSAttributedString(
-            string: title,
-            attributes: [.font: Self.font, .foregroundColor: FabricColor.color(ink), .underlineStyle: NSUnderlineStyle.single.rawValue])
+            glyphAppearance: control, glyphTint: artwork.tint.map { FabricColor.resolved($0, in: tintAppearance).color },
+            text: FabricColor.resolved(palette.text, in: appearance).color)
     }
 }
 
@@ -657,7 +435,7 @@ private final class RowAnchor {
 /// The popover of every line (C36's "N more…"): each line with its glyph, sentence and button, in rank order.
 package final class HealthLinesPopoverController: NSViewController {
     /// The lines.
-    package let lines: [HealthLine]
+    package private(set) var lines: [HealthLine]
     /// The rows.
     package private(set) var rows: [HealthLineRowView] = []
     /// What a row's button does.
@@ -683,197 +461,63 @@ package final class HealthLinesPopoverController: NSViewController {
         nil
     }
 
-    /// One row per line, 320 pt wide, 6 pt above and below.
+    /// The kit uses the same row measure for each of the detail's current facts.
     override package func loadView() {
-        let width: CGFloat = 320
-        let container = FlippedClearView(frame: CGRect(x: 0, y: 0, width: width, height: 10))
-        var y: CGFloat = 6
-        let perform = perform
-        let options = options
-        let dismiss = dismiss
-        rows = lines.map { HealthLineRowView(line: $0, palette: .popover, options: options, dismiss: dismiss, perform: perform) }
-        for row in rows {
-            let height = row.rowHeight(forWidth: width)
-            row.frame = CGRect(x: 0, y: y, width: width, height: height)
-            row.autoresizingMask = [.width]
-            container.addSubview(row)
-            y += height
+        rows = makeRows()
+        view = HealthDetailBody(rows: rows)
+    }
+
+    /// Updates only the rows whose status has changed.
+    func update(_ lines: [HealthLine]) {
+        self.lines = lines
+        rows = makeRows()
+        (view as? HealthDetailBody)?.installRows(rows)
+    }
+
+    /// Keeps each row where its fact or operation still exists.
+    private func makeRows() -> [HealthLineRowView] {
+        HealthLineRowView.reconcile(lines, keeping: rows) { line in
+            HealthLineRowView(line: line, palette: .popover, options: options, dismiss: dismiss, perform: perform)
         }
-        container.frame.size.height = y + 6
-        view = container
     }
 }
 
-/// The footer as the list pane's bottom accessory (C36's API): its view is the footer, its height the footer's, and it
-/// collapses to nothing while no line shows.
-package final class HealthLinesViewController: NSSplitViewItemAccessoryViewController {
-    /// The footer.
-    package let footer: HealthLinesView
-    /// The footer's height.
-    private var height: NSLayoutConstraint?
-
-    /// The accessory over `footer`.
-    package init(footer: HealthLinesView) {
-        self.footer = footer
-        super.init(nibName: nil, bundle: nil)
-        automaticallyAppliesContentInsets = false
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The footer is the view, as tall as its rows.
-    override package func loadView() {
-        let constraint = footer.heightAnchor.constraint(equalToConstant: footer.contentHeight(forWidth: MainSplitViewController.listWidth))
-        constraint.isActive = true
-        height = constraint
-        view = footer
-        isHidden = footer.rows.isEmpty
-        footer.heightChanged = { [weak self] in
-            self?.follow()
-        }
-    }
-
-    /// Told the footer's height whenever it changes (0 with no line), so the list pane keeps its "Unread mentions"
-    /// capsule 8 pt above the top line (3.4.8).
-    package var heightFollower: (CGFloat) -> Void = { _ in }
-
-    /// Follows the footer's height.
-    private func follow() {
-        let width = footer.bounds.width > 0 ? footer.bounds.width : MainSplitViewController.listWidth
-        let content = footer.contentHeight(forWidth: width)
-        height?.constant = content
-        heightFollower(content)
-        isHidden = footer.rows.isEmpty
-        footer.needsLayout = true
-        parent?.view.needsLayout = true
-    }
-}
-
-/// A footer's plain button ("N more…", a line's close ✕): no fill at rest, a radius-4 plate of the pane's hover fill while
-/// the pointer is over it where a click reaches it (`listHover` on the list pane, `rowHover` in the drawn card, as the
-/// pane's rows and C67's plain buttons light) and that fill once more while it is pressed, and the pointing hand there
-/// (`KeyStopButton`). It acts on the first click from another app, as AppKit's buttons do: neither opens nor hides
-/// anything another person sees.
-package class HealthPlateButton: KeyStopButton, PointerHoverable {
-    /// The hover: only where the pointer is over the button and a click there would reach it.
+/// Supplies the sidebar's hit testing, key navigation and colour roles to the C36 action.
+package final class HealthPlateButton: StatusPlateButton, PointerHoverable {
+    /// The hover follows the window's active-app hit test.
     private let pointerHover = PointerHover(activity: .activeInActiveApp)
-    /// Where the button sits, which sets its plate's colour.
-    package let palette: HealthLinePalette
-    /// Whether the pointer is over the button where a click reaches it.
-    package private(set) var isHovered = false {
-        didSet { applyPlate() }
-    }
-    /// Whether the mouse is down on it: the cell's tracking highlights it.
-    package private(set) var isPressed = false {
-        didSet { applyPlate() }
-    }
+    /// The window's pointing hand for enabled actions.
+    package let pointerHand = PointerHand()
 
-    /// A plain button on `palette`'s surface.
-    package init(palette: HealthLinePalette) {
-        self.palette = palette
-        super.init(frame: .zero)
-        isBordered = false
-        setButtonType(.momentaryChange)
-        wantsLayer = true
-        layer?.cornerRadius = 4
-        layer?.cornerCurve = .continuous
+    /// A disclosure or an icon-only dismissal on the given surface.
+    package init(palette: HealthLinePalette, dismiss: Bool = false) {
+        super.init(
+            icon: dismiss ? FabricSymbol.image(SymbolUse(.xmark, StatusPlateButton.dismissMarkSize)) : nil,
+            hover: { Self.hoverInk(on: palette, in: DesignAppearance($0)) },
+            iconInk: dismiss ? { _ in FabricColor.color(palette.meta) } : nil)
+        keyboardNavigation = { [weak self] in
+            guard let self else {
+                return false
+            }
+            return ShellWindow.keyboardNavigation(for: self)
+        }
+        pointerHand.install(on: self)
         pointerHover.install(on: self)
     }
 
-    /// Buttons are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
+    /// Feedback controls are assembled in code only.
+    package required init?(coder: NSCoder) { nil }
 
-    /// Shows or drops the plate as the pointer hover changed.
+    /// Forwards the current window hit to the shared button face.
     package func pointerHoverChanged(_ hovered: Bool) {
-        isHovered = hovered && isEnabled
+        setHovered(hovered)
     }
 
-    /// The cell's tracking highlights or unhighlights the button: the pressed plate follows.
-    override package func highlight(_ flag: Bool) {
-        super.highlight(flag)
-        isPressed = flag
-    }
-
-    /// The state the plate draws: pressed over hovered over rest.
-    package var lookState: ContentButtonState {
-        isPressed ? .pressed : isHovered ? .hovered : .rest
-    }
-
-    /// The plate's colour in `state` and `appearance`; clear at rest.
-    package static func plate(on palette: HealthLinePalette, in state: ContentButtonState, appearance: DesignAppearance) -> NSColor {
-        let hover: NSColor =
-            switch palette {
-            case .listPane: FabricColor.resolved(.listHover, in: appearance).color
-            case .popover: FabricColor.resolved(.rowHover, in: appearance).color
-            }
-        switch state {
-        case .rest: return .clear
-        case .hovered: return hover
-        case .pressed: return hover.withAlphaComponent(min(1, hover.alphaComponent * 2))
+    /// Resolves the surface's hover role before the kit applies the requested face.
+    package static func hoverInk(on palette: HealthLinePalette, in appearance: DesignAppearance) -> NSColor {
+        switch palette {
+        case .listPane: FabricColor.resolved(.listHover, in: appearance).color
+        case .mentions, .popover: FabricColor.resolved(.rowHover, in: appearance).color
         }
-    }
-
-    /// The plate follows the appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyPlate()
-    }
-
-    /// The layer's fill for the state.
-    private func applyPlate() {
-        layer?.backgroundColor = Self.plate(on: palette, in: lookState, appearance: DesignAppearance(effectiveAppearance)).cgColor
-    }
-}
-
-/// A dismissible footer line's close ✕ (C36): `xmark` 10 pt in the pane's meta colour on a 16 pt plain button, its plate
-/// under the pointer, labelled and tipped "Dismiss". It tells its row when it takes or loses keyboard focus, since the
-/// row draws it then as on hover.
-package final class HealthLineDismissButton: HealthPlateButton {
-    /// Told when the button took or lost keyboard focus.
-    var focusChanged: () -> Void = {}
-    /// Whether the button has keyboard focus.
-    package private(set) var hasKeyboardFocus = false {
-        didSet { focusChanged() }
-    }
-    /// A close ✕ on `palette`'s surface whose owner wires activation.
-    override package init(palette: HealthLinePalette) {
-        super.init(palette: palette)
-        image = FabricSymbol.image(SymbolUse(.xmark, 10))
-        imagePosition = .imageOnly
-        contentTintColor = FabricColor.color(palette.meta)
-    }
-
-    /// Buttons are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The ✕'s tint follows the appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        contentTintColor = FabricColor.color(palette.meta)
-    }
-
-    /// Taking focus draws the ✕.
-    override package func becomeFirstResponder() -> Bool {
-        let became = super.becomeFirstResponder()
-        if became {
-            hasKeyboardFocus = true
-        }
-        return became
-    }
-
-    /// Losing focus lets the row hide it again.
-    override package func resignFirstResponder() -> Bool {
-        let resigned = super.resignFirstResponder()
-        if resigned {
-            hasKeyboardFocus = false
-        }
-        return resigned
     }
 }

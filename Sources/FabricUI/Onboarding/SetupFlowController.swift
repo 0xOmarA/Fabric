@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricAPI
 internal import FabricAccount
 internal import FabricCore
@@ -26,15 +27,22 @@ package final class SetupFlowController: NSViewController {
     private var isStale = false
     /// Forgot Password?'s reset, while its pages show.
     package private(set) var reset: PasswordResetModel?
+    /// Whether the currently displayed reset submitted its final password.
+    private var showsFinalResetRequest = false
     /// Whether the reset's Verify Password differed at the last Continue.
     private var resetMismatch = false
     /// What step 1's field held at its last Continue, trimmed.
     private var lookedUpText: String?
+    /// Returns from Add Account to the window that presented it.
+    private let cancelAddAccount: (() -> Void)?
 
     /// A flow over `model`, with `appIcon` as step 1's header, drawn with the window's display settings `options`;
     /// `openedByAddAccount` makes step 1's leading button Cancel.
-    package init(model: SignInModel, appIcon: NSImage?, options: DisplayOptionsSource, openedByAddAccount: Bool = false) {
+    package init(
+        model: SignInModel, appIcon: NSImage?, options: DisplayOptionsSource, openedByAddAccount: Bool = false, cancelAddAccount: (() -> Void)? = nil
+    ) {
         self.model = model
+        self.cancelAddAccount = cancelAddAccount
         context = SetupContext(openedByAddAccount: openedByAddAccount, region: model.phoneRegion)
         pageView = SetupPageView(page: SetupPages.page(for: model.state, context: context), appIcon: appIcon, options: options)
         super.init(nibName: nil, bundle: nil)
@@ -54,8 +62,15 @@ package final class SetupFlowController: NSViewController {
 
     /// The page view is the controller's view.
     override package func loadView() {
-        view = pageView
-        preferredContentSize = SetupPageView.contentSize
+        SetupPageHost.install(pageView, in: self, size: SetupPageView.contentSize)
+    }
+
+    /// Escape presses the visible dismissal or Back action in an Add Account sheet.
+    override package func cancelOperation(_ sender: Any?) {
+        guard context.openedByAddAccount else {
+            return
+        }
+        pageView.leadingButton?.performClick(sender)
     }
 
     /// Works the page out again when the model changed.
@@ -85,8 +100,13 @@ package final class SetupFlowController: NSViewController {
             context.route = .methods
             context.retry = nil
             context.unfilled = nil
+            context.withdrawnResetServer = nil
             self.reset = nil
         }
+        if context.route == .reset, showsFinalResetRequest, let reset, case .askingContact(.notOffered) = reset.state {
+            context.withdrawnResetServer = context.serverName
+        }
+        showsFinalResetRequest = Self.isSubmittingNewPassword(reset?.state)
         pageView.show(page(for: state))
     }
 
@@ -170,6 +190,8 @@ package final class SetupFlowController: NSViewController {
         case .cancel:
             if context.route == .reset, let reset {
                 reset.cancel()
+            } else if case .askingServer = model.state, let cancelAddAccount {
+                cancelAddAccount()
             } else {
                 model.cancel()
             }
@@ -216,8 +238,12 @@ package final class SetupFlowController: NSViewController {
     private func performReset(_ action: SetupAction) {
         switch action {
         case .forgotPassword:
+            if let withdrawn = context.withdrawnResetServer, withdrawn == context.serverName {
+                return
+            }
             reset = model.makePasswordReset()
             resetMismatch = false
+            showsFinalResetRequest = false
             if reset != nil {
                 show(.reset)
             }
@@ -250,6 +276,7 @@ package final class SetupFlowController: NSViewController {
                 pageView.show(page(for: model.state))
             } else {
                 reset?.reset(newPassword: typed, otherSessions: context.signsOutOtherDevices ? .signOut : .keep)
+                showsFinalResetRequest = Self.isSubmittingNewPassword(reset?.state)
             }
         case .resend:
             reset?.resend()
@@ -287,6 +314,14 @@ package final class SetupFlowController: NSViewController {
         case nil:
             break
         }
+    }
+
+    /// Whether the displayed reset is awaiting the final password submission response.
+    private static func isSubmittingNewPassword(_ state: PasswordResetState?) -> Bool {
+        if case .resetting? = state {
+            return true
+        }
+        return false
     }
 
     /// Whether `state` is the reset's first page.

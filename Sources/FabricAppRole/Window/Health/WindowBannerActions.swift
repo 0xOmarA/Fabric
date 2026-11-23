@@ -1,5 +1,6 @@
-internal import FabricCore
 internal import AppKit
+internal import FabricAPI
+internal import FabricCore
 package import FabricNotify
 internal import FabricPresentation
 package import FabricRuntime
@@ -39,8 +40,22 @@ package final class WindowBannerActions: BannerActions {
         self.bundle = bundle
     }
 
+    /// Runs the first-run permission action and waits for macOS to answer.
+    package func answerFirstRunNotificationPermission() async -> AuthorizationRequestOutcome {
+        performed.append(.requestNotificationPermission)
+        return await authorization.answerOnboarding()
+    }
+
     /// Carries out `button`.
     package func perform(_ button: BannerButton) {
+        if case .restricted(.locked, _)? = window?.session?.health.restriction {
+            switch button {
+            case .verifyThisMac, .setUpRecovery, .showRecoveryKey, .restoreFromRecoveryKey, .continueIdentitySetup:
+                return
+            default:
+                break
+            }
+        }
         performed.append(button)
         switch button {
         case .openLoginItems:
@@ -83,6 +98,8 @@ package final class WindowBannerActions: BannerActions {
             window?.openEncryptionReminder(.restoreFromRecoveryKey)
         case .continueIdentitySetup:
             window?.openEncryptionReminder(.continueIdentitySetup)
+        case .retryForward(let id):
+            window?.session?.health.retryForward(id)
         }
     }
 }

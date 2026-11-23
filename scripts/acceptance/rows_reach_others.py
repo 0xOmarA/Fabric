@@ -393,21 +393,22 @@ def k11(t: Row) -> None:
                            lambda query, found: app.ax("action", query, next(
                                (a for a in found.get("actions", []) if a.startswith("Name:Report")), action)),
                            last_seen=cell["path"])
-        app.wait_for("the report form's Send Report", 20, role="AXButton", exact="Send Report")
+        app.wait_for("the report form's Report button", 20, role="AXButton", exact="Report")
         reason = f"report reason {secrets.token_hex(3)}"
-        app.set("role=AXTextField;label=Reason", reason)
+        app.set("role=AXTextField;label=Reason (Optional)", reason)
         path = f"/_matrix/client/v3/rooms/{room}/report/{event}"
 
         def sent() -> List[Dict[str, Any]]:
             return proxy.requests(lambda r: r["path"].startswith(f"/_matrix/client/v3/rooms/{room}/report"))
 
-        refused(t, app, "role=AXButton;exact=Send Report", "Send Report in a message's report form", sent)
-        clicked = second_click(t, app, lambda: "role=AXButton;exact=Send Report", "Send Report", sent)
+        report_button = "role=AXButton;exact=Report"
+        refused(t, app, report_button, "Report on the message report form", sent)
+        clicked = second_click(t, app, lambda: report_button, "Report", sent)
         if not clicked:
-            app.press("role=AXButton;exact=Send Report")
-        found = t.wait("the report at the server after Send Report", sent, 30)
+            app.press(report_button)
+        found = t.wait("the report at the server after Report", sent, 30)
         t.check(found[0]["path"] == path and (found[0].get("body") or {}).get("reason") == reason,
-                f"Send Report {'clicked again with the copy in front' if clicked else 'pressed through Accessibility'}: "
+                f"Report {'clicked again with the copy in front' if clicked else 'pressed through Accessibility'}: "
                 f"the server received POST {found[0]['path']} with the typed reason")
         steps.wait_shows_anywhere(t, app, "Your report was sent", timeout=30)
         if app.find(role="AXButton", exact="Done"):
@@ -726,11 +727,7 @@ def open_details(t: Row, app: App, name: str, ready: Callable[[], Any], what: st
         found = ready()
         if found or time.monotonic() - last[0] < 5:
             return found
-        tree = app.tree()
-        header = next((n for n in tree if n["role"] == "AXGroup" and "Conversation header" in (n.get("title"),
-                                                                                               n.get("description"))), None)
-        button = header and next((n for n in tree if n["path"].startswith(header["path"] + "/")
-                                  and n["role"] == "AXButton" and name in (n.get("title"), n.get("description"))), None)
+        button = steps.header_title(app.tree(), name)
         if button and app.ax("press", f"path={button['path']};role=AXButton", check=False).returncode == 0:
             last[0] = time.monotonic()
         return None

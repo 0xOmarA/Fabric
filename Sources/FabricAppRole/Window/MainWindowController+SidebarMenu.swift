@@ -70,18 +70,39 @@ extension MainWindowController {
     private func invitationMenu(of item: RoomListItem, session: AccountSession) -> NSMenu? {
         let room = item.id
         let menu = NSMenu()
-        menu.addItem(identify(DetailsMenuItem(title: AppCopy.declineInvite) { [weak session, weak self] in
-            session?.declineInvite(room) { message in self?.session?.ui.inform(message, on: self?.window) }
-        }, as: .decline))
-        if case .invitation = item.preview, session.capabilities.current.availability(of: .ignoreUser) == .offered {
-            menu.addItem(identify(DetailsMenuItem(title: L10n.invitationBlock()) { [weak session] in session?.blockInviter(of: room) }, as: .block))
+        if let decision = session.invitationDecisionContent(in: room) {
+            if decision.buttons.contains(.declineWithoutBlocking) {
+                menu.addItem(DetailsMenuItem(title: InvitationBlockDecision.declineWithoutBlockingTitle) { [weak session] in
+                    session?.declineWithoutBlocking(in: room)
+                })
+            }
+            if decision.buttons.contains(.retryBlock) {
+                menu.addItem(DetailsMenuItem(title: InvitationBlockDecision.retryBlockTitle) { [weak session] in
+                    session?.retryInvitationBlock(in: room)
+                })
+            }
+            if decision.buttons.contains(.retryDecline) {
+                menu.addItem(DetailsMenuItem(title: InvitationBlockDecision.retryDeclineTitle) { [weak session] in
+                    session?.retryInvitationDecline(in: room)
+                })
+            }
+            return menu.items.isEmpty ? nil : menu
         }
-        if session.list.displayed.filter({ $0.section == .invites && $0.standing != .knocked }).count > 1 {
-            menu.addItem(.separator())
+        if session.canDeclineInvitation(in: room) {
+            menu.addItem(identify(DetailsMenuItem(title: AppCopy.declineInvite) { [weak session, weak self] in
+                session?.declineInvite(room) { message in self?.session?.ui.inform(message, on: self?.window) }
+            }, as: .decline))
+            if case .invitation = item.preview, AccountSession.canBlockInvitation(session.capabilities.current) {
+                menu.addItem(identify(
+                    DetailsMenuItem(title: L10n.invitationBlock()) { [weak session] in session?.blockInviter(of: room) }, as: .block))
+            }
+        }
+        if session.canDeclineBulkInvitations, session.list.displayed.filter({ $0.section == .invites && $0.standing != .knocked }).count > 1 {
+            if !menu.items.isEmpty { menu.addItem(.separator()) }
             menu.addItem(identify(
                 DetailsMenuItem(title: L10n.invitationsDeclineAll()) { [weak session] in session?.declineAllInvitations() }, as: .declineAll))
         }
-        return menu
+        return menu.items.isEmpty ? nil : menu
     }
 
     /// A room row's menu: joined, held (left, removed or banned) or knocked, each as 3.4.5 lists it.
@@ -97,7 +118,7 @@ extension MainWindowController {
             var first: [NSMenuItem] = []
             let tags = account.availability(of: .tagRoom) == .offered
             if tags {
-                let favourite = section == .favourites
+                let favourite = item.favourite
                 first.append(
                     identify(DetailsMenuItem(title: favourite ? L10n.headerRemoveFromFavourites() : L10n.headerAddToFavourites()) { [weak self] in
                         self?.setFavourite(room, to: !favourite, in: session)
@@ -113,7 +134,7 @@ extension MainWindowController {
             }
             groups.append(first)
             if tags {
-                let low = section == .lowPriority
+                let low = item.lowPriority
                 let lowItem = DetailsMenuItem(title: low ? L10n.menuRemoveFromLowPriority() : L10n.menuMoveToLowPriority()) { [weak self] in
                     self?.setLowPriority(room, to: !low, in: session)
                 }
@@ -212,23 +233,41 @@ extension MainWindowController {
 
     // MARK: Tags
 
-    /// The Tags › submenu of `room`: the account's user tags as the list knows them, by name, each checked where the
-    /// room has it and toggling it; then New Tag…, which asks for a name and tags the room with it.
+    /// The tags `room` carries and the account's tag choices: the shown conversation's stored tags when `room` is it,
+    /// else its list row's, so a room outside the sidebar's current space still shows its own checks (C-268).
+    private func userTagFacts(of room: RoomId, in session: AccountSession) -> (known: [UserTag], applied: Set<TagName>) {
+        let applied: Set<TagName>
+        if session === self.session, room == session.shownRoom, case .joined(let read) = conversation {
+            applied = read.tags.names
+        } else {
+            applied = Set(session.listModel.content.items.first { $0.id == room }?.userTags.map(\.name) ?? [])
+        }
+        let carried = applied.compactMap { name -> UserTag? in
+            if case .user(let tag) = name.meaning { return tag }
+            return nil
+        }
+        return (session.listModel.accountTags + carried, applied)
+    }
+
+    /// The Tags › submenu of `room`: every user tag of the account, whatever space or page the sidebar shows, by name,
+    /// each checked where the room has it and toggling it; then New Tag…, which asks for a name and tags the room.
     func tagsMenu(of room: RoomId, in session: AccountSession) -> NSMenu {
         let menu = NSMenu(title: L10n.menuTags())
-        let items = session.listModel.content.items
-        let own = Set(items.first { $0.id == room }?.userTags.map(\.name) ?? [])
-        var known: [TagName: String] = [:]
-        for tag in items.flatMap(\.userTags) where known[tag.name] == nil {
-            known[tag.name] = tag.displayName
+        let facts = userTagFacts(of: room, in: session)
+        let own = facts.applied
+        var keys: [String: [TagName]] = [:]
+        for tag in facts.known where !(keys[tag.displayName] ?? []).contains(tag.name) {
+            keys[tag.displayName, default: []].append(tag.name)
         }
-        for (name, title) in known.sorted(by: { $0.value.localizedStandardCompare($1.value) == .orderedAscending }) {
-            let tagged = own.contains(name)
+        for (title, names) in keys.sorted(by: { $0.key.localizedStandardCompare($1.key) == .orderedAscending }) {
+            let carried = names.filter(own.contains)
+            let tagged = !carried.isEmpty
+            let patches: [TagPatch] = tagged ? carried.map(TagPatch.remove) : [.add(Self.preferredKey(of: names), nil)]
             let item = DetailsMenuItem(title: title) { [weak self, weak session] in
                 guard let session else {
                     return
                 }
-                self?.setTag(name, on: room, to: !tagged, in: session)
+                self?.editTags(of: room, patches, in: session)
             }
             item.state = tagged ? .on : .off
             menu.addItem(item)
@@ -273,22 +312,24 @@ extension MainWindowController {
             guard case .confirmed(let name) = answer, !name.isEmpty, let session else {
                 return
             }
-            self?.setTag(.unknown("u.\(name)"), on: room, to: true, in: session)
+            self?.editTags(of: room, [.add(.unknown("u.\(name)"), nil)], in: session)
         }
     }
 
     // MARK: Acting on a room
 
-    /// Adds or removes the user tag `tag` of `room`.
-    func setTag(_ tag: TagName, on room: RoomId, to tagged: Bool, in session: AccountSession) {
+    /// The key a Tags › item adds for one shown name: the `u.` key where the account has one, else the name it has, so
+    /// pressing the item never adds a second key the room's section would merge with the first (C-267).
+    private static func preferredKey(of names: [TagName]) -> TagName {
+        names.first { $0.wireValue.hasPrefix("u.") } ?? names[0]
+    }
+
+    /// Applies one Tags › press to `room` as one edit: every key behind the shown name removed, or the preferred key added.
+    func editTags(of room: RoomId, _ patches: [TagPatch], in session: AccountSession) {
         let actions = session.actions
         session.ui.spawn { [weak self] ui in
             do {
-                if tagged {
-                    try await actions.addTag(room, tag)
-                } else {
-                    try await actions.removeTag(room, tag)
-                }
+                try await actions.editTags(room, patches)
             } catch {
                 Log.ui.error("a tag change could not be recorded: \(cases: error)")
                 ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
@@ -541,18 +582,45 @@ extension MainWindowController {
         try TagOrder(try JSONNumber("\(value)"))
     }
 
-    /// Cancel Request on a knocked row: withdraws the request to join (a leave over the knock).
+    /// Withdraws the request to join and returns to the conversation the person came from.
     func cancelRequest(_ room: RoomId, in session: AccountSession) {
         let actions = session.actions
-        session.ui.spawn { [weak self] ui in
+        let navigation = navigationTicket
+        session.ui.spawn { [weak self, weak session] ui in
             do {
-                if case .refused(let refusal) = try await actions.leave(room) {
+                switch try await actions.leave(room) {
+                case .left:
+                    if let self, let session {
+                        self.completeDeparture(from: room, in: session, navigation: navigation, toast: .joinRequestWithdrawn)
+                    }
+                case .refused(let refusal):
                     ui.inform(AppCopy.departureRefused(refusal, of: .leave), on: self?.window)
+                case .stoppedWaiting:
+                    break
                 }
             } catch {
                 Log.ui.error("a cancelled request could not be recorded: \(cases: error)")
             }
         }
+    }
+
+    /// After a withdrawn request or a declined invitation: removes `room` from this account's history, returns to the
+    /// conversation before it when it is still shown and no newer navigation started, and shows an optional confirmation.
+    func completeDeparture(from room: RoomId, in session: AccountSession, navigation: Int, toast: Toast?) {
+        let account = session.surface.key
+        histories[account]?.removeVisits(to: room)
+        guard self.session === session else {
+            return
+        }
+        if session.shownRoom == room, isCurrentNavigation(navigation) {
+            if let previous = histories[account]?.current {
+                showHistoryEntry(previous, direction: .back)
+            } else {
+                stepping = nil
+                session.showNoRoom()
+            }
+        }
+        if let toast { showToast(toast) }
     }
 
     // MARK: Building

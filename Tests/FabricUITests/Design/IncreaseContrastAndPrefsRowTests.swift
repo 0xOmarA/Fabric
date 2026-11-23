@@ -256,8 +256,9 @@ struct IncreaseContrastAndPrefsRowTests {
     /// Animation turn a render never draws, and stands still under Reduce Motion.
     @Test func settingsSpinnerIsSlacks() throws {
         // Arrange
-        let content = SecurityEncryptionContent(thisMac: nil, recovery: nil, keyBackup: KeyBackupRowContent(choice: .unset, activity: .notBackingUp))
-        let card = SecurityEncryptionCard(content: content, running: .keyBackup) { _ in }
+        let overview = SecurityOverview(
+            identity: .noIdentity, recovery: .loaded(.notConfigured), keyStorage: .noSecretStorage, flows: [], identityPublishing: .publishing)
+        let card = EncryptionGroupRow(PrivacyCopy.thisMac, content: EncryptionRows.thisMac(overview), toggle: { _ in }, availability: { _ in .offered }) { _ in }
 
         // Act
         let hosted = Self.host(card.frame(width: 496), in: .light)

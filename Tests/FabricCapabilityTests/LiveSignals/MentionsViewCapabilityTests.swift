@@ -150,7 +150,8 @@ struct MentionsViewCapabilityTests {
     }
 
     /// A server without the notifications list (the listener answers it 404 `M_UNRECOGNIZED`): the Mentions list asks it
-    /// once and ends where it ends without it, "No Mentions" and no end line, no error.
+    /// once and ends where it ends without it, "No Mentions" and no end line, no error. The launch opens no
+    /// conversation, so the archive's mention stays unread back.
     @Test(arguments: HomeserverKind.allCases) func aServerWithoutTheNotificationsListEndsTheListAsBefore(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
@@ -162,6 +163,8 @@ struct MentionsViewCapabilityTests {
             for number in 1...21 {
                 _ = try await bob.sendText("later message \(number)", to: archive)
             }
+            let lobby = try await bob.createRoom(named: "Lobby", members: [alice])
+            _ = try await bob.sendText("Welcome", to: lobby)
             let app = try await scenario.launchApp()
             _ = try await app.listener.addRule(
                 ProxyMatch(method: .get, path: "/notifications$"),
@@ -178,13 +181,16 @@ struct MentionsViewCapabilityTests {
             list.view.layoutSubtreeIfNeeded()
             try await app.settle("the list at rest") { true }
             let asks = try await Self.notificationRequests(app, since: mark)
+            let showsEmptyState = list.showsEmptyState
+            let endLine = list.endLine
+            let rows = list.table.numberOfRows
 
             // Assert
             #expect(reachedTab)
             #expect(asks == 1)
-            #expect(list.showsEmptyState)
-            #expect(list.endLine == nil)
-            #expect(list.table.numberOfRows == 0)
+            #expect(showsEmptyState)
+            #expect(endLine == nil)
+            #expect(rows == 0)
         }
     }
 

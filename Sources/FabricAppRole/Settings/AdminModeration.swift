@@ -15,8 +15,8 @@ internal import FabricWork
 /// a user of the account's own server, since a server administers only its own users. The current state is read
 /// through `AccountReads` (`GET /admin/lock/{userId}`, `GET /admin/suspend/{userId}`), a change runs
 /// `edge.adminModeration` in the account's owner through `OwnerOperations`, whose send step asks the policy again, and
-/// `whois(of:)` reads `GET /admin/whois/{userId}`. The server's own refusals come back typed: `M_FORBIDDEN` means the
-/// account is not an administrator, `M_UNRECOGNIZED` that the server has no such endpoint.
+/// `whois(of:)` reads `GET /admin/whois/{userId}`. `M_FORBIDDEN` can mean that the caller lost access or the target is
+/// another administrator. `M_UNRECOGNIZED` means the server has no such endpoint.
 ///
 /// ```swift
 /// let moderation = settings.moderation
@@ -67,6 +67,24 @@ nonisolated package struct AdminModeration: Sendable {
             case .readMissing: await permissions.policy(trace: TraceID.random())
             case .storedFacts: await permissions.storedPolicy()
             }
+        return Self.availability(under: policy)
+    }
+
+    /// Checks the server's current grant when the administration sheet opens or retries.
+    package func refreshAvailability(for target: UserId) async -> AdminReading<ModerationAvailability> {
+        guard target.server == user.server else {
+            return .read(.notOffered(.remoteUser))
+        }
+        do throws(NetworkFailure) {
+            let policy = try await permissions.refreshModerationPolicy(trace: TraceID.random())
+            return .read(Self.availability(under: policy))
+        } catch {
+            return .failed(AdminFailure(error))
+        }
+    }
+
+    /// Reads the independent grants from the same policy for menus and the open sheet.
+    private static func availability(under policy: AccountManagementPolicy) -> ModerationAvailability {
         var granted: Set<ModerationKind> = []
         var undetermined = false
         for kind in [ModerationKind.lock, .suspend] {
@@ -96,14 +114,38 @@ nonisolated package struct AdminModeration: Sendable {
         guard case .offered(let granted) = await availability(for: target) else {
             return .failed(.notOffered)
         }
+        return await state(of: target, granted: granted)
+    }
+
+    /// Reads only the state the just-refreshed grant allows.
+    package func state(of target: UserId, granted: Set<ModerationKind>) async -> AdminReading<ModerationState> {
+        guard target.server == user.server else { return .failed(.notOffered) }
         let trace = TraceID.random()
         do throws(NetworkFailure) {
-            let lock: ModerationStatus = granted.contains(.lock) ? .known(try await reads.lock(of: target, trace: trace)) : .notOffered
+            let lock: ModerationStatus = granted.contains(.lock) ? .known(try await readSwitch(.lock, of: target, trace: trace)) : .notOffered
             let suspension: ModerationStatus =
-                granted.contains(.suspend) ? .known(try await reads.suspension(of: target, trace: trace)) : .notOffered
+                granted.contains(.suspend) ? .known(try await readSwitch(.suspend, of: target, trace: trace)) : .notOffered
             return .read(ModerationState(lock: lock, suspension: suspension))
         } catch {
             return .failed(AdminFailure(error))
+        }
+    }
+
+    /// Reads one offered value independently of another action or the optional sessions disclosure.
+    package func currentSwitch(_ kind: ModerationKind, of target: UserId, granted: Set<ModerationKind>) async -> AdminReading<ModerationSwitch> {
+        guard target.server == user.server, granted.contains(kind) else { return .failed(.notOffered) }
+        do throws(NetworkFailure) {
+            return .read(try await readSwitch(kind, of: target, trace: TraceID.random()))
+        } catch {
+            return .failed(AdminFailure(error))
+        }
+    }
+
+    /// Routes a confirmed grant to the corresponding status read.
+    private func readSwitch(_ kind: ModerationKind, of target: UserId, trace: TraceID) async throws(NetworkFailure) -> ModerationSwitch {
+        switch kind {
+        case .lock: try await reads.lock(of: target, trace: trace)
+        case .suspend: try await reads.suspension(of: target, trace: trace)
         }
     }
 
@@ -215,10 +257,12 @@ nonisolated package enum AdminReading<Value: Sendable & Equatable>: Sendable, Eq
 
 /// Why an administration read or change did not happen.
 nonisolated package enum AdminFailure: Sendable, Equatable {
-    /// The server refused it: the account is not a server administrator (`M_FORBIDDEN`).
+    /// The server forbade the request before the sheet reconciled its current grant (`M_FORBIDDEN`).
     case notAnAdministrator
-    /// The server does not serve this endpoint (`M_UNRECOGNIZED`, 404).
+    /// The server does not serve this endpoint (`M_UNRECOGNIZED`).
     case notSupportedByServer
+    /// The server could no longer find an active account for this user.
+    case inactiveSubject
     /// Not offered for this user (another server's user, or the capability does not grant it); nothing was sent.
     case notOffered
     /// Any other failure, as the forms say it.
@@ -228,7 +272,8 @@ nonisolated package enum AdminFailure: Sendable, Equatable {
     init(_ failure: NetworkFailure) {
         switch failure {
         case .rejected(.forbidden, _): self = .notAnAdministrator
-        case .rejected(.unrecognized, _), .rejected(.notFound, _): self = .notSupportedByServer
+        case .rejected(.unrecognized, _): self = .notSupportedByServer
+        case .rejected(.notFound, _): self = .inactiveSubject
         default: self = .connection(ConnectionNotice(failure))
         }
     }
@@ -238,6 +283,7 @@ nonisolated package enum AdminFailure: Sendable, Equatable {
         switch reason {
         case .rejected(let code) where code.rawValue == "M_FORBIDDEN": self = .notAnAdministrator
         case .rejected(let code) where code.rawValue == "M_UNRECOGNIZED": self = .notSupportedByServer
+        case .rejected(let code) where code.rawValue == "M_NOT_FOUND": self = .inactiveSubject
         case .notPermittedByServer: self = .notOffered
         default: self = .connection(ConnectionNotice(reason))
         }

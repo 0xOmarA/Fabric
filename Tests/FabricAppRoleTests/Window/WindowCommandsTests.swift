@@ -3,6 +3,7 @@ import FabricAPI
 import FabricAccount
 @testable import FabricAppRole
 import FabricCore
+import FabricPlatform
 import FabricJSON
 import FabricPresentation
 import FabricRuntime
@@ -56,6 +57,8 @@ struct WindowCommandsTests {
     @Test func nextAndPreviousRoomFollowTheListWithoutWrapping() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 3)
+        await open.commandsSettled()
+        open.session.showNoRoom()
         let listed = open.session.list.displayed.map(\.id)
 
         // Act
@@ -81,6 +84,8 @@ struct WindowCommandsTests {
     @Test func nextRoomFollowsTheDrawnRowsNotTheStoredOrder() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 3, space: "Club", spaceChildren: [0])
+        await open.commandsSettled()
+        open.session.showNoRoom()
         let space = try RoomId("!space:fabric.test")
         let stored = open.session.list.displayed.map(\.id)
         let drawn = open.session.list.rows.compactMap { $0.item?.id }
@@ -114,6 +119,8 @@ struct WindowCommandsTests {
                 try RoomId("!room0:fabric.test"), type: "m.tag", content: #"{"tags":{"m.favourite":{"order":0.1},"u.work":{}}}"#, in: account.key)
             try await scene.syncRoomAccountData(try RoomId("!room1:fabric.test"), type: "m.tag", content: #"{"tags":{"m.favourite":{"order":0.2}}}"#, in: account.key)
         }
+        await open.commandsSettled()
+        open.session.showNoRoom()
         let list = open.session.list
         await open.scene.settle { list.rows.contains { $0.id == .header(.userTag("work")) } && list.rows.count == 8 }
         let drawn: [SidebarRowID?] = list.rows.filter { $0.item != nil }.map(\.id)
@@ -365,6 +372,8 @@ struct WindowCommandsTests {
     @Test func markAsReadIsOfferedOnlyWithARoomShownAndRecordsOneMarkOfThatRoom() async throws {
         // Arrange
         let bench = try await WindowBench.launch(rooms: 2, messages: 1)
+        await bench.open.commandsSettled()
+        bench.open.session.showNoRoom()
         let enabledWithoutRoom = bench.window.canPerform(.markAsRead)
         try await bench.open.show(bench.open.rooms[0])
         let enabledWithRoom = bench.window.canPerform(.markAsRead)
@@ -393,6 +402,8 @@ struct WindowCommandsTests {
     @Test func reactActsOnTheSelectedMessageOrTheLastOneAndRecordsOneAnnotationEach() async throws {
         // Arrange
         let bench = try await WindowBench.launch(rooms: 1, messages: 2)
+        await bench.open.commandsSettled()
+        bench.open.session.showNoRoom()
         let enabledWithoutRoom = bench.window.canPerform(.react)
         try await bench.open.showRoomWithRows(bench.open.rooms[0])
         let enabledWithoutSelection = bench.window.canPerform(.react)
@@ -638,6 +649,48 @@ struct WindowCommandsTests {
         #expect(actual == 15)
         #expect(smallest == 9)
         #expect(smallerAtLimit == false)
+    }
+
+    /// A text size step never clears the mounted transcript or moves the first fully visible message.
+    @Test func aTextSizeStepKeepsTheReadingRowVisible() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 60)
+        try await open.showRoomWithRows(open.rooms[0])
+        let transcript = open.window.timeline
+        let table = transcript.table
+        let clip = transcript.scrollView.contentView
+        open.window.window?.layoutIfNeeded()
+        let index = try #require(transcript.displayed.indices.dropFirst(transcript.displayed.count / 3).first { index in
+            if case .message = transcript.displayed[index].content { return true }
+            return false
+        })
+        let anchor = transcript.displayed[index]
+        clip.scroll(to: CGPoint(x: 0, y: max(table.rect(ofRow: index).minY - 12, 0)))
+        transcript.scrollView.reflectScrolledClipView(clip)
+        let top = { () -> CGFloat? in
+            guard let row = transcript.displayed.firstIndex(where: { $0.id == anchor.id }) else { return nil }
+            let visible = clip.documentVisibleRect
+            let frame = table.rect(ofRow: row)
+            return visible.intersects(frame) ? frame.minY - visible.minY : nil
+        }
+        let before = try #require(top())
+
+        // Act
+        open.window.perform(.bigger)
+        var frames = [top()]
+        let rested = await open.scene.settleEnding {
+            frames.append(top())
+            return false
+        }
+        let prepared = if let width = transcript.layoutWidth, let key = transcript.model?.key {
+            open.window.textLayout.preparedText(of: anchor, in: key, width: width) != nil
+        } else { false }
+        let points = open.window.textLayout.style.textSize.points
+        await open.close()
+
+        // Assert
+        #expect(rested == .resting && points == 16 && prepared)
+        #expect(frames.allSatisfy { $0.map { abs($0 - before) <= 1 } ?? false }, "The reading offset began at \(before), then read \(frames)")
     }
 
     /// Go › Jump to First Unread shows the shown room's first event after the read position (no receipt: its first
@@ -888,15 +941,18 @@ struct OpenWindow {
     /// the store should hold, launches and waits until the runtime started. The account is a guest when `access` says so,
     /// its tokens issued through `api`; the process runs on the clocks of `time` (a source the test keeps when it passes
     /// one, else the scene's own; only the test moves either), its sync engines backing off with `syncJitter`.
+    /// `attention` can make the input idle source stand in for a person who has stopped typing.
     static func launch(
         rooms count: Int, messages: Int = 0, unreadIn: Set<Int> = [], space: String? = nil, spaceChildren: [Int] = [], crowdedIn: Set<Int> = [],
         extra: [SceneMessage] = [], access: TokenAccess = .member, api: CredentialAPI = .legacy, refresh: RefreshTokenGrant = .notIssued,
         state: [Int: [SceneState]] = [:],
         time: ManualTimeSource? = nil, syncJitter: SyncJitter = .none, systemEvents: any SystemEvents = NoSystemEvents(),
         registration: RegistrationSetup = .skipped, location: any LocationSource = FixedLocationSource(.refused(.restricted)),
-        search: MessageSearchEngines = MessageSearchEngines(choice: .blindIndex), prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
+        search: MessageSearchEngines = MessageSearchEngines(choice: .blindIndex), attention: AttentionReading = .observed,
+        prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
     ) async throws -> OpenWindow {
-        let scene = try AppScene(time: time, syncJitter: syncJitter, systemEvents: systemEvents, location: location, registration: registration, search: search)
+        let scene = try AppScene(
+            time: time, syncJitter: syncJitter, systemEvents: systemEvents, location: location, registration: registration, attention: attention, search: search)
         let account = try await scene.signIn(access: access, api: api, refresh: refresh)
         let rooms = try (0..<count).map { try RoomId("!room\($0):fabric.test") }
         let carol = try UserId("@carol:fabric.test")
@@ -960,7 +1016,13 @@ struct OpenWindow {
     /// that composer runs as tracked work of the scene, and the scene rests only once the send has ended.
     func showRoomWithRows(_ room: RoomId) async throws {
         await openRoom(room)
-        await scene.settle { !window.timeline.displayed.isEmpty && Self.powerRulesRead(window.timeline.shownRoomCapabilities) }
+        await scene.settle {
+            window.timeline.model?.room == room && !window.timeline.displayed.isEmpty && Self.powerRulesRead(window.timeline.shownRoomCapabilities)
+                && !window.paneCurtainShows
+        }
+        #expect(
+            window.timeline.model?.room == room && !window.timeline.displayed.isEmpty,
+            "the transcript shows \(String(describing: window.timeline.model?.room)) with \(window.timeline.displayed.count) rows, the session \(String(describing: session.shownRoom))")
     }
 
     /// Opens `room` as the keyboard does, inside a scene operation, so its composer's sends are tracked work of the scene

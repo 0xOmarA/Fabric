@@ -31,7 +31,7 @@ struct ThreadCardCompositionTests {
     /// `streaming` records an earlier owner's sync position for threads that need to fetch their history on first open.
     static func launch(
         replies: Int = 1, rootBody: String = "where should we meet?", direct: Bool = false, laterMessages: Int = 0, inlineCode: Bool = false,
-        streaming: Bool = false
+        streaming: Bool = false, state: [Int: [SceneState]] = [:]
     ) async throws -> OpenWindow {
         let room = try RoomId("!room0:fabric.test")
         let ids = try (0..<replies).map { $0 == 0 ? reply : try EventId("$reply\($0):fabric.test") }
@@ -51,7 +51,7 @@ struct ThreadCardCompositionTests {
             + (0..<laterMessages).map { index in
                 SceneMessage.text("$later\(index):fabric.test", in: room, body: "later message \(index)", at: 1_700_000_300_000 + Int64(index) * 1_000)
             }
-        return try await OpenWindow.launch(rooms: 2, extra: thread) { scene, account in
+        return try await OpenWindow.launch(rooms: 2, extra: thread, state: state) { scene, account in
             if streaming {
                 try await scene.syncGlobalAccountData(type: "m.ignored_user_list", content: #"{"ignored_users":{}}"#, in: account.key)
             }

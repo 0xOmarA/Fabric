@@ -3,6 +3,20 @@ package import FabricPresentation
 package import Foundation
 internal import FabricStrings
 
+/// The account status the results page shows when it covers the sidebar.
+nonisolated package struct SearchAccountConnection: Equatable, Sendable {
+    /// The server whose remote search is unavailable.
+    package let server: String
+    /// The account's ordinary status text for an already complete search.
+    package let summary: String
+
+    /// Carries the same account status into search.
+    package init(server: String, summary: String) {
+        self.server = server
+        self.summary = summary
+    }
+}
+
 /// The words of the results page (DESIGN.md 3.6.3, 3.6.6; spec S12 to S17, C4 to C10), from the strings, so the page
 /// and its checks read the same text.
 nonisolated package enum SearchPageWords {
@@ -78,8 +92,29 @@ nonisolated package enum SearchPageWords {
     }
 
     /// The coverage note's sentences, in 3.6.3's order, one each; empty when everything in scope was searched.
-    package static func coverage(_ facts: SearchCoverageFacts, now: Date, calendar: Calendar, locale: Locale) -> [SearchCoverageSentence] {
+    package static func coverage(
+        _ facts: SearchCoverageFacts, now: Date, calendar: Calendar, locale: Locale, connection: SearchAccountConnection? = nil
+    ) -> [SearchCoverageSentence] {
         var sentences: [SearchCoverageSentence] = []
+        var server = facts.server
+        if let connection {
+            let canUseOfflineCoverage: Bool = switch server {
+            case .searching, .failed, .offline: true
+            case .notNeeded: facts.downloading != nil || facts.indexingPercent != nil || facts.incomplete.contains { conversation in
+                switch conversation.limit {
+                case .searchedBack, .notDownloaded: true
+                case .waitingForKeys: false
+                }
+            }
+            case .unsupported: false
+            }
+            if canUseOfflineCoverage {
+                sentences.append(SearchCoverageSentence(text: L10n.searchPageCoverageOffline(server: connection.server), link: nil))
+                server = .notNeeded
+            } else {
+                sentences.append(SearchCoverageSentence(text: connection.summary, link: nil))
+            }
+        }
         if let downloading = facts.downloading {
             let text = L10n.searchPageCoverageDownloading(
                 date: coverageDate(downloading.oldest, now: now, calendar: calendar, locale: locale), conversations: conversations(downloading.conversations))
@@ -100,7 +135,7 @@ nonisolated package enum SearchPageWords {
             let share = (Double(percent) / 100).formatted(.percent.precision(.fractionLength(0)).locale(locale))
             sentences.append(SearchCoverageSentence(text: L10n.searchPageCoverageIndexing(share: share), link: nil))
         }
-        switch facts.server {
+        switch server {
         case .notNeeded: break
         case .searching(let server): sentences.append(SearchCoverageSentence(text: L10n.searchPageCoverageServerSearching(server: server), link: nil, spinner: true))
         case .failed(let server): sentences.append(SearchCoverageSentence(text: L10n.searchPageCoverageServerFailed(server: server), link: .tryAgain))

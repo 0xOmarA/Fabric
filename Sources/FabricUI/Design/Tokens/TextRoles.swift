@@ -10,7 +10,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case senderName
     /// messageBody: 15 regular, line height 22 ([C41]; [SM30]).
     case messageBody
-    /// messageEmojiOnly: 32 regular, line height 40; one to three emoji or emotes and nothing else ([C41]; rich-content/024).
+    /// messageEmojiOnly: 28 regular, line height 34; one to three emoji or emotes and nothing else ([C41]; rich-content/024).
     case messageEmojiOnly
     /// messageEmote (m.emote): 15 regular italic, line height 22; the sender's display name is its first word ([C41]).
     case messageEmote
@@ -294,9 +294,11 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case setupTitle
     /// setupBody: 18 regular, centred, Slack's sign-in lead ([S22], `states/002`).
     case setupBody
+    /// Verification instructions: 14 regular on 20 pt lines (DESIGN 3.14.9).
+    case verificationInstruction
     /// sasEmoji: 40 regular ([Dir 11.4]).
     case sasEmoji
-    /// sasEmojiName: 11 regular, one line (revision 2).
+    /// sasEmojiName: 12 regular, two lines (DESIGN 3.14.9).
     case sasEmojiName
     /// sasNumber: 28 semibold, rounded ([Dir 11.4]).
     case sasNumber
@@ -314,7 +316,8 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         switch self {
         case .senderName: TextStyle(15, .black, scaling: .transcript, lines: .atMost(1), lineHeight: .exact(22))
         case .messageBody: TextStyle(15, .regular, scaling: .transcript, lineHeight: .exact(22))
-        case .messageEmojiOnly: TextStyle(32, .regular, scaling: .transcript, lineHeight: .exact(40))
+        case .messageEmojiOnly:
+            TextStyle(28, .regular, scaling: .transcript, lineHeight: .exact(34))
         case .messageEmote: TextStyle(15, .regular, slant: .italic, scaling: .transcript, lineHeight: .exact(22))
         case .messageNotice: TextStyle(15, .regular, scaling: .transcript, lineHeight: .exact(22))
         case .messageTime: TextStyle(12, .regular, design: .monospacedDigits, scaling: .transcript, lines: .atMost(1))
@@ -454,8 +457,9 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .prefsNavAccountDetail: TextStyle(12, .regular, lines: .atMost(1), lineHeight: .exact(16))
         case .setupTitle: TextStyle(48, .black, lines: .atMost(2), lineHeight: .exact(52))
         case .setupBody: TextStyle(18, .regular, lineHeight: .exact(26))
+        case .verificationInstruction: TextStyle(14, .regular, lineHeight: .exact(20))
         case .sasEmoji: TextStyle(40, .regular)
-        case .sasEmojiName: TextStyle(11, .regular, lines: .atMost(1))
+        case .sasEmojiName: TextStyle(12, .regular, lines: .atMost(2))
         case .sasNumber: TextStyle(28, .semibold, design: .rounded)
         case .recoveryKey: TextStyle(15, .regular, design: .monospaced)
         case .viewSource: TextStyle(12, .regular, design: .monospaced)
@@ -609,7 +613,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .setupTitle: .role(.fixed(.bodyText))
         case .setupBody: .role(.fixed(.signInSecondaryText))
         case .sasEmoji: .inherent
-        case .sasEmojiName: .role(.fixed(.metaText))
+        case .verificationInstruction, .sasEmojiName: .role(.fixed(.metaText))
         case .sasNumber: .role(.fixed(.bodyText))
         case .recoveryKey: .role(.fixed(.bodyText))
         case .viewSource: .role(.fixed(.bodyText))

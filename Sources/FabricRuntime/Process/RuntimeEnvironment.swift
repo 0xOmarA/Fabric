@@ -44,6 +44,8 @@ package struct RuntimeEnvironment: Sendable {
     package let board: HealthBoard
     /// The attention facts (`.none` in the agent).
     package let attention: AttentionSource
+    /// Where the search move reads this Mac's power (`SearchMovePowerReading`).
+    package let searchMovePower: SearchMovePowerReading
     /// Whether the person is at the Mac, as their presence shows it: judged from `attention`'s input idle time and the
     /// session's lock and sleep in a role that behaves as the app, `away` throughout in one that behaves as the
     /// background part (`PresenceAttendance`).
@@ -174,10 +176,12 @@ package struct RuntimeEnvironment: Sendable {
         serverClocks: HomeserverClockBook = HomeserverClockBook(), grantPresence: any AgentGrantPresence = NoAgentGrants(),
         freshness: any FreshnessReporting = NoFreshnessReporting(), plaintextSweep: PlaintextSweepStart = .atLaunch,
         attendanceSession: AttendanceSession = .followed, search: MessageSearchEngines = MessageSearchEngines(choice: .shipped),
-        historyFetch: HistoryFetchChoice = .suiteDefault, historyNetwork: any HistoryFetchNetwork = UnlimitedHistoryFetchNetwork()
+        historyFetch: HistoryFetchChoice = .suiteDefault, searchMovePower: SearchMovePowerReading = .system,
+        historyNetwork: any HistoryFetchNetwork = UnlimitedHistoryFetchNetwork()
     ) {
         self.search = search
         self.historyFetch = historyFetch
+        self.searchMovePower = searchMovePower
         self.historyNetwork = historyNetwork
         self.plaintextSweep = plaintextSweep
         self.serverClocks = serverClocks

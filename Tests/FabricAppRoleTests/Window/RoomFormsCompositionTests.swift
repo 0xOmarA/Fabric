@@ -311,12 +311,106 @@ struct RoomFormsCompositionTests {
         #expect(buttons == [[FormsCopy.askAgain], [FormsCopy.askToJoin]])
     }
 
+    /// Cancel Request removes the pending visit after success and returns with a short confirmation.
+    /// The withdrawal arrives as the server reports it in a sync: the app owns the store then, so the scene cannot
+    /// write it directly.
+    @Test func withdrawingARequestReturnsToThePreviousConversation() async throws {
+        // Arrange
+        let pending = try RoomId("!requested:example.org")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.knock(on: pending, in: account.key)
+        }
+        await open.waitUntilOwned()
+        let active = try #require(open.rooms.first)
+        let window = open.window
+        let path = "/_matrix/client/v3/rooms/\(pending.rawValue)/leave"
+        open.scene.transport.hold(.post, path)
+        open.session.open(active, origin: .keyboard)
+        await open.scene.settle { window.history.current?.room == active }
+        open.session.open(pending, origin: .keyboard)
+        await open.scene.settle {
+            open.session.shownRoom == pending
+                && window.history.current?.room == pending
+                && window.pane.standingBar?.shown.buttons == [.cancelRequest]
+                && open.session.listModel.content.items.contains { $0.id == pending } && !window.paneCurtainShows
+        }
+
+        // Act
+        window.pane.standingBar?.cancelRequestButton.performClick(nil)
+        await open.scene.settle { open.scene.transport.count(.post, path) == 1 }
+        let stayedWhileWaiting = open.session.shownRoom == pending && window.toasts.showing == nil
+        open.scene.transport.answerOnce(.post, path, status: 200, body: "{}")
+        let left = #"{"type":"m.room.member","state_key":"@me:fabric.test","sender":"@me:fabric.test","content":{"membership":"leave"},"event_id":"$withdrawn:fabric.test","origin_server_ts":1700000400000,"unsigned":{"prev_content":{"membership":"knock"}}}"#
+        open.scene.transport.answerOnce(
+            .get, "/_matrix/client/v3/sync", status: 200,
+            body: #"{"next_batch":"s-withdrawn","rooms":{"leave":{"\#(pending.rawValue)":{"timeline":{"events":[\#(left)]}}}}}"#)
+        await open.scene.settle {
+            open.session.shownRoom == active
+                && window.header.content?.name == "Room 0"
+                && !open.session.listModel.content.items.contains { $0.id == pending }
+        }
+        let room = open.session.shownRoom
+        let name = window.header.content?.name
+        let confirmation = window.toasts.showing?.label.stringValue
+        let history = window.history
+        let rowGone = !open.session.listModel.content.items.contains { $0.id == pending }
+        await open.close()
+
+        // Assert
+        #expect(stayedWhileWaiting)
+        #expect(room == active && name == "Room 0" && rowGone)
+        #expect(confirmation == "Join request withdrawn")
+        #expect(history.current?.room == active && !history.entries.contains { $0.room == pending })
+    }
+
+    /// Decline on an invitation's bar leaves the declined room once the server took it: the window returns to the
+    /// conversation shown before, the invitation's visit leaves the history and a toast confirms it, so the room is
+    /// never left on screen under its ID (A79).
+    @Test func decliningAnInvitationReturnsToThePreviousConversation() async throws {
+        // Arrange
+        let invited = try RoomId("!declined:example.org")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.invite(to: invited, name: "Paper exchange", in: account.key)
+        }
+        await open.waitUntilOwned()
+        let active = try #require(open.rooms.first)
+        let window = open.window
+        let path = "/_matrix/client/v3/rooms/\(invited.rawValue)/leave"
+        open.scene.transport.hold(.post, path)
+        open.session.open(active, origin: .keyboard)
+        await open.scene.settle { window.history.current?.room == active }
+        open.session.open(invited, origin: .keyboard)
+        await open.scene.settle {
+            open.session.shownRoom == invited
+                && window.history.current?.room == invited
+                && window.pane.standingBar?.shown.buttons.contains(.decline) == true
+        }
+
+        // Act
+        window.pane.standingBar?.decline(nil)
+        await open.scene.settle { open.scene.transport.count(.post, path) == 1 }
+        let stayedWhileWaiting = open.session.shownRoom == invited && window.toasts.showing == nil
+        open.scene.transport.answerOnce(.post, path, status: 200, body: "{}")
+        await open.scene.settle { open.session.shownRoom == active && window.header.content?.name == "Room 0" }
+        let room = open.session.shownRoom
+        let name = window.header.content?.name
+        let confirmation = window.toasts.showing?.label.stringValue
+        let history = window.history
+        await open.close()
+
+        // Assert
+        #expect(stayedWhileWaiting)
+        #expect(room == active && name == "Room 0")
+        #expect(confirmation == "Invitation declined")
+        #expect(history.current?.room == active && !history.entries.contains { $0.room == invited })
+    }
+
     /// A link to a room whose request to join someone refused opens that room with no join sheet, and the bar in the
     /// composer's place says so ([C60], DESIGN 3.15.3's link table): "Your request to join wasn't accepted" with Ask
     /// Again while the knock conditions hold (here the store knows no join rule, which is trusted), and the caption alone
     /// for a room the store knows is invite-only. Ask Again opens the request popover; Send Request knocks through the
     /// refuser's server with the typed message. A request the account withdrew itself, opened from the list, reads as
-    /// leaving and offers Forget Conversation while its history is held.
+    /// leaving.
     @Test func refusedRequestShowsInTheBarWithAskAgain() async throws {
         // Arrange
         let refused = try RoomId("!refused:fabric.test")
@@ -367,7 +461,7 @@ struct RoomFormsCompositionTests {
         // Assert
         #expect(bars[0] == StandingBarContent(line: "Your request to join wasn't accepted", buttons: [.askAgain]))
         #expect(bars[1] == StandingBarContent(line: "Your request to join wasn't accepted", buttons: []))
-        #expect(bars[2] == StandingBarContent(line: "You left this conversation.", buttons: [.forget]))
+        #expect(bars[2] == StandingBarContent(line: "You left this conversation.", buttons: []))
         #expect(askAgainShown)
         #expect(anchors.count == 1)
         #expect(asked == 0)

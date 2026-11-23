@@ -156,6 +156,8 @@ private final class BRecordingFirstRun: FirstRunHandling {
     func verifyWithAnotherDevice() { calls.append("verifyWithAnotherDevice") }
     /// Records it.
     func skippedWhileAsking() { calls.append("skippedWhileAsking") }
+    /// Records a retry of the security overview.
+    func retrySecurityOverview() { calls.append("retrySecurityOverview") }
     /// Records it.
     func enterRecovery(_ typed: String) { calls.append("enterRecovery") }
     /// Records it.

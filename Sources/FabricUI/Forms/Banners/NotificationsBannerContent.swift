@@ -19,15 +19,15 @@ nonisolated package struct NotificationsBannerContent: Sendable, Equatable {
     /// The two placements of a reminder whose action is available.
     private init(
         sentence: String, link: String, fix: BannerButton, glyph: String, sidebarSentence: String? = nil,
-        sidebarLink: String? = nil, sidebarDismissal: HealthBanner? = nil, sidebarPinned: Bool = false
+        sidebarLink: String? = nil, sidebarDismissal: HealthBanner? = nil, sidebarWrapsFullText: Bool = false, sidebarPinned: Bool = false
     ) {
         self.sentence = sentence
         self.link = link
         self.fix = fix
         self.glyph = glyph
         sidebarLine = HealthLine(
-            glyph: .attention, text: sidebarSentence ?? sentence, button: (sidebarLink ?? link, .fix(fix)), dismissal: sidebarDismissal,
-            wrapsFullText: sidebarPinned, pinned: sidebarPinned)
+            glyph: .attention, text: sidebarSentence ?? sentence, button: (sidebarLink ?? link, .fix(fix)),
+            dismissal: sidebarDismissal, wrapsFullText: sidebarWrapsFullText, pinned: sidebarPinned)
     }
 
     /// The reminder for a chosen account fact, if it can occupy the window's foot.
@@ -45,12 +45,15 @@ nonisolated package struct NotificationsBannerContent: Sendable, Equatable {
             case .thisMacUnverified, .backupKeyNotHere: banner
             default: nil
             }
+            let recovery = banner == .recoveryNotSetUp
             // This Mac unverified and identity setup stop it reading encrypted messages now: the footer never folds them
             // and shows their whole sentence; the recovery and key reminders may fold into "N more…".
             let needsYouNow = banner == .thisMacUnverified || banner == .identitySetupNeedsYou
             return NotificationsBannerContent(
-                sentence: sentence, link: link, fix: fix, glyph: "\u{1F512}", sidebarDismissal: dismissal, sidebarPinned: needsYouNow)
-        case .storage, .session, .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount, .identityChanged, .changeNotSaved:
+                sentence: sentence, link: link, fix: fix, glyph: "\u{1F512}",
+                sidebarSentence: recovery ? BannerCopy.recoverySidebar : nil, sidebarDismissal: dismissal, sidebarWrapsFullText: recovery || needsYouNow,
+                sidebarPinned: needsYouNow)
+        case .storage, .session, .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount, .identityChanged, .changeNotSaved, .forwardFailure:
             return nil
         }
     }
@@ -66,6 +69,6 @@ nonisolated package struct NotificationsBannerContent: Sendable, Equatable {
         }
         return NotificationsBannerContent(
             sentence: sentence, link: BannerCopy.notificationsBannerLink, fix: fix, glyph: "\u{1F514}",
-            sidebarSentence: "Notifications are off for Fabric", sidebarLink: "Turn On…")
+            sidebarSentence: "Notifications are off for Fabric", sidebarLink: "Turn On…", sidebarDismissal: .delivery(problem))
     }
 }

@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 internal import AVKit
 package import FabricComponents
 internal import FabricMedia
@@ -62,6 +63,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package var videoLength: @Sendable (URL) async -> Double? = ComposerSurfaceView.readLength
     /// The byte count of a file chip, as the host reads it; read once when the chip is made, never on a keystroke.
     package var fileSize: @MainActor (URL) -> Int64? = ComposerSurfaceView.defaultSize
+    /// The server's advertised maximum attachment size when known.
+    package var attachmentLimit: () -> Int64? = { nil }
+    /// Explains the advertised limit in the composer's existing notice band.
+    package var attachmentLimitReason: (Int64) -> String = { _ in "" }
     /// Reads a window's key state: `nil` for a window not on screen, which has none to read; tests answer it.
     package var readKeyState: @MainActor (NSWindow) -> WindowKeyState? = ComposerSurfaceView.keyState(of:)
     /// The work the surface did, which ES-B5 counts per keystroke.
@@ -78,18 +83,18 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// `pollNotStarted()`. Without it the Add menu offers no Poll.
     package var sendPoll: (@MainActor (ComposerController, PollStartDraft) -> Void)?
 
+    /// The field glass and focus treatment shared by conversation and thread hosts.
+    private let fieldChrome = ComposerFieldPalette.conversation()
     /// The glass's container.
-    package let glassContainer = NSGlassEffectContainerView()
+    package var glassContainer: NSGlassEffectContainerView { fieldChrome.container }
     /// The composer's one glass shape.
-    package let glass = NSGlassEffectView()
-    /// The glass's content.
-    private let content = ComposerBoxContentView()
-    /// The plain body under everything inside the glass: none in light, Slack's graphite in dark (`composerBody`).
-    package let body = ComposerFillView(fill: .composerBody, radius: ComposerLayout.radius)
+    package var glass: NSGlassEffectView { fieldChrome.glass }
+    /// The backing plate under the editor and accessory bands.
+    package var body: ComposerFieldPlate { fieldChrome.body }
     /// The text area.
     private let textScroll = NSScrollView()
-    /// The placeholder.
-    package let placeholderField = ComposerPlaceholderLabel(labelWithString: "")
+    /// The native editor's pass-through placeholder.
+    package let placeholderField = ComposerPlaceholderLabel.overlay()
     /// The + circle's disc.
     private let plusDisc = ComposerFillView(fill: .glassFill, radius: ComposerLayout.cell / 2)
     /// The + button.
@@ -110,9 +115,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package let moreToolsButton = ComposerSymbolButton(
         symbol: SymbolUse(.ellipsis, ComposerSurfaceView.toolSymbol), tint: .composerGlyph, label: L10n.composerMoreTools())
     /// The box's edge, over everything inside the glass.
-    package let edge = ComposerEdgeView()
+    package var edge: ComposerFieldEdge { fieldChrome.edge }
     /// The keyboard focus ring round the box, outside the glass.
-    package let focusRing = ComposerFocusRingView()
+    package var focusRing: ComposerFocusRingView { fieldChrome.halo }
     /// Whether the field took the focus from the keyboard (Tab or F6), which draws Slack's focus ring round the box; a
     /// click into the field only darkens the edge.
     package private(set) var keyboardFocused = false {
@@ -126,13 +131,13 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The event that moved the focus into the field; tests answer it.
     package var focusEvent: @MainActor () -> NSEvent? = { NSApp.currentEvent }
     /// The tools' symbol size: Slack's 16 pt glyphs.
-    package static let toolSymbol: CGFloat = 16
+    package static let toolSymbol: CGFloat = ComposerToolbarMetrics.glyphSize
     /// Send.
     package let sendButton = ComposerSendButton()
     /// The notice row.
-    package let noticeRow = ComposerNoticeBand(
-        kind: .validation, inset: ComposerLayout.textInset, image: FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, 13)),
-        font: FabricFont.font(.composerFillQuote), look: { ComposerSurfaceView.noticeLook(glyph: .warningGlyph) })
+    package let noticeRow: ComposerNoticeBand
+    /// Retries a failed draft read without leaving this composer.
+    package let draftRetry: ContentLinkButton
     /// The trust row: what the conversation says about the trust of the people in it, while it says anything.
     package let trustRow: ComposerNoticeBand
     /// The native link whose action is selected from the current trust statement.
@@ -172,9 +177,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The formatting row.
     package private(set) lazy var formattingRow = ComposerFormattingRow(target: self, action: #selector(formatCell(_:)))
     /// The chip band.
-    private let chipScroll = NSScrollView()
+    private let chipScroll = ComposerAttachmentBand()
     /// The chips' document view.
-    private let chipDocument = ComposerFlippedView()
+    private var chipDocument: ComposerAttachmentBand.ChipDocument { chipScroll.chips }
     /// The chips shown, in order.
     package private(set) var chips: [ComposerChipView] = []
     /// The strip under the glass.
@@ -182,7 +187,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The typing line, on the strip's leading side ([C59]).
     package let typingLine = TypingLineView()
     /// The new-line hint, Slack's "Shift + Return to add a new line", on the strip's trailing side while there is text.
-    package let returnHint = NSTextField(labelWithString: "")
+    package let returnHint = ComposerAccessoryText.hintLabel()
     /// The card's own uploads running, which the upload pill shows.
     package var uploads: ComposerUploads? {
         didSet {
@@ -195,7 +200,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The bar in the composer's place, if any.
     package private(set) var replacement: (any ComposerReplacementBar)?
     /// The card's height the composer was last sized for, which caps its growth.
-    private var cardHeight: CGFloat = 700
+    private var cardHeight = ComposerFieldMetrics.defaultCardHeight
     /// The window's key notifications.
     private var keyObservers: [NotificationObservation] = []
     /// The reads of video chips' first frames.
@@ -209,6 +214,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private var measured: (width: CGFloat, cardHeight: CGFloat, value: ComposerMeasure)?
     /// The glass height the host last sized the accessory for; the host lays out again only when it changes.
     private var reportedHeight: CGFloat?
+    /// The editor height at the last host layout, to distinguish wrapping from changes to accessory bands.
+    private var reportedTextHeight: CGFloat?
+    /// The next layout was requested by a change to the editor's own height.
+    private var wrapsAtNextLayout = false
     /// The attachments revision the chips show.
     private var shownAttachments: Int?
     /// The originals the reply row has named, by event, kept while they are reply targets (a few at most).
@@ -225,32 +234,21 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// An empty composer surface following `formatting`, the app's formatting bar choice unless a test gives its own.
     package init(formatting: ComposerFormattingPreference = ComposerFormattingPreference()) {
         self.formatting = formatting
+        let retry = ContentLinkButton(title: L10n.designTryAgain(), font: FabricFont.font(.composerFillQuote))
+        draftRetry = retry
+        noticeRow = ComposerNoticeBand(
+            kind: .validation, inset: ComposerLayout.textInset,
+            image: FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, ComposerNoticeBand.glyphSize)),
+            font: FabricFont.font(.composerFillQuote), look: { ComposerSurfaceView.noticeLook(glyph: .warningGlyph) }, review: retry)
         let review = ContentLinkButton(title: L10n.timelineFixReviewDevices(), font: FabricFont.font(.composerFillQuote))
         let close = ComposerSymbolButton(symbol: SymbolUse(.xmark, 12), tint: .composerGlyph, label: L10n.composerTrustClose())
         trustReview = review
         trustClose = close
         trustRow = ComposerNoticeBand(
-            kind: .trust, inset: ComposerLayout.textInset, image: FabricSymbol.image(SymbolUse(.exclamationmarkShield, 13)),
+            kind: .trust, inset: ComposerLayout.textInset, image: FabricSymbol.image(SymbolUse(.exclamationmarkShield, ComposerNoticeBand.glyphSize)),
             font: FabricFont.font(.composerFillQuote), look: { ComposerSurfaceView.noticeLook(glyph: .metaText) }, review: review, close: close)
-        super.init(frame: CGRect(x: 0, y: 0, width: 800, height: 100))
+        super.init(frame: CGRect(origin: .zero, size: ComposerFieldMetrics.initialSize))
         identifier = NSUserInterfaceItemIdentifier("fabric.design.bottom-accessory")
-        glassContainer.spacing = 10
-        let containerContent = ComposerFlippedView()
-        containerContent.addSubview(glass)
-        glassContainer.contentView = containerContent
-        glass.cornerRadius = ComposerLayout.radius
-        glass.style = .regular
-        if #available(macOS 27.0, *) {
-            glass.effectIsInteractive = true
-        }
-        glass.identifier = NSUserInterfaceItemIdentifier("fabric.part.composer")
-        glass.contentView = content
-        content.clicked = { [weak self] in
-            self?.focusTextAtEnd()
-        }
-        addSubview(glassContainer)
-        focusRing.isHidden = true
-        addSubview(focusRing)
         buildContent()
         buildStrip()
         formatting.observe(self) { [weak self] in
@@ -277,19 +275,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         textScroll.hasVerticalScroller = true
         textScroll.autohidesScrollers = true
         textScroll.scrollerStyle = .overlay
-        chipScroll.drawsBackground = false
-        chipScroll.borderType = .noBorder
-        chipScroll.hasVerticalScroller = true
-        chipScroll.autohidesScrollers = true
-        chipScroll.documentView = chipDocument
-        placeholderField.lineBreakMode = .byClipping
-        placeholderField.maximumNumberOfLines = 1
-        placeholderField.hideFromVoiceOver()
         plusButton.target = self
         plusButton.action = #selector(openAddMenu(_:))
         carriedAddMenu.delegate = self
         plusButton.menu = carriedAddMenu
-        plusButton.pressedRadius = ComposerLayout.cell / 2
+        plusButton.pressRadius = ComposerLayout.cell / 2
         formattingButton.target = self
         formattingButton.action = #selector(toggleFormatting(_:))
         emojiButton.target = self
@@ -313,24 +303,25 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         pollRow.optionChosen = { [weak self] option in self?.composer?.choosePollOption(option) }
         pollRow.returnPressed = { [weak self] in self?.sendClicked(nil) }
         pollRow.escapePressed = { [weak self] in self?.composer?.cancelPoll() }
+        draftRetry.target = self
+        draftRetry.action = #selector(retryDraftRead(_:))
         trustReview.target = self
         trustReview.action = #selector(reviewTrust(_:))
         trustClose.target = self
         trustClose.action = #selector(closeTrust(_:))
-        body.identifier = NSUserInterfaceItemIdentifier("fabric.part.composer-body")
-        for view in [body, trustRow, noticeRow, replyRow, pollRow, formattingRow, textScroll, placeholderField, chipScroll, plusDisc, plusButton, formattingButton, emojiButton,
-            mentionButton, toolRule, commandsButton, moreToolsButton, sendButton, edge] as [NSView]
-        {
-            content.addSubview(view)
-        }
+        fieldChrome.install(
+            in: self,
+            accessories: [
+                trustRow, noticeRow, replyRow, pollRow, formattingRow, textScroll, placeholderField, chipScroll, plusDisc, plusButton,
+                formattingButton, emojiButton, mentionButton, toolRule, commandsButton, moreToolsButton, sendButton,
+            ],
+            acceptsBackgroundHit: { $0 is ComposerFillView || $0 is ComposerNoticeBand },
+            clicked: { [weak self] in self?.focusTextAtEnd() })
     }
 
     /// The strip's two labels.
     private func buildStrip() {
         strip.identifier = NSUserInterfaceItemIdentifier("fabric.part.typing-strip")
-        returnHint.lineBreakMode = .byClipping
-        returnHint.hideFromVoiceOver()
-        returnHint.alignment = .right
         strip.addSubview(typingLine)
         strip.addSubview(returnHint)
         addSubview(strip)
@@ -348,6 +339,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             if previous.textView.enclosingScrollView === textScroll {
                 textScroll.documentView = nil
             }
+            previous.attachmentDraftIsSendable = { true }
             previous.textView.focusChanged = { _ in }
             previous.textView.contentChanged = {}
             previous.textView.formatsChanged = {}
@@ -356,6 +348,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             }
         }
         self.composer = composer
+        reportedTextHeight = nil
+        wrapsAtNextLayout = false
         composer?.notEncrypted = subject.notEncrypted
         textObservers.forEach { $0.cancel() }
         textObservers = []
@@ -369,6 +363,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             return
         }
         composer.observer = self
+        composer.attachmentDraftIsSendable = { [weak self] in
+            guard let self else { return true }
+            let allowed = self.oversizedCount == 0
+            if !allowed { self.refresh() }
+            return allowed
+        }
         let view = composer.textView
         view.spelling = formatting.spelling
         view.formatsChanged = { [weak self] in
@@ -402,14 +402,21 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// Puts `bar` in the composer's place, size and glass, or brings the composer back with `nil`.
     package func showReplacement(_ bar: (any ComposerReplacementBar)?) {
+        let leaving = replacement != nil && bar == nil
         if let replacement, replacement !== bar {
             replacement.removeFromSuperview()
         }
         replacement = bar
-        if let bar, !content.subviews.contains(where: { $0 === bar }) {
-            content.addSubview(bar)
+        if let bar {
+            fieldChrome.mountReplacement(bar)
         }
         refresh()
+        // The text and its tools are drawn again at once, so the keyboard handed to the composer in the same turn (an
+        // accepted invitation's, A74) finds it shown rather than still hidden under the bar that left.
+        if leaving {
+            needsLayout = true
+            layoutSubtreeIfNeeded()
+        }
     }
 
     /// Shows what the conversation says about the trust of the people in it (`ConversationTrustModel`): the trust row while
@@ -440,8 +447,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// The card's transcript changed: a reply row waiting for its original, or showing one that changed (deleted,
     /// decrypted), reads it again.
-    package func replyPreviewMayHaveChanged() {
-        guard let target = replyTarget else {
+    package func replyPreviewMayHaveChanged(event: EventId? = nil) {
+        guard let target = replyTarget, event == nil || event == target.event else {
             return
         }
         showReply(target)
@@ -472,9 +479,20 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The accessory's height in a card `cardHeight` tall: the glass and the 20 pt under it.
     package func accessoryHeight(cardHeight: CGFloat) -> CGFloat {
         self.cardHeight = cardHeight
-        let glass = measure(width: bounds.width).glassHeight
-        reportedHeight = glass
-        return glass + ComposerLayout.bottomInset
+        let size = measure(width: bounds.width)
+        reportedHeight = size.glassHeight
+        reportedTextHeight = size.textHeight
+        return size.glassHeight + ComposerLayout.bottomInset
+    }
+
+    /// Takes the motion request once. Offscreen layouts and Reduce Motion use the same destination immediately.
+    package func takeGrowthDuration(motion: MotionSetting) -> TimeInterval {
+        let wraps = wrapsAtNextLayout
+        wrapsAtNextLayout = false
+        guard wraps, motion == .standard, FormKit.window(of: self)?.isVisible == true else {
+            return 0
+        }
+        return MotionToken.standard.seconds
     }
 
     // MARK: State
@@ -488,14 +506,21 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         if trustCopy != nil {
             rows.append(.trust(lines: trustRow.lines(forWidth: max(bounds.width - 2 * ComposerLayout.sideInset, 1))))
         }
-        if composer.notice != nil {
+        if composer.notice != nil || oversizedCount > 0 {
             rows.append(.notice(lines: noticeRow.lines(forWidth: max(bounds.width - 2 * ComposerLayout.sideInset, 1))))
         }
         if replyTarget != nil {
             rows.append(.reply)
         }
         if let poll = composer.pollDraft {
-            rows.append(.poll(fields: poll.choices.count))
+            let fields = poll.choices.count
+            let innerWidth = ComposerLayout.textWidth(glassWidth: max(bounds.width - 2 * ComposerLayout.sideInset, 0))
+            let chipRows = ComposerChipContent.rows(of: chips.map(\.content), width: max(innerWidth, 1))
+            let collapsed = rows + [.poll(fields: fields, viewport: 0)]
+            let fixed = ComposerLayout.glassHeightWithoutText(fillRows: collapsed, chipRows: chipRows) + ComposerLayout.lineHeight
+            let viewport = ComposerPollChoiceList.viewportHeight(
+                target: cardHeight * ComposerLayout.capShare - fixed, available: cardHeight - ComposerLayout.bottomInset - fixed)
+            rows.append(.poll(fields: fields, viewport: viewport))
         } else if formattingShown {
             // The poll editor hides the tools, Aa's bar with them (C44).
             rows.append(.formatting)
@@ -505,7 +530,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// What Send and the Return hint follow.
     package var sendability: ComposerSendability {
-        guard let composer else {
+        guard let composer, !composer.draftSendCheckPending else {
             return ComposerSendability(text: "", chips: 0, tooLargeChips: 0, editing: false, windowIsKey: keyState == .key)
         }
         let editing: Bool
@@ -513,9 +538,47 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         if composer.pollDraft != nil {
             // The poll editor sends once there is a question and two choices (C44): the question stands for the text.
             return ComposerSendability(
-                text: composer.pollToStart?.question ?? "", chips: 0, tooLargeChips: 0, editing: editing, windowIsKey: keyState == .key)
+                text: composer.pollToStart?.question ?? "", chips: 0, tooLargeChips: oversizedCount, editing: editing, windowIsKey: keyState == .key)
         }
-        return ComposerSendability(text: composer.textView.string, chips: composer.attachments.count, tooLargeChips: 0, editing: editing, windowIsKey: keyState == .key)
+        return ComposerSendability(
+            text: composer.textView.string, chips: composer.attachments.count, tooLargeChips: oversizedCount, editing: editing, windowIsKey: keyState == .key)
+    }
+
+    /// Reads only the byte counts cached when the chip joined the draft.
+    private var oversizedCount: Int {
+        guard let limit = attachmentLimit() else { return 0 }
+        return chips.count { $0.content.exceeds(limit: limit) }
+    }
+
+    /// Marks every refused chip, shows its reason beside the draft and reports whether the draft can upload.
+    private func refreshAttachmentLimitNotice(liveNotice: ComposerNotice?) -> Bool {
+        let limit = attachmentLimit()
+        var refusal: (name: String, warning: ComposerAttachmentSizeWarning)?
+        for chip in chips {
+            guard let limit, chip.content.exceeds(limit: limit) else {
+                chip.showFailure(nil)
+                continue
+            }
+            if refusal == nil {
+                refusal = (chip.content.name, ComposerAttachmentSizeWarning(
+                    limit: ByteCountFormatter.string(fromByteCount: limit, countStyle: .file),
+                    explanation: attachmentLimitReason(limit)))
+            }
+            chip.showFailure(refusal?.warning)
+        }
+        if let refusal {
+            noticeRow.show(refusal.name + ": " + refusal.warning.explanation)
+        } else if let liveNotice {
+            noticeRow.show(liveNotice.text, actionTitle: liveNotice.offersDraftRetry ? L10n.designTryAgain() : nil)
+        } else if !noticeRow.sentence.stringValue.isEmpty {
+            noticeRow.show("")
+        }
+        return refusal == nil
+    }
+
+    /// The notice's shared link repeats the draft lookup for this conversation.
+    @objc private func retryDraftRead(_ sender: Any?) {
+        composer?.retryDraftRead()
     }
 
     /// What the reply row answers: a rich reply's target, or the root of the thread the conversation's composer writes
@@ -567,9 +630,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             needsLayout = true
             return
         }
-        if let notice = composer.notice {
-            noticeRow.show(notice.text)
-        }
         if let uploads {
             uploadPill.show(uploads)
         }
@@ -583,8 +643,19 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             shownAttachments = composer.attachmentsRevision
             rebuildChips(composer.attachments)
         }
-        let sends = sendability.sends
-        sendButton.isTinted = sends
+        let canUpload = refreshAttachmentLimitNotice(liveNotice: composer.notice)
+        plusButton.showActivity(
+            composer.isReadingLocation ? L10n.composerLocationReading() : nil,
+            animates: composer.isReadingLocation && composer.presentation == .onScreen && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        if sendButton.isEnabled != canUpload {
+            let window = composer.window
+            let shouldMoveFocus = !canUpload && window?.firstResponder === sendButton
+            sendButton.isEnabled = canUpload
+            if shouldMoveFocus {
+                window?.selectKeyView(following: sendButton)
+            }
+        }
+        sendButton.isTinted = sendability.sends
         if !composer.textView.isHiddenOrHasHiddenAncestor {
             textFocused = composer.window?.firstResponder === composer.textView
         }
@@ -593,7 +664,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         formattingButton.isUnderlined = formattingShown
         formattingButton.toolTip = formattingShown ? L10n.composerHideFormatting() : L10n.composerShowFormatting()
         formattingButton.setVoiceOverLabel(formattingButton.toolTip)
-        edge.focused = textFocused
         let setting = composer.textView.returnSetting
         let reason = !subject.notEncrypted && composer.pollDraft == nil && SlashCommandParser.carriesModerationReason(composer.textView.string)
         if shownHint?.setting != setting || shownHint?.reason != reason {
@@ -608,8 +678,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             shownHint = (setting, reason, stripWidth(of: text))
         }
         needsLayout = true
-        let glass = measure(width: bounds.width).glassHeight
-        if glass != reportedHeight {
+        let size = measure(width: bounds.width)
+        if size.glassHeight != reportedHeight {
+            if let previous = reportedHeight, let previousText = reportedTextHeight, replacement == nil {
+                wrapsAtNextLayout = size.textHeight != previousText && size.glassHeight - previous == size.textHeight - previousText
+            }
             statistics.hostLayouts &+= 1
             heightChanged()
         }
@@ -620,10 +693,23 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         text.size().width.rounded(.up) + 4
     }
 
+    /// How the editor gained its current focus.
+    private var fieldFocus: ComposerFieldFocus {
+        if keyboardFocused && textFocused && replacement == nil {
+            return .keyboard
+        }
+        return textFocused ? .editing : .resting
+    }
+
+    /// Updates the inside outline before the next layout positions its outside halo.
+    private func refreshFieldFocus() {
+        edge.focus = fieldFocus
+    }
+
     /// The formatting bar's pressed cells for the selection, greyed while the text field lacks the focus, and the box's
     /// edge, darker while the field has the focus.
     private func refreshFormatting() {
-        edge.focused = textFocused
+        refreshFieldFocus()
         guard formattingShown, let view = composer?.textView else {
             return
         }
@@ -644,7 +730,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The placeholder hides under text, including marked text, or a block on the empty first paragraph.
     private func refreshPlaceholderVisibility() {
         let view = composer?.textView
-        placeholderField.isHidden = replacement != nil || view?.string.isEmpty == false || view?.paragraphBlock(at: 0) != nil
+        placeholderField.show(isEmpty: view?.string.isEmpty != false, startsWithBlock: view?.paragraphBlock(at: 0) != nil, isReplaced: replacement != nil)
     }
 
     /// Rebuilds the chips for the attachments, which changed: a chip already shown for the same attachment is kept with
@@ -690,19 +776,14 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// the key name bold.
     package static func hintText(_ hint: ReturnHint) -> NSAttributedString {
         let font = FabricFont.font(.returnHint)
-        let text = NSMutableAttributedString(string: hint.text, attributes: [.font: font, .foregroundColor: FabricColor.color(.composerGlyph)])
         let bold = FabricFont.font(size: font.pointSize, weight: .bold, design: .standard)
-        for range in hint.keyRanges {
-            text.addAttribute(.font, value: bold, range: range)
-        }
-        return text
+        return ComposerAccessoryText.hint(hint.text, font: font, ink: FabricColor.color(.composerGlyph), emphasis: bold, ranges: hint.keyRanges)
     }
 
     /// The line that takes the Return hint's place while a `/kick`, `/ban` or `/unban` with a reason is typed in an
     /// encrypted conversation: "The reason is not encrypted.", in the hint's font and grey.
     package static func reasonText() -> NSAttributedString {
-        NSAttributedString(
-            string: L10n.moderationReasonNotEncrypted(), attributes: [.font: FabricFont.font(.returnHint), .foregroundColor: FabricColor.color(.composerGlyph)])
+        ComposerAccessoryText.plain(L10n.moderationReasonNotEncrypted(), font: FabricFont.font(.returnHint), ink: FabricColor.color(.composerGlyph))
     }
 
     // MARK: Layout
@@ -731,26 +812,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             return ComposerMeasure(glassHeight: height.glass, textHeight: ComposerLayout.lineHeight, chipRows: chipRows)
         }
         statistics.textMeasures &+= 1
-        if !ComposerInlineCode.ranges(in: text, paragraph: NSRange(location: 0, length: text.length)).isEmpty {
-            let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fillRows, chipRows: chipRows)
-            let minimum = ComposerLayout.lineHeight
-            let available = max(cardHeight * ComposerLayout.capShare - fixed, minimum)
-            let textHeight = min(max(view.laidOutHeight(width: textWidth).rounded(.up), minimum), available)
-            return ComposerMeasure(glassHeight: fixed + textHeight, textHeight: textHeight, chipRows: chipRows)
-        }
-        let lines = Self.lines(of: text, width: textWidth)
-        let height = ComposerLayout.glassHeight(lines: lines, fillRows: fillRows, chipRows: chipRows, cardHeight: cardHeight)
-        return ComposerMeasure(glassHeight: height.glass, textHeight: CGFloat(height.visibleLines) * ComposerLayout.lineHeight, chipRows: chipRows)
-    }
-
-    /// The 22 pt lines `text` takes at `width`.
-    private static func lines(of text: NSAttributedString, width: CGFloat) -> Int {
-        guard text.length > 0, width > 0 else {
-            return 1
-        }
-        let height = text.boundingRect(with: CGSize(width: width, height: 100_000), options: [.usesLineFragmentOrigin, .usesFontLeading]).height
-        let trailingBreak = text.string.last?.isNewline == true ? 1 : 0
-        return max(Int((height / ComposerLayout.lineHeight - 0.01).rounded(.up)) + trailingBreak, 1)
+        let height = ComposerLayout.glassHeight(
+            lineBottoms: view.lineBottoms(width: textWidth), fillRows: fillRows, chipRows: chipRows, cardHeight: cardHeight)
+        let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fillRows, chipRows: chipRows)
+        return ComposerMeasure(glassHeight: height.glass, textHeight: height.glass - fixed, chipRows: chipRows)
     }
 
     /// Places the glass, its content and the strip.
@@ -761,19 +826,13 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let glassWidth = max(width - 2 * ComposerLayout.sideInset, 0)
         let glassHeight = measured.glassHeight
         let glassFrame = CGRect(x: ComposerLayout.sideInset, y: bounds.height - ComposerLayout.bottomInset - glassHeight, width: glassWidth, height: glassHeight)
-        glassContainer.frame = glassFrame
-        glass.frame = CGRect(origin: .zero, size: glassFrame.size)
-        edge.frame = CGRect(origin: .zero, size: glassFrame.size)
-        focusRing.frame = glassFrame.insetBy(dx: -ComposerFocusRingView.halo, dy: -ComposerFocusRingView.halo)
-        focusRing.isHidden = !(keyboardFocused && textFocused) || replacement != nil
-        edge.ring = !focusRing.isHidden
+        fieldChrome.place(in: glassFrame, focus: fieldFocus)
         strip.frame = CGRect(
             x: 0, y: bounds.height - ComposerLayout.stripBottom - ComposerLayout.stripHeight, width: width, height: ComposerLayout.stripHeight)
-        body.frame = CGRect(origin: .zero, size: glassFrame.size)
         layoutUploadPill(glassFrame: glassFrame)
         let tools: [NSView] = [textScroll, plusDisc, plusButton, formattingButton, emojiButton, mentionButton, toolRule, commandsButton, moreToolsButton, sendButton]
         if let replacement {
-            (tools + [trustRow, noticeRow, replyRow, formattingRow, placeholderField, chipScroll]).forEach { $0.isHidden = true }
+            (tools + [trustRow, noticeRow, replyRow, pollRow, formattingRow, placeholderField, chipScroll]).forEach { $0.isHidden = true }
             replacement.isHidden = false
             replacement.frame = CGRect(origin: .zero, size: glassFrame.size)
             strip.isHidden = true
@@ -794,27 +853,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// side, Commands; in a narrow box Slack's "⋯" right after Mention instead of the rule and Commands; Send 6 pt from the
     /// trailing edge.
     private func layoutTools(glassWidth: CGFloat, glassHeight: CGFloat) {
-        let centre = glassHeight - ComposerLayout.toolRowHeight / 2
-        let overflowing = ComposerLayout.toolsOverflow(glassWidth: glassWidth)
-        let places = ComposerLayout.toolCells(overflowing: overflowing)
-        let side = ComposerLayout.cell
-        let plus = CGRect(x: places.cells[0], y: centre - side / 2, width: side, height: side)
-        plusDisc.frame = plus
-        plusButton.frame = plus
-        for (index, tool) in [formattingButton, emojiButton, mentionButton, overflowing ? moreToolsButton : commandsButton].enumerated() {
-            tool.frame = CGRect(x: places.cells[index + 1], y: centre - side / 2, width: side, height: side)
-        }
-        toolRule.isHidden = overflowing
-        commandsButton.isHidden = overflowing
-        moreToolsButton.isHidden = !overflowing
-        if let rule = places.rules.first {
-            toolRule.frame = CGRect(x: rule, y: centre - ComposerLayout.rule.height / 2, width: ComposerLayout.rule.width, height: ComposerLayout.rule.height)
-        }
-        sendButton.frame = CGRect(
-            x: ComposerLayout.sendLeading(glassWidth: glassWidth), y: centre - ComposerLayout.sendSize.height / 2, width: ComposerLayout.sendSize.width,
-            height: ComposerLayout.sendSize.height)
-        let placed: [NSView] = [plusDisc, plusButton, formattingButton, emojiButton, mentionButton, overflowing ? moreToolsButton : commandsButton, sendButton]
-        LayoutMirror(width: glassWidth, direction: userInterfaceLayoutDirection).apply(to: placed + (places.rules.isEmpty ? [] : [toolRule]))
+        ComposerActionStrip.placeTools(
+            in: CGRect(origin: .zero, size: CGSize(width: glassWidth, height: glassHeight)),
+            leadingTools: [plusButton, formattingButton, emojiButton, mentionButton], addDisc: plusDisc, commands: commandsButton,
+            more: moreToolsButton, separator: toolRule, send: sendButton, direction: userInterfaceLayoutDirection)
     }
 
     /// The bands, the text area, the placeholder and the chip band.
@@ -850,25 +892,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             }
         }
         layoutPlaceholder(in: textFrame)
-        let chipBand = ComposerLayout.chipBandHeight(chipRows: measured.chipRows)
-        chipScroll.isHidden = chips.isEmpty
-        if !chipScroll.isHidden {
-            let bandWidth = ComposerLayout.textWidth(glassWidth: glassWidth)
-            chipScroll.frame = CGRect(x: ComposerLayout.textInset - 6, y: textFrame.maxY + ComposerLayout.textAboveChips - 6, width: bandWidth + 12, height: chipBand + 6)
-            var x: CGFloat = 6
-            var rowTop: CGFloat = 6
-            for chip in chips {
-                let size = chip.content.size
-                if x > 6, x + size.width > bandWidth + 6 {
-                    x = 6
-                    rowTop += ComposerLayout.chipHeight + ComposerLayout.chipGap
-                }
-                chip.frame = CGRect(origin: CGPoint(x: x, y: rowTop), size: size)
-                x += size.width + ComposerLayout.chipGap
-            }
-            chipDocument.frame = CGRect(x: 0, y: 0, width: bandWidth + 12, height: rowTop + ComposerLayout.chipHeight)
-            LayoutMirror(width: bandWidth + 12, direction: userInterfaceLayoutDirection).apply(to: chips)
-        }
+        chipScroll.place(
+            chipViews: chips, sizes: chips.map { $0.content.size }, under: textFrame,
+            height: ComposerLayout.chipBandHeight(chipRows: measured.chipRows), direction: userInterfaceLayoutDirection)
     }
 
     /// Slack's upload pill, centred above the box with its bottom 14 pt above the box's top edge, over the list, while the
@@ -923,7 +949,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         // A label draws its text 2 pt inside its frame; the frame starts 2 pt early so the placeholder stands where typed
         // text starts.
-        placeholderField.frame = CGRect(x: textFrame.minX - 2, y: textFrame.minY, width: textFrame.width + 4, height: ComposerLayout.lineHeight)
+        placeholderField.place(over: textFrame)
     }
 
     /// The placeholder drawn as Slack writes it, in `composerPlaceholder` at the text's 15 pt: "Message #design-review"
@@ -931,52 +957,14 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// sidebar's lock glyph against the name instead; "Message Ava Chen" for a person.
     package static func placeholderText(_ placeholder: ComposerPlaceholder) -> NSAttributedString {
         let font = FabricFont.font(.composerText)
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.minimumLineHeight = ComposerLayout.lineHeight
-        paragraph.maximumLineHeight = ComposerLayout.lineHeight
-        paragraph.lineBreakMode = .byClipping
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: font, .foregroundColor: FabricColor.color(.composerPlaceholder), .paragraphStyle: paragraph,
-            .baselineOffset: ComposerTypography.centring(font, inLine: ComposerLayout.lineHeight),
-        ]
-        let text = NSMutableAttributedString(string: placeholder.lead, attributes: attributes)
-        if placeholder.name != nil {
-            text.append(NSAttributedString(string: " ", attributes: attributes))
+        let mark: ComposerAccessoryText.RoomMark = switch placeholder.glyph {
+        case .number: .number
+        case .lock: .icon(FabricSymbol.image(SymbolUse(.lock, ComposerAccessoryText.lockSize)))
+        case .none: .none
         }
-        switch placeholder.glyph {
-        case .number where placeholder.name != nil:
-            text.append(NSAttributedString(string: "#", attributes: attributes))
-        case .lock where placeholder.name != nil:
-            if let image = FabricSymbol.image(SymbolUse(.lock, 12)) {
-                let attachment = NSTextAttachment()
-                attachment.image = Self.tinted(image)
-                attachment.bounds = CGRect(x: 0, y: -1, width: attachment.image?.size.width ?? 0, height: attachment.image?.size.height ?? 0)
-                let glyphText = NSMutableAttributedString(attachment: attachment)
-                glyphText.addAttributes(attributes, range: NSRange(location: 0, length: glyphText.length))
-                text.append(glyphText)
-            }
-        default:
-            break
-        }
-        if let name = placeholder.name {
-            text.append(NSAttributedString(string: name, attributes: attributes))
-        }
-        if let suffix = placeholder.suffix {
-            text.append(NSAttributedString(string: " " + suffix, attributes: attributes))
-        }
-        return text
-    }
-
-    /// The glyph with 2 pt after it, tinted in the placeholder's colour.
-    private static func tinted(_ symbol: NSImage) -> NSImage {
-        let size = CGSize(width: symbol.size.width + 2, height: symbol.size.height)
-        return NSImage(size: size, flipped: false) { _ in
-            FabricColor.color(.composerPlaceholder).set()
-            let rect = CGRect(x: 0, y: 0, width: symbol.size.width, height: symbol.size.height)
-            symbol.draw(in: rect)
-            rect.fill(using: .sourceAtop)
-            return true
-        }
+        return ComposerAccessoryText.placeholder(
+            lead: placeholder.lead, name: placeholder.name, suffix: placeholder.suffix, mark: mark, font: font,
+            ink: FabricColor.color(.composerPlaceholder), baseline: ComposerTypography.centring(font, inLine: ComposerLayout.lineHeight))
     }
 
     /// The typing line from the box's leading edge; the new-line hint, shown while there is text Return would send and
@@ -1024,7 +1012,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         case .stickers:
             return offersStickers ? { [weak self] in self?.stickersChosen(nil) } : nil
         case .location:
-            return offersLocation ? { [weak self] in self?.locationChosen(nil) } : nil
+            return offersLocation && !composer.isReadingLocation ? { [weak self] in self?.locationChosen(nil) } : nil
         case .poll:
             return offersPoll ? { [weak self] in self?.pollChosen(nil) } : nil
         case .removeAttachment:
@@ -1059,7 +1047,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             let control = (focus as? NSTextView)?.delegate
             let focusedTag = (focus as? NSButton)?.tag ?? (control as? NSTextField)?.tag
             guard let focusedTag, pollRow.removeButtons.contains(where: { $0.tag == focusedTag && !$0.isHidden }) else { return nil }
-            return { [weak self] in self?.pollRow.choiceRemoved(focusedTag) }
+            return { [weak self] in self?.pollRow.choiceRemoved?(focusedTag) }
         default: return nil
         }
     }
@@ -1087,8 +1075,14 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             menu.addItem(addItem(L10n.composerAddStickers(), .heartSquare, #selector(stickersChosen(_:))))
         }
         menu.addItem(addItem(L10n.composerAddFiles(), .doc, #selector(addChosen(_:))))
-        if offersLocation {
-            menu.addItem(addItem(L10n.composerAddLocation(), .location, #selector(locationChosen(_:))))
+        if offersLocation, let composer {
+            let item = addItem(L10n.composerAddLocation(), .location, #selector(locationChosen(_:)))
+            if composer.isReadingLocation {
+                item.title = L10n.composerLocationReading()
+                item.action = nil
+                item.isEnabled = false
+            }
+            menu.addItem(item)
         }
         if offersPoll {
             let item = NSMenuItem(title: L10n.composerAddPoll(), action: #selector(pollChosen(_:)), keyEquivalent: "")
@@ -1379,14 +1373,15 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         case .file(let url) where ComposerChipContent.isVideo(url):
             let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
             generator.appliesPreferredTrackTransform = true
-            generator.maximumSize = CGSize(width: 180, height: 180)
+            let limit = ComposerAttachmentMetrics.previewPixelLimit
+            generator.maximumSize = CGSize(width: limit, height: limit)
             return try? await generator.image(at: .zero).image
         case .file(let url):
             input = .file(url)
         case .image(let data, _):
             input = .data(data)
         }
-        guard let target = try? TargetPixels(180), let decoded = try? await ImageDecoder.decode(input, target: target) else {
+        guard let target = try? TargetPixels(ComposerAttachmentMetrics.previewPixelLimit), let decoded = try? await ImageDecoder.decode(input, target: target) else {
             return nil
         }
         switch decoded {

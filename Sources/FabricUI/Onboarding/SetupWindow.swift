@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 
 /// The setup window (DESIGN 3.22.1): content the main window's default 1280 × 800 pt, where the app shows the page,
 /// under a transparent title bar with the title hidden, not resizable and with its zoom button disabled, no toolbar,
@@ -17,16 +18,9 @@ package final class SetupWindowController: NSWindowController {
     /// A window showing `page`, with `appIcon` as step 1's header, drawn with the display settings `options`.
     package init(page: SetupPage, appIcon: NSImage?, options: DisplayOptionsSource) {
         pageView = SetupPageView(page: page, appIcon: appIcon, options: options)
-        let window = SetupShortcutWindow(
-            contentRect: NSRect(origin: .zero, size: SetupPageView.contentSize), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
-            backing: .buffered, defer: true)
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.isReleasedWhenClosed = false
-        window.autorecalculatesKeyViewLoop = true
-        window.standardWindowButton(.zoomButton)?.isEnabled = false
-        window.contentView = pageView
-        window.title = page.title
+        let window = SetupWindowChrome.window(for: pageView, title: page.title, size: SetupPageView.contentSize) { rect, style in
+            SetupShortcutWindow(contentRect: rect, styleMask: style, backing: .buffered, defer: true)
+        }
         super.init(window: window)
     }
 

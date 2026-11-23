@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricCore
 
 /// A member row in the read-only member window or the Details roster.
@@ -49,7 +50,16 @@ final class MemberRowView: NSTableRowView {
                 return
             }
             needsDisplay = true
-            memberCell?.isHovered = isHovered
+            memberCell?.isHovered = isHovered || isPressed
+        }
+    }
+
+    /// The table owns the active member press. Its plate has precedence over hover.
+    var isPressed = false {
+        didSet {
+            guard isPressed != oldValue else { return }
+            needsDisplay = true
+            memberCell?.isHovered = isHovered || isPressed
         }
     }
 
@@ -130,14 +140,14 @@ final class MemberRowView: NSTableRowView {
             super.drawBackground(in: dirtyRect)
             return
         }
-        guard isHovered || isFocused else {
+        guard isPressed || isHovered || isFocused else {
             return
         }
         let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        FabricColor.resolved(.rowHover, in: appearance).color.setFill()
-        let plate = bounds.insetBy(dx: MemberRowMetrics.detailsInset, dy: MemberRowMetrics.detailsVerticalInset)
-        let radius = MemberRowMetrics.detailsRadius
-        NSBezierPath(roundedRect: plate, xRadius: radius, yRadius: radius).fill()
+        let colour = FabricColor.resolved(isPressed ? .rowPressed : .rowHover, in: appearance).color
+        MemberRowLayout.drawRosterPlate(
+            in: bounds, inset: MemberRowMetrics.detailsInset, verticalInset: MemberRowMetrics.detailsVerticalInset,
+            radius: MemberRowMetrics.detailsRadius, colour: colour)
     }
 
     /// The summary table keeps AppKit selection. The Details roster expresses selection through its focus plate.
@@ -158,15 +168,10 @@ final class MemberRowView: NSTableRowView {
             text.show([])
             return
         }
-        let x = MemberRowMetrics.summaryInset
-        let y = MemberRowMetrics.summaryTextTop
-        let height = MemberRowMetrics.summaryTextHeight
-        let detailWidth = MemberRowMetrics.summaryDetailWidth
-        let detailX = bounds.width - x - detailWidth
-        let nameWidth = max(detailX - x - MemberRowMetrics.summaryColumnGap, 0)
+        let columns = MemberRowLayout.summary(in: bounds, inset: MemberRowMetrics.summaryInset, gap: MemberRowMetrics.summaryColumnGap)
         text.show([
-            RowLine(text: summary.name, frame: NSRect(x: x, y: y, width: nameWidth, height: height), style: .summary),
-            RowLine(text: summary.detail, frame: NSRect(x: detailX, y: y, width: detailWidth, height: height), style: .secondary, alignment: .trailing),
+            RowLine(text: summary.name, frame: columns.name, style: .summary),
+            RowLine(text: summary.detail, frame: columns.caption, style: .secondary, alignment: .trailing),
         ])
     }
 
@@ -180,6 +185,7 @@ final class MemberRowView: NSTableRowView {
         super.prepareForReuse()
         summary = nil
         isHovered = false
+        isPressed = false
         needsLayout = true
     }
 }

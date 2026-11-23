@@ -1,8 +1,8 @@
 package import AppKit
-internal import FabricVoIP
+internal import FabricComponents
+package import FabricVoIP
 
-/// The device menus of the call window (ES 1.6.7): the camera's, a camera section whose entries pin the camera of the
-/// next call, with the current choice checked, and the microphone's, which names the default microphone calls use.
+/// The device menus show the system audio defaults and the effective camera for the next call.
 ///
 /// The menu is rebuilt each time it opens, so a camera connected during the call appears and one that was
 /// unplugged goes. Its target object owns the mapping from menu item to choice, and the items refer to it by
@@ -12,13 +12,16 @@ package final class CallDeviceMenu: NSObject {
     private let listing: any CameraListing
     /// The choice the menu edits.
     private let choice: CallDeviceChoice
+    /// Sends the next-call choice to the host's shared preference.
+    private let choose: (CameraChoice) -> Void
     /// The choice each camera item stands for, by item tag.
     private var entries: [CameraChoice] = []
 
     /// A menu over `listing` that edits `choice`.
-    package init(listing: any CameraListing, choice: CallDeviceChoice) {
+    package init(listing: any CameraListing, choice: CallDeviceChoice, choose: ((CameraChoice) -> Void)? = nil) {
         self.listing = listing
         self.choice = choice
+        self.choose = choose ?? choice.select
     }
 
     /// The menu for the cameras connected now.
@@ -26,18 +29,23 @@ package final class CallDeviceMenu: NSObject {
         entries = []
         let menu = NSMenu(title: CallStrings.more)
         menu.autoenablesItems = false
-        let heading = NSMenuItem(title: CallStrings.cameraSection, action: nil, keyEquivalent: "")
-        heading.isEnabled = false
-        menu.addItem(heading)
-        menu.addItem(item(title: CallStrings.defaultCamera, choosing: .systemDefault))
         let cameras = listing.cameras()
-        for camera in cameras {
-            menu.addItem(item(title: camera.name, choosing: .pinned(uniqueID: camera.uniqueID)))
+        let effective: CameraChoice
+        if case .pinned(let id) = choice.camera, !cameras.contains(where: { $0.uniqueID == id }) {
+            effective = .systemDefault
+        } else {
+            effective = choice.camera
+        }
+        menu.addItem(Self.heading(CallStrings.cameraSection))
+        menu.addItem(item(title: CallStrings.defaultCamera, choosing: .systemDefault, effective: effective))
+        for (camera, title) in zip(cameras, CallCameraLabels.names(for: cameras)) {
+            menu.addItem(item(title: title, choosing: .pinned(uniqueID: camera.uniqueID), effective: effective))
+        }
+        if effective != choice.camera {
+            menu.addItem(CallMenuStatusRow.item(CallStrings.savedCameraDisconnected))
         }
         if cameras.isEmpty {
-            let none = NSMenuItem(title: CallStrings.noCameras, action: nil, keyEquivalent: "")
-            none.isEnabled = false
-            menu.addItem(none)
+            menu.addItem(CallMenuStatusRow.item(CallStrings.noCameras))
         }
         return menu
     }
@@ -48,22 +56,42 @@ package final class CallDeviceMenu: NSObject {
     package func makeMicrophoneMenu() -> NSMenu {
         let menu = NSMenu(title: CallStrings.chooseMicrophone)
         menu.autoenablesItems = false
-        let heading = NSMenuItem(title: CallStrings.microphoneSection, action: nil, keyEquivalent: "")
-        heading.isEnabled = false
-        menu.addItem(heading)
-        let entry = NSMenuItem(title: CallStrings.defaultMicrophone, action: nil, keyEquivalent: "")
-        entry.state = .on
-        entry.isEnabled = false
-        menu.addItem(entry)
+        microphoneStatus().forEach(menu.addItem)
+        menu.addItem(CallMenuStatusRow.item(CallStrings.audioSettings))
         return menu
     }
 
-    /// One camera entry: checked while it is the current choice.
-    private func item(title: String, choosing camera: CameraChoice) -> NSMenuItem {
+    /// More adds the fixed audio statuses without offering a device selection the call cannot honor.
+    package func makeMoreMenu() -> NSMenu {
+        let menu = makeMenu()
+        let audio = microphoneStatus() + [
+            Self.heading(CallStrings.speakerSection),
+            CallMenuStatusRow.item(CallStrings.defaultSpeaker, checked: true),
+            CallMenuStatusRow.item(CallStrings.audioSettings),
+            .separator(),
+        ]
+        for item in audio.reversed() { menu.insertItem(item, at: 0) }
+        return menu
+    }
+
+    /// The title and selected state under both microphone placements.
+    private func microphoneStatus() -> [NSMenuItem] {
+        [Self.heading(CallStrings.microphoneSection), CallMenuStatusRow.item(CallStrings.defaultMicrophone, checked: true)]
+    }
+
+    /// A native section heading that never takes a click or the keyboard's highlight.
+    private static func heading(_ title: String) -> NSMenuItem {
+        let heading = NSMenuItem.sectionHeader(title: title)
+        heading.isEnabled = false
+        return heading
+    }
+
+    /// One camera entry, checked when it is the effective choice.
+    private func item(title: String, choosing camera: CameraChoice, effective: CameraChoice) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: #selector(pick(_:)), keyEquivalent: "")
         item.target = self
         item.tag = entries.count
-        item.state = choice.camera == camera ? .on : .off
+        item.state = effective == camera ? .on : .off
         entries.append(camera)
         return item
     }
@@ -73,6 +101,20 @@ package final class CallDeviceMenu: NSObject {
         guard entries.indices.contains(sender.tag) else {
             return
         }
-        choice.select(entries[sender.tag])
+        choose(entries[sender.tag])
+    }
+}
+
+/// Both camera menus distinguish matching system names without displaying hardware identifiers.
+nonisolated enum CallCameraLabels {
+    /// Qualifies duplicates by a consistent ordinal regardless of the order a device list arrives in.
+    static func names(for cameras: [CameraDescription]) -> [String] {
+        let idsByName = Dictionary(grouping: cameras, by: \.name).mapValues { $0.map(\.uniqueID).sorted() }
+        return cameras.map { camera in
+            guard let ids = idsByName[camera.name], ids.count > 1, let index = ids.firstIndex(of: camera.uniqueID) else {
+                return camera.name
+            }
+            return CallStrings.numberedCamera(camera.name, number: index + 1)
+        }
     }
 }

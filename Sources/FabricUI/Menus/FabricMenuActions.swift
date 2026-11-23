@@ -47,6 +47,8 @@ package import AppKit
     @objc optional func showPeople(_ sender: Any?)
     /// View › Mentions ⌃⌘9.
     @objc optional func showMentions(_ sender: Any?)
+    /// View › All Unreads: every conversation's unread messages in the Home list's place.
+    @objc optional func showAllUnreads(_ sender: Any?)
     /// View › Threads: the shown conversation's Threads tab (DESIGN.md 3.7.3).
     @objc optional func showThreads(_ sender: Any?)
     /// View › Show Times.
@@ -96,9 +98,9 @@ package import AppKit
     @objc optional func nextUnreadConversation(_ sender: Any?)
     /// Conversation › Previous Unread ⌥⇧↑.
     @objc optional func previousUnreadConversation(_ sender: Any?)
-    /// Conversation › Go to Pinned 1 to 9 ⌘1 to ⌘9, the item's tag naming the pin's place.
+    /// Conversation › Go to Favourite › Favourite 1 to 9 ⌘1 to ⌘9, the item's tag naming the pin's place.
     @objc optional func goToPinned(_ sender: Any?)
-    /// Conversation › First Unpinned ⌥⌘1.
+    /// Conversation › Go to Favourite › First Conversation After Favourites ⌥⌘1.
     @objc optional func goToFirstUnpinned(_ sender: Any?)
     /// Conversation › Jump to Latest ⌘↓.
     @objc optional func jumpToLatest(_ sender: Any?)
@@ -148,6 +150,8 @@ package import AppKit
     @objc optional func declineCall(_ sender: Any?)
     /// Help › Fabric Help.
     @objc optional func showFabricHelp(_ sender: Any?)
+    /// Opens the existing shortcut reference from Help.
+    @objc optional func showKeyboardShortcuts(_ sender: Any?)
     /// Help › Export Logs….
     @objc optional func exportLogs(_ sender: Any?)
     /// Help › Report a Problem….
@@ -191,6 +195,8 @@ nonisolated package enum FabricMenuAction: String, CaseIterable, Sendable, Hasha
     case showPeople
     /// `showMentions(_:)`.
     case showMentions
+    /// `showAllUnreads(_:)`.
+    case showAllUnreads
     /// `showThreads(_:)`.
     case showThreads
     /// `toggleShowTimes(_:)`.
@@ -291,6 +297,8 @@ nonisolated package enum FabricMenuAction: String, CaseIterable, Sendable, Hasha
     case declineCall
     /// `showFabricHelp(_:)`.
     case showFabricHelp
+    /// `showKeyboardShortcuts(_:)`.
+    case showKeyboardShortcuts
     /// `exportLogs(_:)`.
     case exportLogs
     /// `reportProblem(_:)`.
@@ -316,7 +324,7 @@ nonisolated package enum FabricMenuAction: String, CaseIterable, Sendable, Hasha
     /// working under a sheet on the window and after Close Window (DESIGN.md 3.29.2), while every other item is
     /// disabled under a sheet.
     package static let appWide: Set<FabricMenuAction> = [
-        .openSettings, .showMainWindow, .showCallWindow, .answerCall, .declineCall, .showFabricHelp, .exportLogs, .reportProblem,
+        .openSettings, .showMainWindow, .showCallWindow, .answerCall, .declineCall, .showFabricHelp, .showKeyboardShortcuts, .exportLogs, .reportProblem,
         .contactServerSupport,
     ]
 

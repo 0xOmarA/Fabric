@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricAPI
@@ -6,6 +7,7 @@ internal import FabricMedia
 internal import FabricRuntime
 internal import FabricRichText
 internal import FabricStore
+internal import FabricStrings
 internal import FabricSync
 package import FabricAccount
 internal import FabricTextLayout
@@ -150,6 +152,8 @@ package final class MainWindowController: NSWindowController {
     let headerImages = HeaderAvatarImages()
     /// The page of a store that cannot open, while it is up ([S31]).
     package private(set) var storePage: FullPageStateView?
+    /// Replaces the conversation body while a store error takes over the card.
+    private lazy var storePageSlot = ContentStateView.BlockingSlot(view: pane.view, body: pane.body)
     /// The account the store page stands for, while it is up for a known account: the account tile shows it and the
     /// account menu checks it (3.3.5, 3.19).
     package private(set) var storePageAccount: AccountKey?
@@ -158,8 +162,8 @@ package final class MainWindowController: NSWindowController {
     /// The store page's following of the display options, while it is up: Increase Contrast turned on or off gives the
     /// page that contrast's colours.
     private var storePageOptions: DisplayOptionsRegistration?
-    /// The typing line's following of the display options (C59: its dots are still under Reduce Motion).
-    private var typingLineOptions: DisplayOptionsRegistration?
+    /// Applies changes to the typing line's motion and the sidebar's contrast.
+    private var windowDisplayOptions: DisplayOptionsRegistration?
     /// The account the window showed when it left (`forget(_:)`), until the window shows another account or the
     /// sign-in: the composition moves on from it to the next account in the menu's order (3.19).
     package private(set) var departedShownAccount: AccountKey?
@@ -202,6 +206,8 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var help: HelpWindowController?
     /// The View Source windows opened.
     package internal(set) var sources: [SourceWindowController] = []
+    /// Where View Source last opened, applied only on that display.
+    var lastSourcePosition: (display: CGRect, origin: CGPoint)?
     /// The quit question's model while it asks.
     package internal(set) var quitSheet: QuitSheetModel?
     /// The quit alert while it asks (DESIGN.md 3.30.4).
@@ -241,7 +247,15 @@ package final class MainWindowController: NSWindowController {
     /// The shell's own responder of the menu bar.
     package private(set) var commands: MenuCommandResponder?
     /// The shown account's session.
-    package private(set) var session: AccountSession?
+    package private(set) var session: AccountSession? {
+        didSet {
+            if session !== oldValue {
+                accountPresentationRevision &+= 1
+            }
+        }
+    }
+    /// The revision of the account presentation, including switches away and back to the same session.
+    package private(set) var accountPresentationRevision: UInt64 = 0
     /// The Export Logs sheet while it is presented.
     package private(set) var exportSheet: ExportLogsSheet?
     /// The Settings window, once opened.
@@ -323,7 +337,7 @@ package final class MainWindowController: NSWindowController {
     /// The number of the person's latest navigation (`startNavigation()`): a navigation that waits (another account's
     /// session to open, an event's place in its thread to be read) lands only while it is still the latest, so the
     /// window never jumps back to an older destination after the person moved on.
-    private var navigationTicket = 0
+    private(set) var navigationTicket = 0
     /// The questions shown about one conversation, closed when the window shows another (`ask(about:of:_:answer:)`).
     var conversationPrompts: [ConversationPrompt] = []
     /// Each signed-in account's UI scope (`AccountUIScope`, DESIGN.md 3.19): its session's, and the one Settings acts
@@ -466,6 +480,9 @@ package final class MainWindowController: NSWindowController {
             self?.bringForward()
         }
         pane.hostWindow = window
+        timeline.onDatePillJump = { [weak self] jump, model in
+            self?.handleDatePillJump(jump, in: model)
+        }
         pane.accountUI = { [weak self] in self?.session?.ui }
         threadCard.hostWindow = window
         window.contentViewController = shell
@@ -475,7 +492,7 @@ package final class MainWindowController: NSWindowController {
         toolbar.window = window
         window.setContentSize(Self.initialSize)
         header.options = parts.displayOptions
-        conversationCard.slots.fill(.header, with: HeaderSlotController(header: header))
+        conversationCard.slots.fill(.header, with: ViewSlotController(content: header))
         timeline.firstRowsShown = { [weak self] in
             self?.liftPaneCurtainIfReady()
         }
@@ -491,6 +508,7 @@ package final class MainWindowController: NSWindowController {
         router.register(responder, for: MenuCommandResponder.answered)
         window.delegate = router
         router.closing = { [weak self] in
+            self?.firstRun?.finished()
             self?.releaseTyping()
             // The ring mirrors leave the closing window for the screen's corner (3.25.3).
             self?.placeRingMirrors(at: .screen)
@@ -563,7 +581,7 @@ package final class MainWindowController: NSWindowController {
             }
         }
         refreshShell()
-        sidebar.showStatus(AppCopy.loadingRooms)
+        showLoadingSidebar()
         pane.showStatus(AppCopy.noRoomSelected)
         pane.navigate = { [weak self] resolution in
             self?.open(resolution)
@@ -600,8 +618,9 @@ package final class MainWindowController: NSWindowController {
         }
         let typingLine = pane.composerSurface.typingLine
         typingLine.options = shell.options.options
-        typingLineOptions = shell.options.observe { [weak typingLine] options in
+        windowDisplayOptions = shell.options.observe { [weak self, weak typingLine] options in
             typingLine?.options = options
+            self?.followSidebarPalette()
         }
         pane.editPins = { [weak self] event, choice, timeline in
             self?.editPins(event, choice, in: timeline)
@@ -614,6 +633,9 @@ package final class MainWindowController: NSWindowController {
         }
         pane.reportEvent = { [weak self] event, timeline in
             self?.presentReport(.event(timeline.room, event))
+        }
+        pane.markUnreadFrom = { [weak self] event, timeline in
+            self?.markConversationUnread(from: event, timeline)
         }
         pane.retryOutgoing = { [weak self] transaction, timeline in
             self?.retryOutgoing(transaction, in: timeline)
@@ -643,11 +665,15 @@ package final class MainWindowController: NSWindowController {
             }
             self.sendFiles(files, placement: placement, unrecorded: unrecorded)
         }
+        for composerSurface in [pane.composerSurface, threadCard.composerSurface] {
+            composerSurface.attachmentLimit = { [weak self] in self?.session?.surface.media.uploadLimit }
+            composerSurface.attachmentLimitReason = { limit in AppCopy.fileNotSent(.tooLarge(limit: limit)) }
+            composerSurface.chooseSticker = { [weak self] composer, anchor in
+                self?.chooseSticker(for: composer, from: anchor)
+            }
+        }
         pane.composerSurface.shareLocation = { [weak self] composer in
             self?.shareLocation(from: composer)
-        }
-        pane.composerSurface.chooseSticker = { [weak self] composer, anchor in
-            self?.chooseSticker(for: composer, from: anchor)
         }
         pane.composerSurface.sendPoll = { [weak self] composer, poll in
             self?.startPoll(poll, from: composer)
@@ -661,11 +687,23 @@ package final class MainWindowController: NSWindowController {
             }
             return self.threadCard.composerTimeline
         }
+        for transcript in [timeline, threadCard.timeline] {
+            transcript.requestServerSupport = { [weak self] key in
+                guard let self, let session = self.session, session.surface.key == key.account else { return }
+                restrictionAlerts.readSupportForResourceLimit(in: session)
+            }
+        }
+        pane.contactServerSupport = { [weak self] key in
+            guard let self, let session = self.session, session.surface.key == key.account, restrictionAlerts.offersSupport(for: key.account) else { return }
+            let restriction: AccountRestriction? =
+                if case .restricted(let kind, _) = session.health.restriction { kind } else { nil }
+            restrictionAlerts.showSupport(for: session, restriction: restriction)
+        }
         pane.sendAsFile = { [weak self] file, placement, transaction, timeline in
             self?.sendAsFile(file, placement: placement, replacing: transaction, in: timeline)
         }
-        pane.reviewDevices = { [weak self] transaction, timeline in
-            self?.reviewHeldDevices(of: transaction, in: timeline)
+        pane.reviewDevices = { [weak self] transaction, people, timeline in
+            self?.reviewHeldDevices(of: transaction, holding: people, in: timeline)
         }
         pane.reviewChangedIdentities = { [weak self] timeline in
             self?.reviewChangedIdentities(in: timeline)
@@ -756,8 +794,17 @@ package final class MainWindowController: NSWindowController {
             scopes: scopes, shownSession: { [weak self] in self?.session }, conversations: parts.conversations, echoClock: parts.echoClock,
             typing: typingAnnouncer, attention: parts.attention, activityLinesOffered: parts.conversationActivityOffered,
             storedRowCap: parts.storedRowCap,
+            sidebarDisclosure: { [preferences = parts.preferences] in preferences.sidebarDisclosure(for: $0) },
             rejoinHeldRoom: { [weak self] room, session in self?.joinPreviewed(room, via: [], guests: false, in: session) },
             withdrawRoomRequest: { [weak self] room, session in self?.cancelRequest(room, in: session) },
+            followDecline: { [weak self] room, session, announce in
+                let navigation = self?.navigationTicket ?? 0
+                return { [weak self, weak session] in
+                    if let self, let session {
+                        self.completeDeparture(from: room, in: session, navigation: navigation, toast: announce ? .invitationDeclined : nil)
+                    }
+                }
+            },
             previewSuccessor: { [weak self] room, via, session in self?.presentRoomPreview(.room(room), via: via, in: session) },
             heldRoomListAction: { [weak self] action, room, session in
                 guard let self else { return }
@@ -770,15 +817,21 @@ package final class MainWindowController: NSWindowController {
     }
 
     /// Shows `session`'s account: its room list in the sidebar with the scope, view and filters it had, and the
-    /// conversation it showed last (unless `restoring` is false, for a navigation that shows another one at once), or
-    /// none until one is chosen. Its history entry is already current, so returning to an account adds no entry (3.19);
-    /// a search result the account showed beside its results is not restored, as it was never a visit.
+    /// conversation it showed last (unless `restoring` is false, for a navigation that shows another one at once): at
+    /// launch `initialRoom`, the conversation last open on this Mac; with none, no conversation until the person chooses
+    /// one, never one picked for them, which would mark it read and could send a receipt (the lead's decision of
+    /// 2026-11-23). Its history entry is already current, so returning to an account adds no entry (3.19); a search
+    /// result the account showed beside its results is not restored, as it was never a visit.
     ///
     /// A session whose account left (its UI scope is dead, `AccountUIScope.isLive`) is refused: nothing of it is drawn
     /// (its room list, rail, search or health), the window stays as it is, and false is returned; a session handed back
     /// after a wait its account left during cannot reach the window.
+    ///
+    /// While first run is pending, the matching sign-in container still covers the readying account.
     @discardableResult
-    package func show(session: AccountSession, restoring: Bool = true) -> Bool {
+    package func show(
+        session: AccountSession, restoring: Bool = true, initialRoom: RoomId? = nil, keepingSignIn inline: SignInContainer? = nil
+    ) -> Bool {
         guard session.ui.isLive else {
             statistics.departedSessionsRefused += 1
             Log.ui.notice("a session whose account left was not shown")
@@ -789,9 +842,12 @@ package final class MainWindowController: NSWindowController {
         self.session = session
         departedShownAccount = nil
         dismissStorePage()
-        dismissSignInPage()
-        if case .hidden = toolbar.state {
-            toolbar.apply(.shown)
+        let keepsSetupVisible = signInPage != nil && (signInPage === inline || firstRun?.account == session.surface.key)
+        if !keepsSetupVisible {
+            dismissSignInPage()
+            if case .hidden = toolbar.state {
+                toolbar.apply(.shown)
+            }
         }
         followCallCapability(of: session)
         session.list.heldStrip.onOpen = { [weak self, weak session] index in
@@ -890,7 +946,9 @@ package final class MainWindowController: NSWindowController {
         }
         windowHealth.show(session)
         settings?.showAccounts()
-        if restoring, let room = session.shownRoom {
+        if restoring, let initialRoom {
+            session.show(initialRoom, anchor: session.openingAnchor(for: initialRoom), thread: .main)
+        } else if restoring, let room = session.shownRoom {
             // A search result shown beside the results is no visit (3.6.5): the account comes back to its history's
             // conversation, not to the old search's preview.
             if let committed = history.current?.room, committed != room {
@@ -914,6 +972,12 @@ package final class MainWindowController: NSWindowController {
     private func leaveShownAccount(for next: AccountSession?) {
         guard let leaving = session, leaving !== next else {
             return
+        }
+        if case .addAccount? = form?.kind {
+            closeForm(presentingHeld: false)
+        }
+        if firstRun?.account == leaving.surface.key {
+            firstRun?.finished()
         }
         leaving.composing.releaseAll()
         shownFacts = nil
@@ -967,11 +1031,30 @@ package final class MainWindowController: NSWindowController {
         accounts.forEach { $0.composing.releaseAll() }
     }
 
+    /// Shows the existing loading copy below the same compact placeholders that the account sidebar uses.
+    private func showLoadingSidebar() {
+        let loading = SidebarLoadingRows(listSize: .medium, label: AppCopy.loadingRooms, title: L10n.railHome(), earlyStatus: AppCopy.loadingRooms)
+        let controller = NSViewController()
+        controller.view = loading
+        sidebar.show(controller)
+        let clock = parts.clock
+        let deadline = clock.now().advanced(by: MotionToken.loadingDelay.duration)
+        tasks.spawn { [weak self, weak controller, weak loading] in
+            guard (try? await clock.sleep(until: deadline)) != nil, let controller, self?.sidebar.shown === controller else { return }
+            loading?.showsRows = true
+        }
+    }
+
     /// Shows `text` in place of an account (no account signed in, an unreadable store, a failed start, an unreadable list
     /// of accounts); a store page that was up goes, and so does the search of the account shown before (`dropSearch()`).
     /// The rail names no account: the account tile's letter, tooltip and VoiceOver label, the own avatar's name and its
     /// presence go with the account shown before, so an account that left is never named there.
     package func showStatus(_ text: String) {
+        showWindowStatus(text)
+    }
+
+    /// Clears the prior account and shows the optional status line in the two empty panes.
+    private func showWindowStatus(_ text: String?) {
         leaveShownAccount(for: nil)
         dismissStorePage()
         session = nil
@@ -1006,7 +1089,7 @@ package final class MainWindowController: NSWindowController {
 
     /// The store page ([S31], 3.3.5) with `text` and `actions`, for `account` when one is named.
     private func showStorePage(_ text: String, of account: RegisteredAccount?, actions: FullPageActions) {
-        showStatus(text)
+        showWindowStatus(nil)
         departedShownAccount = nil
         storePageAccount = account?.key
         if let account {
@@ -1025,9 +1108,7 @@ package final class MainWindowController: NSWindowController {
         // gives the page its high-contrast colours.
         let appearance = DesignAppearance(window?.effectiveAppearance ?? NSAppearance.currentDrawing(), contrast: shell.options.options.contrast)
         let page = FullPageStateView.storeCannotOpen(sentence: text, actions: actions, appearance: appearance)
-        page.frame = pane.view.bounds
-        page.autoresizingMask = [.width, .height]
-        pane.view.addSubview(page)
+        storePageSlot.show(page)
         storePage = page
         storePageOptions?.cancel()
         storePageOptions = shell.options.observe { [weak page] options in
@@ -1040,7 +1121,7 @@ package final class MainWindowController: NSWindowController {
         guard let page = storePage else {
             return
         }
-        page.removeFromSuperview()
+        storePageSlot.dismiss(page)
         storePage = nil
         storePageOptions?.cancel()
         storePageOptions = nil
@@ -1078,6 +1159,18 @@ package final class MainWindowController: NSWindowController {
         followShownConversation()
     }
 
+    /// Reveals the mounted account in the same window when its inline first run finishes.
+    func finishFirstRun(in container: SignInContainer) {
+        guard signInPage === container else {
+            return
+        }
+        dismissSignInPage()
+        if session?.ui.isLive == true {
+            toolbar.apply(.shown)
+            followShownConversation()
+        }
+    }
+
     /// Takes the sign-in page down, if it is up; the shell's views it covered are back, each as its owner left it.
     private func dismissSignInPage() {
         guard let page = signInPage else {
@@ -1098,13 +1191,18 @@ package final class MainWindowController: NSWindowController {
     /// which is brought forward first, placed on the display the run asks for (`bringForward()`). Both Help items stay
     /// enabled after Close Window, and a sheet begun on a window that is not on screen runs as a window of its own,
     /// which AppKit shows on the main display: on the window brought forward, it shows where the window shows.
-    package func presentExportLogs() {
+    package func presentExportLogs(purpose: LogExportPurpose = .export) {
         guard exportSheet == nil else {
             return
         }
-        let sheet = ExportLogsSheet(
-            model: LogExportModel(exporter: parts.exporter, time: parts.time, poster: parts.poster, screenReader: parts.screenReader), chooser: parts.chooser
-        ) { [weak self] sheet in
+        let model = LogExportModel(
+            exporter: parts.exporter, time: parts.time, poster: parts.poster, screenReader: parts.screenReader
+        ) { [weak self] model, file in
+            guard purpose == .report, let self, let sheet = exportSheet, sheet.model === model else { return }
+            dismissExportLogs(sheet)
+            parts.links.selectInFinder(file)
+        }
+        let sheet = ExportLogsSheet(model: model, chooser: parts.chooser, purpose: purpose) { [weak self] sheet in
             self?.dismissExportLogs(sheet)
         }
         exportSheet = sheet
@@ -1195,6 +1293,13 @@ package final class MainWindowController: NSWindowController {
     /// Whether navigation `ticket` is still the latest, without a word in the log.
     func isCurrentNavigation(_ ticket: Int) -> Bool {
         ticket == navigationTicket
+    }
+
+    /// A destination the person chose in another account (a person's profile) supersedes every navigation still
+    /// pending, without the search and thread changes a
+    /// navigation to a conversation makes (`startNavigation()`).
+    func supersedePendingNavigation() {
+        navigationTicket += 1
     }
 
     /// Takes down the question and the notice an older link left, before a newer one is read.
@@ -1419,8 +1524,12 @@ extension MainWindowController: DestinationNavigating {
     /// landed yet lands nowhere (`isLatestNavigation(_:)`). A conversation chosen in the list and a view or space chosen
     /// in the rail or the View and Go menus start one too (`AccountSession.personNavigated`). Open search results give
     /// way to it first (`searchGivesWay()`): every way of going somewhere leaves them, and Back shows them again.
-    func startNavigation() -> Int {
+    package func startNavigation() -> Int {
         searchGivesWay()
+        searchField.giveWay()
+        if threadCard.awaitsRoot {
+            closeThread()
+        }
         navigationTicket += 1
         return navigationTicket
     }
@@ -1451,7 +1560,9 @@ extension MainWindowController: DestinationNavigating {
                 refuseSignedOut(account)
                 return
             }
-            session.show(room, anchor: anchor == .readPosition ? session.openingAnchor(for: room) : anchor, thread: thread)
+            session.show(
+                room, anchor: anchor == .readPosition ? session.openingAnchor(for: room) : anchor,
+                thread: thread, focusConversation: true)
             parts.recording.record(.navigated(record))
             then(session)
             return
@@ -1482,7 +1593,9 @@ extension MainWindowController: DestinationNavigating {
                 self?.refuseSignedOut(account)
                 return
             }
-            opened.show(room, anchor: anchor == .readPosition ? opened.openingAnchor(for: room) : anchor, thread: thread)
+            opened.show(
+                room, anchor: anchor == .readPosition ? opened.openingAnchor(for: room) : anchor,
+                thread: thread, focusConversation: true)
             self.parts.recording.record(.navigated(record))
             then(opened)
         }
@@ -1494,7 +1607,7 @@ package final class SidebarController: NSViewController {
     /// The controller shown, if any.
     package private(set) var shown: NSViewController?
     /// The status line.
-    private let status = NSTextField(wrappingLabelWithString: "")
+    private let status = CenteredStatusLine(color: LegacyStyle.color(.secondaryLabel))
     /// Holds the shown controller's view and the status line, filling the sidebar; the locked account's state hides it
     /// whole (`LockedAccountSlots`), and the sidebar never hides it itself.
     package let body = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 600))
@@ -1504,9 +1617,6 @@ package final class SidebarController: NSViewController {
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 600))
         body.autoresizingMask = [.width, .height]
         container.addSubview(body)
-        status.alignment = .center
-        status.textColor = LegacyStyle.color(.secondaryLabel)
-        status.setVoiceOverRole(.staticText)
         body.addSubview(status)
         view = container
     }
@@ -1516,7 +1626,7 @@ package final class SidebarController: NSViewController {
         super.viewDidLayout()
         body.frame = view.bounds
         shown?.view.frame = body.bounds
-        status.frame = NSRect(x: 12, y: body.bounds.height / 2 - 20, width: max(body.bounds.width - 24, 0), height: 40)
+        status.center(in: body.bounds, region: .sidebar)
     }
 
     /// Shows `controller` in the sidebar.
@@ -1525,16 +1635,14 @@ package final class SidebarController: NSViewController {
         addChild(controller)
         body.addSubview(controller.view)
         shown = controller
-        status.isHidden = true
+        status.show(nil)
         view.needsLayout = true
     }
 
-    /// Shows `text` instead of a controller.
-    package func showStatus(_ text: String) {
+    /// Clears the controller and displays the optional fallback.
+    package func showStatus(_ text: String?) {
         remove()
-        status.stringValue = text
-        status.setVoiceOverLabel(text)
-        status.isHidden = false
+        status.show(text)
         view.needsLayout = true
     }
 

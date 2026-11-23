@@ -53,9 +53,8 @@ struct FirstRunProgressGalleryTests {
         #expect(!controller.page.marksInputError)
         #expect(controller.page.notice?.sentence.contains(reason) == true)
         #expect(controller.page.footer.trailing?.action == .makeRecoveryKey)
-        let triangles = controller.pageView.column.subviews.compactMap { $0 as? NSImageView }
-        let glyph = try #require(triangles.first)
-        #expect(triangles.count == 1)
+        let sentence = try #require(controller.page.notice?.sentence)
+        let (_, glyph) = try SetupPagesTests.warning(in: controller.pageView.column, sentence: sentence)
         #expect(glyph.frame.size == CGSize(width: 12, height: 10))
         #expect(glyph.contentTintColor == FabricColor.color(.metaText))
     }

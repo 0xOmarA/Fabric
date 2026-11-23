@@ -152,6 +152,11 @@ package final class AccountSettings {
                 facts: StoredPolicyFacts(readers: surface.readers, access: surface.account.access)))
     }
 
+    /// Reads the display name for an own device identified by the verification flow.
+    package func verificationDeviceName(_ device: DeviceId) async -> String? {
+        try? await reads.device(device, trace: .random()).displayName
+    }
+
     /// Server administration of other users (`admin.yaml`), for W14.8's person panel and member rows: offered only where
     /// the server's `m.account_moderation` grants it and only for users of the account's own server.
     package var moderation: AdminModeration {
@@ -376,6 +381,11 @@ package final class AccountSettings {
         return model
     }
 
+    /// Removes the visible sign-in code when the Devices pane is left.
+    package func dismissLoginCode() {
+        loginTokenModel?.dismiss()
+    }
+
     /// Settings › Notifications: loading until the account's notification facts were first read, then the pane's model,
     /// which follows the store, the health board and the agent's state from then on.
     package private(set) var notifications = NotificationsPane.notStarted {
@@ -391,6 +401,18 @@ package final class AccountSettings {
         }
         notifications = .loading
         followNotifications(facts: notificationFacts)
+    }
+
+    /// A retry wakes the existing reader without installing another family of observers.
+    private var rereadNotificationFacts: (() -> Void)?
+
+    /// Tries a new reading after the initial failure when the store may recover.
+    package func retryNotifications() {
+        guard case .unreadable(let failure) = notifications, failure == .transient || failure == .full,
+            let rereadNotificationFacts
+        else { return }
+        notifications = .loading
+        rereadNotificationFacts()
     }
 
     /// The account's notification facts for the pane: its delivery health is the one the window holds once the session
@@ -468,6 +490,7 @@ package final class AccountSettings {
         let commits = feed.subscribeToEveryCommit()
         let agents = agent.changes()
         let wake = WakeStream()
+        rereadNotificationFacts = { wake.notify() }
         notificationFollow.spawn {
             for await _ in commits.wakeups {
                 wake.notify()

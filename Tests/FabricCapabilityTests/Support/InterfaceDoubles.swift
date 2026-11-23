@@ -225,6 +225,10 @@ final class ScriptedPrompts: WindowPrompting {
     private(set) var reasonQuestions: [Confirmation] = []
     /// The option the user picks in a menu question, by its title; nil cancels.
     var optionTitle: String?
+    /// Titles picked ahead of `optionTitle`, one per question that offers one of them, first offered first.
+    var optionTitles: [String] = []
+    /// The person the user picks in a role member question; nil cancels.
+    var roleMember: PersonSuggestion?
     /// The menu questions asked, with their options, in order.
     private(set) var optionQuestions: [(question: Confirmation, options: [String])] = []
     /// The answers to text questions, taken in order; once none is left the question is cancelled.
@@ -284,11 +288,22 @@ final class ScriptedPrompts: WindowPrompting {
         _ question: Confirmation, options: [String], selected: Int?, on window: NSWindow?, answer: @escaping @MainActor (OptionAnswer) -> Void
     ) -> ShownPrompt {
         optionQuestions.append((question, options))
-        if let optionTitle, let index = options.firstIndex(of: optionTitle) {
+        if let queued = optionTitles.firstIndex(where: options.contains), let index = options.firstIndex(of: optionTitles[queued]) {
+            optionTitles.remove(at: queued)
+            answer(.chosen(index))
+        } else if let optionTitle, let index = options.firstIndex(of: optionTitle) {
             answer(.chosen(index))
         } else {
             answer(.cancelled)
         }
+        return .gone
+    }
+
+    /// Picks `roleMember`, as the user would from the picker's suggestions.
+    func chooseRoleMember(
+        _ question: Confirmation, picker: RoomRoleMemberPicker, on window: NSWindow?, answer: @escaping @MainActor (PersonSuggestion?) -> Void
+    ) -> ShownPrompt {
+        answer(roleMember)
         return .gone
     }
 

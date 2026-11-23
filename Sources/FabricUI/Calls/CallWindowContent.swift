@@ -175,7 +175,7 @@ nonisolated package struct CallWindowContent: Sendable, Equatable {
         if streams.sharing {
             tiles.append(.sharePreview)
         }
-        if streams.cameraTrack && facts.camera == .unmuted {
+        if streams.cameraTrack && !streams.cameraUnavailable && facts.camera == .unmuted {
             tiles.append(.selfCamera)
         }
         if streams.remoteScreen && streams.remoteCamera {
@@ -196,7 +196,11 @@ nonisolated package struct CallWindowContent: Sendable, Equatable {
         let held = holdReason(of: streams)
         let free: ControlAvailability = held.map { .unavailable($0) } ?? .available
         var row = [CallControlState(control: .microphone, availability: free, reading: ToggleReading(facts.microphone))]
-        if streams.cameraTrack {
+        if streams.cameraUnavailable {
+            if streams.cameraTrack || streams.negotiated.camera != .absent {
+                row.append(CallControlState(control: .camera, availability: .unavailable(.cameraUnavailable), reading: .off))
+            }
+        } else if streams.cameraTrack {
             row.append(CallControlState(control: .camera, availability: free, reading: ToggleReading(facts.camera)))
         } else if let availability = negotiated(streams.negotiated.camera, held: held) {
             row.append(CallControlState(control: .camera, availability: availability, reading: .off))
@@ -433,7 +437,7 @@ nonisolated package struct RingMirrorContent: Sendable, Equatable {
         self.account = account
         controls = [CallControl.decline, .answer].compactMap { control in
             switch response.button(for: control) {
-            case .absent: nil
+            case .absent, .pending: nil
             case .enabled: CallControlState(control: control, availability: .available, reading: .notAToggle)
             case .disabled(let reason): CallControlState(control: control, availability: .unavailable(reason), reading: .notAToggle)
             }

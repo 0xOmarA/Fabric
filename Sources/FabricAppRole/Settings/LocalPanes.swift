@@ -2,6 +2,7 @@ package import AppKit
 package import FabricAccount
 internal import FabricAPI
 package import FabricCallMedia
+internal import FabricComponents
 package import FabricCore
 internal import FabricE2EE
 package import FabricMedia
@@ -24,10 +25,8 @@ package final class SettingsAccountModels {
     private let parts: SettingsWindowParts
     /// The background reads, counted in the account's census so a scene's rest waits for them.
     private let tasks: ModelTasks
-    /// The notification pane, once read.
-    private let storedNotifications = ObservedValue<NotificationSettingsModel?>(nil)
-    /// The notification pane's line while it is read or after it failed.
-    private let storedLine = ObservedValue(AppCopy.notificationsLoading)
+    /// The notification pane's current reading or result.
+    private let storedNotifications = ObservedValue<NotificationsPane>(.notStarted)
     /// The ignore list as last read, with the blocks and unblocks no read has shown yet.
     private var blocked = BlockedList()
     /// The last block or unblock that failed.
@@ -148,6 +147,8 @@ package final class SettingsAccountModels {
         builtForm?.showPhotoSheet(nil)
         builtForm?.showDepartureSheet(nil)
         builtForm?.showUpgradeSheet(nil)
+        builtIdentityServer?.abandonLeave()
+        builtForm?.showIdentityServerLeave(nil)
         builtForm?.showIdentityServerSheet(nil)
         builtForm?.showFindMeSheet(nil)
         builtPrivacy?.showSheet(nil)
@@ -173,12 +174,13 @@ package final class SettingsAccountModels {
 
     /// The notification pane, once read.
     package var notifications: NotificationSettingsModel? {
-        storedNotifications.value
+        if case .ready(let model) = storedNotifications.value { return model }
+        return nil
     }
 
-    /// The notification pane's line while it is read or after it failed.
-    package var notificationsLine: String {
-        storedLine.value
+    /// The notification pane's current reading, including a store's typed failure.
+    package var notificationState: NotificationsPane {
+        storedNotifications.value
     }
 
     /// Settings opened again on the account: whether its server keeps presence is asked again, so a server that switched
@@ -323,16 +325,9 @@ package final class SettingsAccountModels {
         _ = access
     }
 
-    /// The notification pane's state now.
+    /// Records the same typed state seen by the account's existing reader.
     private func followNotifications() {
-        let (model, line): (NotificationSettingsModel?, String) =
-            switch session.settings.notifications {
-            case .notStarted, .loading: (nil, AppCopy.notificationsLoading)
-            case .unreadable: (nil, AppCopy.notificationsUnreadable)
-            case .ready(let model): (model, "")
-            }
-        storedNotifications.value = model
-        storedLine.value = line
+        storedNotifications.value = session.settings.notifications
     }
 
     /// Reads the ignore list again whenever the account's account data changes, so a block or unblock shows once sync
@@ -532,8 +527,24 @@ package final class SettingsAccountModels {
             .editing(newPassword: nil, other: AccountFormCopy.needsFullAccount)
         case .cancelled:
             .editing(newPassword: nil, other: nil)
-        case .serverFactsUnknown, .ended:
+        case .serverFactsUnknown:
             .editing(newPassword: nil, other: AccountFormCopy.passwordFailed)
+        case .ended(let end):
+            .editing(newPassword: nil, other: passwordNotice(end).map { AccountFormCopy.passwordFailed + " " + AuthCopy.connection($0) } ?? AccountFormCopy.passwordFailed)
+        }
+    }
+
+    /// Why a password change's run ended without changing it, as the profile rows say it (C-426): the server's refusal,
+    /// no answer, a restriction or an unfinishable check; none when the run gives no reason to name.
+    private static func passwordNotice(_ end: OwnerOperationEnd) -> ConnectionNotice? {
+        switch end {
+        case .ended(.failed(let reason)): ConnectionNotice(reason)
+        case .ended(.authenticationUnavailable(let impasse)): .authenticationUnavailable(impasse)
+        case .ended(.parked(.accountRestricted)): .accountRestricted(nil)
+        case .ended(.parked): .sessionNeedsAttention
+        case .interrupted(.mayHaveLeft): .noAnswer
+        case .notOwned, .storeUnreadable: .internalFault
+        case .ended(.succeeded), .ended(.cancelled), .interrupted(.held): nil
         }
     }
 
@@ -697,6 +708,10 @@ package final class SettingsAccountModels {
             }
             form.showPasswordSheet(passwordSending ? .sending : .editing(newPassword: nil, other: nil))
         case .submitPassword(let current, let new, let signOutOthers):
+            guard PasswordFormReadiness.canSubmit(
+                currentRequired: form.facts.asksCurrentPassword, hasCurrent: !current.isEmpty, hasNew: !new.isEmpty,
+                matches: true, pending: passwordSending)
+            else { return }
             passwordSending = true
             form.showPasswordSheet(.sending)
             let request = PasswordChangeRequest(current: current, signOutOthers: signOutOthers)
@@ -776,30 +791,44 @@ package final class SettingsAccountModels {
         case .submitContact(let entry):
             submitContact(entry, server: server)
         case .submitContactCode(let typed):
-            guard let pending = pendingContact, let sheet = form.contactSheet else {
+            guard let pending = pendingContact, case .enterCode(let kind, let address, _) = form.contactSheet else {
                 return
             }
-            let shown = Self.shown(pending.address)
             let number = contactSheets
-            form.showContactSheet(.finishing(sheet.kind, address: shown))
+            form.showContactSheet(.verifying(kind, address: address))
             tasks.spawn { [weak self] in
                 let outcome = await settings.contacts.enterCode(typed, for: pending)
-                self?.codeEntered(outcome, kind: sheet.kind, shown: shown, server: server, sheet: number)
+                self?.codeEntered(outcome, kind: kind, shown: address, server: server, sheet: number)
             }
         case .resendContact:
-            guard let pending = pendingContact, let sheet = form.contactSheet else {
+            guard let pending = pendingContact, let resending = form.contactSheet?.startResending else {
                 return
             }
             let number = contactSheets
+            form.showContactSheet(resending)
             tasks.spawn { [weak self] in
                 let start = await settings.contacts.resend(pending)
-                self?.started(start, kind: sheet.kind, shown: Self.shown(pending.address), server: server, sheet: number)
+                guard let self, contactSheets == number, form.contactSheet == resending else { return }
+                switch start {
+                case .refused(let refusal):
+                    form.showContactSheet(resending.resendRefused(Self.sentence(refusal, server: server)))
+                case .notPermittedByServer, .serverFactsUnknown, .needsFullAccount:
+                    form.showContactSheet(resending.resendRefused(AccountFormCopy.addressFailed))
+                case .enterCode, .followTheLink, .openedAccountPage:
+                    started(start, kind: resending.kind, shown: Self.shown(pending.address), server: server, sheet: number)
+                }
             }
         case .finishContact:
             guard let pending = pendingContact, let sheet = form.contactSheet else {
                 return
             }
-            finishContact(pending, kind: sheet.kind, server: server)
+            switch sheet {
+            case .confirming:
+                finishContact(pending, kind: sheet.kind, via: .link, server: server)
+            case .verifiedCode(_, _, _, canRetry: true):
+                finishContact(pending, kind: sheet.kind, via: .code, server: server)
+            default: break
+            }
         case .closeContactSheet:
             pendingContact = nil
             contactSheets += 1
@@ -990,13 +1019,13 @@ package final class SettingsAccountModels {
     /// The code page's Verify of the add sheet numbered `sheet` answered: a validated code adds the address; otherwise
     /// the code page says why. An answer for a sheet that was closed since changes nothing.
     private func codeEntered(_ outcome: ContactCodeOutcome, kind: ContactKind, shown: String, server: String, sheet: Int) {
-        guard contactSheets == sheet, let pending = pendingContact, form.contactSheet != nil else {
+        guard contactSheets == sheet, let pending = pendingContact, case .verifying = form.contactSheet else {
             return
         }
         let problem: String
         switch outcome {
         case .submitted(.validated):
-            finishContact(pending, kind: kind, server: server)
+            finishContact(pending, kind: kind, via: .code, server: server)
             return
         case .submitted(.wrongCode), .invalid:
             problem = AccountFormCopy.wrongCode
@@ -1013,16 +1042,16 @@ package final class SettingsAccountModels {
         form.showContactSheet(.enterCode(kind, address: shown, problem: problem))
     }
 
-    /// Adds `pending`'s validated address: the sheet closes and the card lists it, or the page says why.
-    private func finishContact(_ pending: ContactValidation, kind: ContactKind, server: String) {
+    /// Adds the validated address, keeping the original challenge method for the result and a retry.
+    private func finishContact(_ pending: ContactValidation, kind: ContactKind, via method: ContactValidationMethod, server: String) {
         let settings = session.settings
         let shown = Self.shown(pending.address)
-        let codePage = if case .enterCode = form.contactSheet { true } else { false }
         let number = contactSheets
-        form.showContactSheet(.finishing(kind, address: shown))
+        let finishing = ContactSheetState.finishing(kind, address: shown, via: method)
+        form.showContactSheet(finishing)
         tasks.spawn { [weak self] in
             let outcome = await settings.contacts.finishAdding(pending)
-            guard let self, contactSheets == number, form.contactSheet != nil else {
+            guard let self, contactSheets == number, form.contactSheet == finishing else {
                 return
             }
             let problem: String?
@@ -1032,14 +1061,33 @@ package final class SettingsAccountModels {
                 form.showContactSheet(nil)
                 refreshForm()
                 return
-            case .notValidatedYet: problem = AccountFormCopy.linkNotOpened
+            case .notValidatedYet:
+                let challenge: ContactSheetState = method == .code
+                    ? .enterCode(kind, address: shown, problem: AccountFormCopy.codeExpired)
+                    : .confirming(kind, address: shown, problem: AccountFormCopy.linkNotOpened)
+                form.showContactSheet(challenge)
+                return
             case .refused(let refusal): problem = Self.sentence(refusal, server: server)
-            case .cancelled: problem = nil
+            case .cancelled: problem = method == .code ? AccountFormCopy.addingAddressCancelled : nil
             case .openedAccountPage, .notPermittedByServer, .serverFactsUnknown, .needsFullAccount, .ended: problem = AccountFormCopy.addressFailed
             }
-            form.showContactSheet(
-                codePage && outcome != .notValidatedYet
-                    ? .enterCode(kind, address: shown, problem: problem) : .confirming(kind, address: shown, problem: problem))
+            switch method {
+            case .code:
+                let canRetry = Self.mayRetryAdding(outcome)
+                let sentence = !canRetry && problem == AccountFormCopy.addressFailed ? AccountFormCopy.cannotAddAddress : problem
+                form.showContactSheet(.verifiedCode(kind, address: shown, problem: sentence, canRetry: canRetry))
+            case .link:
+                form.showContactSheet(.confirming(kind, address: shown, problem: problem))
+            }
+        }
+    }
+
+    /// A known short-lived refusal or cancelled authentication can retry the same validation session.
+    private static func mayRetryAdding(_ result: ContactChangeOutcome) -> Bool {
+        switch result {
+        case .cancelled, .serverFactsUnknown, .ended(.notOwned),
+            .refused(.failed(.connectivity)), .refused(.failed(.rateLimited)), .refused(.failed(.serverUnavailable)): true
+        default: false
         }
     }
 
@@ -1282,6 +1330,8 @@ package struct SettingsWindowParts {
     package let openURL: (URL) -> Void
     /// The banners' fixes, which the notification pane's buttons share.
     package let bannerActions: any BannerActions
+    /// The live C37 storage warning of the main window's shown account.
+    package var storageWarning: () -> HealthCard? = { nil }
     /// The damaged `ui.sqlite` files.
     package let damagedFiles: any DamagedUIStateAccess
     /// The draft store salvaged drafts go back into.
@@ -1342,6 +1392,9 @@ nonisolated package struct ReadOrder: Sendable, Equatable {
         started += 1
         return started
     }
+
+    /// Whether no newer request has started.
+    package func isLatest(_ read: Int) -> Bool { read == started }
 
     /// Whether read `read`'s answer may be shown: no later read's answer was shown. Admitting it makes it the newest.
     package mutating func admits(_ read: Int) -> Bool {

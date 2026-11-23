@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricStore
@@ -50,6 +51,97 @@ struct UnreadSinceBarTests {
         #expect(updates.allSatisfy { $0.lineOffset.map { abs($0 - Double(recorder.rest)) < 1 } == true }, "\(updates)")
         #expect(updates.allSatisfy { $0.lineOffset.map { $0 >= Double(recorder.barBottom) } == true }, "the bar covers the New line: \(updates)")
         #expect(updates.allSatisfy { !$0.unreadPill }, "\(updates)")
+    }
+
+    /// A41 covers a preceding wrapped message as a unit and releases it as soon as the reader scrolls.
+    @Test func theNarrowUnreadLandingKeepsPrecedingWordsClearOfTheBar() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Bar", members: [ListsStore.alice])
+        let words = String(repeating: "An earlier message wraps in the narrow pane. ", count: 8)
+        _ = try await store.sync((1...300).map {
+            ListsMessage("$m\($0)", in: Self.room, body: $0 == 10 ? words : "words", at: 1_700_000_100_000 + Int64($0) * 1_000)
+        })
+        try await store.receipt(Self.room, from: StartCase.me, at: "$m10")
+        let window = TimelineWindow(store: store)
+        window.window.setContentSize(CGSize(width: 456, height: 330))
+        let timeline = window.timeline
+        let model = window.model(of: Self.room, anchor: .readPosition)
+        let lastRead = TimelineRowID.item(.event(try EventId("$m10")))
+
+        // Act
+        timeline.show(model, history: window.pagination)
+        _ = await window.settle(model)
+        timeline.view.layoutSubtreeIfNeeded()
+        let previous = try #require(timeline.index(of: lastRead))
+        let marker = try #require(timeline.index(of: .readMarker))
+        let previousView = try #require(timeline.table.rowView(atRow: previous, makeIfNecessary: false) as? TimelineRowView)
+        let markerView = try #require(timeline.table.rowView(atRow: marker, makeIfNecessary: false) as? TimelineRowView)
+        let firstUnreadView = try #require(timeline.table.rowView(atRow: marker + 1, makeIfNecessary: false) as? TimelineRowView)
+        let ink = previousView.textFrames.map { timeline.table.convert($0, from: previousView) }
+        let viewport = timeline.scrollView.contentView.documentVisibleRect
+        let cover = CGRect(x: viewport.minX, y: viewport.minY, width: viewport.width, height: 36)
+        let frame = timeline.table.rect(ofRow: previous)
+        let surface = timeline.unreadInkCover
+        let banner = timeline.unreadBar.frame
+        let landing = (previous: timeline.isCoveredByUnreadLanding(previous), marker: timeline.isCoveredByUnreadLanding(marker), mask: surface.frame)
+        let shown = !surface.isHidden
+        let markerInk = markerView.textFrames.map { timeline.table.convert($0, from: markerView) }
+        timeline.hoverChanged(firstUnreadView, hovering: true)
+        let afterHover = (shown: !surface.isHidden, frame: surface.frame)
+        previousView.setAccessibilityFocused(true)
+        let whileFocused = surface.isHidden
+        previousView.setAccessibilityFocused(false)
+        let afterFocus = (shown: !surface.isHidden, frame: surface.frame)
+        timeline.scroll(toY: viewport.minY - 16)
+        let afterScroll = (visible: !surface.isHidden, frame: timeline.table.rect(ofRow: previous))
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(ink.contains { $0.intersects(cover) })
+        #expect(shown && landing.previous && !landing.marker)
+        #expect(landing.mask.height == frame.maxY - viewport.minY)
+        #expect(landing.mask.contains(banner))
+        #expect(afterHover.shown && afterHover.frame == landing.mask)
+        #expect(whileFocused && afterFocus.shown && afterFocus.frame == landing.mask)
+        #expect(!markerInk.isEmpty && !markerInk.contains { $0.intersects(cover) })
+        #expect(!afterScroll.visible && afterScroll.frame == frame)
+    }
+
+    /// B-56 covers the read words even when a short unread tail makes the New line land further down.
+    @Test func theUnreadBannerClearsItsBandWhenTheLiveEndLimitsTheLanding() async throws {
+        // Arrange
+        let store = try await Self.storeReadUpTo("$m298")
+        let window = TimelineWindow(store: store)
+        window.window.setContentSize(CGSize(width: 456, height: 330))
+        let timeline = window.timeline
+        let model = window.model(of: Self.room, anchor: .readPosition)
+
+        // Act
+        timeline.show(model, history: window.pagination)
+        _ = await window.settle(model)
+        window.layout()
+        let marker = try #require(timeline.index(of: .readMarker))
+        let visible = timeline.scrollView.contentView.documentVisibleRect
+        let markerOffset = timeline.table.rect(ofRow: marker).minY - visible.minY
+        let cover = CGRect(x: visible.minX, y: visible.minY, width: visible.width, height: 36)
+        let covered = window.rowViews().filter { index, row in
+            index < marker && row.textFrames.contains { timeline.table.convert($0, from: row).intersects(cover) }
+        }
+        let drawn = covered.keys.filter { !timeline.isCoveredByUnreadLanding($0) }
+        let markerCovered = timeline.isCoveredByUnreadLanding(marker)
+        let mask = timeline.unreadInkCover
+        let coversGlass = !mask.isHidden && mask.frame.contains(timeline.unreadBar.frame)
+        let bannerShown = !timeline.unreadBar.isHidden
+        let atLiveEnd = timeline.isPinnedToLiveEdge
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(atLiveEnd && bannerShown && markerOffset > 64)
+        #expect(!markerCovered && coversGlass)
+        #expect(!covered.isEmpty && drawn.isEmpty)
     }
 
     /// While the person reads the window (key and visible), reading some of the unread messages (the receipt moves to

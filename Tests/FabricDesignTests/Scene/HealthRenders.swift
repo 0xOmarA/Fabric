@@ -23,6 +23,11 @@ struct HealthRenders {
     /// The server's reason a restriction quotes.
     static let reason = "Your account is under review after several spam reports."
 
+    /// The footer's health lines, without the account's recovery reminder that A62 keeps beside them in the sidebar.
+    static func healthLines(of health: WindowHealth) -> [String] {
+        health.footer.lines.map(\.text).filter { $0 != BannerCopy.recoverySidebar }
+    }
+
     /// With row 19's pinned usage-limit notice: the notice's card (warning, the monthly-users sentence, Contact
     /// Administrator… and Show Notice, no close); then a suspension with the notifications line, which puts the
     /// suspension's card up and the notice and the notifications under it as tier-2 lines; then the account locked
@@ -49,15 +54,15 @@ struct HealthRenders {
             var lines: [[String]] = []
             try await scene.settle("the notice's card") { health.card.card != nil }
             cards.append(health.card.card)
-            lines.append(health.footer.lines.map(\.text))
+            lines.append(Self.healthLines(of: health))
             outputs += try await Self.renders("notice", in: scene, into: folder)
 
             process.restrictions.apply(.restricted(key, .suspended, reason: UserText(Self.reason)))
             await process.environment.board.report(.problem(.loginItemNeedsApproval), from: .poster, account: key)
             await scene.advanceFromRest(by: DeliveryNoticeHold.settle)
-            try await scene.settle("the suspension's card") { health.card.card?.fact == .health(.session(.restricted(.suspended))) && health.footer.lines.count == 2 }
+            try await scene.settle("the suspension's card") { health.card.card?.fact == .health(.session(.restricted(.suspended))) && Self.healthLines(of: health).count == 2 }
             cards.append(health.card.card)
-            lines.append(health.footer.lines.map(\.text))
+            lines.append(Self.healthLines(of: health))
             outputs += try await Self.renders("suspended-with-lines", in: scene, into: folder)
 
             let space = try #require(manifest.rooms[.fabricDesign])
@@ -74,7 +79,7 @@ struct HealthRenders {
             process.restrictions.apply(.restricted(key, .locked, reason: UserText(Self.reason)))
             try await scene.settle("the locked views") { window.lockedSlots.state == .locked }
             cards.append(health.card.card)
-            lines.append(health.footer.lines.map(\.text))
+            lines.append(Self.healthLines(of: health))
             let rightCardLocked = window.split.isRightCardShown
             let lockedSpace = spaces.tiles.first { $0.kind == .space(space) }.map { (ring: $0.isChosen, alpha: $0.alphaValue) }
             outputs += try await Self.renders("locked", in: scene, into: folder)
@@ -132,7 +137,7 @@ struct HealthRenders {
             cards.append(health.card.card)
             outputs += try await Self.renders("resource-limit", in: scene, into: folder)
 
-            let text = ResourceLimit(adminContact: UserText("Priya in #ops"), message: nil)
+            let text = ResourceLimit(adminContact: UserText("@administrator:example.org"), message: nil)
             await board.report(.problem(.resourceLimited(text, retry: .syncRetrying)), from: .requests, account: key)
             await scene.advance(by: DeliveryNoticeHold.minimumShown)
             try await scene.settle("the resource limit's card without a close button") { health.card.card?.dismissible == false }
@@ -167,7 +172,7 @@ struct HealthRenders {
         // Assert
         #expect(run.value.outputs.count == 10)
         #expect(run.value.cards.map { $0?.buttons.count } == [1, 0])
-        #expect(run.value.cards.last??.quotes == ["Administrator: Priya in #ops"])
+        #expect(run.value.cards.last??.administrator == "Administrator: @administrator:example.org")
         for output in run.value.outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
         }

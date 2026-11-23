@@ -92,9 +92,11 @@ struct FindMeHelp: View {
     /// The line.
     var body: some View {
         let sentence = findMe.mixed ? L10n.findMeHelp() + " " + L10n.findMeNotCheckedYet(server: findMe.server) : L10n.findMeHelp()
-        PrefsText(sentence, role: .prefsHelp, colour: .fixed(.metaText)).padding(.bottom, 10)
-        if let failure = findMe.failure {
-            PrefsErrorLine(failure).padding(.bottom, 10)
+        FormSectionBody(.settingsNotes) {
+            PrefsText(sentence, role: .prefsHelp, colour: .fixed(.metaText))
+            if let failure = findMe.failure {
+                PrefsErrorLine(failure)
+            }
         }
     }
 }
