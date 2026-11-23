@@ -90,6 +90,9 @@ package final class SpaceBrowserPageController: NSViewController {
     /// The header, the scrolling groups and the footer band.
     override package func loadView() {
         let root = FormSurfaceView(fill: .cardBackground, edge: nil, radius: SpaceBrowserLayout.flatRadius)
+        root.setAccessibilityElement(true)
+        root.setAccessibilityRole(.group)
+        root.setAccessibilityLabel(spaceName.isEmpty ? FormsCopy.conversationsTitle : FormsCopy.conversationsIn(spaceName))
         root.translatesAutoresizingMaskIntoConstraints = placement == .page
         joinAll.target = self
         joinAll.action = #selector(joinAllPressed)
@@ -155,11 +158,22 @@ package final class SpaceBrowserPageController: NSViewController {
         return address ?? ""
     }
 
+    /// The header's close button, the page's first keyboard stop.
+    private let closeButton = FormButton(symbol: SymbolUse(.xmark, 13, .semibold), label: FormsCopy.close, ink: .metaText)
+
+    /// The first keyboard stop in the page.
+    package var keyboardTarget: NSView { closeButton }
+
+    /// Moves keyboard focus to the page.
+    package func focus() {
+        _ = view
+        FormKit.window(of: view)?.makeFirstResponder(keyboardTarget)
+    }
+
     /// The 78 pt header: the title and the close button, then the topic or the address.
     private func makeHeader() -> NSView {
         let header = FormSurfaceView(fill: nil, edge: nil, radius: SpaceBrowserLayout.flatRadius)
         let title = FormKit.label(spaceName.isEmpty ? FormsCopy.conversationsTitle : FormsCopy.conversationsIn(spaceName), font: FabricFont.font(.headerTitle), ink: .nameText)
-        let closeButton = FormButton(symbol: SymbolUse(.xmark, 13, .semibold), label: FormsCopy.close, ink: .metaText)
         closeButton.translatesAutoresizingMaskIntoConstraints = false
         closeButton.target = self
         closeButton.action = #selector(closePressed)

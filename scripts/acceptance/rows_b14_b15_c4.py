@@ -357,6 +357,7 @@ def b14(t: Row) -> None:
         # The hierarchy and joining through the space.
         app.in_app_menu(query, "Browse Conversations", "Space menu")
         app.wait_for("the space browser", 60, label=f"Conversations in {space_name}")
+        t.check(app.find(role="AXSheet") is None, "the space browser opens in the conversation card, not a sheet")
         for name in (child_name, sub_name, grand_name):
             t.wait(f"the space browser's row of “{name}”", lambda: row_named(app, name), 60)
         t.note(f"the space browser lists the space's room “{child_name}”, its subspace “{sub_name}” and the "
@@ -378,12 +379,12 @@ def b14(t: Row) -> None:
                f"{state_of(bob, root, 'm.space.child', child)}")
         t.wait(f"the row of “{child_name}” to leave the space browser", lambda: row_named(app, child_name) is None, 60)
         t.note(f"the space browser no longer lists “{child_name}”")
-        sheet = app.find(role="AXSheet")
-        close = sheet and under(app, sheet, "AXButton", "Close")
+        browser = app.find(role="AXGroup", exact=f"Conversations in {space_name}")
+        close = browser and under(app, browser, "AXButton", "Close")
         if not close:
-            raise Fail("the space browser sheet has no Close button")
+            raise Fail("the space browser has no Close button")
         app.press(f"path={close['path']}")
-        t.wait("the space browser to close", lambda: app.find(role="AXSheet") is None, 30)
+        t.wait("the space browser to close", lambda: app.find(role="AXGroup", exact=f"Conversations in {space_name}") is None, 30)
 
         # Adding a room to the space.
         t.check(not child_edge(alice, root, mine), f"before adding, the server holds no edge from the space to "

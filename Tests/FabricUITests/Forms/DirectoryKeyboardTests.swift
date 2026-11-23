@@ -122,8 +122,9 @@ struct DirectoryKeyboardTests {
         let gateway = ScriptedRoomGateways(script)
         let model = SpaceExplorerModel(space: try RoomId("!lobby:example.org"), browser: gateway, time: ManualTimeSource().timeSource)
         var opened: [RoomId] = []
-        let controller = FormHosting.spaceExplorer(model, spaceName: "Fabric", open: { opened.append($0) }, close: {})
-        let page = try #require(controller as? SpaceBrowserPageController)
+        let page = SpaceBrowserPageController(model: model, spaceName: "Fabric", topic: nil, placement: .window(CGSize(width: 820, height: 640)))
+        page.openJoined = { opened.append($0) }
+        page.close = {}
         let window = DirectoryPointerTests.window(for: page)
         model.load()
         await model.settled()

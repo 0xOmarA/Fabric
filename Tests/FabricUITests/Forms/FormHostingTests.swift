@@ -127,7 +127,7 @@ struct FormHostingTests {
         let sizes = [
             Self.fittingSize(FormHosting.createRoom(create)), Self.fittingSize(FormHosting.invite(invite, close: {})),
             Self.fittingSize(FormHosting.roomSettings(settings, chooser: FixedFileChooser(destination: nil, source: nil))), Self.fittingSize(directory),
-            Self.fittingSize(FormHosting.spaceExplorer(space) {}), Self.fittingSize(FormHosting.report(report, subject: subject, close: {})),
+            Self.fittingSize(SpaceBrowserPageController(model: space, spaceName: "", topic: nil, placement: .window(CGSize(width: 820, height: 640)))), Self.fittingSize(FormHosting.report(report, subject: subject, close: {})),
         ]
 
         // Assert

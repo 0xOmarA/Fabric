@@ -1,4 +1,3 @@
-package import FabricCore
 internal import FabricComponents
 package import AppKit
 package import Foundation
@@ -105,17 +104,6 @@ package enum FormHosting {
     /// The room settings form, whose Choose Photo… asks `chooser` for a picture.
     package static func roomSettings(_ model: RoomSettingsModel, chooser: any FileChoosing) -> NSViewController {
         RoomSettingsTabController(model: model, chooser: chooser)
-    }
-
-    /// The space browser of the space named `spaceName` with `topic`, in a sheet of its own; Return on a joined child's
-    /// row hands it to `open`, and its close button and Escape call `close`.
-    package static func spaceExplorer(
-        _ model: SpaceExplorerModel, spaceName: String = "", topic: String? = nil, open: ((RoomId) -> Void)? = nil, close: @escaping () -> Void
-    ) -> NSViewController {
-        let page = SpaceBrowserPageController(model: model, spaceName: spaceName, topic: topic, placement: .window(CGSize(width: 820, height: 640)))
-        page.openJoined = open
-        page.close = close
-        return page
     }
 
     /// The report form, with the target's title in the in-sheet header and the window's accessibility name.

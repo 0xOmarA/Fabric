@@ -26,6 +26,8 @@ struct RoomBrowserPresence {
         case directory(DirectoryPageController)
         /// A read-only look at an unjoined room.
         case preview(RoomPreviewPageController)
+        /// A space's conversations (Browse Conversations, 3.16.3).
+        case space(SpaceBrowserPageController)
     }
 
     /// Whether the rail's Browse entry is the selected destination.
@@ -45,6 +47,12 @@ extension MainWindowController {
     /// The mounted preview, while it is the active page.
     package var roomPreviewPage: RoomPreviewPageController? {
         if case .preview(let page)? = roomBrowser?.page { return page }
+        return nil
+    }
+
+    /// The mounted space browser, while it is the active page.
+    package var spaceBrowserPage: SpaceBrowserPageController? {
+        if case .space(let page)? = roomBrowser?.page { return page }
         return nil
     }
 
@@ -116,14 +124,22 @@ extension MainWindowController {
         case .preview(let page):
             conversationCard.slots.fill(.overlay, with: page)
             page.focus()
+        case .space(let page):
+            conversationCard.slots.fill(.overlay, with: page)
+            page.focus()
         }
     }
 
-    /// Escape and Back return a result preview to its directory. Closing the directory reveals the conversation.
+    /// Escape and Back cancel a space's Join All question first, and return a result preview (or a space browser opened
+    /// over the directory) to its directory. Closing the directory reveals the conversation.
     @discardableResult
     func leaveRoomBrowserPage() -> Bool {
         guard let roomBrowser else { return false }
-        if roomPreviewPage != nil, roomBrowser.returnToDirectory {
+        if let space = spaceBrowserPage, space.question != nil {
+            space.model.cancelJoinAll()
+            return true
+        }
+        if directoryPage == nil, roomBrowser.returnToDirectory {
             presentDirectory()
         } else {
             closeRoomBrowser(restoringFocus: true)

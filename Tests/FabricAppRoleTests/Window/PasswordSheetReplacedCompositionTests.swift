@@ -1,5 +1,5 @@
 import FabricAPI
-@testable import FabricAppRole
+import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricTestScratchTesting
@@ -14,8 +14,8 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct PasswordSheetReplacedCompositionTests {
-    /// Change Password asks for the password; the space explorer, a form that holds nothing typed, opens on the window
-    /// meanwhile (Browse opens in the window's pane and New Room keeps the prompt waiting for its typed text). The change
+    /// Change Password asks for the password; Manage Packs, a form that holds nothing typed, opens on the window meanwhile
+    /// (Browse opens in the window's pane and New Room keeps the prompt waiting for its typed text). The change
     /// ends cancelled with nothing sent but its first request; a second change shows the password sheet again.
     @Test func aReplacedPasswordSheetCancelsItsOperationAndTheNextPromptShows() async throws {
         // Arrange
@@ -33,9 +33,9 @@ struct PasswordSheetReplacedCompositionTests {
         await open.scene.settle { SettingsCompositionTests.showsStageSheet(open.window.form, of: stages) }
 
         // Act
-        open.window.presentSpaceExplorer(of: open.rooms[0])
+        open.window.manageImagePacks(returningTo: nil)
         await open.scene.settle { firstEnd.outcome != nil }
-        let replaced: Bool = if case .spaceExplorer? = open.window.form?.kind { true } else { false }
+        let replaced: Bool = if case .managePacks? = open.window.form?.kind { true } else { false }
         let ended = firstEnd.outcome
         first.cancel()
         let sentByFirst = transport.count(.post, path)

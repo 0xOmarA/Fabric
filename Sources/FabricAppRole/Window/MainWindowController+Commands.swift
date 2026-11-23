@@ -829,8 +829,6 @@ package enum PresentedFormKind {
     case invite(InviteModel)
     /// Room Info › Report Room, a profile's Report User.
     case report(ReportModel)
-    /// Room Info › Explore Space.
-    case spaceExplorer(SpaceExplorerModel)
     /// An operation that waits for the user's authentication.
     case authentication(UIAStageModel)
     /// Signing in again as the same user and device.
@@ -848,7 +846,7 @@ package enum PresentedFormKind {
     case encryption(EncryptionSheet)
 
     /// What quitting with the form open loses, said as the question over it says it (`FabricApplication`), or nil when
-    /// it loses nothing (browsing the directory, exploring a space, previewing a room), so a quit takes it down without
+    /// it loses nothing (an Activity sheet, Manage Packs, an encryption or server-support sheet), so a quit takes it down without
     /// asking.
     var lossAtQuit: String? {
         switch self {
@@ -856,7 +854,7 @@ package enum PresentedFormKind {
         case .invite: AppCopy.quitLosesInvitations
         case .report: AppCopy.quitLosesReport
         case .authentication, .reauthentication, .addAccount: AppCopy.quitCancelsAuthentication
-        case .spaceExplorer, .activityLines, .managePacks, .encryption, .serverSupport: nil
+        case .activityLines, .managePacks, .encryption, .serverSupport: nil
         }
     }
 
@@ -865,7 +863,7 @@ package enum PresentedFormKind {
     var holdsTypedText: Bool {
         switch self {
         case .createRoom, .invite, .report, .addAccount: true
-        case .spaceExplorer, .authentication, .reauthentication, .activityLines, .managePacks, .encryption, .serverSupport: false
+        case .authentication, .reauthentication, .activityLines, .managePacks, .encryption, .serverSupport: false
         }
     }
 

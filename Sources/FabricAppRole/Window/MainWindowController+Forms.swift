@@ -135,28 +135,27 @@ extension MainWindowController {
         }
     }
 
-    /// Room Info › Explore Space: the explorer of `space`, loading its first page, titled with the space's name and its
-    /// topic in the header's second row (DESIGN.md 3.16.3).
+    /// Browse Conversations (the Space menu, Room Info › Explore Space): the explorer of `space` in the conversation
+    /// card, as the directory shows (3.16.3, A101), loading its first page, titled with the space's name and its topic
+    /// in the header's second row. Opening a joined conversation leaves it; Escape, Back and Close return to what the
+    /// card showed before.
     func presentSpaceExplorer(of space: RoomId) {
-        guard let session, offered(.browseSpace, in: session) else {
+        guard let session, offered(.browseSpace, in: session), session.drawsInWindow else {
             return
         }
         let model = SpaceExplorerModel(space: space, browser: session.surface.admin.spaces, time: parts.time)
         let facts = shownFacts?.room == space ? shownFacts : nil
         let name = spaceName(of: space, in: session) ?? facts.map { conversationName(of: space, facts: $0, in: session) } ?? ""
         let account = session.surface.key
-        let controller = FormHosting.spaceExplorer(
-            model, spaceName: name, topic: facts?.header?.topic,
-            open: { [weak self] room in
-                self?.closeForm()
-                self?.navigate(to: .link(account, RoomLink(room: .room(room), event: nil, via: [], intent: .open)))
-            }
-        ) { [weak self] in self?.closeForm() }
-        present(.spaceExplorer(model), titled: name.isEmpty ? FormsCopy.conversationsTitle : FormsCopy.conversationsIn(name), in: session.ui, controller: controller)
-        model.load()
-        if let page = controller as? SpaceBrowserPageController {
-            offerRemoval(from: space, on: page, in: session)
+        let page = SpaceBrowserPageController(model: model, spaceName: name, topic: facts?.header?.topic)
+        page.showAsk = { [presentation = parts.presentation] in presentation.showPopover($0, from: $1) }
+        page.openJoined = { [weak self, weak page] room in
+            guard let self, let page, self.spaceBrowserPage === page else { return }
+            self.navigate(to: .link(account, RoomLink(room: .room(room), event: nil, via: [], intent: .open)))
         }
+        page.close = { [weak self] in self?.leaveRoomBrowserPage() }
+        offerRemoval(from: space, on: page, in: session)
+        mountRoomBrowser(.space(page), in: session)
     }
 
     /// Closes the form shown: its sheet ends on the window it is on (also while it is still queued behind another of
