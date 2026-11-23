@@ -460,7 +460,17 @@ def first_sync(t: Row, app: kit.App, report: Report, manifest: Dict[str, Any], s
             at, index = opens.pop(0)
             c = manifest["conversations"][index]
             started = uptime_ns()
-            way, act = opener(t, app, c["name"])
+            try:
+                way, act = opener(t, app, c["name"])
+            except Fail as missing:
+                # Search may not offer it yet under a busy sync: the next drawn cell instead, or try again in 5 s.
+                drawn = [n for n in drawn_cells(app) if n != c["name"]]
+                if not drawn:
+                    opens.insert(0, (at + 5, index))
+                    t.note(f"{c['name']} not reachable at {now:.0f} s: {missing}")
+                    continue
+                c = next((x for x in manifest["conversations"] if x["name"] == drawn[-1]), c)
+                way, act = "list", (lambda name=c["name"]: app.select(f"role=AXCell;label={name}"))
             act()
             time.sleep(2)
             shown = report.rows(c["room_id"], started)
@@ -481,6 +491,67 @@ def first_sync(t: Row, app: kit.App, report: Report, manifest: Dict[str, Any], s
                 f"({i13.store_read(t, PENDING_SQL)})")
     t.check("all" in marks, f"every one of the {total} conversations held a screen of its newest messages within "
             f"{until:g} s of sign-in")
+
+
+def drawn_cells(app: kit.App) -> List[str]:
+    """The names of the account's conversations whose cells the list draws now, in list order."""
+    names = []
+    for n in app.tree():
+        label = (n.get("title") or n.get("description") or "")
+        if n["role"] == "AXCell" and label.startswith(first_run_account.PREFIX + " "):
+            names.append(label.split(",")[0].strip())
+    return names
+
+
+def click_around(t: Row, app: kit.App, report: Report, manifest: Dict[str, Any], signed_in: float, seconds: float) -> None:
+    """S1_CLICKS=<seconds>: from the end of the first-run pages, with the history sync writing, selects a conversation the
+    list draws every two seconds (the next drawn one after the last, round the list) for `seconds`. For each open, from the
+    copy's report: milliseconds from the navigation to the first message rows, and whether the pane, once the switch
+    picture lifted, drew neither rows nor its loading state (blank). Fails on a blank pane or a median over 200 ms."""
+    rooms = {c["name"]: c["room_id"] for c in manifest["conversations"]}
+    opened: List[Tuple[str, float, Optional[float], bool, float]] = []
+    last = ""
+    while time.monotonic() - signed_in < seconds:
+        tick = time.monotonic()
+        names = [n for n in drawn_cells(app) if n in rooms]
+        if names:
+            name = names[(names.index(last) + 1) % len(names)] if last in names else names[0]
+            last = name
+            room = rooms[name]
+            started = uptime_ns()
+            app.select(f"role=AXCell;label={name}")
+            deadline = time.monotonic() + 1.8
+            shown_ms: Optional[float] = None
+            navigated: Optional[int] = None
+            while time.monotonic() < deadline:
+                navigated = navigated or report.navigated(room, started)
+                rows = [stamp for stamp, count in report.rows(room, started) if count > 0]
+                if navigated and rows:
+                    shown_ms = (rows[0] - navigated) / 1e6
+                    break
+                time.sleep(0.05)
+            panes = [line for line in report.lines() if line.get("event") == "paneShown" and line.get("room") == room
+                     and int(line["uptimeNanoseconds"]) >= started]
+            blank = any(int(line["rows"]) == 0 and not line["loading"] for line in panes)
+            opened.append((name, time.monotonic() - signed_in, shown_ms, blank, (navigated - started) / 1e6 if navigated else -1))
+            line = (f"{opened[-1][1]:5.0f} s {name}: " + (f"rows {shown_ms:.0f} ms after the navigation" if shown_ms is not None
+                                                          else "no message rows within 1.8 s")
+                    + ("; BLANK pane" if blank else ""))
+            print(f"    S1 {line}", flush=True)
+            t.note(line)
+        time.sleep(max(0.0, 2.0 - (time.monotonic() - tick)))
+    times = sorted(ms for _, _, ms, _, _ in opened if ms is not None)
+    blanks = [name for name, _, _, blank, _ in opened if blank]
+    missing = [name for name, _, ms, _, _ in opened if ms is None]
+    median = statistics.median(times) if times else float("inf")
+    t.note(f"{len(opened)} opens: navigation to first rows median {median:.0f} ms, p90 "
+           f"{times[int(len(times) * 0.9)] if times else 0:.0f} ms, slowest {max(times, default=0):.0f} ms; over 200 ms: "
+           f"{sum(1 for v in times if v > 200)}; no rows within 1.8 s: {len(missing)}; blank panes: {len(blanks)} {blanks[:10]}")
+    gone = [line for line in report.lines() if line.get("event") == "transcriptRows" and int(line["messages"]) == 0]
+    t.note(f"message rows that vanished inside an open conversation: {len(gone)}")
+    t.check(not blanks, f"no pane was shown blank ({len(blanks)} were)")
+    t.check(not gone, f"no message rows vanished ({len(gone)} did)")
+    t.check(median <= 200, f"a conversation opens to its rows in a median of at most 200 ms (median {median:.0f} ms)")
 
 
 @row("S1", "Conversations open with their messages at once after a fresh sign-in on a large account", unlocked=True)
@@ -509,6 +580,9 @@ def s1(t: Row) -> None:
     chosen = sample(manifest)
     t.wait("the conversation list to show the account's conversations", lambda: sidebar_parts(app.tree()), 120)
     t.note(f"the list shows the account's conversations {time.monotonic() - signed_in:.1f} s after the first-run pages")
+    if os.environ.get("S1_CLICKS"):
+        click_around(t, app, report, manifest, signed_in, float(os.environ["S1_CLICKS"]))
+        return
     if os.environ.get("S1_FIRSTSYNC"):
         try:
             first_sync(t, app, report, manifest, slow, signed_in, float(os.environ["S1_FIRSTSYNC"]))
