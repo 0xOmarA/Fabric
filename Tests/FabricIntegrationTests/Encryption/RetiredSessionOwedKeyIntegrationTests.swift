@@ -18,8 +18,9 @@ import Testing
 @Suite(.scratchDirectory)
 struct RetiredSessionOwedKeyIntegrationTests {
     /// Carol's device gets the first session's key late, from its recorded index, after that session was replaced, and
-    /// her nio decrypts the first message; the second message reaches her too; the replaced session is then kept no
-    /// longer, as it owes no one.
+    /// her nio decrypts the first message; the second message reaches her too. The replaced session owes no one then, and
+    /// is still kept, for the week a replaced session is kept for the devices it was sent to: one that loses the key and
+    /// asks again gets it (the lead's item 2 of 2026-11-23).
     @Test
     func aReplacedKeyStillOwedToADeviceReachesItWhenItsClaimAnswers() async throws {
         try await EncryptionScenario.with { scenario in
@@ -89,7 +90,7 @@ struct RetiredSessionOwedKeyIntegrationTests {
             #expect(try firstAtCarol.decode(String.self, at: "body") == "owed to carol")
             let secondAtCarol = try #require(outcome.secondAtCarol)
             #expect(try secondAtCarol.decode(Bool.self, at: "decrypted"))
-            #expect(!outcome.keptAfterwards)
+            #expect(outcome.keptAfterwards)
         }
     }
 

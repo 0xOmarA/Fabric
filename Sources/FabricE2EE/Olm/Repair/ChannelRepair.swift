@@ -274,12 +274,14 @@ private enum ShareReset: StoreStatement {
     /// The user and device.
     typealias Bindings = Parameters<UserNid, String>
 
-    /// The SQL: encrypted or sent shares of active sessions become pending again, keeping `from_index`.
+    /// The SQL: encrypted or sent shares of active sessions, and of replaced sessions still kept, become pending again,
+    /// keeping `from_index`.
     var sql: StaticString {
         """
         UPDATE key_share SET state = 1, batch_id = NULL
         WHERE user_nid = ? AND device_id = ? AND state IN (2, 3)
-          AND session_id IN (SELECT session_id FROM outbound_megolm WHERE retirement = 1)
+          AND (session_id IN (SELECT session_id FROM outbound_megolm WHERE retirement = 1)
+            OR session_id IN (SELECT session_id FROM retired_outbound))
         """
     }
 
@@ -317,7 +319,10 @@ private enum ResetSessionsQuery: StoreQuery {
         SELECT o.session_id, r.room_id FROM outbound_megolm AS o JOIN room_ref AS r ON r.room_nid = o.room_nid
         WHERE o.retirement = 1
           AND EXISTS (SELECT 1 FROM key_share AS k WHERE k.session_id = o.session_id AND k.user_nid = ?1 AND k.device_id = ?2 AND k.state = 1)
-        ORDER BY o.session_id
+        UNION
+        SELECT t.session_id, r.room_id FROM retired_outbound AS t JOIN room_ref AS r ON r.room_nid = t.room_nid
+        WHERE EXISTS (SELECT 1 FROM key_share AS k WHERE k.session_id = t.session_id AND k.user_nid = ?1 AND k.device_id = ?2 AND k.state = 1)
+        ORDER BY 1
         """
     }
 
