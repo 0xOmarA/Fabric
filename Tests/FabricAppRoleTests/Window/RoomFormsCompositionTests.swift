@@ -4,6 +4,7 @@ import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricJSON
+import FabricPlatform
 import FabricPresentation
 import FabricProtocol
 import FabricRuntime
@@ -668,6 +669,71 @@ struct RoomFormsCompositionTests {
         // Assert
         #expect(model.state == .sent)
         #expect(open.scene.transport.paths.contains("/_matrix/client/v3/users/@alice:fabric.test/report"))
+    }
+
+    /// Once a person report is sent, the sheet offers Block beside Done; pressing it closes the report and asks the
+    /// details' Block question, nothing blocked before that answer (C-162).
+    @Test func aSentPersonReportOffersBlock() async throws {
+        // Arrange
+        let facts = try MediaEndpointCompositionTests.facts(versions: ["v1.14"])
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try ServerFactsRecord.record(facts, in: &txn)
+            }
+        }
+        await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
+        open.scene.transport.answer(.post, "/_matrix/client/v3/users/@alice:fabric.test/report", status: 200, body: "{}")
+        open.window.navigate(to: .user(open.account.key, AppScene.alice))
+        await open.commandsSettled()
+        let form = await Self.form(in: open) { PersonPanelProbe.choose(L10n.detailsReportPerson(), in: $0) }
+        guard case .report(let model) = form else {
+            Issue.record("the report form is not shown")
+            return
+        }
+        _ = AssistiveClient.announce()
+        defer { AssistiveClient.withdraw() }
+        model.send(reason: "Spam")
+        await open.scene.settle { model.state != .sending }
+        let sheet = try #require(open.window.form?.window)
+        let asked = open.scene.prompts.confirmations.count
+        let block = await Self.button(titledFrom: "Block ", in: sheet)
+
+        // Act
+        let pressed = block?.perform("AXPress") == true
+        await open.commandsSettled()
+        let question = open.scene.prompts.confirmations.dropFirst(asked).first
+        let closed = open.window.form == nil
+        let blockedPaths = open.scene.transport.paths.filter { $0.contains("account_data/m.ignored_user_list") }
+        await open.close()
+
+        // Assert
+        #expect(model.state == .sent)
+        #expect(block != nil && pressed, "the sent report offers no Block")
+        #expect(closed)
+        #expect(question?.confirmTitle == L10n.detailsBlockConfirm(), "\(String(describing: question))")
+        #expect(blockedPaths.isEmpty)
+    }
+
+    /// The button of `window` whose name starts with `prefix`, as VoiceOver finds it, once SwiftUI has drawn it (at most
+    /// 200 main-queue turns).
+    static func button(titledFrom prefix: String, in window: NSWindow) async -> AccessibilityElement? {
+        for _ in 0..<200 {
+            window.contentView?.layoutSubtreeIfNeeded()
+            var found: AccessibilityElement?
+            if let root = AccessibilityElement(window) {
+                SuiteDriverCommands.walk([root], depth: 40) { node in
+                    if node.element.role == "AXButton", node.element.labels.contains(where: { $0.hasPrefix(prefix) }) {
+                        found = node.element
+                    }
+                    return found == nil
+                }
+            }
+            if let found {
+                return found
+            }
+            await withCheckedContinuation { (turn: CheckedContinuation<Void, Never>) in DispatchQueue.main.async { turn.resume() } }
+        }
+        return nil
     }
 
     /// Room Info's settings read guest access from the room's `m.room.guest_access` (only `can_join` lets guests in), and
