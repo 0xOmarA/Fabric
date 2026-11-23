@@ -300,6 +300,7 @@ package final class StickerPickerController: NSViewController, NSTextFieldDelega
 
     /// The search field's keys: ↓ moves into the grid, Return chooses the selected sticker, Escape closes.
     package func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        guard !textView.hasMarkedText() else { return false }
         switch commandSelector {
         case #selector(NSResponder.moveDown(_:)):
             FormKit.window(of: pickerView)?.makeFirstResponder(pickerView.grid)
