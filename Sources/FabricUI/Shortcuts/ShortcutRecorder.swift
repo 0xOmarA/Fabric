@@ -35,6 +35,8 @@ package final class ShortcutRecorderButton: ActionButtonView {
     private var recording = false
     /// The label to restore after recording.
     private var assignment = ""
+    /// The command name VoiceOver reads before the button's current state.
+    private var commandName = ""
     /// The Settings action that receives one candidate.
     private var record: (MenuKeyEquivalent) -> Void = { _ in }
 
@@ -59,27 +61,31 @@ package final class ShortcutRecorderButton: ActionButtonView {
     /// Shows the live binding unless the button is waiting for a key.
     func setAssignment(_ title: String, commandName: String, record: @escaping (MenuKeyEquivalent) -> Void) {
         assignment = title
+        self.commandName = commandName
         self.record = record
+        if !recording { showTitle(title) }
+    }
+
+    /// Shows and announces the current key or recording state.
+    private func showTitle(_ title: String) {
+        self.title = title
         let spoken = commandName + " " + title
         setAccessibilityLabel(spoken)
         cell?.setAccessibilityLabel(spoken)
-        if !recording { self.title = title }
     }
 
     /// Starts recording with this button as the first responder.
     @objc private func beginRecording() {
-        guard let host = NSApp.windows.first(where: { window in
-            window.contentView.map { isDescendant(of: $0) } ?? false
-        }), host.makeFirstResponder(self) else { return }
+        guard let host = FormKit.window(of: self), host.makeFirstResponder(self) else { return }
         recording = true
-        title = L10n.shortcutsRecord()
+        showTitle(L10n.shortcutsRecord())
     }
 
     /// Records a key before AppKit performs an existing menu action.
     package func recordIfActive(_ event: NSEvent) -> Bool {
         guard recording, event.type == .keyDown else { return false }
         recording = false
-        title = assignment
+        showTitle(assignment)
         let modifiers = MenuModifiers(event.modifierFlags)
         guard let raw = event.characters(byApplyingModifiers: []) ?? event.charactersIgnoringModifiers,
               !raw.isEmpty, raw != "\u{1b}" || !modifiers.isEmpty else { return true }
@@ -95,7 +101,7 @@ package final class ShortcutRecorderButton: ActionButtonView {
     /// Cancels recording when focus leaves the control.
     override package func resignFirstResponder() -> Bool {
         recording = false
-        title = assignment
+        showTitle(assignment)
         return super.resignFirstResponder()
     }
 }

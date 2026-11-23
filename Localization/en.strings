@@ -7547,6 +7547,9 @@
 /* @args count:int */
 "shortcutsRestoreMessage" = "%1$d customized commands will return to their defaults.";
 
+/* Keyboard shortcut settings. The restore operation affects exactly one command. */
+"shortcutsRestoreOneMessage" = "1 customized command will return to its defaults.";
+
 /* Keyboard shortcut settings and help. */
 "shortcutsUnbound" = "Unassigned";
 
@@ -7579,6 +7582,12 @@
 
 /* Keyboard shortcut settings and help. */
 "shortcutsReserved" = "macOS reserves this key combination.";
+
+/* Keyboard shortcut settings. Explains why a protected text-editing key cannot be reassigned. */
+"shortcutsReservedTextEditing" = "This key combination is used for standard text editing.";
+
+/* Keyboard shortcut settings. Explains why a Slack default for a missing feature cannot be reassigned. */
+"shortcutsReservedSnippet" = "This is the Slack shortcut for creating a snippet, which Fabric doesn’t support yet.";
 
 /* Keyboard shortcut settings and help. */
 "shortcutsModifierRequired" = "Add a modifier key for this command.";

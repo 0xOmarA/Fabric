@@ -7053,6 +7053,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Keyboard shortcut settings and help.
     case shortcutsRestoreMessage
 
+    /// Keyboard shortcut settings. The restore operation affects exactly one command.
+    case shortcutsRestoreOneMessage
+
     /// Keyboard shortcut settings and help.
     case shortcutsUnbound
 
@@ -7082,6 +7085,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Keyboard shortcut settings and help.
     case shortcutsReserved
+
+    /// Keyboard shortcut settings. Explains why a protected text-editing key cannot be reassigned.
+    case shortcutsReservedTextEditing
+
+    /// Keyboard shortcut settings. Explains why a Slack default for a missing feature cannot be reassigned.
+    case shortcutsReservedSnippet
 
     /// Keyboard shortcut settings and help.
     case shortcutsModifierRequired
@@ -18183,6 +18192,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" customized commands will return to their defaults."),
             ])
+        case .shortcutsRestoreOneMessage:
+            return L10nTemplate(segments: [
+                .literal("1 customized command will return to its defaults."),
+            ])
         case .shortcutsUnbound:
             return L10nTemplate(segments: [
                 .literal("Unassigned"),
@@ -18226,6 +18239,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutsReserved:
             return L10nTemplate(segments: [
                 .literal("macOS reserves this key combination."),
+            ])
+        case .shortcutsReservedTextEditing:
+            return L10nTemplate(segments: [
+                .literal("This key combination is used for standard text editing."),
+            ])
+        case .shortcutsReservedSnippet:
+            return L10nTemplate(segments: [
+                .literal("This is the Slack shortcut for creating a snippet, which Fabric doesn’t support yet."),
             ])
         case .shortcutsModifierRequired:
             return L10nTemplate(segments: [
@@ -39289,6 +39310,14 @@ package enum L10n {
         resolver.render(.shortcutsRestoreMessage, arguments: [.integer(count)])
     }
 
+    /// Keyboard shortcut settings. The restore operation affects exactly one command.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsRestoreOneMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsRestoreOneMessage, arguments: [])
+    }
+
     /// Keyboard shortcut settings and help.
     ///
     /// - Parameters:
@@ -39370,6 +39399,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutsReserved(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutsReserved, arguments: [])
+    }
+
+    /// Keyboard shortcut settings. Explains why a protected text-editing key cannot be reassigned.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsReservedTextEditing(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsReservedTextEditing, arguments: [])
+    }
+
+    /// Keyboard shortcut settings. Explains why a Slack default for a missing feature cannot be reassigned.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsReservedSnippet(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsReservedSnippet, arguments: [])
     }
 
     /// Keyboard shortcut settings and help.
