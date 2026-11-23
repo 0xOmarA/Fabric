@@ -230,6 +230,30 @@ struct ShortcutRegistryTests {
         #expect(updated.keys(for: new) == [key])
     }
 
+    /// A choice to clear an unassigned command survives the introduction of a new default.
+    @Test(.scratchDirectory, arguments: [false, true])
+    func clearingAFormerlyUnboundCommandSurvivesAnUpdate(hadAssignedKey: Bool) throws {
+        // Arrange
+        let suite = try TestScratch.newDefaultsDomain(named: "shortcut-cleared")
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let command = ShortcutCommand("test.unbound", title: .menuCopy, keys: [], scope: .window)
+        let saved = ShortcutBindings(defaults: defaults, commands: [command])
+        let key = MenuKeyEquivalent("j", [.command, .control, .option])
+        let updated = ShortcutCommand(command.id, title: .menuCopy, keys: [key], scope: .window)
+        if hadAssignedKey { saved.set([key], for: command) }
+
+        // Act
+        saved.clear(command)
+        let reopened = ShortcutBindings(defaults: defaults, commands: [updated])
+        let deliberateClear = reopened.hasOverride(for: updated) && reopened.keys(for: updated).isEmpty
+        reopened.set(updated.defaultKeys, for: updated)
+
+        // Assert
+        #expect(deliberateClear)
+        #expect(!reopened.hasOverride(for: updated))
+        #expect(reopened.keys(for: updated) == [key])
+    }
+
     /// Restore Defaults discards every assignment in a mixed set of edits and clears.
     @Test
     func restoreMatchesAFreshInstallAfterFiftyChanges() {

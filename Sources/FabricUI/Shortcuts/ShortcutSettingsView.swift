@@ -107,9 +107,9 @@ package struct ShortcutSettingsView: View {
                     propose([key], for: command)
                 }
                 Spacer()
-                Button(L10n.shortcutsClear()) { bindings.set([], for: command) }
+                Button(L10n.shortcutsClear()) { bindings.clear(command) }
                     .buttonStyle(PrefsButtonStyle()).accessibilityLabel(L10n.shortcutsClear() + " " + name)
-                    .disabled(keys.isEmpty && pointer == nil)
+                    .disabled(keys.isEmpty && pointer == nil && bindings.hasOverride(for: command))
                 Button(L10n.shortcutsReset()) {
                     if command.pointerDefault != nil {
                         bindings.resetPointerGesture(for: command)
