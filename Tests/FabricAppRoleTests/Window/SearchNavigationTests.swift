@@ -20,10 +20,13 @@ import Testing
 struct SearchNavigationTests {
     /// The person moves quickly down the list: the first conversation's draft restore is slow (held here), the second
     /// conversation opens and is kept, then the first's write lands. The next launch opens on the second, the one the
-    /// person stopped on; without the order kept, the first's late write left the earlier conversation.
+    /// person stopped on; without the order kept, the first's late write left the earlier conversation. The window
+    /// starts with no conversation, since the first Home visit opens the newest (A61).
     @Test func anEarlierOpenWhoseDraftWasSlowerDoesNotKeepItsConversation() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        await open.commandsSettled()
+        open.session.showNoRoom()
         let state = try #require(open.composition.process).uiState.database
         let stored: () async -> StoredSelection? = { try? await SelectionStore(database: state).selection() }
         let account = open.account.key
