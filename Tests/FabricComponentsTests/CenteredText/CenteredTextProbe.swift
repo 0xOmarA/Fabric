@@ -94,12 +94,14 @@ enum CenteredTextProbe {
     static func read(
         _ view: NSView, size: CGSize, appearance: ComponentGalleryAppearance = .light, box: ((NSView) -> CGRect)? = nil,
         field: NSTextField? = nil, focused: Bool = false, hide: ((NSView) -> Void)? = nil, hidden: NSView? = nil, hiddenField: NSTextField? = nil,
-        name: String? = nil
+        name: String? = nil, editing: ((NSTextView, NSColor) -> Void)? = nil
     ) throws -> Reading {
         let window = hosting(view, size: size, appearance: appearance)
         defer { release(view, from: window) }
         if focused, let field {
             window.makeFirstResponder(field)
+            if let editing, let editor = field.currentEditor() as? NSTextView { editing(editor, .labelColor) }
+            Self.placeCaretAtEnd(of: field)
         }
         let shown = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
         let boxRect = topDown(box?(view) ?? view.bounds, in: view)
@@ -113,6 +115,8 @@ enum CenteredTextProbe {
             defer { release(hidden, from: other) }
             if focused, let hiddenField {
                 other.makeFirstResponder(hiddenField)
+                if let editing, let editor = hiddenField.currentEditor() as? NSTextView { editing(editor, .clear) }
+                Self.placeCaretAtEnd(of: hiddenField)
                 // A field editor maps its colours for a dark appearance, a clear one included; its text is cleared outright.
                 if let editor = hiddenField.currentEditor() as? NSTextView {
                     editor.usesAdaptiveColorMappingForDarkAppearance = false
@@ -161,6 +165,19 @@ enum CenteredTextProbe {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let png = try #require(bitmap.representation(using: .png, properties: [:]))
         try png.write(to: directory.appending(path: "\(name).png"), options: .atomic)
+    }
+
+    /// Puts `field`'s insertion point after what it holds, with nothing selected, as typing leaves it: taking the
+    /// keyboard selects all of a field's text, and a selection draws its text in the system's selected-text colour,
+    /// whatever ink the field was given (in a dark appearance the clear copy's text then still showed).
+    static func placeCaretAtEnd(of field: NSTextField) {
+        guard let editor = field.currentEditor() as? NSTextView else { return }
+        let end = NSRange(location: (editor.string as NSString).length, length: 0)
+        // Setting a selection resets the editor's typing attributes, which typing never does; an insertion point
+        // already at the end is left as it is.
+        if editor.selectedRange() != end {
+            editor.setSelectedRange(end)
+        }
     }
 
     /// An offscreen window holding `view` at `size` in `appearance`, as a window on screen would, so a field editor made
