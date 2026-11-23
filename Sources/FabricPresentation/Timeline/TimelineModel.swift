@@ -563,6 +563,24 @@ package final class TimelineModel: Observable {
         placedOpeningUnread = true
     }
 
+    /// The opening's choice of its first unread message arrives as not yet placed, carried by a later read of the same
+    /// window after its rows already showed (row B46): tests stage that order, which the store's timing gives only under
+    /// load.
+    package func receiveLateUnreadChoice() {
+        placedOpeningUnread = false
+        var parameters = query.parameters
+        let opening = TimelineOpening(openedAt: SystemEchoClock().now())
+        opening.apply(.unread)
+        parameters.opening = opening
+        query.update(parameters)
+    }
+
+    /// The opening as the model holds it, for a staged test's failure message: its choice, whether it was placed, the
+    /// anchor.
+    package var openingStateForTests: String {
+        "choice \(String(describing: query.parameters.opening?.applied)), placed \(placedOpeningUnread), anchor \(query.parameters.anchor)"
+    }
+
     /// Typing or scrolling owns the reading position from now on, even if an unread read is in flight.
     package func keepOpeningPosition() {
         let parameters = query.parameters

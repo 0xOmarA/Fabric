@@ -60,14 +60,14 @@ struct OutgoingSpoilerTests {
     /// only the fallback there: the hidden text is in neither body.
     @Test func spoilerDraftFailingTheVisibleTextCheckNeverSendsTheHiddenText() {
         // Arrange
-        let draft = RichDocument(blocks: [.paragraph([.styled(.bold, [.text("a\tb")]), .text(" "), .spoiler(.unstated, [.text("they win")])])])
+        let draft = RichDocument(blocks: [.paragraph([.styled(.bold, [.text("a\u{0C}b")]), .text(" "), .spoiler(.unstated, [.text("they win")])])])
 
         // Act
         let outgoing = OutgoingText(draft: draft, names: NoMentionNames())
 
         // Assert
         #expect(outgoing.format == .plain(.htmlWouldDiffer))
-        #expect(outgoing.body == "a\tb [Spoiler]")
+        #expect(outgoing.body == "a\u{0C}b [Spoiler]")
         #expect(!outgoing.body.contains("they win"))
     }
 
