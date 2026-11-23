@@ -116,7 +116,8 @@ struct MenuCardViewportGalleryTests {
 
         // Assert
         #expect(down == 40)
-        #expect(up == 380 + 28 - 200)
+        // The control's bottom 380 + 28 below the top, less the card's 200: one literal, as a sum of literals compared unequal in Swift 6.4.
+        #expect(up == 208)
         #expect(tall == MenuCardViewport.margin)
     }
 
@@ -137,7 +138,8 @@ struct MenuCardViewportGalleryTests {
 
         // Assert
         #expect(snapped == 404)
-        #expect(pinned == 348 + 57)
+        // The last whole row at 348 plus the pinned 57.
+        #expect(pinned == 405)
         #expect(fits == 300)
         #expect(first?.minY == 4 && (last?.maxY ?? 0) == snapped - 4)
         #expect(viewport.hasMoreBelow(at: 0) && !viewport.hasMoreAbove(at: 0))
