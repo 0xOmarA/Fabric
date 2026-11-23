@@ -16,9 +16,10 @@ frames, in screen points:
 - at 620, where the Seen By list has no room beside the menu, it replaces the menu's rows in the same card under a
   Back row, which stays whole at the card's top after the list is scrolled to its end (the lead's decision of
   2026-11-24); at 1200 it opens as a second card beside the menu;
-- at 620 the More menu of the topmost message, taller than the window, fades its bottom edge as it opens and its top
-  edge once scrolled to its end, and not the other edge: read from the window's own picture (`App.in_app_picture`),
-  the ink of the row at a faded edge is fainter than the menu's other rows (the lead's decision of 2026-11-24);
+- at 620 the More menu of the topmost message, taller than the window, says it scrolls, read from the window's own
+  picture (`App.in_app_picture`): a scroller knob down its trailing edge, and, as it opens and once scrolled to its end,
+  a fade at the edge with more rows beyond it wherever a row's words lie under it (they are drawn fainter there than
+  the menu's other rows) and none at the other edge (the lead's decision of 2026-11-24);
 - at 1200 a real click on the ⋯ (More actions) of the topmost and of the last message's hover bar opens the menu at
   that button: its trailing edge at the button's leading edge, level with the button's top (opening down) or its
   bottom (flipped up near the window's foot).
@@ -130,28 +131,51 @@ class Picture:
         b, g, r = self.pixels[at:at + 3]
         return r, g, b
 
-    def ink(self, frame: Frame) -> float:
-        """The mean distance from the region's commonest colour of its ink pixels (those more than 40 away from it):
-        how strongly the words inside `frame` (window points) are drawn; 0 without ink."""
+    def box(self, frame: Frame) -> Tuple[int, int, int, int]:
         x0, y0 = max(int(frame[0] * self.scale), 0), max(int(frame[1] * self.scale), 0)
         x1 = min(int((frame[0] + frame[2]) * self.scale), self.width)
         y1 = min(int((frame[1] + frame[3]) * self.scale), self.height)
-        colours = [self.pixel(x, y) for y in range(y0, y1) for x in range(x0, x1)]
-        if not colours:
-            return 0.0
+        return x0, y0, x1, y1
+
+    def commonest(self, frame: Frame) -> Tuple[int, int, int]:
+        """The commonest colour inside `frame` (window points): its background."""
+        x0, y0, x1, y1 = self.box(frame)
         counts: Dict[Tuple[int, int, int], int] = {}
-        for colour in colours:
-            counts[colour] = counts.get(colour, 0) + 1
-        base = max(counts, key=lambda c: counts[c])
-        distances = [max(abs(a - b) for a, b in zip(colour, base)) for colour in colours]
-        inked = [d for d in distances if d > 40]
-        return sum(inked) / len(inked) if inked else 0.0
+        for y in range(y0, y1, 2):
+            for x in range(x0, x1, 2):
+                colour = self.pixel(x, y)
+                counts[colour] = counts.get(colour, 0) + 1
+        return max(counts, key=lambda c: counts[c]) if counts else (0, 0, 0)
+
+    def peak(self, frame: Frame, base: Tuple[int, int, int]) -> int:
+        """The strongest ink inside `frame`: the largest distance of a pixel from `base`."""
+        x0, y0, x1, y1 = self.box(frame)
+        return max((max(abs(a - b) for a, b in zip(self.pixel(x, y), base)) for y in range(y0, y1) for x in range(x0, x1)),
+                   default=0)
+
+    def longest_run(self, x: float, top: float, bottom: float, base: Tuple[int, int, int]) -> float:
+        """The longest unbroken run, in points, of pixels that differ from `base` by more than 12 down the column at `x`
+        between `top` and `bottom` (window points): the scroller knob's length where the column crosses it."""
+        column = int(x * self.scale)
+        longest = run = 0
+        for y in range(max(int(top * self.scale), 0), min(int(bottom * self.scale), self.height)):
+            if max(abs(a - b) for a, b in zip(self.pixel(column, y), base)) > 12:
+                run += 1
+                longest = max(longest, run)
+            else:
+                run = 0
+        return longest / self.scale
 
 
-def fade_problems(app: kit.App, card_path: str, what: str, faded: str, name: str) -> List[str]:
-    """Whether the menu card at `card_path` fades its `faded` edge ("top" or "bottom") and not the other: the words of
-    the whole row at a faded edge are drawn fainter than 0.8 of the median of the card's other whole rows, and those
-    at the other edge at least 0.9 of it."""
+FADE = 20  # the fade's height at a scrolling edge (AppKitMenuCardSurface.scrollFade)
+
+
+def sign_problems(app: kit.App, card_path: str, what: str, more: str, name: str) -> List[str]:
+    """Whether the menu card at `card_path`, scrolled so that rows lie beyond its `more` edge ("top" or "bottom") only,
+    says so in the window's own picture: a scroller knob at least 20 pt long down its trailing edge; at the edge with
+    more, where a row's words lie under the 20 pt fade, their strongest ink in the part under the fade is under 0.75 of
+    the same part of the card's other rows (the fade over the card's own fill, or over a separator, cannot be seen and
+    is not judged); at the other edge, the row there is not faded (at least 0.85)."""
     tree = app.tree()
     window = frame_of(window_node(tree))
     card = next((n for n in tree if n["path"] == card_path), None)
@@ -161,24 +185,45 @@ def fade_problems(app: kit.App, card_path: str, what: str, faded: str, name: str
     height = max((frame_of(r)[3] for r in rows), default=0)
     shown = [r for r in rows if whole(r, card, height)]
     if len(shown) < 4:
-        return [f"{what}: {len(shown)} whole rows, too few to compare their ink"]
+        return [f"{what}: {len(shown)} whole rows, too few to compare"]
     picture = Picture(Path(str(app.in_app_picture(name, what)["path"])), window)
-
-    def words(node: Dict[str, Any]) -> float:
-        x, y, w, h = frame_of(node)
-        return picture.ink((x - window[0] + 48, y - window[1] + 3, max(w - 48 - 90, 10), h - 6))
-
-    inks = [words(r) for r in shown]
-    middle = statistics.median(inks[1:-1])
-    top, bottom = inks[0] / middle if middle else 0, inks[-1] / middle if middle else 0
-    edges = {"top": top, "bottom": bottom}
-    other = "bottom" if faded == "top" else "top"
+    cx, cy, cw, ch = frame_of(card)
+    left, top = cx - window[0], cy - window[1]
+    fill = picture.commonest((left + 8, top + 8, cw - 40, ch - 16))
     problems = []
-    if edges[faded] >= 0.8:
-        problems.append(f"{what}: the {faded} edge, which has more rows beyond it, shows no fade (its row's ink is "
-                        f"{edges[faded]:.2f} of the others')")
-    if edges[other] < 0.9:
-        problems.append(f"{what}: the {other} edge, with nothing beyond it, is faded ({edges[other]:.2f})")
+    knob = picture.longest_run(left + cw - 6, top + 4, top + ch - 4, fill)
+    if knob < 20:
+        problems.append(f"{what}: no scroller knob down its trailing edge (the longest mark there is {knob:.0f} pt)")
+
+    def band_peak(node: Dict[str, Any], upper: bool) -> int:
+        x, y, w, h = frame_of(node)
+        x, y = x - window[0], y - window[1]
+        words = (x + 48, y, max(w - 48 - 90, 10), h)
+        base = picture.commonest(words)
+        part = (words[0], y + 2, words[2], 12) if upper else (words[0], y + h - 14, words[2], 12)
+        return picture.peak(part, base)
+
+    first, last = shown[0], shown[-1]
+    upper_peaks = [band_peak(r, True) for r in shown[1:-1]]
+    lower_peaks = [band_peak(r, False) for r in shown[1:-1]]
+    upper, lower = statistics.median(upper_peaks), statistics.median(lower_peaks)
+    under_top = frame_of(first)[1] - cy < FADE - 6
+    under_bottom = cy + ch - (frame_of(last)[1] + frame_of(last)[3]) < FADE - 14
+    top_ratio = band_peak(first, True) / upper if upper else 1.0
+    bottom_ratio = band_peak(last, False) / lower if lower else 1.0
+    if more == "top":
+        if under_top and top_ratio >= 0.75:
+            problems.append(f"{what}: the top edge has more rows beyond it, but the row under its fade is not faded ({top_ratio:.2f})")
+        if bottom_ratio < 0.85:
+            problems.append(f"{what}: the bottom edge, with nothing beyond it, is faded ({bottom_ratio:.2f})")
+    else:
+        if under_bottom and bottom_ratio >= 0.75:
+            problems.append(f"{what}: the bottom edge has more rows beyond it, but the row under its fade is not faded "
+                            f"({bottom_ratio:.2f})")
+        if top_ratio < 0.85:
+            problems.append(f"{what}: the top edge, with nothing beyond it, is faded ({top_ratio:.2f})")
+    app.row.note(f"{what}: knob {knob:.0f} pt; top row {top_ratio:.2f}{' under the fade' if under_top else ''}, bottom row "
+                 f"{bottom_ratio:.2f}{' under the fade' if under_bottom else ''}")
     return problems
 
 
@@ -246,7 +291,7 @@ def k23(t: Row) -> None:
     for person in readers:
         person.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/receipt/m.read/{matrix.quote(last)}", {})
     light = os.environ.get("K23_APPEARANCE", "") == "light"
-    app = t.launch(agent=False, arguments=["-AppleInterfaceStyle", "Light"] if light else None)
+    app = t.launch(agent=False, arguments=["-NSRequiresAquaSystemAppearance", "YES"] if light else None)
     steps.sign_in(t, app, server, alice)
     steps.wait_shows_anywhere(t, app, ROOM, 60)
     app.select(f"role=AXCell;label={ROOM}")
@@ -313,8 +358,9 @@ def cards_at(t: Row, app: kit.App, size: str) -> List[str]:
         cell = cells[0] if which == "top" else cells[-1]
         app.hover(f"path={cell['path']}")
         time.sleep(0.8)
-        button = next((n for n in app.tree() if n["role"] == "AXButton" and kit.name_of(n) == "More actions" and n.get("frame")
-                       and frame_of(n)[2] > 0), None)
+        middle = frame_of(cell)[1] + frame_of(cell)[3] / 2
+        buttons = [n for n in app.tree() if kit.name_of(n).lower() == "more actions" and n.get("frame") and frame_of(n)[2] > 0]
+        button = min(buttons, key=lambda n: abs(frame_of(n)[1] + frame_of(n)[3] / 2 - middle)) if buttons else None
         if button is None:
             problems.append(f"{what}: hovering the message shows no More actions button")
             return
@@ -340,11 +386,11 @@ def cards_at(t: Row, app: kit.App, size: str) -> List[str]:
     top_card = open_menu("top")
     capture(t, app, f"after-2a{tag}")
     if top_card is not None and size.startswith("620"):
-        problems.extend(fade_problems(app, top_card["path"], f"{size} More menu of the topmost message as it opens", "bottom",
+        problems.extend(sign_problems(app, top_card["path"], f"{size} More menu of the topmost message as it opens", "bottom",
                                       "k23-fade-start"))
     judge(top_card, "More menu of the topmost message")
     if top_card is not None and size.startswith("620"):
-        problems.extend(fade_problems(app, top_card["path"], f"{size} More menu of the topmost message at its end", "top",
+        problems.extend(sign_problems(app, top_card["path"], f"{size} More menu of the topmost message at its end", "top",
                                       "k23-fade-end"))
     escape()
     judge(open_menu("last"), "More menu of the last message")
