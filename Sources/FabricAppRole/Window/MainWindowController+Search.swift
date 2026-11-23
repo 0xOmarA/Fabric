@@ -177,6 +177,10 @@ extension MainWindowController {
         }
         field.focusEntered = { [weak self] previous in
             guard let self else { return }
+            if MediaViewer.showing(in: window) != nil {
+                giveSearchTheWindowFromTheViewer()
+                return
+            }
             if let search = self.search, search.isOpen { search.page.closePopover() }
             noteSearchFocus(from: previous)
         }
@@ -466,6 +470,20 @@ extension MainWindowController {
             if let view = view.view, let content = window.contentView, view.isDescendant(of: content) {
                 window.makeFirstResponder(view)
             }
+        }
+    }
+
+    /// The search field took the keyboard while the media viewer showed (a click into it): search never stacks over the
+    /// viewer, so the viewer closes, as it does for ⌘F, and the field takes the keyboard back from the conversation the
+    /// viewer hands it to (B-120). One Escape then closes only the suggestions.
+    private func giveSearchTheWindowFromTheViewer() {
+        tasks.onNextTurn { [weak self] in
+            guard let self, let window = self.window, MediaViewer.showing(in: window) != nil else {
+                return
+            }
+            self.closeViewer()
+            window.makeFirstResponder(self.searchField.field)
+            self.searchField.noteFocus()
         }
     }
 
