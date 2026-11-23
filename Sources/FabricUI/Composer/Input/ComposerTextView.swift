@@ -171,7 +171,7 @@ package final class ComposerTextView: ComposerNativeEditorView {
         case .returnFocus: actions?.composerShouldReturnFocus(self)
         case .scrollTranscript(let direction):
             if isUnderSheet || scrollTranscriptPage?(direction) != true {
-                super.doCommand(by: selector)
+                if let fallback { super.doCommand(by: fallback) }
             }
         case .moveFocus(let direction): actions?.composer(self, moveFocus: direction)
         case .popup(let command): actions?.composer(self, popupCommand: command)

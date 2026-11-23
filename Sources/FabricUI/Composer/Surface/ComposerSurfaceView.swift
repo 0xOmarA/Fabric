@@ -1040,7 +1040,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             let control = (focus as? NSTextView)?.delegate
             let focusedTag = (focus as? NSButton)?.tag ?? (control as? NSTextField)?.tag
             guard let focusedTag, pollRow.removeButtons.contains(where: { $0.tag == focusedTag && !$0.isHidden }) else { return nil }
-            return { [weak self] in self?.pollRow.choiceRemoved(focusedTag) }
+            return { [weak self] in self?.pollRow.choiceRemoved?(focusedTag) }
         default: return nil
         }
     }
