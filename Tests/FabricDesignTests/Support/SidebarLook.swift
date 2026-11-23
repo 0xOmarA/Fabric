@@ -211,8 +211,7 @@ enum SidebarLook {
     /// Row 17's transport failure at the pane's foot (3.20.2, C36, MAP §21; F18 of the W14.15 review): with the network
     /// path up it is `server` out of reach, one footer line, the outline `exclamationmark.triangle` with "Can't reach
     /// <server> · Fabric will keep trying" whole, never the no-path line "Offline · Fabric will reconnect", with no
-    /// status line of the pane's own beside it and no list text under it. The card beside it is not checked: the first
-    /// Home visit opens the newest conversation (Frame A61), so it holds that conversation, not a no-selection state.
+    /// status line of the pane's own beside it and no list text under it. The card beside it is not checked.
     static func unreachableProblems(in sidecar: RenderSidecar, server: String) -> [String] {
         var problems: [String] = []
         let lines = footerLines(in: sidecar)
