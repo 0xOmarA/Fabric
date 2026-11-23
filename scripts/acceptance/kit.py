@@ -258,8 +258,8 @@ def autofill_seen(output: str) -> Optional[str]:
 class MayNotComeForward(Skip):
     """A step that needs the test copy in front (the frontmost application, its window key), refused: the copy never
     takes the front from the person at this Mac unless the runner was started with --may-come-forward, which only the
-    lead passes when the owner said the Mac is free, and the Mac then had FORWARD_IDLE seconds without input
-    (`notify.raise_app`). A row or part refused this counts as not run, never as passed."""
+    lead passes when the owner said the Mac is free, and the Mac then had `forward_idle()` seconds without input (none
+    while the lead's marker `OWNER_AWAY` says the owner is away) (`notify.raise_app`). A row or part refused this counts as not run, never as passed."""
 
 
 class SetupError(Exception):
@@ -2589,9 +2589,19 @@ SEARCH_ENGINES = ("blind-index", "search-file")
 # Every driver command that reads the copy's windows; each read is searched for the AutoFill list (`autofill_seen`).
 AUTOFILL_READS = ("tree", "find", "texts", "audit", "frames", "focused")
 # Whether a step may bring the test copy to the front (`notify.raise_app`): set only by run.py's --may-come-forward,
-# and even then only after FORWARD_IDLE seconds without input at the Mac.
+# and even then only after `forward_idle()` seconds without input at the Mac.
 MAY_COME_FORWARD = False
 FORWARD_IDLE = 600.0
+# The lead's marker that the owner is away from this Mac and has given it to the work, in the main checkout's .build
+# (every worktree's .tools links there): while it exists, other helpers' pointer events are the only input, so a raise
+# need not wait for FORWARD_IDLE. The lead creates it on his word and deletes it the minute he is back; nothing else
+# lowers the wait (2026-11-23: a raise refused all morning by helpers' pointer events, none of them his).
+OWNER_AWAY = TOOLS.resolve().parent / ".build" / "owner-away"
+
+
+def forward_idle() -> float:
+    """Seconds without input at the Mac that a raise needs: none while `OWNER_AWAY` exists, else FORWARD_IDLE."""
+    return 0.0 if OWNER_AWAY.exists() else FORWARD_IDLE
 
 
 class Crash:

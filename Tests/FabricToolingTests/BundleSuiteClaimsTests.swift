@@ -53,11 +53,13 @@ struct BundleSuiteClaimsTests {
         let CFBundleDocumentTypes: [AnyEntry]?
         /// The suite mark.
         let FabricTestSuite: String?
+        /// Whether the bundle checks in as an accessory application.
+        let LSUIElement: Bool?
     }
 
     /// Renders the development bundle's `Info.plist` into a scratch app, marks it as a test copy when `suite` is set,
-    /// runs the strip step when `strip`, then the check.
-    static func render(suite: String?, strip: Bool) async throws -> Rendered {
+    /// runs the strip step when `strip`, the accessory mark when `mark`, then the check.
+    static func render(suite: String?, strip: Bool, mark: Bool = false) async throws -> Rendered {
         let app = try Tooling.makeScratchDirectory().appending(path: "Fabric.app", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: app.appending(path: "Contents"), withIntermediateDirectories: true)
         let plist = app.appending(path: "Contents/Info.plist").path(percentEncoded: false)
@@ -70,6 +72,7 @@ struct BundleSuiteClaimsTests {
             "app_render_info_plist \"$1\" || exit 2",
             suite.map { "plutil -replace FabricTestSuite -string \($0) \"$1/Contents/Info.plist\" || exit 3" } ?? ":",
             strip ? "app_strip_suite_claims \"$1\" || exit 4" : ":",
+            mark ? "app_mark_suite_accessory \"$1\" || exit 6" : ":",
             "app_check_suite_claims \"$1\" || exit 5",
         ]
         let result = try await Tooling.run(URL(filePath: "/bin/bash"), arguments: ["-c", lines.joined(separator: "\n"), "bash", app.path(percentEncoded: false)])
@@ -164,5 +167,47 @@ struct BundleSuiteClaimsTests {
         #expect(services.first?.NSMenuItem?["default"]?.hasPrefix("Open in Fabric") == true)
         #expect(services.first?.NSPortName?.hasPrefix("Fabric") == true)
         #expect(services.first?.NSSendTypes == ["public.utf8-plain-text", "public.url"])
+    }
+
+    /// A gui test copy declares LSUIElement, so macOS never brings it forward when it is launched beside another test
+    /// copy that holds the front (row D12, 2026-11-23); `bundle.sh` marks only `--suite gui`.
+    @Test func guiCopyChecksInAsAnAccessoryApplication() async throws {
+        // Arrange
+        let suite = "gui"
+
+        // Act
+        let rendered = try await Self.render(suite: suite, strip: true, mark: true)
+
+        // Assert
+        #expect(rendered.status == 0, "\(rendered.standardError)")
+        #expect(rendered.info.LSUIElement == true)
+    }
+
+    /// The real app's Info.plist carries no LSUIElement: it is a regular application from its check-in.
+    @Test func realAppIsNoAccessoryApplication() async throws {
+        // Arrange
+        let suite: String? = nil
+
+        // Act
+        let rendered = try await Self.render(suite: suite, strip: false)
+
+        // Assert
+        #expect(rendered.status == 0, "\(rendered.standardError)")
+        #expect(rendered.info.LSUIElement == nil)
+    }
+
+    /// `bundle.sh` runs the accessory mark in its branch for `--suite gui` and nowhere else.
+    @Test func bundleScriptMarksOnlyWindowSuiteCopies() throws {
+        // Arrange
+        let script = try String(contentsOf: Tooling.repositoryRoot.appending(path: "scripts/bundle.sh"), encoding: .utf8)
+        let opening = "if [[ \"$SUITE\" == gui ]]; then"
+
+        // Act
+        let calls = script.components(separatedBy: "\n").filter { $0.contains("app_mark_suite_accessory \"") }
+        let branch = script.components(separatedBy: opening).dropFirst().first?.components(separatedBy: "\nfi").first ?? ""
+
+        // Assert
+        #expect(calls.count == 1)
+        #expect(branch.contains("app_mark_suite_accessory \"$APP\""))
     }
 }

@@ -567,9 +567,14 @@ says the same).
 ### 1.6.1 The test copy's crash file
 
 A test copy that crashes must not put macOS's "<app> quit unexpectedly" window on the screen of the person at the Mac,
-and its row must say that it crashed. macOS shows that window for a process of an application bundle (any bundle
-without `LSUIElement` or `LSBackgroundOnly`, as every test copy is) that dies of a fatal signal: the death makes a
-crash report (`~/Library/Logs/DiagnosticReports`, `.ips`), and the report the window. The process's role at the time
+and its row must say that it crashed. macOS shows that window for a process of an application bundle that dies of a
+fatal signal: the death makes a crash report (`~/Library/Logs/DiagnosticReports`, `.ips`), and the report the window.
+Since 2026-11-23 a gui test copy's `Info.plist` declares `LSUIElement` (`app_mark_suite_accessory` in
+`scripts/bundle-app.sh`), so that its launch never brings it forward: LaunchServices decides that at check-in, before
+the app's first statement, and beside another test copy in front it brought every launch forward (row D12 failed on a
+keystroke meant for that other copy). The copy makes itself a regular application at once (`InstanceGate`), so it is
+one when it could crash; the handler below does not depend on either, and nothing here assumes macOS treats a crash of
+such a copy differently from any other (the lead's decision of 2026-11-23; no copy was crashed unguarded to find out). The process's role at the time
 of the crash does not matter; the report of 2026-11-13 06:21:57 says `Role: Background`, and its window was shown.
 Nothing global is changed to stop it: the crash reporter's settings stay the person's, and the release channel crashes
 as macOS crashes any app.

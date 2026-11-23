@@ -509,8 +509,9 @@ def main(argv: List[str]) -> int:
     kit.install_stop_signals()
     if args.may_come_forward:
         kit.MAY_COME_FORWARD = True
-        print(f"--may-come-forward: a row may bring its copy to the front, only after {kit.FORWARD_IDLE:.0f} s without "
-              f"input at the Mac", flush=True)
+        print(f"--may-come-forward: a row may bring its copy to the front, only after {kit.forward_idle():.0f} s without "
+              f"input at the Mac ({'the owner is away: ' if kit.OWNER_AWAY.exists() else 'no '}marker {kit.OWNER_AWAY})",
+              flush=True)
 
     if args.plant_crash is not None:
         if not re.fullmatch(r"[A-Za-z0-9_.]+(\([0-9*]+\))?", args.plant_crash):

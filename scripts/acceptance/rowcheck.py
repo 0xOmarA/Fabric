@@ -35,7 +35,8 @@ The run sets it for every launch (`run.py --search-engine`), so each row proves 
 it itself would pass or fail on another engine than the one its run reports.
 
 A sixth rule: a rows file never brings a process to the front itself. The one way is `notify.raise_app`, closed by
-default (`notify.forward_refusal`: only a run with --may-come-forward, after ten minutes without input), because a
+default (`notify.forward_refusal`: only a run with --may-come-forward, after ten minutes without input, or at once while
+the lead's marker .build/owner-away in the main checkout says the owner is away from this Mac), because a
 copy in front takes the menu bar and the keystrokes of the person at the Mac. Found: the driver's `raise` command in a
 command list or as the command of a driver call (`app.ax("raise", …)`, `kit.drive(["raise", …])`).
 
@@ -190,7 +191,8 @@ def forward_violations(tree: ast.AST, name: str) -> List[str]:
     """Each use of the driver's `raise` command in a rows file (the sixth rule)."""
     found: List[str] = []
     message = ("brings a process to the front with the driver's raise; only notify.raise_app may, and only in a run "
-               "with --may-come-forward")
+               "with --may-come-forward, after ten minutes without input or while the lead's marker .build/owner-away "
+               "says the owner is away")
     for node in ast.walk(tree):
         if isinstance(node, (ast.List, ast.Tuple)) and any(
                 isinstance(e, ast.Constant) and e.value == "raise" for e in node.elts):
