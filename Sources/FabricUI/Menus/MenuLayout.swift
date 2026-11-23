@@ -218,7 +218,7 @@ nonisolated package enum MenuLayout {
         title: .menuHelp, role: .help,
         entries: [
             .item(WindowShortcuts.fabricHelp.menuItem),
-            .item(.fabric(.menuKeyboardShortcuts, .showKeyboardShortcuts, nil, trace: .windowAndNavigation)),
+            .item(WindowShortcuts.keyboardShortcutsMenuAlias),
             .separator,
             .item(WindowShortcuts.exportLogs.menuItem),
             .item(WindowShortcuts.reportProblem.menuItem),
