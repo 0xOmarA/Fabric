@@ -933,8 +933,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// Changes every displayed section to the same disclosure state as the section the person clicked or focused.
     package func toggleAllSidebarSections(from section: SidebarSectionID? = nil) {
-        let sections = Set(rows.compactMap { row -> SidebarSectionID? in
-            if case .header(let header) = row { return header.section }
+        let sections = Set(rows.compactMap { row -> String? in
+            if case .header(let header) = row { return header.section.disclosureKey }
             return nil
         })
         guard !sections.isEmpty else { return }

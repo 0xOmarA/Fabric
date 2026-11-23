@@ -123,6 +123,7 @@ package final class SearchPanelDriver {
         reading = SearchTextReaderStandIn().read("", caret: 0)
         conversationPhotos.changed = { [weak self] in self?.refreshConversationBadges() }
         panel.rowClicked = { [weak self] index in self?.act(onRow: index) }
+        panel.chipClicked = { [weak self] chip in self?.act(onChip: chip) }
         panel.removeRecent = { [weak self] query in self?.forget(query) }
         panel.clearRecents = { [weak self] in self?.forgetAll() }
         panel.displayQuery = { [weak self] text in self?.display(text) ?? text }
@@ -527,7 +528,10 @@ package final class SearchPanelDriver {
         switch panel.selection {
         case .row(let index):
             act(onRow: index)
-        case .none, .chip:
+        case .chip(let index):
+            guard panel.content.chips.indices.contains(index) else { return }
+            act(onChip: panel.content.chips[index])
+        case .none:
             let text = reading.trimmed
             if !text.isEmpty {
                 perform(.run(text))
@@ -584,8 +588,13 @@ package final class SearchPanelDriver {
 
     /// Runs the original filter action in the rebuilt search field.
     func applyShortcutFilter(_ filter: SearchQuickFilter) {
-        guard canApplyShortcutFilter(filter),
-              let action = SearchPanelRules.action(of: filter, reading: reading, open: feeds.open()) else { return }
+        guard canApplyShortcutFilter(filter) else { return }
+        act(onChip: filter)
+    }
+
+    /// Applies the same quick filter from a chip, Return or a shortcut.
+    package func act(onChip filter: SearchQuickFilter) {
+        guard let action = SearchPanelRules.action(of: filter, reading: reading, open: feeds.open()) else { return }
         perform(action)
     }
 

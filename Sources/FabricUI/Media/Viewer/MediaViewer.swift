@@ -375,6 +375,10 @@ package final class MediaViewer {
             dispatcher.register(command, isInScope: inViewer, isEnabled: { [weak self] in self?.canMove(change) == true },
                                 perform: { [weak self] in self?.move(change) })
         }
+        dispatcher.register(NavigationShortcuts.nextSection, isInScope: inViewer, isEnabled: inViewer,
+                            perform: { [weak self] in self?.moveFocus(.forward) })
+        dispatcher.register(NavigationShortcuts.previousSection, isInScope: inViewer, isEnabled: inViewer,
+                            perform: { [weak self] in self?.moveFocus(.backward) })
         dispatcher.register(SearchCallFileShortcuts.videoPlayPause, isInScope: inViewer, isEnabled: { [weak self] in self?.video != nil },
                             perform: { [weak self] in self?.togglePlayback() })
         dispatcher.register(SearchCallFileShortcuts.showMediaInConversation, isInScope: inViewer,
