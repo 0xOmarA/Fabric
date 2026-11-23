@@ -113,7 +113,7 @@ def try_refused_and_moved_keys(t: Row, app: kit.App) -> None:
     """Check the rules, the clash's two choices, and the command's own Reset control."""
     for chord, reason in [("cmd+space", "macOS reserves this key combination."),
                           ("cmd+c", "This key combination is used for standard text editing."),
-                          ("cmd+shift+return", "This is the Slack shortcut for creating a snippet, which Fabric doesn’t support yet."),
+                          ("cmd+shift+return", "This key combination is kept for creating a snippet, which Fabric doesn’t support yet."),
                           ("y", "Add a modifier key for this command.")]:
         record(t, app, DEFAULT, chord)
         explanation(t, app, reason)

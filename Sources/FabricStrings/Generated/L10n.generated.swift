@@ -18274,7 +18274,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .shortcutsReservedSnippet:
             return L10nTemplate(segments: [
-                .literal("This is the Slack shortcut for creating a snippet, which Fabric doesn’t support yet."),
+                .literal("This key combination is kept for creating a snippet, which Fabric doesn’t support yet."),
             ])
         case .shortcutsModifierRequired:
             return L10nTemplate(segments: [

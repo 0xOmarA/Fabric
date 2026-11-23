@@ -7599,7 +7599,7 @@
 "shortcutsReservedTextEditing" = "This key combination is used for standard text editing.";
 
 /* Keyboard shortcut settings. Explains why a Slack default for a missing feature cannot be reassigned. */
-"shortcutsReservedSnippet" = "This is the Slack shortcut for creating a snippet, which Fabric doesn’t support yet.";
+"shortcutsReservedSnippet" = "This key combination is kept for creating a snippet, which Fabric doesn’t support yet.";
 
 /* Keyboard shortcut settings and help. */
 "shortcutsModifierRequired" = "Add a modifier key for this command.";
