@@ -41,7 +41,7 @@ struct SecuritySettingsSlotsTests {
         // Assert
         #expect(waitingMac.line == SecurityPaneCopy.loading && waitingMac.button == nil)
         #expect(waitingRecovery.line == SecurityPaneCopy.recoveryLoading && waitingRecovery.button == nil)
-        #expect(needsVerification.button == .action(PrivacyCopy.verifyMac, .startVerification(.ownDevices)))
+        #expect(needsVerification.button == .sheet(PrivacyCopy.verifyMac, .verifyThisMac(VerifyThisMacChoices(anotherDevice: true, recoveryKey: true))))
         #expect(whileUnverified.button == nil)
         #expect(whileUnverified.link == .sheet(SecurityCopy.enterRecovery, .enterRecovery))
         #expect(afterVerification.button == .sheet(SecurityCopy.changeRecoveryKey, .changeRecoveryKey))
