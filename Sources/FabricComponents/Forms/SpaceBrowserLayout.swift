@@ -161,12 +161,14 @@ package enum SpaceJoinAllLayout {
     package static let bodySize: CGFloat = 15
     /// The card's measured corner radius.
     package static let radius: CGFloat = 8
-    /// Eight visible names before the list scrolls.
-    package static let listHeight = 8 * rowHeight
+    /// Eight whole names and the list's insets before it scrolls (A105).
+    package static let listHeight = 8 * rowHeight + 2 * listInset
     /// One name's line.
     private static let rowHeight: CGFloat = 22
     /// Space above and below the names in the scrolling list.
     private static let listInset: CGFloat = 4
+    /// The list's line border, inside its frame on each edge.
+    private static let listBorder: CGFloat = 1
     /// Inset before a name in the scrolling list.
     private static let nameInset: CGFloat = 12
     /// Padding inside each side of the card.
@@ -220,8 +222,14 @@ package enum SpaceJoinAllLayout {
         surface.setAccessibilityLabel(title)
     }
 
-    /// A bordered, accessible room list that scrolls when it exceeds eight rows.
+    /// A bordered, accessible room list that scrolls when it exceeds eight rows, its scroller shown whenever it can scroll.
+    /// A name too long for the list keeps its distinguishing end: it is cut in the middle and says itself in full as its
+    /// tooltip (A103).
     package static func list(_ names: [NSView], label: String) -> NSScrollView {
+        for case let name as NSTextField in names {
+            name.lineBreakMode = .byTruncatingMiddle
+            name.toolTip = name.stringValue
+        }
         let rows = AppKitFormLayout.column(names, spacing: 0)
         rows.edgeInsets = NSEdgeInsets(top: listInset, left: nameInset, bottom: listInset, right: nameInset)
         for row in rows.arrangedSubviews {
@@ -234,6 +242,7 @@ package enum SpaceJoinAllLayout {
         scroll.borderType = .lineBorder
         scroll.documentView = document
         let clip = scroll.contentView
+        scroll.autohidesScrollers = names.count <= 8
         let content = CGFloat(names.count) * rowHeight + 2 * listInset
         NSLayoutConstraint.activate([
             rows.leadingAnchor.constraint(equalTo: document.leadingAnchor),
@@ -243,7 +252,7 @@ package enum SpaceJoinAllLayout {
             document.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
             document.trailingAnchor.constraint(equalTo: clip.trailingAnchor),
             document.topAnchor.constraint(equalTo: clip.topAnchor),
-            scroll.heightAnchor.constraint(equalToConstant: min(content, listHeight)),
+            scroll.heightAnchor.constraint(equalToConstant: min(content, listHeight) + 2 * listBorder),
         ])
         scroll.setAccessibilityLabel(label)
         return scroll

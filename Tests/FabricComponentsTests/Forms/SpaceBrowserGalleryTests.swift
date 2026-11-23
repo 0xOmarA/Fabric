@@ -27,7 +27,7 @@ struct SpaceBrowserGalleryTests {
         }
 
         // Assert
-        #expect(measuredList == 176)
+        #expect(measuredList.map { abs($0 - (8 * 22 + 2 * 4 + 2)) < 0.5 } == true)
         #expect(measuredGroup == 28)
     }
 

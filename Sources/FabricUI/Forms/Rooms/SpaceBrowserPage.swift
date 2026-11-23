@@ -493,6 +493,8 @@ package final class JoinAllQuestionCard: FormSurfaceView {
     package private(set) var joinButton: FormButton?
     /// The scrolling list of the names Join would join.
     package private(set) var list: NSScrollView?
+    /// The question, while it is asked.
+    package private(set) var titleLabel: NSTextField?
     /// The names the list shows, in its order.
     package private(set) var names: [String] = []
     /// The names of the rooms that take a request, which Join All leaves.
@@ -519,7 +521,11 @@ package final class JoinAllQuestionCard: FormSurfaceView {
             title = FormsCopy.joinAllQuestion(count: question.rooms.count, space: spaceName)
             names = question.rooms.map(SpaceExplorerModel.name(of:))
             askingNames = question.asking.map(SpaceExplorerModel.name(of:))
-            parts.append(FormKit.label(title, font: Self.titleFont, ink: .bodyText, lines: 2))
+            let heading = FormKit.label(title, font: Self.titleFont, ink: .bodyText, lines: 2)
+            // A space name that runs past two lines ends in "…", never in a cut that reads as a finished sentence (A104).
+            heading.cell?.truncatesLastVisibleLine = true
+            titleLabel = heading
+            parts.append(heading)
             parts.append(FormKit.label(FormsCopy.joinAllSeen, font: Self.bodyFont, ink: .bodyText, lines: 2))
             let list = SpaceJoinAllLayout.list(names.map { FormKit.label($0, font: Self.bodyFont, ink: .bodyText) }, label: FormsCopy.joinAllListLabel)
             self.list = list
