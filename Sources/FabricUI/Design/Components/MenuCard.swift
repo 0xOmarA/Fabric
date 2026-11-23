@@ -25,6 +25,10 @@ package final class MenuCard {
     /// The identifier that marks a destructive item: its title draws in `destructive` red.
     package static let destructive = NSUserInterfaceItemIdentifier("fabric.menu.destructive")
 
+    /// The identifier that marks a row to read, not to choose (why some people may not read a message, A125): drawn in
+    /// body ink, its title and subtitle wrapped over the lines they need at the card's width, which it never widens.
+    package static let information = NSUserInterfaceItemIdentifier("fabric.menu.information")
+
     /// The final action that stays visible when a long menu scrolls.
     package static let pinnedAction = NSUserInterfaceItemIdentifier("fabric.menu.pinned-action")
 
@@ -270,8 +274,10 @@ package enum MenuCardLayout {
     }
 
     /// The rows of `menu` from the card's top: its shown items and separators, a separator never first, last or next to
-    /// another.
-    package static func rows(of menu: NSMenu) -> [MenuCardRow] {
+    /// another. With the card's `width`, an information row (`MenuCard.information`) is as tall as its wrapped words.
+    package static func rows(of menu: NSMenu, width: CGFloat? = nil) -> [MenuCardRow] {
+        let symbols = menu.items.contains { $0.image != nil }
+        let textWidth = width.map { $0 - (symbols ? AppKitMenuCardSurface.titleInset : AppKitMenuCardSurface.plainTitleInset) - AppKitMenuCardSurface.trailingInset }
         var rows: [MenuCardRow] = []
         var y = AppKitMenuCardSurface.padding
         var pendingSeparator = false
@@ -285,7 +291,13 @@ package enum MenuCardLayout {
                 y += AppKitMenuCardSurface.separatorHeight
                 pendingSeparator = false
             }
-            let height = item.subtitle?.isEmpty == false ? AppKitMenuCardSurface.subtitledRowHeight : AppKitMenuCardSurface.rowHeight
+            let height: CGFloat =
+                if item.identifier == MenuCard.information, let textWidth {
+                    AppKitMenuCardSurface.informationHeight(
+                        title: words(of: item).title, subtitle: item.subtitle, width: textWidth, font: font, hintFont: hintFont)
+                } else {
+                    item.subtitle?.isEmpty == false ? AppKitMenuCardSurface.subtitledRowHeight : AppKitMenuCardSurface.rowHeight
+                }
             rows.append(MenuCardRow(kind: .item(index), frame: CGRect(x: 0, y: y, width: 0, height: height)))
             y += height
         }
@@ -328,7 +340,7 @@ package enum MenuCardLayout {
     package static func width(of menu: NSMenu, least: CGFloat) -> CGFloat {
         let symbols = menu.items.contains { $0.image != nil }
         let leading = symbols ? AppKitMenuCardSurface.titleInset : AppKitMenuCardSurface.plainTitleInset
-        let widest = menu.items.filter { !$0.isSeparatorItem && !$0.isHidden }.map { item -> CGFloat in
+        let widest = menu.items.filter { !$0.isSeparatorItem && !$0.isHidden && $0.identifier != MenuCard.information }.map { item -> CGFloat in
             let words = words(of: item)
             let trailing = [words.trailing, hint(of: item), item.submenu == nil ? nil : "›"].compactMap { $0 }.map { measure($0, font: hintFont) + 16 }.max() ?? 0
             return leading + measure(words.title, font: font) + trailing + AppKitMenuCardSurface.trailingInset
@@ -413,7 +425,7 @@ package final class MenuCardView: NSView {
 
     /// Reads the menu's items again.
     package func reload() {
-        rows = MenuCardLayout.rows(of: cardMenu)
+        rows = MenuCardLayout.rows(of: cardMenu, width: MenuCardLayout.width(of: cardMenu, least: least))
         pinnedStart = nil
         if let last = rows.last, case .item(let index) = last.kind, cardMenu.items[index].identifier == MenuCard.pinnedAction {
             let preceding = rows.dropLast().last
@@ -461,7 +473,7 @@ package final class MenuCardView: NSView {
             return AppKitMenuCardSurface.Item(
                 title: words.title, subtitle: item.subtitle, trailing: words.trailing ?? MenuCardLayout.hint(of: item), image: item.image,
                 isEnabled: item.isEnabled, isHighlighted: highlighted == index, isDestructive: item.identifier == MenuCard.destructive,
-                hasSubmenu: item.submenu != nil)
+                hasSubmenu: item.submenu != nil, isInformation: item.identifier == MenuCard.information)
         }
     }
 
