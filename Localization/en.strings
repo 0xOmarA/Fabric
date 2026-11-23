@@ -2449,9 +2449,6 @@
 /* Body of the Pins tab's empty state when the user may not pin messages. */
 "pinsTabEmptyBody" = "Pinned messages appear here.";
 
-/* A pinned message's menu item and VoiceOver action in the Pins tab that unpins it. */
-"pinsTabUnpin" = "Unpin";
-
 /* Title of the Pins tab when its pinned messages could not be read. */
 "pinsTabReadFailed" = "Couldn't Load Pinned Messages";
 
