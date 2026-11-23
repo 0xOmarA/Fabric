@@ -727,11 +727,7 @@ def open_details(t: Row, app: App, name: str, ready: Callable[[], Any], what: st
         found = ready()
         if found or time.monotonic() - last[0] < 5:
             return found
-        tree = app.tree()
-        header = next((n for n in tree if n["role"] == "AXGroup" and "Conversation header" in (n.get("title"),
-                                                                                               n.get("description"))), None)
-        button = header and next((n for n in tree if n["path"].startswith(header["path"] + "/")
-                                  and n["role"] == "AXButton" and name in (n.get("title"), n.get("description"))), None)
+        button = steps.header_title(app.tree(), name)
         if button and app.ax("press", f"path={button['path']};role=AXButton", check=False).returncode == 0:
             last[0] = time.monotonic()
         return None
