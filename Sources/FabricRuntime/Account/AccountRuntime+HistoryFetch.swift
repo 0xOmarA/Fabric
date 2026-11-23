@@ -7,7 +7,7 @@ internal import FabricWork
 extension AccountRuntime {
     /// The lease's history sync (`HistoryFetch`), app only: the lease's own `PaginationController` (the one the window's
     /// timelines use, so the two never page a room at once), this Mac's power, the free space of the account's volume, the
-    /// lease's progress board, and the account's commands for member lists.
+    /// connection's cost, the lease's progress board, and the account's commands for member lists.
     nonisolated func historyFetchLoop() -> HistoryFetchLoop {
         let sender = environment.network.sender
         let time = environment.time
@@ -21,7 +21,8 @@ extension AccountRuntime {
                 }
                 return await controller.paginate(demand)
             },
-            power: SystemHistoryFetchPower(), disk: SystemHistoryFetchDisk(folder: context.store.paths.directory), time: time, board: historySync,
+            power: SystemHistoryFetchPower(), disk: SystemHistoryFetchDisk(folder: context.store.paths.directory), network: environment.historyNetwork,
+            time: time, board: historySync,
             loadMembers: { room in
                 // The same command the member list submits when it is opened (`AccountMemberLoading`): a read, which nobody
                 // else sees.

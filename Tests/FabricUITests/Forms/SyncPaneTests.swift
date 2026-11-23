@@ -62,7 +62,7 @@ struct SyncPaneTests {
         #expect(SyncPageCopy.overall(try Self.finished()) == "All your history is on this Mac: 68 conversations, 13,600 messages.")
     }
 
-    /// The sidebar shows "Syncing history, 42%" with its bar and Open Settings… to Settings › Sync while the sync runs,
+    /// The sidebar shows "Syncing history 42%" as one link to Settings › Sync, pinned against the fold, while the sync runs,
     /// "paused" while it waits, and nothing once every conversation is done or in a copy whose sync is off.
     @Test func theSidebarLineShowsOnlyWhileConversationsAreLeft() throws {
         // Arrange
@@ -79,6 +79,7 @@ struct SyncPaneTests {
         // Assert
         #expect(line?.text == "Syncing history \(running.percent)%")
         #expect(line?.button?.title == line?.text && line?.linkOnly == true)
+        #expect(line?.pinned == true)
         #expect(line?.button?.action == .fix(.showSettings(.sync)))
         #expect(pausedLine?.text == "History sync paused \(paused.percent)%")
         #expect(HealthLine.historySync(done) == nil)

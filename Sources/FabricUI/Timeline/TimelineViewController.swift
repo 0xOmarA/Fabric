@@ -272,6 +272,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package private(set) var showsFirstRows = false
     /// Called once the list draws its model's first rows after `show` handed it a new model.
     package var firstRowsShown: () -> Void = {}
+    /// Called when the list's count of message rows (`messageRowCount`) goes from none to some or from some to none, and
+    /// once for the first rows after `show` handed it a new model, with the room and the count: the suite report's
+    /// measure of how long a conversation takes to show its messages and whether shown messages vanish.
+    package var messageRowsChanged: (RoomId, Int) -> Void = { _, _ in }
+    /// The count of message rows last passed to `messageRowsChanged` for the model shown; nil before its first.
+    private var reportedMessageRows: Int?
     /// The window edge whose button was pressed last, until the update that moves the window on keeps the reader's
     /// place by it (`restore`).
     var pressedEdge: WindowEdge?
@@ -282,6 +288,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var olderAsked = AskedAt.never
     /// The update at which newer rows were last asked for.
     var newerAsked = AskedAt.never
+    /// The model's window read (`TimelineModel.windowReads`) the table's rows were last drawn from; nil until a frame drew
+    /// one. Older and newer rows are asked for only from a table that shows the model's last read (`askForHistory`).
+    var drawnReads: UInt64?
     /// The event Show Original last brought into view and chose (a jump to a thread reply, a click on a Threads card's
     /// reply); tests read it, as the selection it makes may move on.
     package private(set) var originalShown: EventId?
@@ -297,6 +306,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Told after every update the list applied, once its rows and scroll position are final for the frame: tests judge
     /// each update a person would see, not only the one standing when they look.
     package var onApplied: () -> Void = {}
+    /// Told after the list took the end of one of its own history requests and asked for history again from where it
+    /// stands: tests order what follows a request's end, as `onApplied` lets them follow each update.
+    package var onHistoryRequestEnded: () -> Void = {}
     /// Where gaps inside the window are filled from: the account's pagination controller.
     var history: (any PaginationRequesting)?
     /// The timeline's own requests for the gaps of the window, by gap.
@@ -518,6 +530,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
         self.model = model
         self.history = history
         if replaced {
+            reportedMessageRows = nil
+        }
+        if replaced {
             showsFirstRows = false
             environment.media?.releaseAll()
             environment.inlineImages?.releaseAll()
@@ -536,6 +551,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             originalShown = nil
             olderAsked = .never
             newerAsked = .never
+            drawnReads = nil
             pressedEdge = nil
             countedBeyond = nil
             shownReachLiveEnd = false
@@ -740,6 +756,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
             startLayoutJob(target, width: width, model: model, restyled: restyled)
             return
         }
+        // Each way on from here draws the model's rows as read now (an update, or the same rows kept).
+        drawnReads = model.windowReads
         showUnreadBar(model.unreadSince, model: model, today: { if case .known(let day) = today { day } else { nil } }())
         if target.map(\.id) == displayed.map(\.id), target == displayed {
             // A mentioned person's name arrived and the rows are the same: only the rows whose pills name them read anew,
@@ -778,6 +796,35 @@ package final class TimelineViewController: NSViewController, FrameClient {
         apply(target, context: context, width: width, model: model)
         if openingRoot == nil {
             noteFirstRows(of: model)
+        }
+        noteMessageRows(of: model)
+    }
+
+    /// Passes the count of message rows to `messageRowsChanged` when it crosses zero, or for the model's first rows.
+    private func noteMessageRows(of model: TimelineModel) {
+        let count = Self.messageRowCount(of: displayed)
+        let crossed: Bool =
+            switch reportedMessageRows {
+            case nil: count > 0
+            case let reported?: (reported == 0) != (count == 0)
+            }
+        guard crossed else {
+            return
+        }
+        reportedMessageRows = count
+        messageRowsChanged(model.room, count)
+    }
+
+    /// The rows of `items` that show a message: text, media, a location, a poll, a call, a removed message or one that
+    /// cannot be read yet.
+    static func messageRowCount(of items: [TimelineItem]) -> Int {
+        items.reduce(0) { count, item in
+            switch item.content {
+            case .message, .media, .location, .poll, .call, .redacted, .awaitingDecryption, .undecryptable, .fromUnverifiedDevice, .outgoing:
+                count + 1
+            case .windowEdge, .verificationRequest, .stateChange, .collapsedRun, .unsupported, .gap, .boundary, .daySeparator, .readMarker:
+                count
+            }
         }
     }
 

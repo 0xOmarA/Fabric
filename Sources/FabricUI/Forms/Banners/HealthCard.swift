@@ -197,6 +197,11 @@ nonisolated package struct HealthLine: Sendable, Equatable {
     package let progress: Double?
     /// The fact the line's close ✕ dismisses, or nil for a line that goes only when its fact clears.
     package let dismissal: HealthBanner?
+    /// Whether the footer shows the whole sentence, past the usual two lines.
+    package let wrapsFullText: Bool
+    /// Whether the footer never folds the line into "N more…": it needs the person now (this Mac unverified) or is a
+    /// running sync's share (`footerRows(_:limit:)`).
+    package let pinned: Bool
     /// Whether the line is its button alone, one line whose words are the link (`StatusLineView.Placement.link`).
     package var linkOnly: Bool {
         guard let button else {
@@ -206,7 +211,12 @@ nonisolated package struct HealthLine: Sendable, Equatable {
     }
 
     /// A line of its parts.
-    package init(glyph: Glyph, text: String, button: (title: String, action: Action)? = nil, progress: Double? = nil, dismissal: HealthBanner? = nil) {
+    package init(
+        glyph: Glyph, text: String, button: (title: String, action: Action)? = nil, progress: Double? = nil, dismissal: HealthBanner? = nil,
+        wrapsFullText: Bool = false, pinned: Bool = false
+    ) {
+        self.wrapsFullText = wrapsFullText
+        self.pinned = pinned
         self.glyph = glyph
         self.text = text
         self.button = button
@@ -217,7 +227,22 @@ nonisolated package struct HealthLine: Sendable, Equatable {
     /// Lines are equal when they draw the same.
     package static func == (lhs: HealthLine, rhs: HealthLine) -> Bool {
         lhs.glyph == rhs.glyph && lhs.text == rhs.text && lhs.button?.title == rhs.button?.title && lhs.button?.action == rhs.button?.action
-            && lhs.progress == rhs.progress && lhs.dismissal == rhs.dismissal
+            && lhs.progress == rhs.progress && lhs.dismissal == rhs.dismissal && lhs.wrapsFullText == rhs.wrapsFullText && lhs.pinned == rhs.pinned
+    }
+
+    /// The footer's rows of `lines`, in rank order, when `limit` rows fit: every pinned line first and whole, in its
+    /// order, whatever the limit; then the other lines in the rows left, and when they do not all fit, the first of them
+    /// only while nothing is pinned, the rest standing as "N more…". `folded` counts the lines "N more…" stands for, 0
+    /// when every line shows.
+    package static func footerRows(_ lines: [HealthLine], limit: Int) -> (shown: [HealthLine], folded: Int) {
+        let pinned = lines.filter(\.pinned)
+        let others = lines.filter { !$0.pinned }
+        let room = max(limit - pinned.count, 0)
+        guard others.count > room else {
+            return (pinned + others, 0)
+        }
+        let kept = max(room - 1, pinned.isEmpty ? 1 : 0)
+        return (pinned + others.prefix(kept), others.count - kept)
     }
 
     /// The line of a fact (MAP §20's wording): a tier-1 or tier-2 fact, or a lower-ranked tier-3 fact with its title and

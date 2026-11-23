@@ -290,12 +290,13 @@ extension SettingsPaneViews {
 extension HealthLine {
     /// The footer line of the history sync while conversations are left (running or paused): one line, "Syncing
     /// history 42%", whose words are the link to Settings › Sync (A128: a line and a separate Open Settings… took two);
-    /// none once every conversation is done, before the first overview, or in a copy whose sync is off.
+    /// none once every conversation is done, before the first overview, or in a copy whose sync is off. It is pinned:
+    /// the footer never folds a running sync's share.
     package static func historySync(_ overview: SyncPageOverview?) -> HealthLine? {
         guard let overview, overview.showsWindowStatus else {
             return nil
         }
         let words = SyncPageCopy.windowStatus(overview)
-        return HealthLine(glyph: .syncing, text: words, button: (words, .fix(.showSettings(.sync))))
+        return HealthLine(glyph: .syncing, text: words, button: (words, .fix(.showSettings(.sync))), pinned: true)
     }
 }

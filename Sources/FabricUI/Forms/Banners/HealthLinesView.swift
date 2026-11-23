@@ -3,8 +3,9 @@ package import FabricComponents
 package import FabricPresentation
 
 /// The footer lines of the list pane [C36] (DESIGN.md 3.20.2): tier-1 and tier-2 facts at the foot of the pane, read
-/// as its last rows. At most two rows show, highest-ranked on top; with three or more lines the second row is "N more…",
-/// which opens Fabric's own drawn card listing every line (`HealthDetailSurface`, never the system's popover). The lowest
+/// as its last rows. A pinned line (one that needs the person now, then a running sync's share) always shows whole, first;
+/// the other lines take the rows left of `rowLimit`, highest-ranked on top, and those that do not fit stand as "N more…"
+/// (`HealthLine.footerRows(_:limit:)`), which opens Fabric's own drawn card listing every line (`HealthDetailSurface`, never the system's popover). The lowest
 /// row's bottom is 8 pt above the pane's bottom edge. Lines are content on the pane: list roles only, never glass,
 /// never red.
 ///
@@ -61,6 +62,31 @@ package final class HealthLinesView: NSView {
         false
     }
 
+    /// How many rows the footer may take: `maximumRows` in a tall window; one notice and "N more…" in a shorter one,
+    /// where two notices of up to three lines each would leave the list only a few rows (`rowLimit(forListHeight:)`).
+    /// Pinned lines show whatever the limit (`HealthLine.footerRows(_:limit:)`).
+    package var rowLimit = HealthLinesView.maximumRows {
+        didSet {
+            guard rowLimit != oldValue else {
+                return
+            }
+            showAgain()
+        }
+    }
+
+    /// The footer's row limit for a list pane `height` tall: two notices from `HealthLineMetrics.wholeNoticesListHeight`,
+    /// one and "N more…" below it.
+    package static func rowLimit(forListHeight height: CGFloat) -> Int {
+        height >= HealthLineMetrics.wholeNoticesListHeight ? maximumRows : 1
+    }
+
+    /// Shows the same lines again, under a new row limit.
+    private func showAgain() {
+        let current = lines
+        lines = []
+        show(current)
+    }
+
     /// Shows `lines`, highest-ranked first; the same lines change nothing.
     package func show(_ lines: [HealthLine]) {
         guard lines != self.lines else {
@@ -71,16 +97,12 @@ package final class HealthLinesView: NSView {
         rows.forEach { $0.removeFromSuperview() }
         let actions = actions
         let dismiss = dismissal
-        if lines.count <= Self.maximumRows {
-            rows = lines.map {
-                HealthLineRowView(line: $0, palette: .listPane, options: options, dismiss: dismiss) { action in Self.perform(action, actions: actions) }
-            }
-        } else {
-            let first = HealthLineRowView(line: lines[0], palette: .listPane, options: options, dismiss: dismiss) { action in
-                Self.perform(action, actions: actions)
-            }
-            let more = HealthLineRowView(moreCount: lines.count - 1) { [weak self] row in self?.showAll(from: row) }
-            rows = [first, more]
+        let fitted = HealthLine.footerRows(lines, limit: rowLimit)
+        rows = fitted.shown.map {
+            HealthLineRowView(line: $0, palette: .listPane, options: options, dismiss: dismiss) { action in Self.perform(action, actions: actions) }
+        }
+        if fitted.folded > 0 {
+            rows.append(HealthLineRowView(moreCount: fitted.folded) { [weak self] row in self?.showAll(from: row) })
         }
         for row in rows {
             row.detailsAnchor = { [weak self] row, text in self?.showDetails(text, from: row) }
@@ -474,7 +496,7 @@ package final class HealthLineRowView: StatusLineView, PointerHoverable {
         }
         super.init(
             text: line.text, placement: line.linkOnly ? .link : .line, glyph: artwork.glyph, attributes: Self.attributes(palette), font: FabricFont.font(.healthLine),
-            progress: line.progress, button: button, dismissButton: close,
+            progress: line.progress, wrapsFullText: line.wrapsFullText, button: button, dismissButton: close,
             look: { Self.look(palette, artwork: artwork, appearance: $0) },
             reducesMotion: { options.options.motion == .reduced },
             observeMotion: { follow in

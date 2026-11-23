@@ -18,6 +18,7 @@ internal import Synchronization
 /// | Resumes | It keeps nothing of its own on disk: where each room stands is its stored gaps, and a page commits whole with its gap's tokens (DC 7.4), so after a quit or a crash the next page is the one after the last committed. |
 /// | Ends | A room with no gap left is complete (`SearchedHistory.all`) and never planned again; a gap the controller made `unavailable` is never asked again. |
 /// | Fails at a bounded pace | A room whose page fails waits 30 s, doubling to an hour; after six failures in a row it waits for the next launch or a Retry. |
+/// | Limited connection | On Low Data Mode or an expensive path (a phone's hotspot) it still brings every conversation its recent page, one page at a time, and pauses before older history (a room the person asked for still goes). |
 /// | Power and disk | Low Power Mode or a low battery pause it; on battery it runs at half pace (`HistoryFetchPace`); below `diskFloor` of free space on the account's volume it pauses. |
 /// | Progress | Its live state is on the `HistorySyncBoard`, which the Settings page reads. |
 /// | People | Once every conversation has its recent messages, it asks for the whole member list of each conversation whose list is partial (`sync.loadMembers`, most recently active first), at most `memberLoadLimit` live at once, so names and pictures of everyone are on the device. |
@@ -38,6 +39,16 @@ package final class HistoryFetch: Sendable {
     /// The most pages in flight at once: one fewer than the pagination class's 4 slots, so the window never waits for a
     /// slot behind the sync.
     package static let inFlightLimit = 3
+    /// The pages in flight on a limited connection.
+    package static let limitedInFlightLimit = 1
+
+    /// The pages in flight on a network of `cost`.
+    static func pagesInFlight(on cost: NetworkCost) -> Int {
+        switch cost {
+        case .normal: inFlightLimit
+        case .limited: limitedInFlightLimit
+        }
+    }
     /// The free space on the account's volume below which the sync pauses: 5 GB (`docs/research/search-coverage.md` 2.5).
     package static let diskFloor: Int64 = 5_000_000_000
     /// The most member-list loadings the sync keeps live at once (each is one `GET /members`, which can be large).
@@ -77,7 +88,7 @@ package final class HistoryFetch: Sendable {
                     group.cancelAll()
                     return .cancelled
                 }
-                if running < Self.inFlightLimit, !leaseEnded {
+                if running < Self.pagesInFlight(on: parts.network.cost()), !leaseEnded {
                     switch await nextStart() {
                     case .start(let room, let interval):
                         guard await waitForTurn(interval: interval) else {
@@ -127,6 +138,7 @@ package final class HistoryFetch: Sendable {
             case .paused(.lowPowerMode): memory.state = .paused(.lowPowerMode)
             case .paused(.lowBattery): memory.state = .paused(.lowBattery)
             case .paused(.diskAlmostFull): memory.state = .paused(.diskAlmostFull)
+            case .paused(.limitedConnection): memory.state = .paused(.limitedConnection)
             case .cancelled: break
             }
         }
@@ -161,6 +173,11 @@ package final class HistoryFetch: Sendable {
         guard let room = next else {
             let due = parts.board.read { $0.nextRetry(among: candidates.map(\.room), after: now) }
             return .stop(due.map { .retry(after: $0 - now) } ?? .finished)
+        }
+        if case .limited = parts.network.cost(), let candidate = candidates.first(where: { $0.room == room }), !candidate.needsRecent,
+            !parts.board.read({ $0.asked.contains(room) })
+        {
+            return .stop(.paused(.limitedConnection))
         }
         parts.board.update { memory in
             memory.asked.removeAll { asked in !candidates.contains { $0.room == asked } }
@@ -259,6 +276,8 @@ package struct HistoryFetchParts: Sendable {
     let power: any HistoryFetchPower
     /// Free space on the account's volume.
     let disk: any HistoryFetchDisk
+    /// Whether the connection is limited.
+    let network: any HistoryFetchNetwork
     /// The clocks.
     let time: TimeSource
     /// The live state the progress page reads.
@@ -269,8 +288,10 @@ package struct HistoryFetchParts: Sendable {
     /// Parts from their pieces; `board` defaults to a new one over `readers`.
     package init(
         readers: ReaderPool, paging: @escaping @Sendable (PaginationDemand) async -> PaginationResult?, power: any HistoryFetchPower,
-        disk: any HistoryFetchDisk, time: TimeSource, board: HistorySyncBoard? = nil, loadMembers: (@Sendable (RoomId) async -> Void)? = nil
+        disk: any HistoryFetchDisk, network: any HistoryFetchNetwork = UnlimitedHistoryFetchNetwork(), time: TimeSource, board: HistorySyncBoard? = nil,
+        loadMembers: (@Sendable (RoomId) async -> Void)? = nil
     ) {
+        self.network = network
         self.loadMembers = loadMembers
         self.readers = readers
         self.paging = paging
