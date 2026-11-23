@@ -40,12 +40,27 @@ names its folder, so a module keeps per-peer state on the peer, never in module 
 import asyncio
 import json
 import logging
+import traceback
+from datetime import timedelta
 
 import nio
+from nio.crypto.olm_machine import Olm
+from nio.crypto.sas import Sas
 from nio.store import DefaultStore
 from peewee import SqliteDatabase
 
 LOG = logging.getLogger("nio-peer")
+
+# nio ends a SAS verification on the wall clock: at every sync, a flow with no event for 1 minute or older than 5
+# minutes is dropped and cancelled with ``m.timeout`` (``Sas.timed_out``, ``Olm.clear_verifications``), and a finished
+# one is forgotten after 20 minutes. The tests move time; on a busy Mac a minute of real time passes between two steps
+# of a flow, nio dropped Bob's SAS in the middle of DeviceVerificationCapabilityTests (a KeyError on its transaction, 23
+# November 01:28), and the Mac was told ``m.timeout`` for a flow nobody let run out. So no verification of a peer ends
+# by the wall clock: a test that wants a flow to time out cancels it itself.
+NO_WALL_CLOCK_END = timedelta.max
+Sas._max_age = NO_WALL_CLOCK_END
+Sas._max_event_timeout = NO_WALL_CLOCK_END
+Olm._max_sas_life = NO_WALL_CLOCK_END
 
 # The Olm payload types nio handles itself; the peer keeps every other decrypted payload (``_keep_unknown_olm_payloads``).
 NIO_OLM_TYPES = {"m.room_key", "m.forwarded_room_key", "m.dummy"}
@@ -429,7 +444,24 @@ def describe_event(event):
 
 
 def describe_failure(error):
-    """The ``error`` object the harness sees for a failed command or sync."""
+    """The ``error`` object the harness sees for a failed command or sync.
+
+    An exception the peer did not raise on purpose also says where it was raised: the innermost frame's file, line,
+    function and source line. A bare ``assert`` (nio asserts on states it does not expect) has no text of its own, so
+    without the frame the harness would read an empty message.
+    """
     if isinstance(error, PeerError):
         return error.describe()
-    return {"kind": type(error).__name__, "message": str(error)}
+    return {"kind": type(error).__name__, "message": unexpected_message(error)}
+
+
+def unexpected_message(error):
+    """``str(error)`` followed by where ``error`` was raised, or only the latter when the exception carries no text."""
+    text = str(error)
+    frames = traceback.extract_tb(error.__traceback__)
+    if not frames:
+        return text
+    frame = frames[-1]
+    source = (frame.line or "").strip()
+    where = f"raised at {frame.filename.rsplit('/', 1)[-1]}:{frame.lineno} in {frame.name}: {source}"
+    return f"{text} ({where})" if text else where

@@ -460,8 +460,8 @@ final class HeldReports: PaginationRequesting {
     private let inner: PaginationController
     /// Whether reports are held.
     private let holding: Bool
-    /// The held reports' continuations.
-    private let waiting = Mutex<[CheckedContinuation<Void, Never>]>([])
+    /// The held reports' continuations, and the waits for a report to be held.
+    private let waiting = Mutex(HeldState())
     /// Called on the main actor each time a report is held.
     private let onHold = Mutex<(@MainActor @Sendable () -> Void)?>(nil)
 
@@ -476,7 +476,14 @@ final class HeldReports: PaginationRequesting {
         let result = await inner.paginate(demand)
         if holding {
             await withCheckedContinuation { continuation in
-                waiting.withLock { $0.append(continuation) }
+                let woken = waiting.withLock { state in
+                    state.held.append(continuation)
+                    defer { state.untilHeld.removeAll() }
+                    return state.untilHeld
+                }
+                for wait in woken {
+                    wait.resume()
+                }
                 let wake = onHold.withLock { $0 }
                 Task { @MainActor in wake?() }
             }
@@ -496,17 +503,42 @@ final class HeldReports: PaginationRequesting {
 
     /// The reports held now.
     var held: Int {
-        waiting.withLock { $0.count }
+        waiting.withLock { $0.held.count }
+    }
+
+    /// Returns once a report is held: at once when one is, else when the next one is. It runs no frame, so a test can
+    /// wait for a request's pages to be stored and its end held while the window has not read them.
+    func untilHeld() async {
+        await withCheckedContinuation { continuation in
+            let now = waiting.withLock { state in
+                guard state.held.isEmpty else {
+                    return true
+                }
+                state.untilHeld.append(continuation)
+                return false
+            }
+            if now {
+                continuation.resume()
+            }
+        }
     }
 
     /// Lets every held report go.
     func releaseAll() {
-        let held = waiting.withLock { waiting in
-            defer { waiting.removeAll() }
-            return waiting
+        let held = waiting.withLock { state in
+            defer { state.held.removeAll() }
+            return state.held
         }
         for continuation in held {
             continuation.resume()
         }
     }
+}
+
+/// The reports `HeldReports` holds, and the waits for one to be held.
+private struct HeldState {
+    /// The held reports' continuations.
+    var held: [CheckedContinuation<Void, Never>] = []
+    /// The waits for a report to be held (`HeldReports.untilHeld()`).
+    var untilHeld: [CheckedContinuation<Void, Never>] = []
 }

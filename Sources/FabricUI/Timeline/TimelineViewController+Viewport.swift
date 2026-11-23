@@ -97,7 +97,10 @@ extension TimelineViewController {
     /// A window that draws no row at all asks too: its stored rows may all draw nothing (hidden activity lines), and the
     /// model grows it through them (`TimelineModel.loadOlder()`). Nothing is asked while an update is applied: it asks
     /// from the position it ends at, and nothing while the list is held for swapping between two sets of rows on its
-    /// own (`ListLoopAlarm`) until the person acts.
+    /// own (`ListLoopAlarm`) until the person acts. Older and newer rows are asked for only while the table shows the
+    /// model's last read: between a read and the frame that draws it, the table's edges are those of the window before,
+    /// and a gap request that ended then asked the model to move a window it had not drawn yet (a linked message that
+    /// left the screen after it landed, 2026-11-22); the frame that draws the read asks again.
     func askForHistory() {
         guard let model, !applyingUpdate, !loopAlarm.held else {
             return
@@ -106,6 +109,9 @@ extension TimelineViewController {
         let distance = viewport.height * Self.paginationDistance
         if !displayed.isEmpty, let next = gapToFill(near: viewport, within: distance) {
             requestGap(next.gap, reading: next.reading)
+        }
+        guard drawnReads == model.windowReads else {
+            return
         }
         let asked = AskedAt.update(rows: revision, window: model.windowReads)
         let topIsGap = if case .gap = displayed.first?.content { true } else { false }
@@ -187,6 +193,7 @@ extension TimelineViewController {
         }
         requestFrame()
         askForHistory()
+        onHistoryRequestEnded()
     }
 
     /// Whether a request placed events that draw rows, which change the window's rows at its next read.

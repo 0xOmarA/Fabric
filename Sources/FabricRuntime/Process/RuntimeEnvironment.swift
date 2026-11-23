@@ -147,6 +147,9 @@ package struct RuntimeEnvironment: Sendable {
     /// Whether each owned account's history is synced: the launch's choice (`HistoryFetchChoice.shipped`, on, in
     /// production); off in an environment a test builds unless it chose otherwise.
     package let historyFetch: HistoryFetchChoice
+    /// Whether the connection is limited, for the history sync (`HistoryFetchNetwork`): the app's path monitor, never
+    /// limited where none is given.
+    package let historyNetwork: any HistoryFetchNetwork
 
     /// An environment from its parts; `registrations` and `migrations` stay `current` unless a test host or a suite
     /// bundle chooses otherwise, `activity` and `safetyPasses` do nothing unless the agent's root supplies them,
@@ -173,11 +176,13 @@ package struct RuntimeEnvironment: Sendable {
         serverClocks: HomeserverClockBook = HomeserverClockBook(), grantPresence: any AgentGrantPresence = NoAgentGrants(),
         freshness: any FreshnessReporting = NoFreshnessReporting(), plaintextSweep: PlaintextSweepStart = .atLaunch,
         attendanceSession: AttendanceSession = .followed, search: MessageSearchEngines = MessageSearchEngines(choice: .shipped),
-        historyFetch: HistoryFetchChoice = .suiteDefault, searchMovePower: SearchMovePowerReading = .system
+        historyFetch: HistoryFetchChoice = .suiteDefault, searchMovePower: SearchMovePowerReading = .system,
+        historyNetwork: any HistoryFetchNetwork = UnlimitedHistoryFetchNetwork()
     ) {
         self.search = search
         self.historyFetch = historyFetch
         self.searchMovePower = searchMovePower
+        self.historyNetwork = historyNetwork
         self.plaintextSweep = plaintextSweep
         self.serverClocks = serverClocks
         self.grantPresence = grantPresence

@@ -207,6 +207,7 @@ happened".
 | H24 | Show Conversations lists the conversations whose unreadable messages were skipped. | `scripts/acceptance.sh --only H24`; needs an unlocked screen. Two rooms get a Megolm message before the Mac signs in. A search finds a readable message and reports the unreadable ones. A click on Show Conversations lists both rooms and the recovery advice, and choosing a room opens it. |
 | H25 | The default-size results page fits the full filter bar. | `scripts/acceptance.sh --only H25`; needs an unlocked screen. Reads every top-level filter frame in an unresized window and checks the Date, Has and other options on More. |
 | H26 | A folded result displays and highlights a match beyond the fold. | `scripts/acceptance.sh --only H26`; needs an unlocked screen. A real window capture compares the marked word in a folded result with the same word highlighted in a short control. |
+| H27 | Search exposes no control for earlier search. | `scripts/acceptance.sh --only H27`; needs an unlocked screen. Reads the suggestions, matching and empty result pages, and Settings › Advanced after verifying each surface has loaded. |
 | H28 | A settled results page stays still for two seconds. | `scripts/acceptance.sh --only H28`; needs an unlocked screen. Uses display frames. Counts AppKit paints of the results document and cards, plus page layout passes, while the query is idle. |
 
 ## I. Performance (counts gate, figures are reported)

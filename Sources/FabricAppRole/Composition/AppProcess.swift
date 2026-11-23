@@ -198,7 +198,7 @@ nonisolated package struct AppProcess: Sendable {
             migrations: system.migrations, syncJitter: system.syncJitter,
             grantPresence: RegistryGrantPresence(paths: system.paths, profile: .app), freshness: freshness,
             plaintextSweep: system.plaintextSweep, attendanceSession: system.attendanceSession, search: system.search, historyFetch: system.historyFetch,
-            searchMovePower: system.searchMovePower)
+            searchMovePower: system.searchMovePower, historyNetwork: system.historyNetwork)
     }
 
     /// The localised words projections insert into previews and notification texts.
