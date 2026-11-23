@@ -38,7 +38,14 @@ def open_preferences(t: Row, app: kit.App, chord: str) -> None:
     """Open Settings through its live menu equivalent and select the shortcuts pane."""
     route = composer.keys(app, chord)
     t.check("Fabric › Settings" in route, f"{chord} reaches Settings through the menu")
-    steps.select_settings_row(t, app, "Keyboard Shortcuts")
+    try:
+        steps.select_settings_row(t, app, "Keyboard Shortcuts")
+    except kit.Fail as failure:
+        tree = app.tree()
+        lists = [(n["path"], n.get("description"), n.get("title")) for n in tree if n["role"] in ("AXList", "AXTable", "AXOutline")]
+        rows = [(n["path"], n["role"], n.get("title"), n.get("description"), n.get("value")) for n in tree
+                if any(word in " ".join(str(n.get(k) or "") for k in ("title", "description", "value")) for word in ("Keyboard", "Shortcuts", "Appearance"))]
+        raise kit.Fail(f"{failure}; lists {lists[:8]}; nodes naming a pane {rows[:12]}; windows {sorted({n['path'].split('/')[0] for n in tree})}")
     app.set(SEARCH, COMMAND)
 
 
