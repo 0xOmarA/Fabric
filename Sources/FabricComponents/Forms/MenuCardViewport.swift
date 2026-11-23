@@ -66,7 +66,12 @@ nonisolated package struct MenuCardViewport {
             return natural
         }
         let room = limit - pinnedHeight
-        guard let edge = rowBottoms.filter({ $0 <= room }).max(), edge >= room / 2 else {
+        // A plain loop: a closure in this guard crashed Swift 6.4's emit-module.
+        var edge: CGFloat = 0
+        for bottom in rowBottoms where bottom <= room && bottom > edge {
+            edge = bottom
+        }
+        guard edge >= room / 2 else {
             return limit
         }
         return edge + pinnedHeight
