@@ -25,7 +25,7 @@ struct SettingsWindowTests {
     }
 
     /// The list holds the account rows in the registry's order, then Add Account… (with the hairline at its foot, no row of
-    /// its own) and the ten panes with Agents right after Privacy & Security (`settingsPaneListOrderIsFixed`).
+    /// its own) and the eleven panes with Agents right after Privacy & Security (`settingsPaneListOrderIsFixed`).
     @Test func settingsPaneListOrderIsFixed() {
         // Arrange
         let accounts = [ben, ava]
@@ -37,7 +37,7 @@ struct SettingsWindowTests {
         #expect(
             rows == [
                 .account(ben.key), .account(ava.key), .addAccount, .pane(.notifications), .pane(.appearance),
-                .pane(.messagesAndMedia), .pane(.calls), .pane(.privacyAndSecurity), .pane(.agents), .pane(.storage), .pane(.sync), .pane(.advanced), .pane(.accessibility),
+                .pane(.messagesAndMedia), .pane(.shortcuts), .pane(.calls), .pane(.privacyAndSecurity), .pane(.agents), .pane(.storage), .pane(.sync), .pane(.advanced), .pane(.accessibility),
             ])
         #expect(rows.map(\.height) == [32, 32, 49] + Array(repeating: 32, count: SettingsPaneKind.allCases.count))
         #expect(rows.filter { $0.selectable == nil } == [.addAccount])
