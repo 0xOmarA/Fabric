@@ -466,7 +466,7 @@ open class StatusLineView: NSView {
 
     /// Draws an opaque warning symbol so vibrancy preserves its colour.
     private static func painted(_ symbol: NSImage, _ colour: NSColor) -> NSImage {
-        let image = NSImage(size: symbol.size, flipped: false) { rect in
+        let image = NSImage(size: symbol.size, flipped: false) { @Sendable rect in
             symbol.draw(in: rect)
             colour.set()
             rect.fill(using: .sourceAtop)

@@ -17,7 +17,7 @@ package enum InlineMentionPill {
         let label = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: ink])
         let words = label.size()
         let size = CGSize(width: ceil(words.width) + 2 * inset, height: ceil(font.ascender - font.descender))
-        let picture = NSImage(size: size, flipped: false) { rect in
+        let picture = NSImage(size: size, flipped: false) { @Sendable rect in
             background.setFill()
             fill(in: rect)
             label.draw(at: CGPoint(x: inset, y: (rect.height - words.height) / 2))

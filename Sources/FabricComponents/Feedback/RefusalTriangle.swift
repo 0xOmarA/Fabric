@@ -22,7 +22,7 @@ nonisolated package enum RefusalTriangle {
     /// The triangle as a template image with no accessibility description: the sentence beside it says what it means.
     @MainActor
     package static func image() -> NSImage {
-        let image = NSImage(size: size, flipped: true) { _ in
+        let image = NSImage(size: size, flipped: true) { @Sendable _ in
             guard let context = NSGraphicsContext.current?.cgContext else {
                 return false
             }
