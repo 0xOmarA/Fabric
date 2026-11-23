@@ -927,11 +927,10 @@ package struct EncryptionCard: View {
     /// Whether the chosen account is a guest.
     let guest: Bool
 
-    /// The encryption controls for an account, with the pane's existing sheet routing.
-    package init(model: PrivacyPaneModel, guest: Bool, open: @escaping (EncryptionSheet) -> Void) {
+    /// The encryption controls for an account use the pane's action and sheet state.
+    package init(model: PrivacyPaneModel, guest: Bool) {
         self.model = model
         self.guest = guest
-        self.open = open
     }
 
     /// The status that locks the controls while the account needs an answer.

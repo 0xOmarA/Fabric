@@ -379,10 +379,10 @@ package final class MediaViewer {
                             perform: { [weak self] in self?.togglePlayback() })
         dispatcher.register(SearchCallFileShortcuts.showMediaInConversation, isInScope: inViewer,
                             isEnabled: { [weak self] in self?.source?.offers(.showInConversation) == true },
-                            perform: { [weak self] in self?.chooseFromMore(.showInConversation) })
+                            perform: { [weak self] in self?.chooseCurrentFromMore(.showInConversation) })
         dispatcher.register(SearchCallFileShortcuts.openMediaInApp, isInScope: inViewer,
                             isEnabled: { [weak self] in self?.view.phase == .shown && self?.source?.offers(.openInApp) == true },
-                            perform: { [weak self] in self?.chooseFromMore(.openInApp) })
+                            perform: { [weak self] in self?.chooseCurrentFromMore(.openInApp) })
     }
 
     /// Availability shared with the viewer's buttons and menu.
@@ -830,6 +830,11 @@ package final class MediaViewer {
     private var moreTarget: MoreTarget?
     /// The native menu presented over the current picture.
     private weak var trackedMenu: NSMenu?
+
+    /// Uses the More menu's guard for a shortcut on the picture currently shown.
+    private func chooseCurrentFromMore(_ action: MediaViewerAction) {
+        chooseFromMore(action, event: sequence.current.id, generation: generation)
+    }
 
     /// A More choice is valid only for the load and reachable action it was offered for.
     fileprivate func chooseFromMore(_ action: MediaViewerAction, event: EventId, generation: Int) {
