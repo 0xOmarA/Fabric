@@ -98,6 +98,10 @@ final class CapabilityApp {
     private let ran: RunEnd
     /// Whether `quit()` was called.
     private var quitStarted = false
+    /// `app.lock`, held from the launch until the app quits, as the UI role holds it for the life of its process
+    /// (`AppRole.run`, backbone 3.1): the Mac's agent reads the app as running from it, steps aside at its next boundary,
+    /// and never takes the account back while the app waits for it.
+    private let appLock: HeldRoleLock
 
     /// The most simulated time one wait lets pass at rest, from its start: past the background part's hand-over of an
     /// account (25 to 30 s) and a long poll's end at its listener (30 s), well short of a backoff a test is about.
@@ -130,9 +134,10 @@ final class CapabilityApp {
         } else {
             listener = try await server.openListener()
         }
+        let mac = try mac ?? CapabilityMac()
         let app = try CapabilityApp(
-            server: server, listener: listener, mac: try mac ?? CapabilityMac(), calls: calls, display: display, browser: browser, location: location,
-            wire: wire, sessionEvents: sessionEvents)
+            server: server, listener: listener, mac: mac, appLock: try await takeAppLock(on: mac), calls: calls, display: display, browser: browser,
+            location: location, wire: wire, sessionEvents: sessionEvents)
         try await server.join(app.host, through: listener)
         return app
     }
@@ -144,22 +149,34 @@ final class CapabilityApp {
     static func relaunch(after quit: CapabilityApp, leaving alone: AgentAlone, calls: any CallMediaMaking) async throws -> CapabilityApp {
         alone.host.end()
         let app = try CapabilityApp(
-            server: quit.server, listener: quit.listener, mac: quit.mac, calls: calls, display: .standard, browser: RecordedBrowser(),
-            location: FixedLocationSource(.refused(.restricted)), wire: { transport, _ in transport }, sessionEvents: .none)
+            server: quit.server, listener: quit.listener, mac: quit.mac, appLock: try await takeAppLock(on: quit.mac), calls: calls,
+            display: .standard, browser: RecordedBrowser(), location: FixedLocationSource(.refused(.restricted)), wire: { transport, _ in transport },
+            sessionEvents: .none)
         try await quit.server.join(app.host, through: quit.listener)
         return app
     }
 
-    /// The composition's parts over `mac`, launched through the role's interface, its task a tracked task of the Mac's
-    /// clock.
+    /// Takes `mac`'s `app.lock` as the UI role does before its interface (`AppRole.run`), in one attempt: the app that
+    /// held it before on this Mac has quit, so a lock still held is a mistake of the test.
+    private static func takeAppLock(on mac: CapabilityMac) async throws -> HeldRoleLock {
+        switch await RoleLock.acquireApp(mac.paths, retryFor: .zero, time: mac.time.timeSource) {
+        case .acquired(let lock): return lock
+        case .heldByAnotherInstance: throw CapabilityFailure.appLock("another app on this Mac holds it")
+        case .failed(let code): throw CapabilityFailure.appLock("errno \(code)")
+        }
+    }
+
+    /// The composition's parts over `mac`, launched through the role's interface while it holds `appLock`, its task a
+    /// tracked task of the Mac's clock.
     private init(
-        server: CapabilityServer, listener: FaultProxy, mac: CapabilityMac, calls: any CallMediaMaking, display: DisplayOptions,
-        browser: any WebAuthSessionStarting, location: any LocationSource, wire: (any HTTPTransport, FaultProxy) -> any HTTPTransport,
-        sessionEvents: SessionEventSource
+        server: CapabilityServer, listener: FaultProxy, mac: CapabilityMac, appLock: HeldRoleLock, calls: any CallMediaMaking,
+        display: DisplayOptions, browser: any WebAuthSessionStarting, location: any LocationSource,
+        wire: (any HTTPTransport, FaultProxy) -> any HTTPTransport, sessionEvents: SessionEventSource
     ) throws {
         self.server = server
         self.mac = mac
         self.listener = listener
+        self.appLock = appLock
         let time = mac.time
         self.time = time
         let root = mac.root
@@ -338,16 +355,21 @@ final class CapabilityApp {
     /// `settle(_:until:)` for a condition that reads actor state (an ownership state, a store row) or another client;
     /// an error the condition throws fails the wait with it, never reads as "not yet".
     func settle(_ what: String, untilAsync done: () async throws -> Bool) async throws {
-        try await Self.settle(what, on: server.timeline, report: { [time] in "\(time.report)" }, until: done)
+        try await Self.settle(
+            what, on: server.timeline, report: { [time] in "\(time.report)" }, wakes: { [time] in time.sleepers.first?.label ?? "untracked" },
+            until: done)
     }
 
     /// The wait of `settle(_:untilAsync:)` on `timeline` (see the type's documentation): settles, reads `done`, and at
     /// rest moves the whole timeline to the earliest deadline of any member while it lies within `restCeiling` of the
-    /// wait's start; fails with every member's next deadline and `report()` otherwise.
+    /// wait's start; fails with every member's next deadline, `report()` and the steps it took, each named by the member
+    /// whose deadline it was and that member's earliest sleeper (`wakes()`), so a failure says what kept the clock going
+    /// (the relaunched app's once-a-second yield poll, 56 of 72 steps, showed the agent never handed the account over).
     static func settle(
-        _ what: String, on timeline: Timeline, report: () -> String, until done: () async throws -> Bool
+        _ what: String, on timeline: Timeline, report: () -> String, wakes: () -> String = { "" }, until done: () async throws -> Bool
     ) async throws {
         var passed = Duration.zero
+        var steps = RestSteps()
         for _ in 0...restDeadlines {
             try await timeline.settle()
             if try await done() {
@@ -355,9 +377,10 @@ final class CapabilityApp {
             }
             guard let next = await timeline.nextDue, passed + next.after <= restCeiling else {
                 let dues = await timeline.dues.map(\.description).joined(separator: ", ")
-                throw CapabilityFailure.rested(what, report: "\(passed) passed, next due: \(dues.isEmpty ? "nothing" : dues); \(report())")
+                throw CapabilityFailure.rested(what, report: "\(passed) passed, next due: \(dues.isEmpty ? "nothing" : dues); \(report())\n\(steps)")
             }
             let step = Duration.milliseconds(max(ComposedAppHost.millisecondsReaching(next.after), 1))
+            steps.record(at: passed, by: step, owner: next.owner, sleeper: wakes())
             passed += step
             try await timeline.advance(by: step)
         }
@@ -426,6 +449,8 @@ final class CapabilityApp {
             let why = termination.replies.last == false ? "it refused to quit" : "it rested short of quitting"
             throw await abandon(why)
         }
+        // AppKit ends the process here, and the kernel lets `app.lock` go with it.
+        appLock.release()
         run.cancel()
         _ = await time.activity.quiescent(waitingOnlyOn: host.outsideWaits)
         guard ran.ended else {
@@ -439,8 +464,32 @@ final class CapabilityApp {
     private func abandon(_ why: String) async -> CapabilityFailure {
         let report = "\(time.report)"
         await server.close(listener)
+        appLock.release()
         run.cancel()
         return .notQuit(why, phase: "\(composition.phase)", report: report)
+    }
+}
+
+/// The steps one rest wait moved the timeline, for its failure: how many went to each member's sleeper, and the first and
+/// last few in order.
+struct RestSteps: CustomStringConvertible {
+    /// Steps by `owner: sleeper`.
+    private var counts: [String: Int] = [:]
+    /// Every step as `from+by owner: sleeper`, in order.
+    private var steps: [String] = []
+
+    /// Notes a step of `by` from `at`, to the deadline of `owner`'s `sleeper`.
+    mutating func record(at: Duration, by: Duration, owner: String, sleeper: String) {
+        let key = "\(owner): \(sleeper)"
+        counts[key, default: 0] += 1
+        steps.append("\(at)+\(by) \(key)")
+    }
+
+    /// The count, the tally, the first ten and the last ten steps.
+    var description: String {
+        let tally = counts.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }.map { "\($0.key) \($0.value)" }
+        let shown = steps.count > 20 ? Array(steps.prefix(10)) + ["…"] + Array(steps.suffix(10)) : steps
+        return "steps: \(steps.count) (\(tally.joined(separator: ", "))): \(shown.joined(separator: " | "))"
     }
 }
 
@@ -499,6 +548,8 @@ enum CapabilityFailure: Error, CustomStringConvertible {
     case notQuit(String, phase: String, report: String)
     /// The Add menu's item asked the file chooser with other `visual` flags than its own (true for Photos…).
     case chooser(String, asked: [Bool])
+    /// The launch could not take the Mac's `app.lock`; why.
+    case appLock(String)
 
     /// What went wrong.
     var description: String {
@@ -513,6 +564,7 @@ enum CapabilityFailure: Error, CustomStringConvertible {
         case .noSettings: "the Settings window shows no Agents pane"
         case .notQuit(let why, let phase, let report): "the app did not quit (\(phase)): \(why): \(report)"
         case .chooser(let item, let asked): "\(item) asked the file chooser with the visual flags \(asked)"
+        case .appLock(let why): "the app could not take app.lock: \(why)"
         }
     }
 }

@@ -92,7 +92,17 @@ extension CapabilityApp {
         }
         let reading = row.title
         let listed = { menu.items.contains { $0 === row } }
-        try await settle("the Seen by row filled") { !listed() || row.title != reading }
+        do {
+            try await settle("the Seen by row filled") { !listed() || row.title != reading }
+        } catch CapabilityFailure.rested(let what, let report) {
+            // What the row and the store say when the menu never filled (a whole check on 22 November failed here once,
+            // with the app idle; not reproduced since): the row's title, whether the menu still lists it, and the
+            // readers the timeline's model reads now.
+            let readers = await (try? window.timeline)?.model?.readers(of: event)
+            let read = readers.map { "\($0)" } ?? "no timeline model"
+            let found = "the row: \"\(row.title)\", in the menu: \(listed()), the store's readers now: \(read)"
+            throw CapabilityFailure.rested(what, report: "\(report)\n\(found)")
+        }
         guard listed() else {
             return nil
         }

@@ -14,8 +14,9 @@ import Testing
 /// Self-tests of the capability harness's app side (PLAN W15.2; `CapabilityApp`, `CapabilityScenario`,
 /// `ComposedAppHost`): a wait that comes to rest short of its condition fails there with the clock's report instead of
 /// moving time on, a quit that cannot end fails with the report instead of waiting for ever, a host whose main queue
-/// keeps moving fails its settle instead of hopping for ever, two apps on one scenario each settle through a listener of
-/// their own, and the app draws with the display settings the test fixed, never the Mac's.
+/// keeps moving fails its settle instead of hopping for ever, the app holds its Mac's `app.lock` from launch to quit, two
+/// apps on one scenario each settle through a listener of their own, and the app draws with the display settings the test
+/// fixed, never the Mac's.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct CapabilityHarnessTests {
@@ -114,6 +115,28 @@ struct CapabilityHarnessTests {
             #expect(phase == "running")
             #expect(report.contains("app.quitDecision"))
             #expect(app.termination.replies.isEmpty)
+        }
+    }
+
+    /// The app holds its Mac's `app.lock` from its launch until it quits, as the UI role holds it for its process's life:
+    /// the Mac's agent reads the app as running from that lock, so it steps aside at its next boundary and does not take
+    /// the account back while the app waits for it. The harness once never took the lock, the agent read the app as quit,
+    /// and on a busy Mac it took the store back right after yielding it; the relaunched app waited for good (whole check,
+    /// 22 November 21:48, CallsLaunchRingCapabilityTests).
+    @Test func theAppHoldsAppLockFromItsLaunchUntilItQuits() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let app = try await scenario.launchApp()
+            try await app.settle("the app launched") { true }
+
+            // Act
+            let whileRunning = RoleLock.isAppRunning(app.mac.paths)
+            try await app.quit()
+            let afterQuit = RoleLock.isAppRunning(app.mac.paths)
+
+            // Assert
+            #expect(whileRunning == .running)
+            #expect(afterQuit == .notRunning)
         }
     }
 
