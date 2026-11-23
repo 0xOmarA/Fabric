@@ -939,11 +939,24 @@ package struct EncryptionCard: View {
         return model.securityActions.map { EncryptionStatus($0.state, recoveryMissing: recoveryMissing) } ?? .none
     }
 
+    /// Whether the strip belongs under Message keys: a key export or import that runs or ended shows its spinner and
+    /// result in that group, not above the whole card (C-238).
+    static func stripsInMessageKeys(_ state: SecurityActionState?) -> Bool {
+        switch state {
+        case .running(let action), .finished(let action, _):
+            switch action {
+            case .exportKeys, .importKeys: true
+            default: false
+            }
+        default: false
+        }
+    }
+
     /// The strip and the card.
     package var body: some View {
         let status = self.status
         VStack(alignment: .leading, spacing: 0) {
-            if let actions = model.securityActions {
+            if let actions = model.securityActions, !Self.stripsInMessageKeys(actions.state) {
                 EncryptionStatusStrip(status: status, actions: actions)
             }
             card.disabled(status.isBusy)
@@ -973,6 +986,9 @@ package struct EncryptionCard: View {
                     ForEach(EncryptionRows.messageKeys, id: \.title) { EncryptionGroupRow.button($0, availability: availability, run: run) }
                 }
                 .padding(.top, PrefsStatusLine.buttonGap - LabeledFormGroupMetrics.titleGap)
+                if let actions = model.securityActions, Self.stripsInMessageKeys(actions.state) {
+                    EncryptionStatusStrip(status: status, actions: actions)
+                }
             }
             if let policy = model.facts.sharingPolicy {
                 // The title over the pop-up, as the other groups put their title over their controls: the widest
