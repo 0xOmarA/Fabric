@@ -529,8 +529,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             senderInk: FabricColor.color(.fixed(.nameText), contrast: displayContrast),
             excerptInk: FabricColor.color(.fixed(.bodyText), contrast: displayContrast),
             palette: .fabric(contrast: displayContrast),
-            mentionInk: FabricColor.color(.theme(.listMentionText), contrast: displayContrast),
-            mentionFill: FabricColor.color(.theme(.listMentionPill), contrast: displayContrast))
+            mentionInk: FabricColor.color(.fixed(.mentionSelfText), contrast: displayContrast),
+            mentionFill: FabricColor.color(.fixed(.mentionSelfFill), contrast: displayContrast))
     }
 
     /// The photo the row shows, and whether it goes in the group glyph: a one-to-one direct conversation's person's
