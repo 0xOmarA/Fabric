@@ -90,13 +90,13 @@ nonisolated package struct MessageReadersReading: Sendable {
     @concurrent package func named(_ readers: [MessageReader]) async -> [NamedReader]? {
         let room = room
         do {
-            return try await self.readers.read { snapshot throws(StoreFailure) -> [NamedReader] in
+            return NamedReader.seenByOrder(try await self.readers.read { snapshot throws(StoreFailure) -> [NamedReader] in
                 try readers.map { reader throws(StoreFailure) in
                     NamedReader(
                         reader: reader, name: try RoomSummaryRead.memberName(of: reader.user, in: room, snapshot: snapshot),
                         avatar: try RoomSummaryRead.memberAvatar(of: reader.user, in: room, snapshot: snapshot))
                 }
-            }.value
+            }.value)
         } catch {
             Log.ui.error("the names of a message's readers could not be read: \(cases: error)")
             return nil
@@ -168,6 +168,25 @@ nonisolated package struct NamedReader: Sendable, Equatable {
     package let name: MemberNameLookup
     /// Their picture in the room, which their row of the Seen by list shows once decoded (C28).
     package let avatar: MxcUri?
+
+    /// `readers` in the Seen by list's order: the newest read first by the minute the list shows, people who read in the
+    /// same minute in name order (by user ID where the room names nobody), and readers whose receipt carried no time
+    /// last, in name order (the owner's report of 2026-11-23: 25, 21, 22, 23, 24, 18 for one minute).
+    package static func seenByOrder(_ readers: [NamedReader]) -> [NamedReader] {
+        func minute(_ reader: NamedReader) -> Int64 {
+            reader.reader.readAt.map { $0.milliseconds / 60_000 } ?? .min
+        }
+        func name(_ reader: NamedReader) -> String {
+            if case .named(let name) = reader.name { name.revealForDisplay() } else { reader.reader.user.rawValue }
+        }
+        return readers.sorted { first, second in
+            let (a, b) = (minute(first), minute(second))
+            if a != b {
+                return a > b
+            }
+            return name(first).localizedStandardCompare(name(second)) == .orderedAscending
+        }
+    }
 
     /// A reader with their name and picture.
     package init(reader: MessageReader, name: MemberNameLookup, avatar: MxcUri? = nil) {
