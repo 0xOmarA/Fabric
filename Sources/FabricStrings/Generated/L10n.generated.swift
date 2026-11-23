@@ -10557,7 +10557,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .messageMenuReport:
             return L10nTemplate(segments: [
-                .literal("Report Message…"),
+                .literal("Report message…"),
             ])
         case .detailsApproveRequest:
             return L10nTemplate(segments: [

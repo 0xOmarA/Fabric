@@ -14,6 +14,27 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MessageMenuCardTests {
+    /// Every entry of the More menu is in Slack's sentence case: no word after the first starts with a capital, so no
+    /// label looks borrowed from another menu (A111: "Report Message…" alone among "Copy message" and "View source").
+    @Test func everyMessageMenuEntryIsInSentenceCase() {
+        // Arrange
+        let actions: [TimelineRowAction] = [
+            .react, .viewReactions, .reply, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .markUnreadFromHere, .viewSource,
+            .delete, .report,
+        ]
+
+        // Act
+        let titles = actions.map { MessageMenu.entry($0).title }
+        let capitalised = titles.filter { title in
+            title.split(separator: " ").dropFirst().contains { word in word.first.map { $0.isUppercase } ?? false }
+        }
+        let fromMenu = Set(MessageMenu.groups(of: actions).flatMap { $0 }.map(\.title))
+
+        // Assert
+        #expect(fromMenu.contains(MessageMenu.entry(.report).title))
+        #expect(capitalised.isEmpty, "\(capitalised)")
+    }
+
     /// The hover bar's More opens the message menu as a card in the window, beside the ⋮ as Slack's opens, its trailing
     /// edge at the ⋮'s leading edge and over the rest of the bar: 300 pt wide, 28 pt rows, Slack's words. While it shows, the pointer leaving the row keeps the row's
     /// hover fill and the bar with More pressed (Slack keeps both, `message-actions/015`); once Escape closes the card,

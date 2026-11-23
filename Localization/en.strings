@@ -1917,7 +1917,7 @@
 "roomSettingsStateNotEncrypted" = "A conversation's name, topic and picture are not encrypted.";
 
 /* Message menu item that reports another person's message to the server's administrators. */
-"messageMenuReport" = "Report Message…";
+"messageMenuReport" = "Report message…";
 
 /* Button on a row of people asking to join that invites the person in. */
 "detailsApproveRequest" = "Approve";
