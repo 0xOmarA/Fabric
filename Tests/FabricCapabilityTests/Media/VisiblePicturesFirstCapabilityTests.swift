@@ -26,14 +26,13 @@ struct VisiblePicturesFirstCapabilityTests {
             try await app.settle("the picture room in the list") { session.listModel.content.items.contains { $0.id == room } }
             let timeline = try app.window.timeline
             let mark = try await app.listener.logMark()
-            let media = Set(sent.values)
             let before = try await app.listener.pending()
             let rule = try await app.listener.addRule(ProxyMatch(method: .get, path: "/media/.*thumbnail/"), .throttle(bytesPerSecond: 60_000))
             let start = app.time.continuous.now
 
             // Act
             await app.act { session.open(room, origin: .keyboard) }
-            var drive = PictureDrive(app: app, timeline: timeline, mark: mark, media: media)
+            var drive = PictureDrive(app: app, timeline: timeline, mark: mark, sent: sent)
             try await drive.drawViewport()
             print("FORTY pictures initial viewport after \(app.time.continuous.now.offset - start.offset): \(drive.counts)")
 
@@ -86,16 +85,52 @@ private struct PictureDrive {
     let app: CapabilityApp
     let timeline: TimelineViewController
     let mark: Int
+    /// Each seeded picture's media name, by its event.
+    let sent: [EventId: String]
     let media: Set<String>
     private(set) var seen: Set<EventId> = []
     private(set) var counts = PictureCounts()
     private var reportedMismatch = false
 
-    init(app: CapabilityApp, timeline: TimelineViewController, mark: Int, media: Set<String>) {
+    /// The clock steps one wait may take: 6 s of 100 ms throttle intervals.
+    static let turns = 60
+    /// The most rounds one wait reads both sides again while an answer is in transit: an answer in a socket arrives
+    /// without any clock moving, so this bounds a fault (an exchange the listener never had), not a slow Mac.
+    static let transitRounds = 10_000
+
+    /// The media cache's entries (`cache.media.entries`), which a download the app took in and stored moves.
+    private let cachedPictures: LiveCounter
+    /// Its count when the drive began.
+    private let cachedAtStart: Int
+
+    init(app: CapabilityApp, timeline: TimelineViewController, mark: Int, sent: [EventId: String]) {
+        cachedPictures = app.system.census.counter(CensusName("cache.media.entries"))
+        cachedAtStart = cachedPictures.current
         self.app = app
         self.timeline = timeline
         self.mark = mark
-        self.media = media
+        self.sent = sent
+        media = Set(sent.values)
+    }
+
+    /// Each visible picture row not drawn: its event, whether its thumbnail was asked for at the listener, the tile the
+    /// timeline's media interest holds for it and the interest's counts, for a wait's failure.
+    private func undrawnVisibleRows(asked entries: [ProxyLogEntry]) -> String {
+        let viewport = timeline.scrollView.contentView.documentVisibleRect
+        var rows: [String] = []
+        for (index, item) in timeline.displayed.enumerated() {
+            guard case .media = item.content, case .item(.event(let event)) = item.id, timeline.table.rect(ofRow: index).intersects(viewport),
+                !seen.contains(event)
+            else {
+                continue
+            }
+            let name = sent[event] ?? "not seeded"
+            let asked = entries.contains { $0.path.hasSuffix("/\(name)") }
+            let tile = timeline.environment.media.map { "\($0.tile(for: item.id))" } ?? "no media interest"
+            rows.append("\(event.rawValue.suffix(8)): asked \(asked), tile \(tile)")
+        }
+        let interest = timeline.environment.media.map { "\($0.statistics)" } ?? "none"
+        return "undrawn visible rows: [\(rows.joined(separator: "; "))], interest \(interest)"
     }
 
     /// Reads what the current viewport actually drew, without counting its blurred placeholders.
@@ -126,8 +161,19 @@ private struct PictureDrive {
     }
 
     /// Steps past proxy sleeps and then lets the app process its frames. A missing draw reports the last counts.
+    ///
+    /// A turn moves the clocks only once the app has taken in every picture the listener finished: while the media cache
+    /// holds fewer new entries than the listener has answered thumbnails with 200, an answer is on its way to the app (in
+    /// a socket, or being read and stored), and the turn reads both sides again without moving a clock. Moving on instead
+    /// let a busy Mac spend the turns while answers were still arriving, and the download gate kept the visible rows
+    /// waiting behind them (a whole check failed so twice on 22 and 23 November). The app's exchange count cannot tell
+    /// this: it counts a download the gate holds back before it reaches the listener. The other way round is no wait: the
+    /// listener keeps a throttled answer open one interval after its last byte, and the app may have stored it already.
     private mutating func drive(until goal: PictureGoal) async throws {
-        for _ in 0..<60 {
+        var turns = 0
+        var transits = 0
+        var lastStores = (stored: 0, answered: 0)
+        while turns < Self.turns {
             let parked = try await app.listener.awaitParked(.everyOpenRequest)
             let host = try await app.host.settle()
             let current = try await app.listener.pending()
@@ -139,6 +185,8 @@ private struct PictureDrive {
             seen.formUnion(visible.drawn)
             counts = PictureCounts(entries: entries, drawn: seen.count, visible: visible.rows, visibleDrawn: visible.drawn.count)
             let connected = current.inFlight - current.abandoned
+            let stored = cachedPictures.current - cachedAtStart
+            lastStores = (stored, counts.successful)
             if !reportedMismatch, parked == current, host.exchangesInFlight < connected,
                 counts.requested > counts.answered, !current.waitingMilliseconds.isEmpty
             {
@@ -153,11 +201,23 @@ private struct PictureDrive {
             case .viewport, .answers:
                 break
             }
+            if stored < counts.successful {
+                transits += 1
+                guard transits <= Self.transitRounds else {
+                    break
+                }
+                continue
+            }
             let step = Duration.milliseconds(100)
             try await app.listener.advanceClock(by: step)
             await app.time.advance(by: step)
+            turns += 1
         }
-        throw CapabilityFailure.rested("forty picture \(goal)", report: "\(counts); \(app.time.report)")
+        let entries = try await app.listener.log(since: mark).filter { $0.method == "GET" }
+        let exchanges = "pictures stored \(lastStores.stored) of \(lastStores.answered) answered, turns \(turns), "
+            + "rounds an answer was in transit \(transits)"
+        let found = "\(counts); \(undrawnVisibleRows(asked: entries)); \(exchanges)"
+        throw CapabilityFailure.rested("forty picture \(goal)", report: "\(found); \(app.time.report)")
     }
 }
 
