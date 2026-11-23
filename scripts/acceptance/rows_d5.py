@@ -211,8 +211,31 @@ def press_titled(t: Row, app: kit.App, title: str, timeout: float = 60, role: Op
     found = node_titled(app, title, role, within)
     if found is None:
         raise Fail(f"“{title}” went away before it could be pressed")
-    app.press(f"path={found['path']}")
+    press_path(t, app, found["path"], title)
     return found
+
+
+# What Accessibility may answer to a press whose action replaced the pressed element at once (a sheet that opens, a
+# card that closes): the press can have happened, so the step after it, which waits for what the press shows, decides.
+AMBIGUOUS_PRESS = {
+    "press failed: AXError -25204",  # kAXErrorCannotComplete
+    "press failed: AXError -25205",  # observed on the rebuilt Settings' Export Keys… and the transcript's Restore… (11-23)
+}
+
+
+def press_path(t: Row, app: kit.App, path: str, title: str) -> None:
+    """Presses the element at `path` through Accessibility; an answer that leaves open whether the press happened
+    (`AMBIGUOUS_PRESS`) is noted and left to the next step's wait, any other failure fails the row."""
+    selector = f"path={path}"
+    app.compare_query("press", selector)
+    result = app.ax("press", selector, check=False, quick=True)
+    if result.returncode == 0:
+        return
+    detail = result.stderr.strip()
+    if result.returncode == 4 and detail in AMBIGUOUS_PRESS:
+        t.note(f"pressing “{title}” answered {detail}; the next step shows whether it was pressed")
+        return
+    raise Fail(f"pressing “{title}”: {detail}")
 
 
 def secure_fields_in_sheet(app: kit.App) -> List[Dict[str, Any]]:
