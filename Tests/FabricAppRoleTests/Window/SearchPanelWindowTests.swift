@@ -47,6 +47,16 @@ struct SearchPanelWindowTests {
         await open.scene.settled {}
     }
 
+    /// Types `text` into the field that already has the keyboard, as keys do, without focusing it again (focusing the
+    /// field again ends its editing, which closes the panel and what opened it).
+    static func typeWithoutRefocusing(_ text: String, _ open: OpenWindow, _ field: SearchFieldController) async {
+        field.field.stringValue = text
+        (open.window.window?.firstResponder as? NSTextView)?.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+        field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field.field))
+        await field.driver.settled()
+        await open.scene.settled {}
+    }
+
     /// Sends the field editor's command `selector`, as a key does.
     @discardableResult
     static func key(_ selector: Selector, _ open: OpenWindow, _ field: SearchFieldController) async -> Bool {
@@ -159,10 +169,10 @@ struct SearchPanelWindowTests {
         #expect(selection == .row(0))
     }
 
-    /// ⌘K jumps to a conversation (B-132): with a conversation's name typed, that conversation holds the selection and
-    /// Return opens it, and "Search for" stays one ↑ away; ⌘F's panel for the same text keeps "Search for" first. Fails
-    /// if ⌘K leaves "Search for" selected, so Return runs a message search instead of opening the conversation, or if
-    /// ⌘F's panel starts jumping too.
+    /// ⌘K jumps to a conversation (B-132): with conversations matching the typed text, the first of them holds the
+    /// selection and Return opens it, and the search rows stay above it; ⌘F's panel for the same text keeps "Search for"
+    /// first. Fails if ⌘K leaves "Search for" selected, so Return runs a message search instead of opening the
+    /// conversation, or if ⌘F's panel starts jumping too.
     @Test func commandKSelectsTheMatchingConversationAndReturnOpensIt() async throws {
         // Arrange
         let (open, field) = try await Self.launch(rooms: 3)
@@ -177,33 +187,34 @@ struct SearchPanelWindowTests {
         let jumped = window.shortcuts.perform("navigation.switcher")
         await field.driver.settled()
         await open.scene.settled {}
-        await Self.type("Room 2", open, field)
-        await open.scene.settle { panel.headerViews.map(\.header) == [.conversations] }
+        await Self.typeWithoutRefocusing("Room", open, field)
+        await open.scene.settle { panel.content.rows.contains { if case .conversation = $0 { true } else { false } } }
+        let stillJumping = field.driver.jumpsToConversations
+        let firstConversation = panel.content.rows.firstIndex { if case .conversation = $0 { true } else { false } }
+        let jumpSelection = panel.selection
         let jumpRow = selectedRow()
         await Self.key(#selector(NSResponder.moveUp(_:)), open, field)
         let upRow = selectedRow()
         await Self.key(#selector(NSResponder.moveDown(_:)), open, field)
         await Self.key(#selector(NSResponder.insertNewline(_:)), open, field)
-        await open.scene.settle { open.session.shownRoom == open.rooms[2] }
+        let target: RoomId? = if case .conversation(let conversation, _)? = jumpRow { conversation.room } else { nil }
+        await open.scene.settle { target != nil && open.session.shownRoom == target }
         let shown = open.session.shownRoom
         let searched = open.window.search?.isOpen == true
         await Self.focus(open, field)
-        await Self.type("Room 2", open, field)
+        await Self.type("Room", open, field)
         await open.scene.settle { panel.headerViews.map(\.header) == [.conversations] }
         let findRow = selectedRow()
         await open.close()
 
         // Assert
-        #expect(jumped)
-        if case .conversation(let conversation, _)? = jumpRow {
-            #expect(conversation.room == open.rooms[2])
-        } else {
-            Issue.record("⌘K selected \(String(describing: jumpRow)), not the conversation")
-        }
+        #expect(jumped && stillJumping)
+        #expect(firstConversation.map { SearchPanelSelection.row($0) } == jumpSelection, "\(String(describing: jumpRow))")
+        #expect(target != nil, "⌘K selected \(String(describing: jumpRow)), not a conversation")
         #expect(upRow.map { if case .queryIn = $0 { true } else { false } } == true, "\(String(describing: upRow))")
-        #expect(shown == open.rooms[2])
+        #expect(shown == target)
         #expect(!searched)
-        #expect(findRow == .query("Room 2"))
+        #expect(findRow == .query("Room"))
     }
 
     /// The field and the panel are one surface, as Slack's field grows into its panel (`search/005` to `search/008`):
