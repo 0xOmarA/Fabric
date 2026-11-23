@@ -44,9 +44,10 @@ def open_preferences(t: Row, app: kit.App, chord: str) -> None:
 
 def no_settings_key(t: Row, app: kit.App, chord: str) -> None:
     """After reassignment, the former equivalent no longer opens Settings."""
-    result = app.ax("keys", composer.BOX, chord, backend=backends.IN_APP)
-    t.check("Fabric › Settings" not in result.stdout and not settings_path(app),
-            f"{chord} no longer opens Settings")
+    result = app.ax("keys", composer.BOX, chord, check=False, backend=backends.IN_APP)
+    unhandled = "no view of the window and no enabled item of the menu bar takes it"
+    t.check(result.returncode == 4 and unhandled in result.stderr and not settings_path(app),
+            f"{chord} is unassigned in the conversation window: {(result.stderr or result.stdout).strip()}")
 
 
 def assignment(t: Row, app: kit.App, keys: str, command: str = COMMAND) -> str:
