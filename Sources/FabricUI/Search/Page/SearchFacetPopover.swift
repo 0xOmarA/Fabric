@@ -326,6 +326,8 @@ package final class SearchFacetRow: NSView {
         self.value = value
         let check = ActionButtonView(checkboxWithTitle: value.name, target: nil, action: nil)
         check.reach = .shared
+        // Tab reaches the choice when the window's Keyboard Navigation is on, as every other control of the window.
+        check.keyboardNavigation = { [weak check] in check.map(ShellWindow.keyboardNavigation(for:)) ?? false }
         checkbox = check
         switch value.mark {
         case .person(let user):
