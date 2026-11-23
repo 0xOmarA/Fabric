@@ -14,7 +14,7 @@ package final class TimelineClipView: NSClipView {
     package var rowsHeight: () -> CGFloat? = { nil }
     /// Room kept above the rows after a short, bottom-aligned list grew in place (a message opened with Show More):
     /// the bounds may stay this far above the table, so the opened message keeps its place, until the reader scrolls
-    /// down to the table's top or below (DECISIONS rule 4).
+    /// down into the rows (DECISIONS rule 4).
     package var heldTopSpace: CGFloat = 0
 
     /// The bounds AppKit proposes, moved up by the height the rows leave free when there are rows and they are shorter
@@ -28,7 +28,8 @@ package final class TimelineClipView: NSClipView {
         if heldTopSpace > 0 {
             if proposedBounds.origin.y < 0 {
                 bounds.origin.y = max(proposedBounds.origin.y, -heldTopSpace)
-            } else {
+            } else if proposedBounds.origin.y > 0 {
+                // The reader scrolled into the rows: the room goes. A proposal of exactly 0 is AppKit's own relayout.
                 heldTopSpace = 0
             }
         }
