@@ -317,7 +317,7 @@ struct MessageActionsTests {
                 "Edit message", "Add reaction…", "Reply in thread", "Reply", "Forward message…", "Copy link", "Copy message", "Unpin from conversation",
                 "View source", "Delete message…",
             ])
-        #expect(items.map { MenuCardLayout.hint(of: $0) } == ["E", "R", "T", nil, nil, "L", "⌘C", "P", nil, "delete"])
+        #expect(items.map { MenuCardLayout.hint(of: $0) } == ["E", "R", "T", nil, "F", "L", "⌘C", "P", nil, "delete"])
         #expect(groups.last?.last?.destructive == true)
         #expect(items.last?.identifier == MenuCard.destructive && items.dropLast().allSatisfy { $0.identifier != MenuCard.destructive })
         #expect(menu.items.filter(\.isSeparatorItem).count == 5)

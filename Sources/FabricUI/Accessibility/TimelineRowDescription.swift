@@ -475,44 +475,49 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
 
     /// The action's name as menus and VoiceOver show it.
     package var title: String {
+        L10nResolver.main.render(titleKey, arguments: [])
+    }
+
+    /// The localized action identity shared by menus and shortcut settings.
+    var titleKey: L10nKey {
         switch self {
-        case .reply: L10n.actionReply()
-        case .react: L10n.actionReact()
-        case .viewReactions: L10n.actionViewReactions()
-        case .replyInThread: L10n.actionReplyInThread()
-        case .edit: L10n.actionEdit()
-        case .copy: L10n.actionCopy()
-        case .copyLink: L10n.actionCopyLink()
-        case .forward: L10n.actionsMenuForward()
-        case .pin: L10n.actionsMenuPin()
-        case .unpin: L10n.actionsMenuUnpin()
-        case .delete: L10n.actionDelete()
-        case .viewSource: L10n.actionViewSource()
-        case .report: L10n.messageMenuReport()
-        case .loadMissing: L10n.timelineFixTryAgain()
-        case .tryAgain: L10n.timelineFixTryAgain()
-        case .sendNow: L10n.timelineFixSendNow()
-        case .sendUnencrypted: L10n.timelineFixSendUnencrypted()
-        case .sendAsFile: L10n.timelineFixSendAsFile()
-        case .learnMore: L10n.timelineFixLearnMore()
-        case .contactAdministrator: L10n.timelineFixContactAdministrator()
-        case .reviewDevices: L10n.timelineFixReviewDevices()
-        case .sendAnyway: L10n.timelineFixSendAnyway()
-        case .deleteUnsent: L10n.timelineFixDeleteMessage()
-        case .showMessage: L10n.timelineShowMessage()
-        case .openEncryptionSettings: L10n.timelineEncryptionSettings()
-        case .explainUnreadable: L10n.timelineUndecryptableWhy()
-        case .restoreFromRecoveryKey: L10n.timelineRestoreFromRecoveryKey()
-        case .importKeys: L10n.timelineImportKeys()
-        case .setUpRecovery: L10n.timelineSetUpRecovery()
-        case .verifyThisMac: L10n.timelineVerifyThisMac()
-        case .saveToFile: L10n.actionSaveToFile()
-        case .open: L10n.actionOpen()
-        case .cancelUpload: L10n.actionCancelUpload()
-        case .dismissNotice: L10n.timelineFixDismiss()
-        case .openInMaps: L10n.actionOpenInMaps()
-        case .endPoll: L10n.actionEndPoll()
-        case .pollDetails: L10n.actionPollDetails()
+        case .reply: .actionReply
+        case .react: .actionReact
+        case .viewReactions: .actionViewReactions
+        case .replyInThread: .actionReplyInThread
+        case .edit: .actionEdit
+        case .copy: .actionCopy
+        case .copyLink: .actionCopyLink
+        case .forward: .actionsMenuForward
+        case .pin: .actionsMenuPin
+        case .unpin: .actionsMenuUnpin
+        case .delete: .actionDelete
+        case .viewSource: .actionViewSource
+        case .report: .messageMenuReport
+        case .loadMissing: .timelineFixTryAgain
+        case .tryAgain: .timelineFixTryAgain
+        case .sendNow: .timelineFixSendNow
+        case .sendUnencrypted: .timelineFixSendUnencrypted
+        case .sendAsFile: .timelineFixSendAsFile
+        case .learnMore: .timelineFixLearnMore
+        case .contactAdministrator: .timelineFixContactAdministrator
+        case .reviewDevices: .timelineFixReviewDevices
+        case .sendAnyway: .timelineFixSendAnyway
+        case .deleteUnsent: .timelineFixDeleteMessage
+        case .showMessage: .timelineShowMessage
+        case .openEncryptionSettings: .timelineEncryptionSettings
+        case .explainUnreadable: .timelineUndecryptableWhy
+        case .restoreFromRecoveryKey: .timelineRestoreFromRecoveryKey
+        case .importKeys: .timelineImportKeys
+        case .setUpRecovery: .timelineSetUpRecovery
+        case .verifyThisMac: .timelineVerifyThisMac
+        case .saveToFile: .actionSaveToFile
+        case .open: .actionOpen
+        case .cancelUpload: .actionCancelUpload
+        case .dismissNotice: .timelineFixDismiss
+        case .openInMaps: .actionOpenInMaps
+        case .endPoll: .actionEndPoll
+        case .pollDetails: .actionPollDetails
         }
     }
 

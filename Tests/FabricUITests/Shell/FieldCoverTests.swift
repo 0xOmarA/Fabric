@@ -35,8 +35,8 @@ struct FieldCoverTests {
     }
 
     /// A docked call bar and search's suggestions that arrive while the page is up, through the shell's own dock bar and
-    /// the suggestions' own placement, wait under it with the rail and the split view, so the page is the field's only
-    /// view that draws and the topmost one; when the page goes, all four are back in the field and shown, in their order.
+    /// the suggestions' own placement, wait under it with the rail, split view and keyboard resize handle. The page
+    /// is the only view that draws. Removing it restores the covered views in their original order.
     @Test func viewsAddedWhileThePageIsUpStayUnderIt() {
         // Arrange
         let (shell, window) = Self.shell()
@@ -51,7 +51,7 @@ struct FieldCoverTests {
         shell.dockBar = bar
         let suggestions = Self.openSuggestions(over: field)
         shell.view.layoutSubtreeIfNeeded()
-        let views = [shell.rail, shell.split.view, bar, suggestions]
+        let views = [shell.rail, shell.split.view, shell.sidebarDivider, bar, suggestions]
         let reachableWhileUp = views.map { Self.reachable($0, in: field) }
         let drawingWhileUp = field.subviews.filter { !$0.isHidden }
         let topWhileUp = field.subviews.last
@@ -62,11 +62,11 @@ struct FieldCoverTests {
         window.close()
 
         // Assert
-        #expect(reachableWhileUp == [false, false, false, false], "\(reachableWhileUp)")
+        #expect(reachableWhileUp == [false, false, false, false, false], "\(reachableWhileUp)")
         #expect(drawingWhileUp.count == 1 && drawingWhileUp.first === page, "\(drawingWhileUp.map { "\(type(of: $0))" }) draw beside the page")
         #expect(topWhileUp === page, "\(String(describing: topWhileUp)) is over the page")
-        #expect(reachableAfter == [true, true, true, true], "\(reachableAfter)")
-        #expect(order == [0, 1, 2, 3], "the field's views came back as \(order)")
+        #expect(reachableAfter == [true, true, true, true, true], "\(reachableAfter)")
+        #expect(order == [0, 1, 2, 3, 4], "the field's views came back as \(order)")
     }
 
     /// The cover never decides a view's own visibility: suggestions their owner closed while the page was up stay closed
@@ -128,14 +128,14 @@ struct FieldCoverTests {
         let topWhileUp = field.subviews.last
         cover.uncover()
         page.removeFromSuperview()
-        let views = [shell.rail, column, shell.split.view, suggestions]
+        let views = [shell.rail, column, shell.split.view, shell.sidebarDivider, suggestions]
         let order = field.subviews.map { view in views.firstIndex { $0 === view } }
         window.close()
 
         // Assert
         #expect(!reachableWhileUp)
         #expect(topWhileUp === page)
-        #expect(order == [0, 1, 2, 3], "the field's views came back as \(order)")
+        #expect(order == [0, 1, 2, 3, 4], "the field's views came back as \(order)")
     }
 
     /// Search's panel waiting frontmost under the page stands frontmost, so a refresh of search while the page is up

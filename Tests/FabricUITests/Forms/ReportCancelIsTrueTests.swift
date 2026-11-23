@@ -96,6 +96,39 @@ struct ReportCancelIsTrueTests {
         #expect(gateways.asked == ["report Spam", "withdraw report 1"])
     }
 
+    /// Another test of the process announcing an assistive client and withdrawing it while this sheet waits for the
+    /// server (as the rename sheet's tests did beside it on 2026-11-22) leaves the sheet's tree up to date: the page the
+    /// report moves to once the server has not answered in time still offers Don't Send to VoiceOver.
+    @Test func anotherReaderWithdrawingKeepsTheWaitingPageReadable() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let release = Gate()
+        var script = ScriptedRoomGateways.Script()
+        script.report = { _, _ in
+            await release.wait()
+            return .sent
+        }
+        let model = ReportModel(target: .room(Self.room), reporter: ScriptedRoomGateways(script), time: time.timeSource)
+        let sheet = await Self.sheet(model)
+        model.send(reason: "Spam")
+        await model.awaitHeld(at: release)
+        await time.settle()
+
+        // Act
+        AssistiveClient.announce()
+        AssistiveClient.withdraw()
+        await time.advance(by: ReportModel.limit)
+        let waiting = await sheet.read(showing: RoomCopy.reportDontSend)
+        let state = model.state
+        release.open()
+        await model.settled()
+        sheet.close()
+
+        // Assert
+        #expect(state == .waiting(withdrawFailed: false))
+        #expect(waiting.buttons.contains(RoomCopy.reportDontSend) && waiting.texts.contains(RoomCopy.reportWaiting), "\(waiting.buttons) \(waiting.texts)")
+    }
+
     /// Don't Send on a report whose request had already left says it is too late; one Fabric could not take back stays
     /// waiting and says so.
     @Test func dontSendTooLateOrRefusedSaysSo() async throws {
@@ -226,15 +259,15 @@ struct ReportCancelIsTrueTests {
     }
 
     /// The report sheet the window shows over `model`, in a window of its own that is never shown. The test announces an
-    /// assistive client itself, as VoiceOver does (`AXEnhancedUserInterface`), so SwiftUI builds the sheet's tree whatever
-    /// another test of the process announced or withdrew before; `close()` withdraws it.
+    /// assistive client itself, as VoiceOver does (`AssistiveClient`, counted), so SwiftUI builds the sheet's tree and keeps
+    /// it up to date whatever another test of the process announces or withdraws meanwhile; `close()` withdraws it.
     static func sheet(_ model: ReportModel) async -> HostedReport {
         let subject = ReportSubject(target: model.target, server: try! ServerName("example.org"), name: "Plans")
         let controller = FormHosting.report(model, subject: subject, close: {})
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 460, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentViewController = controller
-        _ = AccessibilityElement(NSApplication.shared)?.set("AXEnhancedUserInterface", to: NSNumber(value: true))
+        AssistiveClient.announce()
         controller.view.layoutSubtreeIfNeeded()
         return HostedReport(window: window, controller: controller)
     }
@@ -311,9 +344,9 @@ struct HostedReport {
         }
     }
 
-    /// Closes the window and withdraws the announced client.
+    /// Closes the window and withdraws this sheet's announcement of the client.
     func close() {
         window.close()
-        _ = AccessibilityElement(NSApplication.shared)?.set("AXEnhancedUserInterface", to: NSNumber(value: false))
+        AssistiveClient.withdraw()
     }
 }

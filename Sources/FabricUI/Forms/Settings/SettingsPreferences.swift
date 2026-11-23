@@ -131,6 +131,51 @@ package struct SettingsLocalActions {
 /// local.change { $0.downloadLimit = 5_242_880 }
 /// ```
 package final class SettingsLocalModel: Observable {
+    /// The action of the same visible local preference button or option, with its availability.
+    package func shortcutAction(_ action: LocalSettingsShortcut, themes: ThemeSettingsModel) -> (() -> Void)? {
+        switch action {
+        case .toggleLinkPreviews:
+            guard case .offered = self.facts.linkPreviews else { return nil }
+            return { self.change { $0.linkPreviews.shown = $0.linkPreviews.shown == .on ? .off : .on } }
+        case .toggleAutomaticSpelling:
+            return { self.change { $0.correctsSpelling.toggle() } }
+        case .clearMediaCache:
+            return self.actions.clearMediaCache
+        case .downloadNever:
+            return { self.change { $0.downloadLimit = SettingsLocalPanes.limits[0] } }
+        case .downloadOneMB:
+            return { self.change { $0.downloadLimit = SettingsLocalPanes.limits[1] } }
+        case .downloadFiveMB:
+            return { self.change { $0.downloadLimit = SettingsLocalPanes.limits[2] } }
+        case .downloadTwentyMB:
+            return { self.change { $0.downloadLimit = SettingsLocalPanes.limits[3] } }
+        case .useBuiltInTheme:
+            return { themes.choose(index: 0) }
+        case .importTheme:
+            return themes.importTheme
+        case .exportTheme:
+            guard themes.chosenListing != nil else { return nil }
+            return { themes.exportChosen() }
+        case .removeTheme:
+            guard themes.chosenListing != nil else { return nil }
+            return { themes.removeChosen() }
+        case .copyThemeSchema:
+            return themes.copySchema
+        case .saveThemeSchema:
+            return themes.saveSchema
+        case .useDefaultCamera:
+            return { self.change { $0.camera = nil } }
+        case .microphonePrivacy:
+            guard self.facts.microphone == .notAllowed else { return nil }
+            return { self.actions.openPrivacySettings(.microphone) }
+        case .cameraPrivacy:
+            guard self.facts.camera == .notAllowed else { return nil }
+            return { self.actions.openPrivacySettings(.camera) }
+        case .switchSearchEngine:
+            return { self.change { $0.searchEngine = $0.searchEngine == .searchFile ? .blindIndex : .searchFile } }
+        }
+    }
+
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
     /// The values.

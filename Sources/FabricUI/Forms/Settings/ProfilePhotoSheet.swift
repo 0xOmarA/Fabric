@@ -135,7 +135,12 @@ package struct ProfilePhotoSheet: View {
 
     /// The sheet.
     package var body: some View {
-        FormSheet(AccountFormCopy.photoSheetTitle, size: .compact, close: { perform(.closePhotoSheet) }) {
+        let close = { perform(.closePhotoSheet) }
+        let save = { perform(.savePhoto(frame.crop)) }
+        FormSheet(AccountFormCopy.photoSheetTitle, size: .compact, close: close, shortcuts: [
+            SheetShortcutAction(SearchCallFileShortcuts.cancelProfilePhoto, perform: close),
+            SheetShortcutAction(SearchCallFileShortcuts.saveProfilePhoto, perform: save),
+        ]) {
             VStack(spacing: 16) {
                 picture
                 Slider(value: Binding(get: { frame.zoom }, set: { frame.zoom(to: $0) }), in: ProfilePhotoFrame.zooms)
@@ -144,9 +149,9 @@ package struct ProfilePhotoSheet: View {
             }
             .frame(maxWidth: .infinity)
         } footer: {
-            Button(AccountFormCopy.cancel) { perform(.closePhotoSheet) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+            Button(AccountFormCopy.cancel, action: close).buttonStyle(PrefsButtonStyle()).fixedSize()
                 .keyboardShortcut(.cancelAction).accessibilityLabel(AccountFormCopy.cancel)
-            Button(AccountFormCopy.save) { perform(.savePhoto(frame.crop)) }.buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
+            Button(AccountFormCopy.save, action: save).buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
                 .keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.save)
         }
     }

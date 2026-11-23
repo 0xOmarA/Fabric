@@ -50,7 +50,9 @@ extension MainWindowController: MenuCommandHandling {
             messageTimeline.model != nil && !messageTimeline.view.isHiddenOrHasHiddenAncestor && lockedSlots.state == .active
         case .newMessage, .newRoom, .createSpace, .joinRoom, .openLink:
             session != nil && lockedSlots.state == .active
-        case .searchAllRooms, .search, .home, .directMessages, .mentions:
+        case .search:
+            session != nil && lockedSlots.state == .active && search?.isOpen != true
+        case .searchAllRooms, .home, .directMessages, .mentions:
             session != nil && lockedSlots.state == .active
         case .findInConversation:
             session?.shownRoom != nil && lockedSlots.state == .active && conversationHasMessages
@@ -88,7 +90,7 @@ extension MainWindowController: MenuCommandHandling {
         case .nextUnread:
             lockedSlots.state == .active && traversal(.next, rooms: .unread) != .none
         case .space(let slot):
-            lockedSlots.state == .active && (session?.rail.displayed.count ?? 0) >= slot.rawValue
+            workspaceShortcutNames.count >= slot.rawValue && (usesAccountWorkspaces || lockedSlots.state == .active)
         case .reply:
             lockedSlots.state == .active && selectedRowOffers(.reply)
         case .replyInThread:
@@ -124,6 +126,7 @@ extension MainWindowController: MenuCommandHandling {
         case .search:
             focus.focus(.searchField)
             searchField.noteFocus()
+            searchField.driver.removeConversationScope()
         case .findInConversation: findInConversation()
         case .home: session?.chooseScope(.all)
         case .directMessages: session?.chooseView(.directMessages)
@@ -167,7 +170,7 @@ extension MainWindowController: MenuCommandHandling {
         case .nextRoom: traverse(.next, rooms: .any)
         case .previousUnread: traverse(.previous, rooms: .unread)
         case .nextUnread: traverse(.next, rooms: .unread)
-        case .space(let slot): session?.selectSpace(slot)
+        case .space(let slot): selectWorkspaceSlot(slot)
         case .reply: messageTimeline.replyToMessage(nil)
         case .replyInThread: messageTimeline.replyInThreadToMessage(nil)
         case .react: messageTimeline.reactToMessage(nil)
@@ -306,11 +309,14 @@ extension MainWindowController: MenuCommandHandling {
         let actions = session.actions
         session.ui.spawn { [weak self, weak session] _ in
             let first = await actions.firstUnread(in: room)
-            guard case .event(let event) = first, let session, session.drawsInWindow, session.shownRoom == room else {
+            guard case .event(let event) = first, let self, let session, session.drawsInWindow, session.shownRoom == room else {
                 return
             }
-            session.show(room, anchor: .around(event), thread: .main)
-            self?.parts.recording.record(.navigated(.event(session.surface.key, room, event)))
+            if !timeline.displayed.contains(where: { $0.shownEvent == event }) {
+                session.show(room, anchor: .around(event), thread: .main)
+            }
+            timeline.focusUnreadMessage(event)
+            parts.recording.record(.navigated(.event(session.surface.key, room, event)))
         }
     }
 

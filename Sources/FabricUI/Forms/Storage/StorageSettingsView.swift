@@ -185,6 +185,23 @@ struct StoragePane: View {
     let remeasure: (AccountKey) -> Void
     /// The photo address and media source, scoped to each account.
     var picture: (AccountKey) -> (MxcUri?, (any RoomAvatarImages)?) = { _ in (nil, nil) }
+    /// The damaged-file button taking the keyboard, if any.
+    @FocusState private var focusedButton: FileButton?
+
+    /// The two controls on a damaged file's row.
+    private enum FileButton: Hashable {
+        /// The file whose drafts can be recovered.
+        case recover(String)
+        /// The file whose removal can be proposed.
+        case remove(String)
+
+        /// The file's displayed name.
+        var file: String {
+            switch self {
+            case .recover(let name), .remove(let name): return name
+            }
+        }
+    }
 
     /// The pane.
     var body: some View {
@@ -210,6 +227,8 @@ struct StoragePane: View {
                 }
             }
         }
+        .onChange(of: focusedButton) { _, button in model.focusedFile.value = button?.file }
+        .onDisappear { model.focusedFile.value = nil }
     }
 
     /// Whether the damaged section is drawn: while a file is kept, the list is being read, or an outcome is shown.
@@ -238,7 +257,9 @@ struct StoragePane: View {
                         PrefsText(StorageCopy.size(file), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                         Spacer(minLength: 8)
                         Button(StorageCopy.recover) { model.recoverDrafts(from: file) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.recover)
+                            .focused($focusedButton, equals: .recover(file.name))
                         Button(StorageCopy.remove) { model.requestRemoval(of: file) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.remove)
+                            .focused($focusedButton, equals: .remove(file.name))
                     }
                 }
             }

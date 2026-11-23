@@ -112,17 +112,23 @@ def send_and_read(t: Row, app: kit.App, alice: matrix.User, room: str, seen: set
     keys(app, *(sending or ("return",)))
     event = t.wait("the message at the server", lambda: sent(alice, room, seen), 30)
     seen.add(event["event_id"])
-    t.wait("the box to be empty after the send", lambda: all(not l.get("text") for l in lines(app)), 10)
+    def emptied() -> bool:
+        if app.row.driver == backends.IN_APP:
+            box = app.find(role="AXTextArea", label="Message")
+            return box is not None and not box.get("value")
+        return all(not line.get("text") for line in lines(app))
+
+    t.wait("the box to be empty after the send", emptied, 10)
     return event.get("content", {})
 
 
-def open_room(t: Row) -> Tuple[kit.App, matrix.User, str, set]:
+def open_room(t: Row, extra_env: Optional[Dict[str, str]] = None) -> Tuple[kit.App, matrix.User, str, set]:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     name = f"Formats {secrets.token_hex(2)}"
     room = bob.create_room(name, invite=[alice.user_id])
     alice.join(room)
-    app = t.launch(agent=False)
+    app = t.launch(agent=False, extra_env=extra_env)
     steps.sign_in(t, app, server, alice)
     app.wait_for(f"the conversation list to hold “{name}”", 60, role="AXCell", label=name)
     app.select(f"role=AXCell;label={name}")
@@ -196,7 +202,9 @@ def c10(t: Row) -> None:
 
 @row("C11", "Slack's format keys format what is typed after them in the message box and turn off again", unlocked=True)
 def c11(t: Row) -> None:
-    app, alice, room, seen = open_room(t)
+    attachment = t.folder / "shortcut-upload.txt"
+    attachment.write_text("A file chosen through the Upload a File shortcut.\n", encoding="utf-8")
+    app, alice, room, seen = open_room(t, t.choose_files(attachment))
     formats = [("cmd+b", "bold", r"<(strong|b)>bold</\1>", "Bold"), ("cmd+i", "slanted", r"<(em|i)>slanted</\1>", "Italic"),
                ("cmd+u", "under", r"<u>under</u>", None), ("shift+cmd+x", "struck", r"<(del|s|strike)>struck</\1>", None),
                ("shift+cmd+c", "coded", r"<code>coded</code>", "Monaco")]
@@ -206,10 +214,15 @@ def c11(t: Row) -> None:
     tokens.append("text:plain")
     taken = keys(app, *tokens)
     t.note("the keys: " + "; ".join(l for l in taken.splitlines() if any(l.startswith(k + ":") for k, *_ in formats)))
-    found = lines(app)
-    t.note(f"the box reads {shown(found)}; struck {found[0].get('struck') if found else None}, underlined "
-           f"{found[0].get('underlined') if found else None}")
     problems: List[str] = []
+    found = lines(app) if app.row.driver == backends.OUTSIDE else []
+    if app.row.driver == backends.OUTSIDE:
+        t.note(f"the box reads {shown(found)}; struck {found[0].get('struck') if found else None}, underlined "
+               f"{found[0].get('underlined') if found else None}")
+    else:
+        box = app.find(role="AXTextArea", label="Message")
+        expected = " ".join([word for _, word, _, _ in formats] + ["plain"])
+        t.check(box is not None and box.get("value") == expected, "the composer holds the five formatted words and the plain word")
     if found:
         fonts = " ".join(found[0].get("fonts", []))
         for _, word, _, font in formats:
@@ -230,6 +243,11 @@ def c11(t: Row) -> None:
         problems.append(f"a format stayed on after its key was pressed again: “plain” is formatted ({body!r})")
     if problems:
         raise Fail(" | ".join(problems))
+
+    t.note("the upload key: " + keys(app, "cmd+o").strip().replace("\n", " "))
+    t.wait("Command-O to stage the chooser's file as an attachment chip",
+           lambda: app.find(role="AXGroup", label=attachment.name), 15)
+    t.note(f"Command-O staged {attachment.name} in the composer")
 
 
 @row("C12", "Settings' Correct spelling automatically starts off, turns on and stays on after a relaunch", unlocked=True)

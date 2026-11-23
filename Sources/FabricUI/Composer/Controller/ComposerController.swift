@@ -131,6 +131,8 @@ package final class ComposerController: NSObject {
     /// The mode of the send last started or queued, which a press made before it is recorded does not repeat: a reply
     /// or a thread started for one send is over once that send is pressed.
     var lastSentMode: ComposerMode?
+    /// The most recent text send this composer recorded, until its recall window closes.
+    var recentTextSend: RecentTextSend?
     /// Waiters for every send to settle.
     var settleWaiters: [TrackedResumer<Void, Never>] = []
 

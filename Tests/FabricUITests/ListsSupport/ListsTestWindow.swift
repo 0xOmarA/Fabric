@@ -65,11 +65,12 @@ final class TimelineWindow {
     /// `reader` when given and the store's readers otherwise, whose text layout counts its work on `meter`, and whose
     /// timeline counts its tasks in `census`. With `holding: .threadCard` the window's content is a thread card
     /// (`ThreadCardController`, as the main window's right card holds it) whose timeline is built over the same services.
+    /// A supplied host can exercise the main window's key dispatch with the same test services.
     init(
         store: ListsStore, time: ManualTimeSource = ManualTimeSource(), sink: (any AttentionSink)? = nil, media: TimelineMediaInterest? = nil,
         inlineImages: TimelineInlineImages? = nil, reader: (any SnapshotReading)? = nil, meter: any LayoutWorkMeter = UnmeteredLayout(),
         today: any TranscriptDayReading = UnknownTranscriptDay(), census: ResourceCensus = .standalone(), holding: TimelineWindowContent = .timeline,
-        previews: TimelineLinkPreviews? = nil
+        previews: TimelineLinkPreviews? = nil, host: NSWindow? = nil
     ) {
         _ = NSApplication.shared
         self.store = store
@@ -94,7 +95,7 @@ final class TimelineWindow {
                 actions: actions, media: media, inlineImages: inlineImages, locale: Locale(identifier: "en_US_POSIX"), typing: typing,
                 census: census, today: today, previews: previews)
         }
-        window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
+        window = host ?? NSWindow(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         switch holding {
         case .timeline:

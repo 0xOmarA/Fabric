@@ -26,6 +26,7 @@ extension ComposerController {
             return
         }
         if pollDraft != nil {
+            recentTextSend = nil
             sendPoll()
             return
         }
@@ -39,6 +40,9 @@ extension ComposerController {
             return
         }
         let document = textView.document
+        if !document.blocks.isEmpty || !attachments.isEmpty {
+            recentTextSend = nil
+        }
         guard !endUnchangedEdit(document) else {
             return
         }
@@ -335,7 +339,10 @@ extension ComposerController {
             }
         }
         switch outcome {
-        case .sent:
+        case .sent(let transaction):
+            if !isEditing, !written.blocks.isEmpty {
+                recentTextSend = RecentTextSend(transaction: transaction, document: written, deadline: time.continuousNow.advanced(by: .seconds(15)))
+            }
             onSent?()
         case .restored(let document, let failure):
             restore(document)
@@ -462,6 +469,23 @@ extension ComposerController {
         stateChanged()
     }
 
+    /// The send eligible for Undo Send while this same composer remains open and empty.
+    package var undoableTextSend: TransactionId? {
+        guard let send = recentTextSend, time.continuousNow <= send.deadline, !textView.hasMarkedText(),
+            textView.document.blocks.isEmpty, attachments.isEmpty, queuedSends.isEmpty, sendsInFlight == 0
+        else {
+            return nil
+        }
+        return send.transaction
+    }
+
+    /// Restores the original text after its redaction was recorded.
+    package func restoreUnsentText(_ transaction: TransactionId) {
+        guard let send = recentTextSend, send.transaction == transaction else { return }
+        recentTextSend = nil
+        restore(send.document)
+    }
+
     /// Puts `document` back: into an empty composer as it was, before anything typed since, and after a composition
     /// ends when text is marked. The text view does not report a document the controller sets, so the restored text
     /// schedules its draft save here: the send cancelled the pending save, and without one the text would be lost
@@ -476,6 +500,16 @@ extension ComposerController {
         scheduleDraftSave()
         stateChanged()
     }
+}
+
+/// A locally recorded text message that can still be recalled in its original composer.
+struct RecentTextSend {
+    /// The transaction identifying the send's row.
+    let transaction: TransactionId
+    /// The draft to put back after redaction.
+    let document: RichDocument
+    /// The last instant at which Undo Send may be requested.
+    let deadline: ContinuousClock.Instant
 }
 
 /// A send pressed while an earlier one of the same composer was still being prepared or recorded, or while its
