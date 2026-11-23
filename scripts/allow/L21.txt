@@ -6,6 +6,8 @@ Tests/FabricAppRoleTests/Quit/QuitPathTests.swift:quitAlwaysAnswers  # opt-in gu
 Tests/FabricDesignTests/Scene/LocaleRenders.swift:childRendersItsLocale  # child-process entry: runs only inside the child its parent test starts
 Tests/FabricDesignTests/Scene/ShellRightToLeftRenders.swift:childPlacesTheRingMirrorOverTheListPane  # child-process entry: runs only inside the child its parent test starts
 Tests/FabricDesignTests/Scene/ShellRightToLeftRenders.swift:childRendersTheShellRightToLeft  # child-process entry: runs only inside the child its parent test starts
+Tests/FabricDesignTests/Scene/ThemeWindowRenders.swift:aChosenThemeRedrawsEveryOpenWindowInPlace  # child-process entry: runs only inside the child its parent test starts
+Tests/FabricDesignTests/Scene/ThemeWindowRenders.swift:twoMadeUpThemesDrawTheWholeWindow  # child-process entry: runs only inside the child its parent test starts
 Tests/FabricIntegrationTests/Crash/Support/ParityChild.swift:childRunsItsWorkloadUntilItsParentKillsIt  # child-process entry: runs only inside the child its parent test starts
 Tests/FabricPlatformTests/Support/PlatformChildProcess.swift:childEchoesTheSignalsItReceives  # child-process entry: runs only inside the child its parent test starts
 Tests/FabricRuntimeTests/CryptoState/EISchemaFixtureTests.swift:missingEIFixturesAreGeneratedOnRequest  # generator the owner runs by hand to write missing fixtures; no gating test
