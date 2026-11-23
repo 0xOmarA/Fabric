@@ -260,6 +260,8 @@ if failed and mode == '// watchdog stopped':
 tests = [dict(id=name, fullID=f'{name}/{location}:3:5', file=location, suite=stream,
               outcome=('unfinished' if mode == '// watchdog stopped' else 'failed') if failed else 'passed')
          for name in identities] if chosen else []
+if focused and suite == 'system' and not Path('Tests/SystemFixtureTests/Gate.swift').exists():
+    tests = []  # A filtered run finds no test a commit does not hold.
 run = Path('.tools/run') / f'run-{os.getpid()}'
 run.mkdir(parents=True)
 if parallel_failure:
@@ -767,7 +769,33 @@ done
         self.assertEqual({path.name.removeprefix("focused-") for path in self.state.glob("audit-*/focused-*")},
                          {self.base, rows[0]["commit"]}, "the newer landings were tested after the culprit")
 
+    def test_following_charges_a_failing_test_to_the_landing_that_added_it(self):
+        # A test a landing added does not exist at green or at the landings before it; its absence there is not missing
+        # evidence (it used to hold publication for the lead).
+        self.follower_setup()
+        self.change_audit_state(last_start=time.time())
+        kept = self.submit("kept", "Sources/Math/Kept.swift", "kept\n")
+        self.git("switch", "-q", "-c", "adds-a-failing-test", "develop")
+        self.write("Tests/SystemFixtureTests/Gate.swift", "@Test func system() {}\n")
+        self.write("Sources/Math/SystemBreak.swift", "break\n")
+        added = self.commit("Add a system test that fails")
+        self.git("switch", "-q", "develop")
+        self.append_ready("adds-a-failing-test", added[:10], "speed-1120")
+        self.follow()
+        self.assertEqual([row["head"] for row in self.audit_state()["landings"]], [kept, added])
+        self.advance_fixture_clock()
+
+        self.follow()
+
+        self.assertIsNone(self.audit_state().get("hold"))
+        self.assertNotIn("SystemBreak.swift", self.git("ls-tree", "--name-only", "develop", "Sources/Math/"))
+        self.assertEqual(self.git("show", "develop:Sources/Math/Kept.swift"), "kept")
+        events = (self.state / "events.log").read_text()
+        self.assertIn(f"adds-a-failing-test READY head {added} reverted", events)
+        self.assertNotIn(f"kept READY head {kept} reverted", events)
+
     def test_following_reverts_each_landing_that_introduced_a_failure_and_nothing_else(self):
+        self.write("Tests/SystemFixtureTests/Gate.swift", "@Test func system() {}\n")
         self.follower_setup()
         self.change_audit_state(last_start=time.time())
         first = self.submit("integration-break", "Sources/Math/Answer.swift", "// permanent failure\n")

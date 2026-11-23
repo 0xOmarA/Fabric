@@ -1928,7 +1928,25 @@ class DevelopAudit:
             self.halt(f"publication {candidate} has no recorded first-parent landings")
         return rows
 
+    def present(self, commit, tests):
+        """`tests` without the ones whose test function the commit's test target does not hold: a test a later landing
+        added cannot fail before it. A target outside Tests/<name> finds nothing and fails safe (no landing is charged)."""
+        kept = {}
+        for suite, identities in tests.items():
+            for identity in identities:
+                target, _, rest = identity.partition(".")
+                name = rest.rpartition("/")[2].partition("(")[0]
+                found = git(self.q.repo, "grep", "-q", "-w", "-e", name, commit, "--", f"Tests/{target}", check=False)
+                if found.returncode not in (0, 1):
+                    self.halt(f"cannot read the tests of {commit}")
+                if found.returncode == 0:
+                    kept.setdefault(suite, []).append(identity)
+        return kept
+
     def focused(self, commit, tests, folder):
+        tests = self.present(commit, tests)
+        if not tests:
+            return set()
         folder = folder / f"focused-{commit}"
         folder.mkdir(exist_ok=True)
         self.q.checkout(commit, self.scratch)
