@@ -187,6 +187,16 @@ def press_in_sheet(t: Row, app: kit.App, title: str, timeout: float = 60) -> Non
     t.wait(f"the sheet's “{title}” button to be pressed", press, timeout, interval=0.5)
 
 
+def app_sas_names() -> Dict[int, str]:
+    """The SAS emoji names the app shows, by their number (Sources/FabricCrypto/SAS/SasEmojiTable.generated.swift)."""
+    source = kit.REPO / "Sources" / "FabricCrypto" / "SAS" / "SasEmojiTable.generated.swift"
+    try:
+        text = source.read_text()
+    except OSError:
+        return {}
+    return {int(number): name for number, name in re.findall(r'number: (\d+), emoji: "[^"]+", name: "([^"]+)"', text)}
+
+
 def sheet_emoji(app: kit.App, table: List[Tuple[str, str]]) -> Optional[Tuple[List[str], List[str]]]:
     """The emoji the sheet shows after its comparison sentence, in order, and the seven names it shows with them
     (whatever their language), once all seven of each are there."""
@@ -202,6 +212,11 @@ def sheet_emoji(app: kit.App, table: List[Tuple[str, str]]) -> Optional[Tuple[Li
         # The comparison card hides each glyph from assistive tools and reads its name alone (VerificationContent since
         # 09bc721357, C-36 to C-38): the seven names, in order, give the emoji through the SAS table.
         by_name = {name.lower(): glyph for glyph, name in table}
+        # The app names two of them as the specification does, where matrix-nio does not: Spanner (34, nio's Wrench)
+        # and Aeroplane (53, nio's Airplane). Its own names map to nio's glyphs by their place in the table.
+        for index, name in app_sas_names().items():
+            if index < len(table):
+                by_name.setdefault(name.lower(), table[index][0])
         named = [s for s in after if s.lower() in by_name][:7]
         if len(named) == 7:
             return [by_name[s.lower()] for s in named], named
