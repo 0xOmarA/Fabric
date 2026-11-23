@@ -130,7 +130,7 @@ struct SidebarDropRulesTests {
         // Assert
         #expect(kinds.map(\.edge) == [.leading, .leading, .trailing, .trailing, .trailing])
         #expect(kinds.map(\.title) == ["Mark as Read", "Mark as Unread", "Hide Alerts", "Show Alerts", "Leave"])
-        #expect(kinds.map { $0.symbol?.rawValue } == ["message.fill", "message.badge.filled.fill", "bell.slash.fill", "bell.fill", nil])
+        #expect(kinds.map { $0.symbol?.rawValue } == ["message.fill", "message.badge.filled.fill", "bell.slash.fill", "bell.fill", "rectangle.portrait.and.arrow.right"])
         #expect(kinds.map(\.destructive) == [false, false, false, false, true])
         #expect(colours == [.systemBlue, .systemBlue, .systemIndigo, .systemIndigo, .systemRed])
     }
