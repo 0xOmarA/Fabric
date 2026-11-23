@@ -36,8 +36,11 @@ struct ConversationDetailsHeaderGalleryTests {
         #expect(avatar.frame == CGRect(x: 28, y: 22, width: 28, height: 28))
         #expect(favourite.frame == CGRect(x: 28, y: 61, width: 40, height: 28))
         #expect(notifications.frame == CGRect(x: 76, y: 61, width: 100, height: 28))
-        #expect(first.frame == CGRect(x: 28, y: 105, width: 35, height: 22))
-        #expect(second.frame == CGRect(x: 89.5, y: 105, width: 65, height: 22))
+        #expect(first.frame == CGRect(x: 28, y: 100, width: 35, height: 32))
+        #expect(second.frame == CGRect(x: 89.5, y: 100, width: 65, height: 32))
+        // The chosen tab reaches the hairline, so its underline (the 2 pt above it) is part of the tab (B-118).
+        #expect(second.frame.maxY == height - ConversationDetailsHeaderMetrics.hairline)
+        #expect(second.frame.midY == first.frame.midY && first.frame.midY == 116)
     }
 
     /// A pushed page must hide the room actions and keep Back in the title row.

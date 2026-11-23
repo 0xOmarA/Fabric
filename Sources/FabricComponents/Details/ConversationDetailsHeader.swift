@@ -46,8 +46,10 @@ nonisolated package enum ConversationDetailsHeaderMetrics {
     package static let badgeHeight: CGFloat = 20
     /// Centre of tab titles from the top of their row.
     package static let tabCentre: CGFloat = 27
-    /// Tab click and focus area.
-    package static let tabTarget: CGFloat = 22
+    /// How far a tab reacts above and below its title's centre: down to the hairline, so the underline drawn under a
+    /// chosen tab lies inside the tab, and as far up, so its title stays centred (B-118: a click on the underline's
+    /// place chose nothing).
+    package static var tabReach: CGFloat { tabRow - hairline - tabCentre }
     /// The hairline under the header and the radius of the tab underline.
     package static let hairline: CGFloat = 1
     /// The selected tab mark above the hairline.
@@ -214,7 +216,7 @@ open class ConversationDetailsHeader: NSView {
         var x = Metrics.inset
         underline.isHidden = true
         for (index, tab) in tabs.enumerated() {
-            tab.view.frame = CGRect(x: x, y: top + Metrics.tabCentre - Metrics.tabTarget / 2, width: tab.width, height: Metrics.tabTarget)
+            tab.view.frame = CGRect(x: x, y: top + Metrics.tabCentre - Metrics.tabReach, width: tab.width, height: 2 * Metrics.tabReach)
             if index == selected {
                 underline.isHidden = false
                 underline.frame = CGRect(x: x, y: bounds.height - Metrics.hairline - Metrics.underlineHeight,
