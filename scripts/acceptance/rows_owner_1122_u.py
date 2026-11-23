@@ -61,15 +61,16 @@ def u1122(t: Row) -> None:
     name = f"Design review {secrets.token_hex(2)}"
     steps.open_room(t, app, alice, bob, name)
     keep(t, app, "rail-and-sidebar")
-    dms = "role=AXRadioButton;label=DMs"
     tile = t.wait("the DMs tab in the rail", lambda: app.find(role="AXRadioButton", label="DMs"), 20)
-    width, height = float(tile["frame"][2]), float(tile["frame"][3])
-    under = (width / 2, height + 10)
-    app.hover(dms, at=under)
+    rail = next(n for n in app.tree() if n["path"] == tile["path"].rsplit("/", 1)[0])
+    x, y, width, height = (float(v) for v in tile["frame"])
+    under = (x - float(rail["frame"][0]) + width / 2, y - float(rail["frame"][1]) + height + 10)
+    group = f"path={rail['path']}"
+    app.hover(group, at=under)
     keep(t, app, "rail-hover-label")
-    app.click(dms, at=under)
+    app.click(group, at=under)
     t.wait("DMs chosen by a real click on its label", lambda: str((app.find(role="AXRadioButton", label="DMs") or {}).get("value")) == "1", 10)
-    t.note(f"a real click {under[1] - height:.0f} pt under the DMs tile, on its label, chose DMs")
+    t.note("a real click 10 pt under the DMs tile, on its label, chose DMs")
     keep(t, app, "rail-dms-chosen-by-label")
     app.click("role=AXRadioButton;label=Home")
     t.wait("Home chosen again", lambda: str((app.find(role="AXRadioButton", label="Home") or {}).get("value")) == "1", 10)
@@ -80,7 +81,12 @@ def u1122(t: Row) -> None:
     t.note(f"swipe actions {[(b['title'], b['frame']) for b in shown['buttons']]} in the row {shown['row']}")
     keep(t, app, "swipe-actions")
     room = t.room
+    button = t.wait("the Hide Alerts action", lambda: app.find(role="AXButton", exact="Hide Alerts"), 10)
+    t.note(f"Hide Alerts as Accessibility sees it: frame {button.get('frame')}, path {button.get('path')}")
     app.click("role=AXButton;exact=Hide Alerts")
+    after = row_input(app, query, "inspect")
+    t.note(f"after the real click the row shows {[(b['title'], b['frame']) for b in after['buttons']]}, key {after.get('key')}")
+    keep(t, app, "swipe-after-real-click")
 
     def muted() -> bool:
         rules = alice.call("GET", "/_matrix/client/v3/pushrules/global/")

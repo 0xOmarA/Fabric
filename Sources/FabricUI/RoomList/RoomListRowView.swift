@@ -1133,6 +1133,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// Forgets the item and its avatar before reuse.
     package override func prepareForReuse() {
         super.prepareForReuse()
+        if swipeActionsView != nil {
+            Log.ui.notice("swipe strip closed: the row was reused")
+        }
         removeSwipe()
         releaseAvatar()
         memberStack?.first.releasePhoto()
