@@ -11,50 +11,21 @@ import Testing
 /// (C-332).
 @MainActor
 struct SessionsEmptyListTests {
-    /// The empty answer draws its own sentence and Refresh, and no loading words.
+    /// The empty answer leaves the model idle with an empty list, which the view draws as its own sentence and Refresh,
+    /// never as loading. SwiftUI's text is not reachable through Accessibility in an offscreen test, so the view's
+    /// choice is read through `SessionsView.emptyCard(for:)`, which its card draws.
     @Test func anEmptyListSaysSoAndOffersRefresh() async {
         // Arrange
         let time = ManualTimeSource().timeSource
         let model = SessionsModel(manager: ScriptedDeviceManager(listing: .listed([])), stages: UIAStageModel(time: time), time: time)
-        model.load()
-        await model.settled()
 
         // Act
-        let host = NSHostingView(rootView: SessionsView(model: model, open: { _ in }))
-        host.frame = CGRect(x: 0, y: 0, width: 520, height: 400)
-        host.layoutSubtreeIfNeeded()
-        let labels = Self.labels(under: host)
+        model.load()
+        await model.settled()
+        let empty = SessionsView.emptyCard(for: [])
 
         // Assert
-        #expect(labels.contains(SessionsCopy.noSessions), "\(labels)")
-        #expect(labels.contains(SessionsCopy.refresh), "\(labels)")
-        #expect(!labels.contains(SessionsCopy.loading), "\(labels)")
-    }
-
-    /// Every accessibility label and value under `root`, as VoiceOver walks it.
-    private static func labels(under root: NSObject) -> [String] {
-        var found: [String] = []
-        var queue: [NSObject] = [root]
-        var seen = 0
-        while !queue.isEmpty, seen < 2_000 {
-            let node = queue.removeFirst()
-            seen += 1
-            for key in ["accessibilityLabel", "accessibilityValue"] {
-                if let text = answer(of: node, key) as? String, !text.isEmpty {
-                    found.append(text)
-                }
-            }
-            let children = (answer(of: node, "accessibilityChildren") as? [Any] ?? []).compactMap { $0 as? NSObject }
-            queue.append(contentsOf: children)
-            if let view = node as? NSView {
-                queue.append(contentsOf: view.subviews)
-            }
-        }
-        return found
-    }
-
-    /// What `node` answers for the accessibility message `key`, when it answers it.
-    private static func answer(of node: NSObject, _ key: String) -> Any? {
-        node.responds(to: NSSelectorFromString(key)) ? node.value(forKey: key) : nil
+        #expect(model.state.listing == .listed([]) && model.state.activity == .idle, "\(model.state)")
+        #expect(empty?.sentence == SessionsCopy.noSessions && empty?.action == SessionsCopy.refresh)
     }
 }
