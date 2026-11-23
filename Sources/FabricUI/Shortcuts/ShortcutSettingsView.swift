@@ -102,10 +102,10 @@ package struct ShortcutSettingsView: View {
         let keys = bindings.keys(for: command)
         let name = ShortcutCatalog.title(command)
         let pointer = bindings.pointerGesture(for: command)
-        let defaults = ShortcutCatalog.keyLabels(command.defaultKeys, pointer: command.pointerDefault)
-        let help = bindings.hasOverride(for: command)
-            ? L10n.shortcutsCustomizedDefault(keys: defaults)
-            : L10n.shortcutsDefault(keys: defaults)
+        let assignment = ShortcutCatalog.assignment(for: command, bindings: bindings)
+        let help = assignment.customized
+            ? L10n.shortcutsCustomizedDefault(keys: assignment.defaults)
+            : L10n.shortcutsDefault(keys: assignment.defaults)
         let inlineConfirmation = prompt.flatMap { $0.commandID == command.id ? confirmation(for: $0) : nil }
         return LabeledFormRow(
             style: .field, label: PrefsText(name, role: .prefsLabel, colour: .fixed(.bodyText)),
@@ -113,7 +113,7 @@ package struct ShortcutSettingsView: View {
             help: PrefsText(help, role: .prefsHelp, colour: .fixed(.metaText))
         ) {
             HStack {
-                ShortcutRecorder(label: ShortcutCatalog.keyLabels(keys, pointer: pointer), commandID: command.id, commandName: name) { key in
+                ShortcutRecorder(label: assignment.current, commandID: command.id, commandName: name) { key in
                     propose([key], for: command)
                 }
                 Spacer()
@@ -123,7 +123,7 @@ package struct ShortcutSettingsView: View {
                 }
                     .buttonStyle(PrefsButtonStyle())
                     .accessibilityLabel(L10n.shortcutsClear() + " " + name)
-                    .disabled(keys.isEmpty && pointer == nil && bindings.hasOverride(for: command))
+                    .disabled(keys.isEmpty && pointer == nil && assignment.customized)
                 Button(L10n.shortcutsReset()) {
                     if command.pointerDefault != nil {
                         bindings.resetPointerGesture(for: command)
@@ -134,7 +134,7 @@ package struct ShortcutSettingsView: View {
                 }
                     .buttonStyle(PrefsButtonStyle())
                     .accessibilityLabel(L10n.shortcutsReset() + " " + name)
-                    .disabled(!bindings.hasOverride(for: command))
+                    .disabled(!assignment.customized)
             }
         }
     }

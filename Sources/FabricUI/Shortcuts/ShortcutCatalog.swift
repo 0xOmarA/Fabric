@@ -69,6 +69,24 @@ package enum ShortcutCatalog {
         }
     }
 
+    /// The binding texts shown in a Settings row.
+    package struct Assignment {
+        /// The keys and pointer gesture that currently act.
+        package let current: String
+        /// The command's shipped keys or pointer gesture.
+        package let defaults: String
+        /// Whether this installation has a choice of its own.
+        package let customized: Bool
+    }
+
+    /// Returns the row's current and shipped labels from the supplied binding store.
+    package static func assignment(for command: ShortcutCommand, bindings: ShortcutBindings) -> Assignment {
+        Assignment(
+            current: keyLabels(bindings.keys(for: command), pointer: bindings.pointerGesture(for: command)),
+            defaults: keyLabels(command.defaultKeys, pointer: command.pointerDefault),
+            customized: bindings.hasOverride(for: command))
+    }
+
     /// Appends the current keys to the title of a control's tooltip.
     package static func hint(
         for command: ShortcutCommand, title: String, bindings: ShortcutBindings = .shared

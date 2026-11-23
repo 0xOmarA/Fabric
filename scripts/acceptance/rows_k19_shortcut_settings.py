@@ -128,6 +128,29 @@ def find_assignment_by_name_and_keys(t: Row, app: kit.App) -> None:
         t.wait(f"search for {text!r} to show the matching command", narrowed, 20)
 
 
+def help_shows_assignment(t: Row, app: kit.App, keys: str) -> None:
+    """Read the same assignment in the Command-slash window and return to the conversation."""
+    route = composer.keys(app, "cmd+/")
+    t.check("Fabric Help" in route or "taken by the window's views" in route,
+            "Command-slash is handled in the test window")
+
+    def visible() -> str | None:
+        node = find(app, "id=fabric.shortcut.help.slack.4")
+        if node is None:
+            return None
+        words = kit.tree_texts([node])
+        if any(COMMAND in text for text in words) and any(keys in text for text in words):
+            return node["path"].split("/")[0]
+        return None
+
+    window = t.wait(f"the help panel to show {keys} for Settings", visible, 20)
+    nodes = app.tree()
+    close = next((node for node in nodes if node.get("subrole") == "AXCloseButton"
+                  and node["path"].startswith(window + "/")), None)
+    t.check(close is not None, "the help panel has a close button")
+    app.press(f"path={close['path']}")
+
+
 def select_room(t: Row, app: kit.App, name: str) -> None:
     """Select the fixture conversation even if the relaunched window restores another view."""
     app.wait_for("the shortcut fixture room", 60, role="AXCell", label=name)
@@ -152,6 +175,7 @@ def k19(t: Row) -> None:
     find_assignment_by_name_and_keys(t, app)
     settings.close_settings(t, app)
     no_settings_key(t, app, "cmd+,")
+    help_shows_assignment(t, app, CUSTOM)
 
     open_preferences(t, app, "opt+cmd+y")
     assignment(t, app, CUSTOM)
@@ -167,6 +191,7 @@ def k19(t: Row) -> None:
     assignment(t, app, DEFAULT)
     settings.close_settings(t, app)
     no_settings_key(t, app, "opt+cmd+y")
+    help_shows_assignment(t, app, DEFAULT)
 
     open_preferences(t, app, "cmd+,")
     assignment(t, app, DEFAULT)

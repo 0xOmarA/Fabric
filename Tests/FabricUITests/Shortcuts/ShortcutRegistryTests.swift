@@ -326,6 +326,61 @@ struct ShortcutRegistryTests {
         #expect(MenuKeyEquivalent(of: item) == command.defaultKeys.first)
     }
 
+    /// Each command's menu, Help row and Settings presentation follow assignment, clear and restore.
+    @Test func everyCommandProjectsItsCurrentBinding() {
+        // Arrange
+        let bindings = ShortcutBindings()
+        let menu = MainMenuBuilder.build(bindings: bindings)
+        let commands = ShortcutRegistry.commands
+        let items = Dictionary(grouping: MainMenuTests.items(of: menu.menu)) { item in
+            item.representedObject as? String ?? ""
+        }
+        let key = MenuKeyEquivalent("ꟻ", [.command, .option, .control])
+        var missing: [String] = []
+
+        // Act
+        for command in commands {
+            let menuKeys = {
+                items[command.id, default: []].filter { !$0.isHidden }.compactMap(MenuKeyEquivalent.init(of:))
+            }
+            let bound = bindings.set([key], for: command)
+            let panel = ShortcutCatalog.panelRows(bindings: bindings, commands: [command])
+            let rowIDs = command.slackRows.isEmpty ? [command.id] : command.slackRows.map { "slack.\($0)" }
+            let settings = ShortcutCatalog.assignment(for: command, bindings: bindings)
+            if bound != .available || menuKeys() != [key] || settings.current != key.display || !settings.customized {
+                missing.append(command.id)
+            }
+            if rowIDs.contains(where: { id in !panel.contains { $0.id == id && $0.available && $0.keys == settings.current } }) {
+                missing.append(command.id + " in Help")
+            }
+            bindings.clear(command)
+            let cleared = ShortcutCatalog.assignment(for: command, bindings: bindings)
+            let clearedPanel = ShortcutCatalog.panelRows(bindings: bindings, commands: [command])
+            let clearedRows = clearedPanel.filter { rowIDs.contains($0.id) }
+            let unassigned = ShortcutCatalog.keyLabels([])
+            if !menuKeys().isEmpty || !cleared.customized || cleared.current != unassigned
+                || clearedRows.contains(where: { $0.keys != unassigned })
+                || clearedRows.count != command.slackRows.count
+            {
+                missing.append(command.id + " after clearing")
+            }
+
+            bindings.restoreDefaults()
+            let restored = ShortcutCatalog.assignment(for: command, bindings: bindings)
+            let defaultMenu = command.defaultKeys.filter { !$0.modifiers.isEmpty }
+            let restoredRows = ShortcutCatalog.panelRows(bindings: bindings, commands: [command]).filter { rowIDs.contains($0.id) }
+            let restoredCount = command.slackRows.isEmpty && restored.current != unassigned ? 1 : command.slackRows.count
+            if restored.customized || restored.current != restored.defaults || menuKeys() != defaultMenu
+                || restoredRows.count != restoredCount || restoredRows.contains(where: { $0.keys != restored.current })
+            {
+                missing.append(command.id + " after restoring")
+            }
+        }
+
+        // Assert
+        #expect(missing.isEmpty, "Commands without matching shortcut presentations: \(missing)")
+    }
+
     /// A real AppKit window kept off-screen.
     private func window(dispatching dispatcher: ShortcutDispatcher) -> ShellWindow {
         ShellWindow(size: ShellWindow.minimumSize, movementLog: nil, shortcuts: dispatcher)
