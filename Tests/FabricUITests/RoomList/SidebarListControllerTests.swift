@@ -1060,9 +1060,9 @@ struct SidebarListControllerTests {
 
     /// The "Unread mentions" capsule shows "↓" while the row with a mention lies below the visible rows, in its host on
     /// the list pane, which names the `list-capsule-host` region (DESIGN.md 5.5, so `GlassAudit` finds glass in a host),
-    /// centred 8 pt above the pane's foot or above the footer boundary when it shows (3.4.8, C36); clicking it scrolls
-    /// that row into view and the capsule
-    /// and its host go.
+    /// centred 8 pt above the pane's foot or above the footer boundary when it shows (3.4.8, C36), and the list ends 8 pt
+    /// above it, so no row on screen lies under its glass (LANDING, critic A); clicking it scrolls that row into view and
+    /// the capsule and its host go.
     /// With the mention in view the capsule stops offering it: it goes, or offers the unread rooms still below (C-421).
     /// The account's own messages: the busy rooms are read, so only the mention calls the capsule (C-421).
     @Test func mentionsCapsuleShowsWhileTheMentionIsOutOfViewAndScrollsToIt() async throws {
@@ -1108,14 +1108,16 @@ struct SidebarListControllerTests {
         #expect(list.mentionsCapsuleHost.identifier?.rawValue == "fabric.design.list-capsule-host")
         #expect(capsuleFrame == hostBounds)
         #expect(restingY == 8 && aboveFooterY == 36 + 9 + 8)
-        #expect(restingList.minY == 0 && aboveFooterList.minY == 36 + 9 && aboveFooterList.maxY == restingList.maxY)
+        #expect(restingList.minY == restingY + hostBounds.height + 8 && aboveFooterList.minY == aboveFooterY + hostBounds.height + 8)
+        #expect(aboveFooterList.maxY == restingList.maxY)
         #expect(NSLocationInRange(mentionRow, visible))
         #expect(!offersMentionAfter)
     }
 
     /// An unread conversation with no mention below the visible rows gets Slack's "Unread messages" capsule and a rule
     /// at the list's foot; the capsule's click brings the row into view, and with the list's end in view both go (C-421).
-    /// The account's own messages, so these twenty rooms are read and only the waiting one is unread.
+    /// The account's own messages, so these twenty rooms are read and only the waiting one is unread. The capsule lies in
+    /// a band below the rows, never on a row in view (the critic's window look at 760 × 480).
     @Test func unreadMessagesBelowTheFoldGetTheCapsuleAndAFootRule() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -1131,6 +1133,8 @@ struct SidebarListControllerTests {
         await window.run { list.displayed.last?.id == waiting && list.displayed.last.map { if case .notify = $0.badge { true } else { false } } == true && window.scheduler.state == .paused }
         let waitingRow = try #require(list.row(of: waiting))
         let before = (list.mentionsCapsule.isHidden, list.mentionsCapsule.shownCaption, list.mentionsCapsule.direction, list.footEdge.isHidden)
+        let rowsFrame = try #require(list.table.enclosingScrollView?.frame)
+        let coversRows = list.mentionsCapsuleHost.frame.intersects(rowsFrame)
 
         // Act
         list.mentionsCapsule.button.performClick(nil)
@@ -1143,6 +1147,7 @@ struct SidebarListControllerTests {
         // Assert
         #expect(before.0 == false && before.1 == "Unread messages" && before.2 == .below)
         #expect(before.3 == false && list.footEdge.frame.height == 1)
+        #expect(!coversRows, "the capsule lies on rows in view")
         #expect(NSLocationInRange(waitingRow, visible))
         #expect(after == (true, true))
     }
