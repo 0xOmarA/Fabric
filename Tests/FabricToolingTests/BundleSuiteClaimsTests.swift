@@ -199,7 +199,7 @@ struct BundleSuiteClaimsTests {
     /// `bundle.sh` runs the accessory mark in its branch for `--suite gui` and nowhere else.
     @Test func bundleScriptMarksOnlyWindowSuiteCopies() throws {
         // Arrange
-        let script = try String(contentsOf: Tooling.repositoryRoot.appending(path: "scripts/bundle.sh"), encoding: .utf8)
+        let script = try String(contentsOf: Tooling.script("bundle.sh"), encoding: .utf8)
         let opening = "if [[ \"$SUITE\" == gui ]]; then"
 
         // Act
