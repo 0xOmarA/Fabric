@@ -143,6 +143,32 @@ struct PromptSheetTests {
         #expect(sheets.sheets.isEmpty)
     }
 
+    /// Add Link's one-line error shows without the sheet growing: its fields and buttons stay where they were (B-82).
+    @Test func addLinksErrorKeepsTheSheetsSize() throws {
+        // Arrange
+        let window = AccountSheetEndingTests.window()
+        let sheets = QueuedSheets()
+        let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
+        _ = prompts.askForLink(text: "release notes", on: window) { _ in }
+        let sheet = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
+        let address = try #require(sheet.fields.last)
+        sheet.view.layoutSubtreeIfNeeded()
+        let before = (size: sheet.view.fittingSize, field: address.convert(address.bounds, to: sheet.view), confirm: sheet.confirmButton.map { $0.convert($0.bounds, to: sheet.view) })
+
+        // Act
+        address.field.stringValue = "javascript:alert(1)"
+        sheet.confirmButton?.performClick(nil)
+        sheet.view.layoutSubtreeIfNeeded()
+        let shown = sheet.errorLabel?.isHidden == false
+        let after = (size: sheet.view.fittingSize, field: address.convert(address.bounds, to: sheet.view), confirm: sheet.confirmButton.map { $0.convert($0.bounds, to: sheet.view) })
+
+        // Assert
+        #expect(shown, "no error shown")
+        #expect(after.size == before.size, "\(before.size) → \(after.size)")
+        #expect(after.field == before.field, "\(before.field) → \(after.field)")
+        #expect(after.confirm == before.confirm, "\(String(describing: before.confirm)) → \(String(describing: after.confirm))")
+    }
+
     /// A saved custom level is visible, and leaving it alone cannot save.
     @Test func permissionsPickerRequiresChangingTheSavedLevel() throws {
         // Arrange
