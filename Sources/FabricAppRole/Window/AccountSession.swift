@@ -967,15 +967,14 @@ package final class AccountSession {
         services.poster.announce(words, priority: .medium, from: rail.view)
     }
 
-    /// Shows `filter` in the list, rings the Home view's space in the rail (or none), and tells the window, whose rail
-    /// tabs follow the list's view (3.5.1: choosing a space leaves Home, DMs and Mentions unselected). The ring follows
-    /// the Home view's scope, not the filter shown, so the chosen tile keeps its ring in DMs and Mentions too.
+    /// Shows `filter` in the list and tells the window, whose rail tabs and space ring follow the list's view once its
+    /// rows are shown (3.5.1: choosing a space leaves Home, DMs and Mentions unselected; DECISIONS.md, Motion: the ring
+    /// and the rows change in one frame), through `markChosenSpace()`.
     package func chooseFilter(_ filter: RoomListFilter) {
         personNavigated()
         if filter != listModel.filter {
             listModel.setFilter(filter)
         }
-        markChosenSpace()
         filterChanged()
     }
 

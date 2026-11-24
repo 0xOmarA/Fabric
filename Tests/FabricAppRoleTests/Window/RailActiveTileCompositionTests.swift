@@ -123,7 +123,7 @@ struct RailActiveTileCompositionTests {
         }
     }
 
-    /// Chooses `choice` by `route` and waits for the window to come to rest.
+    /// Chooses `choice` by `route` and waits until the window shows its rows (the rail follows them in the same turn).
     static func choose(_ choice: Choice, by route: Route, in open: OpenWindow) async throws {
         let tile = try Self.tile(choice, in: open)
         switch route {
@@ -159,7 +159,7 @@ struct RailActiveTileCompositionTests {
                 }
             await open.scene.settled { open.window.perform(command) }
         }
-        await open.scene.settle { true }
+        await open.scene.settle { !MainWindowController.awaitsRows(of: open.session) }
     }
 
     /// The shown menu item whose key equivalent `event` is, anywhere in `menu` (whether it is enabled is the router's

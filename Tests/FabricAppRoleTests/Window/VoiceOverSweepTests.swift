@@ -81,6 +81,7 @@ struct VoiceOverSweepTests {
 
         // Act
         await open.scene.settled { open.window.shell.rail.tabTiles[1].performClick(nil) }
+        await open.scene.settle { !MainWindowController.awaitsRows(of: open.session) }
         open.window.header.tabs[1].performClick(nil)
         let after = (rail: Self.selection(in: views, of: window), header: Self.selection(in: conversationViews, of: window))
         let pins = try #require(open.window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabPins() })

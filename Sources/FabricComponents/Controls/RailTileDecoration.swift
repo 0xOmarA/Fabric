@@ -194,12 +194,19 @@ extension ActionButtonView {
 
         /// Uses the native glyph and supplies the layers for the current state in one paint pass.
         package func paint(_ state: State, colours: Colours, image: NSImage? = nil) {
+            // A tile's state shows whole in the frame it changes: its own sublayers (the ring, the plate, the mark, the
+            // cover, the halo) take no implicit fade (DECISIONS.md, Motion).
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            defer { CATransaction.commit() }
             let layer = button.layer
             button.image = kind == .tab ? image : nil
             button.contentTintColor = kind == .tab ? colours.glyph : nil
             switch kind {
             case .tab:
-                layer?.backgroundColor = state.selected || state.pressed ? colours.selected.cgColor : state.hovered ? colours.hover.cgColor : nil
+                // A press shows the hover fill, never the chosen square: what is chosen changes with the content, in
+                // one frame, not on the press (DECISIONS.md, Motion).
+                layer?.backgroundColor = state.selected ? colours.selected.cgColor : state.hovered || state.pressed ? colours.hover.cgColor : nil
             case .account:
                 layer?.backgroundColor = colours.account.cgColor
                 initials.textColor = colours.initials
@@ -233,6 +240,9 @@ extension ActionButtonView {
 
         /// Places the overlay, outlines, mark and monogram within the native button's current bounds.
         package func place(unread: Bool) {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            defer { CATransaction.commit() }
             let bounds = button.bounds
             if unread {
                 dot.frame = bounds
