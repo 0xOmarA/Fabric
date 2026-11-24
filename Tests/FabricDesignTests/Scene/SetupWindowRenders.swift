@@ -366,6 +366,34 @@ struct SetupWindowRenders {
         #expect(MotionAudit.findings(in: reduced.log, reduceMotion: .on).isEmpty)
     }
 
+    /// A sign-in step that gives way to the next (the server page to the method page) shows the new page in one frame,
+    /// every part final: no fade, no slide, with or without Reduce Motion (DECISIONS.md, Motion 1-3).
+    @Test func aPageChangeHasNoMotion() throws {
+        // Arrange
+        let options = SetupRenderPages.legacy([LoginFlow(type: .password)])
+        let typed = SetupContext(serverName: "example.org", values: [.server: "example.org", .account: "noor"])
+        let server = SetupPages.page(for: .askingServer(nil), context: typed)
+        let methods = SetupPages.page(for: .choosing(options, nil), context: typed)
+        var steps: [MotionStep] = []
+
+        // Act
+        for motion in [MotionSetting.standard, .reduced] {
+            let window = FixtureWindows.make(size: Self.size)
+            let page = SetupPageView(page: server, appIcon: nil, options: .fixed(DisplayOptions(motion: motion)))
+            window.contentView = page
+            page.layoutSubtreeIfNeeded()
+            steps.append(MotionRecorder.record(step: "next page", kind: .moving, expected: [], under: page) {
+                page.show(methods)
+                page.layoutSubtreeIfNeeded()
+            })
+            window.close()
+        }
+
+        // Assert
+        #expect(server.title != methods.title)
+        #expect(steps.allSatisfy { $0.animations.isEmpty }, "\(steps.map(\.animations))")
+    }
+
     /// The render state's name of a first-run page.
     static func name(of step: FirstRunStep) -> String {
         switch step {

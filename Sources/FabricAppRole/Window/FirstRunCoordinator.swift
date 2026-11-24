@@ -221,7 +221,7 @@ package final class FirstRunCoordinator: FirstRunHandling {
             }
             controller = made
             self.presentation = presentation
-            inline.show(made, back: nil, advances: true, motion: window.parts.displayOptions.options.motion)
+            inline.show(made, back: nil)
             return
         }
         let holder = SheetWindow(contentViewController: made)
