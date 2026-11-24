@@ -612,6 +612,39 @@ package final class RoomListViewController: NSViewController, FrameClient {
         rows.compactMap { $0.item?.id }
     }
 
+    /// The conversation the rows draw as selected while the window holds the list's selected look, `.some(nil)` for none;
+    /// nil while the rows follow the table's selection.
+    package private(set) var heldSelectionLook: RoomId??
+
+    /// Keeps the rows drawing `room` as the selected conversation, whatever the table selects, until
+    /// `releaseSelectionLook()`: a switch's pressed row takes its selected look in the turn the conversation pane shows
+    /// the new conversation, not before (DECISIONS "Motion" rule 4: what is selected and what is shown change together).
+    package func holdSelectionLook(on room: RoomId?) {
+        heldSelectionLook = .some(room)
+        applyHeldSelectionLook()
+    }
+
+    /// The rows follow the table's selection again, in this turn.
+    package func releaseSelectionLook() {
+        guard heldSelectionLook != nil else {
+            return
+        }
+        heldSelectionLook = nil
+        applyHeldSelectionLook()
+    }
+
+    /// Gives every loaded conversation row the held look, or none.
+    private func applyHeldSelectionLook() {
+        let held = heldSelectionLook
+        let rows = self.rows
+        table.enumerateAvailableRowViews { view, index in
+            guard let view = view as? RoomListRowView, rows.indices.contains(index), case .room(let item, _) = rows[index] else {
+                return
+            }
+            view.heldSelected = held.map { $0 == item.id }
+        }
+    }
+
     /// Selects `room`'s row without opening it (the window opened it); a room the list does not show leaves no row
     /// selected, and stays the selection when it appears. A room listed in two sections takes the copy in `section`
     /// when one is named (the row a step of Go › Next Room reached); otherwise it keeps the copy the user chose, and
@@ -1785,6 +1818,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         case .room(let item, _):
             let view = tableView.makeView(withIdentifier: RoomListRowView.reuseIdentifier, owner: nil) as? RoomListRowView ?? RoomListRowView()
             configure(view, with: item)
+            view.heldSelected = heldSelectionLook.map { $0 == item.id }
             view.onAccessibilityFocus = { [weak self] focus in
                 self?.rowAccessibilityFocus(focus)
             }

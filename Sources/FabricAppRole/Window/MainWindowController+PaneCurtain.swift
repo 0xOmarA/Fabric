@@ -64,6 +64,8 @@ extension MainWindowController {
         view.image = image
         view.cover(pane, in: window)
         (window as? ShellWindow)?.conversationCover = view
+        // The list keeps the conversation the picture shows selected until the next one shows (Motion rule 4).
+        session?.list.holdSelectionLook(on: before)
         let clock = OpenedClock.continuous(of: parts.time)
         let bound = tasks.spawnCancellable { [weak self] in
             do throws(CancellationError) {
@@ -96,6 +98,7 @@ extension MainWindowController {
         curtain.bound.cancel()
         (window as? ShellWindow)?.conversationCover = nil
         curtain.view.lift()
+        session?.list.releaseSelectionLook()
         parts.recording.record(.paneShown(room: curtain.room, rows: timeline.displayed.count, loading: timeline.drawsLoading, .now()))
     }
 
