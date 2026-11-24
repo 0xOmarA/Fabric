@@ -188,7 +188,7 @@ package final class RoomPreviewPageController: NSViewController {
         case .idle, .loading:
             titleLabel.stringValue = L10n.roomPreviewTitle()
             subtitle.stringValue = ""
-            views.append(Self.spinner())
+            views.append(Self.skeleton(rows: 1))
             showFooter(nil)
         case .failed(let target, let failure):
             // The lookup failed before any summary: the address or ID it was for stays under the title (C-299).
@@ -216,7 +216,7 @@ package final class RoomPreviewPageController: NSViewController {
             let offer = offer(for: preview)
             switch preview.content {
             case .peeking:
-                views.append(Self.spinner())
+                views.append(Self.skeleton(rows: 3))
             case .peeked(let peek):
                 let messages = RoomPreviewText.messages(of: peek)
                 if messages.isEmpty {
@@ -355,11 +355,15 @@ package final class RoomPreviewPageController: NSViewController {
         photo = (uri, token)
     }
 
-    /// The shared work indicator while the preview is read.
-    private static func spinner() -> NSView {
-        let spinner = SlackSpinnerView()
-        spinner.translatesAutoresizingMaskIntoConstraints = false
-        return spinner
+    /// The place of what is still read, drawn at once as the directory's loading rows are, never a lone spinner (C-18):
+    /// the room's card while its summary is read (one row), its messages while they are (three); VoiceOver reads one
+    /// line for it.
+    static func skeleton(rows: Int) -> NSView {
+        let column = FormKit.column((0..<rows).map { _ in makeDirectoryLoadingRow() }, spacing: 0)
+        column.setAccessibilityElement(true)
+        column.setAccessibilityRole(.group)
+        column.setAccessibilityLabel(L10n.roomPreviewLoading())
+        return column
     }
 
     /// The line of a summary that could not be had: the lookup's own failure, a server out of reach told apart from one

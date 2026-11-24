@@ -6785,6 +6785,9 @@
 /* The room preview: the quiet line when the room's history was read and holds no messages yet. */
 "roomPreviewNoMessages" = "No messages yet";
 
+/* The room preview: what VoiceOver reads for the placeholder drawn while the conversation or its messages are read (C-18). */
+"roomPreviewLoading" = "Loading the conversation";
+
 /* The space browser: a row's context menu item that takes the conversation out of the space. */
 "spaceRemoveFromSpace" = "Remove from Space";
 

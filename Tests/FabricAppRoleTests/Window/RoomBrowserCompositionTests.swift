@@ -1,6 +1,7 @@
 import AppKit
 import FabricAPI
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricStrings
@@ -190,6 +191,37 @@ struct RoomBrowserCompositionTests {
         #expect(selected == room)
         #expect(stillInCard)
         #expect(joins == 1)
+    }
+
+    /// While the room's summary is read the preview draws the directory's skeleton row in the card's place at once,
+    /// read by VoiceOver as loading, and no lone spinner (C-18).
+    @Test func aPreviewBeingReadDrawsItsSkeleton() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        open.scene.transport.hold(.get, Self.summaryPath)
+        open.scene.transport.hold(.get, Self.unstablePath)
+        open.window.perform(.joinRoom)
+        let directory = try #require(open.window.directoryPage)
+        let row = try await Self.firstResult(in: directory, open: open)
+
+        // Act
+        #expect(row.accessibilityPerformPress())
+        let page = try #require(open.window.roomPreviewPage)
+        page.view.layoutSubtreeIfNeeded()
+        let skeletons = FirstClickTests.views(of: SkeletonPlaceholderRow.self, in: page.view).count
+        let spinners = FirstClickTests.views(of: SlackSpinnerView.self, in: page.view).count
+        let loading = Self.accessibilityLabels(in: page.view).contains(L10n.roomPreviewLoading())
+        await open.close()
+
+        // Assert
+        #expect(skeletons >= 1, "no skeleton while the room is read")
+        #expect(spinners == 0, "a spinner stands in the card's place")
+        #expect(loading)
+    }
+
+    /// The accessibility labels of every view under `root`.
+    static func accessibilityLabels(in root: NSView) -> [String] {
+        ([root.accessibilityLabel()].compactMap { $0 }) + root.subviews.flatMap { accessibilityLabels(in: $0) }
     }
 
     /// Retry preserves the room introduction obtained from the public listing.
