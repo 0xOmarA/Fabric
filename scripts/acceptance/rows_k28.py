@@ -40,7 +40,7 @@ def pills(tick: Dict[str, Any]) -> List[Pill]:
             continue
         parts = {str(p.get("name")): p.get("frame") for p in entry.get("parts", [])}
         frame = parts.get("pill") or entry.get("frame")
-        opacity = next((name for name in parts if name.startswith("opacity ")), "opacity 1.00")
+        opacity = next((name for name in parts if name.startswith("opacity ")), "opacity 100%")
         found.append((str(entry.get("label")), tuple(round(float(v), 1) for v in frame), opacity, "animating" in parts))
     return sorted(found, key=lambda p: p[1][1])
 
@@ -72,7 +72,7 @@ def judge(ticks: List[Dict[str, Any]], new: str) -> Tuple[List[str], str]:
             if upper[1][1] + upper[1][3] > lower[1][1] + 0.5:
                 problems.append(f"at {at} s two dates share a line: {upper[0]} and {lower[0]}")
         for pill in drawn:
-            if pill[2] != "opacity 1.00" or pill[3]:
+            if pill[2] != "opacity 100%" or pill[3]:
                 problems.append(f"at {at} s the date {pill[0]} is not at rest ({pill[2]}{', animating' if pill[3] else ''})")
     first = next((i for i, tick in enumerate(ticks) if shown(tick) == [new]), None)
     if first is None:

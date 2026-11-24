@@ -117,7 +117,7 @@ extension DatePillView: SuiteDrawnRow {
             view: "\(ObjectIdentifier(self))", configurations: 0, label: pill.label, kind: "datePill", textDrawn: true,
             lines: [SuiteDrawnPart(name: pill.label, frame: convert(pill.labelFrame, to: nil))],
             parts: [
-                SuiteDrawnPart(name: "pill", frame: frame), SuiteDrawnPart(name: String(format: "opacity %.2f", opacity), frame: frame),
+                SuiteDrawnPart(name: "pill", frame: frame), SuiteDrawnPart(name: "opacity \(Int((opacity * 100).rounded()))%", frame: frame),
             ] + (animating ? [SuiteDrawnPart(name: "animating", frame: frame)] : []))
     }
 }
