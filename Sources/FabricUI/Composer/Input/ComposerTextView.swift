@@ -43,6 +43,11 @@ package final class ComposerTextView: ComposerNativeEditorView {
     private var insertionDepth = 0
     /// Whether the caret moved since the box last scrolled it into view (`caretMoved()`).
     var caretToReveal = false
+    /// Whether the caret moved during the key command being carried out, which may scroll after it moves the caret.
+    var caretMovedInCommand = false
+    /// Whether a character the person typed is being inserted: the text system scrolls to it itself, so the box reads no
+    /// caret geometry for an ordinary keystroke.
+    var typingOneCharacter = false
     /// Who is editing the storage now: while the composer edits it, `didChangeText` reacts to nothing, because the
     /// composer's edit reports itself once when it is done.
     var editSource = ComposerEditSource.textSystem
@@ -134,6 +139,15 @@ package final class ComposerTextView: ComposerNativeEditorView {
 
     /// Decides a command with `ComposerKeyRules` and carries it out.
     override package func doCommand(by selector: Selector) {
+        caretMovedInCommand = false
+        // A command can move the caret and then scroll on its own (Page Down scrolls by a page after it moves the caret):
+        // the caret's line is shown again once the command is done.
+        defer {
+            if caretMovedInCommand {
+                caretToReveal = true
+                revealCaretIfNeeded()
+            }
+        }
         guard isEditable else {
             super.doCommand(by: selector)
             return
@@ -246,9 +260,13 @@ package final class ComposerTextView: ComposerNativeEditorView {
     /// to it: shortcuts for the inserted text, then the controller. Reacting after `super` returns keeps the text
     /// system's own undo bookkeeping for the insertion in the typing's undo group, so a shortcut is exactly one Undo.
     override package func insertText(_ string: Any, replacementRange: NSRange) {
+        let typed = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
+        let wasTyping = typingOneCharacter
+        typingOneCharacter = typed.count == 1 && !typed.contains(where: \.isNewline)
         insertionDepth += 1
         super.insertText(string, replacementRange: replacementRange)
         insertionDepth -= 1
+        typingOneCharacter = wasTyping
         guard case .textSystem = editSource, insertionDepth == 0, !hasMarkedText() else {
             return
         }

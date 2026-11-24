@@ -19,7 +19,7 @@ struct ComposerFollowsItsCaretTests {
         case bulletedItem
         /// Shift-Return after a numbered item.
         case numberedItem
-        /// Return on an empty bulleted item, which leaves the list.
+        /// Shift-Return (the new-line key when Return sends) on an empty bulleted item, which leaves the list.
         case leaveList
         /// Shift-Return in a quote.
         case quoteLine
@@ -102,10 +102,8 @@ struct ComposerFollowsItsCaretTests {
     /// Performs the change.
     static func perform(_ change: Case, view: ComposerTextView, fixture: ComposerControllerFixture) {
         switch change {
-        case .newLine, .bulletedItem, .numberedItem, .quoteLine, .codeLine:
+        case .newLine, .bulletedItem, .numberedItem, .quoteLine, .codeLine, .leaveList:
             view.doCommand(by: #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)))
-        case .leaveList:
-            fixture.pressReturn()
         case .pastedBlock:
             view.insertText("pasted one\npasted two\npasted three\npasted four\n", replacementRange: NSRange(location: NSNotFound, length: 0))
         case .listTurnedOn:

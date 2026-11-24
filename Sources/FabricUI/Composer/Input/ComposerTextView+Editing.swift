@@ -355,6 +355,10 @@ extension ComposerTextView {
     /// first letter typed). The one place the box follows its caret: every way the caret moves reaches it through
     /// `setSelectedRanges` or `didChangeText`, and the surface's layout asks again when the box grows or shrinks.
     func caretMoved() {
+        caretMovedInCommand = true
+        guard !typingOneCharacter else {
+            return
+        }
         caretToReveal = true
         revealCaretIfNeeded()
     }

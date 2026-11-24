@@ -892,11 +892,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             if view.frame.height < textFrame.height {
                 view.frame.size.height = textFrame.height
             }
-            if textFrame.height != laidOutTextHeight {
-                // The box grew or shrank by a line: its caret's line stays in view.
-                laidOutTextHeight = textFrame.height
+            if textFrame.height < laidOutTextHeight {
+                // The box shrank: its caret's line stays in view (a box that grows only shows more).
                 view.caretToReveal = true
             }
+            laidOutTextHeight = textFrame.height
             view.revealCaretIfNeeded()
         }
         layoutPlaceholder(in: textFrame)
