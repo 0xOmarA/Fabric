@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricComponents
+internal import FabricStrings
 package import FabricUI
 
 /// The list pane's content for a shown account (ES 1.8.2, DESIGN.md 3.3.3): the room list. The spaces moved to the
@@ -106,6 +107,40 @@ package final class SessionSidebarController: NSViewController {
             addChild(controller)
         }
         host?.show(controller?.view)
+    }
+}
+
+/// The pane with no conversation open while conversations have unread messages (A61): it counts them and offers View
+/// Unreads, which shows their messages without opening a conversation; nothing opens or is marked read by itself.
+@MainActor
+enum UnreadsWaitingCard {
+    /// Identifies this use of the replacement slot among ordinary conversation tabs.
+    private static let identifier = NSUserInterfaceItemIdentifier("unreads-waiting-state")
+
+    /// Whether this state still owns the pane's replacement slot.
+    static func isShown(in pane: RoomPaneController) -> Bool {
+        pane.tabContent?.view.identifier == identifier
+    }
+
+    /// Shows how many conversations have unread messages and the View Unreads action across the roomless pane.
+    static func show(in pane: RoomPaneController, unread: Int, viewUnreads: @escaping () -> Void) {
+        let body = unread == 1 ? L10n.emptyPaneUnreadOne() : L10n.emptyPaneUnreadMany(count: unread)
+        let content = TextStateView(
+            title: AppCopy.noRoomSelected, body: body, actions: [StateAction(title: L10n.emptyPaneViewUnreads(), perform: viewUnreads)],
+            appearance: DesignAppearance(pane.view.effectiveAppearance))
+        content.identifier = identifier
+        content.frame = pane.body.bounds
+        content.autoresizingMask = [.width, .height]
+        let controller = NSViewController()
+        controller.view = content
+        pane.showStatus("")
+        pane.showTabContent(controller)
+    }
+
+    /// Restores the ordinary no-selection status while this state owns the slot.
+    static func dismiss(in pane: RoomPaneController) {
+        guard isShown(in: pane) else { return }
+        pane.showStatus(AppCopy.noRoomSelected)
     }
 }
 
