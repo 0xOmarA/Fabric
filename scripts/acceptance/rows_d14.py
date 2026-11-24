@@ -10,8 +10,9 @@ the first-run Verify page says what skipping costs; the row skips it. Then, in t
    devices won't see what is sent, with Verify This Mac…; the foot says both costs; a message sent from the Mac says in
    its menu that some people may not see it. Close hides the line; after a relaunch it is back.
 2. Dark: the same line; a picture of each appearance is kept in `.build/acceptance/d14/`.
-3. Verify This Mac… on the line sends one request to the phone; the phone verifies the Mac with emoji (vodozemac), as in
-   D9. Then the line, the foot's words and the menu's row are gone.
+3. Verify This Mac… on the line opens the sheet of ways on and sends nothing to the phone; Use Another Device there sends
+   one request; the phone verifies the Mac with emoji (vodozemac), as in D9. Then the line, the foot's words and the
+   menu's row are gone.
 """
 
 from __future__ import annotations
@@ -226,6 +227,10 @@ def d14(t: Row) -> None:
     path = t.wait("the composer surface", lambda: composer_path(app), 30)
     phone.call("ext_ei_nio_track", user=alice.user_id)
     app.press(f"label=Verify This Mac…;within={path}")
+    # Since 2026-11-24 the link opens the sheet of ways on; nothing reaches the phone until Use Another Device is chosen.
+    t.wait("the Verify This Mac sheet's Use Another Device", lambda: node_with(app, "Use Another Device"), 30)
+    t.check(not d9.requests_from(phone, alice, mac), "opening Verify This Mac sent no request to the phone")
+    app.press("role=AXButton;exact=Use Another Device")
     first = t.wait("the Mac's verification request at the phone", lambda: d9.requests_from(phone, alice, mac) or None, 90)
     request = first[-1]
     flow = d3.PeerFlow(t, phone, alice, mac, None, request["transaction_id"])
