@@ -380,7 +380,12 @@ def cards_at(t: Row, app: kit.App, size: str, not_run: List[str]) -> List[str]:
         if field is not None:
             app.hover(f"path={field['path']}", real_pointer=True)
             time.sleep(0.5)
-        app.hover(f"path={cell['path']}", real_pointer=True)
+        def find_cell() -> Optional[Dict[str, Any]]:
+            shown = shown_messages()
+            return (shown[0] if which == "top" else shown[-1]) if shown else None
+        kit.act_on_message(app, f"rest the pointer on the {which} message", find_cell,
+                           lambda query, _: app.hover(query, real_pointer=True))
+        cell = find_cell() or cell
         middle = frame_of(cell)[1] + frame_of(cell)[3] / 2
 
         def more_button() -> Optional[Dict[str, Any]]:
