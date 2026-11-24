@@ -804,7 +804,7 @@
     "owners": [
       "Sources/FabricComponents/Onboarding/SetupPageTransition.swift"
     ],
-    "call": "\\bSetupPageTransition\\.(?:crossfade|slide)\\s*\\(",
+    "call": "\\bSetupPageTransition\\.shake\\s*\\(",
     "bypass": "\\b(?:class|struct|enum)\\s+SetupPageTransition\\s*[:{]"
   },
   {
