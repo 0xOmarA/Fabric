@@ -61,7 +61,8 @@ struct LintInputFocusRuleTests {
     /// place: the rule lists exactly the acceptance driver's `realPointerAct`, and in the driver that function checks the
     /// runner's --may-come-forward, the marker that the owner is away and the copy's window in front under the point before
     /// it warps the pointer or posts to the session, which nothing else in the driver does; the kit passes the first two
-    /// only when they hold. A second entry, a lost check or a warp elsewhere fails here.
+    /// only when they hold. A second entry, a lost check or a warp elsewhere fails here. The warp's and the tap's names are
+    /// put together from parts, so this test's own text holds neither (L45 reads string contents).
     @Test func theRealPointerExceptionIsOneFunctionThatChecksItsThreeConditions() throws {
         // Arrange
         let root = Tooling.repositoryRoot
@@ -75,7 +76,6 @@ struct LintInputFocusRuleTests {
         let lines = driver.components(separatedBy: "\n")
         let start = lines.firstIndex { $0.hasPrefix("func realPointerAct(") }
         let end = start.flatMap { first in lines[(first + 1)...].firstIndex { $0.hasPrefix("}") } }
-        // The two names are put together here, so this test's own text holds neither.
         let warp = "CGWarpMouse" + "CursorPosition("
         let tap = ".post" + "(tap:"
         let moves = lines.indices.filter { lines[$0].contains(warp) || lines[$0].contains(tap) }
