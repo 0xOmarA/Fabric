@@ -1,5 +1,6 @@
 internal import AppKit
 package import FabricRichText
+internal import FabricTextLayout
 
 /// How the composer draws its document: the fonts and paragraph styles that make each format and block visible.
 ///
@@ -71,17 +72,22 @@ package struct ComposerTypography {
     }
 
     /// The font of `format` in `block`: Monaco for code, Lato otherwise, larger for headings, bold and italic as the
-    /// format asks (Monaco has one weight and no italic).
+    /// format asks (Monaco has one weight and no italic). Code takes the sizes the sent message draws it in, from the
+    /// same definitions the transcript reads: a code block's `CodeType` size, inline code the inline code role's size
+    /// beside this body, scaled with a heading as the transcript scales it.
     func font(for format: InlineFormat, in block: ComposerBlock?) -> NSFont {
-        let size = pointSize * Self.scale(of: block)
-        let code: Bool =
-            switch block {
-            case .codeBlock: true
-            case .bulletedItem, .numberedItem, .quote, .heading, .none: format.styles.contains(.code)
-            }
         let weight: FontWeight = format.styles.contains(.bold) ? .bold : .regular
         let slant: FontSlant = format.styles.contains(.italic) ? .italic : .upright
-        return FabricFont.font(size: size, weight: weight, design: code ? .monospaced : .standard, slant: slant)
+        switch block {
+        case .codeBlock:
+            return FabricFont.font(size: CodeType.blockPointSize(besideBody: pointSize), weight: weight, design: .monospaced, slant: slant)
+        case .bulletedItem, .numberedItem, .quote, .heading, .none:
+            guard format.styles.contains(.code) else {
+                return FabricFont.font(size: pointSize * Self.scale(of: block), weight: weight, design: .standard, slant: slant)
+            }
+            let size = StyleSheet.inlineCodePointSize(besideBody: pointSize) * Self.scale(of: block)
+            return FabricFont.font(size: size, weight: weight, design: .monospaced, slant: slant)
+        }
     }
 
     /// The indent each list level adds; its marker stands in it and the item's text starts after it (the message
@@ -138,10 +144,13 @@ package struct ComposerTypography {
     }
 
     /// A line's height in `block`: the composer's 22 pt line for body text (DESIGN.md C55), scaled with a heading's
-    /// text. TextKit 2 keeps a fixed line height only while the text carries no baseline offset, so the glyphs are
+    /// text; a code block's line is the sent message's (`CodeType.blockLineHeight(besideBody:)`). TextKit 2 keeps a fixed line height only while the text carries no baseline offset, so the glyphs are
     /// centred by the paragraph style instead (`paragraphStyle(for:)`).
     package func lineHeight(of block: ComposerBlock?) -> Double {
-        (Double(Self.bodyLine) * Self.scale(of: block)).rounded()
+        if case .codeBlock = block {
+            return CodeType.blockLineHeight(besideBody: pointSize)
+        }
+        return (Double(Self.bodyLine) * Self.scale(of: block)).rounded()
     }
 
     /// The body line, the one the composer's box counts in.

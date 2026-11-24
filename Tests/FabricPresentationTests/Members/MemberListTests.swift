@@ -23,8 +23,8 @@ struct MemberListTests {
         let frames = TestFrames()
 
         // Act
-        let lazyList = MemberListModel(room: lazy, reader: store.readers, feed: store.feed, scheduler: frames, loading: RecordingMemberLoading())
-        let fullList = MemberListModel(room: full, reader: store.readers, feed: store.feed, scheduler: frames, loading: RecordingMemberLoading())
+        let lazyList = MemberListModel(room: lazy, own: nil, reader: store.readers, feed: store.feed, scheduler: frames, loading: RecordingMemberLoading())
+        let fullList = MemberListModel(room: full, own: nil, reader: store.readers, feed: store.feed, scheduler: frames, loading: RecordingMemberLoading())
         await frames.run { lazyList.statistics.applications == 1 && fullList.statistics.applications == 1 }
         let lazyMembers = Self.labels(lazyList)
         let fullMembers = Self.labels(fullList)
@@ -51,8 +51,8 @@ struct MemberListTests {
         let fullLoading = RecordingMemberLoading()
 
         // Act
-        let lazyList = MemberListModel(room: lazy, reader: store.readers, feed: store.feed, scheduler: frames, loading: lazyLoading)
-        let fullList = MemberListModel(room: full, reader: store.readers, feed: store.feed, scheduler: frames, loading: fullLoading)
+        let lazyList = MemberListModel(room: lazy, own: nil, reader: store.readers, feed: store.feed, scheduler: frames, loading: lazyLoading)
+        let fullList = MemberListModel(room: full, own: nil, reader: store.readers, feed: store.feed, scheduler: frames, loading: fullLoading)
         await frames.run { lazyList.statistics.applications == 1 && fullList.statistics.applications == 1 }
         let lazyAsked = lazyList.wholeListRequest
         if case .asked = lazyAsked {
@@ -89,7 +89,7 @@ struct MemberListTests {
         let frames = TestFrames()
 
         // Act
-        let list = MemberListModel(room: room, reader: store.readers, feed: store.feed, scheduler: frames, loading: RecordingMemberLoading())
+        let list = MemberListModel(room: room, own: nil, reader: store.readers, feed: store.feed, scheduler: frames, loading: RecordingMemberLoading())
         await frames.run { list.statistics.applications == 1 }
         guard case .loaded(let output) = list.content else {
             Issue.record("the list did not load")
@@ -118,7 +118,7 @@ struct MemberListTests {
         let crowd = try (0..<199).map { try UserId("@m\(1_000 + $0):example.org") }
         try await store.join(room, name: "Led", members: [PresentationStore.alice] + crowd + [zed])
         let frames = TestFrames()
-        let list = MemberListModel(room: room, reader: store.readers, feed: store.feed, scheduler: frames, loading: RecordingMemberLoading())
+        let list = MemberListModel(room: room, own: nil, reader: store.readers, feed: store.feed, scheduler: frames, loading: RecordingMemberLoading())
         await frames.run { list.statistics.applications == 1 }
         let before = Self.output(list)
 

@@ -457,7 +457,7 @@ extension MainWindowController {
     /// so its first read is already the page the tab shows.
     private func memberList(of room: RoomId, facts: DetailsRoomFacts, in session: AccountSession) -> MemberListModel {
         let model = MemberListModel(
-            room: room, reader: session.surface.readers, feed: session.surface.feed, scheduler: scheduler, loading: session.surface.memberLoading)
+            room: room, own: session.surface.account.userId, reader: session.surface.readers, feed: session.surface.feed, scheduler: scheduler, loading: session.surface.memberLoading)
         model.lead(DetailsMembersFeed.privileged(memberFacts(facts, in: session)))
         return model
     }

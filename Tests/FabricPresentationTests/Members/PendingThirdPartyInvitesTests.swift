@@ -86,7 +86,7 @@ struct PendingThirdPartyInvitesTests {
     /// The pending invitations the room's member list shows after its first read.
     static func pending(in store: PresentationStore) async throws -> [PendingThirdPartyInvite] {
         let frames = TestFrames()
-        let list = MemberListModel(room: room, reader: store.readers, feed: store.feed, scheduler: frames, loading: RecordingMemberLoading())
+        let list = MemberListModel(room: room, own: nil, reader: store.readers, feed: store.feed, scheduler: frames, loading: RecordingMemberLoading())
         await frames.run { list.statistics.applications == 1 }
         guard case .loaded(let output) = list.content else {
             Issue.record("the list did not load: \(list.content)")
