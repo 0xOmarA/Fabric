@@ -116,15 +116,13 @@ struct SlackNavigationKeysTests {
         let fromList = try SlackWindowKeysTests.press(key, in: main, open: open)
         await open.commandsSettled()
         let afterList = directory()
-        let sheet = try #require(open.window.form?.window)
-        let again = try SlackWindowKeysTests.press(key, in: sheet, open: open)
-        let stillOne = open.window.form?.window === sheet
+        let underSheet = try await SlackWindowKeysTests.underSheet(of: open) { sheet in try SlackWindowKeysTests.press(key, in: sheet, open: open) }
         await open.close()
 
         // Assert
         #expect(!inSettings && !afterSettings, "\(SlackWindowKeysTests.takers)")
         #expect(fromList && afterList, "\(SlackWindowKeysTests.takers)")
-        #expect(!again && stillOne, "\(SlackWindowKeysTests.takers)")
+        #expect(!underSheet, "\(SlackWindowKeysTests.takers)")
     }
 
     /// ⇧⌘D hides and shows the sidebar from the main window and the message box; under a sheet and with Settings in front
