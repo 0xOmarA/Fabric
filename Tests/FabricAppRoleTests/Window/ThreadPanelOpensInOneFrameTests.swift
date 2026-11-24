@@ -17,7 +17,8 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThreadPanelOpensInOneFrameTests {
-    /// Opening from the replies bar and closing again: the first frame of each equals the settled one, and the opened
+    /// Opening by the window's open (the hover bar's, the menu's and the keyboard's way, which keeps the message's top;
+    /// a click on the replies line keeps that line instead, `ThreadPanelKeepsWhatWasClickedTests`) and closing again: the first frame of each equals the settled one, and the opened
     /// message keeps its distance from the transcript's top through both.
     @Test func thePanelOpensAndClosesInOneFrame() async throws {
         // Arrange
@@ -32,9 +33,8 @@ struct ThreadPanelOpensInOneFrameTests {
         let before = try Self.read(open)
 
         // Act
-        let bar = try Self.repliesBar(open)
         let openingTurns = TurnRecorder(open)
-        bar.onActivate()
+        open.window.openThread(ThreadCardCompositionTests.root, in: TimelineKey(account: open.account.key, room: open.rooms[0], thread: .main))
         _ = await open.scene.rest()
         let opened = try Self.read(open)
         openingTurns.stop()

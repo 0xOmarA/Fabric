@@ -64,7 +64,8 @@ extension MainWindowController {
         case .addReaction:
             react(to: event, in: timeline, anchor: anchor)
         case .openThread:
-            openThread(event, in: timeline)
+            // The replies line under the message was clicked: it keeps its place as the panel opens (Motion rule 5).
+            openThread(event, in: timeline, jump: nil, rootAnchor: anchor is RepliesBarView ? .repliesLine : .top)
         case .showOriginal(let original):
             showOriginal(original, of: item, in: timeline)
         case .openLinkPicture(let picture):
@@ -240,7 +241,7 @@ extension MainWindowController {
     /// Opens stored threads immediately and gives an unresolved root its own right-card state.
     private func openThread(
         _ root: EventId, in timeline: TimelineKey, jump: ThreadCardJump?, place: ReadingPlace? = nil, anchor: TimelineAnchor = .liveEnd,
-        navigation: Int? = nil
+        navigation: Int? = nil, rootAnchor: ThreadRootAnchor = .top
     ) {
         guard let session, session.surface.key == timeline.account, lockedSlots.state == .active else {
             return
@@ -260,6 +261,7 @@ extension MainWindowController {
         let thread = session.makeThread(root: root, in: timeline.room, anchor: anchor)
         let opening = ThreadCardOpening(
             root: root, conversation: timeline, model: thread.model, composer: thread.composer, jump: jump, place: place, navigation: navigation)
+        opening.rootAnchor = rootAnchor
         threadCardOpening = opening
         let heldRoot = self.timeline.model?.room == timeline.room ? TimelineItem.row(.item(.event(root)), in: self.timeline.displayed) : nil
         if let heldRoot, place == nil {
@@ -474,8 +476,13 @@ extension MainWindowController {
         threadCard.show(content, root: rootItem, model: opening.model, history: session.surface.pagination, composer: opening.composer)
         inspector.show(.thread(timeline.room, root: root), controller: threadCard)
         sideCard.slots.fill(.header, with: threadCard.headerSlot)
-        // Named before the card takes its width, so the conversation, laid out again at once, keeps this message where
-        // it was.
+        // Named before the card takes its width, so the conversation, laid out again at once, keeps in place what of
+        // this message the person acted on: the replies line they clicked, else the message's top, brought into view
+        // first when none of it showed (Motion rule 5). Closing keeps the same.
+        self.timeline.openThreadAnchor = opening.rootAnchor
+        if opening.place == nil, case .top = opening.rootAnchor {
+            self.timeline.bringThreadRootIntoView(root)
+        }
         self.timeline.openThreadRoot = root
         if opening.place == nil || !split.isRightCardShown {
             split.showRightCard(true)
@@ -683,6 +690,8 @@ final class ThreadCardOpening {
     /// The root as the conversation draws it, when it does: the card shows it alone if the thread's first read is slower
     /// than the clear 150 ms.
     var heldRoot: TimelineItem?
+    /// What of the root's row the conversation keeps in place as the card opens and closes.
+    var rootAnchor = ThreadRootAnchor.top
 
     /// A thread to show once its destination is ready.
     init(
