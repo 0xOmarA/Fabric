@@ -166,7 +166,8 @@ struct SlackWindowKeysTests {
     /// What took each key this test pressed, for the failure messages: "<key> in <window>: <taker>".
     static var takers: [String] = []
 
-    /// Delivers `key` as AppKit does: to `window` first, then to the menu bar item with that key, whose target AppKit
+    /// Delivers `key` as AppKit does: to `window` first, then to the menu bar item with that key (shown, or hidden and
+    /// answering its key, as a command's further keys are), whose target AppKit
     /// finds from `window`'s keyboard holder, then `window`'s delegate, then for a sheet its parent window's holder and
     /// delegate, then the application and its delegate, and which that target enables. Whether anything took it.
     static func press(_ key: MenuKeyEquivalent, in window: NSWindow, open: OpenWindow) throws -> Bool {
@@ -177,7 +178,8 @@ struct SlackWindowKeysTests {
             return true
         }
         let sweep = MenuSweep(window: open.window)
-        for entry in sweep.entries(from: window.firstResponder) where !entry.hidden && MenuKeyEquivalent(of: entry.item) == key {
+        for entry in sweep.entries(from: window.firstResponder)
+        where (!entry.hidden || entry.item.allowsKeyEquivalentWhenHidden) && MenuKeyEquivalent(of: entry.item) == key {
             guard let action = entry.item.action, let target = Self.target(of: entry.item, action: action, from: window),
                   MenuSweep.enables(target, entry.item) else { continue }
             if NSApp.sendAction(action, to: target, from: entry.item) {

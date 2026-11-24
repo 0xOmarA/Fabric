@@ -30,8 +30,9 @@ struct RailTilePointerTests {
         ShellIncreaseContrastTests.same(ShellIncreaseContrastTests.value(of: colour), dark(role))
     }
 
-    /// A tab tile: no fill at rest, `railTileHover` hovered, `railTileSelected` pressed and chosen, the chosen fill kept
-    /// under the pointer.
+    /// A tab tile: no fill at rest, `railTileHover` hovered and pressed (a press never draws the chosen square: what is
+    /// chosen changes with the content, DECISIONS.md, Motion), `railTileSelected` chosen, the chosen fill kept under the
+    /// pointer.
     @Test func aTabTileFillsOnHoverAndPressAsC31sTableSays() {
         // Arrange
         let tile = Self.tile(.tab(.home))
@@ -51,7 +52,7 @@ struct RailTilePointerTests {
         // Assert
         #expect(rest == nil)
         #expect(Self.shows(hovered, .railTileHover))
-        #expect(Self.shows(pressed, .railTileSelected))
+        #expect(Self.shows(pressed, .railTileHover))
         #expect(Self.shows(chosenHovered, .railTileSelected))
     }
 
@@ -73,7 +74,7 @@ struct RailTilePointerTests {
         space.cell?.highlight(false, withFrame: space.bounds, in: space)
 
         // Assert
-        #expect(Self.shows(pressed.0, .railTileSelected))
+        #expect(Self.shows(pressed.0, .railTileHover))
         #expect(Self.shows(pressed.1, .railTileHover))
         #expect(tile.layer?.backgroundColor == nil)
         #expect(!tile.drawsChosen)

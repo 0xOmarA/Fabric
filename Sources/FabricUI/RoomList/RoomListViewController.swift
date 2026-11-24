@@ -77,6 +77,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package var emptyAccountActions: () -> [StateAction] = { [] }
     /// Keeps the roomless card in step with the account's Home state.
     package var emptyAccountChanged: () -> Void = {}
+    /// Told after the listed conversations changed (their order, names or unread counts).
+    package var displayedChanged: () -> Void = {}
     /// The current account's Explore Space action when it is available.
     package var exploreUnjoined: (RoomId) -> (() -> Void)? = { _ in nil }
     /// The observation of the clip view's scrolling, ended with the controller.
@@ -152,7 +154,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package private(set) var filter = SidebarFilter()
     /// The scope the model's page was read in.
     package private(set) var scope = ListScopeTitle.account
-    /// Lets the shell present a change between the Home list and DMs with the destination's rows ready.
+    /// Lets the shell present a change of view (Home, DMs, a space: `sameView(_:_:)`) with the destination's rows ready,
+    /// so the window's other parts change in the same turn.
     package var presentScope: (_ scope: ListScopeTitle, _ apply: () -> Void) -> Void = { _, apply in apply() }
     /// A space scope's own children and subspace sections (3.5.4).
     package private(set) var space = SidebarSpace.none
@@ -484,7 +487,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         let (target, scope, sections) = observedItems(of: model)
         let nextSpace = SidebarSpace(sections, locale: environment.locale)
-        if (scope == .directMessages) != (self.scope == .directMessages) {
+        if !Self.sameView(scope, self.scope) {
             presentScope(scope) {
                 self.takeScope(scope, of: model)
                 self.space = nextSpace
@@ -538,6 +541,16 @@ package final class RoomListViewController: NSViewController, FrameClient {
         case .freeze:
             apply(frozen)
             pending = .frozen(since: since)
+        }
+    }
+
+    /// Whether `one` and `other` are the same view's rows: the whole account, the DMs, or the same space (whatever its
+    /// name or topic read now). A page of another view is shown through `presentScope`, with the window's other parts.
+    package static func sameView(_ one: ListScopeTitle, _ other: ListScopeTitle) -> Bool {
+        switch (one, other) {
+        case (.account, .account), (.directMessages, .directMessages): true
+        case (.space(let a, _, _), .space(let b, _, _)): a == b
+        default: false
         }
     }
 
@@ -597,6 +610,39 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The rooms the table shows, top to bottom (a room in two tag sections is listed twice).
     package var shownRooms: [RoomId] {
         rows.compactMap { $0.item?.id }
+    }
+
+    /// The conversation the rows draw as selected while the window holds the list's selected look, `.some(nil)` for none;
+    /// nil while the rows follow the table's selection.
+    package private(set) var heldSelectionLook: RoomId??
+
+    /// Keeps the rows drawing `room` as the selected conversation, whatever the table selects, until
+    /// `releaseSelectionLook()`: a switch's pressed row takes its selected look in the turn the conversation pane shows
+    /// the new conversation, not before (DECISIONS "Motion" rule 4: what is selected and what is shown change together).
+    package func holdSelectionLook(on room: RoomId?) {
+        heldSelectionLook = .some(room)
+        applyHeldSelectionLook()
+    }
+
+    /// The rows follow the table's selection again, in this turn.
+    package func releaseSelectionLook() {
+        guard heldSelectionLook != nil else {
+            return
+        }
+        heldSelectionLook = nil
+        applyHeldSelectionLook()
+    }
+
+    /// Gives every loaded conversation row the held look, or none.
+    private func applyHeldSelectionLook() {
+        let held = heldSelectionLook
+        let rows = self.rows
+        table.enumerateAvailableRowViews { view, index in
+            guard let view = view as? RoomListRowView, rows.indices.contains(index), case .room(let item, _) = rows[index] else {
+                return
+            }
+            view.heldSelected = held.map { $0 == item.id }
+        }
     }
 
     /// Selects `room`'s row without opening it (the window opened it); a room the list does not show leaves no row
@@ -1119,6 +1165,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         moreRequested = false
         reloadRows()
         statistics.applications += 1
+        displayedChanged()
     }
 
     /// Lays the rooms out in sections and applies the change to the table, keeping the selected row selected.
@@ -1771,6 +1818,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         case .room(let item, _):
             let view = tableView.makeView(withIdentifier: RoomListRowView.reuseIdentifier, owner: nil) as? RoomListRowView ?? RoomListRowView()
             configure(view, with: item)
+            view.heldSelected = heldSelectionLook.map { $0 == item.id }
             view.onAccessibilityFocus = { [weak self] focus in
                 self?.rowAccessibilityFocus(focus)
             }

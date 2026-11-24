@@ -3795,7 +3795,16 @@ Rules:
    `others` from the room's joined plus invited count (local when member
    coverage is complete, from `room_member_count` less the user's own row,
    else the hint).
-4. `empty` when no other members, with the names of members who left.
+4. `empty` when no other members, with up to five members who left or were
+   removed, each named by the display name of their newest stored member event
+   in the room that names one, in its content or its `unsigned.prev_content`
+   (a leave's previous content is their last membership), as their message
+   rows name them (`DepartedMemberName`); else the room's stored name for them
+   when it is a display name; else their user ID's local part, never the whole
+   ID (lead, 2026-11-24). At most `DepartedMemberName.searched` member events
+   are read per person, through `event_member_key`. A history page that stores
+   an older member event recomputes the title in its commit; titles stored by an
+   older rule are written again once by `RoomNameRuleRevisionJob`.
 5. Invites: `invitedBy` (9.2); unknown rooms: `roomId`.
 
 `name_source` records which rule applied, so a heroes-derived name while a

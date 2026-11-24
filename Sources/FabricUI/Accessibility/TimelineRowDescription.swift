@@ -569,27 +569,37 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
             guard action != .replyInThread || (thread == .main && threadReply(on: item, in: thread) != .withheld) else {
                 return false
             }
-            guard action != .forward || forwarding != .unreachable else {
-                return false
-            }
-            // The conversation's unread state lives in its main timeline: a thread's rows have no such line.
-            guard action != .markUnreadFromHere || thread == .main else {
-                return false
-            }
-            let account =
-                switch action.reach {
-                case .account(let taken): capabilities.availability(of: taken, in: room.encryption) != .needsFullAccount
-                case .local: true
-                }
             let own = TimelineRowHeader.header(of: item.content)?.authorship == .own
-            let roomAllows =
-                switch action {
-                case .delete: room.allowsDeletion(ofOwn: own)
-                case .endPoll: room.allowsEndingPoll(ofOwn: own)
-                default: room.allows(action)
-                }
-            return account && roomAllows
+            return permits(action, own: own, capabilities: capabilities, room: room, forwarding: forwarding, thread: thread)
         }
+    }
+
+    /// Whether the account of `capabilities` may take `action` on a message (its own when `own`) in a room of `room` and
+    /// the timeline `thread`, whatever the message holds: Forward… while some conversation may qualify, Mark Unread from
+    /// Here in the main timeline, and what the account and the room's rules allow.
+    package static func permits(
+        _ action: TimelineRowAction, own: Bool, capabilities: AccountCapabilities, room: RowRoomCapabilities, forwarding: ForwardReach,
+        thread: ThreadSelection
+    ) -> Bool {
+        guard action != .forward || forwarding != .unreachable else {
+            return false
+        }
+        // The conversation's unread state lives in its main timeline: a thread's rows have no such line.
+        guard action != .markUnreadFromHere || thread == .main else {
+            return false
+        }
+        let account =
+            switch action.reach {
+            case .account(let taken): capabilities.availability(of: taken, in: room.encryption) != .needsFullAccount
+            case .local: true
+            }
+        let roomAllows =
+            switch action {
+            case .delete: room.allowsDeletion(ofOwn: own)
+            case .endPoll: room.allowsEndingPoll(ofOwn: own)
+            default: room.allows(action)
+            }
+        return account && roomAllows
     }
 
     /// What Reply in Thread does on `item` in the timeline `thread` (`ThreadReplyRule`); withheld on a row that shows no

@@ -80,6 +80,40 @@ struct ShortcutRegistryTests {
         #expect(restored.count == defaults.count && calls == 1 + defaults.count, "\(id)")
     }
 
+    /// F1 and F6 work from the message box (the lead's decision of 2026-11-23, as in Slack): a bare function key reaches
+    /// its command while text has focus, unlike a bare letter, and an input method's marked text still keeps it (C103: the
+    /// Japanese one converts with F6). Fails if a focused text field keeps F1 or F6, or the input method loses F6.
+    @Test func bareFunctionKeysReachTheirCommandsFromText() throws {
+        // Arrange
+        let help = NavigationShortcuts.help
+        let section = NavigationShortcuts.nextSection
+        let dispatcher = ShortcutDispatcher(commands: [help, section], bindings: ShortcutBindings())
+        var ran: [String] = []
+        dispatcher.register(help, isEnabled: { true }) { ran.append("help") }
+        dispatcher.register(section, isEnabled: { true }) { ran.append("section") }
+        let f1 = try Self.functionKey(NSF1FunctionKey, code: 122)
+        let f6 = try Self.functionKey(NSF6FunctionKey, code: 97)
+        let letter = try Self.functionKey(Int(("a" as Character).asciiValue ?? 0), code: 0)
+
+        // Act
+        let fromText = [f1, f6].map { dispatcher.handle($0, textHasFocus: true, hasMarkedText: false, windowUnderSheet: false) }
+        let whileMarked = dispatcher.handle(f6, textHasFocus: true, hasMarkedText: true, windowUnderSheet: false)
+
+        // Assert
+        #expect(fromText == [.handled, .handled])
+        #expect(ran == ["help", "section"])
+        #expect(whileMarked == .notHandled)
+        #expect(ShortcutDispatcher.isFunctionKey(f6) && !ShortcutDispatcher.isFunctionKey(letter))
+    }
+
+    /// A key-down of the function key `code` (`NSF1FunctionKey` …) with no modifier but the function flag.
+    static func functionKey(_ character: Int, code: UInt16) throws -> NSEvent {
+        let text = String(Character(try #require(Unicode.Scalar(character))))
+        return try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.function], timestamp: 0, windowNumber: 0, context: nil, characters: text,
+            charactersIgnoringModifiers: text, isARepeat: false, keyCode: code))
+    }
+
     /// A pointer default can be cleared, replaced with a keyboard key, and restored.
     @Test func pointerDefaultCanBeClearedReboundAndRestored() {
         // Arrange
@@ -326,7 +360,8 @@ struct ShortcutRegistryTests {
         #expect(MenuKeyEquivalent(of: item) == command.defaultKeys.first)
     }
 
-    /// Each command's menu, Help row and Settings presentation follow assignment, clear and restore.
+    /// Each command's menu, Help row and Settings presentation follow assignment, clear and restore. The menu's keys are
+    /// the ones its items answer: a shown item's, and a hidden item's that carries a further key (A147).
     @Test func everyCommandProjectsItsCurrentBinding() {
         // Arrange
         let bindings = ShortcutBindings()
@@ -341,7 +376,7 @@ struct ShortcutRegistryTests {
         // Act
         for command in commands {
             let menuKeys = {
-                items[command.id, default: []].filter { !$0.isHidden }.compactMap(MenuKeyEquivalent.init(of:))
+                items[command.id, default: []].filter { !$0.isHidden || $0.allowsKeyEquivalentWhenHidden }.compactMap(MenuKeyEquivalent.init(of:))
             }
             let bound = bindings.set([key], for: command)
             let panel = ShortcutCatalog.panelRows(bindings: bindings, commands: [command])

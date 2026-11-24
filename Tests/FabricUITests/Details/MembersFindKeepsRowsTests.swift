@@ -27,7 +27,7 @@ struct MembersFindKeepsRowsTests {
         try await store.join(room, name: "Crowd", members: [try UserId("@anna:example.org")])
         let frames = HandFrameSource()
         let scheduler = FrameScheduler(source: frames)
-        let model = MemberListModel(room: room, reader: store.readers, feed: store.feed, scheduler: scheduler, loading: IgnoredMemberLoading())
+        let model = MemberListModel(room: room, own: nil, reader: store.readers, feed: store.feed, scheduler: scheduler, loading: IgnoredMemberLoading())
         let view = DetailsMembersView { _ in }
         let facts = DetailsMemberFacts(own: ListsStore.me, canInvite: true, capabilities: try DetailsMembersFeedTests.capabilities(users: [:]))
         let feed = DetailsMembersFeed(model: model, facts: facts, scheduler: scheduler, clock: store.time.continuous) { view.show($0) }
@@ -69,7 +69,7 @@ struct MembersFindKeepsRowsTests {
         try await store.join(room, name: "Crowd", members: try Self.people.map { try UserId("@\($0):example.org") })
         let frames = HandFrameSource()
         let scheduler = FrameScheduler(source: frames)
-        let model = MemberListModel(room: room, reader: store.readers, feed: store.feed, scheduler: scheduler, loading: IgnoredMemberLoading())
+        let model = MemberListModel(room: room, own: nil, reader: store.readers, feed: store.feed, scheduler: scheduler, loading: IgnoredMemberLoading())
         let view = DetailsMembersView { _ in }
         let facts = DetailsMemberFacts(own: ListsStore.me, canInvite: false, capabilities: try DetailsMembersFeedTests.capabilities(users: [:]))
         let feed = DetailsMembersFeed(model: model, facts: facts, scheduler: scheduler, clock: store.time.continuous) { view.show($0) }
