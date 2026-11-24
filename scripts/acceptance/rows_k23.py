@@ -380,7 +380,7 @@ def cards_at(t: Row, app: kit.App, size: str, not_run: List[str]) -> List[str]:
         middle = frame_of(cell)[1] + frame_of(cell)[3] / 2
 
         def more_button() -> Optional[Dict[str, Any]]:
-            buttons = [n for n in app.tree() if kit.name_of(n).lower() == "more actions" and n.get("frame") and frame_of(n)[2] > 0]
+            buttons = [n for n in app.tree() if n["role"] == "AXButton" and kit.name_of(n).lower() == "more actions" and n.get("frame") and frame_of(n)[2] > 0]
             return min(buttons, key=lambda n: abs(frame_of(n)[1] + frame_of(n)[3] / 2 - middle)) if buttons else None
         deadline = time.time() + 10
         button = more_button()
