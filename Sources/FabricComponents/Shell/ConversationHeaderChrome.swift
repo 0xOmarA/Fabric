@@ -55,18 +55,6 @@ package final class ConversationHeaderChrome: NSView {
         return title
     }
 
-    /// Reserves two localized digits so the next tab stays in place when the initial count arrives or reaches ten.
-    package static func extraCountWidth(
-        _ title: NSAttributedString, label: String, countFont: NSFont, measure: (NSAttributedString) -> CGFloat
-    ) -> CGFloat {
-        let length = (label as NSString).length
-        guard length <= title.length else { return 0 }
-        let reserved = NSMutableAttributedString(attributedString: title.attributedSubstring(from: NSRange(location: 0, length: length)))
-        let sample = "\u{2009}" + (88.formatted(.number.locale(.autoupdatingCurrent)))
-        reserved.append(NSAttributedString(string: sample, attributes: [.font: countFont]))
-        return max(measure(reserved) - measure(title), 0)
-    }
-
     /// Applies one material to the divider.
     package func show(_ colour: NSColor) { layer?.backgroundColor = colour.cgColor }
 

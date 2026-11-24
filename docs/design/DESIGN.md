@@ -11231,8 +11231,9 @@ replaces them only if the probe shows it draws exactly this. Not glass.
 | Files | `square.3.layers.3d` | | photos, videos and documents | 3.13.8 |
 
 - A joined or held conversation shows all four: received content is always shown (3.0), and a tab never appears late,
-  so the row never moves. Pins gains its count with the first displayable pin. A preview or an invite shows Messages
-  only.
+  so the row never moves. Pins gains its count with the first displayable pin. The tabs are spaced evenly by what
+  they show: the count takes room only while it shows, and Files moves with it in the same frame. A preview or an
+  invite shows Messages only.
 - Choosing Threads, Pins or Files replaces the message list in the card; the composer and the typing line hide, and
   the draft is kept. Choosing Messages brings the list back at the scroll position it had. Selecting another
   conversation, or opening one from a link, a search result or a notification, shows its Messages tab.
