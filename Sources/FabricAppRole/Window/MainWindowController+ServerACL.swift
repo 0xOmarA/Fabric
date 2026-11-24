@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricAPI
 internal import FabricAccount
 internal import FabricCore
 internal import FabricPresentation
@@ -314,11 +315,23 @@ extension MainWindowController {
             let present = try? await readers.read { snapshot throws(StoreFailure) in
                 try RoomPolicyServer.hasJoinedMember(on: server, in: room, facts: RoomFacts(account: user), in: snapshot)
             }.value
-            guard present == true else {
+            // A read that failed is not "no one joined" (C-206).
+            guard let present else {
+                return .membersUnread
+            }
+            guard present else {
                 return .needsMember(server: server.rawValue)
             }
-            guard case .success(let offer) = await admin.lookUpPolicyServer(server) else {
+            let offer: PolicyServerOffer
+            switch await admin.lookUpPolicyServer(server) {
+            case .success(let found):
+                offer = found
+            case .failure(.rejected), .failure(.protocolViolation):
+                // The server answered and named no key (404) or no readable one.
                 return .notOffered(server: server.rawValue)
+            case .failure:
+                // Out of reach is not "offers none" (C-206).
+                return .unreachable(server: server.rawValue)
             }
             offers.byServer[server.rawValue] = offer
             return .offered(server: server.rawValue, key: offer.ed25519Key)

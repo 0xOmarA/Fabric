@@ -320,12 +320,12 @@ package enum SuiteRows {
         [frame.minX, frame.minY, frame.width, frame.height].map { (Double($0) * 10).rounded() / 10 }
     }
 
-    /// `rows-record start [pictures]` and `stop`.
+    /// `rows-record start [pictures|surfaces]` and `stop`.
     static func record(_ argument: String?, _ option: String? = nil, windows: @escaping @MainActor @Sendable () -> [NSWindow]) -> SuiteDriverCommands.Answer {
         switch (argument, option) {
-        case ("start", nil), ("start", "pictures"):
+        case ("start", nil), ("start", "pictures"), ("start", "surfaces"):
             recording?.stop()
-            recording = Recording(windows: windows, pictures: option == "pictures")
+            recording = Recording(windows: windows, pictures: option == "pictures", surfaces: option == "surfaces")
             return .done("recording\n")
         case ("stop", nil):
             guard let running = recording else {
@@ -335,7 +335,7 @@ package enum SuiteRows {
             running.stop()
             return .done(running.lines())
         default:
-            return .failed(64, "usage: axdrive rows-record <pid> start [pictures]|stop")
+            return .failed(64, "usage: axdrive rows-record <pid> start [pictures|surfaces]|stop")
         }
     }
 
@@ -364,12 +364,16 @@ package enum SuiteRows {
         private let windows: @MainActor @Sendable () -> [NSWindow]
         /// Whether each tick reads the windows' pictures too.
         private let pictures: Bool
+        /// Whether each tick reads the windows' drawn surfaces too (`SuiteSurfaces`).
+        private let surfaces: Bool
 
-        /// Starts reading `windows`' rows, and their pictures when `pictures`, at every tick.
-        init(windows: @escaping @MainActor @Sendable () -> [NSWindow], pictures: Bool) {
+        /// Starts reading `windows`' rows, and their pictures when `pictures` or their surfaces when `surfaces`, at
+        /// every tick.
+        init(windows: @escaping @MainActor @Sendable () -> [NSWindow], pictures: Bool, surfaces: Bool) {
             /// The windows each tick reads.
             self.windows = windows
             self.pictures = pictures
+            self.surfaces = surfaces
             /// The 60 Hz timer on the main run loop, in every mode.
             let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { _ in
                 // The current recording's tick: a recording replaced by a new start has had its timer invalidated.
@@ -417,6 +421,9 @@ package enum SuiteRows {
             ]
             if pictures {
                 read["pictures"] = SuitePictures.pictures(in: windows, colour: false)
+            }
+            if surfaces {
+                read["surfaces"] = SuiteSurfaces.surfaces(in: windows)
             }
             ticks.append(read)
             if ticks.count >= SuiteRows.limit {

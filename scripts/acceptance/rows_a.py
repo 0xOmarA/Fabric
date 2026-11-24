@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -351,6 +352,16 @@ def dock_reading(tile: Optional[dict]) -> str:
     return f"item “{tile['title']}” {state}{badge}"
 
 
+def waiting_for_acceptance(texts) -> Optional[str]:
+    """The verification sheet's waiting sentence among `texts`, whatever name it gives the side it waits for, without
+    its closing ellipsis; None while no text says it."""
+    for text in texts:
+        found = re.search(r"Waiting for (.+?) to accept", text or "")
+        if found:
+            return found.group(0)
+    return None
+
+
 @row("A15", "Quit ends the app while the first-run pages show, also while Verify this Mac waits for another device, "
             "and the other device sees the request cancelled", unlocked=True)
 def a15(t: Row) -> None:
@@ -389,8 +400,10 @@ def a15(t: Row) -> None:
     request = t.wait("the Mac's verification request at bob's other device",
                      lambda: at_phone("m.key.verification.request", lambda c: c.get("from_device") == mac), 30, interval=0.5)
     txn = request["content"].get("transaction_id")
-    waiting = "Waiting for the other device to accept"
-    t.wait("the verification sheet to wait for the other device", lambda: steps.shows_anywhere(second, waiting), 30)
+    # The sheet names the side it waits for: "Waiting for Your other device to accept…" for a request to one's own
+    # devices since C-36 to C-38, "Waiting for the other device to accept…" before; either is the waiting step.
+    waiting = t.wait("the verification sheet to wait for the other device",
+                     lambda: waiting_for_acceptance(second.texts()), 30)
     pressed = time.monotonic()
     took = second.quit(timeout=20)
     termination = t.wait("the app's own record of its termination", lambda: app_termination(t, second.pid), 15)

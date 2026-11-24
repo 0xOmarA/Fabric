@@ -93,6 +93,15 @@ package enum RoomMetaStore {
         }
     }
 
+    /// Creates the row of a public room the account reads without joining (`OwnMembership.outsider`): epochs at zero, a
+    /// sealed live end (no stream ever reaches it), state stale until its snapshot is written, members not loaded.
+    static func insertOutsider(room: RoomId, nid: RoomNid, commit: CommitSeq, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let meta = RoomMeta(
+            ownMembership: .outsider, membershipEpoch: .initial, roomEpoch: .initial, live: .sealed,
+            stateCoverage: .stale(.epochChanged, since: commit), memberCoverage: .partial(.notYetLoaded))
+        try insert(meta, room: room, nid: nid, commit: commit, in: &txn)
+    }
+
     /// Creates the row of a room seen for the first time; the live end starts sealed.
     private static func insert(_ meta: RoomMeta, room: RoomId, nid: RoomNid, commit: CommitSeq, in txn: inout WriteTransaction)
         throws(StoreFailure)

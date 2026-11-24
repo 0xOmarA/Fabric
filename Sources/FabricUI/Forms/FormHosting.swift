@@ -81,7 +81,7 @@ package enum FormHosting {
 
     /// Settings → Storage.
     package static func storage(_ model: StorageSettingsModel) -> NSViewController {
-        NSHostingController(rootView: StoragePane(model: model, accounts: [], keepAll: { _, _ in }, remeasure: { _ in }).padding(32))
+        NSHostingController(rootView: StoragePane(model: model, accounts: [], remeasure: { _ in }).padding(32))
     }
 
     /// New Group or Room, or Create Space when `context` says so, opened in `context`, suggesting `people` on its People

@@ -19,4 +19,37 @@ open class CentredLineCell: NSTextFieldCell {
         let top = rect.midY - (baseline - font.capHeight / 2)
         return NSRect(x: base.minX, y: (top * 2).rounded() / 2, width: base.width, height: line)
     }
+
+    /// Draws the line itself from the top of `drawingRect(forBounds:)`, with the text system's line layout, so its
+    /// baseline is the one the rectangle was computed for (AppKit's own drawing put a suggestion row's words 0.52 pt
+    /// low in the same rectangle).
+    override open func drawInterior(withFrame cellFrame: NSRect, in controlView: NSView) {
+        guard (controlView as? NSControl)?.currentEditor() == nil else {
+            super.drawInterior(withFrame: cellFrame, in: controlView)
+            return
+        }
+        SetupEditorLine.draw((attributedStringValue, 0), in: drawingRect(forBounds: cellFrame), cell: self)
+    }
+}
+
+/// A one-line label whose capitals sit on the middle of its frame (`CentredLineCell`), configured as
+/// `NSTextField(labelWithString:)` configures a label.
+open class CentredLineLabel: NSTextField {
+    /// The centring cell.
+    override open class var cellClass: AnyClass? {
+        get { CentredLineCell.self }
+        set {}
+    }
+
+    /// A label showing `string`.
+    public convenience init(centring string: String) {
+        self.init(frame: .zero)
+        stringValue = string
+        isBezeled = false
+        isBordered = false
+        drawsBackground = false
+        isEditable = false
+        isSelectable = false
+        lineBreakMode = .byClipping
+    }
 }

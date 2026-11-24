@@ -77,6 +77,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package var emptyAccountActions: () -> [StateAction] = { [] }
     /// Keeps the roomless card in step with the account's Home state.
     package var emptyAccountChanged: () -> Void = {}
+    /// Told after the listed conversations changed (their order, names or unread counts).
+    package var displayedChanged: () -> Void = {}
     /// The current account's Explore Space action when it is available.
     package var exploreUnjoined: (RoomId) -> (() -> Void)? = { _ in nil }
     /// The observation of the clip view's scrolling, ended with the controller.
@@ -152,7 +154,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package private(set) var filter = SidebarFilter()
     /// The scope the model's page was read in.
     package private(set) var scope = ListScopeTitle.account
-    /// Lets the shell present a change between the Home list and DMs with the destination's rows ready.
+    /// Lets the shell present a change of view (Home, DMs, a space: `sameView(_:_:)`) with the destination's rows ready,
+    /// so the window's other parts change in the same turn.
     package var presentScope: (_ scope: ListScopeTitle, _ apply: () -> Void) -> Void = { _, apply in apply() }
     /// A space scope's own children and subspace sections (3.5.4).
     package private(set) var space = SidebarSpace.none
@@ -211,6 +214,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private var holdTimer = JobState.idle
     /// Whether the selection is being restored by the controller (not a user choice).
     private var restoringSelection = SelectionRestore.idle
+    /// The row ↑ and ↓ moved the highlight to, which is not opened: only Return or a click opens it (the owner's rule:
+    /// nothing another person can see happens because a highlight moved, and opening marks a conversation read). Nil
+    /// while the highlight is on the open conversation; cleared when a conversation opens or the list loses the keyboard.
+    private var cursorRoom: (room: RoomId, section: SidebarSectionID)?
     /// The tracking area that tells the reorder policy whether the pointer is over the list.
     private var tracking: NSTrackingArea?
     /// The list's one hover: which row, if any, is under the pointer, decided from where the pointer is and the rows'
@@ -287,6 +294,11 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         table.onKeyboardFocus = { [weak self] focus in
             self?.policy.keyboard = focus
+            if focus == .unfocused, self?.cursorRoom != nil {
+                // The keyboard left the list: the highlight goes back to the open conversation.
+                self?.cursorRoom = nil
+                self?.restoreSelection()
+            }
             self?.focusChanged()
         }
         table.onDisclosureKey = { [weak self] disclosure in
@@ -475,7 +487,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         let (target, scope, sections) = observedItems(of: model)
         let nextSpace = SidebarSpace(sections, locale: environment.locale)
-        if (scope == .directMessages) != (self.scope == .directMessages) {
+        if !Self.sameView(scope, self.scope) {
             presentScope(scope) {
                 self.takeScope(scope, of: model)
                 self.space = nextSpace
@@ -529,6 +541,16 @@ package final class RoomListViewController: NSViewController, FrameClient {
         case .freeze:
             apply(frozen)
             pending = .frozen(since: since)
+        }
+    }
+
+    /// Whether `one` and `other` are the same view's rows: the whole account, the DMs, or the same space (whatever its
+    /// name or topic read now). A page of another view is shown through `presentScope`, with the window's other parts.
+    package static func sameView(_ one: ListScopeTitle, _ other: ListScopeTitle) -> Bool {
+        switch (one, other) {
+        case (.account, .account), (.directMessages, .directMessages): true
+        case (.space(let a, _, _), .space(let b, _, _)): a == b
+        default: false
         }
     }
 
@@ -590,6 +612,39 @@ package final class RoomListViewController: NSViewController, FrameClient {
         rows.compactMap { $0.item?.id }
     }
 
+    /// The conversation the rows draw as selected while the window holds the list's selected look, `.some(nil)` for none;
+    /// nil while the rows follow the table's selection.
+    package private(set) var heldSelectionLook: RoomId??
+
+    /// Keeps the rows drawing `room` as the selected conversation, whatever the table selects, until
+    /// `releaseSelectionLook()`: a switch's pressed row takes its selected look in the turn the conversation pane shows
+    /// the new conversation, not before (DECISIONS "Motion" rule 4: what is selected and what is shown change together).
+    package func holdSelectionLook(on room: RoomId?) {
+        heldSelectionLook = .some(room)
+        applyHeldSelectionLook()
+    }
+
+    /// The rows follow the table's selection again, in this turn.
+    package func releaseSelectionLook() {
+        guard heldSelectionLook != nil else {
+            return
+        }
+        heldSelectionLook = nil
+        applyHeldSelectionLook()
+    }
+
+    /// Gives every loaded conversation row the held look, or none.
+    private func applyHeldSelectionLook() {
+        let held = heldSelectionLook
+        let rows = self.rows
+        table.enumerateAvailableRowViews { view, index in
+            guard let view = view as? RoomListRowView, rows.indices.contains(index), case .room(let item, _) = rows[index] else {
+                return
+            }
+            view.heldSelected = held.map { $0 == item.id }
+        }
+    }
+
     /// Selects `room`'s row without opening it (the window opened it); a room the list does not show leaves no row
     /// selected, and stays the selection when it appears. A room listed in two sections takes the copy in `section`
     /// when one is named (the row a step of Go › Next Room reached); otherwise it keeps the copy the user chose, and
@@ -598,6 +653,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// so Up, Down, Left and Right go on from the selected row, not from a header the cursor was left on.
     package func select(_ room: RoomId?, in section: SidebarSectionID? = nil) {
         let moved = room != selectedRoom || (room != nil && section != nil && section != selectedSection)
+        cursorRoom = nil
         if room != nil, let section {
             selectedSection = section
         } else if room != selectedRoom {
@@ -1109,6 +1165,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         moreRequested = false
         reloadRows()
         statistics.applications += 1
+        displayedChanged()
     }
 
     /// Lays the rooms out in sections and applies the change to the table, keeping the selected row selected.
@@ -1468,7 +1525,11 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Selects the selected row, or none.
     private func restoreSelection() {
         restoringSelection = .restoring
-        if let selectedRoom, let index = row(of: selectedRoom) {
+        if let cursorRoom, let index = rows.firstIndex(where: { $0.id == .room(cursorRoom.room, cursorRoom.section) }) {
+            if table.selectedRow != index {
+                table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+            }
+        } else if let selectedRoom, let index = row(of: selectedRoom) {
             if table.selectedRow != index {
                 table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
             }
@@ -1612,9 +1673,18 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return true
     }
 
-    /// A click on a row: a section header collapses or expands its section.
+    /// A click on a row: a section header collapses or expands its section, and a click on the conversation the arrows
+    /// highlighted opens it (its selection did not change, so the selection change opened nothing).
     @objc private func rowClicked(_ sender: Any?) {
         let index = table.clickedRow
+        if rows.indices.contains(index), case .room(let item, let section) = rows[index], item.id != selectedRoom {
+            cursorRoom = nil
+            selectedRoom = item.id
+            selectedSection = section
+            environment.open(item.id, .pointer)
+            reloadRows()
+            return
+        }
         guard rows.indices.contains(index), case .header(let header) = rows[index] else {
             return
         }
@@ -1748,6 +1818,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         case .room(let item, _):
             let view = tableView.makeView(withIdentifier: RoomListRowView.reuseIdentifier, owner: nil) as? RoomListRowView ?? RoomListRowView()
             configure(view, with: item)
+            view.heldSelected = heldSelectionLook.map { $0 == item.id }
             view.onAccessibilityFocus = { [weak self] focus in
                 self?.rowAccessibilityFocus(focus)
             }
@@ -1940,6 +2011,14 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         if !table.isMovingKeyboardCursor {
             table.notePointerPress()
         }
+        if table.isMovingKeyboardCursor {
+            // An arrow moves the highlight only: nothing opens, so nothing is marked read or receipted.
+            cursorRoom = item.id == selectedRoom && section == selectedSection ? nil : (item.id, section)
+            focus(nil)
+            showKeyboardFocus()
+            return
+        }
+        cursorRoom = nil
         showKeyboardFocus()
         selectedRoom = item.id
         selectedSection = section

@@ -116,7 +116,7 @@ struct BootstrapSingleRequestTests {
         #expect(requests.map(\.attempt) == [0, 1, 1])
         #expect(report.failedChunks == 2)
         #expect(report.rooms == 26)
-        #expect(!report.stoppedForSlowServer)
+        #expect(report.slowServerPauses == 0)
         #expect(states.count == 26 && states.allSatisfy { $0 == 3 })
         #expect(observer.standings == [.fetching])
     }
@@ -161,10 +161,11 @@ struct BootstrapSingleRequestTests {
         #expect(report.rooms == 3)
     }
 
-    /// A server that never answers the snapshot in time: after `BootstrapJob.slowServerLimit` identical tries, each
-    /// unanswered and each but the last followed by a backoff, the job reports `serverSlow` once and returns without a
-    /// further request; every room is still pending for the next run, with no attempt spent.
-    @Test func aServerThatNeverAnswersInTimeIsReportedSlowAndTheJobStops() async throws {
+    /// A server that does not answer the snapshot in time: after `BootstrapJob.slowServerLimit` identical tries, each
+    /// unanswered and each but the last followed by a backoff, the job reports `serverSlow` once, waits its long pause
+    /// (`slowServerPause`) and asks the same chunk again; answered then, every room is applied. A job that gave up for the
+    /// run instead (the owner's report of 2026-11-22) sends no fifth request and leaves both rooms pending.
+    @Test func aServerThatDoesNotAnswerInTimeIsReportedSlowAndAskedAgainAfterAPause() async throws {
         // Arrange
         let local = try await LocalEngine.make()
         let rooms = (0..<2).map { "!slow\($0):example.org" }
@@ -172,24 +173,27 @@ struct BootstrapSingleRequestTests {
         try await local.apply(through: "s1")
         local.server.answerOtherChunks { room in Self.snapshotRoom(room) }
         let limit = BootstrapJob.slowServerLimit
-        local.server.failChunks(with: Array(repeating: NetworkFailure.connectivity(.lostAfterSend), count: limit + 1))
+        local.server.failChunks(with: Array(repeating: NetworkFailure.connectivity(.lostAfterSend), count: limit))
         let observer = StandingRecorder()
         let job = BootstrapJob(parts: local.parts(observer: observer), stop: SyncStopSwitch())
+        let before = local.time.continuous.now.offset
 
         // Act
         let drained = await Self.drain(job, on: local)
         let report = try drained.report.get()
         let requests = local.server.chunkLog
+        let waited = local.time.continuous.now.offset - before
         let rows = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(PlanAttemptRows.all, NoBindings()) }
 
         // Assert
-        #expect(drained.requestsAtSleeps == Array(1..<limit))
-        #expect(requests.count == limit)
+        #expect(drained.requestsAtSleeps == Array(1...limit))
+        #expect(requests.count == limit + 1)
         #expect(Set(requests.map(\.query)).count == 1)
-        #expect(report.stoppedForSlowServer)
-        #expect(report.rooms == 0)
-        #expect(observer.standings == [.serverSlow])
-        #expect(rows == ["1|0", "1|0"])
+        #expect(report.slowServerPauses == 1)
+        #expect(report.rooms == 2)
+        #expect(waited >= BootstrapJob.slowServerPause)
+        #expect(observer.standings.first == .serverSlow)
+        #expect(rows.allSatisfy { $0.hasPrefix("3|") })
     }
 
     /// Drains `job` as a tracked task of `local`'s clocks, ending each of its waits at its deadline (the clock moves by

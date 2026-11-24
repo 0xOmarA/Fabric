@@ -152,7 +152,7 @@ enum ComposerMarkPainter {
             // typographic bounds leave out the room its paragraph's fixed line height adds.
             for (index, line) in lines.enumerated() {
                 let top = frame.minY + line.typographicBounds.minY
-                let bottom = index + 1 < lines.count ? frame.minY + lines[index + 1].typographicBounds.minY : frame.maxY
+                let bottom = index + 1 < lines.count ? frame.minY + lines[index + 1].typographicBounds.minY : frame.maxY + ComposerTextView.trailingSpacing(of: fragment)
                 rows.append(Row(minY: top + origin.y, maxY: max(bottom, top + line.typographicBounds.height) + origin.y, start: start + line.characterRange.location))
             }
             return true
@@ -211,6 +211,9 @@ enum ComposerMarkPainter {
             return []
         }
         let origin = view.textContainerOrigin
+        /// The text column's width: a chip's side at a line's edge (a wrap inside the code, or a chip that a wrap starts or
+        /// ends a line with) is cut there, flush with the column, as Slack's message box cuts a wrapped code span.
+        let column = layout.textContainer?.size.width ?? view.bounds.width
         var marks: [ComposerDrawnMark] = []
         for line in blocks.lines {
             for span in ComposerInlineCode.ranges(in: storage, paragraph: line.range) {
@@ -220,21 +223,23 @@ enum ComposerMarkPainter {
                 else {
                     continue
                 }
-                let lineHeight = view.typography.lineHeight(of: line.paragraph?.block) + ComposerInlineCode.lineAdvance
-                let lift = ComposerTypography.centring(font, inLine: lineHeight)
                 layout.enumerateTextSegments(in: range, type: .standard, options: []) { segment, frame, baseline, _ in
                     guard let segment else { return true }
                     let first = content.offset(from: content.documentRange.location, to: segment.location)
                     let length = content.offset(from: segment.location, to: segment.endLocation)
                     guard length > 0 else { return true }
                     let advance = storage.attributedSubstring(from: NSRange(location: first, length: length)).size().width
+                    // The segment's own edge lies half a kern before the code; the chip stands on the code's glyphs.
+                    let start = ComposerInlineCode.glyphStart(at: first, layout: layout, content: content) ?? frame.minX
                     let inset = ComposerInlineCode.horizontalPadding + ComposerInlineCode.border
                     let top = font.ascender + ComposerInlineCode.topPadding + ComposerInlineCode.border
                     let bottom = -font.descender + ComposerInlineCode.bottomPadding + ComposerInlineCode.border
                     // TextKit independently rounds the line height and the baseline. Keep the full chip within
                     // the row when those round in opposite directions.
-                    let y = max(frame.minY, min(frame.minY + baseline - lift - top, frame.maxY - top - bottom))
-                    let rect = CGRect(x: origin.x + frame.minX - inset, y: origin.y + y, width: advance + 2 * inset, height: top + bottom)
+                    let y = max(frame.minY, min(frame.minY + baseline - top, frame.maxY - top - bottom))
+                    let left = max(start - inset, 0)
+                    let right = min(start + advance + inset, column)
+                    let rect = CGRect(x: origin.x + left, y: origin.y + y, width: right - left, height: top + bottom)
                     // TextKit can return the final segment again at the document's end.
                     let mark = ComposerDrawnMark(kind: .inlineCode, rect: rect)
                     if marks.last != mark { marks.append(mark) }

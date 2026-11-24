@@ -110,6 +110,15 @@ final class SidebarRowSwipeController {
     /// Closes on ordinary presses while leaving the buttons under an open strip alone.
     func dismiss(onMouseDown event: NSEvent) {
         guard let row, Self.pressesAction(event, on: row) else {
+            if let row, let window = FormKit.window(of: row) {
+                // What the monitor read, so a strip that closes under a press on its action can be traced.
+                let located = event.locationInWindow
+                let hit = window.contentView?.hitTest(event.window == nil ? window.convertPoint(fromScreen: located) : located)
+                let hitName = hit.map { String(describing: type(of: $0)) } ?? "nothing"
+                let pointer = window.convertPoint(fromScreen: NSEvent.mouseLocation)
+                Log.ui.notice(
+                    "swipe press read: own window \(event.window === window, privacy: .public), no window \(event.window == nil, privacy: .public), at \(Int(located.x), privacy: .public),\(Int(located.y), privacy: .public), pointer \(Int(pointer.x), privacy: .public),\(Int(pointer.y), privacy: .public), hit \(hitName, privacy: .public), key \(window.isKeyWindow, privacy: .public)")
+            }
             close("a press beside the actions")
             return
         }
@@ -136,7 +145,19 @@ final class SidebarRowSwipeController {
         guard let button = row.swipeButton(atWindowPoint: point) else {
             return false
         }
-        return window.contentView?.hitTest(point) === button
+        return landsOn(button, of: row, hit: window.contentView?.hitTest(point))
+    }
+
+    /// Whether a press whose window hit `hit` lands on `button`, an exposed action of `row`: the hit is the button, or the
+    /// table that holds the row. On a first click from another app that the action refuses (Leave, which others see, only
+    /// brings the window forward), AppKit's table answers the hit for its row: the press is still on the action, and the
+    /// strip stays for the next click (the owner's report 6: Leave took a second swipe). Anything else over the strip (a
+    /// sheet, a menu) is a press beside it.
+    static func landsOn(_ button: NSButton, of row: NSView, hit: NSView?) -> Bool {
+        guard let hit else {
+            return false
+        }
+        return hit === button || (hit is NSTableView && row.isDescendant(of: hit))
     }
 
     /// Only the active strip installs a local monitor, and all events continue to their original target.

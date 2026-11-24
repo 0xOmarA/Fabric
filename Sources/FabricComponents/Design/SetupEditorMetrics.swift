@@ -113,6 +113,12 @@ package enum SetupEditorLine {
         } ?? halfPoint(exact)
     }
 
+    /// How far below the top of a line of `font`, drawn from its line fragment origin, the capitals' middle lies: the
+    /// text system's baseline less half the capital height.
+    package static func capitalsMiddle(of font: NSFont) -> CGFloat {
+        measure.defaultBaselineOffset(for: font) - font.capHeight / 2
+    }
+
     /// How far below its cell's frame a secure field's editor is placed: AppKit's secure field editor draws its bullets
     /// 1 pt above the line its cell draws them on at rest (`CenteredTextTests`), so the bullets would jump when the
     /// field is clicked.

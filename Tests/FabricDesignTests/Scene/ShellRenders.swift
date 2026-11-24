@@ -199,7 +199,9 @@ struct ShellRenders {
         let tileIDs = Set(tiles.map(\.id))
         let tileParts = sidecar.views.filter { view in view.parent.map { tileIDs.contains($0) } == true && view.visibility == .shown }
         let faces = tiles.flatMap(\.colours).filter { $0.slot == .background && $0.source == .colour }.map(\.colour)
-        let initials = tileParts.filter { $0.className == "NSTextField" }.flatMap(\.textRuns).compactMap(\.ink.declared)
+        // A tile's initials are AppKit labels or a `CentredLineLabel`, which puts their capitals on the tile's middle.
+        let initials = tileParts.filter { $0.className == "NSTextField" || $0.className.hasSuffix(".CentredLineLabel") }.flatMap(\.textRuns)
+            .compactMap(\.ink.declared)
         let presence = tileParts.filter { $0.className.hasSuffix(".AvatarView") }.flatMap(\.colours).filter { $0.slot == .fill }.map(\.colour)
         #expect(faces.count > 1 && faces.allSatisfy { Self.matches($0, Self.value(of: .theme(.accountTile), in: render)) }, "\(render) \(faces)")
         #expect(initials.count > 1 && initials.allSatisfy { Self.matches($0, Self.value(of: .theme(.accountTileText), in: render)) }, "\(render) \(initials)")

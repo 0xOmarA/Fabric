@@ -1450,6 +1450,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// View menu item that shows every conversation's unread messages.
     case menuAllUnreads
 
+    /// The empty conversation pane while one conversation has unread messages and none is open: the way to them, opening nothing by itself (A61).
+    case emptyPaneUnreadOne
+
+    /// The empty conversation pane while several conversations have unread messages and none is open (A61).
+    case emptyPaneUnreadMany
+
+    /// The empty conversation pane's button that shows every unread message, grouped by conversation, without opening one (A61).
+    case emptyPaneViewUnreads
+
     /// The Mentions view's empty state title (DESIGN.md 3.5.6).
     case mentionsEmptyTitle
 
@@ -1911,6 +1920,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// What is said when the typed server publishes no policy server key.
     case roomAdminPolicyNotOffered
+
+    /// What is said under the policy server field while the typed server is checked (C-206).
+    case roomAdminPolicyChecking
+
+    /// What is said when the policy server field holds text that is not a server name (C-206).
+    case roomAdminPolicyNotAServer
+
+    /// What is said when Fabric could not read who has joined the conversation to check the policy server (C-206).
+    case roomAdminPolicyMembersUnread
+
+    /// What is said when the typed policy server could not be reached (C-206).
+    case roomAdminPolicyUnreachable
 
     /// The button that names the policy server.
     case roomAdminPolicyUse
@@ -4947,6 +4968,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// What VoiceOver reads after a result from a conversation the person has left.
     case searchPageLeftSpoken
 
+    /// Chip after a result's conversation when the person never joined it: a public conversation anyone may read.
+    case searchPageNotJoinedChip
+
+    /// What VoiceOver reads after a result from a public conversation the person never joined.
+    case searchPageNotJoinedSpoken
+
     /// Second line of a file under a result: who shared it and when ("Shared by Sara Chen on Aug 21st").
     case searchPageSharedBy
 
@@ -5726,6 +5753,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Person profile: secondary identity line when the person's server did not answer.
     case detailsProfileServerUnavailable
+
+    /// Person profile: a line under the identity for a person from another server whose name looks like the name of someone the account shares a conversation with.
+    case detailsProfileLookAlike
 
     /// Person profile: static row where the verification action is unavailable after a profile read failure.
     case detailsProfileVerifyUnavailable
@@ -7059,6 +7089,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Keyboard shortcut settings and help.
     case shortcutsRestoreMessage
 
+    /// Keyboard shortcut settings. The restore operation affects exactly one command.
+    case shortcutsRestoreOneMessage
+
     /// Keyboard shortcut settings and help.
     case shortcutsUnbound
 
@@ -7077,6 +7110,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Keyboard shortcut settings and help.
     case shortcutsCancel
 
+    /// The command that dismisses a shortcut confirmation.
+    case shortcutsCancelChange
+
+    /// Keyboard shortcut for the focused row of the shortcuts editor.
+    case shortcutsRecordFocused
+
+    /// Keyboard shortcut for the focused row of the shortcuts editor.
+    case shortcutsClearFocused
+
+    /// Keyboard shortcut for the focused row of the shortcuts editor.
+    case shortcutsResetFocused
+
     /// Keyboard shortcut settings and help.
     case shortcutsMove
 
@@ -7088,6 +7133,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Keyboard shortcut settings and help.
     case shortcutsReserved
+
+    /// Keyboard shortcut settings. Explains why a protected text-editing key cannot be reassigned.
+    case shortcutsReservedTextEditing
+
+    /// Keyboard shortcut settings. Explains why a Slack default for a missing feature cannot be reassigned.
+    case shortcutsReservedSnippet
 
     /// Keyboard shortcut settings and help.
     case shortcutsModifierRequired
@@ -7563,9 +7614,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Keyboard command for retrying the selected account's storage measurement.
     case shortcutRemeasureStorage
 
-    /// Keyboard command for the selected account's encrypted history setting.
-    case shortcutKeepEncryptedHistory
-
     /// Keyboard command for the existing drafts recovery action.
     case shortcutRecoverKeptDrafts
 
@@ -7910,6 +7958,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Name of a message list command in keyboard shortcut settings.
     case shortcutMessageFocusPoll
+
+    /// Keyboard Shortcuts Settings group for commands available across the app.
+    case shortcutScopeApplication
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -9943,6 +9994,19 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("All Unreads"),
             ])
+        case .emptyPaneUnreadOne:
+            return L10nTemplate(segments: [
+                .literal("One conversation has unread messages."),
+            ])
+        case .emptyPaneUnreadMany:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" conversations have unread messages."),
+            ])
+        case .emptyPaneViewUnreads:
+            return L10nTemplate(segments: [
+                .literal("View Unreads"),
+            ])
         case .mentionsEmptyTitle:
             return L10nTemplate(segments: [
                 .literal("No Mentions"),
@@ -10614,6 +10678,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" doesn't offer a policy server."),
+            ])
+        case .roomAdminPolicyChecking:
+            return L10nTemplate(segments: [
+                .literal("Checking "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("…"),
+            ])
+        case .roomAdminPolicyNotAServer:
+            return L10nTemplate(segments: [
+                .literal("Type a server name, like example.org."),
+            ])
+        case .roomAdminPolicyMembersUnread:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't read who has joined this conversation. Type the name again to try again."),
+            ])
+        case .roomAdminPolicyUnreachable:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't reach "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(". Type the name again to try again."),
             ])
         case .roomAdminPolicyUse:
             return L10nTemplate(segments: [
@@ -15123,6 +15207,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("you left this conversation"),
             ])
+        case .searchPageNotJoinedChip:
+            return L10nTemplate(segments: [
+                .literal("Not joined"),
+            ])
+        case .searchPageNotJoinedSpoken:
+            return L10nTemplate(segments: [
+                .literal("a public conversation you haven't joined"),
+            ])
         case .searchPageSharedBy:
             return L10nTemplate(segments: [
                 .literal("Shared by "),
@@ -16253,6 +16345,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsProfileServerUnavailable:
             return L10nTemplate(segments: [
                 .literal("Their server isn’t responding."),
+            ])
+        case .detailsProfileLookAlike:
+            return L10nTemplate(segments: [
+                .literal("This account is from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" and has the same name as "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("."),
             ])
         case .detailsProfileVerifyUnavailable:
             return L10nTemplate(segments: [
@@ -18194,6 +18294,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" customized commands will return to their defaults."),
             ])
+        case .shortcutsRestoreOneMessage:
+            return L10nTemplate(segments: [
+                .literal("1 customized command will return to its defaults."),
+            ])
         case .shortcutsUnbound:
             return L10nTemplate(segments: [
                 .literal("Unassigned"),
@@ -18220,6 +18324,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Cancel"),
             ])
+        case .shortcutsCancelChange:
+            return L10nTemplate(segments: [
+                .literal("Cancel Shortcut Change"),
+            ])
+        case .shortcutsRecordFocused:
+            return L10nTemplate(segments: [
+                .literal("Record Shortcut for Focused Command"),
+            ])
+        case .shortcutsClearFocused:
+            return L10nTemplate(segments: [
+                .literal("Clear Shortcut for Focused Command"),
+            ])
+        case .shortcutsResetFocused:
+            return L10nTemplate(segments: [
+                .literal("Reset Shortcut for Focused Command"),
+            ])
         case .shortcutsMove:
             return L10nTemplate(segments: [
                 .literal("Move Shortcut"),
@@ -18237,6 +18357,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutsReserved:
             return L10nTemplate(segments: [
                 .literal("macOS reserves this key combination."),
+            ])
+        case .shortcutsReservedTextEditing:
+            return L10nTemplate(segments: [
+                .literal("This key combination is used for standard text editing."),
+            ])
+        case .shortcutsReservedSnippet:
+            return L10nTemplate(segments: [
+                .literal("This key combination is kept for creating a snippet, which Fabric doesn’t support yet."),
             ])
         case .shortcutsModifierRequired:
             return L10nTemplate(segments: [
@@ -18870,10 +18998,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Retry Measuring Account Storage"),
             ])
-        case .shortcutKeepEncryptedHistory:
-            return L10nTemplate(segments: [
-                .literal("Toggle Keeping Encrypted History"),
-            ])
         case .shortcutRecoverKeptDrafts:
             return L10nTemplate(segments: [
                 .literal("Recover Drafts from Damaged File"),
@@ -19334,6 +19458,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Focus Poll Options"),
             ])
+        case .shortcutScopeApplication:
+            return L10nTemplate(segments: [
+                .literal("Application"),
+            ])
         }
     }
 
@@ -19386,6 +19514,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
                         .literal(" and "),
                         .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                         .literal(" other"),
+                    ]))
+        case .emptyPaneUnreadMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" conversation has unread messages."),
                     ]))
         case .filesTabPhotoCount:
             L10nPluralForms(
@@ -23800,6 +23937,31 @@ package enum L10n {
         resolver.render(.menuAllUnreads, arguments: [])
     }
 
+    /// The empty conversation pane while one conversation has unread messages and none is open: the way to them, opening nothing by itself (A61).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emptyPaneUnreadOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emptyPaneUnreadOne, arguments: [])
+    }
+
+    /// The empty conversation pane while several conversations have unread messages and none is open (A61).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emptyPaneUnreadMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.emptyPaneUnreadMany, arguments: [.integer(count)])
+    }
+
+    /// The empty conversation pane's button that shows every unread message, grouped by conversation, without opening one (A61).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emptyPaneViewUnreads(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emptyPaneViewUnreads, arguments: [])
+    }
+
     /// The Mentions view's empty state title (DESIGN.md 3.5.6).
     ///
     /// - Parameters:
@@ -25062,6 +25224,40 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomAdminPolicyNotOffered(server: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.roomAdminPolicyNotOffered, arguments: [.plain(server)])
+    }
+
+    /// What is said under the policy server field while the typed server is checked (C-206).
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyChecking(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyChecking, arguments: [.plain(server)])
+    }
+
+    /// What is said when the policy server field holds text that is not a server name (C-206).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyNotAServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyNotAServer, arguments: [])
+    }
+
+    /// What is said when Fabric could not read who has joined the conversation to check the policy server (C-206).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyMembersUnread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyMembersUnread, arguments: [])
+    }
+
+    /// What is said when the typed policy server could not be reached (C-206).
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyUnreachable(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyUnreachable, arguments: [.plain(server)])
     }
 
     /// The button that names the policy server.
@@ -33505,6 +33701,22 @@ package enum L10n {
         resolver.render(.searchPageLeftSpoken, arguments: [])
     }
 
+    /// Chip after a result's conversation when the person never joined it: a public conversation anyone may read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageNotJoinedChip(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageNotJoinedChip, arguments: [])
+    }
+
+    /// What VoiceOver reads after a result from a public conversation the person never joined.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageNotJoinedSpoken(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageNotJoinedSpoken, arguments: [])
+    }
+
     /// Second line of a file under a result: who shared it and when ("Shared by Sara Chen on Aug 21st").
     ///
     /// - Parameters:
@@ -35647,6 +35859,16 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsProfileServerUnavailable(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsProfileServerUnavailable, arguments: [])
+    }
+
+    /// Person profile: a line under the identity for a person from another server whose name looks like the name of someone the account shares a conversation with.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - name: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsProfileLookAlike(server: String, name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsProfileLookAlike, arguments: [.plain(server), .user(name)])
     }
 
     /// Person profile: static row where the verification action is unavailable after a profile read failure.
@@ -39312,6 +39534,14 @@ package enum L10n {
         resolver.render(.shortcutsRestoreMessage, arguments: [.integer(count)])
     }
 
+    /// Keyboard shortcut settings. The restore operation affects exactly one command.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsRestoreOneMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsRestoreOneMessage, arguments: [])
+    }
+
     /// Keyboard shortcut settings and help.
     ///
     /// - Parameters:
@@ -39362,6 +39592,38 @@ package enum L10n {
         resolver.render(.shortcutsCancel, arguments: [])
     }
 
+    /// The command that dismisses a shortcut confirmation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsCancelChange(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsCancelChange, arguments: [])
+    }
+
+    /// Keyboard shortcut for the focused row of the shortcuts editor.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsRecordFocused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsRecordFocused, arguments: [])
+    }
+
+    /// Keyboard shortcut for the focused row of the shortcuts editor.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsClearFocused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsClearFocused, arguments: [])
+    }
+
+    /// Keyboard shortcut for the focused row of the shortcuts editor.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsResetFocused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsResetFocused, arguments: [])
+    }
+
     /// Keyboard shortcut settings and help.
     ///
     /// - Parameters:
@@ -39393,6 +39655,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutsReserved(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutsReserved, arguments: [])
+    }
+
+    /// Keyboard shortcut settings. Explains why a protected text-editing key cannot be reassigned.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsReservedTextEditing(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsReservedTextEditing, arguments: [])
+    }
+
+    /// Keyboard shortcut settings. Explains why a Slack default for a missing feature cannot be reassigned.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsReservedSnippet(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsReservedSnippet, arguments: [])
     }
 
     /// Keyboard shortcut settings and help.
@@ -40659,14 +40937,6 @@ package enum L10n {
         resolver.render(.shortcutRemeasureStorage, arguments: [])
     }
 
-    /// Keyboard command for the selected account's encrypted history setting.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func shortcutKeepEncryptedHistory(resolver: L10nResolver = .main) -> String {
-        resolver.render(.shortcutKeepEncryptedHistory, arguments: [])
-    }
-
     /// Keyboard command for the existing drafts recovery action.
     ///
     /// - Parameters:
@@ -41585,5 +41855,13 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutMessageFocusPoll(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutMessageFocusPoll, arguments: [])
+    }
+
+    /// Keyboard Shortcuts Settings group for commands available across the app.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutScopeApplication(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutScopeApplication, arguments: [])
     }
 }
