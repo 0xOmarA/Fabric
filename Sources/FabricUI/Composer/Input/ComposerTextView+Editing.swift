@@ -356,7 +356,6 @@ extension ComposerTextView {
     /// `setSelectedRanges` or `didChangeText`, and the surface's layout asks again when the box grows or shrinks.
     func caretMoved() {
         caretToReveal = true
-        enclosingScrollView?.superview?.needsLayout = true
         revealCaretIfNeeded()
     }
 
