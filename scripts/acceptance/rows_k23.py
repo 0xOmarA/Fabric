@@ -21,9 +21,9 @@ frames, in screen points:
   a fade at the edge with more rows beyond it wherever a row's words lie under it (they are drawn fainter there than
   the menu's other rows) and none at the other edge (the lead's decision of 2026-11-24);
 - at 1200 a real click on the ⋯ (More actions) of the topmost and of the last message's hover bar, with the copy
-  brought forward (its hover bar answers the pointer only in the key window) and the front given back, opens the menu at
-  that button: its trailing edge at the button's leading edge, level with the button's top (opening down) or its
-  bottom (flipped up near the window's foot).
+  brought forward (its hover bar answers the pointer only in the key window) and the front given back, opens the menu
+  clear of its bar (the owner's decision of 2026-11-24): its trailing edge at the ⋯'s, its top 4 pt under the bar or,
+  flipped up near the foot, its bottom 4 pt over it, the bar whole beside it.
 It then opens the in-window sheets (Report Message on a reader's message, Forward, the conversation's details and its
 Edit topic) and the sticker picker at both sizes, and the list pane foot's "N more…" details at 760 x 480, and holds
 each to the same placement.
@@ -586,11 +586,22 @@ def cards_at(t: Row, app: kit.App, size: str, not_run: List[str]) -> List[str]:
             problems.append(f"{what}: the click opened no menu")
             return
         card, at = frame_of(cards[0]), frame_of(button)
-        beside = abs(card[0] + card[2] - at[0]) <= 3
-        level = abs(card[1] - at[1]) <= 3 or abs(card[1] + card[3] - (at[1] + at[3])) <= 3
-        if not (beside and level):
-            problems.append(f"{what}: the menu {card} is not at the button {at} (its trailing edge at the button's leading "
-                            f"edge, level with the button's top or bottom)")
+        tree = app.tree()
+        bars = [frame_of(n) for n in tree if n["role"] == "AXToolbar" and n.get("frame") and frame_of(n)[2] > 0
+                and frame_of(n)[0] - 0.5 <= at[0] and at[0] + at[2] <= frame_of(n)[0] + frame_of(n)[2] + 0.5
+                and frame_of(n)[1] - 0.5 <= at[1] and at[1] + at[3] <= frame_of(n)[1] + frame_of(n)[3] + 0.5]
+        if not bars:
+            problems.append(f"{what}: the hover bar is gone while its menu shows")
+        else:
+            # Clear of the bar (the owner's decision of 2026-11-24): the card's trailing edge at the ⋯'s, its top 4 pt under
+            # the bar's bottom, or near the window's foot its bottom 4 pt above the bar's top; the bar whole beside it.
+            bar = bars[0]
+            trailing = abs(card[0] + card[2] - (at[0] + at[2])) <= 3
+            below = abs(card[1] - (bar[1] + bar[3]) - 4) <= 2
+            above = abs(bar[1] - (card[1] + card[3]) - 4) <= 2
+            if not (trailing and (below or above)) or meets(card, bar):
+                problems.append(f"{what}: the menu {card} is not clear of its bar {bar} (its trailing edge at the ⋯'s "
+                                f"{at}, 4 pt under or over the bar)")
         judge(cards[0], what)
         t.note(f"{what}: button {at}")
 
