@@ -113,8 +113,8 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         }
     }
     /// Whether the tile draws the chosen look now, read from what its layers paint (tests and diagnostics): a tab tile's
-    /// `railTileSelected` square, a space tile's `railTileSelected` plate. A tab tile pressed draws the same square and
-    /// reads as drawing it, as a person and the real-app row see it: a press left on after its click counts.
+    /// `railTileSelected` square, a space tile's `railTileSelected` plate. A tile pressed draws the hover fill, not the
+    /// chosen square (DECISIONS.md, Motion).
     package var drawsChosen: Bool {
         var selected = false
         effectiveAppearance.performAsCurrentDrawingAppearance {

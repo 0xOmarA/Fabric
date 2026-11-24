@@ -11,8 +11,7 @@ import Testing
 /// Look-alike names in the composed window (hostile-input A8, the lead's rule of 2026-11-23) over a table of hostile
 /// names: in a room where Alice and impostors whose names look like hers all write, every sender line names them alone
 /// with what tells them apart dimmed beside the name, the member list too, which draws no invisible or directional
-/// character; a
-/// direct chat, also with an impostor of a colleague, is listed and headed by the person's name alone.
+/// character; a direct chat, also with an impostor of a colleague, is listed and headed by the person's name alone.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct LookAlikeNamesWindowTests {
@@ -27,8 +26,8 @@ struct LookAlikeNamesWindowTests {
 
     /// Alice and every impostor (from another server) send one message to Room 0: each sender line names them alone,
     /// with what tells them apart dimmed beside the name (the user ID of a name drawn exactly as Alice's, Alice's too;
-    /// the server of a name only alike), and the member list, which names no account, gives only exact namesakes their
-    /// user ID, with nothing invisible drawn.
+    /// the server of a name only alike), and the member list names them the same way, with nothing invisible drawn
+    /// (before 2026-11-24 its read named no account, so an outside look-alike's server was missing there).
     @Test func everyLookAlikeSenderShowsTheirUserID() async throws {
         // Arrange
         let room = try RoomId("!room0:fabric.test")
@@ -73,8 +72,7 @@ struct LookAlikeNamesWindowTests {
         // Assert
         let expected = ["Alice [@alice:fabric.test]"] + Self.impostors.map { $0.drawn == "Alice" ? "Alice [\($0.user)]" : "\($0.drawn) [evil.test]" }
         #expect(senderLines == expected)
-        let listedExpected = ["Alice [@alice:fabric.test]"] + Self.impostors.map { $0.drawn == "Alice" ? "Alice [\($0.user)]" : $0.drawn }
-        for (user, shown) in zip(["@alice:fabric.test"] + Self.impostors.map(\.user), listedExpected) {
+        for (user, shown) in zip(["@alice:fabric.test"] + Self.impostors.map(\.user), expected) {
             #expect(listed.first { $0.0 == user }?.1 == shown, "\(user): \(listed)")
         }
         #expect(listed.allSatisfy { $0.1.unicodeScalars.allSatisfy { !$0.properties.isBidiControl && !$0.properties.isDefaultIgnorableCodePoint } })
