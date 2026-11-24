@@ -672,7 +672,7 @@ struct RoomFormsCompositionTests {
     }
 
     /// Once a person report is sent, the sheet offers Block beside Done; pressing it closes the report and asks the
-    /// details' Block question, nothing blocked before that answer (C-162).
+    /// details' Block question, and a Cancel there blocks no one (C-162).
     @Test func aSentPersonReportOffersBlock() async throws {
         // Arrange
         let facts = try MediaEndpointCompositionTests.facts(versions: ["v1.14"])
@@ -692,6 +692,7 @@ struct RoomFormsCompositionTests {
         }
         _ = AssistiveClient.announce()
         defer { AssistiveClient.withdraw() }
+        open.scene.prompts.confirmation = .cancelled
         model.send(reason: "Spam")
         await open.scene.settle { model.state != .sending }
         let sheet = try #require(open.window.form?.window)
