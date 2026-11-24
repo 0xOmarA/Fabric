@@ -179,7 +179,7 @@ package enum DetailsGlyphs {
     /// Slack's add-people glyph, 20 x 18 pt: the outline person (a round head over rounded shoulders) with a plain plus,
     /// no badge circle, at its lower trailing corner, every line 1.6 pt.
     package static func personPlus() -> NSImage {
-        let image = NSImage(size: DetailsGlyphMetrics.addPeople, flipped: false) { _ in
+        let image = NSImage(size: DetailsGlyphMetrics.addPeople, flipped: false) { @Sendable _ in
             drawPersonPlus()
             return true
         }

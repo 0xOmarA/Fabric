@@ -88,7 +88,7 @@ package final class DetailsMemberRowFace: NSView {
 
     /// Composes the member's native name and aligns the tooltip with any verification seal.
     package func showName(
-        _ name: String, suffix: String?, font: NSFont, ink: NSColor,
+        _ name: String, suffix: String?, aside: (text: String, ink: NSColor)? = nil, font: NSFont, ink: NSColor,
         seal: (image: NSImage, ink: NSColor)?, presence: (online: Bool, ink: NSColor)?
     ) {
         var marks: [ProfileIdentityName.Mark] = []
@@ -96,7 +96,7 @@ package final class DetailsMemberRowFace: NSView {
             let side = DetailsMemberRowMetrics.seal
             let box = CGRect(x: 0, y: DetailsMemberRowMetrics.sealLift, width: side, height: side)
             marks.append(.init(image: seal.image, bounds: box, separated: true, ink: seal.ink))
-            let before = suffix.map { name + " " + $0 } ?? name
+            let before = (suffix.map { name + " " + $0 } ?? name) + (aside.map { " " + $0.text } ?? "")
             textBeforeSeal = NSAttributedString(string: before + " ", attributes: [.font: font]).size().width
         } else {
             textBeforeSeal = nil
@@ -106,7 +106,7 @@ package final class DetailsMemberRowFace: NSView {
             let image = DetailsInlinePresence.image(filled: presence.online, ink: presence.ink, leading: leading)
             marks.append(.init(image: image, bounds: CGRect(origin: .zero, size: image.size)))
         }
-        memberName.attributedStringValue = ProfileIdentityName.text(name, suffix: suffix, font: font, ink: ink, marks: marks)
+        memberName.attributedStringValue = ProfileIdentityName.text(name, suffix: suffix, aside: aside, font: font, ink: ink, marks: marks)
         needsLayout = true
     }
 

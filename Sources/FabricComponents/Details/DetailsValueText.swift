@@ -38,7 +38,7 @@ package enum DetailsValueText {
     private static func lockAttachment(ink: NSColor) -> NSTextAttachment {
         let lock = DetailsGlyphs.filledLock(height: DetailsGlyphMetrics.valueLock)
         let size = CGSize(width: lock.size.width + DetailsGlyphMetrics.valueLockClearance, height: lock.size.height)
-        let tinted = NSImage(size: size, flipped: false) { _ in
+        let tinted = NSImage(size: size, flipped: false) { @Sendable _ in
             let rect = CGRect(origin: .zero, size: lock.size)
             lock.draw(in: rect)
             ink.set()

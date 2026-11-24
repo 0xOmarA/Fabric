@@ -82,7 +82,7 @@ package enum ComposerAccessoryText {
     private static func glyph(_ symbol: NSImage, ink: NSColor, attributes: [NSAttributedString.Key: Any]) -> NSAttributedString {
         let size = CGSize(width: symbol.size.width + glyphGap, height: symbol.size.height)
         let attachment = NSTextAttachment()
-        attachment.image = NSImage(size: size, flipped: false) { _ in
+        attachment.image = NSImage(size: size, flipped: false) { @Sendable _ in
             ink.set()
             let rect = CGRect(origin: .zero, size: symbol.size)
             symbol.draw(in: rect)

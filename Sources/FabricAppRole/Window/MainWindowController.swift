@@ -301,8 +301,16 @@ package final class MainWindowController: NSWindowController {
     package var openLink: (String) async -> Void = { _ in }
     /// Window-tracking and input monitors of the attention publisher.
     private var attentionTracker: WindowAttentionTracker?
-    /// The local input monitor.
-    private let input: InputActivityMonitor
+    /// The local input monitor, made when the window is first presented.
+    private var input: InputActivityMonitor?
+    /// The conversation the app showed by itself at launch (the one last open on this Mac), until the person scrolls,
+    /// clicks or types in the conversation card, or goes anywhere: it is shown but counts as not yet seen
+    /// (`AttentionPublisher.showsUnchosenConversation`).
+    var unchosenRoom: RoomId? {
+        didSet {
+            publisher.showsUnchosenConversation = unchosenRoom != nil
+        }
+    }
     /// Follows the window's appearance, so the transcript's baked ink follows light and dark.
     private var appearanceObservation: NSKeyValueObservation?
     /// The Quick Look windows search opened over a series of files, kept until the user closes them.
@@ -473,8 +481,6 @@ package final class MainWindowController: NSWindowController {
         lockedSlots = LockedAccountSlots(sidebar: LockedAccountHost(view: sidebar.view, body: sidebar.body), pane: LockedAccountHost(view: pane.view, body: pane.body))
         searchField = SearchFieldController(field: toolbar.searchField, census: census)
         actions.target = pane
-        let publisher = publisher
-        input = InputActivityMonitor { publisher.recordInput() }
         super.init(window: window)
         settingsModel.showMainWindow = { [weak self] in
             self?.bringForward()
@@ -770,7 +776,14 @@ package final class MainWindowController: NSWindowController {
         attentionTracker = WindowAttentionTracker(window: window) { [weak self] state in
             self?.publisher.windowChanged(state)
         }
-        input.start()
+        if input == nil {
+            let publisher = publisher
+            input = InputActivityMonitor { [weak self] event in
+                publisher.recordInput()
+                self?.personActed(event)
+            }
+        }
+        input?.start()
         parts.screen.place(window)
         switch parts.presentation {
         case .onScreen:
@@ -878,7 +891,11 @@ package final class MainWindowController: NSWindowController {
             }
             self.refreshShell()
         }
+        session.showUnreads = { [weak self] in
+            self?.openAllUnreads()
+        }
         session.personNavigated = { [weak self] in
+            self?.unchosenRoom = nil
             _ = self?.startNavigation()
         }
         session.shownMediaElsewhere = { [weak self, weak session] in
@@ -947,6 +964,7 @@ package final class MainWindowController: NSWindowController {
         windowHealth.show(session)
         settings?.showAccounts()
         if restoring, let initialRoom {
+            unchosenRoom = initialRoom
             session.show(initialRoom, anchor: session.openingAnchor(for: initialRoom), thread: .main)
         } else if restoring, let room = session.shownRoom {
             // A search result shown beside the results is no visit (3.6.5): the account comes back to its history's
@@ -1532,6 +1550,28 @@ extension MainWindowController: DestinationNavigating {
         }
         navigationTicket += 1
         return navigationTicket
+    }
+
+    /// Ends the unchosen state of a conversation the app showed by itself when `event`, in this window, is the person
+    /// scrolling or clicking in the conversation card, or typing (without Command) while the card has the keyboard.
+    package func personActed(_ event: NSEvent) {
+        guard unchosenRoom != nil, let window, event.windowNumber == window.windowNumber else {
+            return
+        }
+        let card = conversationCard.view
+        switch event.type {
+        case .scrollWheel, .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            guard card.bounds.contains(card.convert(event.locationInWindow, from: nil)) else {
+                return
+            }
+        case .keyDown:
+            guard !event.modifierFlags.contains(.command), let responder = window.firstResponder as? NSView, responder.isDescendant(of: card) else {
+                return
+            }
+        default:
+            return
+        }
+        unchosenRoom = nil
     }
 
     /// Whether the navigation numbered `ticket` is still the person's latest; one that is not lands nowhere, and says so in

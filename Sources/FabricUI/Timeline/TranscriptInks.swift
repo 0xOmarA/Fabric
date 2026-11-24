@@ -59,10 +59,16 @@ extension StyleSheet {
 
     /// The transcript's sheet of `textSize` in `appearance`, using the inline code role at the same scale as the body.
     package static func transcript(textSize: TextSize, appearance: Appearance) -> StyleSheet {
-        /// The requested text size as a multiple of the body role.
-        let scale = CGFloat(textSize.points) / TextRole.messageBody.style.pointSize
-        /// The inline code role's point size at that scale.
-        let codeSize = TextScaling.roundedToHalf(TextRole.inlineCode.style.pointSize * scale)
-        return StyleSheet(textSize: textSize, appearance: appearance, inks: .roles(for: appearance), inlineCodePointSize: Double(codeSize))
+        StyleSheet(
+            textSize: textSize, appearance: appearance, inks: .roles(for: appearance),
+            inlineCodePointSize: inlineCodePointSize(besideBody: textSize.points))
+    }
+
+    /// Inline code's size beside body text of `body` points: the inline code role at the body's scale, rounded to a half
+    /// point as every transcript role is. The transcript and the message box both take it, so a chip has one size.
+    package static func inlineCodePointSize(besideBody body: Double) -> Double {
+        /// The body size as a multiple of the body role.
+        let scale = CGFloat(body) / TextRole.messageBody.style.pointSize
+        return Double(TextScaling.roundedToHalf(TextRole.inlineCode.style.pointSize * scale))
     }
 }

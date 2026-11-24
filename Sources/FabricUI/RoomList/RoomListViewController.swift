@@ -77,6 +77,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package var emptyAccountActions: () -> [StateAction] = { [] }
     /// Keeps the roomless card in step with the account's Home state.
     package var emptyAccountChanged: () -> Void = {}
+    /// Told after the listed conversations changed (their order, names or unread counts).
+    package var displayedChanged: () -> Void = {}
     /// The current account's Explore Space action when it is available.
     package var exploreUnjoined: (RoomId) -> (() -> Void)? = { _ in nil }
     /// The observation of the clip view's scrolling, ended with the controller.
@@ -95,7 +97,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package let mentionsCapsuleHost = UnreadMentionsCapsuleHost()
     /// The height of the window's footer lines over the pane's foot [C36], 0 with none: the list ends at their top
     /// line, so no row draws under them at rest or scrolled and its last row scrolls into view above them, and the
-    /// capsule floats 8 pt above that line (3.4.8). The window sets it as the footer's height changes.
+    /// capsule floats 8 pt above that line (3.4.8). The sidebar sets it from the foot it measures (`SessionSidebarController.footInset`).
     package var footerHeight: CGFloat = 0 {
         didSet {
             if footerHeight != oldValue, isViewLoaded {
@@ -104,6 +106,20 @@ package final class RoomListViewController: NSViewController, FrameClient {
                 view.needsLayout = true
             }
         }
+    }
+    /// Whether the window's footer lines show at the pane's foot, also while they cover none of the list (AppKit placed
+    /// the list above them, `footerHeight` 0): the list then still ends at its rule above them.
+    package var footerShown = false {
+        didSet {
+            if footerShown != oldValue, isViewLoaded {
+                frameList()
+                view.needsLayout = true
+            }
+        }
+    }
+    /// Whether the list follows a footer, whatever part of it the footer covers.
+    private var followsFooter: Bool {
+        footerShown || footerHeight > 0
     }
     /// The list's frame in the pane (tests read it back): from the footer's top line up to the header.
     package var listFrame: NSRect {
@@ -197,6 +213,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private var holdTimer = JobState.idle
     /// Whether the selection is being restored by the controller (not a user choice).
     private var restoringSelection = SelectionRestore.idle
+    /// The row ↑ and ↓ moved the highlight to, which is not opened: only Return or a click opens it (the owner's rule:
+    /// nothing another person can see happens because a highlight moved, and opening marks a conversation read). Nil
+    /// while the highlight is on the open conversation; cleared when a conversation opens or the list loses the keyboard.
+    private var cursorRoom: (room: RoomId, section: SidebarSectionID)?
     /// The tracking area that tells the reorder policy whether the pointer is over the list.
     private var tracking: NSTrackingArea?
     /// The list's one hover: which row, if any, is under the pointer, decided from where the pointer is and the rows'
@@ -273,6 +293,11 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         table.onKeyboardFocus = { [weak self] focus in
             self?.policy.keyboard = focus
+            if focus == .unfocused, self?.cursorRoom != nil {
+                // The keyboard left the list: the highlight goes back to the open conversation.
+                self?.cursorRoom = nil
+                self?.restoreSelection()
+            }
             self?.focusChanged()
         }
         table.onDisclosureKey = { [weak self] disclosure in
@@ -378,13 +403,13 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let layout = SidebarViewportLayout(
             in: view.bounds, headerHeight: header.height, ruleHeight: headerRuleHeight, heldHeight: heldStrip.height,
             footerHeight: footerHeight, liveListHeight: 2 * rowDensity.rowHeight(environment.listSize),
-            noticeHeight: noticeHeight > 0 ? noticeHeight + FabricMetric[.space4] : 0)
+            noticeHeight: noticeHeight > 0 ? noticeHeight + FabricMetric[.space4] : 0, footerShown: followsFooter)
         failedScope?.notice.frame = CGRect(x: inset, y: layout.notice.maxY - noticeHeight, width: width, height: noticeHeight)
         header.frame = layout.header
         headerRule.frame = layout.headerRule
         headerRule.isHidden = layout.headerRule.height == 0
         heldStrip.frame = layout.held
-        let pair = footerHeight > 0 && scrollView.contentView.documentVisibleRect.minY <= 0 ? section(endingNear: layout.availableListHeight) : nil
+        let pair = followsFooter && scrollView.contentView.documentVisibleRect.minY <= 0 ? section(endingNear: layout.availableListHeight) : nil
         var frame = layout.listFrame(endingIn: pair)
         listFoot = frame.minY
         if capsuleBand > 0 {
@@ -584,6 +609,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// so Up, Down, Left and Right go on from the selected row, not from a header the cursor was left on.
     package func select(_ room: RoomId?, in section: SidebarSectionID? = nil) {
         let moved = room != selectedRoom || (room != nil && section != nil && section != selectedSection)
+        cursorRoom = nil
         if room != nil, let section {
             selectedSection = section
         } else if room != selectedRoom {
@@ -1095,6 +1121,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         moreRequested = false
         reloadRows()
         statistics.applications += 1
+        displayedChanged()
     }
 
     /// Lays the rooms out in sections and applies the change to the table, keeping the selected row selected.
@@ -1155,7 +1182,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             noteHeights(of: resized)
         }
         statistics.heightNotes += resized.count
-        if footerHeight > 0, isViewLoaded { frameList() }
+        if followsFooter, isViewLoaded { frameList() }
         restoringSelection = .idle
         restoreSelection()
         if selectedWasVisible, let sectionBefore, let selectedSection, selectedSection != sectionBefore {
@@ -1454,7 +1481,11 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Selects the selected row, or none.
     private func restoreSelection() {
         restoringSelection = .restoring
-        if let selectedRoom, let index = row(of: selectedRoom) {
+        if let cursorRoom, let index = rows.firstIndex(where: { $0.id == .room(cursorRoom.room, cursorRoom.section) }) {
+            if table.selectedRow != index {
+                table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+            }
+        } else if let selectedRoom, let index = row(of: selectedRoom) {
             if table.selectedRow != index {
                 table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
             }
@@ -1598,9 +1629,18 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return true
     }
 
-    /// A click on a row: a section header collapses or expands its section.
+    /// A click on a row: a section header collapses or expands its section, and a click on the conversation the arrows
+    /// highlighted opens it (its selection did not change, so the selection change opened nothing).
     @objc private func rowClicked(_ sender: Any?) {
         let index = table.clickedRow
+        if rows.indices.contains(index), case .room(let item, let section) = rows[index], item.id != selectedRoom {
+            cursorRoom = nil
+            selectedRoom = item.id
+            selectedSection = section
+            environment.open(item.id, .pointer)
+            reloadRows()
+            return
+        }
         guard rows.indices.contains(index), case .header(let header) = rows[index] else {
             return
         }
@@ -1686,7 +1726,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Loads more rows when the viewport nears the end.
     private func scrolled() {
         swipe.close("the list scrolled")
-        if footerHeight > 0, isViewLoaded { frameList() } else { placeLoadingRows() }
+        if followsFooter, isViewLoaded { frameList() } else { placeLoadingRows() }
         hover.recompute(.scroll)
         updateMentionsCapsule()
         let visible = scrollView.contentView.documentVisibleRect
@@ -1926,6 +1966,14 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         if !table.isMovingKeyboardCursor {
             table.notePointerPress()
         }
+        if table.isMovingKeyboardCursor {
+            // An arrow moves the highlight only: nothing opens, so nothing is marked read or receipted.
+            cursorRoom = item.id == selectedRoom && section == selectedSection ? nil : (item.id, section)
+            focus(nil)
+            showKeyboardFocus()
+            return
+        }
+        cursorRoom = nil
         showKeyboardFocus()
         selectedRoom = item.id
         selectedSection = section
