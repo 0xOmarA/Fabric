@@ -1435,6 +1435,33 @@ assert Path('.build/{other}').exists(), 'static lint and the build must overlap'
         self.assertEqual(self.git("rev-parse", "develop"), self.base)
         self.assertEqual(self.git("ls-remote", "origin", "develop").split()[0], self.base)
 
+    def test_each_commit_is_verified_once_and_a_bad_one_still_refuses(self):
+        self.write("Sources/one.txt", "1\n")
+        self.commit("Write one")
+        self.write("Sources/two.txt", "2\n")
+        head = self.commit("Write two")
+        self.git("reset", "-q", "--hard", self.base)
+        self.state.mkdir()
+        module = runpy.run_path(str(QUEUE))
+        args = argparse.Namespace(repo=self.repo, scratch=self.scratch, state=self.state, ready=self.ready,
+                                  allowed_signers=self.signers, from_now=False, hold_tag=[], requeue_refused=[],
+                                  quiet_seconds=0, helper_break_seconds=0.05, poll=0.05, check_only=None, once=True,
+                                  max_batch=1, fast_selector=False, follow_develop=False, audit_scratch=None)
+        with (self.state / "fixture.lock").open("w") as lock:
+            worker = module["Queue"](args, lock.fileno())
+            calls = []
+            original = worker.require_signature
+            worker.require_signature = lambda commit: (calls.append(commit), original(commit))[1]
+            request = module["Request"]("two", head, "", "", time.time())
+            worker.verify(self.base, request)
+            worker.verify(self.base, request)
+            self.assertEqual(sorted(calls), sorted(self.git("rev-list", f"{self.base}..{head}").split()))
+            self.git("-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "Unsigned")
+            unsigned = self.git("rev-parse", "HEAD")
+            self.git("reset", "-q", "--hard", self.base)
+            with self.assertRaisesRegex(module["Refused"], "signature did not verify"):
+                worker.verify(self.base, module["Request"]("unsigned", unsigned, "", "", time.time()))
+
     def test_the_source_check_takes_a_lint_place_and_never_a_test_place(self):
         # 2026-11-23 06:57: the 20-second source check, a test job, waited 637 s for a test place.
         head = self.submit("source", "Sources/guide.txt", "first\n")
