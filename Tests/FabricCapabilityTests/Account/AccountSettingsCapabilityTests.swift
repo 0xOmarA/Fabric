@@ -168,7 +168,7 @@ struct AccountSettingsCapabilityTests {
             let atTuwunel = try await scenario.server.contacts(of: alice)
 
             // Assert
-            guard case .listed(let listed) = form.facts.contacts else {
+            guard case .listed(let listed, _) = form.facts.contacts else {
                 Issue.record("the card is \(String(describing: form.facts.contacts))")
                 return
             }

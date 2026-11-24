@@ -152,6 +152,14 @@ package enum FormHosting {
         )
     }
 
+    /// Verify This Mac (3.14.11) offering `choices`, for a sheet of the main window: the banner's Verify… asks how there,
+    /// where it was pressed, as Settings' Verify This Mac… does (A150). `choose` hears the way the person chose.
+    package static func verifyThisMac(
+        _ choices: VerifyThisMacChoices, close: @escaping () -> Void, choose: @escaping (VerifyThisMacChoice) -> Void
+    ) -> NSViewController {
+        FormSheetHostingController(rootView: VerifyThisMacSheet(choices: choices, close: close, choose: choose), title: VerifyThisMacCopy.title)
+    }
+
     /// One of Privacy & Security's encryption input sheets (Enter Recovery Key…, Import Keys…, Set Up Recovery…) over the
     /// account's security actions, for a sheet of the main window: the sheet an unreadable message's fix and the foot's
     /// reminder open where they were pressed, the same sheet as the pane's (the lead's decision of 2026-11-18).

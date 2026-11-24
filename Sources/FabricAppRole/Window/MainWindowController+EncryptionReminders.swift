@@ -1,8 +1,9 @@
 internal import AppKit
 internal import FabricCore
-internal import FabricPresentation
+internal import FabricE2EE
+package import FabricPresentation
 internal import FabricStrings
-internal import FabricUI
+package import FabricUI
 
 /// What the encryption reminders along the window's foot open (DESIGN.md 3.20.2's explained banner; owner decision:
 /// banners, no first-run pages, nothing blocks the app).
@@ -31,7 +32,11 @@ extension MainWindowController {
         case .setUpRecovery: return presentEncryptionSheet(.setUpRecovery)
         case .restoreFromRecoveryKey: return presentEncryptionSheet(.enterRecovery)
         case .importKeys: return presentEncryptionSheet(.importKeys)
-        case .verifyThisMac, .showRecoveryKey, .continueIdentitySetup: break
+        case .verifyThisMac:
+            if presentVerifyThisMac() {
+                return
+            }
+        case .showRecoveryKey, .continueIdentitySetup: break
         }
         guard let key = session?.surface.key else {
             return
@@ -57,6 +62,44 @@ extension MainWindowController {
 }
 
 extension MainWindowController {
+    /// Opens Verify This Mac (3.14.11) as a sheet of the main window when This Mac's row offers it, as Settings' Verify This
+    /// Mac… opens it, so the banner's Verify… asks how where it was pressed rather than sending the person to Settings
+    /// (A150, the lead's decision of 2026-11-18). Use Another Device starts the request, whose comparison sheet then comes
+    /// up over the window; Use Recovery Key opens Enter Recovery Key over the window; Reset Identity… goes to Privacy &
+    /// Security, where its confirmation shows. Whether the sheet opened: with no choice to offer, or another form up, the
+    /// reminder goes to Settings as before.
+    private func presentVerifyThisMac() -> Bool {
+        guard let session, form == nil, let choices = Self.verifyThisMacChoices(EncryptionRead(session.settings.security.content).overview) else {
+            return false
+        }
+        let actions = session.settings.securityActions
+        let key = session.surface.key
+        let controller = FormHosting.verifyThisMac(choices, close: { [weak self] in self?.closeForm() }) { [weak self] choice in
+            self?.closeForm()
+            switch choice {
+            case .anotherDevice:
+                actions.begin(.startVerification(.ownDevices))
+            case .recoveryKey:
+                self?.presentEncryptionSheet(.enterRecovery)
+            case .resetIdentity:
+                self?.openSettings(.privacyAndSecurity, account: key, focus: .thisMac)
+                actions.begin(.resetIdentity)
+            }
+        }
+        present(.encryption(.verifyThisMac(choices)), titled: VerifyThisMacCopy.title, in: session.ui, controller: controller)
+        return true
+    }
+
+    /// The ways on Verify… asks about over the window for `overview`: This Mac's own row's, when it offers Verify This Mac
+    /// (another device can verify this one); nil while the overview is not read or the row offers something else, and the
+    /// reminder then goes to Settings.
+    package static func verifyThisMacChoices(_ overview: SecurityOverview?) -> VerifyThisMacChoices? {
+        guard case .sheet(_, .verifyThisMac(let choices))? = EncryptionRows.thisMac(overview).button else {
+            return nil
+        }
+        return choices
+    }
+
     /// Opens `sheet` (Enter Recovery Key…, Import Keys…, Set Up Recovery…) as a sheet of the main window, over the account
     /// shown, as the pane's own button opens it in Settings (the lead's decision of 2026-11-18: a control of one name does
     /// one thing wherever it stands, so the press is never sent to the settings pane to be made again). Once the sheet
