@@ -35,6 +35,8 @@ nonisolated package enum RoomListText {
             return L10n.roomTitleEmptyWas(names: joined(former, locale: locale))
         case .sentence(.invitation(let inviter)):
             return L10n.roomTitleInvitation(inviter: inviter)
+        case .sentence(.unnamed):
+            return L10n.roomTitleUnnamed()
         }
     }
 
