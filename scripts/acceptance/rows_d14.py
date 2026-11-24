@@ -260,15 +260,20 @@ def d14(t: Row) -> None:
     flow.send("m.key.verification.done", {})
     names = d9.answer_secrets(t, phone, alice, mac)
     t.note(f"the Mac asked the phone for {names}")
+    # The sheet over the window ends on the other device's name and "Verified." (the end mark of 2026-11-24); Settings,
+    # when it is the window in front, says "This Mac is verified.".
+    def sheet_verified() -> bool:
+        return bool(d3.sheet_says(app, "This Mac is verified") or d3.sheet_says(app, "Verified."))
+
     def verified() -> Optional[str]:
-        if d3.sheet_says(app, "This Mac is verified"):
+        if sheet_verified():
             return "sheet"
         if any(s.startswith("This Mac is verified") for s in d7.settings_texts(app)):
             return "settings"
         return None
     where = t.wait("the sheet or Settings to say this Mac is verified", verified, 60, interval=0.5)
     t.note(f"the {where} says this Mac is verified")
-    if d3.sheet_says(app, "This Mac is verified"):
+    if sheet_verified():
         d3.press_in_sheet(t, app, "Done")
     d7.close_settings(t, app)
     d.open_room_by_name(t, app, name)
