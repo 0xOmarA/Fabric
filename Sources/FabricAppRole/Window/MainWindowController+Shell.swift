@@ -343,6 +343,7 @@ extension MainWindowController: MenuBarFacts {
         pane.composerSurface.show(subject: ComposerSubject(header: content))
         threadCard.roomEncryptionChanged(notEncrypted: content.notEncrypted, in: room)
         conversationCard.showsHeader = true
+        selectArrivalTab()
         refreshProfileCall()
     }
 
@@ -366,6 +367,7 @@ extension MainWindowController: MenuBarFacts {
         header.show(content)
         pane.composerSurface.show(subject: ComposerSubject(header: content))
         conversationCard.showsHeader = true
+        selectArrivalTab()
     }
 
     /// The header for `room` while its facts are read, from its list row `item`: the row's title, kind and person, or no

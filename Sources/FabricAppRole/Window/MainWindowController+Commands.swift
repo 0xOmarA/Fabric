@@ -219,9 +219,17 @@ extension MainWindowController: MenuCommandHandling {
     /// Go › Back and Forward: the place shown before or after, in its account. The entry left keeps where the person was
     /// reading it; a conversation opens where the person was reading it, the same row at the same offset, and a message
     /// the window had landed on is landed on again, with its flash.
+    /// A step between a conversation's tabs (Back after choosing Threads) only selects the tab: the conversation stays as
+    /// it was left, its scroll and its draft with it.
     func step(_ direction: HistoryDirection) {
         history.keepPlace(readingPlaces())
+        let left = history.current
         guard case .moved(let entry) = history.step(direction) else {
+            return
+        }
+        if stepsBetweenTabs(from: left, to: entry) {
+            header.select(entry.target.tab)
+            refreshNavigation()
             return
         }
         showHistoryEntry(entry, direction: direction)
@@ -231,6 +239,7 @@ extension MainWindowController: MenuCommandHandling {
     func showHistoryEntry(_ entry: HistoryEntry, direction: HistoryDirection) {
         // The show this step starts lands on the entry it moved to: it visits nothing (`visit(_:leaving:)`).
         stepping = entry
+        selectTabOnArrival(of: entry)
         // One landing at a time: Forward to a message lands on it with its flash; anything else that kept a place
         // returns to that place alone, never to the message as well; a newer step replaces one still landing.
         if direction == .forward, case .message(let event) = entry.target {
