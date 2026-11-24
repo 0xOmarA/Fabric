@@ -43,6 +43,7 @@ package struct ShortcutHelpView: View {
                             }
                             .padding(.vertical, 4)
                             .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("fabric.shortcut.help." + row.id)
                         }
                     }
                 }

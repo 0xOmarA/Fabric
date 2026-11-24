@@ -24,24 +24,33 @@ package struct SheetShortcutAction {
 struct FormSheetShortcutHost: View {
     /// The commands of the displayed form.
     let actions: [SheetShortcutAction]
+    /// The assignments used by this form and its window.
+    var bindings: ShortcutBindings = .shared
 
     /// Keeps the keyboard scope in place as the form's controls change.
     var body: some View {
-        NativeFormControl<FormSheetKeyView>(make: { FormSheetKeyView(frame: .zero) }, update: { $0.show(actions) })
+        NativeFormControl<FormSheetKeyView>(make: { FormSheetKeyView(frame: .zero, bindings: bindings) }, update: { $0.show(actions) })
     }
 }
 
 /// The AppKit shortcut target for a SwiftUI-managed sheet window.
 final class FormSheetKeyView: KeyViewLeaf, ShortcutWindowDispatching {
     /// The dispatcher for the displayed sheet only.
-    let shortcuts = ShortcutDispatcher()
+    let shortcuts: ShortcutDispatcher
     /// The commands currently registered by the visible controls.
     private var commands: [ShortcutCommand] = []
 
     /// The local AppKit window whose content owns this adapter.
-    private var host: NSWindow? {
-        NSApp.windows.first { window in window.contentView.map { isDescendant(of: $0) } ?? false }
+    private var host: NSWindow? { FormKit.window(of: self) }
+
+    /// Hosts the form over its current assignments.
+    init(frame: NSRect, bindings: ShortcutBindings = .shared) {
+        shortcuts = ShortcutDispatcher(bindings: bindings)
+        super.init(frame: frame)
     }
+
+    /// Forms create their adapter in code.
+    required init?(coder: NSCoder) { nil }
 
     /// Whether the active input method still owns the marked range.
     var isComposing: Bool {
@@ -78,24 +87,32 @@ final class FormSheetKeyView: KeyViewLeaf, ShortcutWindowDispatching {
         return super.performKeyEquivalent(with: event)
     }
 
-    /// The visible adapter in a SwiftUI-owned window, if that window has registered sheet actions.
-    static func adapter(in view: NSView?) -> FormSheetKeyView? {
+    /// Whether this adapter contains the named command.
+    func hasCommand(_ id: String) -> Bool {
+        commands.contains { $0.id == id }
+    }
+
+    /// The first visible form adapter that meets the predicate.
+    static func first(in view: NSView?, where matches: (FormSheetKeyView) -> Bool) -> FormSheetKeyView? {
         guard let view, !view.isHidden else { return nil }
-        if let target = view as? FormSheetKeyView, !target.commands.isEmpty { return target }
-        return view.subviews.lazy.compactMap { adapter(in: $0) }.first
+        if let target = view as? FormSheetKeyView, matches(target) { return target }
+        for subview in view.subviews {
+            if let target = first(in: subview, where: matches) { return target }
+        }
+        return nil
     }
 }
 
 /// Looks up the keyboard commands of the active form, including SwiftUI-hosted sheets.
 extension NSWindow {
-    /// The scope target for the application's menu in this window.
-    package var shortcutTarget: (any ShortcutWindowDispatching)? {
-        if let adapter = FormSheetKeyView.adapter(in: contentView) { return adapter }
+    /// The menu target for this command, including inline controls hosted by SwiftUI.
+    package func shortcutTarget(for id: String) -> (any ShortcutWindowDispatching)? {
+        if let adapter = FormSheetKeyView.first(in: contentView, where: { $0.hasCommand(id) }) { return adapter }
         return self as? any ShortcutWindowDispatching
     }
 
     /// Handles keys delivered through NSApplication before menu matching can take them.
     package func takeHostedFormShortcut(_ event: NSEvent) -> Bool {
-        FormSheetKeyView.adapter(in: contentView)?.route(event, in: self) == true
+        FormSheetKeyView.first(in: contentView, where: { $0.route(event, in: self) }) != nil
     }
 }
