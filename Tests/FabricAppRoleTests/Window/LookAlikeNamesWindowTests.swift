@@ -1,4 +1,5 @@
 import AppKit
+import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
@@ -7,10 +8,11 @@ import FabricUI
 import Foundation
 import Testing
 
-/// Look-alike names in the composed window (hostile-input A8) over a table of hostile names: in a room where Alice and
-/// impostors whose names look like hers all write, every one of their messages' sender lines carries the sender's
-/// user ID, and so does every one of them in the member list, which draws no invisible or directional character; and a
-/// direct chat with an impostor of a colleague is listed with the impostor's user ID.
+/// Look-alike names in the composed window (hostile-input A8, the lead's rule of 2026-11-23) over a table of hostile
+/// names: in a room where Alice and impostors whose names look like hers all write, every sender line names them alone
+/// with what tells them apart dimmed beside the name, the member list too, which draws no invisible or directional
+/// character; a
+/// direct chat, also with an impostor of a colleague, is listed and headed by the person's name alone.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct LookAlikeNamesWindowTests {
@@ -23,8 +25,10 @@ struct LookAlikeNamesWindowTests {
         ("@capital:evil.test", "AIice", "AIice"),
     ]
 
-    /// Alice and every impostor send one message to Room 0: each sender line reads the name with the user ID, and the
-    /// member list names each of them so, with nothing invisible drawn.
+    /// Alice and every impostor (from another server) send one message to Room 0: each sender line names them alone,
+    /// with what tells them apart dimmed beside the name (the user ID of a name drawn exactly as Alice's, Alice's too;
+    /// the server of a name only alike), and the member list, which names no account, gives only exact namesakes their
+    /// user ID, with nothing invisible drawn.
     @Test func everyLookAlikeSenderShowsTheirUserID() async throws {
         // Arrange
         let room = try RoomId("!room0:fabric.test")
@@ -51,45 +55,70 @@ struct LookAlikeNamesWindowTests {
 
         // Act
         let events = ["$alice:fabric.test"] + Self.impostors.indices.map { "$m\($0):fabric.test" }
-        let senderLines = try events.map { id in
-            SearchNavigationTests.rowView(of: try EventId(id), in: timeline)?.drawnLines.first { $0.style == .sender }?.text
+        let senderLines = try events.map { id -> String? in
+            guard let lines = SearchNavigationTests.rowView(of: try EventId(id), in: timeline)?.drawnLines,
+                let name = lines.first(where: { $0.style == .sender })?.text
+            else {
+                return nil
+            }
+            let aside = lines.first { $0.style == .secondary && ($0.text.hasPrefix("@") || $0.text.hasSuffix(".test")) }?.text
+            return name + (aside.map { " [\($0)]" } ?? "")
         }
         open.window.openConversationDetails(tab: .members)
         await open.scene.settle { open.window.details.feed?.shown?.groups.flatMap(\.members).contains { $0.id == users[users.count - 1] } == true }
         let members: [DetailsMember] = open.window.details.feed?.shown?.groups.flatMap(\.members) ?? []
-        let listed = members.map { ($0.id.rawValue, $0.name) }
+        let listed = members.map { ($0.id.rawValue, $0.name + ($0.aside.map { " [\($0)]" } ?? "")) }
         await open.close()
 
         // Assert
-        let expected = ["Alice (@alice:fabric.test)"] + Self.impostors.map { "\($0.drawn) (\($0.user))" }
+        let expected = ["Alice [@alice:fabric.test]"] + Self.impostors.map { $0.drawn == "Alice" ? "Alice [\($0.user)]" : "\($0.drawn) [evil.test]" }
         #expect(senderLines == expected)
-        for (user, shown) in zip(["@alice:fabric.test"] + Self.impostors.map(\.user), expected) {
+        let listedExpected = ["Alice [@alice:fabric.test]"] + Self.impostors.map { $0.drawn == "Alice" ? "Alice [\($0.user)]" : $0.drawn }
+        for (user, shown) in zip(["@alice:fabric.test"] + Self.impostors.map(\.user), listedExpected) {
             #expect(listed.first { $0.0 == user }?.1 == shown, "\(user): \(listed)")
         }
         #expect(listed.allSatisfy { $0.1.unicodeScalars.allSatisfy { !$0.properties.isBidiControl && !$0.properties.isDefaultIgnorableCodePoint } })
     }
 
-    /// A direct chat with someone named like Alice, who shares Room 0 with the account: the chat's sidebar row reads the
-    /// person's name with their user ID; a direct chat with someone whose name looks like nobody's reads the name alone.
-    @Test func aDirectChatWithALookAlikeOfAColleagueIsListedWithTheirID() async throws {
+    /// Direct chats are listed and headed by the other person's name alone (owner's report of 2026-11-23, `PersonName`):
+    /// a chat with someone from another server named like Alice, who shares Room 0 with the account (build 60 listed
+    /// "Alice (@zwsp:evil.test)"; now "Alice" with "evil.test" dimmed after it); a chat whose room holds a second member of the same name (build 60 named both with their
+    /// IDs); a chat with someone named like nobody; and a chat whose person's profile arrives after the list is drawn,
+    /// whose row follows it without being selected.
+    @Test func aDirectChatIsNamedByThePersonsNameAlone() async throws {
         // Arrange
         let impostor = try UserId("@zwsp:evil.test")
         let stranger = try UserId("@zed:elsewhere.test")
+        let twin = try UserId("@yan:elsewhere.test")
+        let twinOld = try UserId("@yan-old:elsewhere.test")
+        let late = try UserId("@xia:elsewhere.test")
         let posing = try RoomId("!posing:fabric.test")
         let plain = try RoomId("!plain:fabric.test")
+        let twins = try RoomId("!twins:fabric.test")
+        let lateRoom = try RoomId("!late:fabric.test")
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             try await scene.name(AppScene.alice, "Alice", in: try RoomId("!room0:fabric.test"), of: account.key)
-            for (room, person) in [(posing, impostor), (plain, stranger)] {
+            for (room, people) in [(posing, [impostor]), (plain, [stranger]), (twins, [twin, twinOld]), (lateRoom, [late])] {
                 var unnamed = SceneState(type: "m.room.name", content: #"{"name":""}"#)
                 unnamed.stateKey = ""
                 var aliceLeft = SceneState(type: "m.room.member", content: #"{"membership":"leave"}"#)
                 aliceLeft.stateKey = AppScene.alice.rawValue
-                try await scene.join([SceneRoom(room: room, name: "", others: [person], state: [unnamed, aliceLeft])], in: account.key)
+                var named = [unnamed, aliceLeft]
+                if room == twins {
+                    for person in people {
+                        var member = SceneState(type: "m.room.member", content: #"{"membership":"join","displayname":"Yan"}"#)
+                        member.sender = person
+                        member.stateKey = person.rawValue
+                        named.append(member)
+                    }
+                }
+                try await scene.join([SceneRoom(room: room, name: "", others: people, state: named)], in: account.key)
             }
             try await scene.name(impostor, "Alice\u{200B}", in: posing, of: account.key)
             try await scene.name(stranger, "Zed", in: plain, of: account.key)
             try await scene.syncGlobalAccountData(
-                type: "m.direct", content: #"{"\#(impostor.rawValue)":["\#(posing.rawValue)"],"\#(stranger.rawValue)":["\#(plain.rawValue)"]}"#,
+                type: "m.direct",
+                content: #"{"\#(impostor.rawValue)":["\#(posing.rawValue)"],"\#(stranger.rawValue)":["\#(plain.rawValue)"],"\#(twin.rawValue)":["\#(twins.rawValue)"],"\#(late.rawValue)":["\#(lateRoom.rawValue)"]}"#,
                 in: account.key)
         }
         await open.waitUntilOwned()
@@ -97,15 +126,30 @@ struct LookAlikeNamesWindowTests {
         let title = { (room: RoomId) in
             list.displayed.first { $0.id == room }.map { Self.plain(RoomListText.title($0.title, locale: Locale(identifier: "en_US_POSIX"))) }
         }
-        await open.scene.settle { title(posing) != nil && title(plain) != nil }
+        await open.scene.settle { [posing, plain, twins, lateRoom].allSatisfy { title($0) != nil } }
+        let before = title(lateRoom)
 
         // Act
-        let titles = (title(posing), title(plain))
+        let named =
+            #"{"event_id":"$late-named:fabric.test","type":"m.room.member","state_key":"\#(late.rawValue)","sender":"\#(late.rawValue)","origin_server_ts":1700000600000,"content":{"membership":"join","displayname":"Xia"}}"#
+        open.scene.transport.answer(
+            .get, RoomLinksCompositionTests.syncPath, status: 200,
+            body: #"{"next_batch":"late1","rooms":{"join":{"\#(lateRoom.rawValue)":{"timeline":{"events":[\#(named)],"limited":false}}}}}"#)
+        await open.scene.settle { title(lateRoom) == "Xia" }
+        let titles = [posing, plain, twins, lateRoom].map(title)
+        let asides = [posing, plain, twins, lateRoom].map { room in list.displayed.first { $0.id == room }?.peerAside?.rawValue }
+        var headers: [String?] = []
+        for room in [posing, twins] {
+            try await open.showHeader(of: room)
+            headers.append(open.window.header.content.map { Self.plain($0.name) })
+        }
         await open.close()
 
         // Assert
-        #expect(titles.0 == "Alice (@zwsp:evil.test)")
-        #expect(titles.1 == "Zed")
+        #expect(before == late.rawValue)
+        #expect(titles == ["Alice", "Zed", "Yan and Yan", "Xia"])
+        #expect(asides == ["evil.test", nil, nil, nil])
+        #expect(headers == ["Alice", "Yan and Yan"])
     }
 
     /// `text` without the bidirectional isolates the strings put round names.

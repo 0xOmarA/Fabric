@@ -113,17 +113,21 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             }
             var people = DirectPeople.none
             var peerTitle: UserText?
+            var peerAside: ServerName?
             var face = ConversationFace.room
             if case .summarised(let record) = summary {
                 // Who the row is drawn as, by the one rule the header and the intro follow (`ConversationFaces`).
                 face = try ConversationFaces.face(of: row.room, own: own.user, summary: record, in: snapshot)
                 people = try Self.people(of: face, in: row.room, own: own.user, facts: facts, snapshot: snapshot)
+                // A direct message's title names the other person alone, never with their user ID (`PersonName`, lead
+                // 2026-11-23): the row's help tag carries the ID.
+                if let peer = people.peer, case .people = parameters.filter, record.directness == .direct, case .empty = record.displayName {
+                    peerTitle = try DepartedMemberName.read(of: peer, in: row.room, snapshot: snapshot) ?? UserText(peer.rawValue)
+                }
+                // A person from another server named like someone the account shares a conversation with: their server,
+                // dimmed after the name (`PersonAsides.lookAlike`).
                 if let peer = people.peer {
-                    if case .people = parameters.filter, record.directness == .direct, case .empty = record.displayName {
-                        peerTitle = try DepartedMemberName.read(of: peer, in: row.room, snapshot: snapshot) ?? UserText(peer.rawValue)
-                    } else if case .heroes = record.displayName {
-                        peerTitle = try LookAlikeNames.shownElsewhere(user: peer, in: row.room, in: snapshot)
-                    }
+                    peerAside = try PersonAsides.lookAlike(of: peer, in: row.room, own: own.user, snapshot: snapshot)?.server
                 }
             }
             var suspended = false
@@ -134,7 +138,8 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 RoomListEntry(
                     row: row, summary: summary, latest: source, access: access, alerts: hidden.contains(row.room) ? .hidden : .shown,
                     inviter: inviter, standing: knocked ? .knocked : row.standing, directPeer: people.peer, groupLead: people.lead,
-                    personAvatar: people.avatar, directOthers: people.others, peerTitle: peerTitle, face: face, directMessageDate: dates[row.room],
+                    personAvatar: people.avatar, directOthers: people.others, peerTitle: peerTitle, peerAside: peerAside, face: face,
+                    directMessageDate: dates[row.room],
                     outgoingSuspended: suspended, stack: people.stack))
         }
         return RoomListPage(entries: entries, continuation: page.continuation,
@@ -318,7 +323,8 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 directMessageDate: entry.directMessageDate, standing: entry.standing,
                 otherMembers: otherMembers(named: summary.displayName) ?? (entry.groupLead != nil ? entry.directOthers : nil), directPeer: entry.directPeer,
                 groupLead: entry.groupLead, personAvatar: entry.personAvatar, face: entry.face,
-                favourite: summary.tags.contains(.favourite), lowPriority: summary.tags.contains(.lowPriority), stack: entry.stack)
+                favourite: summary.tags.contains(.favourite), lowPriority: summary.tags.contains(.lowPriority), stack: entry.stack,
+                peerAside: entry.peerAside)
         case .notSummarised:
             guard let name = try? row.displayName.decoded() else {
                 return nil
@@ -556,6 +562,9 @@ nonisolated package struct RoomListEntry: Sendable {
     /// A one-to-one conversation's person with their user ID, when their name looks like someone else's the account
     /// knows; nil otherwise.
     package var peerTitle: UserText? = nil
+    /// The server of a one-to-one conversation's person from another server whose name looks like that of someone the
+    /// account shares a conversation with (`PersonAsides.lookAlike`), shown dimmed after the name; nil otherwise.
+    package var peerAside: ServerName? = nil
     /// Who the row is drawn as (`ConversationFaces`).
     package var face: ConversationFace = .room
     /// The timestamp selected by the DMs page query.

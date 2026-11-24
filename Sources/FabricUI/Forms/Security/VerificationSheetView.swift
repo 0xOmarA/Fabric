@@ -61,6 +61,8 @@ struct VerificationSheetView: View {
             progress(waiting)
         } else if waitsForPeer {
             progress(sentence)
+        } else if case .finished(let result) = model.state.step {
+            ended(result)
         } else {
             instruction(sentence)
         }
@@ -80,6 +82,30 @@ struct VerificationSheetView: View {
             instruction(sentence)
         } action: {
             EmptyView()
+        }
+    }
+
+    /// An ended flow's sentence after its mark (C-39): a completed check, one still waiting for keys and one that did not
+    /// verify each look different, never like a step still in progress.
+    private func ended(_ result: VerificationResult) -> some View {
+        let mark = Self.endMark(of: result)
+        return FormFeedbackLine(.progress) {
+            FormFeedbackLine<EmptyView, EmptyView, EmptyView>.warningGlyph(
+                FabricSymbol.image(SymbolUse(mark.symbol, FormFeedbackStyle.progressSide)), tint: colour(mark.ink))
+        } words: {
+            instruction(sentence)
+        } action: {
+            EmptyView()
+        }
+    }
+
+    /// The mark of an ended flow: a green tick once verified, a clock while the verified device's keys are still to
+    /// come, a red exclamation mark when the check was cancelled, timed out or failed.
+    static func endMark(of result: VerificationResult) -> (symbol: SymbolName, ink: ColourRole) {
+        switch result {
+        case .verified: (.checkmarkCircleFill, .primaryGreen)
+        case .verifiedWithoutSecrets: (.clockArrowCirclepath, .metaText)
+        case .cancelled, .timedOut, .failed: (.exclamationmarkCircle, .inputError)
         }
     }
 

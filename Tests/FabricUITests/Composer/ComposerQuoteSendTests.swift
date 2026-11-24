@@ -147,6 +147,24 @@ struct ComposerQuoteSendTests {
         }
     }
 
+    /// A table row pasted into a quote, then bold typed after it: the tab costs the message neither its quote nor its bold;
+    /// the HTML and the body hold the tab (owner-1123-B).
+    @Test func tableRowPastedIntoAQuoteKeepsItsFormatting() {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+
+        // Act
+        keyboard.type("> ")
+        keyboard.view.paste(.plain("name\tvalue"), changeCount: 0)
+        keyboard.type(" and **b**")
+        let sent = keyboard.sent
+
+        // Assert
+        #expect(sent.html == "<blockquote>name\tvalue and <strong>b</strong></blockquote>")
+        #expect(sent.body == "> name\tvalue and b")
+    }
+
     /// Plain text pasted with a `>` keeps the character as typed (it is not turned into a quote, as Slack leaves pasted
     /// text), so the other side receives the `>`.
     @Test func pastedTextStartingWithAMarkerKeepsIt() {

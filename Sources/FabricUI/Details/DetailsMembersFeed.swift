@@ -311,11 +311,13 @@ package final class DetailsMembersFeed: FrameClient {
         }
         let reported = item.membership == .join ? presence(item.id) : nil
         let unverified = item.id == facts.own ? [] : withoutKeys(item.id)
-        return DetailsMember(
+        var member = DetailsMember(
             id: item.id, name: name, avatar: .defaultAvatar(userID: item.id), photo: photo, isYou: item.id == facts.own,
             isVerified: item.id != facts.own && verified(item.id), presence: reported?.presence, status: reported?.status,
             role: listsDevices && !unverified.isEmpty ? L10n.trustMemberDevicesNotVerified(devices: unverified.joined(separator: ", ")) : roleWords(of: item.id, facts: facts),
             unverifiedDevices: unverified, request: request)
+        member.aside = item.aside?.text
+        return member
     }
 
     /// Formats request times for a standalone Members feed.

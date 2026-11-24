@@ -10,7 +10,7 @@ package import FabricProtocol
 /// and mentions typed as text are detected, the document is serialised with `HTMLSerializer`, and the HTML is parsed
 /// back: when the parsed document's visible text equals the composer's, the message carries the HTML and a `body`
 /// from the export projection (pills as names, quotes as `> `, list items as `- ` or `1. `, every spoiler as the
-/// spec's `[Spoiler]` fallback, never its text); when it differs (a tab, which HTML collapses), the message is sent as
+/// spec's `[Spoiler]` fallback, never its text); when it differs (a form feed, which HTML collapses), the message is sent as
 /// plain text whose `body` is that same export projection, so a quote keeps its `> ` and a list its markers in what
 /// the other side receives and in what an edit opens (owner report 2026-11-23: a quote sent as plain text lost its
 /// `>`), and each spoiler is its fallback there too (a spoiler is never sent without `formatted_body` carrying its
@@ -97,10 +97,11 @@ package struct OutgoingText: Sendable, Hashable {
         }
     }
 
-    /// Whether two visible texts are equal once no-break spaces count as spaces, which is how the serialiser
-    /// keeps spaces HTML would collapse.
+    /// Whether two visible texts are equal once no-break spaces and tabs count as spaces: the serialiser keeps spaces
+    /// HTML would collapse as no-break spaces, and a tab outside code is drawn by HTML as one space (owner-1123-B: a
+    /// pasted tab no longer costs a message its formatting; the plain `body` keeps the tab).
     private static func sameVisibleText(_ parsed: String, _ composed: String) -> Bool {
-        let spaced = { (text: String) in text.unicodeScalars.map { $0 == "\u{00A0}" ? " " : $0 } }
+        let spaced = { (text: String) in text.unicodeScalars.map { $0 == "\u{00A0}" || $0 == "\t" ? " " : $0 } }
         return spaced(parsed) == spaced(composed)
     }
 
