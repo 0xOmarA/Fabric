@@ -117,6 +117,8 @@ def k27(t: Row) -> None:
                 cell = message_cell(tree, words)
                 tries += 1
             if cell is None or not on_screen(tree, cell):
+                window = next((frame_of(n) for n in tree if n["role"] == "AXWindow" and n.get("frame")), None)
+                t.note(f"{words}: not on screen after {tries} scrolls; cell {frame_of(cell) if cell else None}, window {window}")
                 problems.append(f"{words}: not brought on screen")
                 continue
             away()
@@ -129,6 +131,11 @@ def k27(t: Row) -> None:
                     break
                 time.sleep(0.3)
             if not cells:
+                tree = app.tree()
+                box = frame_of(cell)
+                near = [(n["role"], kit.name_of(n), [round(v) for v in frame_of(n)]) for n in tree
+                        if n["role"] in ("AXButton", "AXToolbar", "AXGroup") and n.get("frame") and box[1] - 60 <= frame_of(n)[1] <= box[1] + box[3]]
+                t.note(f"{words}: no bar; the row at {[round(v) for v in box]}; near it {near[:14]}")
                 problems.append(f"{words}: no bar while the pointer rests on it")
                 continue
             names = [kit.name_of(n) for n in cells]
