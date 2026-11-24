@@ -48,7 +48,8 @@ app_shipped_locales() {
 }
 
 # app_render_info_plist APP: the one Info.plist from Packaging/Info.plist.template and Identity.plist, without
-# LSUIElement (the agent role sets `.prohibited` itself, PN 1.2.1), linted.
+# LSUIElement (the agent role sets `.prohibited` itself, PN 1.2.1; only a gui test copy adds it,
+# `app_mark_suite_accessory`), linted.
 app_render_info_plist() {
     local app="$1" plist="$1/Contents/Info.plist" identifier name display version build locales locale
     identifier="$(app_identity_value BundleIdentifier)" || return 1
@@ -101,6 +102,16 @@ app_strip_suite_claims() {
             plutil -remove "$key" "$plist" || app_fail "cannot remove $key from $plist" || return 1
         fi
     done
+}
+
+# app_mark_suite_accessory APP: a gui test copy's Info.plist declares LSUIElement, so the copy checks in with the window
+# server as an accessory application and macOS never brings it forward when it is launched: LaunchServices decides that
+# at check-in, before the app's first statement runs, and with a sibling test copy in front it brought every launch
+# forward despite NSWorkspace's `activates = false` (row D12, 2026-11-23: a copy that took the front got another tool's
+# Escape). The copy makes itself a regular application at once as the real app does (`InstanceGate`), so its Dock tile,
+# menu bar and a deliberate raise are as before; the real app's Info.plist carries no LSUIElement.
+app_mark_suite_accessory() {
+    plutil -replace LSUIElement -bool true "$1/Contents/Info.plist" || app_fail "cannot write LSUIElement to $1" || return 1
 }
 
 # app_check_suite_claims APP: a bundle that carries `FabricTestSuite` holds none of APP_CLAIM_KEYS; the real app is not
