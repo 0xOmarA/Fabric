@@ -321,7 +321,7 @@ struct FormsRenders {
                 ["Alice Liddell", "Planning", "lobby", "Unnamed conversation", "Joined"]
             ),
         ]
-        let absent: [String: [String]] = ["space-browser-names": ["!", "example.org", "Third line"]]
+        let absent: [String: [String]] = ["space-browser-names": ["!", ":example.org"]]
 
         // Act
         let run = try await DesignScene.run(seeding: ShellRenders.parts) { scene, _ in
