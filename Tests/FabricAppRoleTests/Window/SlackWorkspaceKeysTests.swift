@@ -74,7 +74,11 @@ struct SlackWorkspaceKeysTests {
         #expect(tookPrevious && afterPrevious == space, "\(SlackWindowKeysTests.takers)")
     }
 
-    /// ⇧⌘Y opens the account's Settings on its status field; under a sheet it opens nothing.
+    /// ⇧⌘Y opens the account's Settings on its status field; under a sheet it opens nothing. The Status field takes the
+    /// request, which ends there: whether it already did when the press returns depends on whether the Settings form was
+    /// built and updated within the press (it was when an earlier test of the process had opened Settings), so the test
+    /// waits for the request to end rather than reading it at once. A window that never becomes key gets no keyboard
+    /// from SwiftUI, so the field's own focus is the real-window row's to read.
     @Test func commandShiftYOpensTheStatusFieldOutsideASheet() async throws {
         // Arrange
         SlackWindowKeysTests.takers = []
@@ -91,12 +95,14 @@ struct SlackWorkspaceKeysTests {
         main.makeFirstResponder(composer)
         let fromBox = try SlackWindowKeysTests.press(key, in: main, open: open)
         let pane = open.window.settingsModel.pane
-        let focus = open.window.settingsModel.focus
+        await open.scene.settle { open.window.settingsModel.focus == nil }
+        let taken = open.window.settingsModel.focus == nil
         await open.close()
 
         // Assert
         #expect(!underSheet && afterSheet != .statusField, "\(SlackWindowKeysTests.takers)")
-        #expect(fromBox && pane == .account(open.account.key, tab: .accountInformation) && focus == .statusField, "\(SlackWindowKeysTests.takers) \(pane) \(String(describing: focus))")
+        #expect(fromBox && pane == .account(open.account.key, tab: .accountInformation), "\(SlackWindowKeysTests.takers) \(pane)")
+        #expect(taken, "the Status field never took the request: \(String(describing: open.window.settingsModel.focus))")
     }
 
     /// ⌘W with Settings in front closes Settings and leaves the main window's conversation; under a sheet it leaves
