@@ -375,7 +375,7 @@ extension ActionButtonView {
         /// Resolves the create mark into the backing layer's ink.
         private static func tinted(_ image: NSImage?, _ colour: NSColor) -> NSImage? {
             guard let image else { return nil }
-            return NSImage(size: image.size, flipped: false) { rect in
+            return NSImage(size: image.size, flipped: false) { @Sendable rect in
                 image.draw(in: rect)
                 colour.set()
                 rect.fill(using: .sourceAtop)
