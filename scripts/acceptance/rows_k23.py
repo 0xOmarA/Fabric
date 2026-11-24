@@ -407,7 +407,16 @@ def cards_at(t: Row, app: kit.App, size: str, not_run: List[str]) -> List[str]:
             named = sorted({kit.name_of(n) for n in app.tree() if n["role"] in ("AXButton", "AXCell", "AXRadioButton")})[:40]
             problems.append(f"{what}: hovering the message shows no More actions button (buttons: {named})")
             return
-        app.click(f"path={button['path']}", real_pointer=True)
+        # The button is found again just before each try: a tooltip window that comes or goes renumbers the windows.
+        for attempt in range(3):
+            try:
+                app.click(f"path={button['path']}", real_pointer=True)
+                break
+            except Fail as failure:
+                if "no element matches" not in str(failure) or attempt == 2:
+                    raise
+                time.sleep(0.4)
+                button = more_button() or button
         time.sleep(1.0)
         cards = menu_cards()
         if not cards:
