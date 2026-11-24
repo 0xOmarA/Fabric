@@ -1,6 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricCore
+import FabricE2EE
 @testable import FabricPresentation
 import FabricStore
 import FabricSync
@@ -126,23 +127,25 @@ struct OneHoverBarTests {
         let own = try header("$own:example.org", .own, .unedited, .notEncrypted)
         let edited = try header("$edited:example.org", .others, .edited, .notEncrypted)
         let encrypted = try header("$sealed:example.org", .others, .unedited, .decrypted(.verified))
-        let echo = { (phase: OutgoingPhase, kind: OutgoingKind) throws -> TimelineItem in
-            let transaction = try TransactionId("t-\(phase)-\(kind)")
+        let sentAs = try EventId("$sent:example.org")
+        let echo = { (name: String, phase: OutgoingPhase, kind: OutgoingKind) throws -> TimelineItem in
+            let transaction = try TransactionId(name)
             return TimelineItem(
                 id: .item(.outgoing(transaction)),
                 content: .outgoing(OutgoingEchoItem(transaction: transaction, kind: kind, body: UserText("Hi"), phase: phase, queue: .waiting)))
         }
         let recents = ["🎉", "👀", "✅"]
         let full: [TimelineHoverBar.Cell] = recents.map { .emoji($0) } + [.addReaction, .replyInThread, .forward, .reply, .more]
+        let allButMore = Set(full.dropLast())
 
         // Act
         let main = try [
-            ("others", others), ("own", own), ("edited", edited), ("encrypted", encrypted), ("queued echo", echo(.queued, .message)),
-            ("sending echo", echo(.sending, .message)), ("sent echo", echo(.sent, .message)),
+            ("others", others), ("own", own), ("edited", edited), ("encrypted", encrypted), ("queued echo", echo("t-queued", .queued, .message)),
+            ("sending echo", echo("t-sending", .sending, .message)), ("sent echo", echo("t-sent", .sent(sentAs), .message)),
         ].map { ($0.0, HoverBarCells.cells(for: $0.1, context: context, recents: recents).cells) }
         let thread = HoverBarCells.cells(for: others, context: inThread, recents: recents).cells
-        let picture = HoverBarCells.cells(for: try echo(.sending, .media), context: context, recents: recents).cells
-        let sentEcho = HoverBarCells.cells(for: try echo(.sent, .message), context: context, recents: recents)
+        let picture = HoverBarCells.cells(for: try echo("t-picture", .sending, .media), context: context, recents: recents).cells
+        let sentEcho = HoverBarCells.cells(for: try echo("t-sent", .sent(sentAs), .message), context: context, recents: recents)
 
         // Assert
         for (name, cells) in main {
@@ -150,6 +153,6 @@ struct OneHoverBarTests {
         }
         #expect(thread == full.filter { $0 != .replyInThread })
         #expect(picture == full.filter { $0 != .forward })
-        #expect(sentEcho.disabled == Set<TimelineHoverBar.Cell>(full.filter { $0 != .more }), "an echo names no event: \(sentEcho.disabled)")
+        #expect(sentEcho.disabled == allButMore, "an echo's row names no event: \(sentEcho.disabled)")
     }
 }
