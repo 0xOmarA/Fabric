@@ -25,11 +25,18 @@ package enum DepartedMemberName {
         else {
             return nil
         }
-        for raw in try snapshot.query(MemberEventsQuery.newestFirst, Parameters(roomNid, user.rawValue, searched)) {
-            guard let name = lastName(in: raw) else {
-                continue
+        return try lastName(of: user, in: roomNid, store: snapshot).map(UserText.init)
+    }
+
+    /// The display name of the newest of `user`'s stored member events in `room` that names one (its content's, else its
+    /// previous content's), whatever their membership now; nil when none of the newest `searched` names them.
+    static func lastName<Store: RoomStateQuerying & ~Copyable>(of user: UserId, in room: RoomNid, store: borrowing Store)
+        throws(StoreFailure) -> String?
+    {
+        for raw in try store.query(MemberEventsQuery.newestFirst, Parameters(room, user.rawValue, searched)) {
+            if let name = lastName(in: raw) {
+                return name
             }
-            return UserText(name)
         }
         return nil
     }
