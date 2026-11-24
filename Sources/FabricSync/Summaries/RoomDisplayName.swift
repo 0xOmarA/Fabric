@@ -13,7 +13,7 @@ package enum RoomDisplayName: Sendable, Equatable {
     case named(UserText)
     /// The canonical alias.
     case alias(RoomAlias)
-    /// Up to five heroes' disambiguated names and the count of further members.
+    /// Up to five heroes' names, each alone (`PersonName`), and the count of further members.
     case heroes([UserText], others: Int)
     /// No other members; names of members who left.
     case empty(formerMembers: [UserText])
@@ -69,13 +69,14 @@ enum ResolvedRoomName: Sendable, Hashable {
     /// `RoomDisplayName.roomId`.
     case roomId(RoomId)
 
-    /// The value consumers receive.
+    /// The value consumers receive: a person a name lists is named alone (`PersonName`), also in a name stored with a
+    /// member's disambiguated name before that rule, so no title carries a user ID after a name.
     var displayName: RoomDisplayName {
         switch self {
         case .named(let name): .named(UserText(name))
         case .alias(let alias): .alias(alias)
-        case .heroes(let names, let others): .heroes(names.map(UserText.init), others: others)
-        case .empty(let former): .empty(formerMembers: former.map(UserText.init))
+        case .heroes(let names, let others): .heroes(names.map { UserText(PersonName.alone($0)) }, others: others)
+        case .empty(let former): .empty(formerMembers: former.map { UserText(PersonName.alone($0)) })
         case .invitedBy(let inviter): .invitedBy(UserText(inviter))
         case .roomId(let room): .roomId(room)
         }

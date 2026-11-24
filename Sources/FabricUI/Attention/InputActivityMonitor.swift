@@ -7,7 +7,7 @@ package import AppKit
 /// from the system-wide idle source when it evaluates (PN 1.3.6). The monitor passes every event on unchanged.
 ///
 /// ```swift
-/// let monitor = InputActivityMonitor { publisher.recordInput() }
+/// let monitor = InputActivityMonitor { _ in publisher.recordInput() }
 /// monitor.start()
 /// ```
 package final class InputActivityMonitor {
@@ -17,13 +17,13 @@ package final class InputActivityMonitor {
         .leftMouseDragged, .magnify, .swipe, .rotate, .gesture,
     ]
 
-    /// Called for each input event.
-    private let onInput: @MainActor () -> Void
+    /// Called with each input event.
+    private let onInput: @MainActor (NSEvent) -> Void
     /// The installed monitor.
     private var monitor = InstalledMonitor.none
 
     /// A stopped monitor reporting to `onInput`.
-    package init(onInput: @escaping @MainActor () -> Void) {
+    package init(onInput: @escaping @MainActor (NSEvent) -> Void) {
         self.onInput = onInput
     }
 
@@ -35,7 +35,7 @@ package final class InputActivityMonitor {
         let onInput = onInput
         let token = NSEvent.addLocalMonitorForEvents(matching: Self.inputEvents) { event in
             MainActor.assumeIsolated {
-                onInput()
+                onInput(event)
             }
             return event
         }

@@ -124,6 +124,10 @@ open class MemberLookupField: NSSearchField {
             attributes[.font] = font
         }
         placeholderAttributedString = NSAttributedString(string: placeholder, attributes: attributes)
+        // A new text colour resets the field editor's typing attributes: its tight line is given back.
+        if let editor = currentEditor() {
+            SetupEditorLine.tighten(editor, font: font)
+        }
         needsDisplay = true
     }
 
@@ -174,19 +178,83 @@ open class MemberLookupCell: AccessibleSearchCell {
     open func editingRect(forBounds rect: NSRect) -> NSRect {
         let font = font ?? .systemFont(ofSize: NSFont.systemFontSize)
         let text = searchTextRect(forBounds: rect)
-        let top = SetupEditorLine.top(of: font, secure: false, middle: rect.midY)
-        return NSRect(x: text.minX, y: top, width: text.width, height: SetupEditorLine.height(of: font))
+        let top = SetupEditorLine.top(of: font, secure: false, middle: rect.midY, tight: true)
+        return NSRect(x: text.minX, y: top, width: text.width, height: SetupEditorLine.tightHeight(of: font))
     }
 
-    /// The editor of a click sits on the resting text's line.
+    /// The field editor that keeps the tight line (`TightFieldEditor`), kept with the cell.
+    private var tightEditor: TightFieldEditor?
+
+    /// A field editor that keeps the tight line.
+    override open func fieldEditor(for controlView: NSView) -> NSTextView? {
+        guard let font else {
+            return super.fieldEditor(for: controlView)
+        }
+        let editor = tightEditor ?? TightFieldEditor.make(for: font)
+        editor.tightStyle = SetupEditorLine.tightStyle(of: font)
+        tightEditor = editor
+        return editor
+    }
+
+    /// The placeholder held aside while the field editor is up (`SetupPlaceholderHold`): AppKit's search cell draws its
+    /// own 2 pt above the editor's line while the field has the keyboard and holds nothing.
+    private var hold = SetupPlaceholderHold()
+
+    /// The placeholder; one set while the field is edited is held until editing ends.
+    override open var placeholderAttributedString: NSAttributedString? {
+        get { super.placeholderAttributedString }
+        set {
+            if !hold.take(newValue) {
+                super.placeholderAttributedString = newValue
+            }
+        }
+    }
+
+    /// The placeholder assistive applications read, held or not.
+    override open func accessibilityPlaceholderValue() -> String? {
+        hold.held?.string ?? super.accessibilityPlaceholderValue()
+    }
+
+    /// The editor of a click sits on the resting text's line; the placeholder is held aside first.
     override open func edit(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, event: NSEvent?) {
+        holdPlaceholder()
         super.edit(withFrame: editingRect(forBounds: controlView.bounds), in: controlView, editor: textObj, delegate: delegate, event: event)
+        SetupEditorLine.tighten(textObj, font: font)
     }
 
-    /// The editor of focus moved into the field sits on the resting text's line.
+    /// The editor of focus moved into the field sits on the resting text's line; the placeholder is held aside first.
     override open func select(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, start selStart: Int, length selLength: Int) {
+        holdPlaceholder()
         super.select(
             withFrame: editingRect(forBounds: controlView.bounds), in: controlView, editor: textObj, delegate: delegate, start: selStart, length: selLength)
+        SetupEditorLine.tighten(textObj, font: font)
+    }
+
+    /// Takes the placeholder from AppKit and holds it, once per editing.
+    private func holdPlaceholder() {
+        guard !hold.editing else { return }
+        let placeholder = SetupPlaceholderHold.release(from: self)
+        hold.begin(holding: placeholder)
+    }
+
+    /// The field editor goes: the held placeholder is the cell's again.
+    override open func endEditing(_ textObj: NSText) {
+        SetupEditorLine.tighten(textObj, font: nil)
+        super.endEditing(textObj)
+        if hold.editing {
+            let placeholder = hold.end()
+            super.placeholderAttributedString = placeholder
+        }
+    }
+
+    /// The glyph, the cancel button and the text as AppKit draws them, then, while the field is edited and holds nothing,
+    /// the held placeholder on the field editor's line.
+    override open func drawInterior(withFrame cellFrame: NSRect, in controlView: NSView) {
+        super.drawInterior(withFrame: cellFrame, in: controlView)
+        guard let held = hold.held, let editor = (controlView as? NSControl)?.currentEditor(), editor.string.isEmpty else {
+            return
+        }
+        SetupEditorLine.draw((held, 0), in: editingRect(forBounds: cellFrame), cell: self, tight: font)
     }
 
     /// No search button: the field draws the glyph.

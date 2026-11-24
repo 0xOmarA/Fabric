@@ -63,6 +63,7 @@ struct FirstClickInventoryTests {
         "ComposerPlaceholderLabel": "the message box's placeholder, inside the box",
         "ComposerSymbolButton": "the composer's emoji, mention and formatting toggles",
         "ComposerTextView": "the message box's text: the click puts the caret in it",
+        "CentredLineLabel": "a passive one-line label (a badge, a suggestion's words, a rail tile's initials): the click does nothing of its own",
         "DetailsSelectableLabel": "the profile card's name, ID, status and local time: the click starts a text selection on this Mac, nothing is sent",
         "SegmentedControlView": "chooses an available local section",
         "ContentButton": "a banner's or state's action that opens or reloads something here (Open Settings…, Sign In Again, Try Again, Clear search), a details row's Try Again on the shared conversations, a sheet's and a banner's close",

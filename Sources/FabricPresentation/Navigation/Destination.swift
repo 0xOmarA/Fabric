@@ -156,9 +156,10 @@ nonisolated package enum SettingsPaneKind: Sendable, Hashable, CaseIterable {
     /// Accessibility.
     case accessibility
 
-    /// The panes available from the Settings list, in display order.
+    /// The panes available from the Settings list, in display order: Keyboard Shortcuts among them again, where every
+    /// shortcut is changed (the owner's order of 2026-11-21, A141).
     package static let allCases: [Self] = [
-        .notifications, .appearance, .messagesAndMedia, .calls, .privacyAndSecurity, .agents, .storage, .sync, .advanced, .accessibility,
+        .notifications, .appearance, .messagesAndMedia, .shortcuts, .calls, .privacyAndSecurity, .agents, .storage, .sync, .advanced, .accessibility,
     ]
 
     /// The pane this row opens, with no request selected on Agents.

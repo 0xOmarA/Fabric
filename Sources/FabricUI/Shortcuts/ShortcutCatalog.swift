@@ -29,8 +29,8 @@ package enum ShortcutCatalog {
                 .replacingOccurrences(of: "&#92;", with: "\\")
             let pointer = matching.compactMap { bindings.pointerGesture(for: $0) }.first
             let shown = matching.isEmpty ? original : keyLabels(keys, pointer: pointer)
-            let name = matching.first.map(title) ?? source.title
-            return Row(id: "slack.\(source.id)", section: source.section, title: name, keys: shown, available: !matching.isEmpty)
+            let name = matching.first.map(title) ?? shownTitle(source.title)
+            return Row(id: "slack.\(source.id)", section: shownSection(source.section), title: name, keys: shown, available: !matching.isEmpty)
         }
         let further = commands.filter { $0.slackRows.isEmpty }.compactMap { command -> Row? in
             let keys = bindings.keys(for: command)
@@ -41,6 +41,25 @@ package enum ShortcutCatalog {
         return published + further
     }
 
+    /// A reference section as the panel heads it: the reference's own section names, never another app's name (A142).
+    package static func shownSection(_ section: String) -> String {
+        switch section {
+        case "Slack basics": "Basics"
+        case "Help article and linked keyboard guide": "More shortcuts"
+        default: section
+        }
+    }
+
+    /// A reference action as the panel names it when no Fabric command takes it: Fabric's name where the reference names
+    /// its own app (A142).
+    package static func shownTitle(_ title: String) -> String {
+        switch title {
+        case "Quit Slack": "Quit Fabric"
+        case "Reload the current Slack window": "Reload the current window"
+        default: title
+        }
+    }
+
     /// The localized command name displayed in Settings.
     package static func title(_ command: ShortcutCommand) -> String {
         switch command.title {
@@ -48,6 +67,24 @@ package enum ShortcutCatalog {
         case .space(let slot): L10n.menuSpace(number: slot.rawValue)
         case .pinned(let place): L10n.menuGoToPinned(number: place.rawValue)
         }
+    }
+
+    /// The binding texts shown in a Settings row.
+    package struct Assignment {
+        /// The keys and pointer gesture that currently act.
+        package let current: String
+        /// The command's shipped keys or pointer gesture.
+        package let defaults: String
+        /// Whether this installation has a choice of its own.
+        package let customized: Bool
+    }
+
+    /// Returns the row's current and shipped labels from the supplied binding store.
+    package static func assignment(for command: ShortcutCommand, bindings: ShortcutBindings) -> Assignment {
+        Assignment(
+            current: keyLabels(bindings.keys(for: command), pointer: bindings.pointerGesture(for: command)),
+            defaults: keyLabels(command.defaultKeys, pointer: command.pointerDefault),
+            customized: bindings.hasOverride(for: command))
     }
 
     /// Appends the current keys to the title of a control's tooltip.
@@ -74,6 +111,7 @@ extension ShortcutScope {
     /// A localized section title.
     package var title: String {
         switch self {
+        case .application: L10n.shortcutScopeApplication()
         case .window, .windowOutsideComposer, .windowOutsideSearchResults, .windowOutsideConversationTabs, .conversationTabs: L10n.shortcutsScopeWindow()
         case .sidebar, .sidebarDivider: L10n.shortcutsScopeSidebar()
         case .message: L10n.shortcutsScopeMessage()
