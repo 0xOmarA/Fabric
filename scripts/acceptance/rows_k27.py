@@ -1,7 +1,7 @@
 """K27: one hover bar for every message (the owner's report of 2026-11-24: "Some messages get the correct hover thing.
 Others get a smaller one, like a very, very, very small one to the left with just the three dots").
 
-The row seeds a room with twenty-two messages from alice, bob and carol: runs of one sender, long sentences that reach
+The row seeds a room with twenty-two messages from alice, bob and carol in three runs of one sender, long sentences that reach
 under the bar's place, a reply, an edited message and one with a reaction. It signs alice in, makes the window 760 wide and as tall as the built-in display allows, marks the conversation read (no unread banner over the top messages), brings the
 copy forward (its hover bar answers the pointer only in the key window), and rests the pointer, with mouse-moved events
 the real pointer (the copy is in front; the window under the point is checked to be the copy's first) on each of the
@@ -37,11 +37,16 @@ def frame_of(node: Dict[str, Any]) -> Frame:
 
 
 def bar_cells(tree: List[Dict[str, Any]], near: Frame) -> List[Dict[str, Any]]:
-    """The bar's cells over the row at `near`: buttons named as the bar names its cells, lying from 60 pt above the
-    row's top to its bottom, left to right."""
+    """The bar's cells over the row at `near`: the buttons inside the bar (the toolbar lying from 60 pt above the row's
+    top to its bottom), left to right; a message's own reaction pills and their Add Reaction lie outside it."""
+    bars = [n for n in tree if n["role"] == "AXToolbar" and n.get("frame") and frame_of(n)[2] > 0
+            and near[1] - 60 <= frame_of(n)[1] <= near[1] + near[3]]
+    if not bars:
+        return []
+    bar = frame_of(bars[0])
     cells = [n for n in tree if n["role"] == "AXButton" and n.get("frame") and frame_of(n)[2] > 0
-             and (kit.name_of(n) in TAIL or str(n.get("description") or "").startswith("React with "))
-             and near[1] - 60 <= frame_of(n)[1] <= near[1] + near[3]]
+             and bar[0] - 0.5 <= frame_of(n)[0] and frame_of(n)[0] + frame_of(n)[2] <= bar[0] + bar[2] + 0.5
+             and bar[1] - 0.5 <= frame_of(n)[1] and frame_of(n)[1] + frame_of(n)[3] <= bar[1] + bar[3] + 0.5]
     return sorted(cells, key=lambda n: frame_of(n)[0])
 
 
@@ -52,8 +57,8 @@ def k27(t: Row) -> None:
     room = alice.create_room(ROOM, invite=[bob.user_id, carol.user_id])
     bob.join(room)
     carol.join(room)
-    senders = [alice, alice, bob, bob, bob, carol, alice, carol, carol, bob, alice, alice, bob, carol, alice, bob, carol, carol,
-               alice, bob, alice, carol]
+    # Three runs of one sender (first messages and continuations), so the twenty newest fit one tall window.
+    senders = [alice] * 7 + [bob] * 7 + [carol] * 8
     events: List[str] = []
     for index, person in enumerate(senders):
         body = f"bar message {index + 1:02d}: " + (LONG if index in (10, 15, 19) else "short")
