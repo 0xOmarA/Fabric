@@ -272,10 +272,53 @@ package enum SuiteRows {
             }
             largest = max(largest, offset)
         }
+        /// The list's scroll view, or the table, whose place on screen the row judges.
+        let list: NSView = table.enclosingScrollView ?? table
         return [
             "table": String(describing: type(of: table)), "tableLabel": table.accessibilityLabel() ?? "", "loaded": loaded, "off": off,
             "largest": (Double(largest) * 10).rounded() / 10, "window": window.windowNumber,
+            "frame": rounded(list.convert(list.bounds, to: nil)), "shownFrame": rounded(shownFrame(of: list)),
         ]
+    }
+
+    /// Where `view` is drawn across this frame: its frame in its window, moved along x by how far Core Animation's
+    /// presentation of its layer and of every ancestor's layer stands from the model (a slide in progress), and as wide as
+    /// its layer's presentation (a width in progress). The model frame when nothing animates.
+    static func shownFrame(of view: NSView) -> NSRect {
+        var frame = view.convert(view.bounds, to: nil)
+        var current: NSView? = view
+        // A plain loop over the ancestors (no closure over the frame; see `placement(of:in:)`).
+        while let step = current {
+            if let layer = step.layer, let shown = layer.presentation() {
+                frame.origin.x += shown.position.x - layer.position.x
+                if step === view {
+                    frame.size.width = shown.bounds.width
+                }
+            }
+            current = step.superview
+        }
+        return frame
+    }
+
+    /// Every layer under `windows`' content views that carries an animation now, as "its view's class or the layer's
+    /// class: its animation keys", so a row can tell a slide, a fade or a picture laid over the window from a still frame.
+    static func animating(in windows: [NSWindow]) -> [String] {
+        var found: [String] = []
+        for window in windows {
+            guard let root = window.contentView?.layer else {
+                continue
+            }
+            /// The layers left to visit.
+            var pending: [CALayer] = [root]
+            while let layer = pending.popLast() {
+                if let keys = layer.animationKeys(), !keys.isEmpty {
+                    let owner = layer.delegate.map { String(describing: type(of: $0)) } ?? String(describing: type(of: layer))
+                    found.append("\(owner): \(keys.sorted().joined(separator: ","))")
+                }
+                pending.append(contentsOf: layer.sublayers ?? [])
+            }
+        }
+        return found
     }
 
     /// One row's JSON object.
@@ -412,7 +455,7 @@ package enum SuiteRows {
             }
             var read: [String: Any] = [
                 "tick": ticks.count, "at": started.elapsed().milliseconds.rounded() / 1_000, "rows": SuiteRows.rows(in: windows),
-                "tables": SuiteRows.placements(in: windows), "panels": SuiteRows.panels(in: windows),
+                "tables": SuiteRows.placements(in: windows), "panels": SuiteRows.panels(in: windows), "animating": SuiteRows.animating(in: windows),
                 "draws": draws, "layouts": layouts,
             ]
             if pictures {
