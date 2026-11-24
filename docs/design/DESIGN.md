@@ -12877,10 +12877,15 @@ none of these marks is a character of the text, so the text is exactly what is s
   carries its own bullet.
 - Quote: a bar in `quoteBar` (a fifth of the text size, at least 2 pt, round-ended) beside all the quote's lines,
   the text 1.2 text sizes in.
-- Inline code: Monaco in `inlineCodeText` on a chip of `inlineCodeFill` with a 1 pt `inlineCodeEdge`, 3 pt corners,
-  and the message chip's padding of 3 pt on each side, 2 pt above and 1 pt below. The field reserves room for the
-  chip and its border on every wrapped line and keeps adjacent text and insertion points clear of the border.
-- Code block: Monaco in `codeText` on one box of `codeBlockFill` with a 1 pt `codeBlockEdge` and 4 pt corners behind
+- Inline code: Monaco at the inline code role's size (13 pt beside the 15 pt text, the sent message's) in
+  `inlineCodeText` on a chip of `inlineCodeFill` with a 1 pt `inlineCodeEdge`, 3 pt corners, and the message chip's
+  padding of 3 pt on each side, 2 pt above and 1 pt below. The chip's side (padding and edge, 4 pt) is the only room
+  between the code and the text beside it, as in the sent message: the chip meets the space before and after it, and a
+  line holding code does not move. A paragraph that starts with code starts 4 pt in; where a wrap meets a chip, the
+  chip is cut flush with the text column. The caret at either edge of a chip stands inside it, halfway between its
+  edge and its code.
+- Code block: Monaco at the sent message's code block size (12 pt on 18 pt lines beside the 15 pt text) in
+  `codeText` on one box of `codeBlockFill` with a 1 pt `codeBlockEdge` and 4 pt corners behind
   all the block's lines, across the text's whole width whatever the lines' lengths; the code sits 7 pt inside the
   box's sides (the message list's `codeInset`).
 - The empty line the caret stands on in a block is drawn as that block (an empty next item shows its number, an empty
