@@ -1921,6 +1921,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// What is said when the typed server publishes no policy server key.
     case roomAdminPolicyNotOffered
 
+    /// What is said under the policy server field while the typed server is checked (C-206).
+    case roomAdminPolicyChecking
+
+    /// What is said when the policy server field holds text that is not a server name (C-206).
+    case roomAdminPolicyNotAServer
+
+    /// What is said when Fabric could not read who has joined the conversation to check the policy server (C-206).
+    case roomAdminPolicyMembersUnread
+
+    /// What is said when the typed policy server could not be reached (C-206).
+    case roomAdminPolicyUnreachable
+
     /// The button that names the policy server.
     case roomAdminPolicyUse
 
@@ -10663,6 +10675,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" doesn't offer a policy server."),
+            ])
+        case .roomAdminPolicyChecking:
+            return L10nTemplate(segments: [
+                .literal("Checking "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("…"),
+            ])
+        case .roomAdminPolicyNotAServer:
+            return L10nTemplate(segments: [
+                .literal("Type a server name, like example.org."),
+            ])
+        case .roomAdminPolicyMembersUnread:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't read who has joined this conversation. Type the name again to try again."),
+            ])
+        case .roomAdminPolicyUnreachable:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't reach "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(". Type the name again to try again."),
             ])
         case .roomAdminPolicyUse:
             return L10nTemplate(segments: [
@@ -25185,6 +25217,40 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomAdminPolicyNotOffered(server: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.roomAdminPolicyNotOffered, arguments: [.plain(server)])
+    }
+
+    /// What is said under the policy server field while the typed server is checked (C-206).
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyChecking(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyChecking, arguments: [.plain(server)])
+    }
+
+    /// What is said when the policy server field holds text that is not a server name (C-206).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyNotAServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyNotAServer, arguments: [])
+    }
+
+    /// What is said when Fabric could not read who has joined the conversation to check the policy server (C-206).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyMembersUnread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyMembersUnread, arguments: [])
+    }
+
+    /// What is said when the typed policy server could not be reached (C-206).
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyUnreachable(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyUnreachable, arguments: [.plain(server)])
     }
 
     /// The button that names the policy server.

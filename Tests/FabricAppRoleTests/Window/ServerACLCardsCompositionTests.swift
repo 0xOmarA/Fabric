@@ -201,7 +201,8 @@ struct ServerACLCardsCompositionTests {
         await sheet.checked()
         let needsMember = (sheet.resultWords, sheet.offersUse, open.scene.transport.requests(.get, "/.well-known/matrix/policy_server").count)
         sheet.type("other.example")
-        await open.scene.settle { !sheet.resultWords.isEmpty }
+        let checking = sheet.resultWords
+        await sheet.checked()
         let notOffered = (sheet.resultWords, sheet.offersUse)
         sheet.type("policy.example")
         await open.scene.settle { sheet.offersUse }
@@ -217,6 +218,7 @@ struct ServerACLCardsCompositionTests {
         #expect(needsMember.0 == [L10n.roomAdminPolicyNeedsMember(server: "nobody.example")], "\(needsMember.0)")
         #expect(!needsMember.1)
         #expect(needsMember.2 == 0, "a well-known was read for a server with no joined user")
+        #expect(checking == [L10n.roomAdminPolicyChecking(server: "other.example")], "\(checking)")
         #expect(notOffered.0 == [L10n.roomAdminPolicyNotOffered(server: "other.example")], "\(notOffered.0)")
         #expect(!notOffered.1)
         #expect(offered == ["KEY", L10n.roomAdminPolicyWillCheck(server: "policy.example")], "\(offered)")
