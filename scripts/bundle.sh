@@ -27,6 +27,8 @@
 #                                  what lets the roles honour the test-suite arguments of backbone 1.4.1, and claims no
 #                                  URL scheme (not even the sign-in callback) and no document type, so LaunchServices
 #                                  never chooses a test copy for a link or a file (app_strip_suite_claims);
+#                                  `gui` also declares LSUIElement, so a launch never brings the copy forward
+#                                  (app_mark_suite_accessory);
 #                                  `platform` bundles the FabricPlatformProbe executable as Contents/MacOS/Fabric
 #                                  under app.fabric.mac.platformtest (PLAN W0.7)
 #   --test-bundle                  a unit-test bundle whose secret store is EphemeralSecretStore: only these may
@@ -468,6 +470,10 @@ app_render_info_plist "$APP" || fail "rendering Info.plist failed"
 if [[ -n "$SUITE" ]]; then
     # A test copy must never become a handler of `matrix:` links, sign-in callbacks or files on the owner's Mac.
     app_strip_suite_claims "$APP" || fail "cannot remove the link and file claims of a test copy"
+fi
+if [[ "$SUITE" == gui ]]; then
+    # A gui test copy is never brought forward by its own launch (`app_mark_suite_accessory`).
+    app_mark_suite_accessory "$APP" || fail "cannot mark the test copy as an accessory application at launch"
 fi
 BUILD_ID="$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')"
 [[ "$BUILD_ID" =~ ^[0-9a-f]{32}$ ]] || fail "cannot generate a build ID"

@@ -145,6 +145,28 @@ struct ListsStore: Sendable {
         try await merge(messages, edges: Self.edges, state: state)
     }
 
+    /// Merges `messages` (oldest first) into `gap` of `room` as one backward `/messages` page, as the history sync and a
+    /// scroll up write one; `end` is the token of the next older page, absent when the page reached the room's start.
+    @discardableResult
+    @concurrent
+    func fill(_ gap: GapID, with messages: [ListsMessage], in room: RoomId, end: String?) async throws -> CommitRecord {
+        let token = try end.map { try PaginationToken($0) }
+        let batch = try ServerOrderedBatch(room: room, events: try messages.map { try $0.batchEvent() }, arrival: .pagination, edges: .page)
+        let origin = CommitOrigin.syncBatch(
+            TraceID.random(), .incremental(.unobserved), .final(index: 0), position: try SyncPositionDigest(bytes: Array(repeating: 7, count: 32)))
+        return try await writer.write(origin, context: context) { txn throws(StoreFailure) in
+            try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                let evidence = ContinuityEvidence.paginationResponse(end: token, bound: .unbounded)
+                switch try TimelineMerge.apply(batch, at: .gap(gap, .backward), evidence: evidence, in: &txn) {
+                case .applied: break
+                case .siteGone(let gap): throw .constraint(ConstraintName(kind: .storeInvariant, detail: "site \(gap) gone"))
+                }
+                _ = try RedactionCascade(eraser: NoStoredPayloads()).settle(
+                    stored: batch.events.map(\.id), room: room, rules: KnownRoomVersion.v11.rules, in: &txn)
+            }
+        }.record
+    }
+
     /// Places `message`, an event this device sent under `transaction`, at its room's live end in one live sync commit
     /// that links the two (`event_txn`), as `OutgoingReconciliation` links them when the event comes back.
     @discardableResult

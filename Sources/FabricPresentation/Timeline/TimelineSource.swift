@@ -61,6 +61,8 @@ nonisolated package struct TimelinePage: Sendable {
     package var anythingUnread = false
     /// What the cold opening can tell from the snapshot that supplied these rows.
     var openingPlacement: TimelineOpeningPlacement?
+    /// While the cold opening awaits unread, where its first stored event row sits (`TimelineOpening.apply(_:drawnFrom:)`).
+    var openingDrawnFrom: OrderKey?
 }
 
 /// One row of a page.
@@ -450,6 +452,10 @@ nonisolated final class TimelineOpening: Sendable, Equatable {
     private let openedAt: ServerInstant
     /// The opening decision accepted by the model.
     private let choice = Mutex<TimelineOpeningPlacement?>(nil)
+    /// The oldest stored event the opening drew while it awaited unread. Unread that starts above it is history that
+    /// loaded above rows the person already sees (the history sync, a scroll up), not unread the opening missed: the
+    /// opening stays where it is (row B33, 2026-11-23).
+    private let drawnFrom = Mutex<OrderKey?>(nil)
 
     /// Keeps the opening boundary for pages that arrive after the first one.
     init(openedAt: ServerInstant) {
@@ -465,18 +471,29 @@ nonisolated final class TimelineOpening: Sendable, Equatable {
         if let earlier, earlier != .awaitingUnread {
             return earlier
         }
-        guard case .event(_, let since) = unread else {
+        guard case .event(let start, let since) = unread else {
             return .awaitingUnread
         }
-        return earlier == nil || since.firstSent <= openedAt ? .unread : .liveEnd
+        if earlier == nil {
+            return .unread
+        }
+        if let drawn = drawnFrom.withLock({ $0 }), start < drawn {
+            return .liveEnd
+        }
+        return since.firstSent <= openedAt ? .unread : .liveEnd
     }
 
-    /// Records the applied page's decision. A settled opening keeps that decision.
-    func apply(_ placement: TimelineOpeningPlacement) {
-        choice.withLock { choice in
+    /// Records the applied page's decision, and while it awaits unread the oldest stored event it drew (`drawn`). A
+    /// settled opening keeps that decision.
+    func apply(_ placement: TimelineOpeningPlacement, drawnFrom drawn: OrderKey? = nil) {
+        let awaiting = choice.withLock { choice in
             if choice == nil || choice == .awaitingUnread {
                 choice = placement
             }
+            return choice == .awaitingUnread
+        }
+        if awaiting, let drawn {
+            drawnFrom.withLock { $0 = min($0 ?? drawn, drawn) }
         }
     }
 
@@ -605,6 +622,9 @@ nonisolated struct TimelineSnapshot {
         page.unreadStart = unreadStart
         page.anythingUnread = live != .nothingUnread
         page.openingPlacement = opening
+        page.openingDrawnFrom =
+            opening == .awaitingUnread
+            ? windowRows.first { row in if case .event = row.content { true } else { false } }?.cursor.order : nil
         (page.mentionedNames, page.unknownMentioned) = try MentionedPeople.names(
             in: MentionedPeople.events(of: rows), room: parameters.room, names: &names, snapshot: snapshot)
         page.storedBefore = storedBefore

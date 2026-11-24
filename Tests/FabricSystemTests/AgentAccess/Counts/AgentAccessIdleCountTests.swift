@@ -210,8 +210,10 @@ struct IdleAgentReading: Sendable {
     var warmedCensus: [String: Int] = [:]
 
     /// The measures whose counts differ from `before` to `after`, each as its change.
+    /// The SQLite statement caches are left out: which statements a connection holds depends on which reader of the
+    /// pool each read went to, an order no run fixes (`SQLiteCensus`), not on agent access.
     static func changes(from before: [String: Int], to after: [String: Int]) -> [String: Int] {
-        Set(before.keys).union(after.keys).reduce(into: [:]) { changes, key in
+        Set(before.keys).union(after.keys).filter { !$0.contains("sqlite.statement") }.reduce(into: [:]) { changes, key in
             let moved = (after[key] ?? 0) - (before[key] ?? 0)
             if moved != 0 {
                 changes[key] = moved

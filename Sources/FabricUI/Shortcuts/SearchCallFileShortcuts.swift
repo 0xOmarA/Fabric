@@ -260,6 +260,22 @@ nonisolated package enum SearchCallFileShortcuts {
         (ShortcutCommand("settings.privacy.dismissSecurity", title: .shortcutPrivacyDismissSecurity, keys: [], scope: .settings, menu: .view), .dismissSecurity),
     ]
 
+    /// Opens the confirmation for restoring every shortcut.
+    static let restoreShortcutDefaults = ShortcutCommand(
+        "settings.shortcuts.restoreDefaults", title: .shortcutsRestoreDefaults, keys: [], scope: .settings, menu: .view)
+
+    /// Accepts restoring the default keys for all commands.
+    static let confirmShortcutDefaults = ShortcutCommand(
+        "settings.sheet.shortcuts.confirmRestore", title: .shortcutsRestoreConfirm, keys: [], scope: .settings)
+
+    /// Moves a conflicting assignment to the command being edited.
+    static let moveShortcut = ShortcutCommand(
+        "settings.sheet.shortcuts.move", title: .shortcutsMove, keys: [], scope: .settings)
+
+    /// Closes the current shortcut confirmation or rejected assignment.
+    static let cancelShortcutChange = ShortcutCommand(
+        "settings.sheet.shortcuts.cancel", title: .shortcutsCancelChange, keys: [], scope: .settings)
+
     /// Uses the Add Account row of the Settings window.
     package static let addAccountFromSettings = ShortcutCommand(
         "settings.addAccount", title: .accountMenuAddAccount, keys: [], scope: .settings, menu: .file)
@@ -752,7 +768,8 @@ nonisolated package enum SearchCallFileShortcuts {
         showMediaInConversation, openMediaInApp, videoPlayPause, openSearchResult, closeSearchResults,
         clearSearchFilters, searchSpelling, retryResults, loadMoreResults, expandSearchResult, removeFocusedFilter, closeSearchFacet,
         toggleHold, closeKeypad, resizeCallWindow, showCallConversation,
-    ] + contextualCommands + settingsSheetCommands
+        restoreShortcutDefaults, confirmShortcutDefaults, moveShortcut, cancelShortcutChange,
+    ] + contextualCommands + settingsSheetCommands + ShortcutEditorRowAction.allCases.map(\.command)
 
     /// Dynamic groups which share their action path.
     private static let contextualCommands: [ShortcutCommand] = [
@@ -763,6 +780,26 @@ nonisolated package enum SearchCallFileShortcuts {
         searchResultMoreChoices.map(\.0), searchResultPeopleFilters.map(\.0), settingsUtilities.map(\.0), callDeviceChoices.map(\.0),
         sessionSettings.map(\.0),
     ].flatMap { $0 }
+}
+
+/// Actions of the focused row in Keyboard Shortcuts settings.
+nonisolated package enum ShortcutEditorRowAction: String, CaseIterable, Hashable, Sendable {
+    /// Starts recording a replacement key.
+    case record
+    /// Clears the current keys.
+    case clear
+    /// Restores the selected command's defaults.
+    case reset
+
+    /// This action's user-configurable command.
+    package var command: ShortcutCommand {
+        let title: L10nKey = switch self {
+        case .record: .shortcutsRecordFocused
+        case .clear: .shortcutsClearFocused
+        case .reset: .shortcutsResetFocused
+        }
+        return ShortcutCommand("settings.shortcuts." + rawValue + "Focused", title: title, keys: [], scope: .settings, menu: .view)
+    }
 }
 
 /// The Devices tab's configurable actions.
