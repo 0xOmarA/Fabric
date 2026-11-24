@@ -1,4 +1,4 @@
-"""K28: the dates stay in place when the conversation changes (the owner's report of 2026-11-24: "look at how the dates
+"""K29: the dates stay in place when the conversation changes (the owner's report of 2026-11-24: "look at how the dates
 just jump around when I go from one channel to another"; DECISIONS "Motion").
 
 The row seeds two rooms: "Dates long", forty messages, so its newest screen has today's divider scrolled above the top
@@ -15,7 +15,7 @@ ticks from the choice until a second after it fails when:
     them in its date pills.
 Read only; nothing comes to the front.
 
-    scripts/acceptance.sh --only K28 --instance <n>
+    scripts/acceptance.sh --only K29 --instance <n>
 """
 
 from __future__ import annotations
@@ -87,8 +87,8 @@ def judge(ticks: List[Dict[str, Any]], new: str) -> Tuple[List[str], str]:
     return problems, f"{len(ticks)} ticks; new rows from {start:.3f} s; dates then {[p[0] for p in final]}"
 
 
-@row("K28", "The dates stay in place when the conversation changes", unlocked=True)
-def k28(t: Row) -> None:
+@row("K29", "The dates stay in place when the conversation changes", unlocked=True)
+def k29(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     rooms = {}
