@@ -258,7 +258,6 @@ struct CenteredTextCoverageTests {
         "MessageReplyInk",
         "TimelineClipView",
         "MessageExplanation",
-        "RightCardTransition",
         "ReactionPickerPlacement",
         "ListWidthTransition",
         "FileEntryCard",
