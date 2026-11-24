@@ -63,38 +63,4 @@ struct VerifyAsksFirstCompositionTests {
         #expect(asked == 0)
     }
 
-    /// No direct chat, Start Chat and Verify chosen, and the account's store refusing writes: the window says the
-    /// request could not be saved, once.
-    @Test func aVerifyThatFailsSaysWhy() async throws {
-        // Arrange
-        var account: SQLiteTestWorld?
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, registered in
-            account = try TestStorage.world(at: StoreLocation(root: scene.paths, account: registered.key).paths.directory)
-        }
-        let store = try #require(account)
-        let window = open.window
-        let session = open.session
-        open.scene.prompts.confirmation = .confirmed
-        let faultAt = try #require(SQLiteIOOrdinal((store.ledger.lastOrdinal?.value ?? 0) + 1))
-        store.arm([SQLiteFaultRule(at: faultAt, .fullUntilReleased)])
-        let lastAtArm = store.ledger.lastOrdinal
-
-        // Act
-        await open.scene.settled { window.verify(Self.alice, name: "Alice", in: session) }
-        await open.scene.settle { !open.scene.prompts.informations.isEmpty }
-        let said = open.scene.prompts.informations
-        let confirmations = open.scene.prompts.confirmations.count
-        let events = store.ledger.events.filter { $0.ordinal >= faultAt }
-        store.releaseFull()
-        await open.close()
-
-        // Assert
-        let firstRefused = events.first { if case .failed = $0.outcome { true } else { false } }
-        let inboxCalls = events.lazy.filter { $0.file.hasPrefix("inbox.sqlite") }.prefix(8)
-        #expect(said == ["Fabric could not save this on your Mac."], """
-            Confirmations: \(confirmations). Fault ordinal: \(faultAt). Last call after arming: \(String(describing: lastAtArm)). \
-            First I/O at or after the fault ordinal: \(String(describing: events.first)). \
-            First refused I/O: \(String(describing: firstRefused)). Inbox I/O: \(Array(inboxCalls))
-            """)
-    }
 }

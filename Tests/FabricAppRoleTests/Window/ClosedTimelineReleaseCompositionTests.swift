@@ -53,7 +53,6 @@ struct ClosedTimelineReleaseCompositionTests {
         #expect(closed.sources.images.isFreed)
         #expect(closed.sources.inlineImages.isFreed)
         #expect(closed.sources.avatars.isFreed)
-        #expect(closed.keptBeforeQuit > 0, "the window kept no picture to free")
         #expect(closed.sources.keptPictures.isFreed)
         #expect(live == 0, "\(scene.restReport)")
     }

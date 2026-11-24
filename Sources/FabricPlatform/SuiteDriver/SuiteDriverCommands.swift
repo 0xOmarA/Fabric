@@ -935,11 +935,28 @@ package enum SuiteDriverCommands {
     }
 
     /// `value` as one line of JSON with sorted keys.
-    static func json(_ value: Any) -> String {
-        guard let data = try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]) else {
+    package static func json(_ value: Any) -> String {
+        let writable = jsonWritable(value)
+        guard JSONSerialization.isValidJSONObject(writable), let data = try? JSONSerialization.data(withJSONObject: writable, options: [.sortedKeys])
+        else {
             return "{}"
         }
         return String(decoding: data, as: UTF8.self)
+    }
+
+    /// `value` with what JSON cannot hold made writable: a number that is not finite becomes null, and a value
+    /// `JSONSerialization` does not take becomes its description. `JSONSerialization` raises an Objective-C exception
+    /// for either, which no `try` catches, and the copy died reading a confirmation whose element reported a NaN (row K19,
+    /// 2026-11-23).
+    package static func jsonWritable(_ value: Any) -> Any {
+        switch value {
+        case let object as [String: Any]: return object.mapValues(jsonWritable)
+        case let array as [Any]: return array.map(jsonWritable)
+        case is String, is Bool, is Int, is NSNull: return value
+        case let number as Double: return number.isFinite ? number : NSNull()
+        case let number as NSNumber: return number.doubleValue.isFinite ? number : NSNull()
+        default: return String(describing: value)
+        }
     }
 }
 
