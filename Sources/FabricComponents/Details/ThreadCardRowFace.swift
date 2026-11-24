@@ -1,12 +1,18 @@
 public import AppKit
 
-/// The resting reply slot follows the composer and the card's existing insets.
+/// The card's reply field: the same box at rest and live (Slack's Threads view, `threads/028`). Its sides are the card's
+/// content inset (the avatar column's edge, which the host gives the face), its top stands `topGap` under the last
+/// reply, and `bottomGap` lies between it and the card's bottom edge, in both states, so going live only grows the box
+/// downward.
 nonisolated package enum ThreadCardReplyMetrics {
-    /// The height of the measured resting input.
+    /// The height of the field at rest: the message box's one-line height.
     package static let height: CGFloat = 44
-    /// Side inset and clearance below the input.
-    package static let inset: CGFloat = 12
-    /// The input's hairline uses the card's rule measure.
+    /// The space between the last reply's row and the field's top, in both states.
+    package static let topGap: CGFloat = 4
+    /// The space between the field's bottom and the card's bottom edge, in both states: the message box's own bottom
+    /// inset, which holds its typing line and new-line hint while it is live and is empty at rest.
+    package static let bottomGap: CGFloat = ComposerFieldMetrics.bottomInset
+    /// The field's hairline uses the card's rule measure.
     static let border = ActivityCardGeometry.borderWidth
 }
 
@@ -28,6 +34,11 @@ package final class ThreadCardRowFace: NSView {
     private weak var editor: NSView?
     /// The message text's leading edge, shared by the More link.
     private let linkLeading: CGFloat
+    /// The card's content inset on each side, the avatar column's edge: the reply field's sides at rest and live.
+    private let fieldInset: CGFloat
+    /// The live editor's own space around its box (its side insets and the strip under it), so its box lands on the
+    /// field's frame.
+    private let editorInsets: NSEdgeInsets
     /// Matches the coordinate direction of the containing native table row.
     package var usesFlippedCoordinates = false {
         didSet { if usesFlippedCoordinates != oldValue { needsLayout = true } }
@@ -39,9 +50,11 @@ package final class ThreadCardRowFace: NSView {
     /// Installs the part views with the title, context and input roles resolved by the host.
     package init(
         titleFont: NSFont, titleInk: NSColor, peopleFont: NSFont, peopleInk: NSColor,
-        linkLeading: CGFloat, linkInk: NSColor, reply: ThreadReplyRestButton
+        linkLeading: CGFloat, linkInk: NSColor, reply: ThreadReplyRestButton, fieldInset: CGFloat, editorInsets: NSEdgeInsets
     ) {
         self.linkLeading = linkLeading
+        self.fieldInset = fieldInset
+        self.editorInsets = editorInsets
         self.linkInk = linkInk
         linkFont = peopleFont
         rest = reply
@@ -107,13 +120,22 @@ package final class ThreadCardRowFace: NSView {
         super.layout()
         more.sizeToFit()
         more.frame.origin = CGPoint(x: linkLeading, y: (bounds.height - more.frame.height) / 2)
-        let inset = ThreadCardReplyMetrics.inset
-        let reply = CGRect(x: inset, y: isFlipped ? 0 : inset, width: max(bounds.width - 2 * inset, 0), height: max(bounds.height - inset, 0))
-        rest.frame = reply
-        editor?.frame = reply
+        let field = Self.replyField(in: bounds, inset: fieldInset, flipped: isFlipped)
+        rest.frame = field
+        editor?.frame = CGRect(
+            x: field.minX - editorInsets.left, y: field.minY - (isFlipped ? editorInsets.top : editorInsets.bottom),
+            width: field.width + editorInsets.left + editorInsets.right, height: field.height + editorInsets.top + editorInsets.bottom)
         let heading = ActivityCardGeometry.threadHeading(in: bounds, flipped: isFlipped)
         title.frame = heading.title
         people.frame = heading.people
+    }
+
+    /// The reply field's frame in a reply row of `bounds`: `inset` from each side, `topGap` under the row's top and
+    /// `bottomGap` over its bottom, whatever the state.
+    package static func replyField(in bounds: CGRect, inset: CGFloat, flipped: Bool) -> CGRect {
+        let height = max(bounds.height - ThreadCardReplyMetrics.topGap - ThreadCardReplyMetrics.bottomGap, 0)
+        let y = flipped ? bounds.minY + ThreadCardReplyMetrics.topGap : bounds.minY + ThreadCardReplyMetrics.bottomGap
+        return CGRect(x: bounds.minX + inset, y: y, width: max(bounds.width - 2 * inset, 0), height: height)
     }
 
     /// Lets blank space reach the containing native row while the controls still receive their own clicks.
@@ -163,7 +185,8 @@ package final class ThreadReplyRestButton: NSButton {
         edge.setStroke()
         shape.lineWidth = line
         shape.stroke()
-        words.draw(at: CGPoint(x: ThreadCardReplyMetrics.inset, y: (bounds.height - words.size().height) / 2))
+        // "Reply…" stands where the live box puts its placeholder: the editor's inset plus AppKit's label inset.
+        words.draw(at: CGPoint(x: ComposerFieldMetrics.textInset + ComposerFieldMetrics.placeholderInset, y: (bounds.height - words.size().height) / 2))
     }
 
     /// Makes the editor available without sending a reply.
