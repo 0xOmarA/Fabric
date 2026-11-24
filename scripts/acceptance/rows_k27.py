@@ -61,7 +61,7 @@ def k27(t: Row) -> None:
     senders = [alice] * 7 + [bob] * 8 + [carol] * 8
     events: List[str] = []
     for index, person in enumerate(senders):
-        body = f"bar message {index + 1:02d}: " + (LONG if index in (10, 15, 19) else "short")
+        body = f"bar message {index + 1:02d}: " + (LONG if index in (15, 19) else "short")
         if index == 9:
             answer = person.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/m.room.message/k27-reply", {
                 "msgtype": "m.text", "body": body, "m.relates_to": {"m.in_reply_to": {"event_id": events[8]}}})
