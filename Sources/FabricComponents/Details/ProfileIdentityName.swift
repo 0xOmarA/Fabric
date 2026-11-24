@@ -24,9 +24,14 @@ package enum ProfileIdentityName {
     }
 
     /// Composes the name, optional localized own-name suffix and the marks in reading order.
-    package static func text(_ name: String, suffix: String? = nil, font: NSFont, ink: NSColor, marks: [Mark]) -> NSAttributedString {
+    package static func text(
+        _ name: String, suffix: String? = nil, aside: (text: String, ink: NSColor)? = nil, font: NSFont, ink: NSColor, marks: [Mark]
+    ) -> NSAttributedString {
         let text = suffix.map { name + " " + $0 } ?? name
         let line = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: ink])
+        if let aside {
+            line.append(NSAttributedString(string: " " + aside.text, attributes: [.font: font, .foregroundColor: aside.ink]))
+        }
         for mark in marks {
             if mark.separated { line.append(NSAttributedString(string: " ")) }
             let attachment = NSTextAttachment()

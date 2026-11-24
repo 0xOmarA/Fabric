@@ -48,6 +48,42 @@ struct EagerDraftRestorer: DraftRestoring {
 /// client walk of `SwiftUIFormsAccessibilityTests` (FabricAppRoleTests).
 @MainActor
 struct FormHostingTests {
+    /// A key reaches the visible form that owns it, and the menu can still target the window.
+    @Test func hostedKeysReachTheVisibleFormThatOwnsTheirBinding() throws {
+        // Arrange
+        let window = ShellWindow(size: ShellWindow.minimumSize, movementLog: nil)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let bindings = ShortcutBindings()
+        let first = FormSheetKeyView(frame: .zero, bindings: bindings)
+        let second = FormSheetKeyView(frame: .zero, bindings: bindings)
+        let content = try #require(window.contentView)
+        content.addSubview(first)
+        content.addSubview(second)
+        let command = SearchCallFileShortcuts.restoreShortcutDefaults
+        var restored = 0
+        first.show([SheetShortcutAction(ComposerShortcuts.cancelPrompt, perform: {})])
+        second.show([SheetShortcutAction(command) { restored += 1 }])
+        let key = MenuKeyEquivalent("ṝ", [.command, .option, .control])
+        let event = try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: key.modifiers.mask, timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, characters: key.key, charactersIgnoringModifiers: key.key, isARepeat: false, keyCode: 0))
+
+        // Act
+        let assigned = bindings.set([key], for: command)
+        let menuTarget = window.shortcutTarget(for: command.id)
+        let windowTarget = window.shortcutTarget(for: WindowShortcuts.settings.id)
+        let handled = window.takeHostedFormShortcut(event)
+        second.isHidden = true
+        let afterHide = window.takeHostedFormShortcut(event)
+        let targetAfterHide = window.shortcutTarget(for: command.id)
+
+        // Assert
+        #expect(assigned == .available && handled && restored == 1)
+        #expect(!afterHide)
+        #expect(menuTarget === second && windowTarget === window && targetAfterHide === window)
+    }
+
     /// The size a hosted form asks for after layout.
     private static func fittingSize(_ controller: NSViewController) -> CGSize {
         let view = controller.view

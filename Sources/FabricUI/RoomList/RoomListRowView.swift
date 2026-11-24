@@ -654,9 +654,31 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         countTile?.avatar.releasePhoto()
     }
 
-    /// The selection changed: the name's weight and every colour follow.
+    /// While the window holds the list's selected look (a conversation switch whose pane does not show the next
+    /// conversation yet, DECISIONS "Motion" rule 4), whether this row looks selected; nil follows the table's selection.
+    package var heldSelected: Bool? {
+        didSet {
+            guard heldSelected != oldValue else {
+                return
+            }
+            restyle()
+            needsDisplay = true
+        }
+    }
+
+    /// Whether the row draws as selected: the held look while the window holds it, else the table's selection. The name's
+    /// weight and every colour follow a change.
     package override var isSelected: Bool {
-        didSet { if isSelected != oldValue { restyle() } }
+        get {
+            heldSelected ?? super.isSelected
+        }
+        set {
+            let before = isSelected
+            super.isSelected = newValue
+            if isSelected != before {
+                restyle()
+            }
+        }
     }
 
     /// The row draws its own selected plate and colours every part itself, so its parts keep the normal background
@@ -929,7 +951,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         } else if item != nil {
             switch density {
             case .compact: layoutCompact()
-            case .standard: layoutStandard()
+            case .standard:
+                layoutStandard()
+                toolTip = RoomListText.helpTag(peer: item?.directPeer, truncated: nil)
             }
         }
         layoutSwipe()
@@ -972,7 +996,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let nameWidth = widths?.nameWidth ?? min(name.frame.width, max(available - suffixWidth, 0))
         let inviterWidth = widths?.inviterWidth ?? suffix.frame.width
         suffix.isHidden = suffix.stringValue.isEmpty || inviterWidth == 0
-        toolTip = widths?.isTruncated == true ? spokenLabel : nil
+        toolTip = RoomListText.helpTag(peer: item?.directPeer, truncated: widths?.isTruncated == true ? spokenLabel : nil)
         place(name, NSRect(x: nameX, y: ((height - lineHeight) / 2).rounded(), width: nameWidth, height: lineHeight))
         let suffixY = name.frame.minY + (lineHeight - suffix.frame.height) / 2 + SidebarRowMetrics.suffixBaselineAdjustment
         place(suffix, NSRect(x: name.frame.maxX + suffixGap, y: suffixY, width: inviterWidth, height: suffix.frame.height))

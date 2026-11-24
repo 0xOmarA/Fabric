@@ -18,9 +18,10 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SeenBySheetTests {
-    /// Over a real store: 76 people read the account's message, 40 of them with their position on it and 36 on a later
-    /// message. The menu's list names twenty and ends in "Show All 76", which can be chosen; choosing it opens the sheet,
-    /// which holds all 76, newest receipt first, each with "at" or "by" as their position says, and nobody else.
+    /// Over a real store: 76 people read the account's message a minute apart, 40 of them with their position on it and
+    /// 36 on a later message. The menu's list names twenty and ends in "Show All 76", which can be chosen; choosing it
+    /// opens the sheet, which holds all 76, newest receipt first, each with "at" or "by" as their position says, and
+    /// nobody else.
     @Test func showAllOpensTheSheetWithEveryReaderAndTrueTimes() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -32,7 +33,7 @@ struct SeenBySheetTests {
             ListsMessage("$later", in: room, from: readers[0], body: "later", at: 1_700_000_200_000),
         ])
         for (index, reader) in readers.enumerated() {
-            try await store.receipt(room, from: reader, at: index < 40 ? "$m1" : "$later", readAt: 1_700_000_300_000 + Int64(index) * 1_000)
+            try await store.receipt(room, from: reader, at: index < 40 ? "$m1" : "$later", readAt: 1_700_000_300_000 + Int64(index) * 60_000)
         }
         let window = TimelineWindow(store: store)
         _ = await window.show(room)
@@ -60,7 +61,7 @@ struct SeenBySheetTests {
         // Assert
         let times = MessageMenuReceiptsTests.listsTimes
         let expected = (0..<76).reversed().map { index -> String in
-            let moment = times.moment(of: ServerInstant(milliseconds: 1_700_000_300_000 + Int64(index) * 1_000))
+            let moment = times.moment(of: ServerInstant(milliseconds: 1_700_000_300_000 + Int64(index) * 60_000))
             return (index < 40 ? "at " : "by ") + moment
         }
         #expect(list.items.filter { $0.representedObject is SeenByPerson }.count == 20)

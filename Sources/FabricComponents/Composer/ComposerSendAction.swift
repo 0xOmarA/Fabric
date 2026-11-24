@@ -33,15 +33,41 @@ open class ComposerSendAction: ContentButtonView {
     /// The Send control is installed in code.
     public required init?(coder: NSCoder) { nil }
 
+    /// A real press of this momentary-change button toggles the cell's highlight, not `highlight(_:)`: the face follows
+    /// it, so Send shows its pressed green while held and drops it when the pointer is dragged off (B-112, rule 6).
+    override public var isHighlighted: Bool {
+        didSet {
+            if isHighlighted != oldValue { highlight(isHighlighted) }
+        }
+    }
+
+    /// Whether the face is following the cell, so the highlight it sets does not come back here.
+    private var followingCell = false
+
+    /// AppKit clears a press dragged off the button on its cell, not through `isHighlighted`: the face follows the cell
+    /// too, so it drops the pressed green while the pointer is outside and takes it again on the way back (rule 6).
+    override public func updateCell(_ cell: NSCell) {
+        super.updateCell(cell)
+        guard !followingCell, cell.isHighlighted != isTrackingPress else { return }
+        followingCell = true
+        defer { followingCell = false }
+        highlight(cell.isHighlighted)
+    }
+
     /// The activation click never sends to the conversation.
     override public func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         false
     }
 
     /// Native accessibility answers whether Send was available at press time, before the action empties the editor.
+    /// The send runs on the next turn of the main queue: sending empties the editor and turns Send off, and AppKit
+    /// reads the element again before it answers the assistive client, so a send inside the press was answered as
+    /// unsupported (AXError -25205) although the message went out (row B30, 2026-11-23).
     override public func accessibilityPerformPress() -> Bool {
         guard isEnabled, isAccessibilityEnabled() else { return false }
-        performClick(nil)
+        DispatchQueue.main.async { [weak self] in
+            self?.performClick(nil)
+        }
         return true
     }
 

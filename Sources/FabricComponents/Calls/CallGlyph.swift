@@ -142,7 +142,7 @@ package enum CallGlyph {
 
     /// A template image of `size` drawn by `draw` in a context whose y grows down, described to VoiceOver as `label`.
     private static func template(size: CGSize, label: String, draw: @escaping @Sendable (CGContext, CGRect) -> Void) -> NSImage {
-        let image = NSImage(size: size, flipped: true) { rect in
+        let image = NSImage(size: size, flipped: true) { @Sendable rect in
             guard let context = NSGraphicsContext.current?.cgContext else {
                 return false
             }

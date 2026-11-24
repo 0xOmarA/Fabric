@@ -23,7 +23,8 @@ struct ComposerSurfaceBehaviourTests {
         return window
     }
 
-    /// The conversation surface sizes its scrolling field to the wrapped chips that TextKit actually lays out.
+    /// The conversation surface sizes its scrolling field to the wrapped chips that TextKit actually lays out: the
+    /// alphabet in the sent message's 13 pt code takes three lines of the 155 pt surface.
     @Test func wrappedInlineCodeFitsTheComposerViewport() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
@@ -38,7 +39,7 @@ struct ComposerSurfaceBehaviourTests {
         let chips = view.currentMarks().filter { $0.kind == .inlineCode }
         let last = try #require(chips.last)
         // Assert
-        #expect(chips.count == 4)
+        #expect(chips.count == 3)
         #expect(scroll.contentView.bounds.height >= last.rect.maxY)
     }
 

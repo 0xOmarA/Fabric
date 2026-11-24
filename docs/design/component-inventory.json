@@ -804,7 +804,7 @@
     "owners": [
       "Sources/FabricComponents/Onboarding/SetupPageTransition.swift"
     ],
-    "call": "\\bSetupPageTransition\\.(?:crossfade|slide)\\s*\\(",
+    "call": "\\bSetupPageTransition\\.shake\\s*\\(",
     "bypass": "\\b(?:class|struct|enum)\\s+SetupPageTransition\\s*[:{]"
   },
   {
@@ -1215,14 +1215,6 @@
     ],
     "call": "\\b(?:FormSurfaceView\\s*\\(|AppKitFormSurface\\s*\\()",
     "bypass": "\\b(?:class|struct)\\s+\\w*AppKitFormSurface\\w*\\s*[:{]"
-  },
-  {
-    "name": "MessageHoverClearance",
-    "owners": [
-      "Sources/FabricComponents/Messages/MessageHoverClearance.swift"
-    ],
-    "call": "\\bMessageHoverClearance\\.place\\s*\\(",
-    "bypass": "\\benum\\s+MessageHoverClearance\\b"
   },
   {
     "name": "UnreadBannerClearance",

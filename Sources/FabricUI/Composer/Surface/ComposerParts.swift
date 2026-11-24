@@ -88,9 +88,12 @@ package final class ComposerSymbolButton: ComposerIconAction, PointerHoverable {
 }
 
 /// The window's Send adapter supplies theme roles, pointing-hand feedback, and the shell's key loop.
-package final class ComposerSendButton: ComposerSendAction {
+package final class ComposerSendButton: ComposerSendAction, PointerHoverable {
     /// Supplies the hand when the pointer reaches the button, only while the draft can be sent (B-121).
     package let pointerHand = PointerHand()
+    /// Watches the button's actual hit target, as the tool buttons do, so the real pointer reaches the hover face
+    /// (B-112).
+    package let pointerHover = PointerHover()
 
     /// The glyph shared by conversation and thread Send actions.
     private static let plane = FabricSymbol.image(SymbolUse(.paperplaneFill, ComposerToolbarMetrics.glyphSize)).map { rightPointingPlane($0) }
@@ -111,6 +114,12 @@ package final class ComposerSendButton: ComposerSendAction {
             guard let self else { return false }
             return self.isEnabled && self.isTinted
         }
+        pointerHover.install(on: self)
+    }
+
+    /// The pointer came onto or left the button's hit target: the face follows; it shows hover only while sendable.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        setHovered(hovered)
     }
 
     /// The Send action is attached in code.

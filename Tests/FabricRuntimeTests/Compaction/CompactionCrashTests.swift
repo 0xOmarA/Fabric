@@ -13,17 +13,15 @@ import Testing
 /// leaves the whole chunk or none of it, and the next owner's run finishes the work to the same store.
 @Suite(.scratchDirectory)
 struct CompactionCrashTests {
-    /// The run's rules: the newest 5 kept, every room evictable, a 1-byte budget, chunks of at most 5 events and 12
-    /// rows, negative fetch records pruned after 10 commits.
-    static let policy = CompactionPolicy(
-        keptNewestEvents: 5, evictableRooms: .every, budget: .fixed(try! StoreBytes(1)), periodCommits: 20_000, eventsPerChunk: 5,
-        rowsPerChunk: 12, negativeFetchCommits: 10)
+    /// The run's rules: a 1-byte budget (nothing is evicted however far past it the store is), a run due at every
+    /// commit (so the next owner after a crash always runs the job, whichever phase the dead run reached), chunks of at
+    /// most 12 rows, negative fetch records pruned after 10 commits.
+    static let policy = CompactionPolicy(budget: .fixed(try! StoreBytes(1)), periodCommits: 1, rowsPerChunk: 12, negativeFetchCommits: 10)
 
     /// The seeded store and its uninterrupted run, built once per test process and cloned by every case.
     static let seeded = ProcessOnce { try await CompactionSeed.build(policy: policy) }
 
-    /// One case of the crash matrix over a store with a room of 20 read messages in pages of 5 (three eviction
-    /// chunks), a forgotten room of 30 messages in one sync batch (its events in three chunks of 12 rows, so a case
+    /// One case of the crash matrix over a store with a room of 20 read messages in pages of 5 (kept whole), a forgotten room of 30 messages in one sync batch (its events in three chunks of 12 rows, so a case
     /// kills between two of them and the next run, without the dead run's scan, finishes a half-deleted room; then its
     /// items and structure) and stale negative fetch records, seeded once per process; its uninterrupted run, one chunk
     /// at a time, is the reference. A crash world over a clone of the seed runs the compaction job and kills its owner
@@ -52,7 +50,7 @@ struct CompactionCrashTests {
         }
 
         // Assert
-        try #require(seed.stages.count == CompactionCrash.chunks + 1)
+        try #require(seed.stages.count == CompactionCrash.chunks + 1, "the reference run took \(seed.stages.count - 1) chunks")
         let recovery = try recovered.outcome.get()
         #expect(seed.stages.allSatisfy { $0.orphans == 0 })
         #expect(seed.forgottenDeletionChunks >= 3)
@@ -66,7 +64,7 @@ struct CompactionCrashTests {
 /// Where one case kills the owner.
 struct CompactionCrash: Sendable, CustomTestStringConvertible {
     /// The chunks of the reference run.
-    static let chunks = 22
+    static let chunks = 17
 
     /// Both deaths at every chunk of the reference run.
     static let all = (0..<chunks).flatMap { [CompactionCrash(chunk: $0, death: .beforeCommit), CompactionCrash(chunk: $0, death: .afterCommit)] }

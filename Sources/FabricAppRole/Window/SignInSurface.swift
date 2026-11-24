@@ -135,13 +135,13 @@ package final class SignInSurface: FrameClient {
             ) { [weak self] in
                 self?.leaveRegistration()
             }
-            controller.show(page, back: nil, advances: true, motion: self.options.options.motion)
+            controller.show(page, back: nil)
         case .askingServer, .discovering, .confirmingServer, .choosing, .working, .showingDeviceGrant, .signedIn:
             guard registration != nil else {
                 return
             }
             registration = nil
-            controller.show(FormHosting.signIn(model, options: options, cancel: cancel), back: nil, advances: false, motion: options.options.motion)
+            controller.show(FormHosting.signIn(model, options: options, cancel: cancel), back: nil)
         }
     }
 
@@ -196,25 +196,14 @@ package final class SignInContainer: NSViewController, NSMenuItemValidation {
     }
 
     /// Shows `controller`; Conversation › Back calls `back` when it is given.
-    package func show(_ controller: NSViewController, back: (() -> Void)?, advances: Bool? = nil, motion: MotionSetting = .standard) {
+    package func show(_ controller: NSViewController, back: (() -> Void)?) {
         _ = view
-        let direction: SetupPageDirection? = if let advances, form != nil, FormKit.window(of: view)?.isVisible == true {
-            advances ? .forward : .backward
-        } else {
-            nil
-        }
-        let token = motion == .standard ? MotionToken.standard : .quick
-        if let direction {
-            SetupPageTransition.crossfade(on: view, direction: direction, duration: token.seconds, includeSlide: false)
-        }
+        // The step replaces the one shown in one frame, every part final: no fade, no slide (DECISIONS.md, Motion 1-3).
         removeForm()
         addChild(controller)
         view.addSubview(controller.view)
         form = controller
         self.back = back
-        if let direction, motion == .standard {
-            SetupPageTransition.slide(controller.view, direction: direction, duration: token.seconds, enabled: true)
-        }
         view.needsLayout = true
     }
 

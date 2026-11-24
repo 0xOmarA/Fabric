@@ -197,6 +197,36 @@ struct MainMenuTests {
         #expect(bar.helpMenu?.delegate === bar)
     }
 
+    /// A147: a menu lists each command once, however many keys it has (React was listed six times and Fabric Help five);
+    /// each further key stays answered by a hidden item that keeps its key equivalent, also after the menus open and
+    /// show their items from the window's facts. Fails if a command shows twice in its menu, or a further key is lost.
+    @Test func eachCommandIsListedOnceAndItsOtherKeysStillAnswer() {
+        // Arrange
+        let bar = MainMenuBuilder.build(bindings: ShortcutBindings())
+        let further = ShortcutRegistry.commands.flatMap { command in
+            command.defaultKeys.filter { !$0.modifiers.isEmpty }.dropFirst().map { (id: command.id, key: $0) }
+        }
+
+        // Act
+        for menu in bar.menu.items.compactMap(\.submenu) {
+            bar.menuNeedsUpdate(menu)
+        }
+        let items = Self.items(of: bar.menu)
+        let shownIDs = items.filter { !$0.isHidden }.compactMap { $0.representedObject as? String }
+        let repeated = Dictionary(grouping: shownIDs) { $0 }.filter { $0.value.count > 1 }.keys.sorted()
+        let unanswered = further.filter { wanted in
+            !items.contains { item in
+                item.representedObject as? String == wanted.id && MenuKeyEquivalent(of: item) == wanted.key
+                    && (!item.isHidden || item.allowsKeyEquivalentWhenHidden)
+            }
+        }.map { "\($0.id) \($0.key)" }
+
+        // Assert
+        #expect(repeated == [], "\(repeated)")
+        #expect(!further.isEmpty)
+        #expect(unanswered == [], "\(unanswered)")
+    }
+
     /// Every trace of `menus`, depth first.
     static func traces(of menus: [MenuSpec]) -> [MenuTrace] {
         menus.flatMap { menu in
@@ -293,8 +323,9 @@ struct MainMenuTests {
         #expect(router.responds(to: FabricMenuAction.reply.selector) == false)
     }
 
-    /// With no window facts every gated item shows with its base title; a fact that hides an item hides it and the
-    /// separators it would leave doubled, and a fact's title replaces the base title until the fact goes.
+    /// With no window facts every gated item shows with its base title (only keyless shortcut items and the hidden items
+    /// that carry a command's further keys stay hidden, A147); a fact that hides an item hides it and the separators it
+    /// would leave doubled, and a fact's title replaces the base title until the fact goes.
     @Test func menuNeedsUpdateShowsHidesAndRetitlesFromTheFacts() throws {
         // Arrange
         let bindings = ShortcutBindings()
@@ -318,8 +349,9 @@ struct MainMenuTests {
         // Assert
         #expect(withoutFacts.allSatisfy { item in
             guard let id = item.representedObject as? String else { return false }
-            return ShortcutRegistry.registered.contains { $0.id == id }
-                && bindings.keys(for: id).allSatisfy { $0.modifiers.isEmpty }
+            let keyless = ShortcutRegistry.registered.contains { $0.id == id } && bindings.keys(for: id).allSatisfy { $0.modifiers.isEmpty }
+            let furtherKey = item.allowsKeyEquivalentWhenHidden && !item.keyEquivalent.isEmpty
+            return keyless || furtherKey
         })
         #expect(pinTitle == "Unpin")
         #expect(tagsHidden)

@@ -112,18 +112,16 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 knocked = true
             }
             var people = DirectPeople.none
-            var peerTitle: UserText?
+            var peerAside: ServerName?
             var face = ConversationFace.room
             if case .summarised(let record) = summary {
                 // Who the row is drawn as, by the one rule the header and the intro follow (`ConversationFaces`).
                 face = try ConversationFaces.face(of: row.room, own: own.user, summary: record, in: snapshot)
                 people = try Self.people(of: face, in: row.room, own: own.user, facts: facts, snapshot: snapshot)
+                // A person from another server named like someone the account shares a conversation with: their server,
+                // dimmed after the name (`PersonAsides.lookAlike`).
                 if let peer = people.peer {
-                    if case .people = parameters.filter, record.directness == .direct, case .empty = record.displayName {
-                        peerTitle = try DepartedMemberName.read(of: peer, in: row.room, snapshot: snapshot) ?? UserText(peer.rawValue)
-                    } else if case .heroes = record.displayName {
-                        peerTitle = try LookAlikeNames.shownElsewhere(user: peer, in: row.room, in: snapshot)
-                    }
+                    peerAside = try PersonAsides.lookAlike(of: peer, in: row.room, own: own.user, snapshot: snapshot)?.server
                 }
             }
             var suspended = false
@@ -134,7 +132,8 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 RoomListEntry(
                     row: row, summary: summary, latest: source, access: access, alerts: hidden.contains(row.room) ? .hidden : .shown,
                     inviter: inviter, standing: knocked ? .knocked : row.standing, directPeer: people.peer, groupLead: people.lead,
-                    personAvatar: people.avatar, directOthers: people.others, peerTitle: peerTitle, face: face, directMessageDate: dates[row.room],
+                    personAvatar: people.avatar, directOthers: people.others, peerAside: peerAside, face: face,
+                    directMessageDate: dates[row.room],
                     outgoingSuspended: suspended, stack: people.stack))
         }
         return RoomListPage(entries: entries, continuation: page.continuation,
@@ -309,7 +308,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         switch entry.summary {
         case .summarised(let summary):
             return RoomListItem(
-                id: row.room, section: row.section, title: title(of: summary.displayName, peer: entry.peerTitle, locale: locale),
+                id: row.room, section: row.section, title: RoomTitle(summary.displayName, locale: locale),
                 avatar: summary.avatar.map(RoomAvatar.media) ?? .none,
                 preview: entry.standing == .knocked ? .requestSent : preview(of: summary, latest: entry.latest, inviter: entry.inviter, suspended: entry.outgoingSuspended),
                 badge: RoomBadge(row.unread),
@@ -318,7 +317,8 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 directMessageDate: entry.directMessageDate, standing: entry.standing,
                 otherMembers: otherMembers(named: summary.displayName) ?? (entry.groupLead != nil ? entry.directOthers : nil), directPeer: entry.directPeer,
                 groupLead: entry.groupLead, personAvatar: entry.personAvatar, face: entry.face,
-                favourite: summary.tags.contains(.favourite), lowPriority: summary.tags.contains(.lowPriority), stack: entry.stack)
+                favourite: summary.tags.contains(.favourite), lowPriority: summary.tags.contains(.lowPriority), stack: entry.stack,
+                peerAside: entry.peerAside)
         case .notSummarised:
             guard let name = try? row.displayName.decoded() else {
                 return nil
@@ -329,19 +329,6 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 badge: RoomBadge(row.unread), directness: .notDirect, encryption: .unknown, sendQueue: row.sendQueue, health: row.health,
                 access: entry.access, alerts: entry.alerts, standing: entry.standing)
         }
-    }
-
-    /// A summarised row's title: a one-to-one conversation named after its person shows `peer`, their name with their
-    /// user ID, when that name looks like someone else's the account knows (hostile-input A8); any other its summary's.
-    private static func title(of name: RoomDisplayName, peer: UserText?, locale: Locale) -> RoomTitle {
-        if let peer {
-            switch name {
-            case .heroes(let names, others: 0) where names.count == 1: return .plain(peer)
-            case .empty: return .plain(peer)
-            default: break
-            }
-        }
-        return RoomTitle(name, locale: locale)
     }
 
     /// How many other members a room's title lists when it has no name (DC 10.2's heroes and the count after them).
@@ -553,9 +540,9 @@ nonisolated package struct RoomListEntry: Sendable {
     package var personAvatar: MxcUri? = nil
     /// How many others a group direct conversation holds, joined or invited; nil for any other room.
     package var directOthers: Int? = nil
-    /// A one-to-one conversation's person with their user ID, when their name looks like someone else's the account
-    /// knows; nil otherwise.
-    package var peerTitle: UserText? = nil
+    /// The server of a one-to-one conversation's person from another server whose name looks like that of someone the
+    /// account shares a conversation with (`PersonAsides.lookAlike`), shown dimmed after the name; nil otherwise.
+    package var peerAside: ServerName? = nil
     /// Who the row is drawn as (`ConversationFaces`).
     package var face: ConversationFace = .room
     /// The timestamp selected by the DMs page query.

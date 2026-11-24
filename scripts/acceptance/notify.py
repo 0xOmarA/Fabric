@@ -161,14 +161,18 @@ def int_frontmost() -> int:
 def forward_refusal() -> Optional[str]:
     """Why the test copy may not come to the front now, or None when it may: the runner was started with
     --may-come-forward (only the lead passes it, when the owner said this Mac is free) and the Mac had
-    kit.FORWARD_IDLE seconds without input. A copy that comes forward takes the person's menu bar and keystrokes."""
+    `kit.forward_idle()` seconds without input: kit.FORWARD_IDLE, or none while the lead's marker `kit.OWNER_AWAY` says
+    the owner is away. A copy that comes forward takes the person's menu bar and keystrokes."""
     if not kit.MAY_COME_FORWARD:
         return ("NOT RUN: the copy may not come forward on this Mac (the runner was started without "
                 "--may-come-forward, which only the lead passes when the owner said the Mac is free)")
+    needed = kit.forward_idle()
+    if needed <= 0:
+        return None
     idle = idle_seconds()
-    if idle < kit.FORWARD_IDLE:
+    if idle < needed:
         return (f"NOT RUN: the copy may not come forward now: the Mac was used {idle:.0f} s ago, and it must have had "
-                f"{kit.FORWARD_IDLE:.0f} s without input")
+                f"{needed:.0f} s without input (none while the lead's marker {kit.OWNER_AWAY} says the owner is away)")
     return None
 
 

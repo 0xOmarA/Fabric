@@ -261,12 +261,27 @@ package final class PromptSheet: FormSheetController {
         return field?.field
     }
 
-    /// The sentence after the field or fields, initially hidden.
-    private func makeErrorLine() -> NSTextField {
+    /// The sentence after the field or fields, initially hidden, in a place one line tall that the sheet keeps while it
+    /// is hidden: a one-line error then shows without the sheet growing, its fields and caret moving up and its buttons
+    /// down (B-82); a longer error still takes the lines it needs.
+    private func makeErrorLine() -> NSView {
         let line = FormKit.label("", font: FormKit.helpFont, ink: .inputError, lines: 0)
         errorLabel = line
         line.isHidden = true
-        return line
+        let place = NSView()
+        place.translatesAutoresizingMaskIntoConstraints = false
+        place.addSubview(line)
+        NSLayoutConstraint.activate([
+            line.topAnchor.constraint(equalTo: place.topAnchor),
+            line.leadingAnchor.constraint(equalTo: place.leadingAnchor),
+            line.trailingAnchor.constraint(equalTo: place.trailingAnchor),
+            place.heightAnchor.constraint(greaterThanOrEqualToConstant: NSLayoutManager().defaultLineHeight(for: FormKit.helpFont).rounded(.up)),
+            place.bottomAnchor.constraint(greaterThanOrEqualTo: line.bottomAnchor),
+        ])
+        let hug = place.heightAnchor.constraint(equalToConstant: 0)
+        hug.priority = .defaultLow
+        hug.isActive = true
+        return place
     }
 
     /// Reflects an edit's validity in the original prompt. An untouched empty field does not start with an error.
