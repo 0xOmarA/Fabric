@@ -285,14 +285,14 @@ extension CapabilityApp {
 
     // MARK: Directory
 
-    /// Opens File › Join Room, the directory in its own window, once it listed the server's rooms.
+    /// Opens File › Join Room, the directory in the conversation card (A91), once it listed the server's rooms.
     func openDirectory() async throws -> DirectoryPageController {
         let window = try window
         await act { window.perform(.joinRoom) }
         try await settle("the directory listing") {
-            window.shownForm(DirectoryPageController.self).map { $0.model.state.query != nil && $0.model.state.activity == .idle } == true
+            window.directoryPage.map { $0.model.state.query != nil && $0.model.state.activity == .idle } == true
         }
-        guard let page = window.shownForm(DirectoryPageController.self) else {
+        guard let page = window.directoryPage else {
             throw CapabilityFailure.noForm("the directory")
         }
         return page
@@ -349,9 +349,9 @@ extension CapabilityApp {
         }
         await act { details.handle(.browseConversations) }
         try await settle("the space browser's rooms") {
-            window.shownForm(SpaceBrowserPageController.self).map { !$0.model.state.children.isEmpty && $0.model.state.activity == .idle } == true
+            window.spaceBrowserPage.map { !$0.model.state.children.isEmpty && $0.model.state.activity == .idle } == true
         }
-        guard let page = window.shownForm(SpaceBrowserPageController.self) else {
+        guard let page = window.spaceBrowserPage else {
             throw CapabilityFailure.noForm("the space browser")
         }
         return page
