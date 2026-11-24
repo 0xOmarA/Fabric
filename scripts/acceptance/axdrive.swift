@@ -296,6 +296,17 @@ func labels(_ element: AXUIElement) -> [String] {
         .map { text(element, $0) }.filter { !$0.isEmpty }
 }
 
+/// The on-screen windows of the process `pid`, as the window server lists them, in the top-left global coordinates that
+/// Accessibility frames use.
+func onScreenWindows(of pid: pid_t) -> [CGRect] {
+    let listed = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
+    return listed.compactMap { entry in
+        guard (entry[kCGWindowOwnerPID as String] as? Int).map(pid_t.init) == pid,
+              let bounds = entry[kCGWindowBounds as String] as? [String: Double] else { return nil }
+        return CGRect(x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0, width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0)
+    }
+}
+
 /// The element's frame in screen points (top-left origin) as [x, y, width, height], or nil when it reports none.
 func frame(_ element: AXUIElement) -> [Double]? {
     guard let position = attribute(element, kAXPositionAttribute), let size = attribute(element, kAXSizeAttribute),
@@ -1135,8 +1146,19 @@ case "click", "right-click", "drag", "hover":
         fail(6, "this driver may not post events (CGPreflightPostEventAccess); nothing was posted and nothing was asked")
     }
     let element = find(pid, arguments[2])
-    guard let box = frame(element), box[2] > 0, box[3] > 0 else {
+    guard var box = frame(element), box[2] > 0, box[3] > 0 else {
         fail(3, "the match has no frame on screen")
+    }
+    // A row of a list scrolled out of view keeps a frame outside its window (a message above the visible part of the
+    // transcript reports a y above the screen): the pointer would be sent where no window of the app is. As VoiceOver
+    // does before it acts on such an element, the element is asked to scroll itself into view, and its frame is read
+    // again (rows K23 and K27, 2026-11-24: a hover sent 429 pt above the screen).
+    if !onScreenWindows(of: pid).contains(where: { $0.contains(CGPoint(x: box[0] + box[2] / 2, y: box[1] + box[3] / 2)) }) {
+        _ = AXUIElementPerformAction(element, "AXScrollToVisible" as CFString)
+        usleep(400_000)
+        if let moved = frame(element), moved[2] > 0, moved[3] > 0 {
+            box = moved
+        }
     }
     let inside = offset ?? CGPoint(x: box[2] / 2, y: box[3] / 2)
     guard command != "drag" || (offset != nil && dragTo != nil) else {
