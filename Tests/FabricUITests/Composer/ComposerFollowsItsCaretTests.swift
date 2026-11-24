@@ -31,10 +31,9 @@ struct ComposerFollowsItsCaretTests {
         case listTurnedOn
         /// Undo of a new line and redo of it.
         case undoRedo
-        /// The right arrow from the start, the box scrolled to its end.
+        /// The right arrow from the start, the box scrolled to its end. (Page Up and Page Down move no caret in the box:
+        /// they scroll the conversation, `ComposerKeyRules`.)
         case arrowKey
-        /// Page Down from the start, the box scrolled to its end.
-        case pageDown
 
         var testDescription: String { rawValue }
     }
@@ -88,7 +87,7 @@ struct ComposerFollowsItsCaretTests {
         case .undoRedo:
             fixture.type("\n")
             view.undoManager?.removeAllActions()
-        case .arrowKey, .pageDown:
+        case .arrowKey:
             view.setSelectedRange(NSRange(location: 0, length: 0))
             if let clip = view.enclosingScrollView?.contentView {
                 clip.scroll(to: NSPoint(x: 0, y: max(view.frame.height - clip.bounds.height, 0)))
@@ -115,8 +114,6 @@ struct ComposerFollowsItsCaretTests {
             view.undoManager?.redo()
         case .arrowKey:
             view.doCommand(by: #selector(NSResponder.moveRight(_:)))
-        case .pageDown:
-            view.doCommand(by: #selector(NSResponder.pageDown(_:)))
         }
     }
 }
