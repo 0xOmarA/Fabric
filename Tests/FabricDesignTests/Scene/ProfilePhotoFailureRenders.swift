@@ -9,6 +9,7 @@ import Testing
 /// A profile photo failure is a full-width line under the name and photo, not a word ladder in the 64 pt photo column
 /// (C-288).
 @MainActor
+@Suite
 struct ProfilePhotoFailureRenders {
     /// The failure's words lie on lines far wider than the photo column, below the photo.
     @Test func aPhotoFailureTakesTheWholeMeasure() throws {
