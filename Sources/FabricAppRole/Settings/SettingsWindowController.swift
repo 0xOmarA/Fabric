@@ -513,7 +513,10 @@ package final class SettingsPanes {
                             models.session.settings.retryNotifications()
                         }
                     case .agents: self.readAgents()
-                    case .storage: self.rereadStoreReports()
+                    case .storage:
+                        self.rereadStoreReports()
+                        // Opening Storage again lists the damaged files again after a failed list (C-272).
+                        self.storageModel?.reloadIfListingFailed()
                     default: break
                     }
                     self.followPane()
@@ -1002,6 +1005,10 @@ package final class SettingsPanes {
                     $0.confirming = nil
                 }
             }
+        case .showInConversation(let place):
+            // The sheet closes as Done closes it, then the main window opens the account's conversation (C-279).
+            perform(.closeActivity)
+            window.showConversation(place.account, place.room)
         }
     }
 

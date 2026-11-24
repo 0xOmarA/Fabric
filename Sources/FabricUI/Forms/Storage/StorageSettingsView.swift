@@ -25,6 +25,8 @@ nonisolated package enum StorageCopy {
     package static let removing = "Removing…"
     /// Progress text while listing.
     package static let loading = "Looking for damaged interface data…"
+    /// Lists the damaged interface data again after a failed list.
+    package static let tryAgain = "Try Again"
     /// The account section's title.
     package static let onThisMac = "On this Mac"
     /// A figure being measured.
@@ -79,7 +81,7 @@ nonisolated package enum StorageCopy {
         case .failed(.notADatabase): return "That file is too damaged to read. It is kept."
         case .failed(.cannotRead): return "That file could not be read. It is kept."
         case .failed(.cannotRemove): return "That file could not be removed. It is kept."
-        case .timedOut(.listing): return "Looking for damaged interface data took too long. Open Storage again to look again."
+        case .timedOut(.listing): return "Looking for damaged interface data took too long."
         case .timedOut(.recovering(let name)):
             return "Recovering drafts from \(name) is taking too long. Drafts it already recovered are back; it may still finish."
         }
@@ -226,14 +228,18 @@ struct StoragePane: View {
         switch model.state.activity {
         case .loading:
             PrefsStatusLine(StorageCopy.loading)
-        case .recovering:
-            PrefsStatusLine(StorageCopy.recovering)
-        case .removing:
-            PrefsStatusLine(StorageCopy.removing)
+        case .recovering, .removing:
+            // The list stays; the file being worked on shows its progress in its own row (C-271).
+            damagedFiles.disabled(true)
         case .confirmingRemoval, .idle:
-            damagedFiles.disabled(model.state.activity != .idle)
+            if let notice = model.state.notice, model.state.listingFailed {
+                // A failed list says so with a local Try Again, never "nothing kept" above it (C-272).
+                PrefsStatusLine(StorageCopy.notice(notice), button: PrefsButton(StorageCopy.tryAgain) { model.load() })
+            } else {
+                damagedFiles.disabled(model.state.activity != .idle)
+            }
         }
-        if let notice = model.state.notice {
+        if let notice = model.state.notice, !model.state.listingFailed {
             PrefsText(StorageCopy.notice(notice), role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 8)
         }
     }
@@ -246,15 +252,28 @@ struct StoragePane: View {
                     PrefsText(file.name, role: .prefsBody, colour: .fixed(.bodyText))
                     PrefsText(StorageCopy.size(file), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                     Spacer(minLength: 8)
-                    Button(StorageCopy.recover) { model.recoverDrafts(from: file) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.recover)
-                        .focused($focusedButton, equals: .recover(file.name))
-                    Button(StorageCopy.remove) { model.askToRemove(file, confirm: confirm) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.remove)
-                        .focused($focusedButton, equals: .remove(file.name))
+                    if let working = Self.progress(of: model.state.activity, on: file) {
+                        SlackSpinner()
+                        PrefsText(working, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                    } else {
+                        Button(StorageCopy.recover) { model.recoverDrafts(from: file) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.recover)
+                            .focused($focusedButton, equals: .recover(file.name))
+                        Button(StorageCopy.remove) { model.askToRemove(file, confirm: confirm) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.remove)
+                            .focused($focusedButton, equals: .remove(file.name))
+                    }
                 }
             }
         }
     }
 
+    /// The progress words of `file`'s row while an operation runs on it; nil for every other row and while nothing runs.
+    static func progress(of activity: StorageActivity, on file: DamagedUIFile) -> String? {
+        switch activity {
+        case .recovering(let running) where running == file: StorageCopy.recovering
+        case .removing(let running) where running == file: StorageCopy.removing
+        default: nil
+        }
+    }
 }
 
 extension StorageSettingsModel {

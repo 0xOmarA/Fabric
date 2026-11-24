@@ -1,5 +1,6 @@
 import AppKit
 import CoreText
+import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricCrypto
@@ -166,6 +167,71 @@ struct SecuritySettingsRenders {
         #expect(drawn["devices-not-key"] == words)
         #expect(drawn["devices-loading"].map { RenderedText.contains(SessionsCopy.loading, in: $0) } == true)
         #expect(drawn["devices-failed"].map { RenderedText.contains(SessionsCopy.retry, in: $0) } == true)
+    }
+
+    /// The Devices pane with another device chosen under each sign-out route the server can give it, with an old session
+    /// of this Mac chosen in its own section, and with no session at all, in light and dark (C-334): Fabric's own Sign
+    /// Out…, the account page's link with the website it opens, the two lines that say why there is none, Remove… and Not
+    /// Now, and the empty list's sentence.
+    @Test func devicesRendersEachSignOutRouteAndTheOldSessions() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "security-settings")
+        let now: Int64 = 1_700_000_000
+        let sessions = try Self.deviceSessions(now: Date(timeIntervalSince1970: Double(now)))
+        let old = DeviceSession(id: try DeviceId("OLDLAPTOP"), name: nil, lastSeen: nil, isCurrent: false, origin: .oldSessionOfThisMac(serverListsIt: false))
+        let time = ManualTimeSource(macStart: ServerInstant(milliseconds: now * 1_000)).timeSource
+        let legacy = AccountManagementPolicy(
+            versions: .known(SupportedVersions(versions: ["v1.16"])), capabilities: .known(ServerCapabilities()), authMetadata: .confirmedAbsent)
+        let cases: [(state: String, listing: [DeviceSession], management: AccountManagementPolicy, chosen: DeviceId?, line: String)] = [
+            ("devices-native", sessions, legacy, sessions[1].id, SessionsCopy.signOut),
+            ("devices-account-page", sessions, try Self.oauth([.deviceDelete]), sessions[1].id, SessionsCopy.pageLinkHelp(host: "auth.example.org")),
+            ("devices-page-without-action", sessions, try Self.oauth([]), sessions[1].id, SessionsCopy.useManageAccount),
+            ("devices-without-page", sessions, try Self.oauth([], page: false), sessions[1].id, SessionsCopy.serverSignsOutNoDevices),
+            ("devices-old-session", sessions + [old], legacy, old.id, SessionsCopy.oldSessionsTitle),
+            ("devices-empty", [], legacy, nil, SessionsCopy.noSessions),
+        ]
+        var models: [SessionsModel] = []
+        for item in cases {
+            let model = SessionsModel(
+                manager: DeviceListFixture(listing: .listed(item.listing), management: item.management), stages: UIAStageModel(time: time), time: time)
+            model.load()
+            await model.settled()
+            model.chosenDevice.value = item.chosen
+            models.append(model)
+        }
+
+        // Act
+        var outputs: [RenderOutput] = []
+        var drawn: [String: [String]] = [:]
+        for (item, model) in zip(cases, models) {
+            for appearance in RenderSet.a.appearances {
+                let view = SettingsColumn(title: "Account") {
+                    SettingsPaneViews.devices(model) { _ in }
+                }
+                let render = try SecurityRender.render(view, surface: "s14-settings", state: item.state, appearance: appearance, into: folder)
+                outputs.append(render)
+                drawn[item.state] = RenderedText.texts(in: render.sidecar)
+            }
+        }
+        _ = try DesignAudits.write(outputs, surface: "s14-devices-routes", context: .other, into: folder)
+
+        // Assert
+        #expect(outputs.count == cases.count * RenderSet.a.appearances.count)
+        for item in cases {
+            let words = try #require(drawn[item.state])
+            #expect(RenderedText.contains(item.line, in: words), "\(item.state): \(item.line) not drawn in \(words)")
+        }
+        #expect(drawn["devices-old-session"].map { RenderedText.contains(SessionsCopy.remove, in: $0) } == true)
+        #expect(drawn["devices-old-session"].map { RenderedText.contains(SessionsCopy.rename, in: $0) } == false)
+    }
+
+    /// An OAuth server's account page listing `actions` at `https://auth.example.org/account`, or none (`page` false).
+    private static func oauth(_ actions: [AccountManagementAction], page: Bool = true) throws -> AccountManagementPolicy {
+        let metadata = AuthServerMetadata(
+            issuer: "https://auth.example.org/", authorizationEndpoint: try EndpointURL("https://auth.example.org/authorize"),
+            tokenEndpoint: try EndpointURL("https://auth.example.org/token"), accountManagementURI: page ? "https://auth.example.org/account" : nil,
+            accountManagementActionsSupported: actions)
+        return AccountManagementPolicy(versions: .known(SupportedVersions(versions: ["v1.16"])), capabilities: .known(ServerCapabilities()), authMetadata: .known(metadata))
     }
 
     /// The production card keeps a 52 pt slot and the persistent blue selection, even when Settings is inactive.
@@ -345,12 +411,14 @@ struct SecuritySettingsRenders {
 struct DeviceListFixture: DeviceManaging {
     /// The result returned for the device list request.
     let listing: FabricPresentation.DeviceListing
+    /// What the server allows; unknown unless a render says otherwise.
+    var management = AccountManagementPolicy.unknown
 
     /// Lists the devices or reports the scripted read failure.
     func list() async -> FabricPresentation.DeviceListing { listing }
 
-    /// The account management policy is unknown.
-    func policy() async -> AccountManagementPolicy { .unknown }
+    /// The account management policy the render chose.
+    func policy() async -> AccountManagementPolicy { management }
 
     /// The fixture never writes to devices.
     func rename(_ device: DeviceId, to name: String) async -> DeviceManagementOutcome { .cancelledByUser }

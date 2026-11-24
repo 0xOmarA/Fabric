@@ -53,6 +53,8 @@ nonisolated package enum SecurityCopy {
     package static let passphrasesDiffer = "The passphrases don't match."
     /// Label of the recovery key field.
     package static let recoveryKeyField = "Recovery key"
+    /// The recovery key field's words while empty (DESIGN 3.14.11).
+    package static let recoveryKeyPlaceholder = "Recovery key or passphrase"
     /// Label of the field for the older recovery key a repair may need.
     package static let olderRecoveryKeyField = "Older recovery key or passphrase"
     /// What the older key's field is for.
@@ -69,6 +71,8 @@ nonisolated package enum SecurityCopy {
     package static let recoveryKeyLastGroup = "Last group of the key"
     /// Confirms the shown recovery key was saved; on once the field holds its last group.
     package static let recoveryKeySaved = "I Saved It"
+    /// Under the last-group field once a whole group was typed that is not the key's last one (C-236).
+    package static let recoveryKeyGroupWrong = "That isn't the last group of your key. Check the key you saved."
     /// Leaves the shown recovery key unconfirmed: this Mac keeps it and the reminders go on.
     package static let later = "Later"
 

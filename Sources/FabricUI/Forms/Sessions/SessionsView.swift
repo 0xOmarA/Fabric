@@ -5,6 +5,7 @@ internal import FabricAPI
 package import FabricCore
 package import Foundation
 internal import SwiftUI
+internal import AppKit
 
 /// The sentences of Settings → Accounts → Sessions.
 nonisolated package enum SessionsCopy {
@@ -18,6 +19,12 @@ nonisolated package enum SessionsCopy {
     package static let signOut = "Sign Out…"
     /// Marks an old session of this Mac offered for removal.
     package static let oldSession = "Old session of this Mac"
+    /// The section of the old sessions of this Mac, under the devices (C-333).
+    package static let oldSessionsTitle = "Old sessions of this Mac"
+    /// What the old sessions' section is about.
+    package static let oldSessionsDescription = "This Mac signed in with these sessions before. Remove them so their keys no longer reach new messages."
+    /// Signs an old session of this Mac out.
+    package static let remove = "Remove…"
     /// Declines the offer of the old sessions of this Mac.
     package static let notNow = "Not Now"
     /// The confirmation's button.
@@ -59,6 +66,20 @@ nonisolated package enum SessionsCopy {
     /// The server took a sign-out but its device list still names the session.
     package static let stillListed = "Your server accepted the sign-out but still lists the session. It may take a moment to go; look again later."
 
+    /// What VoiceOver reads for the account page's link of `action` at `host`, the website it opens (DESIGN 3.24.3).
+    package static func pageLinkSpoken(_ action: DevicePageAction, host: String) -> String {
+        switch action {
+        case .signOut: "Sign Out on \(host)"
+        case .showDevice: "Show on \(host)"
+        case .showDevices: "Show Devices on \(host)"
+        }
+    }
+
+    /// The help line under the devices for the account page's link: where it leads.
+    package static func pageLinkHelp(host: String) -> String {
+        "Opens your account page on \(host) in your browser."
+    }
+
     /// The title of the account page's link for `action`.
     package static func pageLink(_ action: DevicePageAction) -> String {
         switch action {
@@ -88,6 +109,7 @@ nonisolated package enum SessionsCopy {
     package static func notice(_ notice: SessionsNotice) -> String {
         switch notice {
         case .renamed: "Renamed."
+        case .renamedNotReadBack: "Renamed, but Fabric couldn't read the new name back. Reading the list again."
         case .signedOut(let count): count == 1 ? "Signed out 1 session." : "Signed out \(count) sessions."
         case .oldSessionsKept: "The old sessions of this Mac will not be offered for removal again."
         case .failed(let failure): AuthCopy.connection(failure)
@@ -152,7 +174,10 @@ struct SessionsView: View {
                     PrefsText(SessionsCopy.notice(notice), role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 8)
                 }
             }
+            oldSessions
         }
+        .onAppear { model.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.refresh() }
         .sheet(isPresented: Binding(get: { model.renameSheetDevice.value != nil }, set: { if !$0 { closeRename() } })) {
             RenameDeviceSheet(
                 name: $newName, busy: renameSent || model.state.activity != .idle, failure: renameFailure,
@@ -241,17 +266,17 @@ struct SessionsView: View {
                 }
             }
         case (.confirmingSignOut, .listed(let sessions)):
-            card(sessions).disabled(true)
-            buttons(sessions).padding(.top, PrefsListCard<EmptyView>.addGap).disabled(true)
+            card(sessions.filter { !$0.isOldSessionOfThisMac }, among: sessions).disabled(true)
+            buttons(sessions, old: false).padding(.top, PrefsListCard<EmptyView>.addGap).disabled(true)
         case (.signingOut, .listed(let sessions)) where model.state.notice == .signOutStillWaiting:
-            card(sessions).disabled(true)
+            card(sessions.filter { !$0.isOldSessionOfThisMac }, among: sessions).disabled(true)
             PrefsStatusLine(SessionsCopy.signOutStillWaiting, button: PrefsButton(SessionsCopy.stopSignOut) { model.stopSignOut() }).padding(.top, 8)
         case (.signingOut, .listed(let sessions)), (.renaming, .listed(let sessions)), (.decliningOldSessions, .listed(let sessions)):
-            card(sessions).disabled(true)
+            card(sessions.filter { !$0.isOldSessionOfThisMac }, among: sessions).disabled(true)
             PrefsStatusLine(SessionsCopy.working).padding(.top, 8)
         case (.idle, .listed(let sessions)):
-            card(sessions)
-            buttons(sessions).padding(.top, PrefsListCard<EmptyView>.addGap)
+            card(sessions.filter { !$0.isOldSessionOfThisMac }, among: sessions)
+            buttons(sessions, old: false).padding(.top, PrefsListCard<EmptyView>.addGap)
             if signInCode?.model.offered == true {
                 SettingsActionGroup {
                     Button(SignInCodeWords.open, action: requestCode).buttonStyle(PrefsButtonStyle()).fixedSize()
@@ -269,13 +294,14 @@ struct SessionsView: View {
         sessions.isEmpty ? (SessionsCopy.noSessions, SessionsCopy.refresh) : nil
     }
 
-    /// The devices' card: a focusable list whose ↑ and ↓ choose the device above or below, so the keyboard reaches each
-    /// device's sign-out as the pointer does.
-    private func card(_ sessions: [DeviceSession]) -> some View {
-        let ids = sessions.map(\.id)
+    /// The devices' card of `sessions`, the rows of one section out of `all` the list holds: a focusable list whose ↑ and ↓
+    /// choose the device above or below in the whole list, so the keyboard reaches each device's sign-out as the pointer
+    /// does, from one section into the next.
+    private func card(_ sessions: [DeviceSession], among all: [DeviceSession]) -> some View {
+        let ids = all.map(\.id)
         let current = DeviceChoice.current(model.chosenDevice.value, in: ids)
         return Group {
-            if let empty = Self.emptyCard(for: sessions) {
+            if let empty = Self.emptyCard(for: all) {
                 // A finished read with no session says so and offers to read again; loading has its own look (C-332).
                 PrefsEmptyWell(empty.sentence)
                 PrefsButtonRow([PrefsButton(empty.action) { model.load() }]).padding(.top, PrefsListCard<EmptyView>.addGap)
@@ -323,42 +349,96 @@ struct SessionsView: View {
             .prefsCardRow(chosen: isChosen, variant: .securityDevice)
             .onTapGesture { model.chosenDevice.value = session.id }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(content.isVerified ? "\(content.name), \(content.detail), verified" : "\(content.name), \(content.detail)")
+            .accessibilityLabel(content.isVerified ? "\(content.spokenName), \(content.detail), verified" : "\(content.spokenName), \(content.detail)")
             .accessibilityAddTraits(isChosen ? [.isSelected, .isButton] : .isButton)
             .accessibilityAction { model.chosenDevice.value = session.id }
     }
 
-    /// Rename… and the chosen device's sign-out, at their natural width, 8 pt apart.
-    @ViewBuilder private func buttons(_ sessions: [DeviceSession]) -> some View {
-        if let session = sessions.first(where: { $0.id == DeviceChoice.current(model.chosenDevice.value, in: sessions.map(\.id)) }) {
-            HStack(spacing: PrefsButtonRow.spacing) {
-                Button(SessionsCopy.rename) {
-                    model.renameSheetDevice.value = session.id
+    /// The buttons under the card of the chosen device, when it is in that card (`old` for the old sessions' section):
+    /// Rename… and its sign-out for a device of the account, Remove… and Not Now for an old session of this Mac, which the
+    /// server may no longer list, so it is never renamed (C-333). Under the buttons, the line that says where the
+    /// sign-out leads or why there is none (DESIGN 3.24.3; C-328, C-329).
+    @ViewBuilder private func buttons(_ sessions: [DeviceSession], old: Bool) -> some View {
+        if let session = sessions.first(where: { $0.id == DeviceChoice.current(model.chosenDevice.value, in: sessions.map(\.id)) }),
+            session.isOldSessionOfThisMac == old
+        {
+            VStack(alignment: .leading, spacing: PrefsStatusLine.buttonGap) {
+                HStack(spacing: PrefsButtonRow.spacing) {
+                    if !old {
+                        Button(SessionsCopy.rename) {
+                            model.renameSheetDevice.value = session.id
+                        }
+                        .buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SessionsCopy.rename)
+                    }
+                    if !session.isCurrent {
+                        signOut(session)
+                    }
+                    if old {
+                        Button(SessionsCopy.notNow) { model.declineOldSessions() }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SessionsCopy.notNow)
+                    }
                 }
-                .buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SessionsCopy.rename)
-                if !session.isCurrent {
-                    signOut(session)
-                }
-                if case .oldSessionOfThisMac = session.origin {
-                    Button(SessionsCopy.notNow) { model.declineOldSessions() }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SessionsCopy.notNow)
+                if !session.isCurrent, let line = Self.signOutLine(model.signOutRoute(for: session.id)) {
+                    PrefsText(line, role: .prefsHelp, colour: .fixed(.metaText))
                 }
             }
         }
     }
 
-    /// The chosen device's sign-out: native on a legacy server, the account page's link on OAuth, or nothing.
+    /// The line under the buttons for a sign-out that leads to `route`: the website the account page's link opens, or why
+    /// no sign-out is offered; nil for Fabric's own sign-out and while the server's kind is not known.
+    package static func signOutLine(_ route: DeviceSignOutRoute) -> String? {
+        switch route {
+        case .accountPage(let link): SessionsCopy.pageLinkHelp(host: link.url.host() ?? link.url.absoluteString)
+        case .unavailable: SessionsCopy.notice(.signOutNotOffered(route))
+        case .native, .unknown: nil
+        }
+    }
+
+    /// The chosen device's sign-out: native on a legacy server (Remove… for an old session of this Mac), the account
+    /// page's link on OAuth, carrying `arrow.up.forward.app` and read with the website's name, or nothing.
     @ViewBuilder private func signOut(_ session: DeviceSession) -> some View {
+        let title = session.isOldSessionOfThisMac ? SessionsCopy.remove : SessionsCopy.signOut
         switch model.signOutRoute(for: session.id) {
         case .native:
-            Button(SessionsCopy.signOut) { askToSignOut(session.id) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize().accessibilityLabel(SessionsCopy.signOut)
+            Button(title) { askToSignOut(session.id) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize().accessibilityLabel(title)
                 .gated(model.availability(of: .removeOtherDevices), .removeOtherDevices)
         case .accountPage(let link):
-            Button(SessionsCopy.pageLink(link.action)) { open(link.url) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SessionsCopy.pageLink(link.action))
-                .gated(model.availability(of: .removeOtherDevices), .removeOtherDevices)
+            let host = link.url.host() ?? link.url.absoluteString
+            Button {
+                open(link.url)
+            } label: {
+                HStack(spacing: SettingsRowGlyphMetrics.gap) {
+                    Text(SessionsCopy.pageLink(link.action))
+                    Image(nsImage: FabricSymbol.image(SymbolUse(.arrowUpForwardApp, Self.websiteGlyphSize)) ?? NSImage())
+                        .renderingMode(.template)
+                }
+            }
+            .buttonStyle(PrefsButtonStyle()).fixedSize()
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(SessionsCopy.pageLinkSpoken(link.action, host: host))
+            .gated(model.availability(of: .removeOtherDevices), .removeOtherDevices)
         case .unknown:
-            Button(SessionsCopy.signOut) {}.buttonStyle(PrefsButtonStyle()).fixedSize().disabled(true).accessibilityLabel(SessionsCopy.signOut)
+            Button(title) {}.buttonStyle(PrefsButtonStyle()).fixedSize().disabled(true).accessibilityLabel(title)
         case .unavailable:
             EmptyView()
+        }
+    }
+
+    /// The point size of the account page link's website glyph, the size of the button's title.
+    static let websiteGlyphSize = SettingsRowGlyphMetrics.size
+
+    /// The old sessions of this Mac in a section of their own under the devices (C-333): a card of their rows, and under
+    /// it Remove… and Not Now for the chosen one. Nothing while the list holds none.
+    @ViewBuilder private var oldSessions: some View {
+        if case .listed(let sessions) = model.state.listing, sessions.contains(where: \.isOldSessionOfThisMac) {
+            PrefsSection(SessionsCopy.oldSessionsTitle, description: SessionsCopy.oldSessionsDescription) {
+                card(sessions.filter(\.isOldSessionOfThisMac), among: sessions)
+                if model.state.activity == .idle {
+                    buttons(sessions, old: true).padding(.top, PrefsListCard<EmptyView>.addGap)
+                }
+            }
+            .disabled(model.state.activity != .idle)
         }
     }
 
@@ -468,8 +548,8 @@ struct RenameDeviceSheet: View {
     let save: () -> Void
     /// Cancel and the close button.
     let close: () -> Void
-    /// Whether the field has the focus.
-    @FocusState private var focused: Bool
+    /// Whether the field has the focus, as the field says.
+    @State private var focused = false
 
     /// The sheet.
     var body: some View {
@@ -556,5 +636,14 @@ nonisolated package enum DeviceChoice {
             return devices.first
         }
         return devices[min(max(index + step, 0), devices.count - 1)]
+    }
+}
+
+/// Where a session of the Devices tab is drawn.
+extension DeviceSession {
+    /// Whether it is an old session of this Mac, which the tab draws in its own section, never among the account's
+    /// devices (C-333).
+    fileprivate var isOldSessionOfThisMac: Bool {
+        if case .oldSessionOfThisMac = origin { true } else { false }
     }
 }
