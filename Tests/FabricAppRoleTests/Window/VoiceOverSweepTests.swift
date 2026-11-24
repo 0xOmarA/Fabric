@@ -68,8 +68,9 @@ struct VoiceOverSweepTests {
 
     /// The rail's Home, DMs and Mentions tabs read as the tab group "Views" with the chosen tab selected, and the
     /// header's tabs as "Conversation Views" with Messages selected; choosing DMs, then the Threads tab, then the Pins
-    /// tab, then the Files tab moves the selection VoiceOver reads. The header's group holds the four tabs the window
-    /// serves: Messages, Threads, Pins and Files.
+    /// tab, then the Files tab moves the selection VoiceOver reads, in the frame the tab's content shows (until then the
+    /// tab still shown stays selected, as it stays marked). The header's group holds the four tabs the window serves:
+    /// Messages, Threads, Pins and Files.
     @Test func tabsReadAsNamedTabGroupsWithTheirSelection() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
@@ -82,12 +83,15 @@ struct VoiceOverSweepTests {
         // Act
         await open.scene.settled { open.window.shell.rail.tabTiles[1].performClick(nil) }
         open.window.header.tabs[1].performClick(nil)
+        await open.scene.settle { open.window.header.heldMark == nil }
         let after = (rail: Self.selection(in: views, of: window), header: Self.selection(in: conversationViews, of: window))
         let pins = try #require(open.window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabPins() })
         pins.performClick(nil)
+        await open.scene.settle { open.window.header.heldMark == nil }
         let onPins = Self.selection(in: conversationViews, of: window)
         let files = try #require(open.window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabFiles() })
         files.performClick(nil)
+        await open.scene.settle { open.window.header.heldMark == nil }
         let onFiles = Self.selection(in: conversationViews, of: window)
         await open.close()
 
