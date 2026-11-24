@@ -12,12 +12,12 @@ extension MainWindowController {
     package func keepUnsentReply(_ text: UserText, at destination: Destination) {
         switch destination {
         case .event(let account, let room, _, let thread):
-            show(room, of: account, anchor: .liveEnd, thread: thread, record: .room(account, room)) { session in
-                session.keepUnsentReply(text)
+            show(room, of: account, anchor: .liveEnd, thread: thread, record: .room(account, room)) { [weak self] session in
+                session.keepUnsentReply(text) { self?.sayReplyNotKept(text) }
             }
         case .room(let account, .room(let room), _), .call(let account, let room, _, _), .callBack(let account, let room):
-            show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room)) { session in
-                session.keepUnsentReply(text)
+            show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room)) { [weak self] session in
+                session.keepUnsentReply(text) { self?.sayReplyNotKept(text) }
             }
         case .room, .link, .chat, .user, .settings:
             navigate(to: destination)

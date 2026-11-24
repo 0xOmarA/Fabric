@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricPresentation
 
 /// The setup window's Create Account page over the legacy registration form (DESIGN 3.22.6): the user name with the
@@ -57,8 +58,7 @@ package final class SetupRegistrationController: NSViewController {
 
     /// The page view is the controller's view.
     override package func loadView() {
-        view = pageView
-        preferredContentSize = SetupPageView.contentSize
+        SetupPageHost.install(pageView, in: self, size: SetupPageView.contentSize)
         refresh()
     }
 

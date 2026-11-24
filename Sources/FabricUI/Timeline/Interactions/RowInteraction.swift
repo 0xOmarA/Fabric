@@ -1,7 +1,9 @@
 package import AppKit
+package import FabricComponents
 package import FabricAPI
 package import FabricPresentation
 package import FabricCore
+internal import FabricStore
 internal import FabricSync
 
 /// What a message row's interaction controls ask for (DESIGN.md C49 to C54): the pills, the hover bar's emoji and Add
@@ -66,9 +68,11 @@ extension TimelineRowHandling {
     package func hidePreview(_ url: PreviewURL, on item: TimelineItem) {}
 }
 
-/// The hover bar's cells for one row (DESIGN.md C51, D20): absent where the row does not offer the action (owner decision
-/// 15; Forward where no conversation qualifies), disabled while the room's facts are unknown or the message has no event ID
-/// yet.
+/// The hover bar's cells for one row (DESIGN.md C51, D20): absent where the person may not take the action on that message
+/// in that place (owner decision 15; Forward where no conversation qualifies), disabled while the room's facts are unknown
+/// or the message has no event ID yet. Every message of one kind and the same rights gets the same cells (the owner's
+/// report of 2026-11-24): a message of the account's still shown as its echo gets the cells it gets once stored, drawn
+/// disabled until its stored event replaces the echo (an echo's row names no event).
 nonisolated package enum HoverBarCells {
     /// The cells of `item` in `context`, the first three of `recents` (`RecentReactions.list`) the row offers as its
     /// emoji: a key the account gave and may not take back is left out (C49), matched as the relations index groups
@@ -83,19 +87,19 @@ nonisolated package enum HoverBarCells {
         // A stored event, whatever its row is named (an own message is named by its transaction, DC 12.6).
         let sent = item.shownEvent != nil
         let reactions = TimelineRowHeader.header(of: item.content)?.reactions ?? []
-        let actions = TimelineRowAction.available(for: item, in: context)
-        if actions.contains(.react), gating.adding != .denied, sent {
+        let actions = barActions(of: item, in: context)
+        if actions.contains(.react), gating.adding != .denied {
             let leftOut = Set(reactions.filter { reaction in
                 if case .reacted = reaction.own, gating.takingBack != .allowed { true } else { false }
             }.map { ReactionKey.grouping($0.key) })
             for key in recents.filter({ !leftOut.contains(ReactionKey.grouping($0)) }).prefix(3) {
                 cells.append(.emoji(key))
-                if gating.adding == .unknown {
+                if gating.adding == .unknown || !sent {
                     disabled.insert(.emoji(key))
                 }
             }
             cells.append(.addReaction)
-            if gating.adding == .unknown {
+            if gating.adding == .unknown || !sent {
                 disabled.insert(.addReaction)
             }
         }
@@ -123,6 +127,24 @@ nonisolated package enum HoverBarCells {
         }
         cells.append(.more)
         return (cells, disabled)
+    }
+
+    /// The actions the bar draws its cells from: the row's own (`TimelineRowAction.available`); for a message of the
+    /// account's still shown as its echo (queued, waiting, uploading, sending or sent), those the same message offers once
+    /// stored, as far as the person may take them here: Reply, React, Reply in Thread in the main timeline and, for text,
+    /// Forward…, which a stored picture or file does not offer.
+    static func barActions(of item: TimelineItem, in context: TimelineRowContext) -> [TimelineRowAction] {
+        guard case .outgoing(let echo) = item.content else {
+            return TimelineRowAction.available(for: item, in: context)
+        }
+        let stored: [TimelineRowAction] = echo.kind == .media ? [.reply, .react, .replyInThread] : [.reply, .react, .replyInThread, .forward]
+        return stored.filter { action in
+            guard action != .replyInThread || context.thread == .main else {
+                return false
+            }
+            return TimelineRowAction.permits(
+                action, own: true, capabilities: context.capabilities, room: context.room, forwarding: context.forwarding, thread: context.thread)
+        }
     }
 
     /// The emoji of `cells` the account already gave on `item`, which the bar draws pressed and a click takes back

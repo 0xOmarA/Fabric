@@ -1,6 +1,7 @@
 import AppKit
 import FabricAPI
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricCrypto
 import FabricMedia
@@ -33,6 +34,11 @@ struct FilesTabActionsTests {
     /// An 8 × 6 PNG's bytes.
     static func png() throws -> [UInt8] {
         [UInt8](try #require(RoomPhotoCompositionTests.pngBytes))
+    }
+
+    /// Every bar button under `view`.
+    static func barButtons(in view: NSView) -> [FilesBarButton] {
+        ((view as? FilesBarButton).map { [$0] } ?? []) + view.subviews.flatMap { barButtons(in: $0) }
     }
 
     /// Shows the Files tab of the window's first room and waits until it lists `count` items.
@@ -122,7 +128,8 @@ struct FilesTabActionsTests {
 
     /// A photo's VoiceOver actions do what the menu's items do: Copy Link puts the message's matrix.to link on the
     /// window's pasteboard, Copy Image the picture the server serves, Forward… offers the conversations to send it to,
-    /// Show in Conversation goes back to the Messages tab, and Save… asks the save panel's stand-in.
+    /// Show in Conversation goes back to the Messages tab, and Save… asks the save panel's stand-in. Copy Image is offered
+    /// once the picture's file is in (C-260).
     @Test func voiceOverActionsCopyForwardShowAndSave() async throws {
         // Arrange
         let png = try Self.png()
@@ -142,6 +149,7 @@ struct FilesTabActionsTests {
         await open.scene.settle { board.string(forType: .string) != nil }
         let link = board.string(forType: .string)
         board.clearContents()
+        await open.scene.settle { tab.itemView(of: beach)?.accessibilityCustomActions()?.contains { $0.name == L10n.filesTabCopyImage() } == true }
         let copied = Self.perform(L10n.filesTabCopyImage(), on: beach, in: tab)
         await open.scene.settle { board.canReadObject(forClasses: [NSImage.self]) }
         let image = board.readObjects(forClasses: [NSImage.self])?.first as? NSImage
@@ -167,25 +175,46 @@ struct FilesTabActionsTests {
     /// With Keyboard Navigation on, the grid holding the focus shows the bar on its selected tile only; Tab walks the
     /// bar's buttons (Save…, Forward…, Show in Conversation, ⋯) with the bar staying shown, and the Tab after its last
     /// button leaves the grid and the bar hides. → moves the selection to the next tile and the bar with it.
+    /// The photos' files are served, so Save… is not waiting for an original (C-260) and takes its stop.
+    /// Each small photo's tile downloads the file itself, and the shown bar's Save… waits for it (C-260). The pointer is
+    /// away from the grid, as a keyboard user's is; the real pointer, which other work on the Mac moves, never decides.
+    /// The grid starts without the focus: the tab can hand it the focus when it opens, and taking it again changes
+    /// nothing, so the test would not see the grid gain it.
     @Test func keyboardShowsTheSelectedTilesBarAndTabWalksItsButtons() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 2, extra: (0..<6).map(FilesTabCompositionTests.photo))
+        let png = try Self.png()
+        let open = try await OpenWindow.launch(rooms: 2, extra: (0..<6).map(FilesTabCompositionTests.photo)) { scene, _ in
+            for path in ["/_matrix/client/v1/media/", "/_matrix/media/v3/"] {
+                scene.transport.answer(.get, pathPrefix: path + "download/fabric.test/pic", status: 200, bytes: png)
+                scene.transport.answer(.get, pathPrefix: path + "thumbnail/fabric.test/pic", status: 200, bytes: png)
+            }
+        }
         let tab = try await Self.showFilesTab(in: open, count: 6)
+        tab.hover.pointerSource = { CGPoint(x: -1_000, y: -1_000) }
         let window = try #require(open.window.window as? ShellWindow)
         window.keyboardNavigation = { true }
         let ids = tab.shownEntries.map(\.id)
         let tabKey = try #require(WindowFocusOrderTests.tab(backward: false, in: window))
         let right = try #require(WindowFocusOrderTests.key(.rightArrow, in: window))
+        window.makeFirstResponder(nil)
         tab.grid.selectionIndexPaths = [IndexPath(item: 0, section: 0)]
 
         // Act
         let beforeFocus = tab.litItems
-        window.makeFirstResponder(tab.grid)
+        let selectedBeforeFocus = tab.grid.selectionIndexPaths.map(\.item)
+        let tookFocus = window.makeFirstResponder(tab.grid)
         await open.scene.settle { tab.litItems == [ids[0]] }
         let onFocus = tab.litItems
+        let focusedOn = "\(tookFocus) \(window.firstResponder.map { "\(type(of: $0))" } ?? "nil") \(open.window.paneCurtainShows)"
+            + " \(tab.grid.visibleItems().count) tiles realized, selection \(tab.grid.selectionIndexPaths.map(\.item)) (before focus \(selectedBeforeFocus)), grid \(tab.grid.frame.size)"
         window.sendEvent(right)
         await open.scene.settle { tab.litItems == [ids[1]] }
         let afterArrow = (tab.grid.selectionIndexPaths.first?.item, tab.litItems)
+        await open.scene.settle {
+            let shown = Self.barButtons(in: tab.view).filter { $0.barAction == .save && !$0.isHiddenOrHasHiddenAncestor }
+            return !shown.isEmpty && shown.allSatisfy(\.isEnabled)
+        }
+        let barStates = Self.barButtons(in: tab.view).map { "\(String(describing: $0.barAction)) \($0.isEnabled) \($0.isHidden) \($0.toolTip ?? "")" }
         var walked: [FilesItemAction?] = []
         var shownWhileWalking: [[EventId]] = []
         var responders: [String] = []
@@ -204,9 +233,9 @@ struct FilesTabActionsTests {
 
         // Assert
         #expect(beforeFocus.isEmpty)
-        #expect(onFocus == [ids[0]])
+        #expect(onFocus == [ids[0]], "\(focusedOn)")
         #expect(afterArrow.0 == 1 && afterArrow.1 == [ids[1]])
-        #expect(walked == [.save, .forward, .showInConversation, .more], "\(responders)")
+        #expect(walked == [.save, .forward, .showInConversation, .more], "\(responders) \(barStates)")
         #expect(shownWhileWalking == Array(repeating: [ids[1]], count: 4))
         #expect(afterLeaving.isEmpty, "focus went to \(leftFor ?? "nothing")")
         #expect(!(window.firstResponder is FilesBarButton))

@@ -72,6 +72,26 @@ struct RoomStandingBarTests {
         #expect(bar.barHeight(forWidth: 700) == 44 && bar.acceptButton.isHidden && bar.rejoinButton.isHidden && !bar.forgetButton.isHidden)
     }
 
+    /// A public conversation read without joining says so in place of the composer and offers Join, never Rejoin or a
+    /// list action (owner 2026-11-22).
+    @Test func aPublicConversationNotJoinedOffersJoin() throws {
+        // Arrange
+        let bar = RoomStandingBar(actions: RoomStandingActions(accept: { _ in }, decline: {}))
+
+        // Act
+        let content = RoomStandingBar.content(of: .notJoined, canForget: true)
+        guard case .bar(let shown) = content else {
+            Issue.record("A conversation not joined must replace the composer.")
+            return
+        }
+        bar.show(shown)
+
+        // Assert
+        #expect(shown == .init(line: "You haven't joined this public conversation. Anyone can read it, and nobody sees that you do.", buttons: [.join]))
+        #expect(!bar.joinButton.isHidden && bar.joinButton.title == "Join")
+        #expect(bar.rejoinButton.isHidden && bar.forgetButton.isHidden)
+    }
+
     /// A successor that accepts requests has a preview destination. The invite-only successor does not.
     @Test func requestOnlySuccessorOffersOnePreviewAction() throws {
         // Arrange

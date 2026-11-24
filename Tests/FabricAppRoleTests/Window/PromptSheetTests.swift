@@ -1,5 +1,6 @@
 import AppKit
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricRichText
 import FabricRuntime
@@ -51,6 +52,34 @@ struct PromptSheetTests {
         #expect(sheets.sheets.isEmpty)
     }
 
+    /// The Settings commands answer the native Storage and Devices questions through their visible buttons.
+    @Test(arguments: [FabricAppRole.Confirmation.ShortcutContext.damagedFileRemoval, .deviceSignOut], [false, true])
+    func settingsShortcutsAnswerTheShownQuestion(context: FabricAppRole.Confirmation.ShortcutContext, confirm: Bool) throws {
+        // Arrange
+        let parent = AccountSheetEndingTests.window()
+        let sheets = QueuedSheets()
+        let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
+        let commands: (cancel: ShortcutCommand, confirm: ShortcutCommand) = switch context {
+        case .damagedFileRemoval: (SearchCallFileShortcuts.cancelDamagedRemoval, SearchCallFileShortcuts.confirmDamagedRemoval)
+        case .deviceSignOut: (SearchCallFileShortcuts.cancelDeviceSignOut, SearchCallFileShortcuts.confirmDeviceSignOut)
+        }
+        let command = confirm ? commands.confirm : commands.cancel
+        let question = Confirmation(
+            message: "Continue?", detail: "Changes this Mac.", confirmTitle: "Continue",
+            destructive: true, defaultButton: .cancel, shortcuts: context)
+        var answers: [PromptAnswer] = []
+        let shown = prompts.confirm(question, on: parent) { answers.append($0) }
+        let window = try #require(sheets.attachedSheet as? SheetWindow)
+
+        // Act
+        let performed = window.shortcuts.perform(command.id)
+
+        // Assert
+        #expect(performed)
+        #expect(answers == [confirm ? .confirmed : .cancelled])
+        #expect(!shown.isShown && sheets.sheets.isEmpty)
+    }
+
     /// A message is Slack's one-button alert (`states/058`): the message as the title, no close ×, and one green OK, which
     /// ends it.
     @Test func messagesHaveOneGreenOK() throws {
@@ -95,6 +124,8 @@ struct PromptSheetTests {
         let afterInvalid = (held: sheets.sheets.count, error: sheet.errorLabel?.isHidden == false ? sheet.errorLabel?.stringValue : nil, links: links)
         words.field.stringValue = "notes"
         address.field.stringValue = "https://example.org/notes"
+        address.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: address.field))
+        let afterCorrection = (hidden: sheet.errorLabel?.isHidden, held: sheets.sheets.count, focus: sheet.window.initialFirstResponder)
         sheet.confirmButton?.performClick(nil)
 
         // Assert
@@ -106,7 +137,106 @@ struct PromptSheetTests {
         #expect(afterInvalid.held == 1)
         #expect(afterInvalid.error == L10n.composerLinkInvalid())
         #expect(afterInvalid.links.isEmpty)
+        #expect(afterCorrection.hidden == true && afterCorrection.held == 1)
+        #expect(afterCorrection.focus === address.field)
         #expect(links == [.link(try LinkURL("https://example.org/notes"), text: "notes")])
+        #expect(sheets.sheets.isEmpty)
+    }
+
+    /// Add Link's one-line error shows without the sheet growing: its fields and buttons stay where they were (B-82).
+    @Test func addLinksErrorKeepsTheSheetsSize() throws {
+        // Arrange
+        let window = AccountSheetEndingTests.window()
+        let sheets = QueuedSheets()
+        let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
+        _ = prompts.askForLink(text: "release notes", on: window) { _ in }
+        let sheet = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
+        let address = try #require(sheet.fields.last)
+        sheet.view.layoutSubtreeIfNeeded()
+        let before = (size: sheet.view.fittingSize, field: address.convert(address.bounds, to: sheet.view), confirm: sheet.confirmButton.map { $0.convert($0.bounds, to: sheet.view) })
+
+        // Act
+        address.field.stringValue = "javascript:alert(1)"
+        sheet.confirmButton?.performClick(nil)
+        sheet.view.layoutSubtreeIfNeeded()
+        let shown = sheet.errorLabel?.isHidden == false
+        let after = (size: sheet.view.fittingSize, field: address.convert(address.bounds, to: sheet.view), confirm: sheet.confirmButton.map { $0.convert($0.bounds, to: sheet.view) })
+
+        // Assert
+        #expect(shown, "no error shown")
+        #expect(after.size == before.size, "\(before.size) → \(after.size)")
+        #expect(after.field == before.field, "\(before.field) → \(after.field)")
+        #expect(after.confirm == before.confirm, "\(String(describing: before.confirm)) → \(String(describing: after.confirm))")
+    }
+
+    /// A saved custom level is visible, and leaving it alone cannot save.
+    @Test func permissionsPickerRequiresChangingTheSavedLevel() throws {
+        // Arrange
+        let window = AccountSheetEndingTests.window()
+        let sheets = QueuedSheets()
+        let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
+        let options = [L10n.roomAdminCustomLevel(level: 75), "Everyone", "Moderators", FormsCopy.customLevelOption]
+        let question = Confirmation(message: "Send Messages", detail: "Who may send messages", confirmTitle: FormsCopy.saveChanges,
+                                    optionBehavior: .edit(alternate: options.count - 1))
+        var answers: [OptionAnswer] = []
+        _ = prompts.chooseOption(question, options: options, selected: options.startIndex, on: window) { answers.append($0) }
+        let sheet = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
+        let picker = try #require(sheet.control as? AppKitPromptPicker)
+        let confirm = try #require(sheet.confirmButton)
+        let action = try #require(picker.popUp.action)
+
+        // Act
+        let current = picker.popUp.selectedItem?.title
+        let before = confirm.isEnabled
+        confirm.performClick(nil)
+        let first = answers
+        picker.popUp.selectItem(withTitle: "Moderators")
+        NSApplication.shared.sendAction(action, to: picker.popUp.target, from: picker.popUp)
+        let changed = confirm.isEnabled
+        picker.popUp.selectItem(withTitle: FormsCopy.customLevelOption)
+        NSApplication.shared.sendAction(action, to: picker.popUp.target, from: picker.popUp)
+
+        // Assert
+        #expect(current == L10n.roomAdminCustomLevel(level: 75))
+        #expect(!before && first.isEmpty)
+        #expect(changed && answers == [.chosen(options.count - 1)])
+        #expect(sheets.sheets.isEmpty)
+    }
+
+    /// The native upper bound and the field's validation agree before and after an explicit adjustment.
+    @Test func numericPromptRefusesTheSavedValueAndOutOfRangeTyping() throws {
+        // Arrange
+        let window = AccountSheetEndingTests.window()
+        let sheets = QueuedSheets()
+        let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
+        let range: ClosedRange<Int64> = -100...80
+        let question = Confirmation(message: FormsCopy.customLevelTitle, detail: FormsCopy.customLevelBounds(range),
+                                    confirmTitle: FormsCopy.saveChanges, stepperRange: range)
+        var answers: [ReasonAnswer] = []
+        _ = prompts.askForText(question, placeholder: "", initial: "75", on: window, validating: { text in
+            guard let level = Int64(text), range.contains(level) else { return FormsCopy.customLevelBounds(range) }
+            return level == 75 ? FormsCopy.customLevelUnchanged : nil
+        }) { answers.append($0) }
+        let sheet = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
+        let field = try #require(sheet.field)
+        let confirm = try #require(sheet.confirmButton)
+        let stepper = try #require(FirstClickTests.views(of: NSStepper.self, in: sheet.view).first)
+        let step = try #require(stepper.action)
+
+        // Act
+        let currentMaySave = confirm.isEnabled
+        field.text = "81"
+        field.onChange?(field.text)
+        confirm.performClick(nil)
+        let held = sheets.sheets.count
+        stepper.doubleValue = 80
+        NSApplication.shared.sendAction(step, to: stepper.target, from: stepper)
+        confirm.performClick(nil)
+
+        // Assert
+        #expect(!currentMaySave && held == 1)
+        #expect(stepper.minValue == -100 && stepper.maxValue == 80 && !stepper.valueWraps)
+        #expect(field.text == "80" && answers == [.confirmed(reason: "80")])
         #expect(sheets.sheets.isEmpty)
     }
 

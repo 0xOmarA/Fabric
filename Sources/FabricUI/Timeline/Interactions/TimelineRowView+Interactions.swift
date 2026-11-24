@@ -8,7 +8,7 @@ internal import FabricCore
 /// lines its height counted.
 extension TimelineRowView {
     /// Shows the reply, reactions and replies of `configuration`'s item.
-    func configureInteractions(_ configuration: TimelineRowConfiguration) {
+    func configureInteractions(_ configuration: TimelineRowConfiguration, reactionMotion: MotionSetting?) {
         let item = configuration.item
         let header = TimelineRowHeader.header(of: item.content)
         let interactive = TimelineRowMetrics.drawsInteractions(item)
@@ -22,7 +22,9 @@ extension TimelineRowView {
         }
         if interactive, let header, !header.reactions.isEmpty {
             pills.isHidden = false
-            pills.show(header.reactions, gating: ReactionGating.of(configuration.context), hovering: hovering, locale: configuration.context.locale)
+            pills.show(
+                header.reactions, gating: ReactionGating.of(configuration.context), hovering: hovering,
+                locale: configuration.context.locale, motion: reactionMotion)
         } else {
             pills.isHidden = true
             pills.show([], gating: ReactionGating.of(configuration.context), hovering: false)
@@ -52,15 +54,15 @@ extension TimelineRowView {
     /// row's name and time end), the quote under the name row, the pills and the replies bar under the body
     /// (`bodyBottom`), all in the text column.
     func layoutInteractions(
-        nameTop: CGFloat, nameRowEnd: CGFloat, contextWidth: CGFloat, bodyBottom: CGFloat, textWidth: CGFloat, reactions: ReactionLayout?
+        nameTop: CGFloat, nameRowEnd: CGFloat, contextWidth: CGFloat, bodyBottom: CGFloat, textWidth: CGFloat, reactions: ReactionLayout?, nameHeight: CGFloat
     ) {
         let inset = TimelineRowMetrics.textLeading
         if !replyContext.isHidden {
-            replyContext.frame = CGRect(x: nameRowEnd + FabricMetric[.timeToContext], y: nameTop, width: contextWidth, height: TimelineRowMetrics.headerHeight)
+            replyContext.frame = CGRect(x: nameRowEnd + FabricMetric[.timeToContext], y: nameTop, width: contextWidth, height: nameHeight)
         }
         if !replyQuote.isHidden {
             replyQuote.frame = CGRect(
-                x: inset, y: nameTop + TimelineRowMetrics.headerHeight + TimelineRowMetrics.headerToBody,
+                x: inset, y: nameTop + nameHeight + TimelineRowMetrics.headerToBody,
                 width: min(textWidth, MetricToken.readableMeasure.numbers[0]), height: RowInteractionsLayout.quoteHeight)
         }
         var cursor = bodyBottom

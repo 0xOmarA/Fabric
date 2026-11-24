@@ -83,7 +83,7 @@ def details(t: Row, app: App, name: str) -> str:
     """Opens the shown conversation's details sheet by the header's room name (a window-level menu item does nothing
     while the app is not frontmost, and the runner never brings it forward); returns the sheet's tree path."""
     def title() -> Optional[Dict[str, Any]]:
-        return app.find(role="AXButton", exact=name)
+        return steps.header_title(app.tree(), name)
 
     try:
         t.wait(f"the header's title button “{name}”", title, 20)
@@ -93,7 +93,10 @@ def details(t: Row, app: App, name: str) -> str:
                  if header and n["path"].startswith(header["path"] + "/")]
         raise Fail(f"the header of “{name}” offers no title button to open the details within 20 s; the header shows "
                    f"{shown if header else 'no group described “Conversation header”'}")
-    app.press(f"role=AXButton;exact={name}")
+    button = title()
+    if button is None:
+        raise Fail(f"the header of “{name}” lost its title button before the press")
+    app.press(f"path={button['path']}")
     sheet = t.wait(f"the details of “{name}”", lambda: app.find(role="AXGroup", exact="Conversation Details"), 20)
     return sheet["path"]
 

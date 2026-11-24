@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricJSON
 import FabricUI
 import Testing
@@ -24,8 +25,10 @@ struct ComposerSendPressTests {
         }
     }
 
-    /// A Send that can send answers a press that turns it off in its own action: it acted, once.
-    @Test func aPressThatTurnsSendOffAnswersThatItActed() {
+    /// A Send that can send answers a press that turns it off in its own action: it acted, once. The action runs after
+    /// the press is answered, so the element the assistive client reads again still says enabled (row B30: the send
+    /// emptied the box inside the press and VoiceOver was answered AXError -25205 although the message went out).
+    @Test func aPressThatTurnsSendOffAnswersThatItActed() async {
         // Arrange
         let button = ComposerSendButton()
         let target = TurnsOff()
@@ -36,9 +39,12 @@ struct ComposerSendPressTests {
 
         // Act
         let answered = button.accessibilityPerformPress()
+        let duringAnswer = (presses: target.presses, enabled: button.isAccessibilityEnabled())
+        await Task.yield()
 
         // Assert
         #expect(answered)
+        #expect(duringAnswer.presses == 0 && duringAnswer.enabled)
         #expect(target.presses == 1)
         #expect(!button.isAccessibilityEnabled())
     }
@@ -76,6 +82,7 @@ struct ComposerSendPressTests {
 
         // Act
         let answered = surface.sendButton.accessibilityPerformPress()
+        await Task.yield()
         await fixture.controller.sendsSettled()
 
         // Assert

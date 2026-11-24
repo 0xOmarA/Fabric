@@ -125,7 +125,7 @@ struct ShellAccessibilityNamesTests {
             tabs: .messagesOnly, conversation: "!invite", details: .none, find: false)
         let room = ConversationHeaderContent(
             name: "design-review", kind: .privateRoom, star: .off, notEncrypted: false, topic: "Weekly critique", members: nil, alerts: .alerting,
-            tabs: .all, conversation: "!room")
+            tabs: .all, conversation: "!room", encrypted: true)
         func header(showing content: ConversationHeaderContent) -> ConversationHeaderView {
             let header = ConversationHeaderView()
             header.frame = CGRect(x: 0, y: 0, width: 1_000, height: ConversationHeaderView.height)
@@ -156,7 +156,8 @@ struct ShellAccessibilityNamesTests {
         #expect(roleless(invited).isEmpty, "\(roleless(invited))")
         #expect(headings(joined) == ["design-review"])
         #expect(roleless(joined).isEmpty, "\(roleless(joined))")
-        #expect(joined.titleButton.cell?.accessibilityLabel() == "design-review")
+        #expect(joined.titleButton.cell?.accessibilityLabel() == "design-review, Private room, Encrypted")
+        #expect(joined.titleButton.cell?.accessibilityHelp() == "Conversation Details")
         #expect(headings(switched) == ["Free Crypto"])
         #expect(roleless(switched).isEmpty, "\(roleless(switched))")
     }

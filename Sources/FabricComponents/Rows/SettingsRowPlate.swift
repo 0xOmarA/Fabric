@@ -14,6 +14,8 @@ package enum SettingsRowPlate {
 
         /// The navigation row's 32 pt content pitch.
         package static let navigationHeight: CGFloat = 32
+        /// Clearance enclosing the hairline under Add Account.
+        package static let navigationDividerBand: CGFloat = 17
         /// The Security device row's 52 pt content pitch.
         package static let securityHeight: CGFloat = 52
         /// Space at the leading edge of the navigation plate.
@@ -62,6 +64,8 @@ package enum SettingsRowPlate {
         case rest
         /// An available unselected row has a pointer over it.
         case hovered
+        /// A native pointer press is held on an uncommitted navigation choice.
+        case pressed
         /// The chosen row, including its inactive-window version.
         case selected(active: Bool, keyboard: Bool)
         /// A standalone command, focused without choosing it.
@@ -69,7 +73,7 @@ package enum SettingsRowPlate {
 
         /// Selection displaces hover. A command has its own focus appearance and never looks chosen.
         package static func pick(
-            chosen: Bool, active: Bool = true, hovered: Bool, focused: Bool = false, command: Bool = false
+            chosen: Bool, active: Bool = true, hovered: Bool, pressed: Bool = false, focused: Bool = false, command: Bool = false
         ) -> State {
             if chosen {
                 return .selected(active: active, keyboard: active && focused)
@@ -77,7 +81,7 @@ package enum SettingsRowPlate {
             if command {
                 return .command(hovered: hovered)
             }
-            return hovered ? .hovered : .rest
+            return pressed ? .pressed : (hovered ? .hovered : .rest)
         }
     }
 
@@ -85,6 +89,8 @@ package enum SettingsRowPlate {
     package struct Palette {
         /// Pointer wash.
         let hover: NSColor
+        /// A held navigation choice has its own fill before the new pane opens.
+        let pressed: NSColor
         /// Active selection.
         let selected: NSColor
         /// Window inactive selection.
@@ -99,9 +105,10 @@ package enum SettingsRowPlate {
         /// Only the navigation row supplies its keyboard inks. Other rows leave them clear.
         package init(
             hover: NSColor, selected: NSColor, inactive: NSColor = .clear,
-            selectedFocus: NSColor = .clear, commandHalo: NSColor = .clear, commandLine: NSColor = .clear
+            selectedFocus: NSColor = .clear, commandHalo: NSColor = .clear, commandLine: NSColor = .clear, pressed: NSColor? = nil
         ) {
             self.hover = hover
+            self.pressed = pressed ?? hover
             self.selected = selected
             self.inactive = inactive
             self.selectedFocus = selectedFocus
@@ -120,6 +127,8 @@ package enum SettingsRowPlate {
             break
         case .hovered:
             fill(rect, variant: variant, ink: palette.hover)
+        case .pressed:
+            fill(rect, variant: variant, ink: palette.pressed)
         case .selected(let active, let keyboard):
             fill(rect, variant: variant, ink: active ? palette.selected : palette.inactive)
             if keyboard {
@@ -148,6 +157,17 @@ package enum SettingsRowPlate {
             palette.commandLine.setStroke()
             stroke.stroke()
         }
+    }
+
+    /// Divides the accounts and categories without inserting a focusable or selectable row.
+    package static func drawNavigationDivider(in bounds: CGRect, flipped: Bool, ink: NSColor) {
+        let band = Variant.navigationDividerBand
+        let lineHeight: CGFloat = 1
+        let centre = (band - lineHeight) / 2
+        let y = bounds.minY + (flipped ? Variant.navigationHeight + centre : centre)
+        let inset = Variant.navigationInset
+        ink.setFill()
+        CGRect(x: bounds.minX + inset, y: y, width: max(0, bounds.width - inset), height: lineHeight).fill()
     }
 
     /// The historical navigation uses circular corners. The content cards retain their continuous SwiftUI corners.

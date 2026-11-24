@@ -212,7 +212,7 @@ enum HistoryPage {
         by events: [ScopeEvent], main: SequenceID, rows: [TimelineScope: UnreadRow], pending: Int64, room: RoomNid,
         account: UserId, in txn: borrowing WriteTransaction
     ) throws(StoreFailure) -> Set<TimelineScope>? {
-        let walk = try ScopeWalk.prepare(room: room, account: account, in: txn)
+        let walk = try ScopeWalk.prepare(room: room, account: account, markedUnread: .honoured, in: txn)
         if case .at(_, let joinEvent) = walk.join, events.contains(where: { $0.nid == joinEvent }) {
             return nil
         }

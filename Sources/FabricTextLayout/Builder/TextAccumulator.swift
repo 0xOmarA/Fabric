@@ -62,7 +62,7 @@ struct TextAccumulator {
         case .rule:
             writePendingSeparator()
             paragraphs.append(ParagraphSpec(range: length..<length, format: format, direction: .leftToRight))
-        case .text, .listItem, .code, .tableRow:
+        case .text, .emojiOnly, .listItem, .code, .tableRow:
             guard case .none = separator, length > paragraphStart else {
                 return
             }

@@ -1,23 +1,56 @@
 internal import CoreText
-internal import Foundation
+package import Foundation
 
 /// The message chip's dimensions in points, shared by the typesetter and the view.
 package enum InlineCodeLayout {
     /// The inside space at either horizontal edge, following Slack's inline code padding.
-    static let horizontalPadding = 3.0
+    package static let horizontalPadding = 3.0
     /// The inside space above the text, following Slack's inline code padding.
-    static let topPadding = 2.0
+    package static let topPadding = 2.0
     /// The inside space below the text, following Slack's inline code padding.
-    static let bottomPadding = 1.0
+    package static let bottomPadding = 1.0
     /// The edge thickness, following Slack's inline code padding.
     package static let border = 1.0
     /// The corner radius, following Slack's inline code padding.
     package static let radius = 3.0
     /// The space between a chip and the edge of its line, following Slack's inline code padding.
-    static let lineClearance = 1.0
+    package static let lineClearance = 1.0
 
-    /// The width a chip adds on each side of its text.
-    static var advance: Double { horizontalPadding + border }
+    /// The width a chip adds on each side of its text: the space between the chip's code and the text beside it is this
+    /// and nothing more, in the transcript and in the message box alike.
+    package static var advance: Double { horizontalPadding + border }
+}
+
+/// The code block's measures beside body text and where code's glyphs stand, the one definition the transcript's
+/// typesetter and the message box both read, so code typed in the box is drawn as the sent message shows it. Inline
+/// code's size is the design role's (`StyleSheet.inlineCodePointSize(besideBody:)` in the window's module).
+package enum CodeType {
+    /// A code block's text size beside a `body` point body: Slack's 12 pt beside its 15 pt body, in proportion at every
+    /// text size.
+    package static func blockPointSize(besideBody body: Double) -> Double {
+        body * 12 / 15
+    }
+
+    /// A code block's line beside a `body` point body: Slack's 1.5 times its 12 pt code (`rich-content/008`), 18 pt beside
+    /// a 15 pt body.
+    package static func blockLineHeight(besideBody body: Double) -> Double {
+        (blockPointSize(besideBody: body) * 1.5 * 2).rounded() / 2
+    }
+
+    /// Where Core Text puts the start of the glyph of each UTF-16 offset of `text` typeset as one line, from the line's
+    /// start. TextKit 2's segments and caret put a kerned boundary in the middle of its kern, so a chip drawn behind
+    /// code typed in the message box reads the code's real place here.
+    package static func glyphStarts(of text: NSAttributedString) -> [Int: Double] {
+        /// The line Core Text sets.
+        let line = CTLineCreateWithAttributedString(text as CFAttributedString)
+        /// The line's glyph runs.
+        let runs = CTLineGetGlyphRuns(line) as? [CTRun] ?? []
+        return runs.reduce(into: [:]) { starts, run in
+            for glyph in CoreTextBridge.glyphExtents(of: run) where starts[glyph.stringIndex] == nil {
+                starts[glyph.stringIndex] = glyph.x
+            }
+        }
+    }
 }
 
 /// Maps Core Text indices back to the unpadded string. Both edges of a spacer map to the same caret position.

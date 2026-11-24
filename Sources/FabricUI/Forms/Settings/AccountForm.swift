@@ -53,6 +53,18 @@ nonisolated package enum AccountFormCopy {
     package static func codeSent(to address: String) -> String {
         "Enter the code sent to \(address)."
     }
+    /// The exact address confirmed by the code just entered.
+    package static func codeConfirmed(for address: String) -> String {
+        "Code verified for \(address)."
+    }
+    /// The code request is still waiting for the server.
+    package static let checkingCode = "Verifying code…"
+    /// The validated address is on its way to the account.
+    package static let addingVerifiedAddress = "Adding this address…"
+    /// The account's authentication was cancelled before adding the address.
+    package static let addingAddressCancelled = "Adding this address was cancelled."
+    /// The code's final add failed and cannot be retried in this session.
+    package static let cannotAddAddress = "Fabric couldn't add this address."
     /// The email link page's title.
     package static let checkEmail = "Check your email"
     /// The email link page's line.
@@ -63,6 +75,8 @@ nonisolated package enum AccountFormCopy {
     package static func textConfirms(_ server: String) -> String {
         "\(server) will confirm this number. Click Continue after you get its text message."
     }
+    /// The existing challenge remains visible while the server resends it.
+    package static let resendingContact = "Resending…"
     /// Resend Code.
     package static let resendCode = "Resend Code"
     /// Resend Email.
@@ -207,6 +221,20 @@ nonisolated package enum AccountFormCopy {
     package static let statusFailed = "Fabric couldn't change your status."
     /// Show when I'm online that could not be changed.
     package static let showOnlineFailed = "Fabric couldn't change whether people see you online."
+    /// Online status when whether people see the account online could not be read.
+    package static let presenceUnreadable = "Fabric couldn't read whether people see you online."
+    /// What VoiceOver reads before an email address of the card.
+    package static let emailKind = "Email"
+    /// What VoiceOver reads before a phone number of the card.
+    package static let phoneKind = "Phone"
+
+    /// What VoiceOver reads before an address of `kind`.
+    package static func spokenKind(_ kind: ContactKind) -> String {
+        switch kind {
+        case .email: emailKind
+        case .phone: phoneKind
+        }
+    }
     /// Share my time zone that could not be changed.
     package static let timeZoneFailed = "Fabric couldn't change whether people see your time zone."
     /// A change that needs a full account.
@@ -325,17 +353,26 @@ nonisolated package enum PasswordOffer: Sendable, Hashable {
 nonisolated package enum ContactsCard: Sendable, Hashable {
     /// The list is being read.
     case loading
-    /// The server's list.
-    case listed([String])
+    /// The server's list, with each address's kind where the server named one this build knows.
+    case listed([String], kinds: [String: ContactKind] = [:])
     /// The read failed; Try Again reads it again.
     case failed
 
     /// The card's rows.
     package var addresses: [String] {
-        if case .listed(let addresses) = self {
+        if case .listed(let addresses, _) = self {
             return addresses
         }
         return []
+    }
+
+    /// Whether `address` is an email address or a phone number, nil when the server named a medium this build does not
+    /// know: its row draws the kind's symbol and VoiceOver reads the kind (C-284).
+    package func kind(of address: String) -> ContactKind? {
+        if case .listed(_, let kinds) = self {
+            return kinds[address]
+        }
+        return nil
     }
 
     /// The card's one line in place of rows: the empty, loading or failed line.
@@ -375,6 +412,9 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     /// Whether the account's server has presence switched off: Online status holds one line saying so in place of its
     /// checkbox and Status field.
     package var presenceOff: Bool
+    /// Whether whether people see the account online could not be read from its store: Online status says so with Try
+    /// Again, in place of its checkbox and Status field, rather than leaving the section out (C-287).
+    package var presenceUnreadable: Bool
     /// Share my time zone, when the server offers `m.tz` (full accounts, v1.16 or later).
     package var shareTimeZone: Bool?
     /// The email and phone card, when the account may have addresses (full accounts); nil while absent.
@@ -420,10 +460,11 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
         password: PasswordOffer?, signOut: Bool, createAccount: Bool, signOutAll: Bool, deactivate: Bool, status: String? = nil,
         failures: [AccountFormRow: AccountFormFailure] = [:], addsContacts: Bool = false, removalBlocked: Bool = false, asksCurrentPassword: Bool = true,
         photoEditable: Bool = false, photoManaged: Bool = false, hasPhoto: Bool = false, photo: MxcUri? = nil, photoUploading: Bool = false,
-        removesContacts: Bool = false, presenceOff: Bool = false, passwordLine: PasswordLine? = nil
+        removesContacts: Bool = false, presenceOff: Bool = false, presenceUnreadable: Bool = false, passwordLine: PasswordLine? = nil
     ) {
         self.passwordLine = passwordLine
         self.presenceOff = presenceOff
+        self.presenceUnreadable = presenceUnreadable
         self.photo = photo
         self.photoUploading = photoUploading
         self.removesContacts = removesContacts
@@ -471,6 +512,8 @@ nonisolated package enum AccountFormAction: Sendable, Hashable {
     case setStatus(String)
     /// Show when I'm online.
     case showOnline(Bool)
+    /// Online status's Try Again: whether people see the account online is read again.
+    case readPresence
     /// Share my time zone.
     case shareTimeZone(Bool)
     /// Change Password…: opens its sheet.
@@ -557,6 +600,14 @@ nonisolated package enum ContactEntry: Sendable, Hashable {
     case phone(country: String, number: String)
 }
 
+/// The challenge method selected by the server.
+nonisolated package enum ContactValidationMethod: Sendable, Hashable {
+    /// Fabric submits a code to the server's validation URL.
+    case code
+    /// The server validates the address outside Fabric, through its email or text.
+    case link
+}
+
 /// Where the add-address sheet stands (3.24.2): the address being typed, sent, the code page, the page that waits for
 /// the server's own confirmation (an email link or a text), or the address being added; each page may carry the inline
 /// error line of the last step.
@@ -567,17 +618,43 @@ nonisolated package enum ContactSheetState: Sendable, Hashable {
     case sending(ContactKind)
     /// The code page for `address`.
     case enterCode(ContactKind, address: String, problem: String?)
+    /// The code page remains while the server checks the submitted code.
+    case verifying(ContactKind, address: String)
+    /// The confirmed code stays visible after the final add could not complete.
+    case verifiedCode(ContactKind, address: String, problem: String?, canRetry: Bool)
     /// The page that waits for the server's confirmation of `address`.
     case confirming(ContactKind, address: String, problem: String?)
+    /// The existing validation message is being sent again through the same challenge.
+    case resending(ContactKind, address: String, via: ContactValidationMethod)
     /// The address is being added.
-    case finishing(ContactKind, address: String)
+    case finishing(ContactKind, address: String, via: ContactValidationMethod)
 
     /// The kind of address the sheet adds.
     package var kind: ContactKind {
         switch self {
-        case .entering(let kind, _), .sending(let kind), .enterCode(let kind, _, _), .confirming(let kind, _, _), .finishing(let kind, _): kind
+        case .entering(let kind, _), .sending(let kind), .enterCode(let kind, _, _), .verifying(let kind, _),
+            .verifiedCode(let kind, _, _, _), .confirming(let kind, _, _), .resending(let kind, _, _), .finishing(let kind, _, _): kind
         }
     }
+
+    /// The current challenge's next resend state. Only the input pages can enter it.
+    package var startResending: Self? {
+        switch self {
+        case .enterCode(let kind, let address, _): .resending(kind, address: address, via: .code)
+        case .confirming(let kind, let address, _): .resending(kind, address: address, via: .link)
+        default: nil
+        }
+    }
+
+    /// A resend refused by the server returns to the same address and verification method.
+    package func resendRefused(_ sentence: String) -> Self {
+        switch self {
+        case .resending(let kind, let address, via: .code): .enterCode(kind, address: address, problem: sentence)
+        case .resending(let kind, let address, via: .link): .confirming(kind, address: address, problem: sentence)
+        default: self
+        }
+    }
+
 }
 
 /// An account's form model: the facts the composition read and the action it carries out.
@@ -849,6 +926,11 @@ struct AccountInformationTab: View {
     let model: AccountFormModel
     /// The window's navigation, whose focus request the Status field takes.
     let settings: SettingsModel?
+    /// The display options' contrast, for the placeholder rows.
+    @Environment(\.fabricContrast) private var contrast
+
+    /// The rows standing in for addresses while the list is read (C-282).
+    static let placeholderRows = ["placeholder-1", "placeholder-2"]
 
     /// The tab.
     var body: some View {
@@ -865,6 +947,11 @@ struct AccountInformationTab: View {
                 PrefsSectionDivider()
                 PrefsSection(AccountFormCopy.onlineStatus) {
                     PrefsStatusLine(AccountFormCopy.presenceOff(facts.server))
+                }
+            } else if facts.presenceUnreadable {
+                PrefsSectionDivider()
+                PrefsSection(AccountFormCopy.onlineStatus) {
+                    PrefsErrorLine(AccountFormCopy.presenceUnreadable, retry: { model.perform(.readPresence) })
                 }
             } else if let showOnline = facts.showOnline {
                 PrefsSectionDivider()
@@ -892,16 +979,26 @@ struct AccountInformationTab: View {
             if let contacts = facts.contacts {
                 PrefsSectionDivider()
                 PrefsSection(AccountFormCopy.emailAndPhone) {
+                    if contacts == .loading {
+                        // Two address-shaped rows in the card's outline while the list is read, then the words, so a
+                        // load never looks like an empty list (C-282).
+                        PrefsListCard(rows: Self.placeholderRows, empty: "") { _ in
+                            FormRowPlaceholder(ink: Color(nsColor: FabricColor.color(.fixed(.skeleton), contrast: contrast)))
+                        }
+                        .accessibilityHidden(true)
+                        PrefsStatusLine(AccountFormCopy.contactsLoading).padding(.bottom, 10)
+                    } else {
                     PrefsListCard(
                         rows: contacts.addresses, empty: contacts.line,
                         removal: facts.removesContacts
                             ? PrefsRowRemoval(label: { L10n.contactRemoveLabel(address: $0) }, action: { model.perform(.removeContact($0)) }) : nil
                     ) { address in
-                        FindMeAddressRow(model: model, address: address, findMe: facts.findMe)
+                        FindMeAddressRow(model: model, address: address, kind: contacts.kind(of: address), findMe: facts.findMe)
                     }
                     .padding(.bottom, contacts == .failed ? 8 : 10)
                     if contacts == .failed {
                         PrefsButtonRow([PrefsButton(AccountFormCopy.tryAgain) { model.perform(.readContacts) }]).padding(.bottom, 10)
+                    }
                     }
                     failureLine(facts, .contacts)
                     switch facts.contactChanges {
@@ -964,6 +1061,7 @@ struct AccountInformationTab: View {
     /// The profile: the name field (or value) and the Matrix ID beside the 64 pt photo.
     private func profile(_ facts: AccountFormFacts) -> some View {
         PrefsSection(AccountFormCopy.profile) {
+            VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 0) {
                     if facts.nameEditable {
@@ -982,14 +1080,17 @@ struct AccountInformationTab: View {
                 }
                 .frame(width: AccountFormLayout.fields, alignment: .leading)
                 if !facts.account.isGuest {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ProfilePhoto(model: model, facts: facts, picture: model.photoPicture)
-                        if facts.photoManaged {
-                            PrefsText(AccountFormCopy.photoManaged(facts.server), role: .prefsHelp, colour: .fixed(.metaText))
-                        }
-                        failureLine(facts, .photo)
-                    }
+                    profilePhoto(model: model, facts: facts, picture: model.photoPicture)
                 }
+            }
+            // The photo's managed line and its failure with Retry take the whole measure under the name and photo, not the
+            // 64 pt photo column, where they broke into a one-word ladder (C-288).
+            if !facts.account.isGuest {
+                if facts.photoManaged {
+                    PrefsText(AccountFormCopy.photoManaged(facts.server), role: .prefsHelp, colour: .fixed(.metaText))
+                }
+                failureLine(facts, .photo)
+            }
             }
             .frame(width: PreferencesRows.measure, alignment: .leading)
         }
@@ -1060,8 +1161,8 @@ package struct StatusFieldRow: View {
     let commit: (String) -> Void
     /// The text between saves.
     @State private var draft: PrefsFieldDraft
-    /// Whether the field has focus.
-    @FocusState private var focused: Bool
+    /// Whether the field has focus, as the field says; set, it asks the field to take the keyboard.
+    @State private var focused = false
 
     /// A field over `value`; `draft` starts it with typed text (renders and window tests).
     package init(value: String, enabled: Bool, settings: SettingsModel?, draft: String? = nil, commit: @escaping (String) -> Void) {
@@ -1147,7 +1248,9 @@ package struct ChangePasswordSheet: View {
         let state = model.passwordSheet ?? .editing(newPassword: nil, other: nil)
         let sending = state == .sending
         let close = { model.perform(.closePasswordSheet) }
-        let canSubmit = !sending && !new.isEmpty && new == verify
+        let canSubmit = PasswordFormReadiness.canSubmit(
+            currentRequired: model.facts.asksCurrentPassword, hasCurrent: !current.isEmpty, hasNew: !new.isEmpty,
+            matches: new == verify, pending: sending)
         let commands: [SheetShortcutAction] = if case .changed = state {
             [SheetShortcutAction(SearchCallFileShortcuts.finishPassword, perform: close)]
         } else {
@@ -1161,7 +1264,7 @@ package struct ChangePasswordSheet: View {
             if case .changed = state {
                 PrefsText(AccountFormCopy.passwordChanged, role: .prefsBody, colour: .fixed(.bodyText))
             } else {
-                fields(state)
+                fields(state).disabled(sending)
             }
         } footer: {
             if case .changed = state {
@@ -1189,7 +1292,6 @@ package struct ChangePasswordSheet: View {
     /// The fields and the checkbox: Current Password only for an account that signed in with a password (3.24.2); without
     /// it, the server's own stage asks the account to prove who it is.
     @ViewBuilder private func fields(_ state: PasswordSheetState) -> some View {
-        let sending = state == .sending
         let differ = !verify.isEmpty && new != verify
         if model.facts.asksCurrentPassword {
             LabeledSheetField(AccountFormCopy.currentPassword, secure: $current, content: .password)
@@ -1203,7 +1305,7 @@ package struct ChangePasswordSheet: View {
         if differ {
             PrefsErrorLine(AccountFormCopy.passwordsDiffer)
         }
-        PrefsCheckboxRow(AccountFormCopy.signOutOthers, isOn: $signOutOthers, placement: .inline).disabled(sending)
+        PrefsCheckboxRow(AccountFormCopy.signOutOthers, isOn: $signOutOthers, placement: .inline)
         if case .editing(_, .some(let other)) = state {
             PrefsErrorLine(other)
         }
@@ -1216,37 +1318,21 @@ nonisolated enum AccountFormLayout {
     static let fields: CGFloat = 496 - 64 - 16
 }
 
-/// The 64 pt profile photo (3.24.2) in the SwiftUI form: `ProfilePhotoButton`, the AppKit control that draws the photo
-/// (or the monogram), its hover and focus "Edit" band, its menu and its VoiceOver actions, over the form's facts and the
-/// photo's picture once it arrived.
-private struct ProfilePhoto: NSViewRepresentable {
-    /// The form.
-    let model: AccountFormModel
-    /// The facts shown.
-    let facts: AccountFormFacts
-    /// The photo's picture, once it arrived.
-    let picture: ProfilePhotoPicture?
-
-    /// The control, its actions wired to the form.
-    func makeNSView(context: Context) -> ProfilePhotoButton {
+/// Displays the native profile editor and updates it when the account's picture arrives.
+@MainActor
+private func profilePhoto(model: AccountFormModel, facts: AccountFormFacts, picture: ProfilePhotoPicture?) -> some View {
+    let side = ProfilePhotoButton.side
+    return NativeFormControl<ProfilePhotoButton>(size: CGSize(width: side, height: side), make: {
         let button = ProfilePhotoButton()
-        let model = model
         button.onChoose = { [weak button] in model.choosePhoto(on: button.flatMap { FormKit.window(of: $0) }) }
         button.onRemove = { model.perform(.removePhoto) }
         return button
-    }
-
-    /// Shows the facts' photo.
-    func updateNSView(_ button: ProfilePhotoButton, context: Context) {
+    }) { button in
         button.show(ProfilePhotoLook(facts: facts, picture: picture))
-    }
-
-    /// The photo's 64 pt square.
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: ProfilePhotoButton, context: Context) -> CGSize? {
-        CGSize(width: ProfilePhotoButton.side, height: ProfilePhotoButton.side)
     }
 }
 
+/// The account form's photo look, made from the form's facts.
 extension ProfilePhotoLook {
     /// The look of an account form's photo: the picture when it is the facts' photo's, the menu where the server lets
     /// the photo be changed, Remove Photo while there is one, and the upload's state.
@@ -1279,7 +1365,18 @@ struct ServerSettingsTab: View {
                 get: { model.identityServerSheet != nil || model.termsSheet != nil || model.identityServerLeave != nil },
                 set: { if !$0 { model.perform(.identityServer(Self.dismissal(of: model))) } })
         ) {
-            IdentityServerSheets(model: model)
+            // The leave question while it is asked, else the identity server's terms (over the Identity Server sheet
+            // when its check asked), else the Identity Server sheet.
+            if let leave = model.identityServerLeave {
+                IdentityServerLeaveSheet(model: model, state: leave)
+            } else if let terms = model.termsSheet {
+                IdentityTermsSheet(
+                    terms: terms, agree: { model.perform(.identityServer(.agreeTerms)) }, decline: { model.perform(.identityServer(.declineTerms)) }
+                )
+                .id(terms)
+            } else {
+                IdentityServerSheet(model: model)
+            }
         }
     }
 
@@ -1333,15 +1430,9 @@ package enum SettingsPaneViews {
     }
 
     /// Messages & Media, with the chosen account's activity section under the Account pop-up when two or more accounts
-    /// are signed in, the sign-in line with no account, or nothing while the window does not offer the section.
+    /// are signed in. The account stays selectable while its settings open or if the Mac cannot open them.
     package static func messagesAndMedia(_ local: SettingsLocalModel, activity: ActivityLinesSectionChoice, settings: SettingsModel) -> AnyView {
-        let placement: ActivityLinesPlacement =
-            switch activity {
-            case .notOffered: .notOffered
-            case .noAccount: .noAccount
-            case .account(let model): .account(model, picker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil)
-            }
-        return AnyView(MessagesAndMediaPane(model: local, activity: placement))
+        AnyView(MessagesAndMediaPane(model: local, activity: activity, accountPicker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil))
     }
 
     /// Accessibility.
@@ -1364,6 +1455,13 @@ package enum SettingsPaneViews {
         AnyView(NotificationSettingsView(model: model, actions: actions, accountPicker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil))
     }
 
+    /// The notification pane before a snapshot or after a failed first read. The account picker remains available.
+    package static func notificationReadState(
+        _ state: NotificationPaneReadState, settings: SettingsModel, retry: (() -> Void)? = nil
+    ) -> AnyView {
+        AnyView(NotificationPaneUnavailable(state: state, accountPicker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil, retry: retry))
+    }
+
     /// Account Information; the Status field takes `settings`' focus request.
     package static func accountInformation(_ form: AccountFormModel, settings: SettingsModel? = nil) -> AnyView {
         AnyView(AccountInformationTab(model: form, settings: settings))
@@ -1380,17 +1478,24 @@ package enum SettingsPaneViews {
     }
 
     /// Devices.
-    package static func devices(_ sessions: SessionsModel, open: @escaping (URL) -> Void) -> AnyView {
-        AnyView(SessionsView(model: sessions, open: open))
+    package static func devices(
+        _ sessions: SessionsModel, confirm: @escaping PresentSettingsConfirmation = { _, answer in answer(false) },
+        signInCode: SignInCodePresentation? = nil, open: @escaping (URL) -> Void
+    ) -> AnyView {
+        AnyView(SessionsView(model: sessions, open: open, confirm: confirm, signInCode: signInCode))
     }
 
     /// Storage.
     package static func storage(
-        _ storage: StorageSettingsModel, accounts: [StorageAccountFigures], keepAll: @escaping (AccountKey, Bool) -> Void,
+        _ storage: StorageSettingsModel, accounts: [StorageAccountFigures],
         remeasure: @escaping (AccountKey) -> Void = { _ in },
+        warning: HealthCard? = nil, bannerActions: (any BannerActions)? = nil,
+        confirm: @escaping PresentSettingsConfirmation = { _, answer in answer(false) },
         picture: @escaping (AccountKey) -> (MxcUri?, (any RoomAvatarImages)?) = { _ in (nil, nil) }
     ) -> AnyView {
-        AnyView(StoragePane(model: storage, accounts: accounts, keepAll: keepAll, remeasure: remeasure, picture: picture))
+        AnyView(StoragePane(
+            model: storage, accounts: accounts, remeasure: remeasure,
+            warning: warning, bannerActions: bannerActions, confirm: confirm, picture: picture))
     }
 
     /// One centred line in place of a pane's account-dependent rows (no account signed in, or a read in progress).

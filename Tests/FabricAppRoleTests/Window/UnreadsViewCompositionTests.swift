@@ -1,0 +1,77 @@
+import AppKit
+import FabricAppRole
+import FabricCore
+import FabricPresentation
+import FabricStore
+import FabricSync
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// View › All Unreads over the production window (Slack's All unreads): the Home list's place shows a group for the
+/// conversation with unread messages, its header first and its messages oldest first; Mark as read on the group reads the
+/// conversation, which leaves the view; choosing Home ends the view. Every wait runs through the scene.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct UnreadsViewCompositionTests {
+    /// The conversation with unread messages.
+    static let room = try! RoomId("!room1:fabric.test")
+
+    /// The view shows the conversation's group, Mark as read empties it and leaves the conversation read, and Home ends it.
+    @Test func allUnreadsGroupsTheUnreadMessagesAndMarkAsReadClearsAGroup() async throws {
+        // Arrange
+        let unread = (0..<3).map { index in
+            SceneMessage.text("$u\(index):fabric.test", in: Self.room, body: "unread \(index)", at: 1_700_000_400_000 + Int64(index) * 1_000)
+        }
+        let open = try await OpenWindow.launch(rooms: 2, extra: unread)
+        let window = open.window
+
+        // Act
+        let delivered = window.router.perform(.showAllUnreads, sender: nil)
+        await open.scene.settle { window.unreadsList?.entries.contains { Self.isHeader($0, of: Self.room) } == true }
+        let list = try #require(window.unreadsList)
+        let lines = list.entries.compactMap(Self.line)
+        let header = try #require(list.entries.firstIndex { Self.isHeader($0, of: Self.room) })
+        list.table.selectRowIndexes(IndexSet(integer: header), byExtendingSelection: false)
+        list.markSelectedGroupRead()
+        await open.scene.settle { window.unreadsList?.entries.contains { Self.isHeader($0, of: Self.room) } == false }
+        let unreadAfter = try await Self.mainUnread(open)
+        window.router.perform(.showMessagesScope, sender: nil)
+        await open.scene.settle { window.unreadsList == nil }
+        let ended = window.unreadsList == nil && !open.session.listView.showsUnreads
+        await open.close()
+
+        // Assert
+        #expect(delivered == .delivered)
+        #expect(Array(lines.drop { $0 != "room:\(Self.room.rawValue)" }.prefix(4)) == [
+            "room:\(Self.room.rawValue)", "$u0:fabric.test", "$u1:fabric.test", "$u2:fabric.test",
+        ])
+        #expect(unreadAfter == .exact(0))
+        #expect(ended)
+    }
+
+    /// Whether `entry` is `room`'s header.
+    static func isHeader(_ entry: UnreadsListViewController.Entry, of room: RoomId) -> Bool {
+        if case .header(let group, _) = entry { group.id == room } else { false }
+    }
+
+    /// A line as text: `room:<id>` for a header, the event ID for a message.
+    static func line(_ entry: UnreadsListViewController.Entry) -> String? {
+        switch entry {
+        case .header(let group, _): "room:\(group.id.rawValue)"
+        case .message(let row): row.id.rawValue
+        }
+    }
+
+    /// The conversation's stored main unread count.
+    static func mainUnread(_ open: OpenWindow) async throws -> UnreadCount? {
+        let room = Self.room
+        return try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) -> UnreadCount? in
+            guard case .counted(let counts) = try UnreadRead.counts(of: room, account: AppScene.me, in: snapshot) else {
+                return nil
+            }
+            return counts.main.unread
+        }
+    }
+}

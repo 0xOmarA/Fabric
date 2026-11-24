@@ -34,7 +34,7 @@ nonisolated extension TimelineItem {
         switch id {
         case .item(.event(let event)): event
         case .item(.outgoing): TimelineBuilder.header(of: content)?.event
-        case .item, .daySeparator, .readMarker, .collapsed, .windowEdge: nil
+        case .item, .daySeparator, .readMarker, .collapsed, .windowEdge, .invitationStart: nil
         }
     }
 
@@ -93,6 +93,9 @@ nonisolated package enum TimelineRowID: Sendable, Hashable {
     case collapsed(first: TimelineItemID)
     /// The row at one end of a window that moves it on by a press ("Older messages", "Newer messages").
     case windowEdge(WindowEdge)
+    /// The start of a conversation the account is only invited to, whose store holds no start of its own: the intro
+    /// that says who invited the account (DESIGN 3.15.2, A80). Presentation derives it, so no stored identity is made up.
+    case invitationStart
 }
 
 /// An end of a conversation's window past which more stored events lie than the window may hold while they draw too
@@ -441,6 +444,10 @@ nonisolated package struct EventHeader: Sendable, Equatable {
     /// The sender's picture in the room (their member event's `avatar_url`), which the row's avatar shows in place of the
     /// default avatar once decoded (C28); nil while they have none or a header was built without the timeline's read.
     package var senderAvatar: MxcUri? = nil
+    /// What the sender line shows dimmed beside the sender's name, never inside it (`PersonAside`): their user ID while
+    /// another member of the conversation has exactly their name, their server for a look-alike from another server;
+    /// nil without either or for a header built without the timeline's read.
+    package var senderAside: PersonAside? = nil
     /// Whether the room's `m.room.pinned_events` names the event, read in the snapshot of the row's other facts: the
     /// message menu offers Unpin from Conversation on a pinned event and Pin to Conversation otherwise (DESIGN.md 3.8.5).
     /// A header built without the timeline's read (a test's row, a quote) is not pinned.
@@ -527,7 +534,7 @@ nonisolated package enum MessageDisclosure: Sendable, Hashable {
 
 /// A sender as shown.
 nonisolated package enum SenderLabel: Sendable, Hashable {
-    /// The member's disambiguated name.
+    /// The member's name alone (`PersonName`).
     case named(UserText)
     /// The user ID, while no name is known (DC 9.3).
     case userId(UserId)
@@ -801,6 +808,8 @@ nonisolated package struct MediaItem: Sendable, Equatable {
     /// Whether the push rules highlighted the event. The row draws no caption, so no pill or marked word of it says so,
     /// and a highlighted media row always draws the badge.
     package let mentionsOfYou: MentionsOfYou
+    /// The recording's facts when an `m.audio` event is a voice message; `nil` for an audio file and other kinds (C-417).
+    package var voice: VoiceClip? = nil
 }
 
 /// A media caption as the bubble shows it.

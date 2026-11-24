@@ -28,6 +28,10 @@ nonisolated package struct TranscriptIntro: Sendable, Equatable {
     /// Whether a direct conversation has more than one other member joined or invited: a group, whose intro names the
     /// conversation as a room's does, never one person.
     package var group = false
+    /// Who invited the account, while the conversation is an invitation it has not answered (DESIGN 3.15.2): the intro
+    /// then says "Sam Taylor (@sam:example.org) invited you" where a joined conversation says where it begins. Read
+    /// through the lookup the sidebar's invitation rows use, so the two always name the same person.
+    package var invitation: InviterName?
 
     /// Whether the intro is Slack's one-to-one DM intro: a direct conversation with at most one other person.
     package var isOneToOne: Bool {
@@ -169,8 +173,19 @@ nonisolated private struct IntroRead: Sendable {
         let locale = locale
         do {
             return try await reader.read { snapshot throws(StoreFailure) -> TranscriptIntroState in
+                let facts = RoomFacts(account: own)
                 guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else {
-                    return .unknown
+                    // An invitation has no full summary: its intro is drawn from what the invite carries, its name as the
+                    // sidebar shows it, and encrypted only when its stripped state says so (DESIGN 3.15.2).
+                    guard let inviter = try facts.invitingPerson(of: room, in: snapshot).map(InviterName.init),
+                        let name = try RoomSummaryRead.storedDisplayName(of: room, in: snapshot)
+                    else {
+                        return .unknown
+                    }
+                    let encryption: IntroEncryption = try facts.strippedStateShowsEncryption(of: room, in: snapshot) ? .encrypted : .unknown
+                    var intro = TranscriptIntro(room: room, title: RoomTitle(name, locale: locale), direct: false, encryption: encryption)
+                    intro.invitation = inviter
+                    return .known(intro)
                 }
                 // Who the conversation is drawn as, by the one rule the sidebar and the header follow (`ConversationFaces`): a
                 // conversation marked direct, or one with no name or picture of its own and exactly one other person,
@@ -200,6 +215,7 @@ nonisolated private struct IntroRead: Sendable {
                     room: room, title: title, direct: direct, encryption: IntroEncryption(summary.encryption), person: person, personAvatar: personAvatar,
                     personName: personName)
                 intro.group = group
+                intro.invitation = try facts.invitingPerson(of: room, in: snapshot).map(InviterName.init)
                 return .known(intro)
             }.value
         } catch {

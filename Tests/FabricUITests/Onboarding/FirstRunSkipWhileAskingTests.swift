@@ -30,6 +30,60 @@ struct FirstRunSkipWhileAskingTests {
         #expect(idleHandler.calls.isEmpty)
         #expect(idle.step != .verify)
     }
+
+    /// A failed overview keeps Get Notified available, with one read in flight and no jump after the user moves on.
+    @Test func failedSecurityOverviewCanRetryWithoutBlockingIndependentSteps() {
+        // Arrange
+        let notifications = FirstRunPlan(
+            user: "@noor:example.org", hasIdentityWithOtherDevices: false, hasRecovery: false, canSetUpRecovery: false)
+        let recovered = FirstRunPlan(user: notifications.user, hasIdentityWithOtherDevices: true, hasRecovery: false)
+        let controller = FirstRunController(plan: notifications, appIcon: nil, options: .fixed(.standard))
+        let handler = RecordingFirstRun()
+        controller.handler = handler
+
+        // Act
+        controller.securityOverviewFailed()
+        let failed = controller.page
+        controller.perform(.tryAgain)
+        controller.perform(.tryAgain)
+        let pending = controller.page
+        controller.perform(.skipStep)
+        controller.securityOverviewResolved(recovered)
+
+        // Assert
+        #expect(failed.footer.trailing?.action == .turnOnNotifications)
+        #expect(failed.notice == .weather(
+            SetupCopy.firstRunSecurityReadFailed, [SetupLink(SetupCopy.tryAgain, action: .tryAgain)]))
+        #expect(pending.notice == .status(SetupCopy.firstRunSecurityReading))
+        #expect(handler.calls == ["retrySecurityOverview"])
+        #expect(controller.step == .loginItems && controller.page.notice == nil)
+    }
+
+    /// The permission screen stays present until the simulated macOS answer lands.
+    @Test func notificationPermissionWaitsForTheAnswerAndNamesTheNextStep() {
+        // Arrange
+        let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: false, hasRecovery: true)
+        let controller = FirstRunController(plan: plan, appIcon: nil, options: .fixed(.standard))
+        let handler = RecordingFirstRun()
+        controller.handler = handler
+
+        // Act
+        controller.perform(.turnOnNotifications)
+        controller.perform(.turnOnNotifications)
+        let pending = controller.page
+        controller.notificationPermissionAnswered(.unavailable)
+        let retry = controller.page
+        controller.perform(.turnOnNotifications)
+        controller.notificationPermissionAnswered(.declined)
+
+        // Assert
+        #expect(pending.title == SetupCopy.notifyTitle && pending.notice == .status(SetupCopy.awaitingNotificationPermission))
+        #expect(pending.footer.trailing?.isEnabled == false)
+        #expect(retry.footer.trailing?.action == .turnOnNotifications && retry.footer.trailing?.isEnabled == true)
+        #expect(controller.step == .loginItems && controller.page.title == SetupCopy.loginItemsTitle)
+        #expect(controller.page.notice == .done(SetupCopy.notificationPermissionDeclined))
+        #expect(handler.calls == ["turnOnNotifications", "turnOnNotifications"])
+    }
 }
 
 /// A first-run handler that records which of its calls came, in order (also `RecoveryEntryTests`).
@@ -42,6 +96,8 @@ final class RecordingFirstRun: FirstRunHandling {
     func verifyWithAnotherDevice() { calls.append("verifyWithAnotherDevice") }
     /// Records a skip while asking.
     func skippedWhileAsking() { calls.append("skippedWhileAsking") }
+    /// Records a retry of the first overview.
+    func retrySecurityOverview() { calls.append("retrySecurityOverview") }
     /// Records the recovery key's Continue.
     func enterRecovery(_ typed: String) { calls.append("enterRecovery") }
     /// Records Set Up Recovery.

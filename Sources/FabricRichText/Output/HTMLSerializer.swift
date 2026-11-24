@@ -10,7 +10,8 @@ internal import FabricProtocol
 /// document the parser produces (the round-trip property of RENDER-04), except that an image size declared
 /// invalid has no valid value to write and comes back absent. Text whose spaces HTML would collapse
 /// (a run of spaces, a space at the start or end of a line) is written with no-break spaces, so other clients
-/// show it; the send-time check of `OutgoingText` catches whatever still differs.
+/// show it; a tab is written as itself where HTML keeps one space for it, and as a no-break space where HTML would
+/// drop it; the send-time check of `OutgoingText` catches whatever still differs.
 ///
 /// ```swift
 /// HTMLSerializer.html(RichContent.document(html: "<b>a</b>"))   // "<strong>a</strong>"
@@ -242,7 +243,9 @@ private struct HTMLWriter {
                     written.append(contentsOf: "&nbsp;".unicodeScalars)
                     position = .content
                 } else {
-                    written.append(" ")
+                    // A tab stays a tab, so `<code>` and every client that keeps whitespace get it as typed; HTML draws it
+                    // as the one space the send-time check counts it as (`OutgoingText`).
+                    written.append(scalar == "\t" ? "\t" : " ")
                     position = .lineStart
                 }
             case "&":

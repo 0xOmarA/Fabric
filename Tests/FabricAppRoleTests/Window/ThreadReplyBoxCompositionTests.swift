@@ -1,7 +1,11 @@
 import AppKit
 import FabricAppRole
+import FabricComponents
 import FabricCore
+import FabricPresentation
+import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Testing
 
@@ -37,6 +41,47 @@ struct ThreadReplyBoxCompositionTests {
         #expect(longFrames.box.minY == 0)
         #expect(longFrames.list.maxY == longFrames.bounds.maxY)
         #expect(longFrames.list.minY == longFrames.box.maxY + ComposerLayout.listGap)
+    }
+
+    /// A thread whose replies the store holds opens whole (the owner's report of 2026-11-24: the replies arrived after
+    /// the card): the card's first shown state holds the root and every reply, its reply box visible where it rests,
+    /// with no placeholder; nothing moves afterwards, and the box takes the keyboard.
+    @Test(arguments: [1, 3])
+    func aKnownThreadOpensWholeWithItsEditorInPlace(replies: Int) async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch(replies: replies)
+        let room = try #require(open.rooms.first)
+        try await open.showRoomWithRows(room)
+        let window = open.window
+        let card = window.threadCard
+        let key = TimelineKey(account: open.account.key, room: room, thread: .main)
+        let placeholder = { card.view.subviews.compactMap { $0 as? ThreadPanelState }.first { !$0.isHidden } != nil }
+
+        // Act
+        window.openThread(ThreadCardCompositionTests.root, in: key)
+        var first: (rows: Int, editor: CGRect, hidden: Bool, placeholder: Bool)?
+        await open.scene.settle {
+            if first == nil, window.split.isRightCardShown {
+                card.view.layoutSubtreeIfNeeded()
+                first = (card.timeline.displayed.count, card.composerSurface.frame, card.composerSurface.isHidden, placeholder())
+            }
+            return first != nil
+        }
+        _ = await open.scene.rest()
+        card.view.layoutSubtreeIfNeeded()
+        let finalEditor = card.composerSurface.frame
+        let finalRows = card.timeline.displayed.count
+        let replyGap = card.timeline.view.frame.minY - finalEditor.maxY
+        let tookFocus = window.window?.firstResponder === card.composer?.textView
+        await open.close()
+
+        // Assert
+        let shown = try #require(first)
+        #expect(shown.rows == replies + 1 && finalRows == replies + 1, "first \(shown.rows) rows, at rest \(finalRows)")
+        #expect(!shown.hidden && !shown.placeholder)
+        #expect(abs(shown.editor.minY - finalEditor.minY) <= 1, "first \(shown.editor), at rest \(finalEditor)")
+        #expect(replyGap == 10)
+        #expect(tookFocus)
     }
 
     /// A short thread whose root wraps onto more lines once the card narrows: the timeline measures its rows again at the

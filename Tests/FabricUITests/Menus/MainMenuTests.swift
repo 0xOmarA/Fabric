@@ -54,7 +54,7 @@ struct MainMenuTests {
                 "Messages",
             ] + (1...9).map { "Space \($0)" } + [
                 "Unread", "People",
-                "Mentions", "Threads",
+                "Mentions", "All Unreads", "Threads",
                 "Show Joins and Leaves", "Bigger", "Smaller",
                 "Actual Size", "Enter Full Screen",
             ]
@@ -70,8 +70,7 @@ struct MainMenuTests {
                 "Previous Conversation",
                 "Next Unread",
                 "Previous Unread",
-            ] + (1...9).map { "Go to Pinned \($0)" } + [
-                "First Unpinned",
+                "Go to Favourite",
                 "Jump to Latest",
                 "Jump to First Unread",
                 "Jump to Date…", "Back",
@@ -97,7 +96,7 @@ struct MainMenuTests {
                 "Decline Call", "Bring All to Front",
             ]
         ),
-        ("Help", ["Fabric Help", "Export Logs…", "Report a Problem…", "Contact Server Support…"]),
+        ("Help", ["Fabric Help", "Keyboard Shortcuts", "Export Logs…", "Report a Problem…", "Contact Server Support…"]),
     ]
 
     /// Standard menu titles, including the opened Find submenu.
@@ -105,13 +104,37 @@ struct MainMenuTests {
         let scoped = Set(ShortcutRegistry.registered.map(\.id))
         var seen: Set<String> = []
         return menu.items.flatMap { item -> [String] in
-            guard !item.isSeparatorItem else { return [] }
+            guard !item.isSeparatorItem, item.identifier != FabricMenuBar.accountsIdentifier else { return [] }
             if let id = item.representedObject as? String, scoped.contains(id) || !seen.insert(id).inserted {
                 return []
             }
             guard let submenu = item.submenu, item.title == "Find" else { return [item.title] }
             return [item.title] + compared(submenu)
         }
+    }
+
+    /// The grouped favourite commands retain their key equivalents and occupy one parent item.
+    @Test func favouriteShortcutsAreGrouped() throws {
+        // Arrange
+        let bindings = ShortcutBindings()
+        let firstPinned = WindowShortcuts.pinned(try #require(PinnedShortcut(rawValue: 1)))
+        let custom = MenuKeyEquivalent("j", [.command, .option, .control])
+        let bar = MainMenuBuilder.build(bindings: bindings)
+        let conversation = try #require(bar.menu(.conversation))
+
+        // Act
+        let holder = try #require(conversation.items.first { $0.title == "Go to Favourite" })
+        let submenu = try #require(holder.submenu)
+        let favourites = submenu.items.filter { $0.action == FabricMenuAction.goToPinned.selector }
+        let after = submenu.items.first { $0.action == FabricMenuAction.goToFirstUnpinned.selector }
+        let assigned = bindings.set([custom], for: firstPinned)
+
+        // Assert
+        #expect(favourites.count == PinnedShortcut.allCases.count)
+        #expect(assigned == .available && favourites.first.flatMap { MenuKeyEquivalent(of: $0) } == custom)
+        #expect(favourites.dropFirst().allSatisfy { MenuKeyEquivalent(of: $0) == nil })
+        #expect(after.flatMap { MenuKeyEquivalent(of: $0) } == nil)
+        #expect(!conversation.items.contains { $0.action == FabricMenuAction.goToPinned.selector })
     }
 
     /// The menus, their titles, keys and order are 3.29's table; every Fabric item sends a `FabricMenuActions` selector,
@@ -174,6 +197,36 @@ struct MainMenuTests {
         #expect(bar.helpMenu?.delegate === bar)
     }
 
+    /// A147: a menu lists each command once, however many keys it has (React was listed six times and Fabric Help five);
+    /// each further key stays answered by a hidden item that keeps its key equivalent, also after the menus open and
+    /// show their items from the window's facts. Fails if a command shows twice in its menu, or a further key is lost.
+    @Test func eachCommandIsListedOnceAndItsOtherKeysStillAnswer() {
+        // Arrange
+        let bar = MainMenuBuilder.build(bindings: ShortcutBindings())
+        let further = ShortcutRegistry.commands.flatMap { command in
+            command.defaultKeys.filter { !$0.modifiers.isEmpty }.dropFirst().map { (id: command.id, key: $0) }
+        }
+
+        // Act
+        for menu in bar.menu.items.compactMap(\.submenu) {
+            bar.menuNeedsUpdate(menu)
+        }
+        let items = Self.items(of: bar.menu)
+        let shownIDs = items.filter { !$0.isHidden }.compactMap { $0.representedObject as? String }
+        let repeated = Dictionary(grouping: shownIDs) { $0 }.filter { $0.value.count > 1 }.keys.sorted()
+        let unanswered = further.filter { wanted in
+            !items.contains { item in
+                item.representedObject as? String == wanted.id && MenuKeyEquivalent(of: item) == wanted.key
+                    && (!item.isHidden || item.allowsKeyEquivalentWhenHidden)
+            }
+        }.map { "\($0.id) \($0.key)" }
+
+        // Assert
+        #expect(repeated == [], "\(repeated)")
+        #expect(!further.isEmpty)
+        #expect(unanswered == [], "\(unanswered)")
+    }
+
     /// Every trace of `menus`, depth first.
     static func traces(of menus: [MenuSpec]) -> [MenuTrace] {
         menus.flatMap { menu in
@@ -181,7 +234,7 @@ struct MainMenuTests {
                 switch entry {
                 case .item(let item): [item.trace]
                 case .submenu(let inner): traces(of: [inner])
-                case .services, .tags, .separator: []
+                case .services, .tags, .accounts, .separator: []
                 }
             }
         }
@@ -270,8 +323,9 @@ struct MainMenuTests {
         #expect(router.responds(to: FabricMenuAction.reply.selector) == false)
     }
 
-    /// With no window facts every gated item shows with its base title; a fact that hides an item hides it and the
-    /// separators it would leave doubled, and a fact's title replaces the base title until the fact goes.
+    /// With no window facts every gated item shows with its base title (only keyless shortcut items and the hidden items
+    /// that carry a command's further keys stay hidden, A147); a fact that hides an item hides it and the separators it
+    /// would leave doubled, and a fact's title replaces the base title until the fact goes.
     @Test func menuNeedsUpdateShowsHidesAndRetitlesFromTheFacts() throws {
         // Arrange
         let bindings = ShortcutBindings()
@@ -295,8 +349,9 @@ struct MainMenuTests {
         // Assert
         #expect(withoutFacts.allSatisfy { item in
             guard let id = item.representedObject as? String else { return false }
-            return ShortcutRegistry.registered.contains { $0.id == id }
-                && bindings.keys(for: id).allSatisfy { $0.modifiers.isEmpty }
+            let keyless = ShortcutRegistry.registered.contains { $0.id == id } && bindings.keys(for: id).allSatisfy { $0.modifiers.isEmpty }
+            let furtherKey = item.allowsKeyEquivalentWhenHidden && !item.keyEquivalent.isEmpty
+            return keyless || furtherKey
         })
         #expect(pinTitle == "Unpin")
         #expect(tagsHidden)

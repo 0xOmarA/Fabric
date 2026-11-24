@@ -61,6 +61,38 @@ struct TranscriptRowTests {
         #expect(TimelineRowMetrics.textWidth(inTableOf: 600) == CGFloat(516))
     }
 
+    /// The live row uses the selected sender and timestamp sizes and reserves room for both in a narrow column.
+    @Test func largeTranscriptHeadersKeepTheirSharedBaselineAndReserveTimeWidth() throws {
+        // Arrange
+        let item = try Self.message("$large-header", from: Self.alice, at: 0)
+        let scale = TranscriptScale.size30
+        let width: CGFloat = 344
+        let textWidth = TimelineRowMetrics.textWidth(inTableOf: width)
+        let handler = SendingRowHandler()
+        let row = TimelineRowView()
+
+        // Act
+        let measurement = TimelineRowMetrics.measure(of: item, textHeight: 44, textWidth: textWidth, scale: scale)
+        row.configure(
+            TimelineRowConfiguration(
+                item: item, prepared: nil, textHeight: 44, image: nil, context: Self.context(), handler: handler,
+                previewScale: scale, columnWidth: textWidth, measurement: measurement))
+        row.frame = CGRect(x: 0, y: 0, width: width, height: measurement.height)
+        row.layoutSubtreeIfNeeded()
+
+        // Assert
+        let name = try #require(row.drawnLines.first { $0.style == .sender })
+        let time = try #require(row.drawnLines.first { $0.style == .secondary })
+        let bodyTop = row.textView.frame.minY + TimelineRowMetrics.runBottom
+        #expect(name.font.pointSize == 30)
+        #expect(time.font.pointSize == 24)
+        #expect(time.frame.minX >= name.frame.maxX + 6)
+        #expect(time.frame.maxX <= TimelineRowMetrics.textLeading + textWidth)
+        #expect(abs((name.frame.minY + name.font.ascender) - (time.frame.minY + time.font.ascender)) < 0.01)
+        #expect(name.frame.maxY <= bodyTop)
+        #expect(measurement.height >= bodyTop + 44)
+    }
+
     /// A message that mentions the account's user takes no row tint, as Slack lets the yellow pill carry the mention on a
     /// plain row (`messages/023`, `024`): a highlighted message with a pill of the user, or with `@room`, draws neither a
     /// tint nor the badge; a highlighted message that shows no such pill (`m.mentions` only) draws the highlight badge, "@"
@@ -241,6 +273,35 @@ struct TranscriptRowTests {
             ])
     }
 
+    /// Only actionable waits draw a muted status, with a grace for suspension.
+    @Test func suspensionAndBlockedQueueWaitsDrawTheirStatus() throws {
+        // Arrange
+        let waits: [(OutgoingQueueState, PendingLook)] = [
+            (.waiting, .shown),
+            (.parked(.accountRestricted), .notYet),
+            (.parked(.accountRestricted), .shown),
+            (.behindNotSent, .notYet),
+        ]
+        let width: CGFloat = 320
+
+        // Act
+        let drawings = try waits.enumerated().map { index, wait in
+            let transaction = try TransactionId("paused\(index)")
+            var echo = OutgoingEchoItem(transaction: transaction, kind: .message, body: UserText("I can look tomorrow."), phase: .queued, queue: wait.0)
+            echo.pendingLook = wait.1
+            let row = TimelineItem(id: .item(.outgoing(transaction)), content: .outgoing(echo))
+            let height = TimelineRowMetrics.height(of: row, textHeight: 18, textWidth: TimelineRowMetrics.textWidth(inTableOf: width))
+            return TimelineRowLines.drawing(for: row, width: width, height: height, context: Self.context(), reveal: .resting)
+        }
+
+        // Assert
+        let suspended = L10n.timelineWaitingSuspended()
+        let blocked = L10n.timelineWaitingBehindNotSent()
+        let statuses = drawings.map { $0.lines.filter { $0.style == .secondary && ($0.text == suspended || $0.text == blocked) }.map(\.text) }
+        #expect(statuses == [[], [], [suspended], [blocked]])
+        #expect(drawings.allSatisfy { $0.failure == nil })
+    }
+
     /// Every wait a send can be in (keys, membership, its own join, the keychain, its thread's root) stays quiet for its
     /// first 2 s, like a send, so the first message of an encrypted room after a key rotation does not flash "Waiting
     /// for encryption keys" before "Delivered"; after 2 s each shows its words.
@@ -328,10 +389,8 @@ struct TranscriptRowTests {
         #expect(wide.delete.frame.maxX < wide.textEnd)
     }
 
-    /// In a column narrower than the words' first phrase and the controls, the words keep "Not sent" whole and the
-    /// controls leave the line instead, Review Devices first, then Delete, so the line never shows controls without the
-    /// words; whatever stays ends inside the text column.
-    @Test func narrowColumnKeepsTheFailureWordsAndDropsItsControls() throws {
+    /// A narrow failure keeps its short status and puts its two commands on the available lines below.
+    @Test func narrowColumnKeepsTheFailureStatusAndBothCommands() throws {
         // Arrange
         let transaction = try TransactionId("held-narrow")
         var held = OutgoingEchoItem(transaction: transaction, kind: .message, body: UserText("Hi"), phase: .blocked(.trustPolicy), queue: .waiting)
@@ -354,11 +413,14 @@ struct TranscriptRowTests {
         // Assert
         #expect(tight.words.text.hasPrefix("Not sent"))
         #expect(tight.words.frame.width >= min(head, tight.textWidth))
-        #expect(tight.controls.fix == nil)
+        let fix = try #require(tight.controls.fix)
         let delete = try #require(tight.controls.delete)
-        #expect(delete.frame.minX == tight.words.frame.maxX + 8 && delete.frame.maxX <= TimelineRowMetrics.textLeading + tight.textWidth)
+        #expect(fix.frame.minY > tight.words.frame.minY && delete.frame.maxX <= TimelineRowMetrics.textLeading + tight.textWidth)
         #expect(narrowest.words.frame.width >= min(head, narrowest.textWidth) && narrowest.words.frame.width > 0)
-        #expect(narrowest.controls.fix == nil && narrowest.controls.delete == nil)
+        let narrowFix = try #require(narrowest.controls.fix)
+        let narrowDelete = try #require(narrowest.controls.delete)
+        #expect(narrowFix.frame.minY > narrowest.words.frame.minY && narrowDelete.frame.minY > narrowFix.frame.minY)
+        #expect(narrowDelete.frame.maxX <= TimelineRowMetrics.textLeading + narrowest.textWidth)
     }
 
     /// An echo starting a run shows the account's avatar (by its user ID, so the colour does not change when the server
@@ -412,6 +474,32 @@ struct TranscriptRowTests {
         #expect(pill.frame.minX < name.frame.minX && pill.frame.maxX > name.frame.minX + (name.text as NSString).size(withAttributes: [.font: name.style.font]).width)
         #expect(sentence.map(\.frame.minX) == sentence.map(\.frame.minX).sorted())
         #expect(encrypted.introAvatar != nil)
+    }
+
+    /// An invitation's intro (DESIGN 3.15.2, A80) says who invited the account where a joined room's says where it
+    /// begins: the 72 pt portrait, the title under it, "Sam Taylor (@sam:example.org) invited you", the encryption line,
+    /// and a row height that holds all of it.
+    @Test func invitationIntroSaysWhoInvitedTheAccount() throws {
+        // Arrange
+        let room = try RoomId("!invited:fabric.test")
+        let sam = try UserId("@sam:example.org")
+        let row = TimelineItem(id: .invitationStart, content: .boundary(.roomStart))
+        var shown = TranscriptIntro(room: room, title: .plain(UserText("Paper exchange")), direct: false, encryption: .encrypted)
+        shown.invitation = InviterName(user: sam, name: UserText("Sam Taylor"))
+        let context = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: Self.locale, intro: .known(shown))
+        let height = TimelineRowLines.introHeight(of: .known(shown), textWidth: 800, locale: Self.locale)
+
+        // Act
+        let drawing = TimelineRowLines.drawing(for: row, width: 900, height: height, context: context, reveal: .resting)
+        let lowest = (drawing.lines.map(\.frame.maxY) + drawing.marks.map(\.frame.maxY)).max() ?? 0
+
+        // Assert
+        #expect(drawing.lines.contains { $0.text == InviterText.invitedYou(InviterName(user: sam, name: UserText("Sam Taylor"))) })
+        #expect(!drawing.lines.contains { $0.text == L10n.timelineIntroRoom(room: UserText("Paper exchange")) })
+        #expect(drawing.lines.contains { $0.text == L10n.timelineIntroEncrypted() })
+        #expect(drawing.introAvatar?.frame.width == TimelineRowMetrics.invitationAvatarSide && drawing.introAvatar?.invitation == true)
+        #expect(TimelineRowMetrics.invitationAvatarSide == 72)
+        #expect(height == lowest + TimelineRowMetrics.invitationInsets.bottom)
     }
 
     /// Reaction pills that do not fit one line wrap onto the next, as Slack wraps them: in a narrow column twelve

@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricCore
 internal import FabricRichText
 
@@ -29,7 +30,7 @@ nonisolated final class PillAttachment: NSTextAttachment {
         self.target = target
         self.displayText = displayText
         super.init(data: nil, ofType: nil)
-        PillDrawing.configure(self)
+        configureGlyph()
     }
 
     /// Decodes a pill; an undecodable target makes no pill.
@@ -42,7 +43,7 @@ nonisolated final class PillAttachment: NSTextAttachment {
         self.target = target
         displayText = display
         super.init(data: nil, ofType: nil)
-        PillDrawing.configure(self)
+        configureGlyph()
     }
 
     /// Encodes the target and the display text.
@@ -54,6 +55,13 @@ nonisolated final class PillAttachment: NSTextAttachment {
     /// The document inline the pill stands for.
     var inline: RichInline {
         .mention(target, [.text(displayText)])
+    }
+
+    /// Rebuilds the native attachment image when composed or decoded.
+    private func configureGlyph() {
+        let glyph = ComposerMentionGlyph.render(displayText, font: FabricFont.font(.mentionOther), ink: LegacyStyle.pillText, fill: LegacyStyle.pillFill)
+        image = glyph.image
+        bounds = glyph.bounds
     }
 }
 
@@ -123,27 +131,5 @@ nonisolated private enum PillTargetCoding {
         case "#": (try? RoomAlias(text)).map(RoomOrAlias.alias)
         default: nil
         }
-    }
-}
-
-/// How a pill looks: its display text on a rounded capsule, one glyph sitting on the baseline.
-nonisolated private enum PillDrawing {
-    /// Horizontal padding inside the capsule.
-    static let padding = 5.0
-
-    /// Sets the pill's image and bounds.
-    static func configure(_ pill: PillAttachment) {
-        let font = FabricFont.font(.mentionOther)
-        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: LegacyStyle.pillText]
-        let text = pill.displayText as NSString
-        let textSize = text.size(withAttributes: attributes)
-        let size = NSSize(width: ceil(textSize.width + padding * 2), height: ceil(font.ascender - font.descender + 2))
-        pill.image = NSImage(size: size, flipped: false) { rect in
-            LegacyStyle.pillFill.setFill()
-            NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2).fill()
-            text.draw(at: NSPoint(x: padding, y: 1), withAttributes: attributes)
-            return true
-        }
-        pill.bounds = NSRect(x: 0, y: font.descender - 1, width: size.width, height: size.height)
     }
 }

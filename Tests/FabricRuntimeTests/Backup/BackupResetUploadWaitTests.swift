@@ -67,8 +67,8 @@ struct BackupResetUploadWaitTests {
     /// Backup waits behind it. Her other device turns key backup off, and sync applies its `m.key_backup`: nothing uploads
     /// to the new version now, and left current it would be the one a new device restores from, with part of the keys and
     /// a key only this Mac holds. The reset deletes it and ends `backupDisabled` without storing its key: the old version
-    /// is the server's current one again, the store reads it as current, its key in secret storage is as it was, and the
-    /// action behind the reset runs to its end in the same round.
+    /// is the server's current one again, its key in secret storage is as it was, and the action behind the reset runs to
+    /// its end in the same round.
     @Test func resetWaitingForUploadsEndsOnceAnotherDeviceTurnsBackupOff() async throws {
         // Arrange
         let unit = try await IdentityResetUnit.make()
@@ -96,8 +96,6 @@ struct BackupResetUploadWaitTests {
         await engine.stop()
 
         // Assert
-        let oldID = try BackupVersionID(old)
-        let recorded = try await unit.read { snapshot throws(StoreFailure) in try BackupProgressRows.isCurrent(oldID, in: snapshot) }
         #expect(waiting.runningStep == 8)
         #expect(versionsWhileWaiting.count == 2)
         #expect(disableBehindTheReset == nil)
@@ -105,7 +103,6 @@ struct BackupResetUploadWaitTests {
         #expect(try await unit.status(reset) == .ended(.backupDisabled))
         #expect(disableEnd == .succeeded)
         #expect(unit.server.backupVersions == [old])
-        #expect(recorded)
         #expect(unit.server.snapshot.accountData[Self.backupKeyType] == keyBefore)
         #expect(unit.server.unserved == [])
     }

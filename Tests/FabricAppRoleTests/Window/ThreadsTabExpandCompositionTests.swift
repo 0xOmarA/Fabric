@@ -1,5 +1,6 @@
 import AppKit
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricSync
@@ -32,7 +33,7 @@ struct ThreadsTabExpandCompositionTests {
         tab.view.layoutSubtreeIfNeeded()
         let top = try #require(Self.top(of: root, in: tab))
         let index = try #require(tab.rows.firstIndex { $0.id.root == thread && $0.id.place == more })
-        let link = try #require(tab.table.rowView(atRow: index, makeIfNecessary: true)?.subviews.compactMap { $0 as? NSButton }.first)
+        let link = try #require(Self.moreLink(in: tab.table.rowView(atRow: index, makeIfNecessary: true)))
         let sentBefore = Self.seenByOthers(in: open)
         var frames: [String] = []
 
@@ -57,6 +58,12 @@ struct ThreadsTabExpandCompositionTests {
         #expect(!panelOpen)
         #expect(frames.isEmpty, "\(frames.count) faults: \(frames.prefix(4))")
         #expect(sentAfter == sentBefore)
+    }
+
+    /// Finds the visible native More button mounted by the card face.
+    static func moreLink(in row: NSTableRowView?) -> NSButton? {
+        let face = row?.subviews.compactMap { $0 as? ThreadCardRowFace }.first
+        return face?.subviews.compactMap { $0 as? NSButton }.first { !$0.isHidden }
     }
 
     /// The top of the row at `place` of the thread's card from the top of the tab's visible area, when the table holds it.
@@ -124,7 +131,7 @@ struct ThreadsTabExpandCompositionTests {
         let tab = try #require(open.window.threadsTab)
         tab.view.layoutSubtreeIfNeeded()
         let index = try #require(tab.rows.firstIndex { $0.id.root == root && $0.id.place == .more })
-        let link = try #require(tab.table.rowView(atRow: index, makeIfNecessary: true)?.subviews.compactMap { $0 as? NSButton }.first)
+        let link = try #require(Self.moreLink(in: tab.table.rowView(atRow: index, makeIfNecessary: true)))
 
         // Act
         link.performClick(nil)

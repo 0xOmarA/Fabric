@@ -490,8 +490,12 @@ final class MCPScenario: Sendable {
     }
 
     /// The client-server API's reads a client sends as `POST`, which change nothing at the server: a filtered page of
-    /// the public room directory (`list_public_rooms.yaml`) and the user directory's search (`search_user_directory`).
-    static let readsByPost: Set<String> = ["/_matrix/client/v3/publicRooms", "/_matrix/client/v3/user_directory/search"]
+    /// the public room directory (`list_public_rooms.yaml`), the user directory's search (`search_user_directory`) and
+    /// the device keys query (`keys.yaml` `/keys/query`), which the app's device tracking sends in the background
+    /// whenever a sync names a changed device list, also while a read-only tool's call is in flight.
+    static let readsByPost: Set<String> = [
+        "/_matrix/client/v3/publicRooms", "/_matrix/client/v3/user_directory/search", "/_matrix/client/v3/keys/query",
+    ]
 
     /// The hosts running now: the serving agent and, while it runs, the app.
     private func runningHosts() -> [ProcessRigHost] {

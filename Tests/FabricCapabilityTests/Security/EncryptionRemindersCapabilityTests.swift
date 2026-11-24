@@ -30,7 +30,7 @@ struct EncryptionRemindersCapabilityTests {
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Diary", encryption: .encrypted, members: [alice])
             let first = try await scenario.launchApp()
-            _ = try await first.signIn(alice)
+            _ = try await first.signIn(alice, keepingFirstRun: true)
             try await first.settle(identity: "the first Mac verified by its own identity") { $0 == .verified }
             let made = try await first.perform(.setUpRecovery(.randomKey))
             guard case .completed(.recoveryKeyCreated(let shown?)) = made else {
@@ -47,7 +47,7 @@ struct EncryptionRemindersCapabilityTests {
 
             // Act
             let second = try await scenario.launchApp()
-            _ = try await second.signIn(alice)
+            _ = try await second.signIn(alice, keepingFirstRun: true)
             let window = try second.window
             try await second.settle("Verify This Mac shown after the sign-in") { window.firstRun?.controller?.step == .verify }
             let firstRun = try #require(window.firstRun)
@@ -92,7 +92,7 @@ struct EncryptionRemindersCapabilityTests {
             let phone = try await peers.anotherDevice(of: alice)
             try await phone.publishIdentity()
             let app = try await scenario.launchApp()
-            _ = try await app.signIn(alice)
+            _ = try await app.signIn(alice, keepingFirstRun: true)
             let window = try app.window
             try await app.settle("Verify This Mac shown after the sign-in") { window.firstRun?.controller?.step == .verify }
             let pages = try #require(window.firstRun?.controller)
@@ -120,7 +120,7 @@ struct EncryptionRemindersCapabilityTests {
             let phone = try await peers.anotherDevice(of: alice)
             try await phone.publishIdentity()
             let app = try await scenario.launchApp()
-            _ = try await app.signIn(alice)
+            _ = try await app.signIn(alice, keepingFirstRun: true)
             let window = try app.window
             try await app.settle("Verify This Mac shown after the sign-in") { window.firstRun?.controller?.step == .verify }
             let pages = try #require(window.firstRun?.controller)
@@ -158,7 +158,7 @@ struct EncryptionRemindersCapabilityTests {
             let app = try await scenario.launchApp()
 
             // Act
-            _ = try await app.signIn(alice)
+            _ = try await app.signIn(alice, keepingFirstRun: true)
             let window = try app.window
             try await app.settle("first run shown") { window.firstRun?.controller != nil }
             let pages = try #require(window.firstRun?.controller)
@@ -181,7 +181,7 @@ struct EncryptionRemindersCapabilityTests {
             let app = try await scenario.launchApp()
 
             // Act
-            _ = try await app.signIn(alice)
+            _ = try await app.signIn(alice, keepingFirstRun: true)
             let window = try app.window
             try await app.settle("Keep Your Messages Safe offered") { window.firstRun?.controller?.step == .keepSafe }
             let firstRun = try #require(window.firstRun)
@@ -199,6 +199,7 @@ struct EncryptionRemindersCapabilityTests {
                 pages.pageView.onEdit(.lastGroup, lastGroup)
                 pages.perform(.keyWasSaved)
             }
+            try await app.settle("the saved key confirmed and Keep Your Messages Safe left") { pages.step != .keepSafe }
             let next = pages.step
             let raw = try #require(RecoveryKeyBytes.base64(of: key))
             let verdict = try await SecretStorageChecker.with(alice, on: scenario.server) { checker in try await checker.check(key: raw) }

@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricStrings
 import FabricUI
 import Testing
@@ -78,6 +79,25 @@ struct ComposerButtonStateTests {
         #expect(shapes.shown == [.pointingHand, .arrow])
     }
 
+    /// Available formatting buttons keep 3:1 contrast against the measured bars with the editor unfocused.
+    @Test func unfocusedFormattingStillReadsAsAvailable() {
+        // Arrange
+        let samples: [(DesignAppearance, UInt32)] = [
+            (.light, 0xF8F8F8), (.dark, 0x25282D), (.highContrastLight, 0xF8F8F8), (.highContrastDark, 0x25282D),
+        ]
+        let row = ComposerFormattingRow(target: nil, action: #selector(NSResponder.selectAll(_:)))
+
+        // Act
+        row.show(active: [], focused: false)
+        let ratios = samples.map { appearance, background in
+            FabricColor.resolved(.composerFormatQuietGlyph, in: appearance).contrast(with: SRGBValue(hex: background))
+        }
+
+        // Assert
+        #expect(row.cells.allSatisfy { $0.isEnabled && $0.tint == .composerFormatQuietGlyph })
+        #expect(ratios.allSatisfy { $0 >= 3 }, "\(ratios)")
+    }
+
     /// A disabled cell (Commands once the box holds text) shows no hover square and no pressed fill.
     @Test func disabledCellShowsNoHoverOrPress() throws {
         // Arrange
@@ -127,6 +147,54 @@ struct ComposerButtonStateTests {
         #expect(focused.alpha == 1 && focused.hit)
         #expect(after == 0)
     }
+
+    /// The chip keeps its entire 20 pt Remove target when the pointer crosses either 6 pt overhang.
+    @Test func chipRemoveKeepsItsHitTargetThroughBothOverhangs() throws {
+        // Arrange
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let content = try #require(window.contentView)
+        let attachment = ComposerAttachment.file(URL(fileURLWithPath: "/notes.txt"))
+        let chip = ComposerChipView(content: ComposerChipContent(attachment: attachment, size: { _ in 17 }), attachment: attachment, image: nil)
+        chip.frame = CGRect(origin: CGPoint(x: 40, y: 40), size: chip.content.size)
+        content.addSubview(chip)
+        chip.layoutSubtreeIfNeeded()
+        let inside = chip.convert(NSPoint(x: chip.bounds.midX, y: chip.bounds.midY), to: nil)
+        let top = chip.convert(NSPoint(x: chip.remove.frame.midX, y: -3), to: nil)
+        let end = chip.convert(NSPoint(x: chip.bounds.maxX + 3, y: chip.remove.frame.midY), to: nil)
+        let corner = chip.convert(NSPoint(x: chip.bounds.maxX + 3, y: -3), to: nil)
+        let enter = try Self.hoverEvent(at: inside)
+        let topMove = try Self.hoverEvent(at: top)
+        let endMove = try Self.hoverEvent(at: end)
+        let cornerMove = try Self.hoverEvent(at: corner)
+        let exit = try Self.hoverEvent(at: .zero)
+
+        // Act
+        let hidden = content.hitTest(top) === chip.remove
+        chip.mouseEntered(with: enter)
+        chip.mouseMoved(with: topMove)
+        let atTop = chip.remove.alphaValue == 1 && content.hitTest(top) === chip.remove
+        chip.mouseMoved(with: endMove)
+        let atEnd = chip.remove.alphaValue == 1 && content.hitTest(end) === chip.remove
+        chip.mouseMoved(with: cornerMove)
+        let atCorner = chip.remove.alphaValue == 1 && content.hitTest(corner) === chip.remove
+        chip.mouseExited(with: exit)
+        let left = chip.remove.alphaValue
+        window.close()
+
+        // Assert
+        #expect(!hidden)
+        #expect(chip.remove.frame.size == CGSize(width: 20, height: 20))
+        #expect(atTop && atEnd && atCorner)
+        #expect(left == 0)
+    }
+
+    /// Supplies pointer locations without moving the mouse or ordering the test window.
+    private static func hoverEvent(at point: NSPoint) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(
+            with: .mouseMoved, location: point, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+    }
+
 }
 
 /// The pointer shapes a view showed, in order.

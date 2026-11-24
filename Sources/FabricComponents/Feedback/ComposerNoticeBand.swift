@@ -50,10 +50,10 @@ package final class ComposerNoticeBand: NSView {
         static let validationWrap: CGFloat = 20
         /// The boundary between a two-line and three-line trust sentence.
         static let trustWrap: CGFloat = 36
-        /// The original validation label's bounding-rect ceiling.
-        static let validationMeasureLimit: CGFloat = 1_000
     }
 
+    /// The warning symbol sits in a 16 pt slot.
+    package static let glyphSize: CGFloat = 13
     /// The warning symbol is decorative and precedes the sentence.
     package let glyph = NSImageView()
     /// The visible sentence and its VoiceOver label.
@@ -70,6 +70,11 @@ package final class ComposerNoticeBand: NSView {
     private let close: NSButton?
     /// Reads the dynamic colour roles.
     private let look: () -> Look
+    /// Help supplied by the host, independent of any visible truncation.
+    private var help: String?
+    /// Whether a closable trust sentence wraps to up to three lines instead of being cut on one: a warning whose words
+    /// must all show at every width (the owner's report 9; the critic's A124).
+    private var wrapsClosable = false
 
     /// Creates a band with the caller's symbol, font, and available native controls.
     package init(kind: Kind, inset: CGFloat, image: NSImage?, font: NSFont, look: @escaping () -> Look, review: NSButton? = nil, close: NSButton? = nil) {
@@ -111,15 +116,17 @@ package final class ComposerNoticeBand: NSView {
     override package var isFlipped: Bool { true }
 
     /// Updates the sentence, its optional help, and which controls are reachable.
-    package func show(_ text: String, help: String? = nil, actionTitle: String? = nil, dismissible: Bool = false) {
+    package func show(_ text: String, help: String? = nil, actionTitle: String? = nil, dismissible: Bool = false, wraps: Bool = false) {
+        wrapsClosable = wraps
         sentence.stringValue = text
         sentence.setAccessibilityLabel(text)
         sentence.cell?.setAccessibilityLabel(text)
+        self.help = help
         sentence.toolTip = help
         sentence.setAccessibilityHelp(help)
         sentence.cell?.setAccessibilityHelp(help)
-        sentence.maximumNumberOfLines = kind == .validation ? 2 : dismissible ? 1 : 3
-        sentence.lineBreakMode = kind == .trust && !dismissible ? .byWordWrapping : .byTruncatingTail
+        sentence.maximumNumberOfLines = kind == .validation ? 2 : dismissible && !wraps ? 1 : 3
+        sentence.lineBreakMode = kind == .trust && (!dismissible || wraps) ? .byWordWrapping : .byTruncatingTail
         review?.isHidden = actionTitle == nil
         if let actionTitle, review?.title != actionTitle {
             review?.title = actionTitle
@@ -141,7 +148,11 @@ package final class ComposerNoticeBand: NSView {
             return sentenceHeight(at: textWidth, rounding: false) > Metrics.validationWrap ? 2 : 1
         case .trust:
             if close?.isHidden == false {
-                return 1
+                guard wrapsClosable else {
+                    return 1
+                }
+                let height = sentenceHeight(at: textWidth, rounding: true)
+                return height > Metrics.trustWrap ? 3 : height > Metrics.validationWrap ? 2 : 1
             }
             return sentenceHeight(at: textWidth, rounding: true) > Metrics.trustWrap ? 3 : 2
         }
@@ -169,16 +180,23 @@ package final class ComposerNoticeBand: NSView {
     /// Places the sentence and its native controls from the leading edge.
     override package func layout() {
         super.layout()
-        let inner = bounds.height - Metrics.ruleThickness
+        let inner = max(bounds.height - Metrics.ruleThickness, 0)
         let width = max(availableTextWidth(in: bounds.width), kind == .validation ? 0 : 1)
-        let height = sentenceHeight(at: width, rounding: true)
+        let measured = sentenceHeight(at: max(width, 1), rounding: true)
+        let height = kind == .validation ? min(measured, Metrics.validationWrap + Metrics.extraLine, inner) : measured
+        let textTop = ((inner - height) / 2).rounded()
+        let glyphTop = kind == .validation ? textTop + max(min(height, Metrics.validationWrap) - Metrics.glyphSide, 0) / 2 : (inner - Metrics.glyphSide) / 2
+        if kind == .validation {
+            sentence.toolTip = help ?? (measured > height ? sentence.stringValue : nil)
+        }
         rule.frame = CGRect(x: 0, y: inner, width: bounds.width, height: Metrics.ruleThickness)
-        glyph.frame = placed(CGRect(x: inset, y: (inner - Metrics.glyphSide) / 2, width: Metrics.glyphSide, height: Metrics.glyphSide))
-        sentence.frame = placed(CGRect(x: textLeading, y: ((inner - height) / 2).rounded(), width: width, height: height))
+        glyph.frame = placed(CGRect(x: inset, y: glyphTop, width: Metrics.glyphSide, height: Metrics.glyphSide))
+        sentence.frame = placed(CGRect(x: textLeading, y: textTop, width: width, height: height))
         if let close, !close.isHidden {
-            close.frame = placed(CGRect(
-                x: bounds.width - inset - Metrics.closeSide, y: ((inner - Metrics.closeSide) / 2).rounded(),
-                width: Metrics.closeSide, height: Metrics.closeSide))
+            // A wrapped sentence keeps its close beside its first line, as its link is.
+            let firstLine = NSLayoutManager().defaultLineHeight(for: sentence.font ?? NSFont.systemFont(ofSize: 13))
+            let y = wrapsClosable ? (sentence.frame.minY + (firstLine - Metrics.closeSide) / 2).rounded() : ((inner - Metrics.closeSide) / 2).rounded()
+            close.frame = placed(CGRect(x: bounds.width - inset - Metrics.closeSide, y: y, width: Metrics.closeSide, height: Metrics.closeSide))
         }
         if let review, !review.isHidden {
             let link = review.intrinsicContentSize
@@ -217,8 +235,12 @@ package final class ComposerNoticeBand: NSView {
         let height: CGFloat
         switch kind {
         case .validation:
-            height = sentence.attributedStringValue.boundingRect(
-                with: CGSize(width: width, height: Metrics.validationMeasureLimit), options: [.usesLineFragmentOrigin]).height
+            let measured = NSMutableAttributedString(attributedString: sentence.attributedStringValue)
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.lineBreakMode = .byWordWrapping
+            measured.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: measured.length))
+            height = measured.boundingRect(
+                with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin]).height
         case .trust:
             height = sentence.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
         }

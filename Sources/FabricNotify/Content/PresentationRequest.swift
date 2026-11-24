@@ -125,6 +125,9 @@ package enum NotificationCategory: String, Sendable, Equatable, CaseIterable {
     /// Agent access: an agent sent a message ("Notify me when it sends", 4.2); no actions, a click opens the
     /// conversation.
     case agentSent = "fab1.a.sent"
+
+    /// Whether the notification uses the ordinary message title and subtitle policy.
+    var usesMessageTitle: Bool { self == .message || self == .placeholder }
 }
 
 /// The sound a notification plays.

@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricUI
 import Testing
@@ -92,7 +93,7 @@ struct SideHeaderTests {
         // Arrange
         let host = SurfaceHost(colour: SRGBValue(hex: 0xFFFFFF), size: CGSize(width: 420, height: ConversationHeaderView.titleOnlyHeight))
         host.appearance = NSAppearance(named: .aqua)
-        let header = SideCardHeaderView()
+        let header = SideCardController.makeDefaultHeader()
         header.frame = host.bounds
         host.addSubview(header)
 

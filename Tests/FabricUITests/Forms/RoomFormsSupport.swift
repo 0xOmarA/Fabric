@@ -51,6 +51,12 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
     /// same main-actor job, so when a wait for the n-th answer returns the form shows it.
     let answers = Arrivals()
 
+    /// The source used by the room photo editor's shared avatar in a gallery.
+    @MainActor var avatarSource: (any RoomAvatarImages)?
+
+    /// Offers the gallery's scripted portrait source.
+    @MainActor func roomPhotoSource() -> (any RoomAvatarImages)? { avatarSource }
+
     /// Gateways answering by `script`.
     init(_ script: Script = Script()) {
         self.script = script

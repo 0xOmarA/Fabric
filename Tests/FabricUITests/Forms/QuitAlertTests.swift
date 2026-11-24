@@ -82,6 +82,30 @@ struct QuitAlertTests {
         #expect(ends == 4)
     }
 
+    /// A healthy or unreadable account still makes it necessary to identify the account affected by a warning.
+    @Test func quitReasonsIdentifyOnlyTheAffectedAccountsWhenSeveralAreSignedIn() async throws {
+        // Arrange
+        let affected = try Self.concern(1, "@ada:example.org", .loginItemNeedsApproval)
+        let other = try Self.concern(2, "@bo:example.org", .agentNotRunning(.noLiveAgent))
+        let healthy = QuitConcern(account: try AccountKey(String(repeating: "3", count: 32)), name: "@cy:example.org", state: .on)
+        let suppression = RecordingSuppression()
+
+        // Act
+        let oneAffected = try #require(await QuitSheetModel.prepare(concerns: [affected, healthy], suppression: suppression))
+        let unreadable = try #require(await QuitSheetModel.prepare(concerns: [affected], suppression: suppression, signedInAccountCount: 2))
+        let bothAffected = try #require(await QuitSheetModel.prepare(concerns: [affected, other], suppression: suppression))
+        let oneText = try #require(Self.dialog(oneAffected).sentence?.stringValue)
+        let unreadableText = try #require(Self.dialog(unreadable).sentence?.stringValue)
+        let reasons = Self.dialog(bothAffected).rows.map { $0.sentence.stringValue }
+
+        // Assert
+        #expect(oneText.contains(affected.name) && !oneText.contains(healthy.name))
+        #expect(unreadableText == oneText)
+        #expect(reasons.count == 2)
+        #expect(reasons.filter { $0.contains(affected.name) && !$0.contains(other.name) }.count == 1)
+        #expect(reasons.filter { $0.contains(other.name) && !$0.contains(affected.name) }.count == 1)
+    }
+
     /// The dialog is Slack's own, not the system alert: its window holds no `NSAlert` view and no app icon, its view is
     /// the confirm anatomy (`FormSheetView`, 480 pt wide, the 22 pt title with the close ×), its fill `cardBackground`,
     /// Cancel outlined and Quit Anyway in Slack's raspberry, #CE365C in light and #E01E5A in dark (`states/046`,

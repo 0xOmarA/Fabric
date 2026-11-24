@@ -130,8 +130,10 @@ private struct LaidOut {
         metrics = StyleMetrics(sheet: request.style)
         width = Double(request.width.points)
         content = AttributedBuilder.content(for: request)
-        boundaries = GraphemeBoundaries(content.text)
-        attributed = AttributedAssembly.attributedString(of: content, metrics: metrics, width: width)
+        let boundaries = GraphemeBoundaries(content.text)
+        self.boundaries = boundaries
+        let highlights = request.searchHighlights?(content.text).map { boundaries.snap($0).utf16Range } ?? []
+        attributed = AttributedAssembly.attributedString(of: content, metrics: metrics, width: width, searchHighlights: highlights)
         typeset = Typesetter.typeset(attributed, content: content, boundaries: boundaries, width: width, metrics: metrics)
         LayoutMetering.record(.typesetting)
     }

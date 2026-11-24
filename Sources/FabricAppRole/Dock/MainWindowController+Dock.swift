@@ -45,7 +45,11 @@ extension MainWindowController {
 
     /// Opens `room` of `account`, switching the window's account first when it shows another (3.19), and scrolls to
     /// `message`, its oldest message still not delivered (3.28.2); at the live end when no message has a row of its own.
-    package func showUndelivered(_ room: RoomId, of account: AccountKey, message: DockUndeliveredMessage?) {
+    /// Nothing happens unless the press that read it, `navigation`, is still the window's newest navigation (C-223).
+    package func showUndelivered(_ room: RoomId, of account: AccountKey, message: DockUndeliveredMessage?, navigation: Int) {
+        guard isCurrentNavigation(navigation) else {
+            return
+        }
         guard let message else {
             navigate(to: .room(account, .room(room), via: []))
             return

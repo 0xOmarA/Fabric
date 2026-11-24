@@ -89,9 +89,16 @@ struct ContentStateGalleryTests {
     @Test(arguments: Example.allCases, ComponentGalleryAppearance.allCases)
     func stateKeepsItsMeasuredAnchorAndOnlyOfferedControls(_ example: Example, _ appearance: ComponentGalleryAppearance) throws {
         // Arrange
-        let title = Self.label(example.heading, bold: true)
-        let description = example.explanation.map { Self.label($0) }
-        let art = example.mark.map { Self.label($0) }
+        let title = Self.label(example.heading, bold: true, lines: 1)
+        let description = example.explanation.map { Self.label($0, lines: 2) }
+        let art: NSView? = example.mark.map { mark in
+            if example.placement == .emojiCard {
+                return ContentStateView.makeEmoji(mark, font: .systemFont(ofSize: 28))
+            }
+            let size: CGFloat = example.placement == .sidebar ? 28 : 48
+            let image = NSImage(systemSymbolName: "lock", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: size, weight: .regular))
+            return ContentStateView.makeIllustration(image, color: .secondaryLabelColor)
+        }
         let buttons = example.actions.map { name in
             let button = NSButton(title: name, target: nil, action: nil)
             button.sizeToFit()
@@ -113,6 +120,16 @@ struct ContentStateGalleryTests {
         #expect(state.accessibilityRole() == .group && state.accessibilityLabel() == spoken)
         #expect(state.subviews.compactMap { $0 as? NSButton }.map(\.title) == example.actions)
         #expect(art?.isAccessibilityElement() != true)
+        #expect(!title.isSelectable && title.maximumNumberOfLines == 1)
+        if let description {
+            #expect(!description.isSelectable && description.maximumNumberOfLines == 2)
+        }
+        if let emoji = art as? NSTextField {
+            #expect(emoji.font?.pointSize == 28 && emoji.alignment == .center)
+        }
+        if let illustration = art as? NSImageView {
+            #expect(illustration.image != nil && illustration.contentTintColor == .secondaryLabelColor)
+        }
         for pass in passes {
             let lastText = pass.detail ?? pass.title
             let first = pass.art ?? pass.title
@@ -144,11 +161,55 @@ struct ContentStateGalleryTests {
         }
     }
 
+    /// The unreadable-store and obsolete-copy pages replace the generic status at the minimum window size.
+    @Test(arguments: [false, true], ComponentGalleryAppearance.allCases)
+    func blockingStorePageReplacesCoveredCopy(newerCopy: Bool, appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let size = CGSize(width: 688, height: 440)
+        let bounds = CGRect(origin: .zero, size: size)
+        let host = FlippedContainerView(frame: bounds)
+        let body = FlippedContainerView(frame: bounds)
+        let reason = newerCopy
+            ? "This copy of Fabric is older than the data on this Mac. Open a newer copy."
+            : "Fabric can't read this account's messages right now. Open Storage Settings to check the store."
+        let heading = Self.label("Fabric Can't Read This Account", bold: true, lines: 1)
+        let detail = Self.label(reason, lines: 2)
+        let previous = Self.label(reason, bold: true, lines: 1)
+        previous.frame = CGRect(x: 24, y: 200, width: 640, height: 40)
+        host.addSubview(body)
+        body.addSubview(previous)
+        let symbol = try #require(NSImage(systemSymbolName: "externaldrive.badge.exclamationmark", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 48, weight: .regular)))
+        let art = ContentStateView.makeIllustration(symbol, color: .secondaryLabelColor)
+        let button = NSButton(title: newerCopy ? "Quit" : "Open Storage Settings…", target: nil, action: nil)
+        button.sizeToFit()
+        let state = ContentStateView(placement: .blockingPage, spokenText: reason, illustration: art, heading: heading, details: [detail], actions: [button])
+        let slot = ContentStateView.BlockingSlot(view: host, body: body)
+
+        // Act
+        slot.show(state)
+        let picture = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { current in
+            NSAppearance(named: current.appearance)?.performAsCurrentDrawingAppearance {
+                host.wantsLayer = true
+                host.layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
+            }
+            return host
+        })
+        try FrameGalleryPicture.write(picture, named: "store-\(newerCopy ? "newer" : "unreadable")-\(appearance)")
+        let drawing = (previous.isHiddenOrHasHiddenAncestor, state.frame, heading.frame, detail.frame, button.frame)
+        slot.dismiss(state)
+
+        // Assert
+        #expect(drawing.0 && drawing.1 == bounds)
+        #expect(drawing.2.maxY < drawing.3.minY && drawing.3.maxY < drawing.4.minY)
+        #expect(state.accessibilityLabel() == reason && !host.subviews.contains { $0 === state })
+        #expect(!previous.isHiddenOrHasHiddenAncestor && body.subviews.contains { $0 === previous })
+    }
+
     /// A fixture's rendered copy remains distinct from the action label.
-    private static func label(_ text: String, bold: Bool = false) -> NSTextField {
-        let label = NSTextField(wrappingLabelWithString: text)
-        label.font = bold ? .boldSystemFont(ofSize: 17) : .systemFont(ofSize: 13)
-        label.alignment = .center
-        return label
+    private static func label(_ text: String, bold: Bool = false, lines: Int) -> NSTextField {
+        let font: NSFont = bold ? .boldSystemFont(ofSize: 17) : .systemFont(ofSize: 13)
+        let styled = ContentStateView.styledText(text, attributes: [.font: font, .foregroundColor: NSColor.labelColor], alignment: .center)
+        return ContentStateView.makeLabel(styled, lines: lines)
     }
 }

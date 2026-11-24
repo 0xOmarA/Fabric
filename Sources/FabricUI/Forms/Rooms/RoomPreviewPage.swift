@@ -1,9 +1,11 @@
 package import AppKit
+internal import FabricComponents
 internal import FabricAPI
 internal import FabricCore
 internal import FabricJSON
 package import FabricPresentation
 internal import FabricStrings
+internal import FabricWork
 package import FabricSync
 
 /// The room preview (DESIGN.md 3.15.3, 3.15.8) of a room the account has not joined, over `RoomPreviewModel`: the
@@ -53,6 +55,24 @@ package final class RoomPreviewPageController: NSViewController {
     private var follower: FormFollower?
     /// What the body shows, as words: the card's lines, then each message line or the one line (tests and VoiceOver).
     package private(set) var shownLines: [String] = []
+    /// Where the account's Join from this preview stands, as the window reports it.
+    package private(set) var attempt: RoomPreviewJoinAttempt = .none
+    /// The footer's line for `attempt`: Joining… with its spinner, or the refusal; nil with no attempt.
+    private var attemptLine: NSView?
+
+    /// Shows where the Join from this preview stands (DESIGN.md 3.21.1–2): the preview stays while the join is
+    /// unsettled and keeps a refusal under the attempted Join.
+    package func show(_ attempt: RoomPreviewJoinAttempt) {
+        self.attempt = attempt
+        guard isViewLoaded else {
+            return
+        }
+        if case .showing(let preview) = model.state {
+            showFooter(offers.offer(for: preview.action))
+        } else {
+            showFooter(nil)
+        }
+    }
 
     /// A page over `model`, drawing the room's picture from `photos`, offering what `offers` allows.
     package init(model: RoomPreviewModel, photos: (any RoomAvatarImages)?, offers: RoomPreviewOffers, placement: DirectoryPlacement = .page) {
@@ -85,7 +105,7 @@ package final class RoomPreviewPageController: NSViewController {
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
-        let document = PreviewDocumentView()
+        let document = FlippedFormDocumentView()
         document.translatesAutoresizingMaskIntoConstraints = false
         scroll.documentView = document
         document.addSubview(column)
@@ -261,6 +281,7 @@ package final class RoomPreviewPageController: NSViewController {
     /// not known.
     private func showFooter(_ offer: RoomPreviewOffer?) {
         actionButton.isHidden = true
+        actionButton.isEnabled = true
         caption.isHidden = true
         switch offer {
         case .join?:
@@ -275,7 +296,42 @@ package final class RoomPreviewPageController: NSViewController {
         case .nothing?, nil:
             break
         }
+        showAttempt(joinable: offer == .join && join != nil)
     }
+
+    /// The footer's account of the attempted Join: Joining… with a spinner beside the held button, or the refusal with
+    /// Try Again in the button's place when the same request may succeed.
+    private func showAttempt(joinable: Bool) {
+        attemptLine?.removeFromSuperview()
+        attemptLine = nil
+        guard joinable else {
+            return
+        }
+        let line: NSView
+        switch attempt {
+        case .none:
+            return
+        case .joining:
+            let sentence = FormKit.label(L10n.timelineWaitingJoin(), font: FormKit.metaFont, ink: .metaText)
+            line = AppKitFormLayout.submissionProgress(indicator: SlackSpinnerView(side: Self.joiningSpinnerSide), sentence: sentence)
+            actionButton.isEnabled = false
+        case .refused(let text, let retry):
+            line = FormWeatherLine(text)
+            actionButton.title = FormsCopy.tryAgain
+            actionButton.isHidden = !retry
+        }
+        line.translatesAutoresizingMaskIntoConstraints = false
+        band.addSubview(line)
+        NSLayoutConstraint.activate([
+            line.centerYAnchor.constraint(equalTo: band.centerYAnchor),
+            line.leadingAnchor.constraint(equalTo: column.leadingAnchor),
+            line.trailingAnchor.constraint(lessThanOrEqualTo: actionButton.leadingAnchor, constant: -12),
+        ])
+        attemptLine = line
+    }
+
+    /// The side of the footer's Joining… spinner (DESIGN.md 3.21.1).
+    private static let joiningSpinnerSide = RoomPreviewMetrics.joiningSpinnerSide
 
     /// The join sheet's room card at the preview's size: a 48 pt picture, the name in 15 pt Bold, then the address and
     /// member count.
@@ -307,22 +363,27 @@ package final class RoomPreviewPageController: NSViewController {
         return card
     }
 
-    /// The peeked messages, oldest first, as read-only lines dimmed to 60 percent (3.15.8).
+    /// The shared read-only message list with its foreground resolved against the conversation card.
     private func messageList(_ messages: [RoomPreviewMessage]) -> NSView {
-        let rows: [NSView] = messages.map { message in
-            let label = FormKit.label(
-                parts: [(message.sender, FabricFont.font(size: 13, weight: .bold, design: .standard), .nameText), ("  " + message.body, FormKit.bodyFont, .bodyText)],
-                lines: 0)
-            label.alphaValue = 0.6
-            label.setVoiceOverLabel(message.line)
-            return label
+        RoomPreviewMessageList(
+            messages.map { .init(sender: $0.sender, body: $0.body, spoken: $0.line) }, title: L10n.roomPreviewRecentMessages(),
+            senderFont: FabricFont.font(size: RoomPreviewMessageList.senderSize, weight: .bold, design: .standard), bodyFont: FormKit.bodyFont
+        ) { native in
+            let appearance = DesignAppearance(native)
+            let background = FabricColor.resolved(.cardBackground, in: appearance)
+            let body = FabricColor.resolved(.bodyText, in: appearance)
+            let name = FabricColor.resolved(.nameText, in: appearance)
+            return (Self.previewInk(name, over: background, fallback: body), Self.previewInk(body, over: background, fallback: body))
         }
-        let list = FormKit.column(rows, spacing: 8)
-        list.alignment = .leading
-        list.setAccessibilityElement(true)
-        list.setAccessibilityRole(.list)
-        list.setAccessibilityLabel(L10n.roomPreviewRecentMessages())
-        return list
+    }
+
+    /// Keeps the preview subdued while preserving the message-body contrast floor on its actual card.
+    private static func previewInk(_ foreground: SRGBValue, over background: SRGBValue, fallback: SRGBValue) -> NSColor {
+        let opacity = background.relativeLuminance < RoomPreviewMessageList.darkPlateMaximumLuminance ? RoomPreviewMessageList.darkOpacity : RoomPreviewMessageList.lightOpacity
+        let subdued = foreground.withAlpha(opacity).over(background)
+        let contrast = RoomPreviewMessageList.minimumContrast
+        if subdued.contrast(with: background) >= contrast { return subdued.color }
+        return foreground.contrast(with: background) >= contrast ? foreground.color : fallback.color
     }
 
     /// Shows the room's picture once it arrives, its monogram until then and when it has none.
@@ -344,13 +405,10 @@ package final class RoomPreviewPageController: NSViewController {
         photo = (uri, token)
     }
 
-    /// A small spinner.
-    private static func spinner() -> NSProgressIndicator {
-        let spinner = NSProgressIndicator()
-        spinner.style = .spinning
-        spinner.controlSize = .small
+    /// The shared work indicator while the preview is read.
+    private static func spinner() -> NSView {
+        let spinner = SlackSpinnerView()
         spinner.translatesAutoresizingMaskIntoConstraints = false
-        spinner.startAnimation(nil)
         return spinner
     }
 
@@ -485,10 +543,30 @@ nonisolated package enum RoomPreviewText {
     }
 }
 
-/// The scroll view's flipped document.
-private final class PreviewDocumentView: NSView {
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
+/// Where a Join from the room preview stands, as the window reports it to the page.
+package enum RoomPreviewJoinAttempt: Equatable {
+    /// No Join was pressed, or its account is over.
+    case none
+    /// The join is sent and the account's membership is not settled.
+    case joining
+    /// The server refused it: the sentence, and whether the same request may succeed when tried again.
+    case refused(String, retry: Bool)
+
+    /// The refusal of `refusal`: a room's access rule, a ban or a guest refusal offers no Try Again, since the same
+    /// request would be refused again; a failure to reach the room does.
+    package static func refused(_ refusal: JoinRefusal) -> RoomPreviewJoinAttempt {
+        .refused(GuestCopy.joinRefusal(refusal), retry: offersRetry(refusal))
+    }
+
+    /// Whether the same join may succeed when tried again after `refusal`.
+    private static func offersRetry(_ refusal: JoinRefusal) -> Bool {
+        guard case .notGuestSpecific = refusal.guest else {
+            return false
+        }
+        switch refusal.reason {
+        case .rejected(let code): return code.rawValue != "M_FORBIDDEN"
+        case .notPermittedByServer, .cancelled: return false
+        case .gaveUp, .localFault, .concurrentEditing, .preconditionFailed, .notConfirmed: return true
+        }
     }
 }

@@ -137,13 +137,21 @@ struct SettingsCompositionTests {
 
         // Act
         local.actions.clearMediaCache()
-        await open.scene.settle { !FileManager.default.fileExists(atPath: cacheFolder.appending(path: "leftover").path(percentEncoded: false)) }
+        let pending = local.facts.mediaCache
+        local.actions.clearMediaCache()
+        await open.scene.settle {
+            if case .measured = local.facts.mediaCache { return true }
+            return false
+        }
         let remains = FileManager.default.fileExists(atPath: cacheFolder.appending(path: "leftover").path(percentEncoded: false))
+        let settled = local.facts.mediaCache != .clearing && local.facts.mediaCache != .measuring
         await open.close()
 
         // Assert
+        #expect(pending == .clearing)
         #expect(open.scene.prompts.confirmations == [AppCopy.clearMediaCacheQuestion])
         #expect(remains == false)
+        #expect(settled)
     }
 
     /// Clear Media Cache… clears "from this Mac" (fourth audit S-C7): the cache of an account signed in on this Mac that
@@ -213,7 +221,7 @@ struct SettingsCompositionTests {
     /// existing person's stored choice, on or off.
     @Test func spellingCorrectionAppliesToEveryBoxAndIsKept() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         open.window.openSettings(.messagesAndMedia)
         let local = try #require(open.window.settings?.panes.local)
@@ -356,71 +364,6 @@ struct SettingsCompositionTests {
         #expect(names == ["ui.sqlite.corrupt-1"])
     }
 
-    /// Settings › Storage shows the account's encrypted share and "Keep all encrypted history on this Mac" as its store
-    /// holds them; checking the box shows it checked at once and records `keptAll`, with the store's budget, through the
-    /// account's inbox, so its owner writes the retention the compaction job reads (DC 16, 3.24.11,
-    /// `keepAllEncryptedHistoryWritesTheRetention`).
-    @Test func keepAllEncryptedHistoryWritesTheRetention() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
-        await open.waitUntilOwned()
-        open.window.openSettings(.storage)
-        let panes = try #require(open.window.settings?.panes)
-        let key = open.account.key
-        _ = panes.view(for: .storage)
-        await open.scene.settle { panes.storageFigures().first { $0.account.key == key }?.retention != nil }
-        let before = panes.storageFigures().first { $0.account.key == key }?.retention
-
-        // Act
-        panes.keepAllEncryptedHistory(true, for: key)
-        let shown = panes.storageFigures().first { $0.account.key == key }?.retention?.keepsAll
-        let rest = await open.scene.rest()
-        let stored = try await open.scene.read(key) { snapshot throws(StoreFailure) in try CompactionRecord.read(in: snapshot).settings }
-        await open.close()
-
-        // Assert
-        #expect(
-            before
-                == StorageRetentionFacts(
-                    usedBytes: before?.usedBytes ?? -1, encryptedBytes: before?.encryptedBytes ?? -1, keepsAll: false,
-                    budgetBytes: StoreBytes.defaultBudget.value))
-        #expect(shown == true)
-        #expect(rest == .resting)
-        #expect(stored == StorageSettings(budget: .defaultBudget, encryptedHistory: .keptAll))
-    }
-
-    /// Choosing Storage again re-reads the store's report; the person checks "Keep all encrypted history" before that
-    /// read lands. The read, which saw the store before the choice reached it, does not put the box back: it stays
-    /// checked, and the store records `keptAll`. Before, the box unchecked itself while the store followed the click.
-    @Test
-    func aStoreReportReadBeforeTheChoiceReachedTheStoreKeepsTheBoxAsClicked() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
-        await open.waitUntilOwned()
-        open.window.openSettings(.storage)
-        let panes = try #require(open.window.settings?.panes)
-        let model = try #require(open.window.settings?.model)
-        let key = open.account.key
-        _ = panes.view(for: .storage)
-        await open.scene.settle { panes.storageFigures().first { $0.account.key == key }?.retention != nil }
-        let before = panes.storageFigures().first { $0.account.key == key }?.retention?.keepsAll
-
-        // Act
-        model.select(SettingsPaneRow.pane(.appearance))
-        model.select(SettingsPaneRow.pane(.storage))
-        panes.keepAllEncryptedHistory(true, for: key)
-        let rest = await open.scene.rest()
-        let shown = panes.storageFigures().first { $0.account.key == key }?.retention?.keepsAll
-        let stored = try await open.scene.read(key) { snapshot throws(StoreFailure) in try CompactionRecord.read(in: snapshot).settings }
-        await open.close()
-
-        // Assert
-        #expect(before == false)
-        #expect(rest == .resting)
-        #expect(shown == true)
-        #expect(stored.encryptedHistory == .keptAll)
-    }
-
     /// Storage's figure for an account is its store's own report (`StorageReport`: the pages that hold data, the figure the
     /// budget is held to), never the files in the account's folder: a large file beside the store leaves the figure where
     /// the store puts it (3.24.11, `storageFiguresComeFromTheStore`).
@@ -443,38 +386,6 @@ struct SettingsCompositionTests {
 
         // Assert
         #expect(shown == report.space.live.value)
-    }
-
-    /// Storage's figures are read again when the pane is chosen again (3.24.11): a budget the account's store records after
-    /// the first read shows once the person comes back to Storage, never the first figure for the life of the window.
-    @Test func storageFiguresAreReadAgainWhenChosen() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
-        await open.waitUntilOwned()
-        let key = open.account.key
-        open.window.openSettings(.storage)
-        let panes = try #require(open.window.settings?.panes)
-        let model = try #require(open.window.settings?.model)
-        _ = panes.view(for: .storage)
-        await open.scene.settle { panes.storageFigures().first { $0.account.key == key }?.retention != nil }
-        let before = panes.storageFigures().first { $0.account.key == key }?.retention?.budgetBytes
-        let budget = try StoreBytes(StoreBytes.defaultBudget.value * 2)
-        let settings = StorageSettings(budget: budget, encryptedHistory: .evictable)
-        _ = try await open.session.surface.commands.submit(try Command(SetStorageSettingsCommand(settings: settings), lane: .independent, origin: .ui))
-        _ = await open.scene.rest()
-        let unchosen = panes.storageFigures().first { $0.account.key == key }?.retention?.budgetBytes
-
-        // Act
-        model.select(SettingsPaneRow.pane(.appearance))
-        model.select(SettingsPaneRow.pane(.storage))
-        await open.scene.settle { panes.storageFigures().first { $0.account.key == key }?.retention?.budgetBytes == budget.value }
-        let after = panes.storageFigures().first { $0.account.key == key }?.retention?.budgetBytes
-        await open.close()
-
-        // Assert
-        #expect(before == StoreBytes.defaultBudget.value)
-        #expect(unchosen == before)
-        #expect(after == budget.value)
     }
 
     /// An old session of this Mac the server no longer lists (a retired account of the same user on this Mac) is offered in

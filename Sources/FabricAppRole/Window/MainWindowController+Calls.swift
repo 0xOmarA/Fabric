@@ -4,6 +4,7 @@ package import FabricCore
 internal import FabricPresentation
 package import FabricUI
 internal import FabricStrings
+internal import FabricSync
 internal import FabricVoIP
 internal import os
 
@@ -122,15 +123,14 @@ extension MainWindowController {
     /// shown account's, then another signed-in account's, each in room order. Both items name the same call, and each is
     /// enabled only where that call's button would act. Only accounts offered calls ring (ES 1.4.7).
     func ringingCall() -> (session: AccountSession, room: RoomId, call: CallID, response: RingResponse)? {
-        var sessions = session.map { [$0] } ?? []
-        sessions += openedSessions().filter { opened in !sessions.contains { $0 === opened } }
-        for session in sessions where session.calls.offersCalls {
+        for session in callPreferenceSessions() where session.calls.offersCalls {
             let coordinator = session.calls.coordinator
             let rooms = coordinator.ringingRooms
             let preferred = session.shownRoom.flatMap { rooms.contains($0) ? $0 : nil }
             for room in [preferred].compactMap(\.self) + rooms {
-                if let call = session.calls.live[room]?.call.call {
-                    return (session, room, call, coordinator.response(for: room))
+                let response = coordinator.response(for: room)
+                if let call = session.calls.live[room]?.call.call, !response.offersNothing {
+                    return (session, room, call, response)
                 }
             }
         }
@@ -178,18 +178,31 @@ extension MainWindowController {
         }
     }
 
-    /// Tells the person why the call button's press placed no call, in the words the window has for the call rule's
-    /// reason: a guest that is not offered calls, another call under way, no network. Every other refusal (the room is
-    /// not one to one, its power levels refuse the invite, its state is not read yet) is shown by the button itself,
-    /// which the press redrew hidden or disabled, as the rule now reads.
-    func explainRefusedCall(_ rules: ConversationMenuRules) {
+    /// Explains why a press of the previously visible Call control placed nothing.
+    package func explainRefusedCall(_ rules: ConversationMenuRules) {
+        guard let session else {
+            return
+        }
         if rules.facts.capabilities.availability(of: .placeCall) == .needsFullAccount {
             explainNeedsFullAccount(.placeCall)
-        } else if case .elsewhere = rules.facts.calls {
-            session?.ui.inform(L10n.callAnotherCallReason(), on: window)
-        } else if rules.facts.connection == .offline {
-            session?.ui.inform(BannerCopy.text(of: .offline), on: window)
+            return
         }
+        let reason: String
+        if case .elsewhere = rules.facts.calls {
+            reason = L10n.callAnotherCallReason()
+        } else if rules.facts.connection == .offline {
+            reason = BannerCopy.text(of: .offline)
+        } else if case .joined(let joined) = rules.facts.conversation, case .refused(let refusal) = joined.placing {
+            reason = switch refusal {
+            case .notTwoMembers: L10n.callNotOneToOne()
+            case .belowSendLevel: L10n.callBelowInviteLevel()
+            }
+        } else if case .known(_, .notOneToOne) = session.callPeer {
+            reason = L10n.callNotOneToOne()
+        } else {
+            reason = L10n.callPeerUnreadable()
+        }
+        session.ui.inform(reason, on: window)
     }
 
     /// A missed call's Call Back, once its room is shown: places a voice call there as Start Voice Call does, every refusal
@@ -206,12 +219,10 @@ extension MainWindowController {
             return
         }
         let calls = session.calls
-        session.ui.spawn { [weak self] ui in
+        session.ui.spawn { [weak self, weak session] ui in
             let outcome = await calls.start(media, in: room)
-            guard ui.isLive else {
-                return
-            }
-            self?.callStartEnded(outcome, in: room)
+            guard ui.isLive, let self, let session else { return }
+            self.callStartEnded(outcome, in: room, of: session)
         }
     }
 
@@ -220,37 +231,45 @@ extension MainWindowController {
     /// call is under way; the room stopped being one to one; its power levels now refuse the invite; the call could not
     /// start here), or shown by bringing the room's own call forward when it already has one; the header is redrawn as
     /// the call rule now reads. A press never ends without a word (3.25.1): a VoiceOver user hears why no window came.
-    package func callStartEnded(_ outcome: CallStartOutcome, in room: RoomId) {
+    package func callStartEnded(_ outcome: CallStartOutcome, in room: RoomId, of session: AccountSession) {
+        guard session.ui.isLive else { return }
         switch outcome {
         case .placed:
+            session.pendingCallMessages.removeValue(forKey: room)
             return
         case .notOneToOne:
             Log.voip.notice("a call was asked for in a room that is not one to one")
-            session?.ui.inform(L10n.callNotOneToOne(), on: window)
+            informCallResult(L10n.callNotOneToOne(), about: room, in: session)
         case .peerUnreadable:
             Log.voip.notice("a call was asked for in a room whose members could not be read")
-            session?.ui.inform(L10n.callPeerUnreadable(), on: window)
+            informCallResult(L10n.callPeerUnreadable(), about: room, in: session)
         case .needsFullAccount:
             Log.voip.notice("a call was asked for by an account not offered calls")
-            explainNeedsFullAccount(.placeCall)
+            statistics.fullAccountExplanations += 1
+            informCallResult(GuestCopy.needsFullAccount(.placeCall), about: room, in: session)
         case .belowInviteLevel:
             Log.voip.notice("a call was asked for in a room whose power levels refuse the invite")
-            session?.ui.inform(L10n.callBelowInviteLevel(), on: window)
+            informCallResult(L10n.callBelowInviteLevel(), about: room, in: session)
         case .refused(let refusal):
             Log.voip.notice("a call was refused: \(cases: refusal)")
             switch refusal {
-            case .anotherCallActive: session?.ui.inform(L10n.callAnotherCallReason(), on: window)
-            case .sessionInRoom: session?.calls.reopenWindow(preferring: room)
-            case .identifierUnavailable: session?.ui.inform(L10n.callNotStarted(), on: window)
+            case .anotherCallActive: informCallResult(L10n.callAnotherCallReason(), about: room, in: session)
+            case .sessionInRoom:
+                if shows(room, of: session.surface.key), lockedSlots.state == .active {
+                    session.calls.reopenWindow(preferring: room)
+                } else {
+                    informCallResult(L10n.callExistingInConversation(), about: room, in: session)
+                }
+            case .identifierUnavailable: informCallResult(L10n.callNotStarted(), about: room, in: session)
             }
         case .captureFailed(let failure):
             Log.voip.notice("a call's capture failed: \(cases: failure)")
-            session?.ui.inform(L10n.callNotStarted(), on: window)
+            informCallResult(L10n.callNotStarted(), about: room, in: session)
         case .accountLeft:
             Log.voip.notice("a call was not placed: its account left")
             return
         }
-        refreshShell()
+        if shows(room, of: session.surface.key) { refreshShell() }
     }
 
     /// Places a call sharing the screen or window the user picks in the shown room (3.25.6): a refusal by the system's
@@ -262,31 +281,37 @@ extension MainWindowController {
             return
         }
         let calls = session.calls
-        session.ui.spawn { [weak self] ui in
+        session.ui.spawn { [weak self, weak session] ui in
             let outcome = await calls.placeBySharing(in: room)
-            guard ui.isLive else {
-                return
-            }
-            self?.shareEnded(outcome)
+            guard ui.isLive, let self, let session else { return }
+            self.screenShareEnded(outcome, in: room, of: session)
         }
     }
 
     /// Share My Screen… ended with `outcome`: the alert it asks for, if any.
-    private func shareEnded(_ outcome: ShareChange) {
+    package func screenShareEnded(_ outcome: ScreenSharePlacementResult, in room: RoomId, of session: AccountSession) {
         switch outcome {
-        case .done, .cancelled:
+        case .cancelled:
             return
-        case .refusedAccess:
+        case .placement(.captureFailed(.permissionDenied(.screen))):
+            let account = session.surface.key
+            guard shows(room, of: account), lockedSlots.state == .active else {
+                informCallResult(L10n.callScreenAccessDetail(), about: room, in: session)
+                return
+            }
             let question = Confirmation(message: L10n.callScreenAccessTitle(), detail: L10n.callScreenAccessDetail(), confirmTitle: L10n.callOpenSystemSettings())
             let settings = parts.systemSettings
-            parts.prompts.confirm(question, on: window) { answer in
-                guard answer == .confirmed else {
-                    return
-                }
-                settings.open(.screenRecordingPrivacy)
+            ask(about: room, of: account) { answer in
+                session.ui.confirm(question, on: window, answer: answer)
+            } answer: { answer in
+                if answer == .confirmed { settings.open(.screenRecordingPrivacy) }
             }
-        case .failed:
-            parts.prompts.inform(L10n.callShareFailed(), on: window)
+        case .pickerUnavailable:
+            informCallResult(L10n.callScreenPickerUnavailable(), about: room, in: session)
+        case .placement(.captureFailed):
+            informCallResult(L10n.callShareFailed(), about: room, in: session)
+        case .placement(let placement):
+            callStartEnded(placement, in: room, of: session)
         }
     }
 
@@ -298,14 +323,20 @@ extension MainWindowController {
         bringForward()
     }
 
-    /// Places every account's ring mirror where the window now lets it sit.
+    /// The account order shared by the ring stack and the Window menu's call actions.
+    private func callPreferenceSessions() -> [AccountSession] {
+        let shown = session.map { [$0] } ?? []
+        return shown + openedSessions().filter { opened in !shown.contains { $0 === opened } }
+    }
+
+    /// Places every account's ring mirrors in one stack, whichever account receives the next invitation.
     func placeRingMirrors(at anchor: RingMirrorAnchor? = nil) {
-        var sessions = openedSessions()
-        if let session, !sessions.contains(where: { $0 === session }) {
-            sessions.append(session)
-        }
+        let sessions = callPreferenceSessions().filter { !$0.calls.coordinator.ringRooms.isEmpty }
+        guard !sessions.isEmpty else { return }
+        let anchor = anchor ?? ringAnchor()
+        var next = 0
         for session in sessions {
-            session.calls.coordinator.placeRings(at: anchor)
+            next = session.calls.coordinator.placeRings(at: anchor, startingAt: next, preferredRoom: session.shownRoom)
         }
     }
 

@@ -61,6 +61,7 @@ extension DesignScene {
         guard let session = composition.window?.session else {
             throw DesignSceneFailure.notSignedIn
         }
+        await finishFirstRunForSignedInScene()
         return session
     }
 

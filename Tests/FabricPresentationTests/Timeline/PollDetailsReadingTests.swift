@@ -77,6 +77,27 @@ struct PollDetailsReadingTests {
         #expect(partialList.noVotes == nil)
     }
 
+    /// A transient read failure has a remedy while a successful read of a missing tally is empty.
+    @Test func distinguishesAReadFailureFromAnUnavailableTally() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Planning", members: [PresentationStore.alice])
+        let reader = CountingReader(store.readers)
+        let reading = PollDetailsReading(room: Self.room, account: PresentationStore.me, readers: reader)
+        let poll = try EventId("$unavailable")
+
+        // Act
+        reader.failing(true)
+        let failed = await reading.details(of: poll)
+        reader.failing(false)
+        let empty = await reading.details(of: poll)
+        await store.release()
+
+        // Assert
+        #expect(failed == .failed)
+        #expect(empty == .unknown)
+    }
+
     /// The reading of the room for the account.
     static func reading(_ store: PresentationStore) -> PollDetailsReading {
         PollDetailsReading(room: room, account: PresentationStore.me, readers: store.readers)

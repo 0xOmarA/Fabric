@@ -123,7 +123,8 @@
 // element that is not enabled is refused before anything is sent: AppKit would answer it with the same kAXErrorFailure
 // and do nothing, and the row would read a press that never acted as done. Exit status: 0 done, 2 no windows, 3 no
 // match, 4 the action failed, 5 the app did not answer Accessibility in time (busy), 6 the element to press is not
-// enabled, 64 bad arguments.
+// enabled, 8 the app did not answer a press or a select within AXDRIVE_ACTION_TIMEOUT (it may still act on it, so it is
+// never sent again), 64 bad arguments.
 import AppKit
 import ApplicationServices
 import CoreAudio
@@ -712,6 +713,19 @@ func fail(_ status: Int32, _ message: String) -> Never {
 /// call, and every call to it would otherwise wait the whole timeout, three times over.
 var messagingTimeout: Float { max(0.1, Float(setting("AXDRIVE_TIMEOUT") ?? "") ?? 5) }
 var patient: Bool { messagingTimeout >= 5 }
+/// How long a press or a select may take to be answered (AXDRIVE_ACTION_TIMEOUT, seconds, default 10; the runner passes
+/// its TARGET_WAIT). A busy app acts on the call when its main thread gets to it, so the call waits for that answer:
+/// sent again, it could act twice.
+var actionTimeout: Float { max(0.1, Float(setting("AXDRIVE_ACTION_TIMEOUT") ?? "") ?? 10) }
+
+/// Ends as `report` does, except that a press or a select the app did not answer within `actionTimeout` ends with
+/// status 8, saying what was sent and how long the driver waited.
+func reportAction(_ result: AXError, _ what: String, _ query: String) -> Never {
+    if result == .cannotComplete {
+        fail(8, "the app did not answer the \(what) of \(query) within \(actionTimeout) s (AXError \(result.rawValue)); it may still act on it")
+    }
+    report(result, what)
+}
 
 func windows(of pid: pid_t) -> (AXUIElement, [AXUIElement]) {
     let application = AXUIElementCreateApplication(pid)
@@ -788,6 +802,39 @@ func refuseUnlessEnabled(_ element: AXUIElement, _ query: String) {
     }
     let name = [kAXTitleAttribute, kAXDescriptionAttribute].map { text(element, $0) }.first { !$0.isEmpty } ?? ""
     fail(6, "press refused: the \(text(element, kAXRoleAttribute)) “\(name)” that \(query) matches is not enabled")
+}
+
+/// The front application's pid as LaunchServices records it (`lsappinfo front`), which a system prompt's agent holding the
+/// front shows truly; nil when it cannot be read.
+func launchServicesFront() -> pid_t? {
+    func run(_ arguments: [String]) -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/lsappinfo")
+        process.arguments = arguments
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return "" }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return String(decoding: data, as: UTF8.self)
+    }
+    let asn = run(["front"]).trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !asn.isEmpty else { return nil }
+    // The record holds "pid = 123" among other fields, whatever `-only` asks for.
+    let info = run(["info", "-only", "pid", asn])
+    guard let label = info.range(of: "pid = ") else { return nil }
+    return pid_t(String(info[label.upperBound...].prefix { $0.isNumber }))
+}
+
+/// Whether `pid` becomes the front application within `seconds`, read every tenth of a second.
+func raised(_ pid: pid_t, within seconds: Double) -> Bool {
+    let deadline = Date().addingTimeInterval(seconds)
+    repeat {
+        if launchServicesFront() == pid { return true }
+        usleep(100_000)
+    } while Date() < deadline
+    return launchServicesFront() == pid
 }
 
 func report(_ result: AXError, _ what: String) -> Never {
@@ -1022,7 +1069,8 @@ case "press", "action", "set", "set-date", "focus", "insert", "select":
     switch command {
     case "press":
         refuseUnlessEnabled(element, arguments[2])
-        report(AXUIElementPerformAction(element, kAXPressAction as CFString), "press")
+        AXUIElementSetMessagingTimeout(element, actionTimeout)
+        reportAction(AXUIElementPerformAction(element, kAXPressAction as CFString), "press", arguments[2])
     case "action":
         guard arguments.count >= 4 else { fail(64, "usage: axdrive action <pid> <query> <action>") }
         report(AXUIElementPerformAction(element, arguments[3] as CFString), arguments[3])
@@ -1053,7 +1101,8 @@ case "press", "action", "set", "set-date", "focus", "insert", "select":
             table = attribute(current, kAXParentAttribute).map { $0 as! AXUIElement }
         }
         guard let row, let table else { fail(3, "the match is in no table row") }
-        report(AXUIElementSetAttributeValue(table, kAXSelectedRowsAttribute as CFString, [row] as CFArray), "select")
+        AXUIElementSetMessagingTimeout(table, actionTimeout)
+        reportAction(AXUIElementSetAttributeValue(table, kAXSelectedRowsAttribute as CFString, [row] as CFArray), "select", arguments[2])
     }
 case "click", "right-click", "drag", "hover":
     // A real click: mouse-down and mouse-up posted to the app's own process (CGEventPostToPid), never to the session, at
@@ -1555,9 +1604,32 @@ case "raise":
     }
     let application = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(application, 5)
-    let front = AXUIElementSetAttributeValue(application, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+    // FABRIC_RAISE_WITHOUT_AXFRONTMOST=1 leaves AXFrontmost unset, as when a system prompt's agent keeps it from being
+    // honoured, so the proof of the LaunchServices activation below can run whoever is in front.
+    let skipAX = ProcessInfo.processInfo.environment["FABRIC_RAISE_WITHOUT_AXFRONTMOST"] == "1"
+    let front = skipAX ? AXError.success : AXUIElementSetAttributeValue(application, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
     if let window = (attribute(application, kAXWindowsAttribute) as? [AXUIElement])?.first(where: { text($0, kAXSubroleAttribute) == "AXStandardWindow" }) {
         _ = AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
+    }
+    // AXFrontmost is not honoured while a system prompt's agent (UserNotificationCenter's "Allow … to find devices on
+    // local networks?") is the front application: the front is read from LaunchServices, never assumed, and a copy
+    // that did not come forward is activated by LaunchServices through its own bundle path (each instance runs its own
+    // copy, so the path names this process). The prompt is never touched.
+    if !raised(pid, within: 1.0) {
+        if let bundle = NSRunningApplication(processIdentifier: pid)?.bundleURL {
+            // An activation takes the person's focus, so LaunchServices brings the copy forward only while the run does
+            // not ask for the built-in display (WindowScreenRequest.allowsActivation), as the driver's own opens do.
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = ProcessInfo.processInfo.environment["FABRIC_WINDOW_SCREEN"]?.lowercased() != "builtin"
+            let answered = DispatchSemaphore(value: 0)
+            NSWorkspace.shared.openApplication(at: bundle, configuration: configuration) { _, _ in answered.signal() }
+            _ = answered.wait(timeout: .now() + 5)
+        }
+        guard raised(pid, within: 3.0) else {
+            fail(4, "raise: pid \(pid) is not frontmost after AXFrontmost and a LaunchServices activation; the front is pid \(launchServicesFront() ?? 0)")
+        }
+        print("raise: ok (activated through LaunchServices; AXFrontmost answered \(front.rawValue))")
+        exit(0)
     }
     report(front, "raise")
 case "banners", "banner":
@@ -1583,6 +1655,28 @@ case "banners", "banner":
     default:
         fail(64, "unknown banner action \(arguments[2])")
     }
+case "hit":
+    // The element the app's own accessibility hit test answers at a screen point (top-left origin, points), with its
+    // ancestors' roles and labels up to the window: what lies under a point, as VoiceOver's cursor finds it. Reads only.
+    guard arguments.count >= 4, let pid = pid_t(arguments[1]), let x = Float(arguments[2]), let y = Float(arguments[3]) else {
+        fail(64, "usage: axdrive hit <pid> <x> <y>")
+    }
+    let application = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(application, messagingTimeout)
+    var hit: AXUIElement?
+    guard AXUIElementCopyElementAtPosition(application, x, y, &hit) == .success, var element = hit else {
+        fail(3, "nothing at \(x) \(y)")
+    }
+    var chain: [String] = []
+    for _ in 0..<12 {
+        let role = text(element, kAXRoleAttribute)
+        let name = [kAXTitleAttribute, kAXDescriptionAttribute].map { text(element, $0) }.first { !$0.isEmpty } ?? ""
+        chain.append("\(role)|\(name.prefix(60))")
+        if role == "AXWindow" { break }
+        guard let parent = attribute(element, kAXParentAttribute) else { break }
+        element = parent as! AXUIElement
+    }
+    print(chain.joined(separator: "\t"))
 case "frames":
     // Every element matching the query, with its size in points and the names of its custom actions: what a row needs
     // to tell drawn content apart where labels read the same (a typeset formula and its source text).

@@ -4,6 +4,7 @@ import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricJSON
+import FabricPlatform
 import FabricPresentation
 import FabricProtocol
 import FabricRuntime
@@ -311,12 +312,106 @@ struct RoomFormsCompositionTests {
         #expect(buttons == [[FormsCopy.askAgain], [FormsCopy.askToJoin]])
     }
 
+    /// Cancel Request removes the pending visit after success and returns with a short confirmation.
+    /// The withdrawal arrives as the server reports it in a sync: the app owns the store then, so the scene cannot
+    /// write it directly.
+    @Test func withdrawingARequestReturnsToThePreviousConversation() async throws {
+        // Arrange
+        let pending = try RoomId("!requested:example.org")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.knock(on: pending, in: account.key)
+        }
+        await open.waitUntilOwned()
+        let active = try #require(open.rooms.first)
+        let window = open.window
+        let path = "/_matrix/client/v3/rooms/\(pending.rawValue)/leave"
+        open.scene.transport.hold(.post, path)
+        open.session.open(active, origin: .keyboard)
+        await open.scene.settle { window.history.current?.room == active }
+        open.session.open(pending, origin: .keyboard)
+        await open.scene.settle {
+            open.session.shownRoom == pending
+                && window.history.current?.room == pending
+                && window.pane.standingBar?.shown.buttons == [.cancelRequest]
+                && open.session.listModel.content.items.contains { $0.id == pending } && !window.paneCurtainShows
+        }
+
+        // Act
+        window.pane.standingBar?.cancelRequestButton.performClick(nil)
+        await open.scene.settle { open.scene.transport.count(.post, path) == 1 }
+        let stayedWhileWaiting = open.session.shownRoom == pending && window.toasts.showing == nil
+        open.scene.transport.answerOnce(.post, path, status: 200, body: "{}")
+        let left = #"{"type":"m.room.member","state_key":"@me:fabric.test","sender":"@me:fabric.test","content":{"membership":"leave"},"event_id":"$withdrawn:fabric.test","origin_server_ts":1700000400000,"unsigned":{"prev_content":{"membership":"knock"}}}"#
+        open.scene.transport.answerOnce(
+            .get, "/_matrix/client/v3/sync", status: 200,
+            body: #"{"next_batch":"s-withdrawn","rooms":{"leave":{"\#(pending.rawValue)":{"timeline":{"events":[\#(left)]}}}}}"#)
+        await open.scene.settle {
+            open.session.shownRoom == active
+                && window.header.content?.name == "Room 0"
+                && !open.session.listModel.content.items.contains { $0.id == pending }
+        }
+        let room = open.session.shownRoom
+        let name = window.header.content?.name
+        let confirmation = window.toasts.showing?.label.stringValue
+        let history = window.history
+        let rowGone = !open.session.listModel.content.items.contains { $0.id == pending }
+        await open.close()
+
+        // Assert
+        #expect(stayedWhileWaiting)
+        #expect(room == active && name == "Room 0" && rowGone)
+        #expect(confirmation == "Join request withdrawn")
+        #expect(history.current?.room == active && !history.entries.contains { $0.room == pending })
+    }
+
+    /// Decline on an invitation's bar leaves the declined room once the server took it: the window returns to the
+    /// conversation shown before, the invitation's visit leaves the history and a toast confirms it, so the room is
+    /// never left on screen under its ID (A79).
+    @Test func decliningAnInvitationReturnsToThePreviousConversation() async throws {
+        // Arrange
+        let invited = try RoomId("!declined:example.org")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.invite(to: invited, name: "Paper exchange", in: account.key)
+        }
+        await open.waitUntilOwned()
+        let active = try #require(open.rooms.first)
+        let window = open.window
+        let path = "/_matrix/client/v3/rooms/\(invited.rawValue)/leave"
+        open.scene.transport.hold(.post, path)
+        open.session.open(active, origin: .keyboard)
+        await open.scene.settle { window.history.current?.room == active }
+        open.session.open(invited, origin: .keyboard)
+        await open.scene.settle {
+            open.session.shownRoom == invited
+                && window.history.current?.room == invited
+                && window.pane.standingBar?.shown.buttons.contains(.decline) == true
+        }
+
+        // Act
+        window.pane.standingBar?.decline(nil)
+        await open.scene.settle { open.scene.transport.count(.post, path) == 1 }
+        let stayedWhileWaiting = open.session.shownRoom == invited && window.toasts.showing == nil
+        open.scene.transport.answerOnce(.post, path, status: 200, body: "{}")
+        await open.scene.settle { open.session.shownRoom == active && window.header.content?.name == "Room 0" }
+        let room = open.session.shownRoom
+        let name = window.header.content?.name
+        let confirmation = window.toasts.showing?.label.stringValue
+        let history = window.history
+        await open.close()
+
+        // Assert
+        #expect(stayedWhileWaiting)
+        #expect(room == active && name == "Room 0")
+        #expect(confirmation == "Invitation declined")
+        #expect(history.current?.room == active && !history.entries.contains { $0.room == invited })
+    }
+
     /// A link to a room whose request to join someone refused opens that room with no join sheet, and the bar in the
     /// composer's place says so ([C60], DESIGN 3.15.3's link table): "Your request to join wasn't accepted" with Ask
     /// Again while the knock conditions hold (here the store knows no join rule, which is trusted), and the caption alone
     /// for a room the store knows is invite-only. Ask Again opens the request popover; Send Request knocks through the
     /// refuser's server with the typed message. A request the account withdrew itself, opened from the list, reads as
-    /// leaving and offers Forget Conversation while its history is held.
+    /// leaving.
     @Test func refusedRequestShowsInTheBarWithAskAgain() async throws {
         // Arrange
         let refused = try RoomId("!refused:fabric.test")
@@ -367,7 +462,7 @@ struct RoomFormsCompositionTests {
         // Assert
         #expect(bars[0] == StandingBarContent(line: "Your request to join wasn't accepted", buttons: [.askAgain]))
         #expect(bars[1] == StandingBarContent(line: "Your request to join wasn't accepted", buttons: []))
-        #expect(bars[2] == StandingBarContent(line: "You left this conversation.", buttons: [.forget]))
+        #expect(bars[2] == StandingBarContent(line: "You left this conversation.", buttons: []))
         #expect(askAgainShown)
         #expect(anchors.count == 1)
         #expect(asked == 0)
@@ -574,6 +669,110 @@ struct RoomFormsCompositionTests {
         // Assert
         #expect(model.state == .sent)
         #expect(open.scene.transport.paths.contains("/_matrix/client/v3/users/@alice:fabric.test/report"))
+    }
+
+    /// Once a person report is sent, the sheet offers Block beside Done; pressing it closes the report and asks the
+    /// details' Block question, and a Cancel there blocks no one (C-162).
+    @Test func aSentPersonReportOffersBlock() async throws {
+        // Arrange
+        let facts = try MediaEndpointCompositionTests.facts(versions: ["v1.14"])
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try ServerFactsRecord.record(facts, in: &txn)
+            }
+        }
+        await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
+        open.scene.transport.answer(.post, "/_matrix/client/v3/users/@alice:fabric.test/report", status: 200, body: "{}")
+        open.window.navigate(to: .user(open.account.key, AppScene.alice))
+        await open.commandsSettled()
+        let form = await Self.form(in: open) { PersonPanelProbe.choose(L10n.detailsReportPerson(), in: $0) }
+        guard case .report(let model) = form else {
+            Issue.record("the report form is not shown")
+            return
+        }
+        _ = AssistiveClient.announce()
+        defer { AssistiveClient.withdraw() }
+        open.scene.prompts.confirmation = .cancelled
+        model.send(reason: "Spam")
+        await open.scene.settle { model.state != .sending }
+        let sheet = try #require(open.window.form?.window)
+        let asked = open.scene.prompts.confirmations.count
+        let block = await Self.button(titledFrom: "Block ", in: sheet)
+
+        // Act
+        let pressed = block?.perform("AXPress") == true
+        await open.commandsSettled()
+        let question = open.scene.prompts.confirmations.dropFirst(asked).first
+        let closed = open.window.form == nil
+        let blockedPaths = open.scene.transport.paths.filter { $0.contains("account_data/m.ignored_user_list") }
+        await open.close()
+
+        // Assert
+        #expect(model.state == .sent)
+        #expect(block != nil && pressed, "the sent report offers no Block")
+        #expect(closed)
+        #expect(question?.confirmTitle == L10n.detailsBlockConfirm(), "\(String(describing: question))")
+        #expect(blockedPaths.isEmpty)
+    }
+
+    /// The button of `window` whose name starts with `prefix`, as VoiceOver finds it, once SwiftUI has drawn it (at most
+    /// 200 main-queue turns).
+    static func button(titledFrom prefix: String, in window: NSWindow) async -> AccessibilityElement? {
+        for _ in 0..<200 {
+            window.contentView?.layoutSubtreeIfNeeded()
+            var found: AccessibilityElement?
+            if let root = AccessibilityElement(window) {
+                SuiteDriverCommands.walk([root], depth: 40) { node in
+                    if node.element.role == "AXButton", node.element.labels.contains(where: { $0.hasPrefix(prefix) }) {
+                        found = node.element
+                    }
+                    return found == nil
+                }
+            }
+            if let found {
+                return found
+            }
+            await withCheckedContinuation { (turn: CheckedContinuation<Void, Never>) in DispatchQueue.main.async { turn.resume() } }
+        }
+        return nil
+    }
+
+    /// Add People follows the room's rules while it shows (C-87): power levels that raise the invite level above the
+    /// account turn Add off and say why, without anyone pressing Add, and Add invites no one; levels that lower it again
+    /// put the form back as it was.
+    @Test func addPeopleFollowsTheRoomsInviteRule() async throws {
+        // Arrange
+        let mine = #"{"users":{"@me:fabric.test":50},"invite":0}"#
+        let power = SceneState(type: "m.room.power_levels", content: mine)
+        let sync = TimelineActionsTests.syncPath
+        let open = try await OpenWindow.launch(rooms: 1, state: [0: [power]]) { scene, _ in
+            scene.transport.answer(.get, sync, status: 200, body: #"{"next_batch":"s1"}"#)
+        }
+        open.session.open(open.rooms[0], origin: .keyboard)
+        open.window.showRoomInfo()
+        await open.commandsSettled()
+        let form = await Self.form(in: open) { ($0.inspector.shown as? RoomInfoController)?.invite(nil) }
+        guard case .invite(let model) = form else {
+            Issue.record("the invite form is not shown")
+            return
+        }
+        await open.scene.settle { open.scene.transport.requests(.get, sync).contains { $0.query("since") == "s1" } }
+        let before = (model.mayInvite, model.state)
+
+        // Act
+        open.scene.transport.answer(
+            .get, sync, status: 200, body: TimelineActionsTests.powerLevelsResponse(#"{"users":{"@me:fabric.test":50},"invite":100}"#, in: open.rooms[0]))
+        await open.scene.settle { !model.mayInvite }
+        let refused = (model.mayInvite, model.state)
+        model.invite("@bob:fabric.test")
+        let afterPress = model.state
+        await open.close()
+
+        // Assert
+        #expect(before.0 && before.1 == .editing([]))
+        #expect(!refused.0 && refused.1 == .editing([.notAllowed]), "\(refused)")
+        #expect(afterPress == .editing([.notAllowed]))
+        #expect(open.scene.transport.count(.post, "/_matrix/client/v3/rooms/!room0:fabric.test/invite") == 0)
     }
 
     /// Room Info's settings read guest access from the room's `m.room.guest_access` (only `can_join` lets guests in), and

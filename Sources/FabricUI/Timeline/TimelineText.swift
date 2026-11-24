@@ -1,6 +1,6 @@
 package import FabricCore
 package import FabricPresentation
-internal import FabricRichText
+package import FabricRichText
 internal import FabricStrings
 package import FabricSync
 internal import FabricStore
@@ -12,6 +12,12 @@ internal import FabricProtocol
 /// Cells and accessibility labels both read these, so what VoiceOver says for a row is what the row shows. User text
 /// is only ever an argument of a string, never a format (C98).
 nonisolated package enum TimelineText {
+    /// A visible pill naming the account on a message from someone else.
+    package static func ownMention(in message: MessageItem) -> MentionTarget? {
+        guard message.header.authorship == .others, case .naming(let user) = message.mentionsOfYou.pills else { return nil }
+        return .user(user)
+    }
+
     /// The sender as shown: the member's name, or the user ID while no name is known.
     package static func sender(_ label: SenderLabel) -> UserText {
         SenderText.text(of: label)
@@ -20,6 +26,17 @@ nonisolated package enum TimelineText {
     /// The sender's name as a list row draws it (the Mentions view's rows, DESIGN.md 3.5.6): `sender(_:)`'s words.
     package static func senderName(_ label: SenderLabel) -> String {
         SenderText.text(of: label).revealForDisplay()
+    }
+
+    /// The account's action before its room-member name is available.
+    static var you: UserText { UserText(L10n.timelineYou()) }
+
+    /// An action starts with its actor even in a continuation row, preserving the body’s rich formatting.
+    static func emote(_ body: RichDocument, sender: UserText) -> RichDocument {
+        guard case .paragraph(let words)? = body.blocks.first else {
+            return RichDocument(blocks: [.paragraph([.text(sender)])] + body.blocks)
+        }
+        return RichDocument(blocks: [.paragraph([.text(sender), .text(" ")] + words)] + body.blocks.dropFirst())
     }
 
     /// The one-line text of a row that shows no rich document: state changes, media, calls, placeholders, gaps.
@@ -62,18 +79,44 @@ nonisolated package enum TimelineText {
         }
     }
 
-    /// The gap row's line: loading (also while the app is about to fill it by itself), offline, unavailable, or failing
-    /// (ES 1.8.5).
-    package static func gapSummary(_ gap: GapItem, activity: PaginationActivity, freshness: StreamFreshness) -> String {
-        switch (activity, freshness, gap.fill) {
-        case (.loading(let loading), _, _) where loading == gap.gap: L10n.timelineGapLoading()
-        case (.unavailable(let unavailable), _, _) where unavailable == gap.gap: L10n.timelineGapUnavailable()
-        case (_, _, .unavailable): L10n.timelineGapUnavailable()
-        case (_, .offline, _): L10n.timelineGapOffline()
-        case (.failing(let failing, _), _, _) where failing == gap.gap: L10n.timelineGapFailed()
-        case (_, _, .retrying): L10n.timelineGapFailed()
-        case (_, _, .idle): L10n.timelineGapLoading()
+    /// One display decision for the gap's words, spinner and remedy.
+    nonisolated enum GapState: Sendable, Equatable {
+        /// History is filling automatically or a request is already running.
+        case loading
+        /// No connection to make the request.
+        case offline
+        /// The requested gap cannot be filled.
+        case unavailable
+        /// An attempt failed but a retry is possible.
+        case failed
+
+        /// How the row speaks its current state.
+        var words: String {
+            switch self {
+            case .loading: L10n.timelineGapLoading()
+            case .offline: L10n.timelineGapOffline()
+            case .unavailable: L10n.timelineGapUnavailable()
+            case .failed: L10n.timelineGapFailed()
+            }
         }
+    }
+
+    /// The same history state feeds visible and spoken presentation.
+    static func gapState(_ gap: GapItem, activity: PaginationActivity, freshness: StreamFreshness) -> GapState {
+        switch (activity, freshness, gap.fill) {
+        case (.loading(let loading), _, _) where loading == gap.gap: .loading
+        case (.unavailable(let unavailable), _, _) where unavailable == gap.gap: .unavailable
+        case (_, _, .unavailable): .unavailable
+        case (_, .offline, _): .offline
+        case (.failing(let failing, _), _, _) where failing == gap.gap: .failed
+        case (_, _, .retrying): .failed
+        case (_, _, .idle): .loading
+        }
+    }
+
+    /// The gap row's accessible description.
+    package static func gapSummary(_ gap: GapItem, activity: PaginationActivity, freshness: StreamFreshness) -> String {
+        gapState(gap, activity: activity, freshness: freshness).words
     }
 
     /// The line of a media row: its kind, and the file name for files.
@@ -88,8 +131,8 @@ nonisolated package enum TimelineText {
     }
 
     /// The line of a call event.
-    private static func callSummary(_ call: CallItem) -> String {
-        let name = sender(call.header.senderLabel)
+    static func callSummary(_ call: CallItem, fittedName: String? = nil) -> String {
+        let name = fittedName.map { UserText($0) } ?? sender(call.header.senderLabel)
         return switch call.event {
         case .invited(.voice): L10n.timelineCallStarted(sender: name)
         case .invited(.video): L10n.timelineVideoCallStarted(sender: name)

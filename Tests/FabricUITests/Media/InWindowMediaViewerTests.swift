@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import AVKit
 import CoreImage
 import FabricCore
@@ -7,6 +8,7 @@ import FabricProtocol
 import FabricStrings
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import FabricAPI
 import Foundation
@@ -47,7 +49,7 @@ struct InWindowMediaViewerTests {
         // Assert
         #expect(opened.0 && !opened.1)
         #expect(opened.2 == .loading(.waiting) && !opened.3)
-        #expect(half == .downloading(0.5))
+        #expect(half == 0.5)
         #expect(arrived.0 == .shown && arrived.1)
     }
 
@@ -134,11 +136,18 @@ struct InWindowMediaViewerTests {
         source.answer(.success(OpenedFile(kind: .image, title: "original.png", plaintext: .cacheFile(url))))
         await arrivals.until(1)
         let refused = (viewer.view.phase, viewer.view.showsOriginal)
+        let controls = (viewer.view.saveButton.isEnabled, viewer.view.copyButton.isEnabled, viewer.view.saveButton.toolTip)
+        let menuSave = viewer.moreMenu().items.first { $0.title == L10n.mediaViewerSave() }?.isEnabled
+        viewer.view.saveButton.performClick(nil)
         viewer.close()
 
         // Assert
         #expect(refused.0 == .failed(reason: L10n.mediaViewerTooLarge(), canRetry: false))
         #expect(!refused.1)
+        #expect(controls.0 && !controls.1)
+        #expect(controls.2 == L10n.mediaViewerSave())
+        #expect(menuSave == true)
+        #expect(source.actions == [.save])
     }
 
     // MARK: Paging
@@ -182,6 +191,7 @@ struct InWindowMediaViewerTests {
         // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
+        source.reducesMotion = true
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image], size: CGSize(width: 4000, height: 3000)), in: stage.window, source: source))
         stage.window.contentView?.layoutSubtreeIfNeeded()
         let fitted = try #require(viewer.view.picture.zoom?.scale)
@@ -252,6 +262,36 @@ struct InWindowMediaViewerTests {
         #expect(playing == false)
     }
 
+    /// A downloaded but unreadable video keeps the loading indicator until the player reports failure.
+    @Test func anUnreadableVideoKeepsItsThumbnailAndShowsTheVideoFailure() async throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: Self.image(side: 40))
+        source.holdsVideoReadiness = true
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.video]), in: stage.window, source: source))
+        let arrivals = Self.arrivals(of: viewer)
+        await source.asked.until(1)
+        let file = try Self.temporaryFile()
+
+        // Act
+        source.answer(.success(file.file))
+        await source.playerRequests.until(1)
+        let loading = (viewer.view.showsPicture, viewer.view.spinner.isHidden, viewer.view.progressBar.isHidden, viewer.videoPlays == nil)
+        let player = try #require(source.players.last)
+        player.resolveReadiness(false)
+        await arrivals.until(1)
+        let failed = (viewer.view.phase, viewer.view.failureTitle.stringValue, viewer.view.retry.isHidden)
+        viewer.close()
+
+        // Assert
+        #expect(loading == (true, false, true, true))
+        #expect(failed.0 == .failed(reason: MediaOpenFailure.notAFile.explanation, canRetry: false))
+        #expect(failed.1 == L10n.mediaViewerFailedVideo())
+        #expect(failed.2)
+        #expect(!player.isPlaying)
+        #expect(!FileManager.default.fileExists(atPath: file.url.path(percentEncoded: false)))
+    }
+
     // MARK: Closing and focus
 
     /// Escape, ⌘W, Close and a click on the backdrop each close the viewer and give the keyboard back to the view that
@@ -263,7 +303,10 @@ struct InWindowMediaViewerTests {
             ("Escape", { _ = $0.key(try Self.key("\u{1B}")) }),
             ("⌘W", { _ = $0.key(try Self.key("w", command: true)) }),
             ("Close", { $0.view.closeButton.performClick(nil) }),
-            ("backdrop", { viewer in viewer.view.mouseDown(with: try #require(Self.click(in: stage.window))) }),
+            ("backdrop", { viewer in
+                viewer.view.mouseDown(with: try #require(Self.click(in: stage.window)))
+                viewer.view.mouseUp(with: try Self.mouseUp(at: CGPoint(x: 4, y: 4), in: stage.window))
+            }),
         ]
         var results: [String: (Bool, Bool, Bool)] = [:]
 
@@ -281,6 +324,95 @@ struct InWindowMediaViewerTests {
         for (name, result) in results {
             #expect(result == (true, true, true), "\(name)")
         }
+    }
+
+    /// A backdrop press completes on either backdrop region, and cancels on the picture.
+    @Test func aBackdropPressWaitsAndCancelsOverThePicture() throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: Self.image(side: 40))
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
+        viewer.view.layoutSubtreeIfNeeded()
+        let picture = viewer.view.shownPictureFrame()
+        let view = viewer.view
+        let imagePoint = view.convert(CGPoint(x: picture.midX, y: picture.midY), to: nil)
+        let clipPoint = view.convert(CGPoint(x: picture.minX - 1, y: picture.midY), to: nil)
+        let down = try #require(InactiveWindowClick.mouseDown(at: clipPoint, in: stage.window))
+
+        // Act
+        let clip = view.picture.contentView
+        clip.mouseDown(with: down)
+        let staysOnPress = viewer.isShown
+        clip.mouseUp(with: try Self.mouseUp(at: imagePoint, in: stage.window))
+        let staysOnCancel = viewer.isShown
+        clip.mouseDown(with: down)
+        clip.mouseUp(with: try Self.mouseUp(at: CGPoint(x: 4, y: 4), in: stage.window))
+
+        // Assert
+        #expect(staysOnPress)
+        #expect(staysOnCancel)
+        #expect(!viewer.isShown)
+    }
+
+    /// The open hand belongs only to the visible pannable image, while a toolbar release finds its button.
+    @Test func aPanReleaseUsesTheViewAtTheReleasePoint() throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: Self.image(side: 40))
+        source.reducesMotion = true
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image], size: CGSize(width: 1600, height: 1200)), in: stage.window, source: source))
+        let view = viewer.view
+        view.layoutSubtreeIfNeeded()
+
+        // Act
+        view.picture.actualSize()
+        view.layoutSubtreeIfNeeded()
+        let image = view.shownPictureFrame()
+        let picturePoint = view.convert(CGPoint(x: image.midX, y: image.midY), to: nil)
+        let closePoint = view.closeButton.convert(CGPoint(x: view.closeButton.bounds.midX, y: view.closeButton.bounds.midY), to: nil)
+        let icons = (view.panReleaseCursor(at: picturePoint), view.panReleaseCursor(at: closePoint), view.panReleaseCursor(at: CGPoint(x: 4, y: 4)))
+        viewer.close()
+
+        // Assert
+        #expect(icons.0 == .openHand)
+        #expect(icons.1 == .pointingHand)
+        #expect(icons.2 == .arrow)
+    }
+
+    /// The shell's temporary key loop contains only viewer actions and leaves Space to a focused native control.
+    @Test func viewerTabAndSpaceKeepTheirFocusAboveTheBackdrop() throws {
+        // Arrange
+        let window = ShellWindow(size: CGSize(width: 1000, height: 700))
+        window.keyboardNavigation = { true }
+        let covered = NSTextField(frame: CGRect(x: 20, y: 20, width: 200, height: 24))
+        window.contentView?.addSubview(covered)
+        window.makeFirstResponder(covered)
+        let source = ScriptedViewerSource(preview: Self.image(side: 40))
+        var windowRegionMoves = 0
+        let nextSection = NavigationShortcuts.nextSection
+        window.shortcuts.register(nextSection, isEnabled: { true }) { windowRegionMoves += 1 }
+
+        // Act
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: window, source: source))
+        let view = viewer.view
+        view.update(.failed(reason: "The connection was interrupted.", canRetry: true))
+        window.layoutIfNeeded()
+        let stops = view.keyButtons
+        let reached = stops.compactMap { KeyViewLoop.next(after: $0) }
+        let tabConsumed = viewer.key(try Self.key("\t"))
+        let focusAfterTab = window.firstResponder
+        window.makeFirstResponder(view.retryButton)
+        let viewerConsumedSpace = viewer.key(try Self.key(" "))
+        viewer.close()
+        let windowRegionRetained = window.shortcuts.perform(nextSection.id)
+
+        // Assert
+        #expect(!stops.isEmpty && reached.count == stops.count)
+        #expect(Set(reached.map(ObjectIdentifier.init)) == Set(stops.map(ObjectIdentifier.init)))
+        #expect(tabConsumed && focusAfterTab === stops.first)
+        #expect(!viewerConsumedSpace)
+        #expect(windowRegionRetained && windowRegionMoves == 1)
+        #expect(window.firstResponder === covered || (window.firstResponder as? NSTextView)?.delegate === covered)
     }
 
     /// The click that only brings the window forward never closes the viewer: its backdrop refuses the first click.
@@ -319,37 +451,42 @@ struct InWindowMediaViewerTests {
 
     // MARK: Animated pictures
 
-    /// The viewer uses the autoplay choice for animations, including when Reduce Motion is on.
-    @Test func viewerAutoplayKeepsAnAnimatedPictureStillUntilPlay() async throws {
+    /// With autoplay off the same button stops a manual run or returns to Play after one cycle.
+    @Test func manualAnimationKeepsItsStopButtonUntilItEnds() async throws {
         // Arrange
         let stage = try Stage()
-        var results: [String: (animates: Bool, play: Bool)] = [:]
+        let time = ManualTimeSource()
+        let source = ScriptedViewerSource(preview: nil)
+        source.animationOptions = .fixed(DisplayOptions(autoplay: .off))
+        source.animationTime = time.timeSource
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
+        let arrivals = Self.arrivals(of: viewer)
+        await source.asked.until(1)
+        source.answer(.success(try Self.gif()))
+        await arrivals.until(1)
+        stage.window.contentView?.layoutSubtreeIfNeeded()
+        let button = viewer.view.playButton
+        let originalFrame = button.frame
+        let originalZoom = viewer.view.picture.zoom
+        let before = button.toolTip
 
         // Act
-        for (name, autoplay, animated) in [("allowed", AutoplaySetting.on, true), ("paused", .off, true), ("still", .off, false)] {
-            let source = ScriptedViewerSource(preview: nil)
-            source.reducesMotion = true
-            source.animationOptions.set(DisplayOptions(autoplay: autoplay))
-            let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
-            let arrivals = Self.arrivals(of: viewer)
-            await source.asked.until(1)
-            source.answer(.success(animated ? try Self.gif() : try Self.file(png: 40)))
-            await arrivals.until(1)
-            results[name] = (viewer.view.picture.imageView.animates, !viewer.view.playButton.isHidden)
-            if name == "paused" {
-                viewer.view.playButton.performClick(nil)
-                let rep = viewer.view.picture.imageView.image?.representations.first as? NSBitmapImageRep
-                results["played"] = (viewer.view.picture.imageView.animates && rep?.value(forProperty: .loopCount) as? Int == 1,
-                                     !viewer.view.playButton.isHidden)
-            }
-            viewer.close()
-        }
+        button.performClick(nil)
+        let playing = button.toolTip
+        let isPlaying = viewer.view.picture.imageView.animates && !button.isHidden
+        button.performClick(nil)
+        let stopped = !viewer.view.picture.imageView.animates && button.toolTip == L10n.mediaViewerPlay()
+        button.performClick(nil)
+        await time.advance(by: .milliseconds(200))
+        await viewer.settled()
+        let completed = !viewer.view.picture.imageView.animates && button.toolTip == L10n.mediaViewerPlay()
+        let stayedPut = viewer.isShown && button.frame == originalFrame && viewer.view.picture.zoom == originalZoom
+        viewer.close()
 
         // Assert
-        #expect(results["allowed"].map { $0.animates && !$0.play } == true)
-        #expect(results["paused"].map { !$0.animates && $0.play } == true)
-        #expect(results["played"].map { $0.animates && !$0.play } == true)
-        #expect(results["still"].map { !$0.play } == true)
+        #expect(before == L10n.mediaViewerPlay())
+        #expect(playing == L10n.mediaTileStopAnimation() && isPlaying)
+        #expect(stopped && completed && stayedPut)
     }
 
     // MARK: Pictures no row draws
@@ -439,10 +576,66 @@ struct InWindowMediaViewerTests {
         await Task.yield()
     }
 
+    /// A More action cannot target a neighbour reached when the original was deleted.
+    @Test func anOpenMoreMenuKeepsItsOriginalItem() async throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: Self.image(side: 40))
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image, .image]), in: stage.window, source: source))
+        let arrivals = Self.arrivals(of: viewer)
+        await source.asked.until(1)
+        source.answer(.success(try Self.file(png: 40)))
+        await arrivals.until(1)
+        let original = viewer.sequence.current.id
+        let menu = viewer.moreMenu()
+        let save = try #require(menu.items.first { $0.title == L10n.mediaViewerSave() && $0.isEnabled })
+        let selector = try #require(save.action)
+        let target = try #require(save.target)
+
+        // Act
+        NSApp.sendAction(selector, to: target, from: save)
+        viewer.remove(original)
+        await source.asked.until(2)
+        source.answer(.success(try Self.file(png: 40)))
+        await arrivals.until(2)
+        NSApp.sendAction(selector, to: target, from: save)
+        let neighbour = viewer.sequence.current.id
+        let actions = source.actions
+        viewer.close()
+
+        // Assert
+        #expect(neighbour != original)
+        #expect(actions == [.save])
+    }
+
+    /// Removing a neighbour updates the arrow and count without opening the current file again.
+    @Test func removingANeighbourUpdatesThePageControls() async throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: Self.image(side: 40))
+        let sequence = try Self.sequence([.image, .image], index: 1)
+        let viewer = try #require(MediaViewer.show(sequence, in: stage.window, source: source))
+        let other = try #require(sequence.items.first)
+        await source.asked.until(1)
+
+        // Act
+        viewer.remove(other.id)
+        let hidden = viewer.view.previousButton.isHidden
+        let count = viewer.sequence.items.count
+        let shown = viewer.sequence.current.id
+        source.answer(.failure(.interrupted))
+        viewer.close()
+
+        // Assert
+        #expect(hidden)
+        #expect(count == 1)
+        #expect(shown == sequence.current.id)
+    }
+
     // MARK: Motion
 
-    /// The viewer fades in over the window's content, a page crossfades the viewer, the original replaces the preview
-    /// in a crossfade of the picture, and closing fades the window's content, each through the viewer's fader; under
+    /// Opening reveals the viewer alone, a page crossfades within it, the original replaces the preview
+    /// in a crossfade of the picture, and closing reveals the shell alone, each through the viewer's fader; under
     /// Reduce Motion nothing fades (C71, the lead, 2026-11-17). The fades are recorded, not read back from Core
     /// Animation, which finishes an animation of a window that never shows at the next commit.
     @Test func theViewerFadesUnlessReduceMotion() async throws {
@@ -471,8 +664,27 @@ struct InWindowMediaViewerTests {
         }
 
         // Assert
-        #expect(seen[false] == ["content", "picture", "viewer", "content"], "open, the original, the page, the close: \(String(describing: seen[false]))")
+        #expect(seen[false] == ["viewer", "picture", "viewer", "content"], "open, the original, the page, the close: \(String(describing: seen[false]))")
         #expect(seen[true] == [], "under Reduce Motion: \(String(describing: seen[true]))")
+    }
+
+    /// A shell destination can replace the viewer without carrying the viewer's frozen image into the next surface.
+    @Test func aShellDestinationClosesTheViewerWithoutAFade() throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: Self.image(side: 40))
+        let fader = RecordingFader()
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source, fader: fader))
+        let openingFades = fader.faded
+
+        // Act
+        viewer.close(fades: false)
+
+        // Assert
+        #expect(fader.faded == openingFades)
+        #expect(!viewer.isShown)
+        #expect(stage.window.contentView.map { !viewer.view.isDescendant(of: $0) } == true)
+        #expect(MediaViewer.showing(in: stage.window) == nil)
     }
 
     /// The viewer's fade is a `quick` crossfade of the view's layer, keyed so a later fade replaces it.
@@ -734,6 +946,13 @@ struct InWindowMediaViewerTests {
                 characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: 0))
     }
 
+    /// A release at a window coordinate without moving the system pointer.
+    static func mouseUp(at point: CGPoint, in window: NSWindow) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(
+            with: .leftMouseUp, location: point, modifierFlags: [], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0))
+    }
+
     /// A left mouse-down near the top leading corner of `window`, on the backdrop.
     static func click(in window: NSWindow) -> NSEvent? {
         InactiveWindowClick.mouseDown(at: CGPoint(x: 4, y: 4), in: window)
@@ -749,8 +968,16 @@ final class ScriptedViewerSource: MediaViewerSource {
     let asked = Arrivals()
     /// The waiting requests, oldest first.
     private var waiting: [(progress: @MainActor (MediaViewerProgress) -> Void, answer: CheckedContinuation<Result<OpenedFile, MediaOpenFailure>, Never>)] = []
+    /// The setting and clock used by tests of picture playback.
+    var animationOptions: DisplayOptionsSource = .fixed(DisplayOptions())
+    /// A clock supplied by the test that advances a manual run; a clock nobody advances until a test supplies its own.
+    var animationTime: TimeSource = ManualTimeSource().timeSource
     /// Whether a call is connected.
     var callConnected = false
+    /// Controls whether players report readiness when asked or wait for the test.
+    var holdsVideoReadiness = false
+    /// Each player request, observed after the viewer installs its readiness watcher.
+    let playerRequests = Arrivals()
     /// The players handed out.
     private(set) var players: [RecordingPlayer] = []
     /// The actions performed.
@@ -801,14 +1028,14 @@ final class ScriptedViewerSource: MediaViewerSource {
     /// A player that records what it is told and plays nothing.
     func player(for url: URL) -> any MediaViewerPlayer {
         let player = RecordingPlayer()
+        player.holdsReadiness = holdsVideoReadiness
         players.append(player)
+        playerRequests.record()
         return player
     }
 
     /// Whether the test's Reduce Motion is on.
     var reducesMotion = false
-    /// The viewer's independently controlled autoplay setting.
-    let animationOptions = DisplayOptionsSource.fixed(.standard)
 
     /// Whether the test's Reduce Transparency is on.
     var reducesTransparency = false
@@ -848,6 +1075,11 @@ final class RecordingFader: MediaViewerFading {
     func fade(_ view: NSView) {
         faded.append(ObjectIdentifier(view))
     }
+
+    /// Records the receiving surface's reveal alongside the internal crossfades.
+    func reveal(_ view: NSView) {
+        faded.append(ObjectIdentifier(view))
+    }
 }
 
 /// A screen reader that never runs.
@@ -883,6 +1115,26 @@ final class RecordingPlayer: MediaViewerPlayer {
     private(set) var isPlaying = false
     /// Whether it was ever paused.
     private(set) var paused = false
+
+    /// Whether to keep the viewer waiting for a test-controlled result.
+    var holdsReadiness = false
+    /// Reports readiness to the viewer when the test releases it.
+    private var readiness: (@MainActor @Sendable (Bool) -> Void)?
+
+    /// Normally opens immediately, with an option to stage a pending or failed file.
+    func watchReadiness(_ answer: @escaping @MainActor @Sendable (Bool) -> Void) {
+        if holdsReadiness {
+            readiness = answer
+        } else {
+            answer(true)
+        }
+    }
+
+    /// Releases a replaced or failed watcher.
+    func stopWatchingReadiness() { readiness = nil }
+
+    /// Completes the readiness check without starting a real player.
+    func resolveReadiness(_ ready: Bool) { readiness?(ready) }
 
     /// No system player.
     var avPlayer: AVPlayer? {

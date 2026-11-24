@@ -119,6 +119,28 @@ enum MarkedUnreadFlag {
         }
         return content.unread ? .yes : .no
     }
+
+    /// The message `room` is unread from (Mark Unread from Here): set only while the flag is, from the same document.
+    static func boundary<Store: UnreadReading & ~Copyable>(room: RoomNid, in store: borrowing Store) throws(StoreFailure) -> EventId? {
+        guard let bytes = try store.query(AccountDataQuery.ofKey, Parameters(AccountDataScopeKind.room, room.value, AccountDataTypes.markedUnread)).first,
+            let root = try? JSONDocument.parse(bytes).root, let content = try? MarkedUnreadContent(json: root)
+        else {
+            return nil
+        }
+        return content.unreadFrom
+    }
+}
+
+/// The bytes of the room's `m.marked_unread` document as Fabric writes it.
+enum MarkedUnreadDocument {
+    /// `{"unread":…}`, with the message the room is unread from when the flag is set from one.
+    static func content(_ flag: MarkedUnread, from: EventId?) -> [UInt8] {
+        var extensions = JSONObject()
+        if flag == .yes, let from {
+            extensions = JSONObject(members: [JSONObject.Member(key: MarkedUnreadContent.unreadFromKey, value: .string(from.rawValue))])
+        }
+        return MarkedUnreadContent(unread: flag == .yes, extensions: extensions).jsonValue().encoded()
+    }
 }
 
 /// Account-data type names counts read and write.

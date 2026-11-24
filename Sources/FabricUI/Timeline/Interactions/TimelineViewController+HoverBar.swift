@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
@@ -15,9 +16,6 @@ internal import FabricTextLayout
 /// anywhere else the row under the pointer is hovered. The rows' and the bar's enter and exit events each report the
 /// pointer's place and the timeline applies it, so the answer never depends on the order AppKit sends them in.
 extension TimelineViewController {
-    /// The distance in points below the row or list top when the bar cannot rise above the row.
-    private static let hoverBarTopInset: CGFloat = 8
-
     /// Adds the bar above the scroll view, hidden.
     func installHoverBar(in container: NSView) {
         hoverBar.isHidden = true
@@ -37,8 +35,7 @@ extension TimelineViewController {
             guard let item = row.item, inlineEdit?.item != item.id else {
                 return
             }
-            let shown = HoverBarCells.cells(for: item, context: rowContext, recents: environment.reactions.list)
-            guard !shown.cells.isEmpty else {
+            guard HoverBarCells.offersBar(item) else {
                 hideHoverBar()
                 return
             }
@@ -46,7 +43,6 @@ extension TimelineViewController {
                 shown.setHovering(false)
             }
             hoveredItem = item.id
-            hoverBar.show(shown.cells, disabled: shown.disabled, selected: HoverBarCells.given(shown.cells, on: item))
             placeHoverBar()
         } else if hoveredItem == row.item?.id, menuItem != row.item?.id {
             hideHoverBar()
@@ -68,13 +64,14 @@ extension TimelineViewController {
     package func pointerMoved(in row: TimelineRowView, to point: CGPoint) {
         let report = PointerReport(point: point, crossing: nil)
         pointerReport = report
-        let place = pointerPlace(at: point, crossing: nil)
+        let reach = clickReach(at: point)
+        let place = pointerPlace(at: point, crossing: nil, reach: reach)
         guard place != pointerOver else {
             return
         }
         pointerOver = place
         if menuItem == nil {
-            applyPointer(place)
+            applyPointer(place, lingers: reach != .elsewhere)
         }
     }
 
@@ -84,10 +81,11 @@ extension TimelineViewController {
     /// do, `message-actions/015`).
     private func pointerCrossed(_ crossing: PointerCrossing, at point: CGPoint) {
         pointerReport = PointerReport(point: point, crossing: crossing)
-        let place = pointerPlace(at: point, crossing: crossing)
+        let reach = clickReach(at: point)
+        let place = pointerPlace(at: point, crossing: crossing, reach: reach)
         pointerOver = place
         if menuItem == nil {
-            applyPointer(place)
+            applyPointer(place, lingers: reach != .elsewhere)
         }
     }
 
@@ -137,16 +135,9 @@ extension TimelineViewController {
     /// The rows were updated: the bar shows its message's cells as the message now has them (a reaction the account
     /// gave arrived and draws pressed, one it took back no longer does), or goes when the message offers none.
     func refreshHoverBar() {
-        guard let hoveredItem, let item = displayed.first(where: { $0.id == hoveredItem }) else {
-            return
+        if hoveredItem != nil {
+            placeHoverBar()
         }
-        let shown = HoverBarCells.cells(for: item, context: rowContext, recents: environment.reactions.list)
-        guard !shown.cells.isEmpty else {
-            hideHoverBar()
-            return
-        }
-        hoverBar.show(shown.cells, disabled: shown.disabled, selected: HoverBarCells.given(shown.cells, on: item))
-        placeHoverBar()
     }
 
     /// Where the pointer is, in window coordinates, while the window tracks it (its key window); a test sets
@@ -168,14 +159,20 @@ extension TimelineViewController {
     /// the point, which settles a point on the edge of what it crossed: entering the bar or a row puts the pointer in
     /// it, leaving one puts it out of it.
     func pointerPlace(at point: CGPoint, crossing: PointerCrossing?) -> PointerPlace {
-        let reach = clickReach(at: point)
-        guard reach != .elsewhere else {
+        pointerPlace(at: point, crossing: crossing, reach: clickReach(at: point))
+    }
+
+    /// `pointerPlace(at:crossing:)` for a point whose click reach is already known.
+    private func pointerPlace(at point: CGPoint, crossing: PointerCrossing?, reach: ClickReach) -> PointerPlace {
+        guard reach != .elsewhere, reach != .outside else {
             return .nothing
         }
         if crossing == .enteredBar || (crossing != .leftBar && reach == .bar) {
             return .bar
         }
-        if case .entered(let row) = crossing, let id = row.item?.id {
+        if case .entered(let row) = crossing, let id = row.item?.id,
+            index(of: id).map({ !isCoveredByUnreadLanding($0) }) == true
+        {
             return .row(id)
         }
         let left: TimelineRowView? = if case .left(let row) = crossing { row } else { nil }
@@ -192,7 +189,7 @@ extension TimelineViewController {
         let hit: NSView
         switch view.windowHit(at: point) {
         case .outsideWindow: return .list
-        case .nothing: return .elsewhere
+        case .nothing: return .outside
         case .view(let found): hit = found
         }
         if !hoverBar.isHidden, hit.isDescendant(of: hoverBar) {
@@ -208,7 +205,7 @@ extension TimelineViewController {
             return nil
         }
         let index = table.row(at: table.convert(point, from: nil))
-        guard index >= 0 else {
+        guard index >= 0, !isCoveredByUnreadLanding(index) else {
             return nil
         }
         return table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView
@@ -216,8 +213,24 @@ extension TimelineViewController {
 
     /// Gives the hover to what the pointer is over: the bar's row or the row under it takes the hover look and the bar,
     /// and every other row loses its hover look; over nothing, every row loses it, and the bar goes with its row's. A
-    /// keyboard-selected row's bar, which no pointer hover gave, stays.
-    private func applyPointer(_ place: PointerPlace) {
+    /// keyboard-selected row's bar, which no pointer hover gave, stays. The bar lingers (`hoverBarLinger`) after the
+    /// pointer leaves the row and the bar, but not when something that takes the click lies under the pointer (a scrim,
+    /// a pill: `lingers` false), since nothing under it is hovered.
+    private func applyPointer(_ place: PointerPlace, afterLinger: Bool = false, lingers: Bool = true) {
+        if place == .nothing, lingers, !afterLinger, let id = hoveredItem, hoveredRow?.hovering == true, !hoverBar.isHidden {
+            guard hoverExit == nil else { return }
+            let clock = OpenedClock.continuous(of: environment.animationTime ?? .system)
+            hoverExit = tasks.spawnCancellable { [weak self] in
+                try? await clock.sleep(for: MotionToken.hoverBarLinger.duration)
+                guard !Task.isCancelled, let self else { return }
+                hoverExit = nil
+                guard hoveredItem == id, pointerOver == .nothing, menuItem == nil else { return }
+                applyPointer(.nothing, afterLinger: true)
+            }
+            return
+        }
+        hoverExit?.cancel()
+        hoverExit = nil
         let target: TimelineRowView?
         switch place {
         case .bar: target = hoverBar.isHidden ? nil : hoveredRow
@@ -329,58 +342,58 @@ extension TimelineViewController {
     /// Places the bar over the hovered row, or hides it when the row left the list or its visible part. The row is found
     /// by item and measured by the table, so a reload of the rows (a restyle, an update) keeps the bar over its message.
     func placeHoverBar() {
-        guard let hoveredItem, !hoverBar.cells.isEmpty, let index = displayed.firstIndex(where: { $0.id == hoveredItem }) else {
-            if !hoverBar.isHidden {
-                hideHoverBar()
-            }
+        guard let hoveredItem else { return }
+        guard let index = displayed.firstIndex(where: { $0.id == hoveredItem }) else {
+            hideHoverBar()
             return
         }
         let rowInTable = table.rect(ofRow: index)
         /// The clip view that defines the list's viewport.
         let clip = scrollView.contentView
-        guard rowInTable.intersects(clip.documentVisibleRect) else {
+        guard rowInTable.intersects(clip.documentVisibleRect), !isCoveredByUnreadLanding(index) else {
             hideHoverBar()
             return
         }
-        let rise = FabricMetric[.hoverBarRise]
+        let item = displayed[index]
+        let wanted = HoverBarCells.cells(for: item, context: rowContext, recents: environment.reactions.list)
+        guard !wanted.cells.isEmpty else {
+            hideHoverBar()
+            return
+        }
         let inset = FabricMetric[.hoverBarInset]
         let height = TimelineHoverBar.height
-        let width = hoverBar.width
+        let width = TimelineHoverBar.width(of: wanted.cells)
         let rowRect = view.convert(rowInTable, from: table)
-        /// The list's viewport in the overlay's parent coordinates.
         let visible = view.convert(clip.bounds, from: clip).intersection(view.bounds)
-        guard visible.width >= width, visible.height >= height else {
+        let flipped = view.isFlipped
+        let rowTopOffset = flipped ? rowRect.minY - visible.minY : visible.maxY - rowRect.maxY
+        let top = Self.hoverBarTopOffset(
+            rowTopOffset: rowTopOffset, rise: FabricMetric[.hoverBarRise], maximumOffset: visible.height - height)
+        let y = flipped ? visible.minY + top : visible.maxY - top - height
+        let mirror = LayoutMirror(view)
+        let x = mirror.x(view.bounds.maxX - inset - width, width: width)
+        // One bar for every message (the owner's report of 2026-11-24): its full set at the trailing edge, rising over the
+        // row above as Slack's does, whatever text lies under it; it shows in one frame, with no fade (DECISIONS, Motion).
+        guard width <= visible.width else {
             hoverBar.isHidden = true
             followPointerInBar()
             return
         }
-        let flipped = view.isFlipped
-        /// The distance down from the viewport's top to the row's top, negative when the row starts above it.
-        let rowTopOffset = flipped ? rowRect.minY - visible.minY : visible.maxY - rowRect.maxY
-        /// The distance down from the viewport's top to the bar's top.
-        let topOffset = Self.hoverBarTopOffset(rowTopOffset: rowTopOffset, rise: rise, maximumOffset: visible.height - height)
-        /// The bar's vertical origin in the overlay's parent coordinates.
-        let y = flipped ? visible.minY + topOffset : visible.maxY - topOffset - height
-        /// The usual trailing position, mirrored in right-to-left layouts.
-        let trailingX = LayoutMirror(view).x(view.bounds.maxX - inset - width, width: width)
-        /// The bar's horizontal origin within the viewport.
-        let x = min(max(trailingX, visible.minX), visible.maxX - width)
+        hoverBar.show(wanted.cells, disabled: wanted.disabled, selected: HoverBarCells.given(wanted.cells, on: item))
         hoverBar.frame = CGRect(x: x, y: y, width: width, height: height)
-        hoverBar.isHidden = false
+        hoverBar.reveal(fade: 0)
         followPointerInBar()
     }
 
     /// Places the bar's top below the viewport's top, measured downwards. The maximum offset keeps its bottom visible.
     static func hoverBarTopOffset(rowTopOffset: CGFloat, rise: CGFloat, maximumOffset: CGFloat) -> CGFloat {
-        /// The usual position above the row's top.
-        let raisedTop = rowTopOffset - rise
-        /// The usual position if it clears the list top, or the inset from the row or list top.
-        let top = raisedTop >= 0 ? raisedTop : max(rowTopOffset, 0) + hoverBarTopInset
-        return min(top, maximumOffset)
+        min(max(rowTopOffset - rise, 0), max(maximumOffset, 0))
     }
 
     /// Takes the bar away.
     func hideHoverBar() {
+        hoverExit?.cancel()
+        hoverExit = nil
         hoverBar.isHidden = true
         hoveredItem = nil
     }
@@ -474,8 +487,11 @@ extension TimelineViewController {
         }
         if section.delivery != nil, let sent = item.shownEvent, let model {
             openReceipts = section
+            let actions = environment.actions
+            let key = model.key
+            let verify = { actions.perform(.verifyThisMac, on: item, in: key) }
             tasks.spawn {
-                section.showUnreadable(await model.unreadable(of: sent))
+                section.showUnreadable(await model.unreadable(of: sent), verifyThisMac: verify)
             }
         }
         guard section.seenBy != nil else {
@@ -557,6 +573,7 @@ extension TimelineViewController {
         if let showsSeenBy {
             showsSeenBy(sheet)
         } else {
+            sheet.fit(to: FormKit.window(of: view))
             presentSheet(sheet)
         }
     }
@@ -684,8 +701,10 @@ enum ClickReach {
     case bar
     /// The list: a row or anything inside the scroll view.
     case list
-    /// Something else: an overlay, a pill, nothing of the timeline.
+    /// Something else that takes the click: an overlay, a pill, another part of the window.
     case elsewhere
+    /// Nothing of the window: the pointer left it, so nothing covers the list and the bar may linger.
+    case outside
 }
 
 /// What the pointer is over, for the hover.

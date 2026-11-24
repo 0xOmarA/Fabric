@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 package import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
@@ -13,19 +14,23 @@ internal import FabricUI
 /// read up to the newest reply the card showed (replying is an explicit act). No "Also send to" box: Matrix has no
 /// thread broadcast.
 extension ThreadListViewController {
-    /// The resting box's height, inside the card.
-    static let replyRestHeight: CGFloat = 44
-    /// The box's inset from the card's sides, and its space below.
-    static let replyInset: CGFloat = 12
+    /// The reply field's sides in the card: the avatar column's edge, where the message box beside a conversation stands
+    /// too (`ComposerLayout.sideInset`).
+    static let replyFieldInset = ComposerLayout.sideInset
+    /// The live message box's own space around its box: its side insets and the strip under it.
+    static let replyEditorInsets = NSEdgeInsets(top: 0, left: ComposerLayout.sideInset, bottom: ComposerLayout.bottomInset, right: ComposerLayout.sideInset)
 
-    /// The height of the reply row of the card of `root`: the live composer's while the card holds it, the resting box's
-    /// otherwise.
+    /// The height of the reply row of the card of `root`: the field's gaps above and below (the same in both states)
+    /// around the live box's height while the card holds it, the resting field's otherwise.
     func replyHeight(of root: EventId) -> CGFloat {
+        let gaps = ThreadCardReplyMetrics.topGap + ThreadCardReplyMetrics.bottomGap
         guard replyingIn == root else {
-            return Self.replyRestHeight + Self.replyInset
+            return ThreadCardReplyMetrics.height + gaps
         }
-        replySurface.frame.size.width = max(table.bounds.width - 2 * Self.replyInset, 1)
-        return replySurface.accessoryHeight(cardHeight: max(scrollView.contentSize.height, 1)) + Self.replyInset
+        let insets = Self.replyEditorInsets
+        replySurface.frame.size.width = max(table.bounds.width - 2 * Self.replyFieldInset + insets.left + insets.right, 1)
+        let box = replySurface.accessoryHeight(cardHeight: max(scrollView.contentSize.height, 1)) - insets.top - insets.bottom
+        return box + gaps
     }
 
     /// Puts the live composer of the thread of `root` in its card's box, focused: the composer the window makes for the
@@ -86,51 +91,15 @@ extension ThreadListViewController {
             return
         }
         rowMeasurements[rows[index].id] = measure(of: rows[index], width: width)
-        table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
+        // The card grows in the frame the box goes live in: NSTableView animates a changed height by default, which drew
+        // the rows below the box at their old places for a quarter of a second.
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0
+            context.allowsImplicitAnimation = false
+            table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
+        }
         if let view = table.rowView(atRow: index, makeIfNecessary: false) {
             configure(view, at: index)
         }
-    }
-}
-
-/// A card's reply box at rest: Slack's box with its placeholder ("Reply…"), a button whose press puts the live composer
-/// there. It reads as a button named Reply in Thread.
-final class ThreadsTabReplyRest: NSButton {
-    /// What a press does.
-    var onPress: () -> Void = {}
-
-    /// A box at rest.
-    init() {
-        super.init(frame: .zero)
-        isBordered = false
-        title = ""
-        target = self
-        action = #selector(pressed)
-        setVoiceOverLabel(L10n.actionReplyInThread())
-        toolTip = L10n.actionReplyInThread()
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The box's edge and its placeholder.
-    override func draw(_ dirtyRect: NSRect) {
-        let box = bounds.insetBy(dx: 0.5, dy: 0.5)
-        let shape = NSBezierPath(roundedRect: box, xRadius: ComposerLayout.radius, yRadius: ComposerLayout.radius)
-        FabricColor.color(.composerEdge).setStroke()
-        shape.lineWidth = 1
-        shape.stroke()
-        let words = NSAttributedString(
-            string: L10n.composerPlaceholderReply(),
-            attributes: [.font: FabricFont.font(.composerText), .foregroundColor: FabricColor.color(.composerPlaceholder)])
-        let size = words.size()
-        words.draw(at: NSPoint(x: 12, y: (bounds.height - size.height) / 2))
-    }
-
-    /// Pressed: the live composer comes.
-    @objc private func pressed() {
-        onPress()
     }
 }

@@ -19,7 +19,8 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThreadCardFramesCompositionTests {
-    /// The first frame of a thread card has a visible Close control that accessibility can press.
+    /// The first frame of a thread card, in the turn its thread's first read answers, has a visible Close control that
+    /// accessibility can press.
     @Test func closeWorksOnTheFirstThreadCardFrame() async throws {
         // Arrange
         let open = try await ThreadCardCompositionTests.launch()
@@ -32,6 +33,7 @@ struct ThreadCardFramesCompositionTests {
 
         // Act
         window.openThread(ThreadCardCompositionTests.root, in: key)
+        await open.scene.settle { window.split.isRightCardShown }
         shell.contentView?.layoutSubtreeIfNeeded()
         shell.contentView?.displayIfNeeded()
         let shown = window.split.isRightCardShown && window.threadCard.timeline.table.numberOfRows > 0
@@ -169,9 +171,9 @@ struct ThreadCardFramesCompositionTests {
         #expect(!frames.contains { $0.contains("no header") || $0.hasSuffix(" 0 rows") || $0.hasSuffix("no card") }, "\(frames)")
     }
 
-    /// The old header, rows and composer stay together while the next root is held. Releasing only that root opens
-    /// the new card immediately. Its reply is added after the separate history request completes.
-    @Test func switchingThreadsWaitsForTheRootAndShowsItBeforeTheReplies() async throws {
+    /// A switch to an unread root shows a holding card. Releasing the root opens its content before the reply history
+    /// arrives, and the first reply joins the root in view when the separate history request completes.
+    @Test func switchingThreadsShowsTheReadStateThenTheRootBeforeTheReplies() async throws {
         // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 3, streaming: true)
         let room = open.rooms[0]
@@ -184,16 +186,15 @@ struct ThreadCardFramesCompositionTests {
         await open.waitUntilOwned()
         try await ThreadCardCompositionTests.openFromRepliesBar(open, rows: 4)
         let window = open.window
-        let oldRows = window.threadCard.timeline.displayed.map(\.id)
         let oldComposer = try #require(window.threadCard.composer)
 
         // Act
         window.openThread(root, in: TimelineKey(account: open.account.key, room: room, thread: .main))
         await open.scene.settle { open.scene.transport.count(.get, rootPath) == 1 }
         await open.scene.time.advance(by: .seconds(1))
-        let keptCard = window.split.isRightCardShown && window.threadCard.content?.root == ThreadCardCompositionTests.root
-        let keptRows = window.threadCard.timeline.displayed.map(\.id)
-        let keptComposer = window.threadCard.composer === oldComposer
+        let pending = window.split.isRightCardShown && window.inspector.content == .thread(room, root: root) && window.threadCard.awaitsRoot
+        let pendingHeader = window.sideCard.slots.controller(in: .header) === window.threadCard.headerSlot
+        let hidPreviousThread = window.threadCard.content == nil && window.threadCard.composer == nil
         let rootEvent = #"{"event_id":"\#(root.rawValue)","room_id":"\#(room.rawValue)","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":1700000300000,"content":{"msgtype":"m.text","body":"Another thread"}}"#
         open.scene.transport.answerOnce(.get, rootPath, status: 200, body: rootEvent)
         await open.scene.settle { window.threadCard.content?.root == root }
@@ -224,9 +225,9 @@ struct ThreadCardFramesCompositionTests {
         await open.close()
 
         // Assert
-        #expect(keptCard)
-        #expect(keptRows == oldRows)
-        #expect(keptComposer)
+        #expect(pending)
+        #expect(pendingHeader)
+        #expect(hidPreviousThread)
         #expect(newComposer)
         #expect(first.hasSuffix("card with its header and 1 rows"), "\(first)")
         #expect(firstRows == [.item(.event(root))])

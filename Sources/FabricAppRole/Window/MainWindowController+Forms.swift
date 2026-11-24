@@ -3,6 +3,7 @@ internal import FabricAccount
 internal import FabricAPI
 internal import FabricCore
 internal import FabricPresentation
+internal import FabricStrings
 internal import FabricSync
 internal import FabricUI
 
@@ -20,11 +21,44 @@ extension MainWindowController {
             room: room, inviter: session.surface.admin.inviter, people: session.surface.admin.people(for: session.capabilities.current),
             hints: InviteHints(capabilities: session.capabilities.current, server: server), time: parts.time)
         offerEmailInvitations(in: model, of: session)
+        followInvitePermission(of: model, in: room, session: session)
         let title = inviteTitle(of: room, in: session)
         let photos = SuggestionPhotoSource(images: session.avatars)
         present(
             .invite(model), titled: title.map { "\(FormsCopy.addPeopleTo) \($0.name)" } ?? FormsCopy.addPeople, in: session.ui,
             controller: FormHosting.invite(model, title: title, server: server.rawValue, photos: photos, avatars: session.avatars) { [weak self] in self?.closeForm() })
+    }
+
+    /// Keeps Add People's Add on the room's rules while the form shows (C-87; rule 2: no control the room cannot
+    /// honour): a change of power levels that takes the account's right to invite away turns Add off and says so, and
+    /// one that gives it back turns it on, without the person trying first. Rules not read yet leave Add as it was.
+    func followInvitePermission(of model: InviteModel, in room: RoomId, session: AccountSession) {
+        guard let rules = session.roomCapabilities(of: room) else {
+            return
+        }
+        model.follows = rules
+        follow(rules, into: model)
+    }
+
+    /// Applies `rules` to `model` and again whenever they change, while both live.
+    private func follow(_ rules: RoomCapabilitiesModel, into model: InviteModel) {
+        let verdict = withObservationTracking {
+            rules.current.invite(.notAMember)
+        } onChange: { [weak self, weak rules, weak model] in
+            MainActor.assumeIsolated {
+                self?.tasks.onNextTurn { [weak self, weak rules, weak model] in
+                    guard let self, let rules, let model, model.follows === rules else {
+                        return
+                    }
+                    self.follow(rules, into: model)
+                }
+            }
+        }
+        switch verdict {
+        case .allowed: model.mayInvite = true
+        case .denied: model.mayInvite = false
+        case .unknown: break
+        }
     }
 
     /// Lets Add People take email addresses (DESIGN 3.17.4) while the account's identity server is chosen and its terms
@@ -92,7 +126,9 @@ extension MainWindowController {
         let subject = reportSubject(target, in: session)
         present(
             .report(model), titled: subject.title, in: session.ui,
-            controller: FormHosting.report(model, subject: subject, avatars: session.avatars) { [weak self] in self?.closeForm() })
+            controller: FormHosting.report(model, subject: subject, avatars: session.avatars, block: reportBlock(target, in: session)) { [weak self] in
+                self?.closeForm()
+            })
         // The report belongs to its conversation or to the details from which it was opened.
         switch target {
         case .event(let room, _):
@@ -106,6 +142,21 @@ extension MainWindowController {
         }
     }
 
+    /// A sent person report's Block: where the account may block that person (not itself, not already blocked), "Block
+    /// <name>…", which closes the report and asks the details' Block question (C-162); nil for any other report.
+    private func reportBlock(_ target: ReportTarget, in session: AccountSession) -> (title: String, run: () -> Void)? {
+        guard case .user(let user) = target, session.capabilities.current.availability(of: .ignoreUser) == .offered,
+            user != session.surface.account.userId, details.facts?.ignored.contains(user) != true
+        else {
+            return nil
+        }
+        let name = personName(of: user)
+        return (L10n.detailsBlockPerson(name: UserText(name)), { [weak self] in
+            self?.closeForm()
+            self?.confirmBlock(user, name: name)
+        })
+    }
+
     /// Names the target from the window that offered the report and the account that will submit it.
     private func reportSubject(_ target: ReportTarget, in session: AccountSession) -> ReportSubject {
         let server = session.surface.account.userId.server
@@ -116,6 +167,7 @@ extension MainWindowController {
             return ReportSubject(target: target, server: server, name: inviteTitle(of: room, in: session)?.name)
         case .user(let user):
             let profile = details.personPage?.content
+            let displayedPanel = details.panel?.content
             let panel = details.panelPerson
             let member = details.feed?.shown?.groups.lazy.flatMap(\.members).first { $0.id == user }
             let name: String?
@@ -123,8 +175,8 @@ extension MainWindowController {
                 name = profile.name
             } else if let panel, panel.user == user {
                 name = panel.name
-            } else if let inspected = inspector.shown as? UserProfileController, inspected.user == user {
-                name = inspected.nameField.stringValue
+            } else if let displayedPanel, displayedPanel.userID == user.rawValue {
+                name = displayedPanel.name
             } else if let peer = details.facts?.peer, peer.user == user {
                 name = member?.name ?? peer.name
             } else {
@@ -162,6 +214,9 @@ extension MainWindowController {
     /// that window's sheets). A password sheet that waited for it shows then, unless `presentingHeld` is off because
     /// another form takes its place at once (the sheet then waits for that one).
     package func closeForm(presentingHeld: Bool = true) {
+        if case .serverSupport(let model)? = form?.kind {
+            model.cancel()
+        }
         guard let shown = form else {
             return
         }
@@ -171,6 +226,7 @@ extension MainWindowController {
             AccountUIScope.end(shown.window, on: parent)
         }
         shown.window.close()
+        shown.onClose?()
         if presentingHeld {
             presentHeldStage()
         }

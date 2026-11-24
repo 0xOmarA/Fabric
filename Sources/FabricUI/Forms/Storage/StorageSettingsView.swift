@@ -25,34 +25,18 @@ nonisolated package enum StorageCopy {
     package static let removing = "Removing…"
     /// Progress text while listing.
     package static let loading = "Looking for damaged interface data…"
+    /// Lists the damaged interface data again after a failed list.
+    package static let tryAgain = "Try Again"
     /// The account section's title.
     package static let onThisMac = "On this Mac"
     /// A figure being measured.
     package static let measuring = "Measuring…"
-    /// The checkbox of DC 16's retention.
-    package static let keepAllEncryptedHistory = "Keep all encrypted history on this Mac"
     /// An account whose store's report could not be read.
     package static let unmeasured = "Fabric couldn't measure this account's storage."
-    /// A retention choice that could not be recorded.
-    package static let keepFailed = "Fabric couldn't save this choice. The checkbox shows what is kept now."
-
-    /// The server part of a user ID ("example.org" of "@ava:example.org").
-    package static func server(of userID: String) -> String {
-        guard let colon = userID.firstIndex(of: ":") else {
-            return userID
-        }
-        return String(userID[userID.index(after: colon)...])
-    }
 
     /// The encrypted share of an account's space.
     package static func encryptedShare(_ bytes: Int64) -> String {
         "Encrypted conversations use \(Self.bytes(bytes)) of it."
-    }
-
-    /// DC 16's rule in the account's words: past `budget`, older messages of conversations not opened for 30 days may
-    /// be removed and load again from `server`.
-    package static func keepAllHelp(budget: Int64, server: String) -> String {
-        "When Fabric's storage passes \(Self.bytes(budget)), it may remove older messages of conversations you haven't opened for 30 days; they load again from \(server) when you scroll back. Turn this on to keep every message of encrypted conversations on this Mac."
     }
 
     /// A number of bytes in the system's file style, in figures also when there are none ("0 bytes", never "Zero kB").
@@ -66,6 +50,12 @@ nonisolated package enum StorageCopy {
     /// What removing the file loses.
     package static func removalWarning(_ file: DamagedUIFile) -> String {
         "\(file.name) will be deleted. Drafts you did not recover from it are lost; nothing else is."
+    }
+
+    /// The default-safe confirmation before discarding unrecovered drafts.
+    static func removalQuestion(_ file: DamagedUIFile) -> PromptQuestion {
+        PromptQuestion(title: "Remove damaged interface data?", detail: removalWarning(file),
+                       confirm: confirmRemove, cancel: cancel, destructive: true, defaultButton: .cancel, reach: .onlyHere)
     }
 
     /// The size of a file in words.
@@ -91,7 +81,7 @@ nonisolated package enum StorageCopy {
         case .failed(.notADatabase): return "That file is too damaged to read. It is kept."
         case .failed(.cannotRead): return "That file could not be read. It is kept."
         case .failed(.cannotRemove): return "That file could not be removed. It is kept."
-        case .timedOut(.listing): return "Looking for damaged interface data took too long. Open Storage again to look again."
+        case .timedOut(.listing): return "Looking for damaged interface data took too long."
         case .timedOut(.recovering(let name)):
             return "Recovering drafts from \(name) is taking too long. Drafts it already recovered are back; it may still finish."
         }
@@ -105,14 +95,11 @@ nonisolated package struct StorageAccountFigures: Sendable, Equatable {
     package let account: SettingsAccount
     /// Its store's report.
     package let store: StorageStoreReading
-    /// Whether the last "Keep all encrypted history" choice could not be recorded.
-    package let keepFailed: Bool
 
     /// Figures of their parts.
-    package init(account: SettingsAccount, store: StorageStoreReading, keepFailed: Bool = false) {
+    package init(account: SettingsAccount, store: StorageStoreReading) {
         self.account = account
         self.store = store
-        self.keepFailed = keepFailed
     }
 
     /// The bytes its store uses, from the store's own report; nil until read.
@@ -120,7 +107,7 @@ nonisolated package struct StorageAccountFigures: Sendable, Equatable {
         retention?.usedBytes
     }
 
-    /// What its store says of its space and encrypted history, once read.
+    /// What its store says of its space, once read.
     package var retention: StorageRetentionFacts? {
         if case .measured(let facts) = store {
             return facts
@@ -141,30 +128,19 @@ nonisolated package enum StorageStoreReading: Sendable, Equatable {
     case unmeasured
 }
 
-/// One account store's own report (DC 16, 3.24.11): the space it uses (`StorageReport`'s live pages, the figure its
-/// budget is held to), the bytes its encrypted conversations' events take, whether "Keep all encrypted history on this
-/// Mac" is on, and the budget past which older messages may be removed.
+/// One account store's own report (3.24.11): the space it uses (`StorageReport`'s live pages) and the bytes its
+/// encrypted conversations' events take. Fabric keeps every message on this Mac (owner 2026-11-23), so there is no
+/// budget and no choice of what to keep.
 nonisolated package struct StorageRetentionFacts: Sendable, Equatable {
     /// The bytes the store uses: its pages that hold data.
     package let usedBytes: Int64
     /// The bytes of the encrypted conversations' stored events.
     package let encryptedBytes: Int64
-    /// Whether every message of encrypted conversations is kept (`keptAll`).
-    package let keepsAll: Bool
-    /// The store budget.
-    package let budgetBytes: Int64
 
     /// Facts of their parts.
-    package init(usedBytes: Int64, encryptedBytes: Int64, keepsAll: Bool, budgetBytes: Int64) {
+    package init(usedBytes: Int64, encryptedBytes: Int64) {
         self.usedBytes = usedBytes
         self.encryptedBytes = encryptedBytes
-        self.keepsAll = keepsAll
-        self.budgetBytes = budgetBytes
-    }
-
-    /// The same facts with the checkbox at `keep`.
-    package func keeping(_ keep: Bool) -> StorageRetentionFacts {
-        StorageRetentionFacts(usedBytes: usedBytes, encryptedBytes: encryptedBytes, keepsAll: keep, budgetBytes: budgetBytes)
     }
 }
 
@@ -179,10 +155,14 @@ struct StoragePane: View {
     let model: StorageSettingsModel
     /// The accounts' figures, in the pane list's order.
     let accounts: [StorageAccountFigures]
-    /// Turns "Keep all encrypted history on this Mac" on or off for an account.
-    let keepAll: (AccountKey, Bool) -> Void
     /// Measures an account's store again (Try Again under a report that could not be read).
     let remeasure: (AccountKey) -> Void
+    /// The exact C37 card projected by the main window.
+    var warning: HealthCard? = nil
+    /// Carries out the same storage remedy as the main window.
+    var bannerActions: (any BannerActions)? = nil
+    /// Presents the C68 question above this pane.
+    var confirm: PresentSettingsConfirmation = { _, answer in answer(false) }
     /// The photo address and media source, scoped to each account.
     var picture: (AccountKey) -> (MxcUri?, (any RoomAvatarImages)?) = { _ in (nil, nil) }
     /// The damaged-file button taking the keyboard, if any.
@@ -206,6 +186,13 @@ struct StoragePane: View {
     /// The pane.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if let warning {
+                let action = warning.buttons.first.flatMap { button in
+                    bannerActions.map { actions in StateAction(title: BannerCopy.label(of: button)) { actions.perform(button) } }
+                }
+                PrefsBannerRow(kind: warning.kind, text: BannerText(title: warning.title, body: warning.body), action: action)
+                    .id(warning.title + warning.body)
+            }
             PrefsSection(StorageCopy.onThisMac) {
                 if accounts.isEmpty {
                     PrefsText(SettingsCopy.signInFirst, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
@@ -214,7 +201,7 @@ struct StoragePane: View {
                         if let figures = accounts.first(where: { $0.account.key.rawValue == key }) {
                             let (photo, source) = picture(figures.account.key)
                             StorageAccountRow(
-                                figures: figures, keepAll: { keepAll(figures.account.key, $0) }, remeasure: { remeasure(figures.account.key) },
+                                figures: figures, remeasure: { remeasure(figures.account.key) },
                                 photo: photo, avatars: source)
                         }
                     }
@@ -241,42 +228,70 @@ struct StoragePane: View {
         switch model.state.activity {
         case .loading:
             PrefsStatusLine(StorageCopy.loading)
-        case .recovering:
-            PrefsStatusLine(StorageCopy.recovering)
-        case .removing:
-            PrefsStatusLine(StorageCopy.removing)
-        case .confirmingRemoval(let file):
-            PrefsStatusLine(StorageCopy.removalWarning(file))
-            PrefsButtonRow([PrefsButton(StorageCopy.cancel) { model.cancelRemoval() }, PrefsButton(StorageCopy.confirmRemove) { model.confirmRemoval() }])
-                .padding(.top, 8)
-        case .idle:
-            PrefsListCard(rows: model.state.files.map(\.name), empty: StorageCopy.nothingKept) { name in
-                if let file = model.state.files.first(where: { $0.name == name }) {
-                    HStack(spacing: 8) {
-                        PrefsText(file.name, role: .prefsBody, colour: .fixed(.bodyText))
-                        PrefsText(StorageCopy.size(file), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-                        Spacer(minLength: 8)
+        case .recovering, .removing:
+            // The list stays; the file being worked on shows its progress in its own row (C-271).
+            damagedFiles.disabled(true)
+        case .confirmingRemoval, .idle:
+            if let notice = model.state.notice, model.state.listingFailed {
+                // A failed list says so with a local Try Again, never "nothing kept" above it (C-272).
+                PrefsStatusLine(StorageCopy.notice(notice), button: PrefsButton(StorageCopy.tryAgain) { model.load() })
+            } else {
+                damagedFiles.disabled(model.state.activity != .idle)
+            }
+        }
+        if let notice = model.state.notice, !model.state.listingFailed {
+            PrefsText(StorageCopy.notice(notice), role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 8)
+        }
+    }
+
+    /// The same damaged-file list remains behind the removal sheet.
+    private var damagedFiles: some View {
+        PrefsListCard(rows: model.state.files.map(\.name), empty: StorageCopy.nothingKept) { name in
+            if let file = model.state.files.first(where: { $0.name == name }) {
+                HStack(spacing: 8) {
+                    PrefsText(file.name, role: .prefsBody, colour: .fixed(.bodyText))
+                    PrefsText(StorageCopy.size(file), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                    Spacer(minLength: 8)
+                    if let working = Self.progress(of: model.state.activity, on: file) {
+                        SlackSpinner()
+                        PrefsText(working, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                    } else {
                         Button(StorageCopy.recover) { model.recoverDrafts(from: file) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.recover)
                             .focused($focusedButton, equals: .recover(file.name))
-                        Button(StorageCopy.remove) { model.requestRemoval(of: file) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.remove)
+                        Button(StorageCopy.remove) { model.askToRemove(file, confirm: confirm) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.remove)
                             .focused($focusedButton, equals: .remove(file.name))
                     }
                 }
             }
         }
-        if let notice = model.state.notice {
-            PrefsText(StorageCopy.notice(notice), role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 8)
+    }
+
+    /// The progress words of `file`'s row while an operation runs on it; nil for every other row and while nothing runs.
+    static func progress(of activity: StorageActivity, on file: DamagedUIFile) -> String? {
+        switch activity {
+        case .recovering(let running) where running == file: StorageCopy.recovering
+        case .removing(let running) where running == file: StorageCopy.removing
+        default: nil
+        }
+    }
+}
+
+extension StorageSettingsModel {
+    /// Opens the same removal question from a pointer or a shortcut.
+    package func askToRemove(_ file: DamagedUIFile, confirm: PresentSettingsConfirmation) {
+        requestRemoval(of: file)
+        guard state.activity == .confirmingRemoval(file) else { return }
+        confirm(StorageCopy.removalQuestion(file)) { confirmed in
+            if confirmed { self.confirmRemoval() } else { self.cancelRemoval() }
         }
     }
 }
 
 /// One account's block: the 28 pt monogram, the name over the user ID, and the space used trailing; under them, once
-/// the store was read, the encrypted share and the "Keep all encrypted history on this Mac" checkbox with its help.
+/// the store was read, the encrypted share.
 private struct StorageAccountRow: View {
     /// The figures.
     let figures: StorageAccountFigures
-    /// Turns the checkbox on or off.
-    let keepAll: (Bool) -> Void
     /// Measures the store again.
     let remeasure: () -> Void
     /// The account profile's photo address, if loaded.
@@ -296,17 +311,8 @@ private struct StorageAccountRow: View {
                 PrefsErrorLine(StorageCopy.unmeasured, retry: remeasure).padding(.leading, 38).padding(.bottom, 8)
             }
             if let retention = figures.retention {
-                VStack(alignment: .leading, spacing: 8) {
-                    PrefsText(StorageCopy.encryptedShare(retention.encryptedBytes), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-                    PrefsCheckboxRow(
-                        StorageCopy.keepAllEncryptedHistory,
-                        help: StorageCopy.keepAllHelp(budget: retention.budgetBytes, server: StorageCopy.server(of: figures.account.userId.rawValue)),
-                        isOn: Binding(get: { retention.keepsAll }, set: { keepAll($0) }))
-                    if figures.keepFailed {
-                        PrefsErrorLine(StorageCopy.keepFailed)
-                    }
-                }
-                .padding(.leading, 38).padding(.bottom, 8)
+                PrefsText(StorageCopy.encryptedShare(retention.encryptedBytes), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                    .padding(.leading, 38).padding(.bottom, 8)
             }
         }
     }

@@ -28,6 +28,11 @@ enum DrawnTextReader {
         placedTexts(of: window).map(\.drawn)
     }
 
+    /// The strings of `texts(of:)`, for fixtures that compare words only.
+    static func strings(of window: NSWindow) -> [String] {
+        texts(of: window).map(\.text)
+    }
+
     /// `texts(of:)`, each with where its element sits in its hosting view's element tree (`PlacedDrawnText.path`).
     static func placedTexts(of window: NSWindow) -> [PlacedDrawnText] {
         enable()

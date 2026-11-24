@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricJSON
 import FabricPresentation
@@ -15,6 +16,25 @@ import Testing
 /// and Escape record nothing, and the editor is Slack's box with its bar on top and Cancel and Save inside at the bottom.
 @MainActor
 struct InlineEditorTests {
+    /// Disabled Save keeps the C61 target and the readable C67 disabled-primary pair.
+    @Test func disabledSaveUsesTheReadablePrimaryPair() {
+        // Arrange
+        let button = InlineEditorButton(title: "Save", style: .primary)
+        button.appearance = NSAppearance(named: .aqua)
+        let design = DesignAppearance.light
+        let fill = FabricColor.resolved(.primaryDisabledFill, in: design)
+        let ink = FabricColor.resolved(.primaryDisabledText, in: design)
+
+        // Act
+        button.isEnabled = false
+
+        // Assert
+        #expect(button.intrinsicContentSize.height == 28)
+        #expect(button.layer?.backgroundColor == fill.color.cgColor)
+        #expect(button.contentTintColor?.cgColor == ink.color.cgColor)
+        #expect(ink.contrast(with: fill) >= 4.5)
+    }
+
     /// The main timeline of the fixture's room, where the message shows.
     static let key = TimelineKey(account: ComposerFixture.account, room: ComposerFixture.room, thread: .main)
 
@@ -92,6 +112,54 @@ struct InlineEditorTests {
         #expect(ends == ["unchanged", "escaped"])
     }
 
+    /// Cancel Edit ends the row editor and preserves the room draft when the key is reassigned.
+    @Test func assignedCancelEditEndsTheEditWithoutSaving() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        fixture.type("room draft")
+        let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference(), in: Self.key)
+        let view = editor.composer.textView
+        let bindings = ShortcutBindings(commands: ComposerShortcuts.editingCommands)
+        view.shortcutBindings = bindings
+        let keys = ComposerShortcutActionWindow(view: editor.view, commands: [], bindings: bindings, isInScope: { true }, action: { _ in nil })
+        defer { keys.window.close() }
+        editor.composer.window = keys.window
+        let focused = keys.window.makeFirstResponder(view)
+        view.insertText(" maybe", replacementRange: NSRange(location: view.string.utf16.count, length: 0))
+        var ends = 0
+        editor.onEnd = { ends += 1 }
+
+        // Act
+        let handled = try keys.press(ComposerShortcuts.cancelEdit)
+
+        // Assert
+        #expect(focused && handled && ends == 1 && !editor.isEditing)
+        #expect(fixture.sender.sent.isEmpty && fixture.controller.textView.string == "room draft")
+    }
+
+    /// Cancel Reply leaves the text ready to send as a new message when the key is reassigned.
+    @Test func assignedCancelReplyPreservesTheDraft() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let view = fixture.controller.textView
+        let bindings = ShortcutBindings(commands: ComposerShortcuts.editingCommands)
+        view.shortcutBindings = bindings
+        let surface = ComposerSurfaceTests.surface(fixture)
+        let keys = ComposerShortcutActionWindow(view: surface, commands: [], bindings: bindings, isInScope: { true }, action: { _ in nil })
+        defer { keys.window.close() }
+        fixture.controller.window = keys.window
+        let focused = keys.window.makeFirstResponder(view)
+        let beganReply = fixture.controller.beginReply(to: try Self.message().event, thread: .main)
+        fixture.type("keep this draft")
+
+        // Act
+        let handled = try keys.press(ComposerShortcuts.cancelReply)
+
+        // Assert
+        #expect(focused && beganReply && handled && fixture.controller.model.mode == .new)
+        #expect(view.string == "keep this draft" && fixture.sender.sent.isEmpty)
+    }
+
     /// Slack's box (`message-actions/033`): 8 pt radius; the message box's 39 pt formatting bar along its top, the text
     /// 13 pt in and 8 pt under the bar, 4 pt over a 44 pt bottom row; Aa and Emoji as the message box's 28 pt cells 8 pt
     /// in and 4 pt apart; Save 8 pt from the trailing and bottom edges and Cancel 8 pt before it, both 28 pt tall, inside
@@ -115,7 +183,7 @@ struct InlineEditorTests {
         let box = view.boxHeight(cardHeight: 700)
         #expect(abs(box - 117) < 0.001, "\(box)")
         #expect(abs(view.frame.height - 117) < 0.001, "\(view.frame.height)")
-        #expect(view.edge.frame == CGRect(x: 0, y: 0, width: 500, height: 117) && view.edge.radius == 8 && view.box.radius == 8)
+        #expect(view.edge.frame == CGRect(x: 0, y: 0, width: 500, height: 117) && view.edge.plateRadius == 8 && view.box.radius == 8)
         #expect(view.formattingRow.frame == CGRect(x: 0, y: 0, width: 500, height: 39) && !view.formattingRow.isHidden)
         #expect(text?.minX == 13 && text?.minY == 47 && text?.width == 474)
         #expect(view.formattingButton.frame == CGRect(x: 8, y: 81, width: 28, height: 28))
@@ -171,17 +239,17 @@ struct InlineEditorTests {
 
         // Act
         window.makeFirstResponder(editor.composer.textView)
-        let focused = (tints: view.formattingRow.cells.map(\.tint), edge: view.edge.edge, state: view.textFocused)
+        let focused = (tints: view.formattingRow.cells.map(\.tint), edge: view.edge.focus, state: view.textFocused)
         window.makeFirstResponder(nil)
-        let unfocused = (tints: view.formattingRow.cells.map(\.tint), edge: view.edge.edge, state: view.textFocused)
+        let unfocused = (tints: view.formattingRow.cells.map(\.tint), edge: view.edge.focus, state: view.textFocused)
         window.close()
         let alphas = [ColourRole.composerEditEdge, .composerEdgeFocused].flatMap { role in
             [DesignAppearance.light, .dark].map { FabricColor.resolved(role, in: $0).alpha }
         }
 
         // Assert
-        #expect(focused.state && focused.tints.allSatisfy { $0 == .composerFormatGlyph } && focused.edge == .composerEdgeFocused, "\(focused)")
-        #expect(!unfocused.state && unfocused.tints.allSatisfy { $0 == .composerGlyphIdle } && unfocused.edge == .composerEditEdge, "\(unfocused)")
+        #expect(focused.state && focused.tints.allSatisfy { $0 == .composerFormatGlyph } && focused.edge == .editing, "\(focused)")
+        #expect(!unfocused.state && unfocused.tints.allSatisfy { $0 == .composerFormatQuietGlyph } && unfocused.edge == .resting, "\(unfocused)")
         #expect(alphas.allSatisfy { $0 == 1 }, "\(alphas)")
     }
 

@@ -1,41 +1,11 @@
+package import FabricComponents
 package import FabricCore
 package import AppKit
 package import FabricPresentation
 package import SwiftUI
 
-/// The geometry of the content column (3.24, "Pane layout").
-nonisolated package enum SettingsColumnMetrics {
-    /// The window's width, fixed.
-    package static let windowWidth: CGFloat = 780
-    /// The window's default height.
-    package static let windowHeight: CGFloat = 640
-    /// The window's least height.
-    package static let minimumHeight: CGFloat = 480
-    /// The modal header's height above its hairline: Slack's Preferences header measures 76 pt to its 1 pt hairline
-    /// (`preferences/003`).
-    package static let modalHeader: CGFloat = 76
-    /// The modal title's leading inset (Slack's "Preferences" starts 28 pt in).
-    package static let modalTitleInset: CGFloat = 28
-    /// The close ×'s centre from the window's trailing edge (Slack's sits 38 pt in, centred on the title).
-    package static let closeCentre: CGFloat = 38
-    /// The close ×'s target side.
-    package static let closeTarget: CGFloat = 28
-    /// An account header's name line.
-    package static let accountTitle: CGFloat = 40
-    /// An account header's tab row.
-    package static let tabRow: CGFloat = 34
-    /// The column's trailing inset, and the space under its last section.
-    package static let inset: CGFloat = 32
-    /// The column's leading inset from the pane list's end: Slack's section titles' first ink sits 250 pt from the
-    /// modal's leading edge (`preferences/003`, 500 px at 2x), 29 pt after its list's 221 pt; a label's own side bearing
-    /// takes the other half point.
-    package static let leadingInset: CGFloat = 28.5
-    /// The space above the first section, so its title's cap sits 28 pt under the modal header's hairline as Slack's
-    /// first section does.
-    package static let top: CGFloat = 24
-    /// The gap between account tabs.
-    package static let tabGap: CGFloat = 24
-}
+/// The shared window dimensions used by the Settings host and its composition.
+package typealias SettingsColumnMetrics = SettingsWindowMetrics
 
 /// A pane's rows as the composition hands them to the column.
 package typealias SettingsPaneBody = AnyView
@@ -83,45 +53,13 @@ package final class SettingsColumnsController: NSViewController {
 
     /// The surface with the list at its leading edge and the column filling the rest.
     override package func loadView() {
-        let root = SettingsSurfaceView(frame: NSRect(x: 0, y: 0, width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight))
+        let root = WindowFieldSurface.windowRoot(frame: SettingsWindowLayout.initialFrame) { appearance in
+            FabricColor.resolved(.cardBackground, in: DesignAppearance(appearance)).color
+        }
         addChild(list)
         addChild(column)
-        let listView = list.view
-        let columnView = column.view
-        for part in [listView, columnView] {
-            part.translatesAutoresizingMaskIntoConstraints = false
-            root.addSubview(part)
-        }
-        NSLayoutConstraint.activate([
-            listView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            listView.topAnchor.constraint(equalTo: root.topAnchor),
-            listView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            listView.widthAnchor.constraint(equalToConstant: SettingsListMetrics.width),
-            columnView.leadingAnchor.constraint(equalTo: listView.trailingAnchor),
-            columnView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            columnView.topAnchor.constraint(equalTo: root.topAnchor),
-            columnView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-        ])
+        SettingsWindowLayout.installColumns(navigation: list.view, width: SettingsListMetrics.width, content: column.view, in: root)
         view = root
-    }
-}
-
-/// The opaque `cardBackground` both columns sit on.
-final class SettingsSurfaceView: NSView {
-    /// The surface covers its bounds.
-    override var isOpaque: Bool {
-        true
-    }
-
-    /// Nothing on the surface blends with what is behind the window.
-    override var allowsVibrancy: Bool {
-        false
-    }
-
-    /// The surface's fill.
-    override func draw(_ dirtyRect: NSRect) {
-        FabricColor.color(.cardBackground).setFill()
-        dirtyRect.fill()
     }
 }
 
@@ -139,31 +77,31 @@ struct SettingsColumnView: View {
     /// The column.
     var body: some View {
         let pane = model.pane
-        VStack(alignment: .leading, spacing: 0) {
-            if case .account = pane {
-                SettingsAccountHeaderView(model: model)
-                Rectangle().fill(colour(.hairline)).frame(height: 1).padding(.leading, SettingsColumnMetrics.leadingInset)
-                    .padding(.trailing, SettingsColumnMetrics.inset)
-            }
-            if model.authenticationWaitsForForm {
-                PrefsBannerRow(
-                    kind: .info, text: BannerText(title: SettingsCopy.authenticationWaitsForForm, body: ""),
-                    action: StateAction(title: SettingsCopy.showMainWindow) { model.showMainWindow?() }
-                )
-                .frame(width: PreferencesRows.measure, alignment: .leading)
-                .padding(.leading, SettingsColumnMetrics.leadingInset).padding(.top, SettingsColumnMetrics.top)
-            }
-            ScrollView(.vertical) {
-                content.pane(pane)
-                    .frame(width: PreferencesRows.measure, alignment: .leading)
-                    .padding(.leading, SettingsColumnMetrics.leadingInset).padding(.top, SettingsColumnMetrics.top).padding(.bottom, SettingsColumnMetrics.inset)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .id(SettingsColumnIdentity(row: pane.row, account: model.chosenAccount?.key))
+        SettingsPaneLayout(
+            identity: SettingsColumnIdentity(row: pane.row, account: model.chosenAccount?.key),
+            header: accountHeader(for: pane), notice: authenticationNotice, surface: colour(.cardBackground), separator: colour(.hairline)
+        ) {
+            content.pane(pane)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(colour(.cardBackground))
-        .ignoresSafeArea()
+    }
+
+    /// Only the account pane supplies an account header and its tab controls.
+    private func accountHeader(for pane: SettingsPane) -> SettingsAccountHeaderView? {
+        if case .account = pane {
+            return SettingsAccountHeaderView(model: model)
+        }
+        return nil
+    }
+
+    /// The authorization notice is pinned until the form no longer has to wait.
+    private var authenticationNotice: PrefsBannerRow? {
+        guard model.authenticationWaitsForForm else {
+            return nil
+        }
+        return PrefsBannerRow(
+            kind: .info, text: BannerText(title: SettingsCopy.authenticationWaitsForForm, body: ""),
+            action: StateAction(title: SettingsCopy.showMainWindow) { model.showMainWindow?() }
+        )
     }
 
     /// `role` in the display options' contrast.
@@ -199,12 +137,9 @@ struct SettingsAccountHeaderView: View {
     var body: some View {
         let pane = model.pane
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                title(for: pane)
-                Spacer(minLength: 8)
-            }
-            .padding(.leading, SettingsColumnMetrics.leadingInset).padding(.trailing, SettingsColumnMetrics.inset)
-            .frame(height: SettingsColumnMetrics.accountTitle, alignment: .bottom)
+            Group { title(for: pane) }
+                .padding(.leading, SettingsColumnMetrics.leadingInset).padding(.trailing, SettingsColumnMetrics.inset)
+                .frame(height: SettingsColumnMetrics.accountTitle, alignment: .bottom)
             if case .account(_, let tab) = pane {
                 SettingsTabRow(chosen: tab) { model.selectTab($0) }
                     .padding(.leading, SettingsColumnMetrics.leadingInset).frame(height: SettingsColumnMetrics.tabRow, alignment: .bottomLeading)
@@ -215,11 +150,15 @@ struct SettingsAccountHeaderView: View {
     /// The account's name and user ID.
     @ViewBuilder private func title(for pane: SettingsPane) -> some View {
         if case .account(let key, _) = pane, let account = model.accounts.first(where: { $0.key == key }) {
-            Text(SettingsCopy.name(of: account)).font(Font(SettingsAccountHeaderView.titleFont))
-                .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.bodyText)))).lineLimit(1).truncationMode(.tail)
-                .layoutPriority(1).accessibilityAddTraits(.isHeader)
-            PrefsText(account.isGuest ? SettingsCopy.guest : account.userId.rawValue, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-                .lineLimit(1).truncationMode(.middle)
+            let identifier = SettingsAccountIdentifier(
+                account.isGuest ? SettingsCopy.guest : account.userId.rawValue,
+                server: account.isGuest ? nil : account.userId.server.rawValue, font: FabricFont.font(.prefsDescription))
+            SettingsAccountIdentity(
+                identifier: identifier, displayName: SettingsCopy.name(of: account), font: Self.titleFont,
+                ink: Color(nsColor: FabricColor.color(.fixed(.bodyText)))
+            ) { text in
+                PrefsText(text, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+            }
         }
     }
 
@@ -244,24 +183,12 @@ struct SettingsModalHeader: View {
 
     /// The header.
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: 12) {
-                PrefsText(SettingsCopy.windowTitle, role: .prefsPaneTitle, colour: .fixed(.bodyText)).lineLimit(1).accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
-                Button(action: close) {
-                    Image(nsImage: FabricSymbol.image(Self.closeSymbol) ?? NSImage()).renderingMode(.template)
-                        .foregroundStyle(colour(.bodyText))
-                        .frame(width: SettingsColumnMetrics.closeTarget, height: SettingsColumnMetrics.closeTarget).contentShape(Rectangle())
-                }
-                .buttonStyle(PrefsPlainButtonStyle()).accessibilityLabel(SettingsCopy.close).help(SettingsCopy.close)
-            }
-            .padding(.leading, SettingsColumnMetrics.modalTitleInset)
-            .padding(.trailing, SettingsColumnMetrics.closeCentre - SettingsColumnMetrics.closeTarget / 2)
-            .frame(height: SettingsColumnMetrics.modalHeader)
-            Rectangle().fill(colour(.hairline)).frame(height: 1)
+        FormTitleBar(style: .settings, surface: colour(.cardBackground), separator: colour(.hairline)) {
+            PrefsText(SettingsCopy.windowTitle, role: .prefsPaneTitle, colour: .fixed(.bodyText)).lineLimit(1)
+        } close: {
+            FormTitleCloseButton(SettingsCopy.close, glyph: FabricSymbol.image(Self.closeSymbol) ?? NSImage(),
+                                 ink: colour(.bodyText), style: PrefsPlainButtonStyle(), close: close)
         }
-        .background(colour(.cardBackground))
-        .ignoresSafeArea()
     }
 
     /// `role` in the display options' contrast.
@@ -301,30 +228,16 @@ package final class SettingsModalController: NSViewController {
     }
 
     /// The header's height with its hairline.
-    package static var headerHeight: CGFloat { SettingsColumnMetrics.modalHeader + 1 }
+    package static var headerHeight: CGFloat { SettingsWindowMetrics.headerHeight }
 
     /// The header on top and the columns filling the rest.
     override package func loadView() {
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight))
+        let root = NSView(frame: SettingsWindowLayout.initialFrame)
         let close = close
         let header = NSHostingView(rootView: SettingsModalHeader(close: { close() }).environment(\.prefsPointerCursor, pointerCursor))
         header.sizingOptions = []
-        header.translatesAutoresizingMaskIntoConstraints = false
         addChild(columns)
-        let body = columns.view
-        body.translatesAutoresizingMaskIntoConstraints = false
-        root.addSubview(body)
-        root.addSubview(header)
-        NSLayoutConstraint.activate([
-            header.topAnchor.constraint(equalTo: root.topAnchor),
-            header.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            header.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            header.heightAnchor.constraint(equalToConstant: Self.headerHeight),
-            body.topAnchor.constraint(equalTo: header.bottomAnchor),
-            body.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            body.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            body.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-        ])
+        SettingsWindowLayout.installTitle(header, above: columns.view, in: root)
         view = root
     }
 
@@ -344,41 +257,62 @@ package final class SettingsModalController: NSViewController {
 /// `channel-management/021`'s "About"): 13 pt Bold, `metaText` and the chosen tab `bodyText` over a 2 pt
 /// `tabUnderline`, 24 pt between tabs. A tab shows the pointing hand and no hover look (Slack's tab hover is not
 /// established; the lead's rules of 2026-11-13).
-struct SettingsTabRow: View {
+struct SettingsTabRow: NSViewRepresentable {
     /// The chosen tab.
     let chosen: AccountSettingsTab
     /// Chooses a tab.
     let choose: (AccountSettingsTab) -> Void
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
-    /// The colour scheme, for the theme's underline.
-    @Environment(\.colorScheme) private var colorScheme
+    /// The panel's cursor is shared by its SwiftUI and native controls.
+    @Environment(\.prefsPointerCursor) private var pointerCursor
+    /// SwiftUI's enabled environment applies to all tabs of this row.
+    @Environment(\.isEnabled) private var isEnabled
 
-    /// A tab's title: Slack's 13 pt Bold.
-    static var font: NSFont {
-        FabricFont.font(size: 13, weight: .bold, design: .standard)
+    /// Creates the Settings variant without changing the form's navigation shortcuts.
+    func makeNSView(context: Context) -> TabStripView {
+        let strip = TabStripView(style: TabStripStyle(
+            font: FabricFont.font(size: 13, weight: .bold, design: .standard), spacing: SettingsColumnMetrics.tabGap,
+            underlineGap: 7, underlineHeight: FabricMetric[.tabUnderline], underlineRadius: FabricMetric[.tabUnderlineRadius]
+        ), colours: colours)
+        strip.allowsArrowSelection = false
+        strip.selectionFollowsHost = true
+        strip.reach = .local
+        return strip
     }
 
-    /// The tabs.
-    var body: some View {
-        HStack(alignment: .bottom, spacing: SettingsColumnMetrics.tabGap) {
-            ForEach(AccountSettingsTab.allCases, id: \.self) { tab in
-                let selected = tab == chosen
-                Button { choose(tab) } label: {
-                    VStack(spacing: 7) {
-                        Text(SettingsCopy.tab(tab)).font(Font(Self.font))
-                            .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(selected ? .bodyText : .metaText), contrast: contrast)))
-                        Rectangle().fill(selected ? Color(nsColor: FabricColor.color(.theme(.tabUnderline), contrast: contrast)) : Color.clear)
-                            .frame(height: FabricMetric[.tabUnderline]).clipShape(RoundedRectangle(cornerRadius: FabricMetric[.tabUnderlineRadius]))
-                    }
-                    .fixedSize()
-                }
-                .buttonStyle(.plain)
-                .prefsPointer()
-                .accessibilityLabel(SettingsCopy.tab(tab))
-                .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+    /// The account model provides the chosen tab while the kit paints and tracks its native controls.
+    func updateNSView(_ strip: TabStripView, context: Context) {
+        let tabs = AccountSettingsTab.allCases
+        let cursor = pointerCursor ?? PrefsPointer.common
+        strip.pointerChanged = { inside, holder in
+            if inside {
+                cursor.follow(.pointingHand, holder: holder)
+            } else {
+                cursor.leave(holder: holder)
             }
         }
-        .accessibilityElement(children: .contain)
+        strip.setColours(colours)
+        let items = tabs.enumerated().map { index, tab in
+            StripItem(id: String(index), title: SettingsCopy.tab(tab), isEnabled: isEnabled)
+        }
+        strip.show(items, selected: tabs.firstIndex(of: chosen).map { String($0) }) { id in
+            if let index = Int(id), tabs.indices.contains(index) {
+                choose(tabs[index])
+            }
+        }
+    }
+
+    /// Intrinsic sizing follows the same type and inter-tab measurements as the current form.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: TabStripView, context: Context) -> CGSize? {
+        nsView.intrinsicContentSize
+    }
+
+    /// Resolves the Settings tab's semantic ink and underline in the strip's own appearance.
+    private func colours(in appearance: NSAppearance) -> TabStripColours {
+        let appearance = DesignAppearance(appearance, contrast: contrast)
+        return TabStripColours(rest: FabricColor.resolved(.metaText, in: appearance).color,
+                               selected: FabricColor.resolved(.bodyText, in: appearance).color,
+                               underline: FabricColor.resolved(.tabUnderline, in: appearance).color)
     }
 }

@@ -367,6 +367,12 @@ struct TranscriptLiveResizeTests {
         // Act
         host.resizing = true
         timeline.view.viewWillStartLiveResize()
+        for width in [520.0, 900.0] {
+            host.setContentSize(NSSize(width: width, height: 600))
+            host.layoutIfNeeded()
+            timeline.view.layoutSubtreeIfNeeded()
+        }
+        let restoredWidthFaults = Self.stale(timeline, in: host, model: model)
         for width in widths {
             let before = work.count(of: .rowMeasuredOnMainActor)
             host.setContentSize(NSSize(width: CGFloat(width), height: 600))
@@ -392,6 +398,7 @@ struct TranscriptLiveResizeTests {
                 + "(\(steps.map(\.seen).max() ?? 0) rows taken by its passes), \(steps.map(\.typeset).reduce(0, +)) in all")
 
         // Assert
+        #expect(restoredWidthFaults.isEmpty, "returning to the last complete width left stale rows: \(restoredWidthFaults.prefix(3))")
         #expect(steps.first.map { $0.typeset > 0 } == true, "the first frame typeset the rows on screen")
         #expect(steps.allSatisfy { $0.typeset <= $0.seen }, "\(steps.filter { $0.typeset > $0.seen }.prefix(3))")
         #expect(steps.allSatisfy { $0.again == 0 }, "a second layout at the same width laid rows out again: \(steps.filter { $0.again > 0 }.prefix(3))")

@@ -96,7 +96,8 @@ extension SurfacePresentation {
             let popover = NSPopover()
             popover.behavior = .transient
             popover.contentViewController = list
-            popover.contentSize = PopoverListController.size(of: list.content)
+            popover.contentSize = list.presentationSize
+            list.resize = { [weak popover] size in popover?.contentSize = size }
             list.dismiss = { [weak popover] in popover?.performClose(nil) }
             popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: anchor.isFlipped ? .maxY : .minY)
         case .offscreen(let recorder):

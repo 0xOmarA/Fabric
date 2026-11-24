@@ -1,5 +1,6 @@
 internal import FabricStrings
 internal import AppKit
+internal import FabricComponents
 internal import FabricCore
 internal import FabricPresentation
 

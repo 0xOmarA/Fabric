@@ -113,18 +113,30 @@ nonisolated package struct MediaViewerSequence: Sendable, Equatable {
     }
 
     /// The conversation's pictures among `rows` (a timeline's displayed rows, oldest first), showing `event`'s; nil when
-    /// `event` is not a picture the viewer shows (a sticker, a file, audio, or no row of these).
-    package static func conversation(_ rows: [TimelineItem], opening event: EventId) -> MediaViewerSequence? {
-        let items = rows.compactMap { row -> MediaViewerItem? in
+    /// `event` is not a picture the viewer shows. A thread reply can be included among the conversation's own rows.
+    package static func conversation(_ rows: [TimelineItem], opening event: EventId, including reply: MediaViewerItem? = nil) -> MediaViewerSequence? {
+        var items = rows.compactMap { row -> MediaViewerItem? in
             guard case .media(let media) = row.content else {
                 return nil
             }
             return MediaViewerItem(media)
         }
+        if let reply {
+            place(reply, among: &items)
+        }
         guard let index = items.firstIndex(where: { $0.id == event }) else {
             return nil
         }
         return MediaViewerSequence(items: items, index: index)
+    }
+
+    /// Places a thread reply in timestamp order without duplicating a picture the room has already read.
+    package static func place(_ reply: MediaViewerItem, among items: inout [MediaViewerItem]) {
+        guard !items.contains(where: { $0.id == reply.id }) else {
+            return
+        }
+        let position = items.firstIndex { $0.media.header.timestamp > reply.media.header.timestamp } ?? items.endIndex
+        items.insert(reply, at: position)
     }
 
     /// The shown picture.
@@ -196,120 +208,6 @@ nonisolated package struct MediaViewerSequence: Sendable, Equatable {
         }
         let shown = removed < index ? index - 1 : min(index, left.count - 1)
         return MediaViewerSequence(items: left, index: shown)
-    }
-}
-
-/// The viewer's zoom (C71): the scale of the picture against its actual size (one image pixel per point), between the
-/// fitted size or actual size, whichever is smaller, and 800 percent.
-nonisolated package struct MediaViewerZoom: Sendable, Equatable {
-    /// The steps ⌘+ and ⌘− move through, as fractions of actual size.
-    package static let steps: [Double] = [0.25, 1.0 / 3, 0.5, 2.0 / 3, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8]
-    /// The largest scale.
-    package static let maximum: Double = 8
-    /// The closest two scales are taken as the same: a step reached by a pinch to within this counts as that step.
-    private static let tolerance: Double = 0.001
-
-    /// The picture's actual size in points.
-    package let picture: MediaViewerSize
-    /// The space the picture is shown in.
-    package let area: MediaViewerSize
-    /// The scale now.
-    package private(set) var scale: Double
-
-    /// A zoom of `picture` in `area`, fitted.
-    package init(picture: MediaViewerSize, area: MediaViewerSize) {
-        self.picture = picture
-        self.area = area
-        scale = Self.fittedScale(picture: picture, area: area)
-    }
-
-    /// The fitted scale: actual size, or smaller to fit the area, never enlarged.
-    package static func fittedScale(picture: MediaViewerSize, area: MediaViewerSize) -> Double {
-        guard picture.width > 0, picture.height > 0, area.width > 0, area.height > 0 else {
-            return 1
-        }
-        return min(1, area.width / picture.width, area.height / picture.height)
-    }
-
-    /// The fitted scale of this picture in this area.
-    package var fitted: Double {
-        Self.fittedScale(picture: picture, area: area)
-    }
-
-    /// The smallest scale: the fitted size or actual size, whichever is smaller.
-    package var minimum: Double {
-        min(fitted, 1)
-    }
-
-    /// Whether the picture shows fitted.
-    package var isFitted: Bool {
-        abs(scale - fitted) < Self.tolerance
-    }
-
-    /// Whether the picture is larger than the area, so it pans.
-    package var overfills: Bool {
-        picture.width * scale > area.width + Self.tolerance || picture.height * scale > area.height + Self.tolerance
-    }
-
-    /// Whether Zoom In can act.
-    package var canZoomIn: Bool {
-        scale < Self.maximum - Self.tolerance
-    }
-
-    /// Whether Zoom Out can act.
-    package var canZoomOut: Bool {
-        scale > minimum + Self.tolerance
-    }
-
-    /// ⌘+: the next step above the scale, at most the maximum.
-    package mutating func zoomIn() {
-        let next = Self.steps.first { $0 > scale + Self.tolerance } ?? Self.maximum
-        scale = clamped(next)
-    }
-
-    /// ⌘−: the next step below the scale, at least the minimum.
-    package mutating func zoomOut() {
-        let next = Self.steps.last { $0 < scale - Self.tolerance } ?? minimum
-        scale = clamped(max(next, minimum))
-    }
-
-    /// ⌘0: actual size.
-    package mutating func actualSize() {
-        scale = clamped(1)
-    }
-
-    /// ⌘9: fitted.
-    package mutating func fit() {
-        scale = fitted
-    }
-
-    /// A double click: fitted and actual size, or fitted and 200 percent where those are the same.
-    package mutating func toggle() {
-        if isFitted {
-            scale = clamped(abs(fitted - 1) < Self.tolerance ? 2 : 1)
-        } else {
-            scale = fitted
-        }
-    }
-
-    /// A pinch or a magnification the scroll view asked for: `proposed`, kept within the limits.
-    package mutating func set(_ proposed: Double) {
-        scale = clamped(proposed)
-    }
-
-    /// The same zoom for a new area (the window resized): a fitted picture stays fitted, any other keeps its scale
-    /// within the new limits.
-    package func resized(to newArea: MediaViewerSize) -> MediaViewerZoom {
-        var zoom = MediaViewerZoom(picture: picture, area: newArea)
-        if !isFitted {
-            zoom.set(scale)
-        }
-        return zoom
-    }
-
-    /// `value` within the minimum and the maximum.
-    private func clamped(_ value: Double) -> Double {
-        min(Self.maximum, max(minimum, value))
     }
 }
 

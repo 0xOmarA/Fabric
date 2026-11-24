@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricRichText
 import FabricUI
@@ -214,6 +215,26 @@ struct ComposerBlockKeysTests {
         #expect(flat == RichDocument(blocks: [.list(.bulleted, items: [[.paragraph([.text("a")])], [.paragraph([.text("b")])]])]))
         #expect(outdented == ["\u{2022}", "\u{25E6}", "\u{2022}"])
         #expect(keyboard.actions.requests.isEmpty)
+    }
+
+    /// Tab in the middle of a plain sentence keeps the keyboard in the box and types nothing, as Slack's message box does:
+    /// the rest of the sentence is typed into the message, and Return sends all of it (A140: Tab moved the keyboard to
+    /// search, the rest of the sentence became a search and nothing was sent).
+    @Test func tabInASentenceStaysInTheBoxAndTheWholeSentenceIsSent() {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.type("Lunch is at")
+
+        // Act
+        keyboard.press(.tab)
+        keyboard.type(" noon")
+        keyboard.press(.returnKey)
+
+        // Assert
+        #expect(keyboard.window.firstResponder === keyboard.view)
+        #expect(keyboard.actions.requests.isEmpty, "\(keyboard.actions.requests)")
+        #expect(keyboard.actions.sends == ["Lunch is at noon"], "\(keyboard.actions.sends)")
     }
 
     /// Tab on a first item, which has no item to nest under, does nothing visible: the document stays, and the keyboard

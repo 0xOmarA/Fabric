@@ -77,7 +77,7 @@ struct CallChromeLookTests {
 
     /// The title's glyph.
     static func titleImage(of controller: CallViewController) -> NSImage? {
-        controller.view.subviews.compactMap { $0 as? CallTitleView }.first?.button.image
+        renderedCallSubview(CallTitleView.self, in: controller.view)?.button.image
     }
 
     /// The size button draws Slack's glyph in its dim lilac grey (`callSizeGlyph`): a rounded rectangle 20 x 17.5 pt

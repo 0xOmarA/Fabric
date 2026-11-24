@@ -1,5 +1,5 @@
 internal import FabricRichText
-internal import FabricComponents
+package import FabricComponents
 internal import FabricTextLayout
 package import AppKit
 package import FabricCore
@@ -34,13 +34,20 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
     package var onChoose: (Int) -> Void = { _ in }
     /// Where a custom emoji row reads its pack image, held weakly as the composer's field holds it; none leaves the picture
     /// empty.
-    package weak var images: (any InlineImageSource)?
+    package weak var images: (any InlineImageSource)? {
+        didSet {
+            if oldValue !== images {
+                releaseImages(using: oldValue)
+                table.reloadData()
+            }
+        }
+    }
     /// The composer account's avatar source.
     weak var avatars: (any RoomAvatarImages)?
     /// The conversation where the mention is being composed.
     var room: RoomId?
-    /// The pack images the shown rows subscribed to, ended when the rows change.
-    private var imageTokens: [MediaInterestToken] = []
+    /// A source that stays in the results keeps its decoded image across edits to the query.
+    private var packImages: [MxcUri: SuggestionPackBinding] = [:]
     /// The line under the list in an encrypted conversation while it lists pack images (C58), shown when set.
     package let footer = SuggestionFooter()
     /// The footer's text, nil when it does not show.
@@ -58,7 +65,7 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
     package init(presentation: SurfacePresentation, hidesWhileInactive: Bool = true) {
         self.presentation = presentation
         panel = SuggestionPanel(
-            contentRect: NSRect(x: 0, y: 0, width: SuggestionPlacement.width, height: 200), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
+            contentRect: NSRect(x: 0, y: 0, width: SuggestionPlacement.width, height: SuggestionPlacement.initialHeight), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
             defer: true)
         super.init()
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("title"))
@@ -95,17 +102,32 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
     /// Shows `suggestions` for the typed text `typed` with `selected` chosen, at `placement` (screen coordinates) when one
     /// is known.
     package func show(_ suggestions: [AutocompleteSuggestion], typed: String, selected: Int, at placement: SuggestionPlacement, footer: String? = nil) {
-        releaseImages()
+        let sameRows = self.suggestions == suggestions
+        let wantedImages: Set<MxcUri> = Set(suggestions.compactMap { suggestion in
+            if case .packImage(let source) = suggestion.leading { return source }
+            return nil
+        })
+        for source in packImages.keys.filter({ !wantedImages.contains($0) }) {
+            if let token = packImages.removeValue(forKey: source)?.token {
+                images?.release(token)
+            }
+        }
         footerHeight = footer.map { placement.footerHeight > 0 ? placement.footerHeight : SuggestionFooter.height(of: $0, width: panel.frame.width) } ?? 0
         self.suggestions = suggestions
         self.typed = typed
         footerText = footer
         self.footer.show(footer)
-        if let frame = placement.frame {
+        if let frame = placement.frame, panel.frame != frame {
             panel.setFrame(frame, display: true)
         }
         layOutList()
-        table.reloadData()
+        if sameRows {
+            for row in suggestions.indices {
+                (table.view(atColumn: 0, row: row, makeIfNecessary: false) as? SuggestionCell)?.showMatch(typed)
+            }
+        } else {
+            table.reloadData()
+        }
         select(selected)
         switch presentation {
         case .onScreen:
@@ -124,11 +146,13 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
     }
 
     /// Ends the pack-image subscriptions of the rows shown.
-    private func releaseImages() {
-        if let images {
-            imageTokens.forEach(images.release)
+    private func releaseImages(using source: (any InlineImageSource)?) {
+        for binding in packImages.values {
+            if let token = binding.token {
+                source?.release(token)
+            }
         }
-        imageTokens = []
+        packImages.removeAll()
     }
 
     /// Chooses the row at `index`: its row draws the bar, the one chosen before draws plain again.
@@ -147,7 +171,7 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
 
     /// Hides the popup.
     package func close() {
-        releaseImages()
+        releaseImages(using: images)
         suggestions = []
         switch presentation {
         case .onScreen:
@@ -179,17 +203,50 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
         let cell = SuggestionCell(suggestion: suggestions[row], typed: typed, avatars: avatars, room: room)
         cell.chosen = row == selected
         if case .packImage(let source) = suggestions[row].leading, let images, let picture = cell.packImage {
-            imageTokens.append(
-                images.subscribe(
-                    InlineImage(source: source, alt: UserText(suggestions[row].title), kind: .customEmote(title: nil)), pixels: Int(SuggestionCell.picture * 2)
-                ) { image in
-                    picture.image = image
-                })
+            let binding: SuggestionPackBinding
+            if let kept = packImages[source] {
+                binding = kept
+            } else {
+                binding = SuggestionPackBinding()
+                packImages[source] = binding
+                let image = InlineImage(source: source, alt: UserText(suggestions[row].title), kind: .customEmote(title: nil))
+                binding.token = images.subscribe(image, pixels: Int(SuggestionCell.picture * 2)) { [weak binding] loaded in
+                    binding?.show(loaded)
+                }
+            }
+            binding.attach(picture)
         }
-        cell.onPress = { [weak self] in
-            self?.onChoose(row)
+        cell.onPress = { [weak self, weak cell] in
+            guard let self, let cell, suggestions.indices.contains(row), table.view(atColumn: 0, row: row, makeIfNecessary: false) === cell else {
+                return
+            }
+            onChoose(row)
         }
         return cell
+    }
+}
+
+/// One subscription follows the source while any current suggestion might display it.
+private final class SuggestionPackBinding {
+    /// The subscription held by the panel.
+    var token: MediaInterestToken?
+    /// The decoded image stays available when a visible cell is replaced or reordered.
+    private var image: CGImage?
+    /// Current image views are held by the table, not by the subscription.
+    private let pictures = NSHashTable<StickerImageView>.weakObjects()
+
+    /// Reuses a decoded image immediately when a result enters the viewport.
+    func attach(_ picture: StickerImageView) {
+        pictures.add(picture)
+        picture.image = image
+    }
+
+    /// Updates every currently mounted use of the same image.
+    func show(_ image: CGImage) {
+        self.image = image
+        for picture in pictures.allObjects {
+            picture.image = image
+        }
     }
 }
 
@@ -217,42 +274,63 @@ package final class AutocompleteRowView: NSTableRowView {
 /// title in 15 pt 8 pt after it with the typed part on `suggestionMatch`, and the detail in 13 pt `metaText` 8 pt after
 /// the title, cut first. While chosen the words are white and the typed part sits on `suggestionMatchSelected` in
 /// `suggestionMatchSelectedText`.
-package final class SuggestionCell: NSView {
+package final class SuggestionCell: NSView, PointerHoverable {
     /// The row's leading inset.
-    package static let inset: CGFloat = 16
+    package static let inset = CompactListRowVariant.completionInset
     /// The picture's side.
-    package static let picture: CGFloat = 20
+    package static let picture = CompactListRowVariant.pictureSide
     /// The picture to the title.
-    package static let pictureGap: CGFloat = 8
+    package static let pictureGap = CompactListRowVariant.completionGap
     /// The title to the detail.
-    package static let detailGap: CGFloat = 8
-    /// Space the label cell needs in addition to the measured title.
-    private static let labelClearance: CGFloat = 4
+    package static let detailGap = CompactListRowVariant.completionGap
     /// The title's font.
-    package static let titleFont = FabricFont.font(size: 15, weight: .regular, design: .standard)
+    package static let titleFont = FabricFont.font(size: SuggestionPlacement.titleSize, weight: .regular, design: .standard)
     /// The detail's font.
-    package static let detailFont = FabricFont.font(size: 13, weight: .regular, design: .standard)
+    package static let detailFont = FabricFont.font(size: SuggestionPlacement.detailSize, weight: .regular, design: .standard)
 
     /// The suggestion shown.
     package let suggestion: AutocompleteSuggestion
     /// The text typed, marked in the title.
-    package let typed: String
+    package private(set) var typed: String
     /// The title.
-    package let label = NSTextField(labelWithString: "")
+    package var label: NSTextField { content.title }
     /// The detail.
-    package let detail = NSTextField(labelWithString: "")
+    package var detail: NSTextField { content.detail }
     /// The emoji, for an emoji row.
-    package let emoji = NSTextField(labelWithString: "")
+    package let emoji: NSTextField
+    /// The shared compact list body measures and draws these labels and the leading slot.
+    private let content: CompactListRowView
     /// The avatar, for a person's or a room's row.
     package let avatar: AvatarView?
     /// The pack image, for a custom emoji's row.
     package let packImage: StickerImageView?
     /// Whether the row is the one chosen.
     package var chosen = false {
-        didSet { refresh() }
+        didSet {
+            if chosen != oldValue {
+                refresh()
+                refreshPlate()
+            }
+        }
     }
     /// Told when the row is clicked or pressed through Accessibility: the popup accepts its suggestion.
     package var onPress: () -> Void = {}
+    /// Uses the same click-release contract as the transcript's actionable rows.
+    private let click = RowClickTarget()
+    /// The nonactivating suggestion panel never becomes key.
+    private let hover = PointerHover(activity: .activeAlways)
+    /// The hand identifies the full candidate target.
+    private let pointer = PointerCursor()
+    /// The row interaction plate sits beneath labels and pictures.
+    private let plate = ComposerCompletionPlate()
+    /// Whether the pointer can reach this candidate.
+    private var pointerOver = false
+    /// Whether a held press still reaches this suggestion.
+    private var pointerPressed = false {
+        didSet {
+            if pointerPressed != oldValue { refreshPlate() }
+        }
+    }
     /// The element VoiceOver reads and presses for the suggestion (`RowPressTarget`): out of process AppKit serves this
     /// cell as the row's cell, and a press on the cell itself answers failure although it acts.
     package let pressTarget = RowPressTarget()
@@ -261,41 +339,39 @@ package final class SuggestionCell: NSView {
     package init(suggestion: AutocompleteSuggestion, typed: String, avatars: (any RoomAvatarImages)? = nil, room: RoomId? = nil) {
         self.suggestion = suggestion
         self.typed = typed
+        let avatar: AvatarView?
         switch suggestion.leading {
         case .person, .room: avatar = AvatarView(side: Self.picture, surface: .card)
         case .none, .emoji, .packImage: avatar = nil
         }
-        if case .packImage = suggestion.leading {
-            packImage = StickerImageView()
-        } else {
-            packImage = nil
+        let glyph: String
+        if case .emoji(let value) = suggestion.leading { glyph = value } else { glyph = "" }
+        let packImage: StickerImageView? = if case .packImage = suggestion.leading { StickerImageView() } else { nil }
+        let emoji = CompactListRowView.emoji(glyph, font: FabricFont.font(size: Self.picture, weight: .regular, design: .standard))
+        let leading: NSView? = switch suggestion.leading {
+        case .person, .room: avatar
+        case .packImage: packImage
+        case .emoji: emoji
+        case .none: nil
         }
+        self.avatar = avatar
+        self.packImage = packImage
+        self.emoji = emoji
+        content = CompactListRowView(variant: .completion, leading: leading)
         super.init(frame: .zero)
+        addSubview(plate)
+        addSubview(content)
+        plate.autoresizingMask = [.width, .height]
         switch suggestion.leading {
         case .person(let userID):
             if let user = try? UserId(userID) {
                 avatar?.show(person: user, in: room, from: avatars)
             }
         case .room(let roomID, let name): avatar?.show(.roomMonogram(roomID: roomID, name: name))
-        case .emoji(let glyph): emoji.stringValue = glyph
-        case .none, .packImage: break
+        case .none, .emoji, .packImage: break
         }
-        if let packImage {
-            packImage.hideFromVoiceOver()
-            addSubview(packImage)
-        }
-        emoji.font = FabricFont.font(size: 20, weight: .regular, design: .standard)
-        emoji.alignment = .center
-        label.lineBreakMode = .byTruncatingTail
-        detail.lineBreakMode = .byTruncatingTail
+        packImage?.hideFromVoiceOver()
         detail.font = Self.detailFont
-        for view in [emoji, label, detail] as [NSView] {
-            addSubview(view)
-        }
-        if let avatar {
-            addSubview(avatar)
-        }
-        emoji.isHidden = emoji.stringValue.isEmpty
         detail.isHidden = suggestion.detail == nil
         for part in [emoji, label, detail] as [NSView] {
             part.hideFromVoiceOver()
@@ -310,6 +386,7 @@ package final class SuggestionCell: NSView {
             return self != nil
         }
         refresh()
+        hover.install(on: self)
     }
 
     /// The popup's panel never becomes key, so the first click is the one that chooses.
@@ -317,9 +394,39 @@ package final class SuggestionCell: NSView {
         true
     }
 
-    /// A click accepts the suggestion, as Tab or Return does.
+    /// Holds the candidate until the matching release.
     override package func mouseDown(with event: NSEvent) {
-        onPress()
+        click.press(event, in: self)
+        pointerPressed = click.pressed
+    }
+
+    /// A press dragged off the candidate drops the pressed face.
+    override package func mouseDragged(with event: NSEvent) {
+        pointerPressed = click.pressed && bounds.contains(convert(event.locationInWindow, from: nil))
+    }
+
+    /// A release over the same candidate accepts it, as Tab or Return does.
+    override package func mouseUp(with event: NSEvent) {
+        pointerPressed = false
+        click.release(event, in: self, perform: onPress)
+    }
+
+    /// Tracks the full pointer target while keeping the keyboard's candidate selected.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        pointerOver = hovered
+        if hovered {
+            pointer.follow(.pointingHand)
+        } else {
+            pointer.leave()
+        }
+        refreshPlate()
+    }
+
+    /// The transient pointer treatment is independent of the keyboard selection.
+    private func refreshPlate() {
+        plate.show(
+            InteractionState(isHovered: pointerOver, isPressed: pointerPressed, selection: chosen ? .key : .unselected),
+            ink: FabricColor.color(pointerPressed ? .suggestionPressed : .rowHover), duration: FormKit.window(of: self)?.isVisible == true ? MotionToken.quick.seconds : 0)
     }
 
     /// The parts draw the row; a click anywhere on it is the row's.
@@ -372,83 +479,32 @@ package final class SuggestionCell: NSView {
         return title
     }
 
+    /// A query edit changes match ink without recreating the row or its leading picture.
+    package func showMatch(_ typed: String) {
+        guard typed != self.typed else { return }
+        self.typed = typed
+        refresh()
+    }
+
     /// The words in the row's state's colours.
     private func refresh() {
         label.attributedStringValue = attributedTitle()
         detail.stringValue = suggestion.detail ?? ""
         detail.textColor = FabricColor.color(detailInk)
+        content.needsLayout = true
         needsLayout = true
     }
 
     /// The picture 16 pt in, the title after it and the detail after the title, laid out at whatever width the list gives.
     override package func layout() {
         super.layout()
-        let layout = CompactListRowVariant.completion
-        let frames = layout.frames(
-            in: bounds, role: .entry, hasLeading: suggestion.leading != .none,
-            titleWidth: label.attributedStringValue.size().width.rounded(.up) + Self.labelClearance,
-            detailWidth: bounds.width, rtl: userInterfaceLayoutDirection == .rightToLeft)
-        avatar?.frame = frames.leading
-        packImage?.frame = frames.leading
-        emoji.frame = frames.leading.insetBy(dx: -4, dy: -3)
-        label.frame = frames.title
-        detail.frame = frames.detail
+        plate.frame = bounds
+        content.frame = bounds
     }
 }
 
-/// Where the autocomplete panel sits (DESIGN.md 3.11.9): its bottom edge 6 pt above the composer's glass, so it never
-/// covers the composer; its leading edge 12 pt before the caret, kept inside the composer's width; 320 pt wide, or
-/// 380 pt for commands, never wider than the composer; up to eight of Slack's 32 pt rows before it scrolls, edge to edge
-/// with no padding, so the chosen row's bar is full-bleed. Without the composer's frame it hangs below the caret's line.
-nonisolated package struct SuggestionPlacement: Sendable, Equatable {
-    /// The panel's frame on screen, when the caret or the composer is known.
-    package let frame: CGRect?
-
-    /// The panel's width for people, conversations and emoji.
-    package static let width: CGFloat = 320
-    /// The panel's width for commands.
-    package static let commandWidth: CGFloat = 380
-    /// A row's height, Slack's: `composer/030` (2x) measures 64 px a row, and `message-actions/060` 57.6 px at the 1.76x
-    /// its 15 pt `:large_blue_circle:` (204 px) gives.
-    package static let rowHeight = CompactListRowVariant.completion.height
-    /// The rows shown before the list scrolls.
-    package static let visibleRows = 8
-    /// The panel's corner radius, Slack's.
-    package static let radius: CGFloat = 6
-    /// The list's inset at the panel's top and bottom: none, Slack's rows run edge to edge.
-    package static let padding: CGFloat = 0
-    /// The panel's bottom edge above the composer's top edge.
-    package static let gap: CGFloat = 6
-    /// The encryption line under the list, `footer`'s text wrapped at the panel's width, its hairline included (C58);
-    /// zero without one.
-    package let footerHeight: CGFloat
-
-    /// The panel's width for `commands` or not over a composer at `composer`.
-    package static func panelWidth(commands: Bool, composer: CGRect?) -> CGFloat {
-        let wanted = commands ? commandWidth : width
-        return composer.map { min(wanted, $0.width) } ?? wanted
-    }
-
-    /// The placement for `rows` results with the caret at `caret` over a composer at `composer` (screen coordinates,
-    /// y up), ending with an encryption line `footerHeight` tall (`SuggestionFooter.height(of:width:)` at the panel's
-    /// width), or none.
-    package init(caret: CGRect?, composer: CGRect?, rows: Int, commands: Bool, footerHeight: CGFloat = 0) {
-        let panelWidth = Self.panelWidth(commands: commands, composer: composer)
-        let wanted = commands ? Self.commandWidth : Self.width
-        self.footerHeight = footerHeight
-        let height = CGFloat(min(max(rows, 1), Self.visibleRows)) * Self.rowHeight + 2 * Self.padding + footerHeight
-        if let composer {
-            let width = panelWidth
-            let leading = (caret?.minX ?? composer.minX + 12) - 12
-            let x = min(max(leading, composer.minX), composer.maxX - width)
-            frame = CGRect(x: x, y: composer.maxY + Self.gap, width: width, height: height)
-        } else if let caret {
-            frame = CGRect(x: caret.minX, y: caret.minY - height, width: wanted, height: height)
-        } else {
-            frame = nil
-        }
-    }
-}
+/// The kit measures and anchors the composer's native completion panel.
+package typealias SuggestionPlacement = ComposerCompletionPlacement
 
 /// A panel that can never become the key window.
 package final class SuggestionPanel: NSPanel {
@@ -458,66 +514,23 @@ package final class SuggestionPanel: NSPanel {
     override package var canBecomeMain: Bool { false }
 }
 
-/// The static line that ends the autocomplete panel in an encrypted conversation while it lists pack images (DESIGN.md
-/// C58): a hairline, then `shield.slash` (11 pt) and "Custom emoji aren't encrypted, so your server can see them." in
-/// 11.5 pt secondary, 28 pt tall. It is not a button; VoiceOver reads it after the last row.
-package final class SuggestionFooter: ComposerFlippedView {
-    /// The words' font, 11.5 pt.
-    static let font = FabricFont.font(size: 11.5, weight: .regular, design: .standard)
-    /// The words' leading inset, after the shield.
-    static let textLeading: CGFloat = 30
-    /// The words' trailing inset.
-    static let textTrailing: CGFloat = 12
-    /// The line's height with one line of words, Slack's 28 pt and the hairline.
-    static let singleLine: CGFloat = 29
+/// Supplies the conversation's palette and warning symbol to the shared completion footer.
+package final class SuggestionFooter: ComposerCompletionFooter {
+    /// The text keeps the pane's measured typography.
+    private static let font = FabricFont.font(size: ComposerCompletionFooter.fontSize, weight: .regular, design: .standard)
 
-    /// The height of the line showing `text` in a panel `width` wide: one line's, or taller as the words wrap; a line
-    /// saying something is not encrypted is never cut (DESIGN.md C58).
+    /// Measures the same label that the panel draws.
     package static func height(of text: String, width: CGFloat) -> CGFloat {
-        let available = max(width - textLeading - textTrailing, 1)
-        let bounds = (text as NSString).boundingRect(
-            with: CGSize(width: available, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font])
-        return max(singleLine, ceil(bounds.height) + 14)
+        ComposerCompletionFooter.height(of: text, width: width, font: font)
     }
 
-    /// The hairline above it.
-    private let rule = ComposerFillView(fill: .hairline, radius: 0)
-    /// The shield.
-    private let shield = NSImageView()
-    /// The words.
-    package let label = NSTextField(labelWithString: "")
-
-    /// An empty line.
+    /// A hidden explanation ready for a list of unencrypted custom emoji.
     init() {
-        super.init(frame: .zero)
-        shield.image = FabricSymbol.image(SymbolUse(.shieldSlash, 11))
-        shield.contentTintColor = FabricColor.color(.metaText)
-        shield.hideFromVoiceOver()
-        label.font = Self.font
-        label.textColor = FabricColor.color(.metaText)
-        label.lineBreakMode = .byWordWrapping
-        label.maximumNumberOfLines = 0
-        label.cell?.wraps = true
-        [rule, shield, label].forEach(addSubview)
+        super.init(image: FabricSymbol.image(SymbolUse(.shieldSlash, Self.glyphSize)), font: Self.font, ink: FabricColor.color(.metaText)) {
+            FabricColor.color(.hairline)
+        }
     }
 
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Shows `text`, or hides the line for nil.
-    func show(_ text: String?) {
-        label.stringValue = text ?? ""
-        isHidden = text == nil
-        needsLayout = true
-    }
-
-    /// The hairline at the top, the shield 12 pt in, the words after it.
-    override package func layout() {
-        super.layout()
-        rule.frame = CGRect(x: 0, y: 0, width: bounds.width, height: 1)
-        shield.frame = CGRect(x: 12, y: 8.5, width: 12, height: 12)
-        label.frame = CGRect(x: Self.textLeading, y: 7, width: max(bounds.width - Self.textLeading - Self.textTrailing, 0), height: max(bounds.height - 14, 15))
-    }
+    /// The suggestion list assembles the footer in code.
+    package required init?(coder: NSCoder) { nil }
 }

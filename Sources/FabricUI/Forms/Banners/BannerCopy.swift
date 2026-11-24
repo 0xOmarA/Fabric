@@ -17,6 +17,9 @@ package import FabricSync
 /// Text(BannerCopy.text(of: content.banner))
 /// ```
 nonisolated package enum BannerCopy {
+    /// The complete recovery consequence at the sidebar's narrower measure.
+    package static var recoverySidebar: String { L10n.bannerRecoverySidebar() }
+
     /// The sentence of a banner, naming the cause.
     package static func text(of banner: HealthBanner) -> String {
         switch banner {
@@ -39,6 +42,7 @@ nonisolated package enum BannerCopy {
         case .recoveryKeyNotSaved: L10n.bannerRecoveryKeyNotSaved()
         case .backupKeyNotHere: L10n.bannerBackupKeyNotHere()
         case .changeNotSaved(let change): L10n.bannerChangeNotSavedDetails(setting: name(of: change.setting), reason: sentence(of: change.reason))
+        case .forwardFailure(let notice): notice.text
         }
     }
 
@@ -94,6 +98,7 @@ nonisolated package enum BannerCopy {
         case .setUpRecovery: L10n.bannerSetUpRecovery()
         case .showRecoveryKey: L10n.bannerShowRecoveryKey()
         case .restoreFromRecoveryKey: L10n.bannerRestoreFromRecoveryKey()
+        case .retryForward: L10n.mediaOpenTryAgain()
         }
     }
 

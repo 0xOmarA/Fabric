@@ -94,6 +94,8 @@ nonisolated package enum InviteProblem: Sendable, Equatable {
     case nobody
     /// This entry is not a Matrix ID.
     case invalid(String)
+    /// The room's rules no longer let the account invite anyone (C-87).
+    case notAllowed
 }
 
 /// Where the invite form stands.
@@ -136,9 +138,21 @@ package final class InviteModel: StateModel<InviteState> {
     private var queue: [Invitee] = []
     /// The results so far.
     private var results: [InviteResult] = []
-    /// The people of the running or last invitation in the order their results come: those with a result first, then
-    /// the queue, so a view names the people still waiting as `invitees.dropFirst(done.count)`.
+    /// The person being invited while the rest of the pending rows wait.
+    package private(set) var activeInvitee: Invitee?
+    /// The original submitted order stays stable while results arrive or a particular person is retried.
     package private(set) var invitees: [Invitee] = []
+    /// Whether the room's rules let the account invite now, as the composition reads them while the form shows (C-87):
+    /// while false the form says so and Add invites no one; true again, the form is as it was.
+    package var mayInvite = true {
+        didSet {
+            if mayInvite != oldValue {
+                permissionChanged()
+            }
+        }
+    }
+    /// What the composition keeps alive with the form to follow the room's rules.
+    package var follows: AnyObject?
 
     /// A form inviting to `room` through `inviter`, suggesting people found by `people`, hinting as `hints` say; email
     /// addresses go through `addresses` when the account can invite by email.
@@ -155,6 +169,15 @@ package final class InviteModel: StateModel<InviteState> {
         super.init(.editing([]))
         settles(on: runner)
         settles(on: suggestions)
+    }
+
+    /// The room's rules changed while the form is edited: it says so, or stops saying so, keeping its other problems.
+    private func permissionChanged() {
+        guard case .editing(let problems) = state else {
+            return
+        }
+        let others = problems.filter { $0 != .notAllowed }
+        move(to: .editing(mayInvite ? others : [.notAllowed] + others))
     }
 
     /// The number of tasks still running (tests and diagnostics).
@@ -213,7 +236,7 @@ package final class InviteModel: StateModel<InviteState> {
 
     /// Invites the people named in `text`.
     package func invite(_ text: String) {
-        guard case .editing = state else {
+        guard case .editing = state, mayInvite else {
             return
         }
         switch Self.invitees(in: text, emails: addresses != nil) {
@@ -228,26 +251,20 @@ package final class InviteModel: StateModel<InviteState> {
         }
     }
 
-    /// Invites again the people whose invitation failed, keeping everyone else's result: the finished list then holds
-    /// every person of the invitation, the kept results first. An invitation the server has not answered in time is
-    /// still queued and may still go out, so it is kept as it is and never sent a second time: one press invites once.
-    package func retryFailed() {
-        guard case .finished(let finished) = state else {
-            return
-        }
-        let kept = finished.filter { result in
+    /// Retries a particular failed invitation, or all failures for a bulk caller, preserving the original row order.
+    /// A request that timed out may still arrive and is never sent a second time.
+    package func retryFailed(_ invitee: Invitee? = nil) {
+        guard case .finished(let finished) = state else { return }
+        let failed = finished.filter { result in
+            guard invitee == nil || result.invitee == invitee else { return false }
             switch result.outcome {
-            case .invited?, .alreadyMember?, .invitedByEmail?, nil: true
-            case .failed?, .notInvitedByEmail?: false
+            case .failed?, .notInvitedByEmail?: return true
+            case .invited?, .alreadyMember?, .invitedByEmail?, nil: return false
             }
         }
-        let failed = finished.filter { !kept.contains($0) }.map(\.invitee)
-        guard !failed.isEmpty else {
-            return
-        }
-        results = kept
-        queue = failed
-        invitees = kept.map(\.invitee) + failed
+        guard !failed.isEmpty else { return }
+        results = finished.filter { !failed.contains($0) }
+        queue = failed.map(\.invitee)
         next()
     }
 
@@ -257,17 +274,21 @@ package final class InviteModel: StateModel<InviteState> {
         queue = []
         results = []
         invitees = []
+        activeInvitee = nil
         move(to: .editing([]))
     }
 
     /// Invites the next person, or finishes.
     private func next() {
+        let ordered = invitees.compactMap { invitee in results.first { $0.invitee == invitee } }
         guard !queue.isEmpty else {
-            move(to: .finished(results))
+            activeInvitee = nil
+            move(to: .finished(ordered))
             return
         }
         let invitee = queue.removeFirst()
-        move(to: .inviting(done: results, remaining: queue.count + 1))
+        activeInvitee = invitee
+        move(to: .inviting(done: ordered, remaining: queue.count + 1))
         let inviter = inviter
         let addresses = addresses
         let room = room

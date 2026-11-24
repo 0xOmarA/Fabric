@@ -5,7 +5,7 @@ internal import FabricPresentation
 /// The places the main window showed, for Go › Back and Go › Forward (ES 1.8.8, ⌘[ and ⌘]).
 ///
 /// Every conversation the window shows is visited, and so is every message it lands on (a link, a search result, a
-/// notification), also inside the conversation already shown; visiting what is current changes nothing, so Back and
+/// notification), also inside the conversation already shown, and every header tab the person chooses in it; visiting what is current changes nothing, so Back and
 /// Forward, which show the entry they move to, never add an entry of their own. Before the window moves on, the entry it
 /// leaves keeps where the person was reading (`keepPlace(_:)`), so Back returns to that row at the same offset. Visiting
 /// after going back drops the entries ahead, as a browser does. The history keeps the newest `limit` entries, so a long
@@ -60,6 +60,19 @@ nonisolated package struct NavigationHistory: Sendable, Equatable {
         }
         entries[index].place = main
         entries[index].threadPlace = places.thread.flatMap { $0.timeline.room == main.timeline.room ? $0 : nil }
+    }
+
+    /// Discards visits to a withdrawn request and keeps the most recent place before it when it was current.
+    mutating func removeVisits(to room: RoomId) {
+        guard case .at(let index) = position else {
+            entries.removeAll { $0.room == room }
+            return
+        }
+        let discardedCurrent = entries[index].room == room
+        let earlier = entries.prefix(index).count { $0.room != room }
+        entries.removeAll { $0.room == room }
+        let remainingPosition = discardedCurrent ? earlier - 1 : earlier
+        position = entries.indices.contains(remainingPosition) ? .at(remainingPosition) : .empty
     }
 
     /// Whether a step in `direction` exists.
@@ -136,6 +149,21 @@ nonisolated package enum HistoryTarget: Sendable, Hashable {
     case conversation
     /// A message of it (a link, a search result, a notification), which Forward lands on again with its flash.
     case message(EventId)
+    /// One of its header's tabs other than Messages (Threads, Pins, Files), chosen by the person.
+    case tab(HeaderTab)
+
+    /// The target of choosing `tab`: the conversation for Messages, else the tab.
+    package init(tab: HeaderTab) {
+        self = tab == .messages ? .conversation : .tab(tab)
+    }
+
+    /// The header tab this target shows: its tab, else Messages.
+    package var tab: HeaderTab {
+        if case .tab(let tab) = self {
+            return tab
+        }
+        return .messages
+    }
 }
 
 /// Where the window stands in its history.

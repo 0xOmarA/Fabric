@@ -127,33 +127,44 @@ package struct SetFullyReadCommand: CommandPayload {
     }
 }
 
-/// Sets or clears the room's `m.marked_unread` flag (DC 11.5 `setMarkedUnread`, U13).
+/// Sets or clears the room's `m.marked_unread` flag (DC 11.5 `setMarkedUnread`, U13). Set with `from`, the room is unread
+/// from that message of its main timeline (Mark Unread from Here): the New line moves above it and the room counts it and
+/// every later message, until the person reads the room again; the boundary is published inside the flag's own document
+/// (`MarkedUnreadContent.unreadFromKey`), which only the account can read.
 package struct SetMarkedUnreadCommand: CommandPayload {
     /// `sync.setMarkedUnread`.
     package static let kind = CommandKindID("sync.setMarkedUnread")
-    /// One encoding so far.
+    /// One encoding so far; `from` is optional in it, so a command stored before it existed decodes unchanged.
     package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room.
     package let room: RoomId
     /// The flag.
     package let flag: MarkedUnread
+    /// The message the room is unread from, for a flag set from a message; nil for the room-level flag.
+    package let from: EventId?
 
-    /// A command from its parts.
-    package init(room: RoomId, flag: MarkedUnread) {
+    /// A command from its parts; `from` is read only with `flag` `.yes`.
+    package init(room: RoomId, flag: MarkedUnread, from: EventId? = nil) {
         self.room = room
         self.flag = flag
+        self.from = flag == .yes ? from : nil
     }
 
-    /// Decodes `{room, unread}`.
+    /// Decodes `{room, unread, from?}`.
     package init(json: JSONView) throws(JSONDecodingError) {
         room = try json.decode(RoomId.self, at: "room")
         flag = try json.decode(Bool.self, at: "unread") ? .yes : .no
+        let boundary = try json.decodeIfPresent(EventId.self, at: "from")
+        from = flag == .yes ? boundary : nil
     }
 
-    /// Encodes `{room, unread}`.
+    /// Encodes `{room, unread, from?}`.
     package func jsonValue() -> JSONValue {
-        ["room": room.jsonValue(), "unread": .bool(flag == .yes)]
+        guard let from else {
+            return ["room": room.jsonValue(), "unread": .bool(flag == .yes)]
+        }
+        return ["room": room.jsonValue(), "unread": .bool(flag == .yes), "from": from.jsonValue()]
     }
 }
 

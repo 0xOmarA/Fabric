@@ -63,18 +63,43 @@ struct TranscriptSendingTests {
         let fixes = try phases.enumerated().map { index, phase in try #require(SendingFixes(try Self.echoItem("f\(index)", phase: phase), server: "example.org")) }
 
         // Assert
-        #expect(fixes.map(\.inline) == [.tryAgain, .tryAgain, .tryAgain, .tryAgain, .tryAgain, .tryAgain, nil, nil, .tryAgain, .sendAsFile, nil])
+        #expect(fixes.map(\.inline) == [.tryAgain, nil, .tryAgain, .tryAgain, .tryAgain, .tryAgain, nil, nil, .tryAgain, .sendAsFile, nil])
         #expect(
             fixes.map(\.actions) == [
-                [.tryAgain, .deleteUnsent, .copy], [.tryAgain, .deleteUnsent, .copy], [.learnMore, .tryAgain, .deleteUnsent, .copy],
+                [.tryAgain, .deleteUnsent, .copy], [.deleteUnsent, .copy], [.learnMore, .tryAgain, .deleteUnsent, .copy],
                 [.tryAgain, .deleteUnsent, .copy], [.contactAdministrator, .tryAgain, .deleteUnsent, .copy], [.tryAgain, .deleteUnsent, .copy],
                 [.deleteUnsent, .copy], [.deleteUnsent, .copy], [.tryAgain, .deleteUnsent], [.sendAsFile, .deleteUnsent, .copy], [.sendAnyway, .deleteUnsent],
             ])
         #expect(fixes[0].reasons == ["Your server didn't respond, so this message wasn't sent."])
+        #expect(fixes[1].reasons == ["You are not allowed to do that here."])
+        let unknown = try #require(SendingFixes(try Self.echoItem("unknown", phase: .failed(.rejected(try ErrorCode("M_UNKNOWN")))), server: "example.org"))
+        #expect(unknown.inline == .tryAgain && unknown.actions.first == .tryAgain)
+        let refused = try Self.echoItem("refused", phase: phases[1])
+        #expect(SendingState(refused) == .failure("Not delivered · You are not allowed to do that here."))
         #expect(fixes[2].reasons.map(Self.withoutIsolates) == ["You've reached a limit on your account at example.org.", "Your server says this limit can be raised."])
         #expect(fixes[5].reasons.map(Self.withoutIsolates) == ["example.org has reached a usage limit.", "Administrator: call Sam"])
         #expect(SendingFixes(try Self.echoItem("sent", phase: .sent(try EventId("$sent"))), server: "example.org") == nil)
         #expect(SendingFixes(try Self.echoItem("queued", phase: .queued), server: "example.org") == nil)
+    }
+
+    /// A usable administrator link wins, otherwise the fix menu can open the published support contacts.
+    @Test func resourceLimitOffersPublishedSupportOnlyWithoutAnAdministratorLink() throws {
+        // Arrange
+        let fallback = ResourceLimit(adminContact: nil, message: nil)
+        let direct = ResourceLimit(adminContact: UserText("mailto:support@example.org"), message: nil)
+        let message = try Self.echoItem("usage-limit", phase: .failed(.resourceLimited(fallback)))
+        let withLink = try Self.echoItem("direct-support", phase: .failed(.resourceLimited(direct)))
+
+        // Act
+        let unknown = SendingFixes(message, server: "example.org")
+        let published = SendingFixes(message, server: "example.org", serverSupportAvailable: true)
+        let administrator = SendingFixes(withLink, server: "example.org", serverSupportAvailable: true)
+
+        // Assert
+        #expect(unknown?.actions == [.tryAgain, .deleteUnsent, .copy])
+        #expect(published?.actions == [.contactServerSupport, .tryAgain, .deleteUnsent, .copy])
+        #expect(published?.inline == .tryAgain)
+        #expect(administrator?.actions == [.contactAdministrator, .tryAgain, .deleteUnsent, .copy])
     }
 
     /// A message the trust policy holds back offers what 3.12.2 lists for it: with the people holding it known, Review
@@ -299,8 +324,8 @@ struct TranscriptSendingTests {
         #expect(shown[0].button == nil && shown[0].line == "Loading messages…" && shown[0].spins)
         #expect(shown[1].button == nil && shown[1].line == "Loading messages…" && shown[1].spins)
         #expect(shown[2].button == nil && shown[2].line == "Offline" && !shown[2].spins)
-        #expect(shown[3].button == "Couldn't load messages. Try again" && shown[3].line == nil && !shown[3].spins)
-        #expect(shown[4].button == "Couldn't load messages. Try again" && !shown[4].spins)
+        #expect(shown[3].button == "Try Again" && shown[3].line == "Couldn't load messages." && !shown[3].spins)
+        #expect(shown[4].button == "Try Again" && shown[4].line == "Couldn't load messages." && !shown[4].spins)
         #expect(actions == [[], [], [], [.loadMissing], [.loadMissing]])
     }
 
@@ -395,6 +420,22 @@ struct TranscriptSendingTests {
         view.layoutSubtreeIfNeeded()
         view.layout()
         return view
+    }
+
+    /// Delete is unavailable for a suspended send whose request may already have reached the server.
+    @Test func suspendedSendUsesTheSameWithdrawalGateAsAnOfflineSend() throws {
+        // Arrange
+        var echo = try Self.echoItem("suspended", phase: .sending, queue: .parked(.accountRestricted))
+        echo.withdrawal = .tooLate
+
+        // Act
+        let uncertain = SendingFixes(echo, server: "example.org")
+        echo.withdrawal = .possible
+        let cancellable = SendingFixes(echo, server: "example.org")
+
+        // Assert
+        #expect(uncertain?.actions == [.copy])
+        #expect(cancellable?.actions == [.deleteUnsent, .copy])
     }
 
     /// An own echo row of transaction `id`, starting a run with the account named Noor, stamped at 9:00 AM.

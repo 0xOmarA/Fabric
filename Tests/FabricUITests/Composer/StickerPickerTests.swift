@@ -1,5 +1,6 @@
 import AppKit
 import FabricAPI
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricProtocol
@@ -142,13 +143,13 @@ struct StickerPickerTests {
         }
         picker.show(from: NSView())
         let cell = try #require(picker.pickerView.grid.cells.first)
-        let enter = try #require(
-            NSEvent.mouseEvent(
-                with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 0,
-                pressure: 0))
+        let grid = picker.pickerView.grid
+        let centre = cell.convert(CGPoint(x: cell.bounds.midX, y: cell.bounds.midY), to: nil)
+        grid.hover.pointerSource = { centre }
+        grid.updateTrackingAreas()
 
         // Act
-        cell.mouseEntered(with: enter)
+        grid.hover.recompute(.move)
         let footer = picker.pickerView.footerBody.stringValue
         let afterHover = chosen
         let shownBeforeClick = recorder.isVisible(.stickerPicker)
@@ -162,6 +163,48 @@ struct StickerPickerTests {
         #expect(visibleWhenChosen == [false])
         #expect(!picker.isShown)
         #expect(!cell.acceptsFirstMouse(for: nil))
+    }
+
+    /// Stationary hover scrolls to the right face without stealing the keyboard's preview.
+    @Test func keyboardScrollKeepsStickerPreviewUntilPointerMoves() throws {
+        // Arrange
+        let pack = ImagePackID(room: Self.design, stateKey: "sticker-grid")
+        let stickers = try (0..<40).map { index in
+            StickerChoice(pack: pack, image: ImagePackImage(shortcode: "sticker-\(index)", url: try MxcUri("mxc://example.org/sticker-\(index)")))
+        }
+        let (picker, _) = Self.picker(recents: stickers)
+        picker.show(from: NSView())
+        let view = picker.pickerView
+        let grid = view.grid
+        let scroll = try #require(grid.enclosingScrollView)
+        let clip = scroll.contentView
+        view.layoutSubtreeIfNeeded()
+        let first = try #require(grid.cells.first)
+        var point = first.convert(CGPoint(x: first.bounds.midX, y: first.bounds.midY), to: nil)
+        grid.hover.pointerSource = { point }
+        grid.updateTrackingAreas()
+
+        // Act
+        grid.hover.recompute(.move)
+        grid.moveSelection(by: 0)
+        grid.moveSelection(by: 20)
+        let previous = grid.hover.current
+        let origin = clip.bounds.origin
+        let row = StickerGridView.cell
+        let nextY = origin.y >= row ? origin.y - row : origin.y + row
+        clip.setBoundsOrigin(CGPoint(x: origin.x, y: nextY))
+        grid.viewportDidScroll()
+        let keyboard = try #require(grid.selectedSticker)
+        let footerWhileStill = view.footerBody.stringValue
+        let index = try #require(grid.hover.current)
+        let underPointer = try #require(stickers.indices.contains(index) ? stickers[index] : nil)
+        point.x += 1
+        grid.hover.recompute(.move)
+
+        // Assert
+        #expect(grid.cells.count(where: \.isSelected) == 1)
+        #expect(index != previous && underPointer != keyboard && footerWhileStill == keyboard.label)
+        #expect(grid.selectedSticker == keyboard && view.footerBody.stringValue == underPointer.label)
     }
 
     /// The keyboard: arrows move the selection and send nothing; Return chooses the selected sticker; Escape closes and
@@ -434,7 +477,10 @@ struct StickerPickerTests {
             packs: [ManagedPack(id: party, state: .available(name: "Party", room: "Design Review", avatar: nil)), ManagedPack(id: gone, state: .unavailable)],
             images: RecordingInlineImages(delivering: nil))
         var removed: [ImagePackID] = []
-        sheet.onRemove = { removed.append($0) }
+        sheet.onRemove = { id, finished in
+            removed.append(id)
+            finished(true)
+        }
         var done = 0
         sheet.onDone = { done += 1 }
         sheet.loadView()
@@ -456,6 +502,94 @@ struct StickerPickerTests {
         #expect(!sheet.empty.isHidden)
         #expect(sheet.empty.stringValue == "You don't use any packs in all conversations.")
         #expect(done == 1)
+    }
+
+    /// The empty modal retains the common width, heading, dismiss control and primary action.
+    @Test func emptyPackSheetUsesTheSharedModalControls() throws {
+        // Arrange
+        let controller = ManagePacksViewController(packs: [], images: RecordingInlineImages(delivering: nil))
+        var dismissals = 0
+        controller.onDone = { dismissals += 1 }
+
+        // Act
+        let sheet = try #require(controller.view as? FormSheetView)
+        sheet.setFrameSize(sheet.fittingSize)
+        sheet.layoutSubtreeIfNeeded()
+        sheet.close.performClick(nil)
+
+        // Assert
+        #expect(sheet.bounds.width == 420)
+        #expect(sheet.titleLabel.font?.pointSize == 22 && sheet.close.bounds.size == CGSize(width: 28, height: 28))
+        #expect(controller.done.style == .green && controller.done.keyEquivalent == "\r")
+        #expect(!controller.emptyCard.isHidden && controller.emptyCard.bounds.height > controller.empty.bounds.height)
+        #expect(dismissals == 1)
+    }
+
+    /// A refused write leaves the unavailable pack visible and Retry can record the same removal.
+    @Test func refusedPackRemovalRetainsTheRowUntilRetryRecords() throws {
+        // Arrange
+        let id = ImagePackID(room: Self.design, stateKey: "party")
+        let sheet = ManagePacksViewController(packs: [ManagedPack(id: id, state: .unavailable)], images: RecordingInlineImages(delivering: nil))
+        var answer: (@MainActor (Bool) -> Void)?
+        var writes: [ImagePackID] = []
+        sheet.onRemove = { pack, finished in
+            writes.append(pack)
+            answer = finished
+        }
+        sheet.loadView()
+        let row = try #require(sheet.rows.first)
+
+        // Act
+        row.remove.performClick(nil)
+        let pending = sheet.rows.count == 1 && !row.remove.isEnabled && sheet.empty.isHidden
+        answer?(false)
+        let refused = sheet.rows.count == 1 && row.remove.title == L10n.designTryAgain() && row.remove.isEnabled
+        let error = sheet.feedback.stringValue
+        row.remove.performClick(nil)
+        answer?(true)
+
+        // Assert
+        #expect(pending && refused)
+        #expect(error == L10n.managePacksRemoveFailed())
+        #expect(writes == [id, id] && sheet.rows.isEmpty && !sheet.empty.isHidden)
+    }
+
+    /// Twelve packs scroll while a short sheet keeps Done in view.
+    @Test func packSheetKeepsDoneOutsideItsBoundedViewport() {
+        // Arrange
+        let packs = (0..<12).map { ManagedPack(id: ImagePackID(room: Self.design, stateKey: "pack-\($0)"), state: .unavailable) }
+        let sheet = ManagePacksViewController(packs: packs, images: RecordingInlineImages(delivering: nil), availableHeight: 480)
+
+        // Act
+        let view = sheet.view
+        view.setFrameSize(view.fittingSize)
+        view.layoutSubtreeIfNeeded()
+        let done = view.convert(sheet.done.bounds, from: sheet.done)
+
+        // Assert
+        #expect(sheet.rows.count == 12 && sheet.list.rows.frame.height == 528)
+        #expect(sheet.list.hasVerticalScroller && sheet.list.bounds.height < sheet.list.rows.frame.height)
+        #expect(view.bounds.height <= 480 && view.bounds.contains(done) && !sheet.done.isHidden)
+    }
+
+    /// An unreadable catalogue stays unavailable through a query and offers Retry.
+    @Test func searchingAnUnreadableCatalogueOffersRetryInsteadOfNoMatch() {
+        // Arrange
+        let unavailable = StickerPickerContent(shelf: StickerShelf(available: []), recents: [], encrypted: false, locale: .current, unavailable: true)
+        let imageSource = RecordingInlineImages(delivering: nil)
+        let controller = StickerPickerController(content: unavailable, images: imageSource, presentation: .offscreen(SurfaceRecorder()))
+        let picker = controller.pickerView
+        var retries = 0
+        picker.onRetryCatalogue = { retries += 1 }
+
+        // Act
+        picker.filter("plane")
+        let shown = !picker.retryCatalogue.isHidden
+        _ = picker.retryCatalogue.accessibilityPerformPress()
+
+        // Assert
+        #expect(shown && retries == 1)
+        #expect(picker.emptyTitle.stringValue == L10n.stickerPickerCatalogueFailed())
     }
 
     /// A pack landing while the person is in Recents leaves them in Recents, with its stickers as they were, and adds

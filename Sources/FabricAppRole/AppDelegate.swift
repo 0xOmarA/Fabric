@@ -205,6 +205,8 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVali
     @objc package func declineCall(_ sender: Any?) { forward(.declineCall, sender) }
     /// Help › Fabric Help.
     @objc package func showFabricHelp(_ sender: Any?) { forward(.showFabricHelp, sender) }
+    /// Forwards the Help shortcut command through the normal menu route.
+    @objc package func showKeyboardShortcuts(_ sender: Any?) { forward(.showKeyboardShortcuts, sender) }
     /// Help › Export Logs….
     @objc package func exportLogs(_ sender: Any?) { forward(.exportLogs, sender) }
     /// Help › Report a Problem….

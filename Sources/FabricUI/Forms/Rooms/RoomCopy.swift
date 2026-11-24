@@ -64,6 +64,8 @@ nonisolated package enum RoomCopy {
         case .inviteeInvalid(let entry): "\"\(entry)\" is not a Matrix ID."
         case .topicTooLong(let maximum): "A topic can have at most \(maximum) characters."
         case .restrictionNotOffered: "This server cannot create a room limited to a space's members."
+        case .requestsNotOffered: "This server can't create a room using that request-to-join rule."
+        case .allowedSpaceMissing: "Choose at least one space whose members can join."
         case .coCreatorsNotOffered: "This server cannot create rooms with co-creators."
         case .coCreatorInvalid(let entry): "\"\(entry)\" is not a Matrix ID."
         case .refused(.versionNotOffered): "This server offers no room version for these choices."
@@ -132,6 +134,7 @@ nonisolated package enum RoomCopy {
         switch problem {
         case .nobody: "Name at least one person."
         case .invalid(let entry): "\"\(entry)\" is not a Matrix ID."
+        case .notAllowed: "You can no longer add people to this conversation."
         }
     }
 

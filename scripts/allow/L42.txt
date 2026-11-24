@@ -96,3 +96,4 @@ Tests/FabricCapabilityTests/:OpenConnectionLedger  # boundary: the debug build's
 Tests/FabricCapabilityTests/:KeyExportVerifier  # value: RunSecretsLogCapabilityTests opens the key file the app wrote to learn which room keys the run held; the export is not its subject, the logs are
 Tests/FabricCapabilityTests/:KeyExportDecryptor  # value: RunSecretsLogCapabilityTests reads the room keys out of the key file the app wrote, as the list of secrets to search the logs for
 Tests/FabricCapabilityTests/:RecordedLinkOpener  # boundary: the browser and the apps links and files open in, the recorder a test copy uses instead of the Mac's own, so no test opens anything on this Mac
+Tests/FabricCapabilityTests/:PersonSuggestion  # value: the person a user picks in the role member picker, which the prompt double answers with; the role it gives on the server is the subject

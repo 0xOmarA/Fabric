@@ -134,7 +134,7 @@ let nodes: [Node] = [
     Node(name: "FabricHostKit", level: 10, kind: .testSupport, deps: ["FabricAgentAccess", "FabricAgentAccessFixtures", "FabricRuntime", "FabricPlatform", "FabricTestDoubles", "FabricAccount", "FabricNet", "FabricNotify", "FabricStore", "FabricSync", "FabricE2EE", "FabricWork", "FabricCrypto", "FabricStringsBase", "FabricRichText", "FabricAPI", "FabricPresentation", "FabricSearch", "FabricMCP", "FabricMCPRelay", "FabricMCPTesting", "FabricTestTime"]),
     Node(name: "FabricHost", level: 11, kind: .executable(.none, linker: webRTCRpaths, implicitImports: []), deps: ["FabricHostKit"]),
     Node(name: "FabricBench", level: 10, kind: .executable(.none, linker: [], implicitImports: []), deps: ["FabricRuntime", "FabricTestDoubles", "FabricTextLayout", "FabricMedia", "FabricRichText", "FabricNet", "FabricAPI", "FabricSync", "FabricStore", "FabricProtocol", "FabricE2EE", "FabricCrypto", "FabricAccount", "FabricWork", "FabricTestScratch"]),
-    Node(name: "FabricPlatformProbe", level: 10, kind: .executable(.none, linker: webRTCRpaths, implicitImports: []), deps: ["FabricPlatform", "FabricAccount", "FabricRuntime", "FabricNotify", "FabricStore", "FabricMCP", "FabricMCPTesting", "FabricUI"]),
+    Node(name: "FabricPlatformProbe", level: 10, kind: .executable(.none, linker: webRTCRpaths, implicitImports: []), deps: ["FabricPlatform", "FabricAccount", "FabricRuntime", "FabricNotify", "FabricStore", "FabricMCP", "FabricMCPTesting", "FabricUI", "FabricComponents"]),
     Node(name: "FabricTestDriver", level: 10, kind: .executable(.mainActor, linker: [.linkedFramework("ScreenCaptureKit")], implicitImports: []), deps: []),
     Node(name: "Fabric", level: 11, kind: .executable(.none, linker: webRTCRpaths, implicitImports: ["FabricCore"]), deps: ["FabricAppRole", "FabricAgentRole"]),
 ]
@@ -287,10 +287,15 @@ let buildIdentityDefines: [SwiftSetting] = {
 /// tests stay in FabricSearchTests beside the search fixtures they use (`Tests/FabricSearchTests/Support`).
 let testedWith: [String: String] = ["FabricSearchEngine": "FabricSearch", "FabricSearchWiring": "FabricSearch"]
 
-/// Modules every file of a target sees without importing them: FabricSearchEngine is built on FabricSearch's types and
-/// was part of it, and FabricSearchTests tests both, so a file that moves from `Sources/FabricSearch/<folder>` to
-/// `Sources/FabricSearchEngine/<folder>`, and every test of it, compiles as it is (G10).
-let implicitImportsByTarget: [String: [String]] = ["FabricSearchEngine": ["FabricSearch"], "FabricSearchTests": ["FabricSearchEngine"]]
+/// Modules every file of a target sees without importing them. The search targets share types across the former
+/// FabricSearch boundary (G10). UI tests see the kit that supplies the members of the app's views.
+let implicitImportsByTarget: [String: [String]] = [
+    "FabricSearchEngine": ["FabricSearch"],
+    "FabricSearchTests": ["FabricSearchEngine"],
+    "FabricUITests": ["FabricComponents"],
+    "FabricAppRoleTests": ["FabricComponents"],
+    "FabricDesignTests": ["FabricComponents"],
+]
 
 /// Swift settings of a node: the strict set, the debug build and symbol graph flags, plus main-actor default isolation
 /// and implicit imports where the node asks for them.
@@ -380,7 +385,9 @@ func unitTestDependencies(of library: String) -> [String] {
 /// Test support a library's unit tests take beyond what its reach calls for: the search writer's tests drive the
 /// generated corpus of the search yardstick (`FabricTestSearchQuality`).
 let unitTestExtras: [String: [String]] = [
+    "FabricAppRole": ["FabricComponents"],
     "FabricCallMedia": ["FabricTestHarness"],
+    "FabricComponents": ["FabricRichText", "FabricTextLayout"],
     "FabricUI": ["FabricComponents"],
     "FabricSearch": ["FabricTestSearchQuality", "FabricAccount", "FabricCrypto", "FabricNotify", "FabricE2EE"],
 ]
@@ -405,7 +412,7 @@ let suiteTests: [Target] = [
     testTarget(
         "FabricDesignTests",
         depending: [
-            "FabricAppRole", "FabricUI", "FabricPresentation", "FabricRuntime", "FabricAccount", "FabricStore", "FabricNet", "FabricTestHarness",
+            "FabricAppRole", "FabricUI", "FabricComponents", "FabricPresentation", "FabricRuntime", "FabricAccount", "FabricStore", "FabricNet", "FabricTestHarness",
             "FabricTestServer", "FabricTestScratch", "FabricTestScratchTesting", "FabricTestStore", "FabricStrings", "FabricMedia",
             "FabricTestSearchQuality",
         ],

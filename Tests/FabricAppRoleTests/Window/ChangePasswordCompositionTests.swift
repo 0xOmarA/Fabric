@@ -90,6 +90,7 @@ struct ChangePasswordCompositionTests {
         let window = try #require(composition.window)
         let key = try #require(window.session?.surface.key, "\(signIn.model.state)")
         let row = try await composition.process?.registry.account(key)
+        window.firstRun?.finished()
         window.openSettings(.account(key, tab: .accountInformation))
         let panes = try #require(window.settings?.panes)
         _ = panes.view(for: .account(key, tab: .accountInformation))

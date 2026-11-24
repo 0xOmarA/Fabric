@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 package import FabricPresentation
 package import SwiftUI
 
@@ -35,56 +36,31 @@ package struct OwnDeviceRequestLineView: View {
     }
 
     /// The line's height ([C36]).
-    package static let height: CGFloat = 28
+    package static let height = DeviceRequestMetrics.height
     /// The glyph column's leading edge.
-    package static let glyphLeading: CGFloat = 16
+    package static let glyphLeading = DeviceRequestMetrics.margin
     /// The glyph column's width (x 16 to 34).
-    package static let glyphColumn: CGFloat = 18
+    package static let glyphColumn = DeviceRequestMetrics.glyphColumn
     /// The text's leading edge.
-    package static let textLeading: CGFloat = 42
+    package static let textLeading = DeviceRequestMetrics.textLeading
     /// The button's trailing inset from the pane's edge.
-    package static let buttonTrailing: CGFloat = 16
+    package static let buttonTrailing = DeviceRequestMetrics.margin
     /// The glyph's size.
-    package static let glyphSize: CGFloat = 13
+    package static let glyphSize = DeviceRequestMetrics.glyphSize
     /// The least space between the sentence and the button.
-    package static let buttonGap: CGFloat = 6
+    package static let buttonGap = DeviceRequestMetrics.actionGap
     /// The text's size ([C36]'s `healthLine`).
-    package static let textSize: CGFloat = 12.5
+    package static let textSize = DeviceRequestMetrics.textSize
 
-    /// The line: the widest form that fits the pane, the last form shrinking to any width.
+    /// The component fits the widest sentence the health area can display.
     package var body: some View {
-        let forms = line.namelessForms
-        let rests = line.namedRests
-        ViewThatFits(in: .horizontal) {
-            ForEach(rests, id: \.self) { rest in
-                row(glyph: true) { named(rest, capped: false) }
-            }
-            if line.name != nil {
-                row(glyph: true) { named(rests[rests.count - 1], capped: true) }
-            }
-            ForEach(forms, id: \.self) { form in
-                row(glyph: true) { text(form).fixedSize() }
-            }
-            row(glyph: false) { text(forms[forms.count - 1]).fixedSize() }
-            row(glyph: false) { text(forms[forms.count - 1]).truncationMode(.tail) }
-        }
-        .frame(height: Self.height)
-        .help(line.help)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(line.sentence)
-    }
-
-    /// One form of the line: the glyph in its column (or the sentence from the column's edge without it), the sentence,
-    /// at least `buttonGap`, and the button 16 pt from the edge.
-    private func row(glyph shown: Bool, @ViewBuilder sentence: () -> some View) -> some View {
-        HStack(spacing: 0) {
-            if shown {
-                glyph.frame(width: Self.glyphColumn).padding(.leading, Self.glyphLeading)
-                sentence().accessibilityHidden(true).padding(.leading, Self.textLeading - Self.glyphLeading - Self.glyphColumn).layoutPriority(1)
-            } else {
-                sentence().accessibilityHidden(true).padding(.leading, Self.glyphLeading).layoutPriority(1)
-            }
-            Spacer(minLength: Self.buttonGap)
+        let ink = FabricColor.color(.theme(.listMeta), contrast: contrast)
+        let glyph = SymbolUse(line.glyph.symbolName, Self.glyphSize, rendering: .hierarchical)
+        DeviceRequestLayout(
+            name: line.name, subject: line.quotedName, endings: line.namedRests, shortForms: line.namelessForms, sentence: line.sentence,
+            help: line.help, glyph: FabricSymbol.image(glyph, hierarchicalColour: ink), font: Font(FabricFont.font(.healthLine)),
+            ink: Color(nsColor: FabricColor.color(.theme(.listText), contrast: contrast))
+        ) {
             button
         }
     }
@@ -94,42 +70,6 @@ package struct OwnDeviceRequestLineView: View {
         Button(line.action.title) { perform(line.action) }.controlSize(.small).fixedSize().accessibilityLabel(line.action.title)
             .environment(\.colorScheme, buttonScheme)
             .accessibilityHint(line.help)
-            .padding(.trailing, Self.buttonTrailing)
-    }
-
-    /// The device glyph in `listMeta`.
-    private var glyph: some View {
-        let ink = FabricColor.color(.theme(.listMeta), contrast: contrast)
-        let use = SymbolUse(DeviceListCard.symbolName(line.glyph), Self.glyphSize, rendering: .hierarchical)
-        return Image(nsImage: FabricSymbol.image(use, hierarchicalColour: ink) ?? NSImage()).accessibilityHidden(true)
-    }
-
-    /// The quoted name and `rest`; `capped` offers the name only a short ideal width, so the form fits when a middle
-    /// truncation of the name does.
-    private func named(_ rest: String, capped: Bool) -> some View {
-        HStack(spacing: 0) {
-            if let name = line.name {
-                text("“").fixedSize()
-                if capped {
-                    text(name).truncationMode(.middle).frame(minWidth: 0, idealWidth: Self.cappedName, alignment: .leading)
-                } else {
-                    text(name).fixedSize()
-                }
-                text("”").fixedSize()
-            } else {
-                text(line.quotedName).fixedSize()
-            }
-            text(rest).fixedSize()
-        }
-    }
-
-    /// The ideal width a truncated name is offered.
-    private static let cappedName: CGFloat = 44
-
-    /// `string` in the line's type and `listText`.
-    private func text(_ string: String) -> some View {
-        Text(string).font(Font(FabricFont.font(.healthLine))).foregroundStyle(Color(nsColor: FabricColor.color(.theme(.listText), contrast: contrast)))
-            .lineLimit(1)
     }
 
     /// The button's colour scheme: the list pane's tone in this appearance ([C32]).

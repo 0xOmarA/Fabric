@@ -20,7 +20,8 @@ struct MentionsFromHistoryCapabilityTests {
     /// Bob mentions Alice in the encrypted Secret plans twice while only her first Mac exists, which backs the room's key up:
     /// an old mention, 25 plain messages, then a recent one. Her new Mac signs in, opens the Mentions tab, and enters the
     /// recovery key: the recent mention, which its first sync stored undecryptable, appears in the tab without the
-    /// conversation being opened, and the end line says older encrypted messages are still to be read; nothing notifies and
+    /// conversation being opened (the launch opens none), and the end line says older
+    /// encrypted messages are still to be read; nothing notifies and
     /// nothing is sent. Its row opens the conversation at the message; scrolling back there loads the old mention, which
     /// takes its place below, and once the conversation is read back to its start the end line says there is nothing older.
     @Test(arguments: HomeserverKind.allCases) func encryptedMentionsFromBeforeThisMacAppearOnceReadable(on server: HomeserverKind) async throws {
@@ -48,6 +49,8 @@ struct MentionsFromHistoryCapabilityTests {
                 _ = try await bob.sendText("plain message \(number)", to: room)
             }
             let recent = try await Self.sendMention(of: alice.userID, saying: "and the new one?", as: bob, to: room)
+            let lobby = try await bob.createRoom(named: "Lobby", encryption: .plain, members: [alice])
+            _ = try await bob.sendText("Welcome", to: lobby)
             let backup = try #require(try await scenario.server.backupVersion(as: alice))
             try await first.settle("Bob's room key backed up", untilAsync: {
                 let sessions = try? await scenario.server.backedUpSessions(in: room, version: backup.version, as: alice)

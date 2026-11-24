@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricAPI
 package import FabricPresentation
 internal import FabricMedia
@@ -10,7 +10,6 @@ internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
 package import FabricTextLayout
-internal import FabricStrings
 
 /// One timeline row (ES 1.8.5, 1.8.9): a reusable, layer-backed, manually framed view that only assigns values
 /// computed before it was configured.
@@ -20,7 +19,7 @@ internal import FabricStrings
 /// children. The same actions are in the context menu and the hover bar, and the gap row's button loads history, so
 /// no action needs a pointer (C102). A row that gains keyboard or accessibility focus tells the controller, which
 /// re-posts focus to the same item's row view after an update that replaced it (attack R1-P16).
-package final class TimelineRowView: NSTableRowView {
+package final class TimelineRowView: TranscriptRowChrome {
     /// The growth of the system's context menu this row built last (`menu(for:)`), while it may show.
     private var contextGrowth: MessageMenuGrowth?
     /// The texts other than the message's own.
@@ -29,15 +28,19 @@ package final class TimelineRowView: NSTableRowView {
     private var datePill: DatePillView?
     /// The message's text.
     private let messageText = MessageTextView()
+    /// The measured disclosure at the end of a compact long message.
+    private let expandBody = MessageBodyExpandButton()
     /// A media row's box.
     private let media = MediaBoxView()
     /// The target over a file's card or a picture's name line, which opens the file on a click (C42).
-    let openTarget = RowOpenTargetView()
+    private lazy var openTarget = MessageOverlayTarget(role: .media, tracking: openTargetClick)
+    /// Tracking shared with the file target and exposed for pointer policy checks.
+    let openTargetClick = RowClickTarget()
     /// The full date and time over the message's time, as its tooltip (C40).
-    private let timeTip = TimeTipView()
+    private let timeTip = MessageOverlayTarget(role: .timestamp(afterAnswering: TimelineMessageElement.afterAnswering), tracking: RowClickTarget())
     /// The view over the message's time (its tooltip, and its link where the handler makes times links), for tests that
     /// click it.
-    package var timeLink: TimeTipView {
+    package var timeLink: MessageOverlayTarget {
         timeTip
     }
     /// The message's words, for tests that click or drag on them.
@@ -47,7 +50,7 @@ package final class TimelineRowView: NSTableRowView {
     /// The gap row's button.
     private let gapButton = KeyStopButton()
     /// The gap row's progress.
-    private let spinner = GapSpinner()
+    private let spinner = WaitingSpinner()
     /// The failure line's inline fix (DESIGN 3.12.1); not an element of its own: VoiceOver reaches it through Options and
     /// the row's actions.
     private let fixButton = RowFixButton()
@@ -69,7 +72,8 @@ package final class TimelineRowView: NSTableRowView {
     /// One transparent target per answer over its voters' faces, which opens Poll Details (DESIGN C44).
     var pollFaceTargets: [PollFacesTarget] = []
     /// A poll's End Poll… control, while the card offers it.
-    let pollEndButton = PollEndButton(frame: .zero)
+    let pollEndButton = PollEndButton(
+        title: L10n.actionEndPoll(), hint: L10n.timelineEndPollHelp(), font: RowLineStyle.failure.font, ink: FabricColor.color(.link))
     /// The action of the link after a notice's words, while it shows.
     private var inlineAction: TimelineRowAction?
     /// The Why? popover's content while it shows (tests read it).
@@ -81,6 +85,8 @@ package final class TimelineRowView: NSTableRowView {
     private let avatar = AvatarView(side: TimelineRowMetrics.avatarSide, surface: .card)
     /// The conversation intro's avatar.
     private let introAvatar = AvatarView(side: TimelineRowMetrics.introAvatarSide, surface: .card)
+    /// An invitation's 72 pt intro portrait (DESIGN 3.15.2).
+    private let invitationAvatar = AvatarView(side: TimelineRowMetrics.invitationAvatarSide, surface: .card)
     /// The direct conversation intro's View Profile button over the outline and title the row draws: it draws Slack's
     /// hover, pressed and focus states itself (`IntroProfileButtonView`).
     private let profileButton = IntroProfileButtonView()
@@ -90,7 +96,13 @@ package final class TimelineRowView: NSTableRowView {
     package let senderNameTarget = SenderTargetView()
     /// The tooltip over the "Not encrypted" mark (`RowDrawing.notEncrypted`); VoiceOver hears its sentence in the row's
     /// description, so the view is not an element of its own.
-    private let notEncryptedTip = RowToolTipView()
+    private let notEncryptedTip: PassThroughView = {
+        /// The tip's own target view.
+        let view = PassThroughView()
+        view.setAccessibilityElement(false)
+        view.isHidden = true
+        return view
+    }()
     /// The person whose profile the intro's button opens.
     private var profilePerson: UserId?
     /// A rich reply's context in the name row.
@@ -144,42 +156,8 @@ package final class TimelineRowView: NSTableRowView {
     /// The display settings the jump flash last changed under (tests and diagnostics): the timeline's, whose Reduce
     /// Motion decides whether a change fades; nil before the row showed a flash or its end.
     package private(set) var jumpOptions: DisplayOptions?
-    /// The flash's tint behind the row's content: a view of its own, which the table's handling of the row's own
-    /// background never touches.
-    private let jumpTint = NSView()
-    /// The flash's 3 pt bar on the row's leading edge.
-    private let jumpBar = NSView()
-    /// The open thread root's 3 pt `threadRootBar` on the row's leading edge, which gives its `threadRootTint` a shape
-    /// (C40's row tints, Differentiate Without Color); the jump flash's bar takes its place while it flashes, so the
-    /// row shows one bar.
-    private let threadBar = NSView()
     /// The parts the row frames by hand, mirrored in a right-to-left language.
     private var mirrored = MirroredParts()
-    /// The keyboard selection's 2 pt `accent` bar at the row's leading edge (C40).
-    private let selectionBar = NSView()
-    /// The keyboard focus ring: 2 pt of `focusRing`, inset 2 pt from the row, with 6 pt corners (C40).
-    private let focusRing = NSView()
-
-    /// The tint the jump flash draws now (tests and diagnostics): none without a flash.
-    package var jumpTintColour: CGColor? {
-        jumpTint.isHidden ? nil : jumpTint.layer?.backgroundColor
-    }
-    /// Whether the flash's bar shows (tests and diagnostics).
-    package var showsJumpBar: Bool {
-        !jumpBar.isHidden
-    }
-    /// The open thread root's bar as drawn now (tests and diagnostics): its colour and frame in the row, nil while the
-    /// row shows none.
-    package var threadRootBar: (colour: CGColor, frame: CGRect)? {
-        guard !threadBar.isHidden, let colour = threadBar.layer?.backgroundColor else {
-            return nil
-        }
-        return (colour, threadBar.frame)
-    }
-
-    /// The open thread root bar's identifier, through which the render sidecar names the view (DESIGN.md 5.5's
-    /// `fabric.part.<part>`).
-    package static let threadRootBarIdentifier = NSUserInterfaceItemIdentifier("fabric.part.thread-root-bar")
 
     /// An empty row; `configure` fills it.
     package override init(frame frameRect: NSRect) {
@@ -190,12 +168,16 @@ package final class TimelineRowView: NSTableRowView {
         lines.clipsToBounds = false
         layerContentsRedrawPolicy = .onSetNeedsDisplay
         for view in [
-            lines, avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext,
+            lines, avatar, introAvatar, invitationAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext,
             replyQuote, pills, repliesBar, inlineActionButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip,
+            expandBody,
         ] as [NSView] {
             addSubview(view)
         }
         openTarget.isHidden = true
+        expandBody.target = self
+        expandBody.action = #selector(activateMessageExpansion(_:))
+        expandBody.isHidden = true
         for target in [senderPictureTarget, senderNameTarget] {
             target.isHidden = true
             target.hideFromVoiceOver(because: .rowAction)
@@ -287,43 +269,7 @@ package final class TimelineRowView: NSTableRowView {
         }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        jumpTint.wantsLayer = true
-        jumpBar.wantsLayer = true
-        jumpTint.isHidden = true
-        jumpBar.isHidden = true
-        threadBar.wantsLayer = true
-        threadBar.isHidden = true
-        threadBar.identifier = Self.threadRootBarIdentifier
-        addSubview(jumpTint, positioned: .below, relativeTo: lines)
-        addSubview(threadBar)
-        addSubview(jumpBar)
-        for view in [selectionBar, focusRing] {
-            view.wantsLayer = true
-            view.isHidden = true
-            addSubview(view)
-        }
-        focusRing.layer?.borderWidth = Self.focusRingWidth
-        focusRing.layer?.cornerRadius = Self.focusRingRadius
-        focusRing.layer?.cornerCurve = .continuous
-    }
-
-    /// The focus ring's stroke (C40).
-    static let focusRingWidth: CGFloat = 2
-    /// The focus ring's inset from the row's edges (C40).
-    static let focusRingInset: CGFloat = 2
-    /// The focus ring's corner radius (C40).
-    static let focusRingRadius: CGFloat = 6
-    /// The keyboard selection bar's width (C40).
-    static let selectionBarWidth: CGFloat = 2
-
-    /// The keyboard selection's look as drawn now (tests read the layers, not the row's state): the accent bar's frame
-    /// and colour and the focus ring's frame, colour and corner radius; nil while the row shows no selection.
-    package var selectionLook: (bar: CGRect, barColour: CGColor?, ring: CGRect, ringColour: CGColor?, ringRadius: CGFloat)? {
-        updateLayer()
-        guard !selectionBar.isHidden, !focusRing.isHidden else {
-            return nil
-        }
-        return (selectionBar.frame, selectionBar.layer?.backgroundColor, focusRing.frame, focusRing.layer?.borderColor, focusRing.layer?.cornerRadius ?? 0)
+        installChrome(below: lines)
     }
 
     /// Shows the jump flash in `phase` (nil: none), the matched words on `searchMatchFill`: a phase change after the
@@ -343,48 +289,22 @@ package final class TimelineRowView: NSTableRowView {
         CATransaction.commit()
     }
 
-    /// The flash's tint and bar for the phase, in the row's appearance: the tint at full strength with the bar while
-    /// flashing, nothing at all after.
+    /// The flash's tint and leading bar for the current phase.
     private func applyJump() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            let tint = FabricColor.color(.jumpFlashTint)
-            switch jumpFlash {
-            case .flashing:
-                jumpTint.layer?.backgroundColor = tint.cgColor
-            case .ended, .waiting, nil:
-                jumpTint.layer?.backgroundColor = nil
-            }
-            jumpBar.layer?.backgroundColor = FabricColor.color(.jumpFlashBar).cgColor
-        }
-        jumpTint.isHidden = jumpFlash != .flashing
-        jumpBar.isHidden = jumpFlash != .flashing
-        jumpTint.frame = bounds
-        jumpBar.frame = jumpBarFrame
+        showJumpChrome(jumpFlash == .flashing, tint: FabricColor.color(.jumpFlashTint), bar: FabricColor.color(.jumpFlashBar))
         applyThreadBar()
     }
 
-    /// The open thread root's bar, in the row's appearance: shown on the root of the thread open beside the conversation
-    /// (the row draws `threadRootTint`, `TimelineRowLines`), at the leading edge where the jump flash's bar would be,
-    /// and hidden while that bar flashes, as C40 gives the jump flash's bar first.
+    /// The open thread root's accent at the leading edge.
     private func applyThreadBar() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            threadBar.layer?.backgroundColor = FabricColor.color(.threadRootBar).cgColor
-        }
-        threadBar.isHidden = thread != .openBeside || !rowTakesHover || jumpFlash == .flashing
-        threadBar.frame = jumpBarFrame
-    }
-
-    /// The jump flash's 3 pt bar along the row's leading edge: its left edge, or its right edge in a right-to-left
-    /// language (C40).
-    private var jumpBarFrame: CGRect {
-        LayoutMirror(self)(CGRect(x: 0, y: 0, width: 3, height: bounds.height))
+        showThreadChrome(thread == .openBeside && rowTakesHover && jumpFlash != .flashing, ink: FabricColor.color(.threadRootBar))
     }
 
     /// The parts `layout()` frames from the row's left edge and then mirrors in a right-to-left language.
     private var parts: [NSView] {
         [
-            avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
-            repliesBar, inlineActionButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip,
+            avatar, introAvatar, invitationAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
+            repliesBar, inlineActionButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip, expandBody,
         ] + previewCards + pollButtons + pollFaceViews + pollFaceTargets
     }
 
@@ -523,7 +443,9 @@ package final class TimelineRowView: NSTableRowView {
     /// More actions menu's last section, the delivery row with where it stands ("Not delivered · Limit reached") and the
     /// full reason; nil on every other row.
     package var fixMenu: NSMenu? {
-        guard let configuration, let fixes = SendingFixes.of(configuration.item) else {
+        guard let configuration,
+            let fixes = SendingFixes.of(configuration.item, serverSupportAvailable: configuration.context.serverSupportAvailable)
+        else {
             return nil
         }
         let menu = NSMenu()
@@ -599,8 +521,7 @@ package final class TimelineRowView: NSTableRowView {
     /// read what is drawn, not the row's state).
     package var drawsHighlight: Bool {
         updateLayer()
-        let fill = layer?.backgroundColor.map { $0.alpha > 0 } ?? false
-        return fill || !focusRing.isHidden || !selectionBar.isHidden
+        return showsSelectionChrome
     }
 
     /// The run's avatar's frame in the row while it shows (tests click it).
@@ -646,7 +567,7 @@ package final class TimelineRowView: NSTableRowView {
 
     /// What the conversation intro's avatar shows (tests read it).
     package var introAvatarContent: AvatarContent? {
-        introAvatar.isHidden ? nil : introAvatar.content
+        introAvatar.isHidden ? (invitationAvatar.isHidden ? nil : invitationAvatar.content) : introAvatar.content
     }
 
     /// The direct intro's View Profile button, while it shows (tests hover and press it).
@@ -695,6 +616,12 @@ package final class TimelineRowView: NSTableRowView {
     package func configure(_ configuration: TimelineRowConfiguration) {
         configurationCount &+= 1
         let sameRow = self.configuration?.item == configuration.item
+        let sameIdentity = self.configuration?.item.id == configuration.item.id
+        let animateReactions = sameIdentity && FormKit.window(of: self) != nil && !visibleRect.isEmpty && !isHiddenOrHasHiddenAncestor
+        if !sameIdentity {
+            pills.reset()
+            expandBody.cancelPress()
+        }
         self.configuration = configuration
         let kind = TimelineRowMetrics.kind(of: configuration.item)
         identifier = kind.reuseIdentifier
@@ -728,10 +655,10 @@ package final class TimelineRowView: NSTableRowView {
         // One click opens a picture, a video or a file where the message offers Open, as Slack's do (C42, 3.26.1).
         let opens: (() -> Void)? = pressAction == .open ? { [weak self] in self?.perform(.open) } : nil
         media.onOpen = opens
-        openTarget.onOpen = opens
+        openTarget.onActivate = opens
         media.toolTip = Self.mediaToolTip(of: configuration.item)
         configureGap(configuration)
-        configureInteractions(configuration)
+        configureInteractions(configuration, reactionMotion: animateReactions ? configuration.motion : nil)
         configurePreviews(configuration)
         needsLayout = true
         needsDisplay = true
@@ -842,6 +769,9 @@ package final class TimelineRowView: NSTableRowView {
     /// How many times the row was laid out (tests count it: moving the pointer lays no row out).
     package private(set) var layoutPasses = 0
 
+    /// The number of hover transitions applied to this row.
+    package private(set) var hoverLookChanges = 0
+
     /// How far the New line's label reaches above and below its one-point row.
     static let newLineOverhang: CGFloat = 12
 
@@ -863,7 +793,9 @@ package final class TimelineRowView: NSTableRowView {
             ?? configuration.prepared.map { CGFloat($0.size.width) }
             ?? TimelineRowMetrics.textWidth(inTableOf: width)
         let item = configuration.item
-        if TimelineRowMetrics.kind(of: item) == .readMarker {
+        let isNewLine = TimelineRowMetrics.kind(of: item) == .readMarker
+        clipsToBounds = !isNewLine
+        if isNewLine {
             // The New line's row is its rule's one point; the label overhangs it above and below, in the row's coordinates.
             let overhang = NSRect(x: 0, y: -Self.newLineOverhang, width: width, height: bounds.height + 2 * Self.newLineOverhang)
             lines.frame = overhang
@@ -875,7 +807,9 @@ package final class TimelineRowView: NSTableRowView {
         // Laid out revealed once; hover and selection only switch whether the revealed parts draw (`applyReveal`).
         let reveal = RowReveal.revealed
         applyReveal()
-        var drawing = TimelineRowLines.drawing(for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread)
+        let scale: TranscriptScale = TimelineRowMetrics.kind(of: item) == .compact ? .standard : configuration.previewScale
+        var drawing = TimelineRowLines.drawing(
+            for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread, scale: scale)
         let nameRowEnd = drawing.lines.filter { $0.style == .sender || $0.style == .secondary }.map(\.frame.maxX).max() ?? TimelineRowMetrics.textLeading
         // A rich reply's context follows the time, and the badge slot follows the context (`contextToBadge`), so the
         // highlight badge and the shield are never drawn under it.
@@ -884,7 +818,7 @@ package final class TimelineRowView: NSTableRowView {
         if badgeRoom > 0 {
             let slot = nameRowEnd + FabricMetric[.timeToContext] + contextWidth + FabricMetric[.contextToBadge]
             drawing = TimelineRowLines.drawing(
-                for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread, badgeSlot: slot)
+                for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread, badgeSlot: slot, scale: scale)
         }
         lines.show(drawing.lines, marks: drawing.marks)
         placeDatePill(item, context: configuration.context)
@@ -898,12 +832,15 @@ package final class TimelineRowView: NSTableRowView {
         placeSenderTargets(over: drawing)
         placeNotEncryptedTip(over: drawing)
         if let shown = drawing.introAvatar {
-            introAvatar.isHidden = false
+            let view = shown.invitation ? invitationAvatar : introAvatar
+            (shown.invitation ? introAvatar : invitationAvatar).isHidden = true
+            view.isHidden = false
             let photo = shown.photo.flatMap { configuration.photos[PersonPhoto(uri: $0, pixels: TimelinePeoplePhotos.introPixels)] }
-            introAvatar.show(photo.map(AvatarContent.photo) ?? shown.content)
-            introAvatar.frame = shown.frame
+            view.show(photo.map(AvatarContent.photo) ?? shown.content)
+            view.frame = shown.frame
         } else {
             introAvatar.isHidden = true
+            invitationAvatar.isHidden = true
         }
         if let shown = drawing.profileButton {
             profileButton.isHidden = false
@@ -913,16 +850,27 @@ package final class TimelineRowView: NSTableRowView {
             profileButton.isHidden = true
             profilePerson = nil
         }
-        let textHeight = CGFloat(configuration.prepared?.size.height ?? configuration.textHeight)
+        let fold = measurement?.bodyFold
+        let textHeight = fold?.textHeight ?? CGFloat(configuration.prepared?.size.height ?? configuration.textHeight)
         // The text's view reaches into the row's top and bottom space, in the text's own coordinates, so a code box that
         // starts or ends the message keeps its edge there.
         let overhang = TimelineRowMetrics.runBottom
+        let contentTop = TimelineRowMetrics.contentTop(of: item, scale: scale)
+        let textViewHeight = textHeight + (fold == nil ? 2 * overhang : overhang)
         messageText.frame = NSRect(
-            x: TimelineRowMetrics.textLeading, y: TimelineRowMetrics.contentTop(of: item) - overhang, width: textWidth, height: textHeight + 2 * overhang)
-        messageText.bounds = NSRect(x: 0, y: -overhang, width: textWidth, height: textHeight + 2 * overhang)
-        layoutPreviews(textBottom: TimelineRowMetrics.contentTop(of: item) + textHeight, textWidth: textWidth)
+            x: TimelineRowMetrics.textLeading, y: contentTop - overhang, width: textWidth, height: textViewHeight)
+        messageText.bounds = NSRect(x: 0, y: -overhang, width: textWidth, height: textViewHeight)
+        messageText.bodyFold = fold
+        messageText.clipsToBounds = fold != nil
+        expandBody.isHidden = fold == nil
+        if let fold {
+            expandBody.show(L10n.searchPageShowMore(), font: FabricFont.font(.messageBody, scale: scale)) { FabricColor.color(.link) }
+            expandBody.frame = CGRect(x: TimelineRowMetrics.textLeading, y: contentTop + fold.textHeight,
+                                      width: min(textWidth, expandBody.intrinsicContentSize.width), height: fold.linkHeight)
+        }
+        layoutPreviews(textBottom: contentTop + (fold?.height ?? textHeight), textWidth: textWidth)
         if case .media(let box) = TimelineRowMetrics.kind(of: item) {
-            media.frame = TimelineRowLines.mediaFrame(of: item, box: TimelineRowMetrics.fitted(box, textWidth: configuration.columnWidth ?? textWidth))
+            media.frame = TimelineRowLines.mediaFrame(of: item, box: TimelineRowMetrics.fitted(box, textWidth: configuration.columnWidth ?? textWidth), scale: scale)
         }
         if let time = drawing.time, let header = TimelineRowHeader.header(of: item.content) {
             let tip = TimelineRowLines.fullTime(of: header.timestamp, locale: configuration.context.locale)
@@ -933,22 +881,19 @@ package final class TimelineRowView: NSTableRowView {
             timeTip.isHidden = false
             // Where the handler makes times links (the Threads tab's cards), a click on the time goes to the message.
             let handler = configuration.handler
-            timeTip.onClick = handler?.timesAreLinks == true && item.shownEvent != nil ? { [weak handler] in handler?.timeClicked(of: item) } : nil
+            timeTip.onActivate = handler?.timesAreLinks == true && item.shownEvent != nil ? { [weak handler] in handler?.timeClicked(of: item) } : nil
             timeTip.setAccessibilityLabel(time.text)
         } else {
             timeTip.isHidden = true
         }
-        if let opens = drawing.opens, openTarget.onOpen != nil {
+        if let opens = drawing.opens, openTarget.onActivate != nil {
             openTarget.frame = opens
             openTarget.isHidden = false
         } else {
             openTarget.isHidden = true
         }
-        if case .gap(let gap) = item.content {
-            let text = TimelineText.gapSummary(gap, activity: configuration.context.activity(of: gap.gap), freshness: configuration.context.freshness)
-            gapButton.frame = TimelineRowLines.gapPill(for: text, width: width, height: bounds.height)
-        } else if case .windowEdge(let edge) = item.content {
-            gapButton.frame = TimelineRowLines.edgePill(edge, width: width, height: bounds.height).button
+        if let action = drawing.historyAction {
+            gapButton.frame = action
         }
         if let frame = drawing.spinner {
             spinner.frame = frame
@@ -957,24 +902,22 @@ package final class TimelineRowView: NSTableRowView {
         layoutInlineAction(drawing.inlineAction)
         layoutPollOptions(drawing.pollOptions)
         layoutPollFaces(drawing.pollFaces, photos: configuration.photos)
-        layoutPollFaceTargets(drawing.pollFaces)
+        layoutPollFaceTargets(drawing.pollTallies)
         layoutPollEnd(drawing.pollEnd)
         // The interaction lines: the reply context follows the name row's time, the quote sits under the name row and the
         // reactions and the replies bar under the body, above the status line.
         let reactions =
             if let measurement { measurement.reactions }
             else { TimelineRowMetrics.reactionLayout(of: item, textWidth: textWidth) }
-        let blocks = measurement?.blocksHeight ?? TimelineRowMetrics.blocksHeight(of: item, reactions: reactions)
+        let blocks = measurement?.blocksHeight ?? TimelineRowMetrics.blocksHeight(of: item, reactions: reactions, textWidth: textWidth)
         let bodyBottom =
             TimelineRowMetrics.kind(of: item) == .compact
             ? TimelineRowMetrics.compactBodyBottom(of: item) : (measurement?.height ?? bounds.height) - TimelineRowMetrics.runBottom - blocks
         layoutInteractions(
             nameTop: TimelineRowMetrics.runTop, nameRowEnd: nameRowEnd, contextWidth: contextWidth, bodyBottom: bodyBottom, textWidth: textWidth,
-            reactions: reactions)
-        jumpTint.frame = bounds
-        jumpBar.frame = jumpBarFrame
+            reactions: reactions, nameHeight: TimelineRowMetrics.nameLineHeight(at: scale))
+        layoutChrome()
         applyThreadBar()
-        placeSelectionLook()
     }
 
     /// Shows the inline date or just its rule while the viewport covers or replaces the pill.
@@ -988,6 +931,7 @@ package final class TimelineRowView: NSTableRowView {
             view = datePill
         } else {
             view = TimelineDatePill.makeView()
+            view.menuSource = { [weak self] in self?.configuration?.handler?.datePillActions() ?? [] }
             datePill = view
             addSubview(view, positioned: .above, relativeTo: lines)
         }
@@ -1014,30 +958,13 @@ package final class TimelineRowView: NSTableRowView {
         lines.reveal = reveal
     }
 
-    /// Frames the selection bar at the leading edge (the right one in a right-to-left language) and the focus ring
-    /// inside the row.
-    private func placeSelectionLook() {
-        selectionBar.frame = LayoutMirror(self)(CGRect(x: 0, y: 0, width: Self.selectionBarWidth, height: bounds.height))
-        focusRing.frame = bounds.insetBy(dx: Self.focusRingInset, dy: Self.focusRingInset)
-    }
-
-    /// Draws hover as `rowHover` across the row, and the message the arrow keys chose with `rowHover`, the 2 pt `accent`
-    /// bar at the leading edge and the keyboard focus ring inset 2 pt with 6 pt corners while the table holds keyboard
-    /// focus (DESIGN C40).
+    /// Updates the shared chrome using this message's keyboard and hover states.
     package override func updateLayer() {
         let focused = keyboardSelected
         let highlighted = (hovering && rowTakesHover) || focused
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = highlighted ? FabricColor.color(.rowHover).cgColor : NSColor.clear.cgColor
-            selectionBar.layer?.backgroundColor = FabricColor.color(.accent).cgColor
-            focusRing.layer?.borderColor = FabricColor.color(.focusRing).cgColor
-        }
-        layer?.borderWidth = 0
-        selectionBar.isHidden = !focused
-        focusRing.isHidden = !focused
-        if focused, focusRing.frame.size != bounds.insetBy(dx: Self.focusRingInset, dy: Self.focusRingInset).size {
-            placeSelectionLook()
-        }
+        showSelectionChrome(
+            focused: focused, highlighted: highlighted, fill: FabricColor.color(.rowHover),
+            accent: FabricColor.color(.accent), focus: FabricColor.color(.focusRing))
     }
 
     /// Whether hover draws on this row: message rows only, never dividers, the New line, gaps or system rows (C51).
@@ -1050,9 +977,6 @@ package final class TimelineRowView: NSTableRowView {
         case .roomChange, .compact, .intro, .gap, .daySeparator, .readMarker: return false
         }
     }
-
-    /// The selection is drawn by `updateLayer`.
-    package override func drawSelection(in dirtyRect: NSRect) {}
 
     /// Redraws the focus state and the gutter time when selection changes; a keyboard-selected message shows the hover
     /// bar (C51).
@@ -1079,8 +1003,7 @@ package final class TimelineRowView: NSTableRowView {
                 button.isHidden = true
                 continue
             }
-            button.attributedTitle = NSAttributedString(
-                string: inline.title, attributes: [.font: RowLineStyle.failure.font, .foregroundColor: FabricColor.color(.link)])
+            LinkButtonPresentation.setTitle(inline.title, on: button, font: RowLineStyle.failure.font, ink: FabricColor.color(.link))
             // Delete on a held reaction, edit, deletion or room act removes that, never a message: its plain title.
             let title = configuration.map { SendingFixes.title(of: inline.action, on: $0.item) } ?? inline.title
             button.setVoiceOverLabel(inline.action == .deleteUnsent ? title : inline.title)
@@ -1103,8 +1026,7 @@ package final class TimelineRowView: NSTableRowView {
             inlineActionButton.isHidden = true
             return
         }
-        inlineActionButton.attributedTitle = NSAttributedString(
-            string: control.title, attributes: [.font: RowLineStyle.failure.font, .foregroundColor: FabricColor.color(.link)])
+        LinkButtonPresentation.setTitle(control.title, on: inlineActionButton, font: RowLineStyle.failure.font, ink: FabricColor.color(.link))
         inlineActionButton.setVoiceOverLabel(control.title)
         let help =
             switch control.action {
@@ -1140,6 +1062,7 @@ package final class TimelineRowView: NSTableRowView {
         super.prepareForReuse()
         closeWhy()
         configuration = nil
+        pills.reset()
         inlineEditor = nil
         dividerPillHidden = false
         thread = .closed
@@ -1147,7 +1070,7 @@ package final class TimelineRowView: NSTableRowView {
         media.show(box: nil, shown: .placeholder, name: "")
         media.onOpen = nil
         media.toolTip = nil
-        openTarget.onOpen = nil
+        openTarget.onActivate = nil
         openTarget.isHidden = true
         accessibilityFocus = .unfocused
         hovering = false
@@ -1155,6 +1078,7 @@ package final class TimelineRowView: NSTableRowView {
         repliesBar.setHovered(false)
         avatar.isHidden = true
         introAvatar.isHidden = true
+        invitationAvatar.isHidden = true
         senderPictureTarget.isHidden = true
         senderNameTarget.isHidden = true
         notEncryptedTip.isHidden = true
@@ -1176,9 +1100,7 @@ package final class TimelineRowView: NSTableRowView {
         jumpFlash = nil
         jumpOptions = nil
         messageText.matches = []
-        jumpTint.isHidden = true
-        jumpBar.isHidden = true
-        threadBar.isHidden = true
+        clearExtraChrome()
         for view in previewCards {
             view.isHidden = true
             view.clear()
@@ -1257,6 +1179,7 @@ package final class TimelineRowView: NSTableRowView {
             return
         }
         self.hovering = hovering
+        hoverLookChanges += 1
         HoverWork.lookChanges += 1
         // A redraw of this row only: the fill on its layer and the revealed parts of its lines; nothing is laid out.
         needsDisplay = true
@@ -1500,6 +1423,12 @@ package final class TimelineRowView: NSTableRowView {
             children.append(picture)
         }
         var views: [NSView] = []
+        if let dateButton = datePill?.menuButton {
+            views.append(dateButton)
+        }
+        if !expandBody.isHidden {
+            views.append(expandBody)
+        }
         // A poll's answers are controls of the message, in reading order before End Poll… (C44).
         for button in ([gapButton, profileButton] as [NSView]) + pollButtons + [pollEndButton, inlineActionButton] where !button.isHidden {
             views.append(button)
@@ -1656,11 +1585,8 @@ package final class TimelineRowView: NSTableRowView {
     private func configureGap(_ configuration: TimelineRowConfiguration) {
         if case .windowEdge(let edge) = configuration.item.content {
             spinner.stopAnimation(nil)
-            let paragraph = NSMutableParagraphStyle()
-            paragraph.alignment = .center
-            gapButton.attributedTitle = NSAttributedString(
-                string: TimelineRowLines.edgeButtonTitle(edge),
-                attributes: [.font: RowLineStyle.summary.font, .foregroundColor: FabricColor.color(.link), .paragraphStyle: paragraph])
+            LinkButtonPresentation.setTitle(
+                TimelineRowLines.edgeButtonTitle(edge), on: gapButton, font: RowLineStyle.summary.font, ink: FabricColor.color(.link), alignment: .center)
             gapButton.isHidden = false
             return
         }
@@ -1670,7 +1596,8 @@ package final class TimelineRowView: NSTableRowView {
             return
         }
         let context = configuration.context
-        if TimelineRowLines.gapIsLoading(gap, context: context) {
+        let state = TimelineText.gapState(gap, activity: context.activity(of: gap.gap), freshness: context.freshness)
+        if state == .loading {
             spinner.startAnimation(nil)
         } else {
             spinner.stopAnimation(nil)
@@ -1679,11 +1606,8 @@ package final class TimelineRowView: NSTableRowView {
             gapButton.isHidden = true
             return
         }
-        let title = TimelineText.gapSummary(gap, activity: context.activity(of: gap.gap), freshness: context.freshness)
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = .center
-        gapButton.attributedTitle = NSAttributedString(
-            string: title, attributes: [.font: RowLineStyle.summary.font, .foregroundColor: FabricColor.color(.link), .paragraphStyle: paragraph])
+        let title = state == .failed ? L10n.timelineJumpTryAgain() : state.words
+        LinkButtonPresentation.setTitle(title, on: gapButton, font: RowLineStyle.summary.font, ink: FabricColor.color(.link), alignment: .center)
         gapButton.isHidden = false
     }
 
@@ -1694,10 +1618,8 @@ package final class TimelineRowView: NSTableRowView {
 
     /// The pill target naming the account's user on another person's message, which draws amber (DESIGN C41).
     private static func ownMention(in item: TimelineItem) -> MentionTarget? {
-        guard case .message(let message) = item.content, message.header.authorship == .others, case .naming(let user) = message.mentionsOfYou.pills else {
-            return nil
-        }
-        return .user(user)
+        guard case .message(let message) = item.content else { return nil }
+        return TimelineText.ownMention(in: message)
     }
 
     /// The words of another person's message that the account's keyword rules highlighted, which its body marks. A
@@ -1727,9 +1649,9 @@ package final class TimelineRowView: NSTableRowView {
         senderPictureTarget.part = .picture
         senderPictureTarget.frame = shown.frame
         senderPictureTarget.isHidden = false
-        if let name = drawing.lines.first(where: { $0.style == .sender && $0.text == shown.name }), name.frame.width > 0 {
+        if let name = drawing.lines.first(where: { $0.style == .sender }), name.frame.width > 0 {
             senderNameTarget.sender = sender
-            senderNameTarget.part = .name(font: RowLineStyle.sender.font, colour: RowLineStyle.sender.color)
+            senderNameTarget.part = .name(font: name.font, colour: name.ink)
             senderNameTarget.frame = name.frame
             senderNameTarget.isHidden = false
         } else {
@@ -1793,6 +1715,11 @@ package final class TimelineRowView: NSTableRowView {
         perform(inlineAction)
     }
 
+    /// The transcript controller expands this row and keeps its reading position.
+    @objc private func activateMessageExpansion(_ sender: NSButton) {
+        _ = tryToPerform(#selector(TimelineViewController.expandMessageBody(_:)), with: sender)
+    }
+
     /// Delete was pressed: the message that never left this Mac goes.
     @objc private func inlineDelete(_ sender: Any?) {
         perform(.deleteUnsent)
@@ -1833,8 +1760,10 @@ package struct TimelineRowConfiguration {
     package let photos: [PersonPhoto: CGImage]
     /// The link preview cards under a message's text (C42), once they arrived.
     package let previews: [LinkPreviewCard]
-    /// The text size the cards' text follows: the transcript's.
+    /// The transcript size used for the sender line and preview cards.
     package let previewScale: TranscriptScale
+    /// The composing window’s motion setting for changes to a mounted reaction strip.
+    package let motion: MotionSetting
     /// The text column's width the row's height was measured at, when the controller measured it: a picture's tile is
     /// fitted to it, so the tile is the height the row recorded whatever width the row is laid out at (the table's width
     /// can differ from the measured one by a scroller's).
@@ -1855,9 +1784,11 @@ package struct TimelineRowConfiguration {
     package init(
         item: TimelineItem, prepared: PreparedText?, textHeight: Double, image: CGImage?, context: TimelineRowContext,
         handler: any TimelineRowHandling, photos: [PersonPhoto: CGImage] = [:], previews: [LinkPreviewCard] = [],
-        previewScale: TranscriptScale = .standard, columnWidth: CGFloat? = nil, tile: MediaTileShown? = nil, measurement: TimelineRowMeasurement? = nil
+        previewScale: TranscriptScale = .standard, columnWidth: CGFloat? = nil, tile: MediaTileShown? = nil,
+        measurement: TimelineRowMeasurement? = nil, motion: MotionSetting = .standard
     ) {
         self.previewScale = previewScale
+        self.motion = motion
         self.columnWidth = columnWidth
         self.measurement = measurement
         self.tile = tile
@@ -1882,6 +1813,7 @@ package struct TimelineRowConfiguration {
         photos = base.photos
         previews = base.previews
         previewScale = base.previewScale
+        motion = base.motion
         columnWidth = base.columnWidth
         measurement = base.measurement
         self.tile = tile
@@ -1958,6 +1890,8 @@ package protocol TimelineRowHandling: AnyObject {
     func retryMedia(of item: TimelineItem)
     /// The hover card of one of the row's parts: shown over `view` once the tooltip delay has passed, or withdrawn (nil).
     func hoverCard(_ content: HoverCardContent?, over view: NSView)
+    /// The currently available date divider commands, in menu section order.
+    func datePillActions() -> [[DatePillAction]]
     /// Whether a plain click on this message acts. Used when AppKit lists the message's press action.
     func canClickMessage(_ row: TimelineRowView) -> Bool
     /// A plain click on `row`'s message (its words with no drag and no link, pill or picture under it, or the message's
@@ -1972,6 +1906,9 @@ package protocol TimelineRowHandling: AnyObject {
 
 /// What a handler that does not take them does with a plain click and a time: nothing, as the conversation does.
 extension TimelineRowHandling {
+    /// A host without transcript navigation has no date actions.
+    package func datePillActions() -> [[DatePillAction]] { [] }
+
     /// A plain click has no action in the conversation.
     package func canClickMessage(_ row: TimelineRowView) -> Bool {
         false
@@ -2047,50 +1984,10 @@ private final class TimelineMenuAction: NSObject {
     }
 }
 
-/// The gap row's spinner, which says whether it spins (an `NSProgressIndicator` does not), so the four gap states are
-/// checked without reading pixels.
-private final class GapSpinner: NSProgressIndicator {
-    /// Whether it spins.
-    private(set) var isSpinning = false
-
-    /// Starts spinning.
-    override func startAnimation(_ sender: Any?) {
-        super.startAnimation(sender)
-        isSpinning = true
-    }
-
-    /// Stops spinning.
-    override func stopAnimation(_ sender: Any?) {
-        super.stopAnimation(sender)
-        isSpinning = false
-    }
-}
-
 /// Whether a picture message's picture is drawn yet.
 private enum DrawnPicture: Equatable {
     /// The placeholder shows: the picture has not arrived.
     case placeholder
     /// The picture of this message is drawn.
     case drawn(MediaItem)
-}
-
-/// A view that only carries a tooltip over part of a row's drawing: no element of its own for VoiceOver, never a target of
-/// a click (the row's own handling sees it).
-private final class RowToolTipView: NSView {
-    /// A tip view.
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        setAccessibilityElement(false)
-        isHidden = true
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Clicks pass to the row beneath.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
 }

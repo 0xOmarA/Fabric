@@ -2,6 +2,7 @@ import AppKit
 import FabricAPI
 import FabricAccount
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricStrings

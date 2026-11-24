@@ -3,6 +3,7 @@ import FabricCore
 import FabricPresentation
 import FabricRichText
 import FabricStore
+import FabricStrings
 import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
@@ -99,6 +100,58 @@ struct DraftSentTests {
         #expect(drafts.deletes.isEmpty)
     }
 
+    /// A failed read keeps the local recovery action visible until the saved draft returns.
+    @Test func unavailableDraftOffersRetryInTheComposer() async throws {
+        // Arrange
+        let key = DraftStoreTests.SwitchableKey()
+        let store = try await DraftStore.open(try Self.file(), sealing: key)
+        let text = RichDocument(blocks: [.paragraph([.text("Keep this draft")])])
+        try await store.save(text, for: ComposerFixture.draftKey)
+        let composer = Self.composer(drafts: store, sender: GatedSender(failing: nil, gate: Self.openGate()), sent: NoSentTransactions())
+        let surface = ComposerSurfaceView()
+        surface.bind(composer)
+        key.set(unlocked: false)
+
+        // Act
+        await composer.restoreDraft()
+        let failedRead = composer.notice
+        let retry = (!surface.draftRetry.isHidden, surface.draftRetry.title)
+        key.set(unlocked: true)
+        surface.draftRetry.performClick(nil)
+        _ = await composer.tasks.settled()
+
+        // Assert
+        #expect(failedRead == .draftReadUnavailable && retry.0 && retry.1 == L10n.designTryAgain())
+        #expect(composer.notice == nil && surface.draftRetry.isHidden)
+        #expect(composer.textView.document == text)
+    }
+
+    /// An unresolved previous send leaves its saved document protected until the inbox can answer.
+    @Test func uncertainPreviousSendProtectsTheDraftUntilRetryResolvesIt() async throws {
+        // Arrange
+        let drafts = RecordingDrafts()
+        let text = RichDocument(blocks: [.paragraph([.text("Previous message")])])
+        let transaction = TransactionId.generate()
+        try await drafts.markSending(text, as: transaction, for: ComposerFixture.draftKey)
+        let sender = GatedSender(failing: nil, gate: Self.openGate())
+        let state = DraftSendResolution()
+        let composer = Self.composer(drafts: drafts, sender: sender, sent: state)
+
+        // Act
+        await composer.restoreDraft()
+        let pending = (composer.notice, composer.textView.isEditable, composer.textView.string)
+        composer.send()
+        let kept = try await drafts.draft(for: ComposerFixture.draftKey)
+        await state.reportNotRecorded()
+        composer.retryDraftRead()
+        _ = await composer.tasks.settled()
+
+        // Assert
+        #expect(pending.0 == .draftSendUnresolved && !pending.1 && pending.2.isEmpty)
+        #expect(kept == .sending(text, transaction) && sender.sent.isEmpty)
+        #expect(composer.notice == nil && composer.textView.isEditable && composer.textView.document == text)
+    }
+
     /// A version 1 file (the build before) opens in this build with its draft, which reads as saved and can be marked.
     @Test func versionOneFileKeepsItsDraftAndTakesTheMark() async throws {
         // Arrange
@@ -161,6 +214,18 @@ struct DraftSentTests {
                 model: model, draftKey: ComposerFixture.draftKey, drafts: drafts, suggestions: ListSuggestions(names: []), time: ManualTimeSource().timeSource,
                 presentation: .offscreen(SurfaceRecorder()), sent: sent))
     }
+}
+
+/// A previous send whose record becomes readable after the user retries.
+private actor DraftSendResolution: SentTransactionReading {
+    /// The database initially cannot answer whether the send was recorded.
+    private var state = SentTransactionState.unknown
+
+    /// The latest answer from the inbox.
+    func sentState(of transaction: TransactionId, in room: RoomId) async -> SentTransactionState { state }
+
+    /// The inbox becomes readable and says the previous send was never recorded.
+    func reportNotRecorded() { state = .notRecorded }
 }
 
 /// The account's recorded sends: these transactions.

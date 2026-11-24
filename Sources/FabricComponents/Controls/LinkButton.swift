@@ -3,6 +3,31 @@ package import AppKit
 /// The native C41 link state and title. A button forwards its native events and keeps its existing key-loop host.
 @MainActor
 package final class LinkButtonPresentation {
+    /// The line-space contract of the link's surface.
+    package enum Role {
+        /// The ordinary link uses the title's native height.
+        case content
+        /// Room Settings leaves the text unadorned and shows hover on its row.
+        case roomSettings
+        /// C36 reserves a 16 pt title target inside the status line.
+        case status
+
+        /// The reserved height before accounting for the native title.
+        fileprivate var minimumHeight: CGFloat {
+            switch self {
+            case .content, .roomSettings: 0
+            case .status: 16
+            }
+        }
+    }
+
+    /// The inline Edit and Copy action's font size.
+    package static let settingsEditSize: CGFloat = 13
+    /// The primary action's font size in a room settings row.
+    package static let settingsActionSize: CGFloat = 15
+
+    /// The line-space contract of the mounted link.
+    private let role: Role
     /// The title measurement, also used to align a trailing symbol to its caps.
     package let titleFont: NSFont
     /// Whether a click reaches the link at the current pointer location.
@@ -20,31 +45,42 @@ package final class LinkButtonPresentation {
 
     /// The measured title, underline variant and optional trailing menu indication.
     package init(
-        font: NSFont, showsUnderlineAtRest: Bool,
+        font: NSFont, showsUnderlineAtRest: Bool, role: Role = .content,
         ink: @escaping @MainActor () -> NSColor, trailingImage: (@MainActor (NSColor) -> NSImage?)? = nil
     ) {
         titleFont = font
+        self.role = role
         self.showsUnderlineAtRest = showsUnderlineAtRest
         self.ink = ink
         self.trailingImage = trailingImage
     }
 
     /// Sets up an accessible native link with the action's current first-click policy.
-    package func install(on button: ActionButtonView, title: String, reach: ActionButtonReach = .local) {
-        button.reach = reach
+    package func install(on button: NSButton, title: String, reach: ActionButtonReach = .local) {
+        (button as? ActionButtonView)?.reach = reach
         button.isBordered = false
         button.bezelStyle = .regularSquare
-        button.setButtonType(.momentaryChange)
-        button.setAccessibilityRole(.link)
-        button.cell?.setAccessibilityRole(.link)
         button.title = title
+        if role == .roomSettings {
+            button.translatesAutoresizingMaskIntoConstraints = false
+            button.setAccessibilityLabel(title)
+            button.cell?.setAccessibilityLabel(title)
+            button.setContentHuggingPriority(.required, for: .horizontal)
+            button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        } else {
+            button.setButtonType(.momentaryChange)
+            button.setAccessibilityRole(.link)
+            button.cell?.setAccessibilityRole(.link)
+        }
         refresh(button)
-        button.setFrameSize(intrinsicSize(for: button))
+        if role != .roomSettings {
+            button.setFrameSize(intrinsicSize(for: button))
+        }
     }
 
     /// The underline policy before removing the decoration from an unavailable action.
     package var isUnderlined: Bool {
-        showsUnderlineAtRest || isHovered || isPressed
+        role != .roomSettings && (showsUnderlineAtRest || isHovered || isPressed)
     }
 
     /// Updates the link's role when its host changes contrast or theme.
@@ -78,6 +114,14 @@ package final class LinkButtonPresentation {
         refresh(button)
     }
 
+    /// Mirrors the native button's highlighted tracking state without dispatching its action.
+    package func setNativePress(_ pressed: Bool, on button: NSButton) {
+        let active = pressed && button.isEnabled
+        guard active != isPressed else { return }
+        isPressed = active
+        refresh(button)
+    }
+
     /// Begins a pointer press without entering the native button's tracking loop.
     package func beginPress(on button: NSButton) {
         guard button.isEnabled else {
@@ -102,7 +146,16 @@ package final class LinkButtonPresentation {
     /// Measures the native line and symbol as one title.
     package func intrinsicSize(for button: NSButton) -> CGSize {
         let size = button.attributedTitle.size()
-        return CGSize(width: size.width.rounded(.up), height: size.height.rounded(.up))
+        return CGSize(width: size.width.rounded(.up), height: max(size.height.rounded(.up), role.minimumHeight))
+    }
+
+    /// Styles a transcript's native link while its row owns the target and click policy.
+    package static func setTitle(
+        _ title: String, on button: NSButton, font: NSFont, ink: NSColor, alignment: NSTextAlignment = .natural
+    ) {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = alignment
+        button.attributedTitle = NSAttributedString(string: title, attributes: [.font: font, .foregroundColor: ink, .paragraphStyle: paragraph])
     }
 
     /// Resolves title and image roles in the current appearance and updates the native title.

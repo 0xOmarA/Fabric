@@ -1,4 +1,6 @@
 internal import FabricCore
+internal import FabricJSON
+internal import FabricProtocol
 internal import FabricStore
 internal import FabricSync
 
@@ -24,7 +26,7 @@ nonisolated enum MemberPageQuery: StoreQuery {
         switch self {
         case .present:
             """
-            SELECT m.user_id, m.membership, d.name, m.avatar_mxc
+            SELECT m.user_id, m.membership, d.name, m.avatar_mxc, NULL, NULL
             FROM room_member AS m
             LEFT JOIN member_display AS d ON d.room_nid = m.room_nid AND d.user_nid = m.user_nid
             WHERE m.room_nid = ?1 AND m.membership IN (1, 2)
@@ -33,9 +35,11 @@ nonisolated enum MemberPageQuery: StoreQuery {
             """
         case .knocking:
             """
-            SELECT m.user_id, m.membership, d.name, m.avatar_mxc
+            SELECT m.user_id, m.membership, d.name, m.avatar_mxc, e.origin_ts, e.raw
             FROM room_member AS m
             LEFT JOIN member_display AS d ON d.room_nid = m.room_nid AND d.user_nid = m.user_nid
+            LEFT JOIN room_state AS s ON s.room_nid = m.room_nid AND s.type = 'm.room.member' AND s.state_key = m.user_id AND s.validity = 1
+            LEFT JOIN event AS e ON e.event_nid = s.event_nid AND e.redaction = 1
             WHERE m.room_nid = ?1 AND m.membership = 3
             ORDER BY m.user_id
             LIMIT ?2
@@ -63,7 +67,7 @@ nonisolated enum MemberLeadQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         """
-        SELECT m.user_id, m.membership, d.name, m.avatar_mxc
+        SELECT m.user_id, m.membership, d.name, m.avatar_mxc, NULL, NULL
         FROM room_member AS m
         LEFT JOIN member_display AS d ON d.room_nid = m.room_nid AND d.user_nid = m.user_nid
         WHERE m.room_nid = ?1 AND m.membership = 1 AND m.user_id = ?2
@@ -134,7 +138,12 @@ nonisolated struct MemberPageRow: SQLRowDecodable, Sendable {
     /// The avatar, when the member event names a valid one.
     let avatar: MxcUri?
 
-    /// Decodes `user_id, membership, name, avatar_mxc`; text that is no longer a user ID or an mxc URI is
+    /// A request's original event time, when the current member state holds it.
+    let requestedAt: ServerInstant?
+    /// The person's submitted request note, when a readable event holds it.
+    let requestReason: UserText?
+
+    /// Decodes the member and optional request fields; text that is no longer a user ID or an mxc URI is
     /// `corruptRow(.outOfRange)`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         let text = try row.text(0)
@@ -149,6 +158,19 @@ nonisolated struct MemberPageRow: SQLRowDecodable, Sendable {
         case .none: avatar = nil
         case .some(.some(let uri)): avatar = uri
         case .some(.none): throw row.failure(3, .outOfRange)
+        }
+        requestedAt = try row.optionalInt64(4).map(ServerInstant.init(milliseconds:))
+        if let bytes = try row.optionalBlob(5) {
+            let root: JSONView
+            do {
+                root = try RawJSON(bytes: bytes).document().root
+            } catch {
+                throw row.failure(5, .undecodableJSON)
+            }
+            let reason = root["content"].flatMap { try? MemberContent(json: $0) }?.reason
+            requestReason = reason.flatMap { $0.isEmpty ? nil : UserText($0) }
+        } else {
+            requestReason = nil
         }
     }
 }

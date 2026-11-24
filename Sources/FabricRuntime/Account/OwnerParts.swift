@@ -148,7 +148,11 @@ struct OwnerParts: Sendable {
             parts: ReconcilerParts(
                 account: context.key, presenter: environment.presenter, authorization: environment.authorization, ledger: composition.ledger,
                 writer: writer, readers: readers, feed: feed, renderer: environment.renderer, build: environment.build, list: environment.deliveredList,
-                poster: role.posterRole, health: environment.board, activity: environment.activity),
+                poster: role.posterRole, health: environment.board, activity: environment.activity,
+                accountForMessageSubtitle: { [registry = environment.registry, key = context.key, user = context.account.userId] in
+                    guard let rows = try? await registry.accounts(), rows.contains(where: { $0.key != key && $0.isSignedIn }) else { return nil }
+                    return user
+                }),
             time: environment.time, census: environment.resources)
         let inbox: InboxWriter
         do {
@@ -498,7 +502,8 @@ struct OwnerParts: Sendable {
                 owner: searchOwner, handle: searchFile, readers: readers, storeState: OwnerSearchFileState(writer: writer, time: environment.time),
                 feed: feed,
                 clock: HomeserverReceiveClock(clock: context.homeserverClock),
-                world: OwnerSearchMoveWorld(account: context.key, attention: environment.attention, time: environment.time),
+                world: OwnerSearchMoveWorld(
+                    account: context.key, attention: environment.attention, time: environment.time, power: environment.searchMovePower),
                 activity: environment.time.activity)
             loops.append(Self.supervised(supervisor) { SearchFileOwnerLoop(parts: work) })
         }

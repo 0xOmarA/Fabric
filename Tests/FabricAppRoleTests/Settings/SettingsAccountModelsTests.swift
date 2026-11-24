@@ -1,3 +1,4 @@
+import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricMedia
@@ -52,6 +53,25 @@ struct SettingsAccountModelsTests {
         #expect(cancelled == .editing(newPassword: nil, other: nil))
         #expect(opened == nil)
         #expect(unknown == .editing(newPassword: nil, other: AccountFormCopy.passwordFailed))
+    }
+
+    /// A refused password change says why under the buttons, as the profile rows do (C-426), and a run with no reason
+    /// to name keeps the plain sentence.
+    @Test func aRefusedPasswordChangeSaysWhy() throws {
+        // Arrange
+        let refusal = PasswordChangeOutcome.ended(.ended(.failed(.rejected(try ErrorCode("M_FORBIDDEN")))))
+        let noAnswer = PasswordChangeOutcome.ended(.interrupted(.mayHaveLeft))
+        let queued = PasswordChangeOutcome.ended(.interrupted(.held(.queued)))
+
+        // Act
+        let refused = SettingsAccountModels.passwordSheet(after: refusal, server: "example.org")
+        let unanswered = SettingsAccountModels.passwordSheet(after: noAnswer, server: "example.org")
+        let held = SettingsAccountModels.passwordSheet(after: queued, server: "example.org")
+
+        // Assert
+        #expect(refused == .editing(newPassword: nil, other: AccountFormCopy.passwordFailed + " " + AuthCopy.connection(.refused(.forbidden))))
+        #expect(unanswered == .editing(newPassword: nil, other: AccountFormCopy.passwordFailed + " " + AuthCopy.connection(.noAnswer)))
+        #expect(held == .editing(newPassword: nil, other: AccountFormCopy.passwordFailed))
     }
 
     /// A failed write leaves a line under its row: a connection failure with Try Again repeating it, a refusal by the

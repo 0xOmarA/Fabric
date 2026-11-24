@@ -145,6 +145,30 @@ struct StatusLineGalleryTests {
         }
     }
 
+    /// The same mounted bar updates at a fraction and percentage boundary without changing its measure.
+    @Test(arguments: Placement.all)
+    func progressAdvancesInPlace(_ placement: Placement) throws {
+        // Arrange
+        let row = Self.fixture(.progress, placement).row
+        let size = CGSize(width: 320, height: row.rowHeight(forWidth: 320))
+        let initial = try #require(ComponentGallery.bitmap(size: size, appearance: placement.appearance) { _ in row })
+        let track = try #require(row.barTrackWidth)
+        let label = row.label
+
+        // Act
+        row.updateProgress(0.421, text: "Updating your messages… 42%")
+        row.layoutSubtreeIfNeeded()
+        let subpercent = row.barFillWidth
+        row.updateProgress(0.439, text: "Updating your messages… 43%")
+        let updated = try #require(ComponentGallery.bitmap(size: size, appearance: placement.appearance) { _ in row })
+
+        // Assert
+        #expect(initial.pixelsHigh == updated.pixelsHigh)
+        #expect(row.label === label && row.accessibilityLabel() == "Updating your messages… 43%")
+        #expect(row.barFillWidth == (track * 0.439).rounded())
+        #expect(subpercent == (track * 0.421).rounded())
+    }
+
     /// Focus and pointer uncover Dismiss without moving the remedy. VoiceOver uses the same dismiss callback.
     @Test func dismissAndRemedyKeepTheirSeparateActions() throws {
         // Arrange
@@ -174,6 +198,73 @@ struct StatusLineGalleryTests {
         #expect(hiddenAtRest && focused && !blurred && hovered && !row.showsDismiss)
         #expect(fixture.close?.frame == atRest)
         #expect(pressed == ["fix", "dismiss", "dismiss"])
+    }
+
+    /// The recovery consequence fits two lines while longer localized copy can move the remedy down.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func recoveryKeepsTheWholeConsequenceAtSidebarWidth(_ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let compact = "No recovery key. Losing devices risks losing encrypted messages."
+        let longer = "Kein Wiederherstellungsschlüssel. Wenn du deine Geräte verlierst, kannst du auch deine verschlüsselten Nachrichten verlieren."
+        let width: CGFloat = 260
+        let font = NSFont.systemFont(ofSize: 12.5)
+        let oneLine = NSLayoutManager().defaultLineHeight(for: font)
+        let palette = Self.colours(Placement(appearance: appearance, surface: .sidebar))
+
+        // Act
+        let results = try [compact, longer].map { sentence in
+            let button = NSButton(title: "Set Up Recovery…", target: nil, action: nil)
+            let row = StatusLineView(
+                text: sentence, glyph: .waiting, attributes: [.font: font], font: font, wrapsFullText: true,
+                button: button, look: { _ in palette }, reducesMotion: { true })
+            let size = CGSize(width: width, height: row.rowHeight(forWidth: width))
+            _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in row })
+            return (row: row, button: button, sentence: sentence)
+        }
+
+        // Assert
+        let short = results[0].row
+        let translated = results[1].row
+        #expect(font.pointSize == 12.5)
+        #expect(short.label.frame.width == 202)
+        #expect(short.label.frame.height > oneLine && short.label.frame.height <= 2 * oneLine + 4)
+        #expect(translated.label.frame.height > short.label.frame.height)
+        for result in results {
+            #expect(result.row.label.maximumNumberOfLines == 0 && result.row.label.cell?.truncatesLastVisibleLine == false)
+            #expect(result.row.label.stringValue == result.sentence && result.row.accessibilityLabel() == result.sentence)
+            #expect(result.button.frame.minY == result.row.label.frame.maxY + 2)
+            #expect(result.row.bounds.contains(result.button.frame) && result.button.keyEquivalent.isEmpty)
+        }
+    }
+
+    /// A link line is one line at the narrowest sidebar: its words are the button, standing where a sentence starts, no
+    /// sentence drawn beside it, and a press runs the remedy; the same words as a sentence with a remedy stack to two
+    /// lines (A128). Fails if the link line wrapped, drew its words twice, or sat at the trailing edge.
+    @Test func aLinkLineStaysOneLine() throws {
+        // Arrange
+        var pressed = 0
+        let font = NSFont.systemFont(ofSize: 12.5)
+        let palette = Self.colours(Placement(appearance: .light, surface: .sidebar))
+        let words = "Syncing history 82%"
+        let link = StatusLineView(
+            text: words, placement: .link, glyph: .waiting, attributes: [.font: font], font: font,
+            button: NSButton(title: words, target: nil, action: nil), look: { _ in palette }, reducesMotion: { true }, action: { pressed += 1 })
+        let sentence = StatusLineView(
+            text: words, glyph: .waiting, attributes: [.font: font], font: font,
+            button: NSButton(title: "Open Settings…", target: nil, action: nil), look: { _ in palette }, reducesMotion: { true })
+        let width: CGFloat = 175
+
+        // Act
+        link.frame = CGRect(x: 0, y: 0, width: width, height: link.rowHeight(forWidth: width))
+        link.layoutSubtreeIfNeeded()
+        link.button?.performClick(nil)
+
+        // Assert
+        #expect(link.rowHeight(forWidth: width) == StatusLineView.height)
+        #expect(sentence.rowHeight(forWidth: width) > StatusLineView.height)
+        #expect(link.label.isHidden)
+        #expect(abs((link.button?.frame.minX ?? 0) - link.label.frame.minX) < 0.5)
+        #expect(pressed == 1)
     }
 
     /// A mounted wait follows motion changes and releases its observation when the row detaches.

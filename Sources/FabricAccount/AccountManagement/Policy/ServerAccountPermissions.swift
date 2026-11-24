@@ -59,6 +59,11 @@ package struct ServerAccountPermissions: Sendable {
         return policy
     }
 
+    /// Reads the account moderation grant from the server even when its menu used the stored grant.
+    package func refreshModerationPolicy(trace: TraceID) async throws(NetworkFailure) -> AccountManagementPolicy {
+        try await fetch([.capabilities], trace: trace)
+    }
+
     /// Whether `operation` may be sent now: the stored facts decide when they can; otherwise the facts the store lacks
     /// are read one at a time (`/auth_metadata`, then `/capabilities`, then `/versions`) until the answer is decided, so
     /// an operation reads only what decides it, and a read that fails leaves the question open with that failure,

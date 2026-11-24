@@ -71,6 +71,8 @@ package final class GalleryModel {
     private let tasks = ModelTasks()
     /// What the gallery shows.
     private var storedContent = GalleryContent.loading
+    /// How many answers of the query were applied, so a caller can tell a new answer from the one shown before a filter change.
+    package private(set) var answers = 0
     /// The backward history request.
     private var storedBackward = PaginationActivity.idle
     /// The files listed so far.
@@ -216,6 +218,7 @@ package final class GalleryModel {
             case (.failure(let failure), .loading), (.failure(let failure), .failed): .failed(failure)
             }
         storedContent = next
+        answers += 1
         onUpdate?()
         guard case .output(let output, _) = application else {
             return

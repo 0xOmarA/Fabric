@@ -25,7 +25,7 @@ struct RingResponseTests {
         #expect(enabled.answer == .enabled && enabled.decline == .enabled)
         #expect(responses.map(\.answer) == [
             .enabled, .disabled(.offline), .absent, .absent,
-            .enabled, .disabled(.offline), .absent, .absent,
+            .pending, .pending, .absent, .absent,
             .absent, .absent, .absent, .absent,
         ])
         #expect(responses.map(\.decline) == [
@@ -45,7 +45,7 @@ struct RingResponseTests {
         let offline = RingStanding(sending: .maySend, connection: .offline)
         let responses = [
             RingResponse(answering: true, standing: .ready), RingResponse(answering: true, standing: offline),
-            RingResponse(answering: false, standing: .ready),
+            RingResponse(answering: false, standing: .ready), RingResponse(answering: nil, standing: .ready),
         ]
 
         // Act
@@ -55,10 +55,10 @@ struct RingResponseTests {
         let drawn = mirrors.map { mirror in
             [CallControl.answer, .decline].map { control in mirror.button(for: control).map { $0.isEnabled } }
         }
-        let offlineHelp = mirrors[1].button(for: .answer)?.accessibilityHelp()
+        let offlineHelp = mirrors.dropFirst().first?.button(for: .answer)?.accessibilityHelp()
 
         // Assert
-        #expect(drawn == [[true, true], [false, true], [nil, true]])
+        #expect(drawn == [[true, true], [false, true], [nil, true], [nil, true]])
         #expect(offlineHelp == "You're offline, so the call can't be answered")
     }
 }

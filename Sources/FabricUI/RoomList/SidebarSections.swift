@@ -23,6 +23,28 @@ nonisolated package enum SidebarSectionID: Sendable, Hashable, Comparable {
     /// Rooms carrying `m.lowpriority`.
     case lowPriority
 
+    /// Stable through label and display-order changes, including a renamed subspace.
+    var disclosureKey: String {
+        switch self {
+        case .invitations: "invitations"
+        case .favourites: "favourites"
+        case .userTag(let name): "tag:" + name
+        case .rooms: "rooms"
+        case .subspace(let subspace): "space:" + subspace.space.rawValue
+        case .directMessages: "direct"
+        case .lowPriority: "low"
+        }
+    }
+
+    /// Recovers a collapsed tag from its stable display-name key.
+    static func disclosureTag(for key: String) -> Self? {
+        let prefix = "tag:"
+        return key.hasPrefix(prefix) ? .userTag(String(key.dropFirst(prefix.count))) : nil
+    }
+
+    /// Sections that can be reconstructed without knowing the current room list.
+    static let baseDisclosures: [Self] = [.invitations, .favourites, .rooms, .directMessages, .lowPriority]
+
     /// The section's place: tag sections sort among themselves by display name, subspace sections in their space's
     /// order.
     private var rank: Int {
@@ -94,6 +116,9 @@ nonisolated package struct SidebarSpace: Sendable, Equatable {
     private let children: Set<RoomId>?
     /// Each subspace section with its rooms, in the space's order.
     private let subspaces: [(section: SidebarSubspace, rooms: Set<RoomId>)]
+
+    /// The current full identities of this scope's subspaces.
+    var disclosureSections: [SidebarSectionID] { subspaces.map { .subspace($0.section) } }
 
     /// The list's form of `sections`, its subspaces named in `locale`; `.none` without a subspace, since every room is
     /// then in Rooms.

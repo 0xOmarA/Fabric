@@ -176,7 +176,13 @@ extension MainWindowController {
             if case .existing = await links.directChat(with: user) { true } else { false }
         }
         field.focusEntered = { [weak self] previous in
-            self?.noteSearchFocus(from: previous)
+            guard let self else { return }
+            if let search = self.search, search.isOpen { search.page.closePopover() }
+            noteSearchFocus(from: previous)
+        }
+        field.onTextEdit = { [weak self] in
+            guard let search = self?.search, search.isOpen else { return }
+            search.page.closePopover()
         }
         field.onSubmit = { [weak self] text in
             self?.openSearch(text)
@@ -197,17 +203,17 @@ extension MainWindowController {
             self?.closeSearch(restore: false)
             self?.navigate(to: .chat(key, user))
         }
+        field.dismissResultsFacet = { [weak self] in
+            guard let search = self?.search, search.isOpen else { return false }
+            return search.page.dismissFacetByEscape()
+        }
         field.onEscape = { [weak self] in
-            self?.escapeSearch()
+            guard let self else { return }
+            if let search = self.search, search.isOpen { searchField.driver.remember(search.page.model.text.text) }
+            escapeSearch()
         }
         field.onOpenProfile = { [weak self] user in
             self?.showProfile(user, of: key, click: nil)
-        }
-        field.onOpenMessage = { [weak self] text, preview in
-            guard let self else { return }
-            self.openSearch(text, showing: .messages)
-            self.search?.page.select(preview.event)
-            self.openSearchResult(.event(key, preview.room, preview.event, preview.thread), marks: preview.marks)
         }
         field.driver.feeds = panelFeeds(of: session, describer: describer)
         field.people = peopleLookup(of: session, census: census)
@@ -229,7 +235,7 @@ extension MainWindowController {
             dates: { QueryDateContext(now: now(), timeZone: .autoupdatingCurrent) })
     }
 
-    /// What the owner's order's suggestions panel reads for `session` (3.6.2): today's directories and index behind the
+    /// What the owner's order's suggestions panel reads for `session` (3.6.2): the directories behind the
     /// panel's protocols, the open conversation, the recents; recent searches in memory and no use signals until the
     /// store step that keeps them.
     private func panelFeeds(of session: AccountSession, describer: StoreSearchDescriber) -> SearchPanelFeeds {
@@ -247,9 +253,8 @@ extension MainWindowController {
         }
         // The text is read by the query language, with dates read as the results page reads them (3.6.2).
         feeds.reader = SearchPanelQueryReader { QueryDateContext(now: TimeFormatter.date(of: echo.now()), timeZone: .autoupdatingCurrent) }
-        feeds.previews = IndexSearchPreviews(session: surface.messageSearch.view(), describer: describer)
-        feeds.supportsMentions = {
-            await surface.messageSearch.abilities(.account, visible: .everything).contains(.mentions)
+        feeds.abilities = {
+            await surface.messageSearch.abilities(.account, visible: .everything)
         }
         feeds.now = { [clock = parts.echoClock] in
             Date(timeIntervalSince1970: TimeInterval(clock.now().milliseconds) / 1_000)
@@ -383,6 +388,7 @@ extension MainWindowController {
         guard let session, let search else {
             return
         }
+        search.page.closePopover()
         if !search.isOpen {
             search.parked = nil
             search.landing = nil
@@ -742,6 +748,11 @@ extension MainWindowController {
         showSearchResult(destination, beside: true)
         session?.showsPreview = false
         search.previewing = false
+        // The conversation shown again replaced the view that had the keyboard (its composer): the results keep it, so
+        // the arrows go on through them and Escape leaves search for the place it started from (rule 5, B-70).
+        if let window, window.firstResponder === window || window.firstResponder == nil {
+            window.makeFirstResponder(search.page.document)
+        }
         search.presenter.chose(true, windowWidth: window?.frame.width ?? 0)
         if case .event(_, _, let event, _) = destination {
             timeline.flashSearchResult(event, marks: marks ?? search.marks(of: event))

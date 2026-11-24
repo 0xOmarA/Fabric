@@ -82,7 +82,7 @@ struct HeaderPointerTests {
 
         // Act
         let stops = header.tabs.map(\.canBecomeKeyView)
-        window.makeFirstResponder(messages)
+        try #require(window.makeFirstResponder(messages))
         messages.keyDown(with: try Self.key(NSRightArrowFunctionKey, code: 124))
         let afterRight = window.firstResponder === threads
         threads.keyDown(with: try Self.key(NSLeftArrowFunctionKey, code: 123))
@@ -90,7 +90,7 @@ struct HeaderPointerTests {
         messages.keyDown(with: try Self.key(NSLeftArrowFunctionKey, code: 123))
         let pastStart = window.firstResponder === messages
         let lastNext = files.neighbour(towardsLeft: false)
-        window.makeFirstResponder(threads)
+        try #require(window.makeFirstResponder(threads))
         threads.keyDown(with: try Self.key(0x0D, code: 36))
         let stopsAfter = header.tabs.map(\.canBecomeKeyView)
         window.close()

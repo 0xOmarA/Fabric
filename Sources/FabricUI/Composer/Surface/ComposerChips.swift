@@ -1,3 +1,4 @@
+package import FabricComponents
 package import AppKit
 internal import FabricStrings
 
@@ -11,6 +12,8 @@ nonisolated package struct ComposerChipContent: Sendable, Equatable {
     package let detail: String
     /// The file's size as the system writes it ("2.4 MB"), for VoiceOver; empty when unknown.
     package let byteCount: String
+    /// The raw bytes, if available when the chip entered the draft.
+    package let bytes: Int64?
     /// The file's kind, which colours its tile.
     package let kind: ComposerFileKind
     /// Whether the chip is an image or video thumbnail (60 x 60) rather than a file tile (232 x 60).
@@ -19,10 +22,14 @@ nonisolated package struct ComposerChipContent: Sendable, Equatable {
     package let isVideo: Bool
 
     /// A chip from its parts.
-    package init(name: String, detail: String, byteCount: String = "", kind: ComposerFileKind = .generic, isVisual: Bool, isVideo: Bool = false) {
+    package init(
+        name: String, detail: String, byteCount: String = "", bytes: Int64? = nil,
+        kind: ComposerFileKind = .generic, isVisual: Bool, isVideo: Bool = false
+    ) {
         self.name = name
         self.detail = detail
         self.byteCount = byteCount
+        self.bytes = bytes
         self.kind = kind
         self.isVisual = isVisual || isVideo
         self.isVideo = isVideo
@@ -33,13 +40,16 @@ nonisolated package struct ComposerChipContent: Sendable, Equatable {
         switch attachment {
         case .file(let url):
             let kind = ComposerFileKind(url: url)
-            let bytes = size(url).map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? ""
+            let count = size(url)
+            let summary = count.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? ""
             self.init(
-                name: url.lastPathComponent, detail: kind.typeLine, byteCount: bytes, kind: kind, isVisual: Self.isVisual(url),
+                name: url.lastPathComponent, detail: kind.typeLine, byteCount: summary, bytes: count, kind: kind, isVisual: Self.isVisual(url),
                 isVideo: Self.isVideo(url))
         case .image(let data, _):
+            let bytes = Int64(data.count)
             self.init(
-                name: L10n.composerPastedImage(), detail: "", byteCount: ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file), isVisual: true)
+                name: L10n.composerPastedImage(), detail: "", byteCount: ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file),
+                bytes: bytes, isVisual: true)
         }
     }
 
@@ -48,6 +58,11 @@ nonisolated package struct ComposerChipContent: Sendable, Equatable {
 
     /// The extensions of the videos among them.
     package static let videoExtensions: Set<String> = ["mov", "mp4", "m4v"]
+
+    /// The preparation path checks the same raw size against the advertised limit.
+    package func exceeds(limit: Int64) -> Bool {
+        bytes.map { $0 > limit } ?? false
+    }
 
     /// Whether `url` names a photo or a video.
     package static func isVisual(_ url: URL) -> Bool {
@@ -61,7 +76,7 @@ nonisolated package struct ComposerChipContent: Sendable, Equatable {
 
     /// The chip's size.
     package var size: CGSize {
-        isVisual ? CGSize(width: ComposerLayout.chipHeight, height: ComposerLayout.chipHeight) : CGSize(width: 232, height: ComposerLayout.chipHeight)
+        isVisual ? CGSize(width: ComposerLayout.chipHeight, height: ComposerLayout.chipHeight) : CGSize(width: ComposerAttachmentMetrics.fileWidth, height: ComposerLayout.chipHeight)
     }
 
     /// What VoiceOver reads for the chip: "spec.pdf, PDF, 2.4 MB".
@@ -71,16 +86,7 @@ nonisolated package struct ComposerChipContent: Sendable, Equatable {
 
     /// The rows `chips` wrap into in a band `width` wide, 8 pt apart.
     package static func rows(of chips: [ComposerChipContent], width: CGFloat) -> Int {
-        var rows = 0
-        var x = CGFloat.infinity
-        for chip in chips {
-            if x + chip.size.width > width {
-                rows += 1
-                x = 0
-            }
-            x += chip.size.width + ComposerLayout.chipGap
-        }
-        return rows
+        ComposerAttachmentBand.rowCount(widths: chips.map { $0.size.width }, available: width)
     }
 }
 
@@ -121,206 +127,49 @@ nonisolated package enum ComposerFileKind: Sendable, Equatable {
     }
 }
 
-/// One attachment chip (DESIGN.md 3.11.8, Slack's `composer/020`): `card` fill with a 1 pt `hairline` edge at radius
-/// 10; a file shows Slack's 36 pt file-type tile (`fileTilePDF` or `fileTileGeneric`, radius 6) with its white document
-/// glyph, its name in 15 pt bold `body` cut in the middle and its type in 13 pt `metaText`; an image or a video shows its
-/// thumbnail aspect-filled, and until a thumbnail is read (or when none can be) the photo or video glyph on `tileFill`,
-/// so a chip is never blank; a video's frame carries its length bottom leading, a play glyph and "1:32" in white on
-/// `mediaDim`, as Slack's clip chip does (`composer/059`). The remove button shows while the chip is hovered or the button
-/// has the keyboard (DESIGN.md C56); otherwise it is invisible but stays in the key-view loop, so Tab reaches it and the
-/// keyboard can take an attachment out again, and while invisible it takes no click.
-package final class ComposerChipView: ComposerFillView {
-    /// The file tile's side, Slack's.
-    package static let tileSide: CGFloat = 36
-    /// The file tile's leading inset, Slack's.
-    package static let tileLeading: CGFloat = 13
-    /// What the chip shows.
+/// Keeps the app attachment identity beside the kit's chip. Media acquisition stays with the composer.
+package final class ComposerChipView: ComposerAttachmentChip {
+    /// The data used when arranging and speaking this chip.
     package let content: ComposerChipContent
-    /// The attachment it stands for, which keeps the chip (and its thumbnail) while other chips come and go.
+    /// The draft attachment the chip removes.
     package let attachment: ComposerAttachment
-    /// The file tile's glyph or the thumbnail.
-    private let picture = NSImageView()
-    /// The photo or video glyph shown while a visual chip has no thumbnail.
-    private let glyph = NSImageView()
-    /// A video's length over its frame: a play glyph and "1:32" in `onPrimary` on a `mediaDim` capsule.
-    package let lengthBadge = ComposerFillView(fill: .mediaDim, radius: 8)
-    /// The play glyph on the badge.
-    private let playGlyph = NSImageView()
-    /// The length on the badge.
-    package let length = NSTextField(labelWithString: "")
-    /// The tile behind a file's glyph, or the grey behind a visual chip's glyph.
-    package let tile: ComposerFillView
-    /// The name.
-    package let name = NSTextField(labelWithString: "")
-    /// The type line.
-    package let detail = NSTextField(labelWithString: "")
-    /// The remove button.
-    package let remove = ComposerSymbolButton(symbol: SymbolUse(.xmarkCircleFill, 20), tint: .glassSecondary, label: L10n.composerRemoveAttachment())
-    /// The pointer's tracking.
-    private var tracking: NSTrackingArea?
 
-    /// A chip of `attachment` showing `content`, with `image` as its thumbnail when it is visual.
+    /// Supplies the draft's data, theme roles and local Remove action.
     package init(content: ComposerChipContent, attachment: ComposerAttachment, image: NSImage?) {
         self.content = content
         self.attachment = attachment
-        tile = ComposerFillView(fill: content.isVisual ? .tileFill : content.kind.tile, radius: content.isVisual ? 10 : 6)
-        super.init(fill: .cardBackground, radius: 10, edge: .hairline)
-        layer?.masksToBounds = false
-        if content.isVisual {
-            addSubview(tile)
-            glyph.image = FabricSymbol.image(SymbolUse(content.isVideo ? .videoFill : .photoFill, 20))
-            glyph.contentTintColor = FabricColor.color(.metaText)
-            addSubview(glyph)
-            picture.imageScaling = .scaleProportionallyUpOrDown
-            picture.wantsLayer = true
-            picture.layer?.cornerRadius = 10
-            picture.layer?.masksToBounds = true
-            picture.layer?.contentsGravity = .resizeAspectFill
-            addSubview(picture)
-            if content.isVideo {
-                playGlyph.image = FabricSymbol.image(SymbolUse(.playFill, 7))
-                playGlyph.contentTintColor = FabricColor.color(.onPrimary)
-                length.font = FabricFont.font(size: 10, weight: .bold, design: .standard)
-                length.textColor = FabricColor.color(.onPrimary)
-                lengthBadge.addSubview(playGlyph)
-                lengthBadge.addSubview(length)
-                addSubview(lengthBadge)
-            }
-            showImage(image)
-        } else {
-            picture.image = FabricSymbol.image(SymbolUse(.doc, 17))
-            picture.contentTintColor = FabricColor.color(.onPrimary)
-            picture.imageScaling = .scaleNone
-            addSubview(tile)
-            addSubview(picture)
-            name.stringValue = content.name
-            name.font = FabricFont.font(size: 15, weight: .bold, design: .standard)
-            name.textColor = FabricColor.color(.bodyText)
-            name.lineBreakMode = .byTruncatingMiddle
-            detail.stringValue = content.detail
-            detail.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
-            detail.textColor = FabricColor.color(.metaText)
-            detail.lineBreakMode = .byTruncatingTail
-            addSubview(name)
-            addSubview(detail)
-        }
-        remove.alphaValue = 0
-        remove.focusChanged = { [weak self] focused in
-            self?.removeFocused = focused
-            self?.refreshRemove()
-        }
-        addSubview(remove)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
-        setAccessibilityLabel(content.spoken)
+        let remove = ComposerSymbolButton(
+            symbol: SymbolUse(.xmarkCircleFill, ComposerAttachmentMetrics.removeSide), tint: .glassSecondary, label: L10n.composerRemoveAttachment())
+        let style = ComposerAttachmentChipStyle(
+            colours: (
+                FabricColor.color(.cardBackground), FabricColor.color(.hairline), FabricColor.color(content.isVisual ? .tileFill : content.kind.tile),
+                FabricColor.color(.mediaDim)),
+            ink: (FabricColor.color(.bodyText), FabricColor.color(.metaText), FabricColor.color(.onPrimary)),
+            fonts: (
+                FabricFont.font(size: ComposerAttachmentMetrics.nameSize, weight: .bold, design: .standard),
+                FabricFont.font(size: ComposerAttachmentMetrics.detailSize, weight: .regular, design: .standard),
+                FabricFont.font(size: ComposerAttachmentMetrics.durationSize, weight: .bold, design: .standard)),
+            glyphs: (
+                FabricSymbol.image(SymbolUse(.doc, ComposerAttachmentMetrics.fileIconSide)),
+                FabricSymbol.image(SymbolUse(content.isVideo ? .videoFill : .photoFill, ComposerAttachmentMetrics.visualGlyphSide)),
+                FabricSymbol.image(SymbolUse(.playFill, ComposerAttachmentMetrics.badgeGlyphSide))))
+        super.init(
+            name: content.name, detail: content.detail, spoken: content.spoken, visual: content.isVisual, video: content.isVideo,
+            image: image, remove: remove, style: style)
+        setFailureInk(FabricColor.color(.warningGlyph))
+        receivesPointer = { [weak self] in self?.receivesClick(at: $0) ?? false }
     }
 
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
+    /// The composer assembles its chips in code.
+    package required init?(coder: NSCoder) { nil }
 
-    /// The thumbnail shown, once read.
-    package var thumbnail: NSImage? {
-        content.isVisual ? picture.image : nil
-    }
-
-    /// Whether the photo or video glyph stands in for a thumbnail not read.
-    package var showsGlyph: Bool {
-        content.isVisual && !glyph.isHidden
-    }
-
-    /// Whether the video's length shows over its frame.
-    package var showsLength: Bool {
-        content.isVideo && !lengthBadge.isHidden
-    }
-
-    /// Shows `image` as a visual chip's thumbnail; `nil` keeps the glyph.
-    package func showImage(_ image: NSImage?) {
-        guard content.isVisual else {
-            return
-        }
-        picture.image = image
-        picture.isHidden = image == nil
-        glyph.isHidden = image != nil
-        tile.isHidden = image != nil
-        refreshBadge()
-    }
-
-    /// Shows a video's length, `seconds` long, over its frame as Slack writes it ("1:32"); `nil` shows none.
+    /// Formats and applies a video duration after its poster or metadata arrives.
     package func showLength(_ seconds: Double?) {
-        guard content.isVideo else {
-            return
-        }
-        length.stringValue = seconds.map(Self.lengthText) ?? ""
-        refreshBadge()
-        needsLayout = true
+        showDuration(seconds.map(Self.lengthText))
     }
 
-    /// The badge shows over a frame whose length is known.
-    private func refreshBadge() {
-        lengthBadge.isHidden = picture.isHidden || length.stringValue.isEmpty
-    }
-
-    /// "1:32", or "1:02:05" past an hour.
+    /// Video duration uses the same minute and hour formatting as media playback.
     nonisolated package static func lengthText(_ seconds: Double) -> String {
         ClockText.text(wholeSeconds: Int64(max(seconds, 0).rounded()))
-    }
-
-    /// The tile 13 pt in with the name and type after it, or the thumbnail (or its glyph) filling the chip with a
-    /// video's length at its bottom leading corner; the remove button over the top trailing corner.
-    override package func layout() {
-        super.layout()
-        if content.isVisual {
-            picture.frame = bounds
-            tile.frame = bounds
-            glyph.frame = CGRect(x: (bounds.width - 24) / 2, y: (bounds.height - 24) / 2, width: 24, height: 24)
-            let text = (length.stringValue as NSString).size(withAttributes: [.font: length.font as Any]).width.rounded(.up)
-            let badge = CGSize(width: 4 + 7 + 3 + text + 6, height: 16)
-            lengthBadge.frame = CGRect(x: 4, y: bounds.height - 4 - badge.height, width: badge.width, height: badge.height)
-            playGlyph.frame = CGRect(x: 4, y: 4, width: 7, height: 8)
-            length.frame = CGRect(x: 4 + 7 + 3 - 2, y: 1, width: text + 4, height: 14)
-        } else {
-            let side = Self.tileSide
-            tile.frame = CGRect(x: Self.tileLeading, y: (bounds.height - side) / 2, width: side, height: side)
-            picture.frame = tile.frame
-            let leading = tile.frame.maxX + 12
-            name.frame = CGRect(x: leading - 2, y: 10, width: max(bounds.width - leading - 10, 0), height: 20)
-            detail.frame = CGRect(x: leading - 2, y: 32, width: max(bounds.width - leading - 10, 0), height: 17)
-        }
-        remove.frame = CGRect(x: bounds.width - 14, y: -6, width: 20, height: 20)
-    }
-
-    /// Tracks the pointer for the remove button.
-    override package func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let tracking {
-            removeTrackingArea(tracking)
-        }
-        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
-        addTrackingArea(area)
-        tracking = area
-    }
-
-    /// Whether the pointer is over the chip.
-    private var pointerInside = false
-    /// Whether the remove button has the keyboard.
-    private var removeFocused = false
-
-    /// The remove button shows on hover.
-    override package func mouseEntered(with event: NSEvent) {
-        pointerInside = true
-        refreshRemove()
-    }
-
-    /// And goes when the pointer leaves, unless it has the keyboard.
-    override package func mouseExited(with event: NSEvent) {
-        pointerInside = false
-        refreshRemove()
-    }
-
-    /// The remove button shows while the chip is hovered or the button has the keyboard.
-    package func refreshRemove() {
-        remove.alphaValue = pointerInside || removeFocused ? 1 : 0
     }
 }

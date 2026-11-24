@@ -234,6 +234,9 @@ extension MainWindowController: MenuBarFacts {
             // on a result) is opened for real: a preview, if one showed, has ended.
             publisher.showsSearchPreview = false
         }
+        if unchosenRoom != session?.shownRoom {
+            unchosenRoom = nil
+        }
         conversationWatch = nil
         showMessagesTab()
         closeDetailsOfAnotherConversation()
@@ -315,6 +318,9 @@ extension MainWindowController: MenuBarFacts {
             showHeaderWhileReading(room, in: session, on: window)
             return
         }
+        if let deferred = session.pendingCallMessages.removeValue(forKey: room) {
+            informCallResult(deferred, about: room, in: session)
+        }
         let name = conversationName(of: room, facts: facts, in: session)
         window.title = Self.windowTitle(name, of: session.surface.key, among: signedInAccounts)
         let me = session.surface.account.userId
@@ -334,6 +340,7 @@ extension MainWindowController: MenuBarFacts {
         pane.composerSurface.show(subject: ComposerSubject(header: content))
         threadCard.roomEncryptionChanged(notEncrypted: content.notEncrypted, in: room)
         conversationCard.showsHeader = true
+        selectArrivalTab()
         refreshProfileCall()
     }
 
@@ -357,6 +364,7 @@ extension MainWindowController: MenuBarFacts {
         header.show(content)
         pane.composerSurface.show(subject: ComposerSubject(header: content))
         conversationCard.showsHeader = true
+        selectArrivalTab()
     }
 
     /// The header for `room` while its facts are read, from its list row `item`: the row's title, kind and person, or no
@@ -453,7 +461,8 @@ extension MainWindowController: MenuBarFacts {
             let mayAlert = capabilities.availability(of: .setRoomNotificationLevel) == .offered
             switch joined.alerts {
             case .read(.muted): alerts = mayAlert ? .hidden : .absent
-            case .read(.alerting), .loading: alerts = mayAlert ? .alerting : .absent
+            case .read(.alerting): alerts = mayAlert ? .alerting : .absent
+            case .loading: alerts = mayAlert ? .loading : .absent
             }
         case .held:
             present = true
@@ -481,7 +490,7 @@ extension MainWindowController: MenuBarFacts {
             name: name, kind: kind, star: star, notEncrypted: stored?.encryption == .notEncrypted, topic: topic, members: members,
             alerts: alerts, tabs: present ? .all : .messagesOnly, conversation: room.rawValue, details: present ? .offered : .none, find: present,
             call: call, callPeer: direct != nil ? name : peer?.rawValue, callPeerFace: peerFace, kindPresence: kindPresence,
-            verifiedPerson: peerTrust.isVerified ? direct.map { $0.name ?? $0.user.rawValue } : nil)
+            verifiedPerson: peerTrust.isVerified ? direct.map { $0.name ?? $0.user.rawValue } : nil, encrypted: stored?.encryption == .encrypted)
     }
 
     /// The facepile's members: the first three joined, the user left out while three others are joined.
@@ -669,13 +678,18 @@ extension MainWindowController: MenuBarFacts {
         return menu
     }
 
+    /// Supplies View's Account submenu only while there is a choice of signed-in accounts.
+    package func menuBarAccounts() -> NSMenu? {
+        signedInAccounts.count >= 2 ? accountMenu(switchingOnly: true) : nil
+    }
+
     /// The account tile's menu (3.19): one item per signed-in account in Settings > Accounts' order, its display name as
     /// title and the user ID as subtitle (" · Guest" after it for a guest), a checkmark on the window's account; an
     /// account whose display name is not known (no stored member event names it, or its session is not open yet) is
     /// titled with its user ID and has no subtitle but " Guest" for a guest, so no item names the user ID twice. An
     /// account whose Dock badge value is above 0 shows it as the item's badge. Choosing another switches the window.
     /// Then a separator, Add Account… and Settings….
-    package func accountMenu() -> NSMenu {
+    package func accountMenu(switchingOnly: Bool = false) -> NSMenu {
         let menu = NSMenu()
         menu.identifier = Self.accountMenuIdentifier
         let shown = session?.surface.key ?? storePageAccount
@@ -693,6 +707,7 @@ extension MainWindowController: MenuBarFacts {
             item.badge = Self.accountBadge(accountBadges[row.key] ?? .hidden)
             menu.addItem(item)
         }
+        if switchingOnly { return menu }
         if !signedInAccounts.isEmpty {
             menu.addItem(.separator())
         }
@@ -1001,7 +1016,7 @@ extension MainWindowController: MenuBarFacts {
         followOwnPresence(of: session)
         let spaces = session.rail
         shell.rail.showSpaces(spaces)
-        shell.rail.hasSpaces = !spaces.displayed.isEmpty
+        shell.rail.hasSpaces = spaces.showsRegion
         spaces.spacesChanged = { [weak self] any in
             self?.shell.rail.hasSpaces = any
         }
@@ -1020,6 +1035,19 @@ extension MainWindowController: MenuBarFacts {
                 return
             }
             self.followListScope()
+        }
+        session.list.presentScope = { [weak self, weak session] _, apply in
+            guard let self, let session, self.session === session, session.listView.tab != .mentions else {
+                apply()
+                return
+            }
+            // The rows of the chosen view arrived: the rows, the pane's width and background, the rail's tile and the
+            // list in place of Mentions change together, in this one turn, with nothing animated (DECISIONS.md, Motion).
+            self.timeline.keepingReadingPlace(of: self.timeline.model) {
+                apply()
+                self.followListScope()
+                self.window?.layoutIfNeeded()
+            }
         }
         followListScope()
     }
@@ -1043,20 +1071,62 @@ extension MainWindowController: MenuBarFacts {
 
     /// The rail lights the one tile of what the window shows (3.5.1, C31): the session's `railSelection`, a tab or the
     /// space the Home view shows, never both.
+    ///
+    /// A view whose rows the list has not read yet changes nothing on screen: the window keeps showing the view it shows,
+    /// its tile, background and rows, until the list's `presentScope` brings the new rows, and then changes all of them
+    /// in that one turn (the owner's recording of 2026-11-24: the tile and the background moved on the click, the rows a
+    /// read later).
     func followListScope() {
         guard let session else {
+            followSidebarPalette()
             shell.rail.choose(.home)
             split.showListView(.home)
             return
         }
-        showMentionsList(session.listView.tab == .mentions)
+        let mentions = session.listView.tab == .mentions
+        guard mentions || session.listView.showsUnreads || !Self.awaitsRows(of: session) else {
+            return
+        }
+        followSidebarPalette()
+        if !mentions, session.listView.showsUnreads {
+            showUnreadsList()
+        } else {
+            showMentionsList(mentions)
+        }
         shell.rail.choose(session.railSelection.tab)
         session.markChosenSpace()
-        // The DMs view is Slack's wider list with previews; every other view takes the Home list's width (3.3.3).
-        switch (session.listView.tab, session.listModel.filter) {
-        case (.directMessages, _), (.home, .people): split.showListView(.directMessages)
-        default: split.showListView(.home)
+        // Follow the list on screen. A pending Home or DM page installs its own width once its rows arrive (3.3.3).
+        let width: ListPaneWidthKind = !mentions && session.list.scope == .directMessages ? .directMessages : .home
+        split.showListView(width)
+    }
+
+    /// Whether `session`'s list still shows the rows of another view than the one chosen (Home's for DMs, the DMs'
+    /// for Home, another space's) while the read of the chosen one runs; a read that failed is shown at once, with its
+    /// notice, never waited on.
+    package static func awaitsRows(of session: AccountSession) -> Bool {
+        switch session.listModel.content {
+        case .failed, .failedKeeping: return false
+        case .loading, .loaded: break
         }
+        return !RoomListViewController.sameView(session.list.scope, Self.scope(of: session.listModel.filter))
+    }
+
+    /// The scope whose rows `filter` reads, as far as the list tells views apart: a space by its ID alone.
+    private static func scope(of filter: RoomListFilter) -> ListScopeTitle {
+        switch filter {
+        case .people: .directMessages
+        case .space(let space): .space(space, name: nil, topic: nil)
+        case .all, .unread, .section: .account
+        }
+    }
+
+    /// Only the actual Direct Messages destination gets the neutral sidebar palette.
+    func followSidebarPalette() {
+        let palette: SidebarPalette = session?.listView.tab == .directMessages
+            ? .directMessages(contrast: shell.options.options.contrast) : .workspace
+        shell.listPane.wash.sidebarPalette = palette
+        session?.list.sidebarPalette = palette
+        windowHealth.refreshSidebarPalette()
     }
 
     /// The window's account is locked or active again ([S20], CR-W14-25): the locked stand-ins, and the shell's actions
@@ -1089,6 +1159,7 @@ extension MainWindowController: MenuBarFacts {
         if tab == .home, let session {
             session.chooseView(.home)
             followListScope()
+            focus.focus(.roomList)
             return
         }
         let action: FabricMenuAction =
@@ -1102,6 +1173,7 @@ extension MainWindowController: MenuBarFacts {
             return
         }
         followListScope()
+        focus.focus(.roomList)
     }
 
     /// The answers of keys whose item is hidden or disabled (3.29.5): ⌥⌘M for a guest with a joined conversation shown
@@ -1121,7 +1193,8 @@ extension MainWindowController: MenuBarFacts {
         if menu.delegate === menuBar {
             menuBar.menuNeedsUpdate(menu)
         }
-        if !item.isHidden, let target = keyTarget(of: item), Self.enables(target, item) {
+        // A hidden item that carries a command's further key (⌘= for Bigger, A147) answers its key as AppKit's menu does.
+        if !item.isHidden || item.allowsKeyEquivalentWhenHidden, let target = keyTarget(of: item), Self.enables(target, item) {
             return .notHandled
         }
         let rules = menuRules
@@ -1518,28 +1591,6 @@ nonisolated package enum PeerIdentity: Sendable, Equatable {
     case verified
     /// Anything else: Verify… is offered.
     case notVerified
-}
-
-/// The conversation card's header slot: the conversation header [C35] as a controller.
-final class HeaderSlotController: NSViewController {
-    /// The header.
-    private let header: ConversationHeaderView
-
-    /// A slot holding `header`.
-    init(header: ConversationHeaderView) {
-        self.header = header
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The header is the view.
-    override func loadView() {
-        view = header
-    }
 }
 
 /// What the profile menu shows of the Show When I'm Online choice.

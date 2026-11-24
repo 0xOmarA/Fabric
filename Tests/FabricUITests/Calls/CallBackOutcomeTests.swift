@@ -30,13 +30,18 @@ struct CallBackOutcomeTests {
         let name = controller.nameCapsuleText
 
         // Act
-        controller.button(for: .callBack)?.performClick(nil)
+        let button = try #require(controller.button(for: .callBack))
+        button.performClick(nil)
+        let pending = (button.isEnabled, button.accessibilityLabel())
+        controller.perform(.callBack)
         let requested = await actions.next(1)
         await controller.pressesSettled()
         let title = controller.nameCapsuleText
 
         // Assert
-        #expect(requested.count == 1)
+        #expect(requested.count == 1 && actions.callBackCount == 1)
+        #expect(!pending.0 && pending.1 == "Calling…")
+        #expect(button.isEnabled)
         #expect(title == (press.title ?? name))
     }
 
@@ -47,7 +52,7 @@ struct CallBackOutcomeTests {
         let controller = Self.controller(CallWindowContent(CallFacts.test(.connected(.good), media: .voice)), RecordingActions())
         controller.loadViewIfNeeded()
         controller.showFailure("Couldn't put the call on hold")
-        let during = controller.nameCapsuleText
+        let during = controller.statusText
 
         // Act
         controller.apply(CallWindowContent(CallFacts.test(.ended(.remoteHangup(.leftRoom)), media: .voice), callBack: true))

@@ -31,6 +31,8 @@ nonisolated package enum MenuCommand: Sendable, Hashable {
     case directMessages
     /// View › Mentions, the rail's Mentions tab and the Dock menu's Mentions: the list pane shows the account's mentions.
     case mentions
+    /// View › All Unreads: the list pane shows every conversation's unread messages, grouped by conversation.
+    case allUnreads
     /// View › Show Sidebar.
     case toggleSidebar
     /// View › Show Details, and a click on the title chip.

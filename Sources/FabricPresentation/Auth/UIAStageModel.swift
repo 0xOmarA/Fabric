@@ -102,7 +102,7 @@ package final class UIAStageModel: StateModel<UIAStageState> {
     /// The suspended exchange, resumed by the user's answer.
     private var waiting: TrackedResumer<UIAAnswer, Never>?
     /// The flow of the stage asked last.
-    private var askingFlow: StageFlow?
+    package private(set) var askingFlow: StageFlow?
     /// Measures `checkingLimit`.
     private let clock: OpenedClock
     /// The activity the limit's task is counted in.

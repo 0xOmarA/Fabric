@@ -44,7 +44,8 @@ nonisolated package enum RoomDepartures {
         case .removed(let remover, _): removerName = try memberEvent(of: remover, in: nid, snapshot: snapshot)?.displayName
         case .left, .roomStoppedAllowingGuests: removerName = nil
         }
-        return .left(DepartureLine(departure: departure, removerName: removerName))
+        return .left(DepartureLine(
+            departure: departure, removerName: removerName, withdrewRequest: event.sender == own && event.previousMembership == .knock))
     }
 
     /// The member event of `user` in the room's state: its sender, reason and display name.
@@ -55,7 +56,10 @@ nonisolated package enum RoomDepartures {
         else {
             return nil
         }
-        return StoredMemberEvent(sender: sender, reason: content.reason.map(UserText.init), displayName: content.displayName.map(UserText.init))
+        let previous = try? document.root.member("unsigned").member("prev_content").decode(MembershipState.self, at: "membership")
+        return StoredMemberEvent(
+            sender: sender, reason: content.reason.map(UserText.init), displayName: content.displayName.map(UserText.init),
+            previousMembership: previous)
     }
 
     /// Whether a leave of this device still waits in the room's lane.
@@ -87,11 +91,14 @@ nonisolated package struct DepartureLine: Sendable, Equatable {
     package let departure: RoomDeparture
     /// The display name the remover's member event holds, when another user removed the account and it holds one.
     package let removerName: UserText?
+    /// Whether the account cancelled its pending request to join.
+    package let withdrewRequest: Bool
 
-    /// Carries the departure and the stored display name for its caption.
-    package init(departure: RoomDeparture, removerName: UserText?) {
+    /// Carries the departure and the evidence used to present it.
+    package init(departure: RoomDeparture, removerName: UserText?, withdrewRequest: Bool = false) {
         self.departure = departure
         self.removerName = removerName
+        self.withdrewRequest = withdrewRequest
     }
 }
 
@@ -103,6 +110,8 @@ nonisolated private struct StoredMemberEvent {
     let reason: UserText?
     /// The display name it states.
     let displayName: UserText?
+    /// The membership this event replaced, when the server states it.
+    let previousMembership: MembershipState?
 }
 
 /// A member's state event in a room.

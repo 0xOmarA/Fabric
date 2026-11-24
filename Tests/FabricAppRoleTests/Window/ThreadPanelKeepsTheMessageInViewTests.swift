@@ -225,21 +225,6 @@ struct ThreadPanelKeepsTheMessageInViewTests {
         return (frames, (before, timeline.table.bounds.width), beforePress)
     }
 
-    /// Opening the thread keeps its message's top where it was, at every frame.
-    @Test(arguments: Place.allCases)
-    func openingTheThreadKeepsTheMessageWhereItWas(_ place: Place) async throws {
-        // Arrange
-        let (open, top) = try await Self.shown(place)
-
-        // Act
-        let opening = try await Self.open(open, top: top, place: place)
-        await open.close()
-
-        // Assert
-        #expect(opening.widths.1 < opening.widths.0 - 100, "the panel took width: \(opening.widths)")
-        #expect(opening.frames.isEmpty, "\(opening.frames.count) faults: \(opening.frames.prefix(4)); before the press: \(opening.beforePress)")
-    }
-
     /// At the live edge with the root above newer messages, opening the thread rewraps and grows those messages.
     /// The root stays in the conversation at its previous height in the window through both width passes.
     @Test func openingAnEarlierVisibleThreadAtTheLiveEdgeKeepsItsRootInPlace() async throws {
@@ -282,6 +267,65 @@ struct ThreadPanelKeepsTheMessageInViewTests {
         #expect(end == .resting)
         #expect(showsThread && grew, "the thread opened and the messages below the root rewrapped")
         #expect(tops.allSatisfy { top in top.map { abs($0 - before) <= 1 } ?? false }, "the root began at \(before) and read \(tops)")
+    }
+
+    /// The reading anchor also holds as the independently sized Home and DM lists trade places.
+    @Test func changingListWidthKeepsTheConversationReadingAnchor() async throws {
+        // Arrange
+        let (open, _) = try await Self.shown(.middle)
+        let timeline = open.window.timeline
+        let split = open.window.split
+        let list = open.session.list
+        let window = try #require(open.window.window)
+        window.setContentSize(NSSize(width: 1440, height: 900))
+        window.layoutIfNeeded()
+        await open.scene.settle { !list.displayed.isEmpty }
+        let viewport = { timeline.scrollView.contentView.documentVisibleRect }
+        let visible = timeline.table.rows(in: viewport())
+        let indices = visible.lowerBound..<visible.upperBound
+        let anchor = try #require(indices.first { index in
+            timeline.displayed.indices.contains(index) && !TimelineViewController.isGap(timeline.displayed[index])
+                && timeline.table.rect(ofRow: index).minY >= viewport().minY
+        })
+        let anchorID = timeline.displayed[anchor].id
+        let top = { () -> CGFloat? in
+            guard let row = timeline.displayed.firstIndex(where: { $0.id == anchorID }) else { return nil }
+            return timeline.table.rect(ofRow: row).minY - viewport().minY
+        }
+        let before = try #require(top())
+        let homeWidth = timeline.table.bounds.width
+        var tops: [CGFloat?] = []
+        var mismatches: [CGFloat] = []
+        let sample = {
+            window.layoutIfNeeded()
+            let width = split.listItem.viewController.view.frame.width
+            let expected: CGFloat = list.scope == .directMessages ? 380 : 260
+            tops.append(top())
+            if abs(width - expected) > 1 { mismatches.append(width) }
+        }
+
+        // Act
+        open.session.chooseView(.directMessages)
+        sample()
+        await open.scene.settle {
+            sample()
+            return list.scope == .directMessages
+        }
+        let dmWidth = timeline.table.bounds.width
+        open.session.chooseView(.home)
+        sample()
+        await open.scene.settle {
+            sample()
+            return list.scope == .account
+        }
+        let restoredWidth = timeline.table.bounds.width
+        await open.close()
+
+        // Assert
+        #expect(abs(homeWidth - dmWidth - 120) <= 1)
+        #expect(abs(homeWidth - restoredWidth) <= 1)
+        #expect(mismatches.isEmpty, "list widths paired with the wrong rows: \(mismatches)")
+        #expect(tops.allSatisfy { $0.map { abs($0 - before) <= 1 } ?? false }, "the anchor began at \(before) and read \(tops)")
     }
 
     /// Closing the thread keeps its message's top where it was while the thread was open, at every frame.

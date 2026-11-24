@@ -82,6 +82,8 @@ nonisolated package struct AppSystem: Sendable {
     package var search = MessageSearchEngines(choice: .shipped)
     /// Whether the history sync runs: the launch options' choice (on in production); off in a system a test builds.
     package var historyFetch = HistoryFetchChoice.suiteDefault
+    /// Where the search move reads the power: this Mac's in production; on battery, always, in a system a test builds.
+    package var searchMovePower = SearchMovePowerReading.fixed(.battery)
     /// Whether the connection is limited, for the history sync: the Mac's path monitor in a launched app, never limited in a
     /// system a test builds.
     package var historyNetwork: any HistoryFetchNetwork = UnlimitedHistoryFetchNetwork()
@@ -179,6 +181,7 @@ nonisolated package struct AppSystem: Sendable {
         let mac = time.mac
         system.search = MessageSearchEngines(choice: options.searchEngine, searchFile: SearchFileEngines(now: { mac.now().milliseconds }))
         system.historyFetch = options.historyFetch
+        system.searchMovePower = .system
         system.historyNetwork = events
         return system
     }

@@ -1,5 +1,6 @@
 import AppKit
 import FabricAccount
+import FabricComponents
 import FabricCore
 import FabricStore
 import FabricStrings
@@ -22,7 +23,8 @@ struct ComposerSurfaceBehaviourTests {
         return window
     }
 
-    /// The conversation surface sizes its scrolling field to the wrapped chips that TextKit actually lays out.
+    /// The conversation surface sizes its scrolling field to the wrapped chips that TextKit actually lays out: the
+    /// alphabet in the sent message's 13 pt code takes three lines of the 155 pt surface.
     @Test func wrappedInlineCodeFitsTheComposerViewport() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
@@ -37,7 +39,7 @@ struct ComposerSurfaceBehaviourTests {
         let chips = view.currentMarks().filter { $0.kind == .inlineCode }
         let last = try #require(chips.last)
         // Assert
-        #expect(chips.count == 4)
+        #expect(chips.count == 3)
         #expect(scroll.contentView.bounds.height >= last.rect.maxY)
     }
 
@@ -100,7 +102,7 @@ struct ComposerSurfaceBehaviourTests {
         // Assert
         #expect(waiting == .waiting)
         #expect(surface.replyRow.preview == arrived)
-        #expect(surface.replyRow.accessibilityLabel()?.contains("Can we settle the rail order?") == true)
+        #expect(surface.replyRow.content.accessibilityLabel()?.contains("Can we settle the rail order?") == true)
     }
 
     /// A reply row that named its original keeps it once the transcript's window no longer holds the message (a reply
@@ -146,7 +148,7 @@ struct ComposerSurfaceBehaviourTests {
         ComposerSurfaceTests.lay(surface)
         let threading = (
             mode: fixture.controller.model.mode, lead: surface.placeholder.lead, rows: surface.fillRows, inThread: surface.replyRow.inThread,
-            shown: !surface.replyRow.isHidden, label: surface.replyRow.accessibilityLabel() ?? ""
+            shown: !surface.replyRow.isHidden, label: surface.replyRow.content.accessibilityLabel() ?? ""
         )
         fixture.type("kept")
         surface.replyRow.close.performClick(nil)
@@ -318,7 +320,7 @@ struct ComposerSurfaceBehaviourTests {
 
         // Assert
         #expect(focused == [.composerText] + Array(repeating: ColourRole.composerFormatGlyph, count: ComposerFormattingRow.items.count - 1))
-        #expect(unfocused == Array(repeating: ColourRole.composerGlyphIdle, count: ComposerFormattingRow.items.count))
+        #expect(unfocused == Array(repeating: ColourRole.composerFormatQuietGlyph, count: ComposerFormattingRow.items.count))
         #expect(try checked(0, of: surface.formattingRow.cells, "the formatting row").isOn)
     }
 

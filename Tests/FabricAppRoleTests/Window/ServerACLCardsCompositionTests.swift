@@ -163,7 +163,7 @@ struct ServerACLCardsCompositionTests {
         let box = try #require(Self.descendants(of: card).compactMap { $0 as? DetailsCheckbox }.first)
 
         // Act
-        let firstClick = box.acceptsFirstMouse(for: nil)
+        let firstClick = (box as NSView).acceptsFirstMouse(for: nil)
         box.performClick(nil)
         await open.scene.settle(untilAsync: { (try? await Self.edits(open))?.isEmpty == false })
         let edits = try await Self.edits(open)
@@ -201,13 +201,14 @@ struct ServerACLCardsCompositionTests {
         await sheet.checked()
         let needsMember = (sheet.resultWords, sheet.offersUse, open.scene.transport.requests(.get, "/.well-known/matrix/policy_server").count)
         sheet.type("other.example")
-        await open.scene.settle { !sheet.resultWords.isEmpty }
+        let checking = sheet.resultWords
+        await sheet.checked()
         let notOffered = (sheet.resultWords, sheet.offersUse)
         sheet.type("policy.example")
         await open.scene.settle { sheet.offersUse }
         let offered = sheet.resultWords
         let use = Self.descendants(of: sheet.view).compactMap { $0 as? FormButton }.first { $0.title == L10n.roomAdminPolicyUse() }
-        let useFirstClick = use?.acceptsFirstMouse(for: nil)
+        let useFirstClick = (use as NSView?)?.acceptsFirstMouse(for: nil)
         sheet.pressUse()
         await open.scene.settle(untilAsync: { (try? await open.recordedPayloads(of: SetStateKind.self))?.isEmpty == false })
         let commands = try await open.recordedPayloads(of: SetStateKind.self).map(\.command)
@@ -217,6 +218,7 @@ struct ServerACLCardsCompositionTests {
         #expect(needsMember.0 == [L10n.roomAdminPolicyNeedsMember(server: "nobody.example")], "\(needsMember.0)")
         #expect(!needsMember.1)
         #expect(needsMember.2 == 0, "a well-known was read for a server with no joined user")
+        #expect(checking == [L10n.roomAdminPolicyChecking(server: "other.example")], "\(checking)")
         #expect(notOffered.0 == [L10n.roomAdminPolicyNotOffered(server: "other.example")], "\(notOffered.0)")
         #expect(!notOffered.1)
         #expect(offered == ["KEY", L10n.roomAdminPolicyWillCheck(server: "policy.example")], "\(offered)")

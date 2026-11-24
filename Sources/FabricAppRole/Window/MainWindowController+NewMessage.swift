@@ -36,6 +36,10 @@ package struct NewMessagePresence {
     let account: AccountKey
     /// The conversation shown when it opened, shown again when it closes without a send.
     let previous: RoomId?
+    /// The original timeline and offset before the recipient pane or its new conversation changes the card.
+    let previousPlace: ReadingPlace?
+    /// The focus the person had before the recipient field took it.
+    let previousFocus: WeakView?
     /// The room the window shows under the pane now: any other means the person moved on.
     var expected: RoomId?
     /// What shows under the header.
@@ -64,6 +68,8 @@ extension MainWindowController {
     /// account is locked, and once a message was sent, when it becomes that conversation.
     func showNewMessage(in session: AccountSession) {
         closeNewMessage(restoring: false)
+        let previousPlace = timeline.readingPlace()
+        let previousFocus = (window?.firstResponder as? NSView).map(WeakView.init)
         closeDetailsOrRightCard()
         let people = PeopleSuggestionsModel(finder: session.surface.admin.people(for: session.capabilities.current), time: parts.time)
         let photos = SuggestionPhotoSource(images: session.avatars)
@@ -80,10 +86,12 @@ extension MainWindowController {
             }
             self.conversationCard.overlayReach = .inPlaceOfHeader(shown.headerHeight)
         }
-        newMessage = NewMessagePresence(pane: shown, photos: photos, account: session.surface.key, previous: session.shownRoom, expected: session.shownRoom, body: .nothing)
+        newMessage = NewMessagePresence(
+            pane: shown, photos: photos, account: session.surface.key, previous: session.shownRoom, previousPlace: previousPlace,
+            previousFocus: previousFocus, expected: session.shownRoom, body: .nothing)
         _ = shown.view
         shown.restriction = Self.startRestriction(of: session)
-        pane.showStatus("")
+        pane.setNewMessageCover(true)
         conversationCard.slots.fill(.overlay, with: shown)
         conversationCard.overlayReach = .inPlaceOfHeader(shown.headerHeight)
         conversationCard.view.layoutSubtreeIfNeeded()
@@ -208,11 +216,15 @@ extension MainWindowController {
         switch body {
         case .nothing:
             newMessage = shown
-            pane.showStatus("")
+            pane.setNewMessageCover(true)
         case .conversation(let room):
             shown.expected = room
             newMessage = shown
-            session.show(room, anchor: .liveEnd, thread: .main)
+            let current = timeline.model?.key
+            if current?.room != room || current?.thread != .main || pane.composer == nil {
+                session.show(room, anchor: .liveEnd, thread: .main)
+            }
+            pane.setNewMessageCover(false)
             pane.composer?.onSent = { [weak self] in self?.newMessageSent() }
             if let composer = pane.composer {
                 giveHeldText(to: composer, in: session)
@@ -220,6 +232,7 @@ extension MainWindowController {
         case .newConversation(let composer, _, let host, let line):
             newMessage = shown
             pane.showNewConversation(composer: composer, host: host, line: line)
+            pane.setNewMessageCover(false)
         }
         conversationCard.view.needsLayout = true
     }
@@ -291,7 +304,7 @@ extension MainWindowController {
         }
         let draft = newMessage?.composerUnder
         closeNewMessage(restoring: false)
-        session.show(room, anchor: .liveEnd, thread: .main)
+        session.show(room, anchor: .liveEnd, thread: .main, focusConversation: true)
         parts.recording.record(.navigated(.room(session.surface.key, room)))
         if let composer = pane.composer {
             carry(draft, attachments: attachments, into: composer)
@@ -416,19 +429,31 @@ extension MainWindowController {
         shown.pane.field.releasePhotos()
         shown.photos.releaseAll()
         pane.composer?.onSent = nil
-        conversationCard.slots.clear(.overlay)
-        conversationCard.overlayReach = .belowHeader
+        timeline.keepingReadingPlace(of: timeline.model) {
+            conversationCard.slots.clear(.overlay)
+            conversationCard.overlayReach = .belowHeader
+            pane.setNewMessageCover(false)
+            conversationCard.view.layoutSubtreeIfNeeded()
+        }
         guard restoring, let session, session.surface.key == shown.account, session.drawsInWindow else {
             return
         }
-        if case .conversation(let room) = shown.body, room == shown.previous {
+        guard let previous = shown.previous else {
+            if session.shownRoom != nil || pane.newConversationComposer != nil { session.showNoRoom() }
             return
         }
-        if let previous = shown.previous {
-            session.show(previous, anchor: .liveEnd, thread: .main)
-        } else {
-            session.showNoRoom()
+        let place = shown.previousPlace
+        let thread = place?.timeline.thread ?? .main
+        if timeline.model?.key.room != previous || timeline.model?.key.thread != thread || pane.composer == nil {
+            if let place { timeline.expectReadingPlace(place) }
+            let anchor = place.flatMap { $0.pinned ? nil : $0.event }.map(TimelineAnchor.around) ?? .liveEnd
+            session.show(previous, anchor: anchor, thread: thread)
         }
+        if let first = shown.previousFocus?.view, let window, let root = window.contentView,
+            first.isDescendant(of: root), !first.isHiddenOrHasHiddenAncestor, window.makeFirstResponder(first) {
+            return
+        }
+        focus.focus(.mainComposer(previous))
     }
 
     /// Closes the New Message pane when the window moved on from where it stood: another account or conversation is

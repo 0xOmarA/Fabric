@@ -5,7 +5,7 @@ package import FabricSync
 internal import Observation
 
 /// The threads of a room (ES 1.8.2 inspector "threads"; DC 8.5): each root with its reply count and whether the user
-/// took part, most recently active first, rebuilt from DC's thread summaries through the per-frame pipeline. Opening
+/// took part, most recently active first (by the time of its newest reply, as Slack's Threads view), rebuilt from DC's thread summaries through the per-frame pipeline. Opening
 /// one shows its timeline (`TimelineModel` with `.thread(root:)`).
 ///
 /// The store knows only the threads whose replies sync or pagination brought, so the model asks the server's thread
@@ -22,8 +22,8 @@ internal import Observation
 ///
 /// Ignored users are hidden at read time (DC 9.9, `ignore_users.md`): a thread whose root an ignored user sent is not
 /// listed (a root the store lacks stays listed until it is fetched), a thread whose every reply an ignored user sent has
-/// no shown reply and is not listed, and the order is the newest shown reply's, so an ignored user's reply never moves a
-/// thread up. A change of the ignore list marks account data at the rooms shared with the user, which re-reads the list.
+/// no shown reply and is not listed, and the order is the newest shown reply's time, so an ignored user's reply never
+/// moves a thread up. A change of the ignore list marks account data at the rooms shared with the user, which re-reads the list.
 ///
 /// ```swift
 /// let threads = ThreadListModel(
@@ -75,6 +75,14 @@ package final class ThreadListModel: Observable {
             let ended = await Self.fetchServerThreads(of: room, through: history)
             self?.fetched(ended)
         }
+    }
+
+    /// Repeats a transient failed local read without issuing another server request.
+    package func retryRead() {
+        guard storedThreads.canRetryRead else {
+            return
+        }
+        query.refresh()
     }
 
     /// How the server thread-list fetch stands.
@@ -237,12 +245,13 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
             || ChangeMatch.touches(changes, kinds: [.trust])
     }
 
-    /// The roots most recently active first by their newest shown reply, each with its root event as a quote reads it,
-    /// or where the root's fetch stands when the store lacks it (C89).
+    /// The roots most recently active first by the time of their newest shown reply, each with its root event as a quote
+    /// reads it, or where the root's fetch stands when the store lacks it (C89).
     ///
-    /// Stored roots come in the stored order (the newest reply's commit, ignored or not), a page at a time. A thread's
-    /// shown activity is never later than its stored one, so the read stops once it holds a page of shown threads and
-    /// the next stored root's activity is not later than the page's last; it looks through `scanPages` pages at most.
+    /// Stored roots come in the stored order (the newest reply's time, ignored or not; `ThreadRootsQuery`), a page at a
+    /// time. A thread's shown newest reply is its stored one or one placed before it, so its shown time is not later than
+    /// its stored one, and the read stops once it holds a page of shown threads and the next stored root's time is not
+    /// later than the page's last; it looks through `scanPages` pages at most.
     package func read(_ parameters: ThreadListParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ThreadListPage {
         guard case .interned(let nid) = try snapshot.lookup(parameters.room) else {
             return ThreadListPage(roots: [], serverNotices: .untagged)
@@ -254,14 +263,15 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
             let offset = Int64(page) &* Int64(limit)
             let rows = try snapshot.query(ThreadRootsQuery.ofRoom, FabricStore.Parameters(nid.value, Int64(limit), offset))
             for row in rows {
-                if shown.count >= limit, let last = Self.newestFirst(shown).dropFirst(limit &- 1).first, row.activityCommit <= last.summary.activityCommit {
+                if shown.count >= limit, let last = Self.newestFirst(shown).dropFirst(limit &- 1).first, row.activityTime <= last.activityTime {
                     break scan
                 }
                 scanned &+= 1
                 guard case .summary(let summary) = try RelationsRead.threadSummary(of: row.root, in: snapshot) else {
                     continue
                 }
-                shown.append(ShownRoot(id: row.root, nid: row.rootNid, summary: summary, scanned: scanned))
+                let time = summary.latest == row.latest ? row.activityTime : try Self.time(of: summary.latest, in: snapshot) ?? row.activityTime
+                shown.append(ShownRoot(id: row.root, nid: row.rootNid, summary: summary, activityTime: time, scanned: scanned))
             }
             guard rows.count == limit else {
                 break
@@ -308,9 +318,18 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
         return page
     }
 
-    /// `roots` by their shown activity, newest first; equal activities keep the stored order.
+    /// `roots` by the time of their newest shown reply, newest first; equal times keep the stored order.
     private static func newestFirst(_ roots: [ShownRoot]) -> [ShownRoot] {
-        roots.sorted { ($0.summary.activityCommit, -$0.scanned) > ($1.summary.activityCommit, -$1.scanned) }
+        roots.sorted { ($0.activityTime, -$0.scanned) > ($1.activityTime, -$1.scanned) }
+    }
+
+    /// The server time of `event`, when the store holds it: a thread's newest shown reply when an ignored user's reply
+    /// came after it.
+    private static func time(of event: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Int64? {
+        guard case .interned(let reference) = try snapshot.lookup(event) else {
+            return nil
+        }
+        return try snapshot.query(EventTimeQuery.ofEvent, reference.nid.value).first
     }
 
     /// The items and their diff.
@@ -431,6 +450,8 @@ nonisolated private struct ShownRoot {
     let nid: Int64
     /// Its shown summary.
     let summary: ThreadSummary
+    /// The server time of its newest shown reply, in milliseconds.
+    let activityTime: Int64
     /// Its position in the stored order, from 1.
     let scanned: Int
 }
@@ -477,9 +498,13 @@ nonisolated package struct ThreadListOutput: Sendable {
     package var unknownMentioned: [UserId] = []
 }
 
-/// The thread roots of a room, most recently active first by the stored newest reply (`thread_summary_room`), stored or
-/// not, without the roots an ignored user sent (DC 9.9): a root the store lacks is kept until it is fetched (C89). One page
-/// at an offset.
+/// The thread roots of a room, most recently active first by the server time of the stored newest reply (the root's when
+/// the store lacks that reply), then by the commit that stored it, stored or not, without the roots an ignored user sent
+/// (DC 9.9): a root the store lacks is kept until it is fetched (C89). One page at an offset.
+///
+/// Time, not commit, is the order: the server's thread list arrives newest first a page at a time, so each older page is
+/// committed later than the newer one before it and a commit order put last year's threads at the top. A live reply carries
+/// the server's present time, so its thread still moves to the top.
 nonisolated enum ThreadRootsQuery: StoreQuery {
     /// One room's roots.
     case ofRoom
@@ -492,13 +517,15 @@ nonisolated enum ThreadRootsQuery: StoreQuery {
     /// The SQL; the sender probe seeks the primary key of `ignored_user`.
     var sql: StaticString {
         """
-        SELECT er.event_id, s.activity_commit, s.root_nid
+        SELECT er.event_id, s.activity_commit, s.root_nid, COALESCE(l.origin_ts, e.origin_ts, 0) AS activity_ts, le.event_id
         FROM thread_summary AS s
         JOIN event_ref AS er ON er.event_nid = s.root_nid
+        JOIN event_ref AS le ON le.event_nid = s.latest_nid
         LEFT JOIN event AS e ON e.event_nid = s.root_nid
+        LEFT JOIN event AS l ON l.event_nid = s.latest_nid
         WHERE s.room_nid = ?1
           AND (e.event_nid IS NULL OR NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid))
-        ORDER BY s.activity_commit DESC
+        ORDER BY activity_ts DESC, s.activity_commit DESC, s.root_nid DESC
         LIMIT ?2 OFFSET ?3
         """
     }
@@ -517,8 +544,12 @@ nonisolated struct ThreadRootRow: SQLRowDecodable, Sendable {
     let activityCommit: Int64
     /// The root's event integer.
     let rootNid: Int64
+    /// The server time of its newest reply, ignored or not (the root's when the store lacks the reply), in milliseconds.
+    let activityTime: Int64
+    /// Its newest reply, ignored or not.
+    let latest: EventId
 
-    /// Decodes `event_id, activity_commit, root_nid`.
+    /// Decodes `event_id, activity_commit, root_nid, activity_ts, latest event_id`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         guard let root = try? EventId(try row.text(0)) else {
             throw row.failure(0, .outOfRange)
@@ -526,7 +557,33 @@ nonisolated struct ThreadRootRow: SQLRowDecodable, Sendable {
         self.root = root
         activityCommit = try row.int64(1)
         rootNid = try row.int64(2)
+        activityTime = try row.int64(3)
+        guard let latest = try? EventId(try row.text(4)) else {
+            throw row.failure(4, .outOfRange)
+        }
+        self.latest = latest
     }
+}
+
+/// The server time of one stored event (hot: per listed thread whose newest reply an ignored user sent).
+nonisolated enum EventTimeQuery: StoreQuery {
+    /// One event's time.
+    case ofEvent
+
+    /// The event integer.
+    typealias Bindings = Int64
+    /// `origin_ts`.
+    typealias Row = Int64
+
+    /// The SQL; seeks the primary key of `event`.
+    var sql: StaticString {
+        "SELECT origin_ts FROM event WHERE event_nid = ?1"
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs at a thread-list update.
+    var heat: StatementHeat { .hot }
 }
 
 /// How a thread list's fetch of the server's threads stands.
@@ -550,6 +607,16 @@ package enum ThreadListContent {
     case failedKeeping(ThreadListOutput, StoreFailure)
     /// The first read failed.
     case failed(StoreFailure)
+
+    /// Whether the failed local read can be repeated under the store's failure policy.
+    package var canRetryRead: Bool {
+        let failure: StoreFailure
+        switch self {
+        case .failed(let error), .failedKeeping(_, let error): failure = error
+        case .loading, .loaded: return false
+        }
+        return failure.failureClass(under: .salvageReadOnly) == .storageTransient
+    }
 
     /// The Threads tab's cards shown now; none while nothing is shown.
     package var cards: [ThreadsTabCard] {

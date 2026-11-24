@@ -89,6 +89,7 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
         output.unreadStart = page.unreadStart
         output.anythingUnread = page.anythingUnread
         output.openingPlacement = page.openingPlacement
+        output.openingDrawnFrom = page.openingDrawnFrom
         output.mentionedNames = page.mentionedNames
         output.unknownMentioned = page.unknownMentioned
         output.storedAfter = page.storedAfter
@@ -110,7 +111,7 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
         return items.compactMap { item in
             switch item.id {
             case .item(let id), .collapsed(first: let id): positions[id]
-            case .daySeparator, .readMarker, .windowEdge: nil
+            case .daySeparator, .readMarker, .windowEdge, .invitationStart: nil
             }
         }
     }
@@ -298,6 +299,8 @@ nonisolated package struct TimelineOutput: Sendable {
     package var anythingUnread = false
     /// The opening decision the store used for these rows.
     var openingPlacement: TimelineOpeningPlacement?
+    /// While the opening awaits unread, where these rows' first stored event sits.
+    var openingDrawnFrom: OrderKey?
     /// The names of the people the window's messages mention, as the store holds them (`TimelinePage.mentionedNames`),
     /// which the list teaches its pills before it lays the rows out.
     package var mentionedNames: [UserId: UserText] = [:]

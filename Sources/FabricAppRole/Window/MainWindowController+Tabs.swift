@@ -9,6 +9,11 @@ package import FabricUI
 /// room's threads list in their place (C54's Threads list), Pins its pinned messages (3.13.7), and Files its photos,
 /// videos and documents (3.13.8). Choosing another conversation, or opening one from a link, a search result or a
 /// notification, shows its Messages tab. View › Threads chooses the Threads tab as a click on it does.
+///
+/// The tabs are views of one conversation under one header: the card keeps the header and its tab row where they are on
+/// every tab, and only the area under the tab row changes, in one frame (DECISIONS, Motion 2 and 4). A tab the person
+/// chooses is a step of the window's history: Back after Threads shows Messages of the same conversation as it was left,
+/// and Forward shows Threads again.
 extension MainWindowController {
     /// The tabs whose content the window shows: all four, Messages, Threads, Pins and Files.
     static let servedTabs: Set<HeaderTab> = [.messages, .threads, .pins, .files]
@@ -23,6 +28,40 @@ extension MainWindowController {
         header.onTab = { [weak self] tab in
             self?.showTab(tab)
         }
+        header.onTabChosen = { [weak self] tab in
+            self?.chooseTab(tab)
+        }
+        pane.tabContentShown = { [weak self] in
+            self?.header.heldMark = nil
+        }
+        pane.focusTabContent = { [weak self] content in
+            self?.moveFocusToTab(content)
+        }
+    }
+
+    /// Transfers focus before AppKit reassigns it when the composer or transcript disappears.
+    private func moveFocusToTab(_ content: NSViewController) {
+        guard let window else {
+            return
+        }
+        if ShellWindow.keyboardNavigation(for: header),
+            let index = HeaderTab.allCases.firstIndex(of: header.selectedTab),
+            window.makeFirstResponder(header.tabs[index])
+        {
+            return
+        }
+        let target: NSView
+        switch content {
+        case let threads as ThreadListViewController:
+            target = threads.table
+        case let pins as PinsTabViewController:
+            target = pins.shownCards.first(where: \.canBecomeKeyView) ?? pins.view
+        case let files as FilesTabViewController:
+            target = files.grid
+        default:
+            target = content.view
+        }
+        window.makeFirstResponder(target.isHiddenOrHasHiddenAncestor ? content.view : target)
     }
 
     /// The tab the conversation card shows.
@@ -54,14 +93,64 @@ extension MainWindowController {
         return content.conversation == room.rawValue && header.shows(.threads)
     }
 
-    /// Chooses `tab` in the header, which shows its content (View › Threads).
+    /// The person chose `tab` (a click on it, VoiceOver's press, View › Threads, a tab's key): the header selects it and
+    /// shows its content, and the history records it as a step of the shown conversation, so Back shows the tab shown
+    /// before and Forward this one again.
     func chooseTab(_ tab: HeaderTab) {
+        guard header.shows(tab), tab != header.selectedTab, let session, let room = session.shownRoom else {
+            header.select(tab)
+            return
+        }
+        visit(HistoryEntry(account: session.surface.key, room: room, target: HistoryTarget(tab: tab)), leaving: readingPlaces())
         header.select(tab)
+        refreshNavigation()
+    }
+
+    /// Whether a history step from `left` to `entry` stays in the conversation shown and only changes its tab: both are
+    /// entries of it, and one of them is a tab other than Messages.
+    func stepsBetweenTabs(from left: HistoryEntry?, to entry: HistoryEntry) -> Bool {
+        guard let left, let session, session.surface.key == entry.account, session.shownRoom == entry.room, left.account == entry.account,
+            left.room == entry.room
+        else {
+            return false
+        }
+        return left.target.tab != .messages || entry.target.tab != .messages
+    }
+
+    /// Selects the tab `entry` was left on, once its conversation shows (a history step into another conversation's tab).
+    func selectTabOnArrival(of entry: HistoryEntry) {
+        arrivalTab = entry.target.tab == .messages ? nil : entry
+    }
+
+    /// Selects the tab a history step into another conversation arrived for, once the header shows that conversation.
+    func selectArrivalTab() {
+        guard let entry = arrivalTab, let session, session.surface.key == entry.account, session.shownRoom == entry.room,
+            header.content?.conversation == entry.room.rawValue
+        else {
+            return
+        }
+        arrivalTab = nil
+        header.select(entry.target.tab)
+    }
+
+    /// The tab whose content the pane shows now: Messages while the messages show, also while a chosen tab's content
+    /// shows nothing yet.
+    private var displayedTab: HeaderTab {
+        guard pane.showsTabContent else {
+            return .messages
+        }
+        return threadsTab != nil ? .threads : pinsTab != nil ? .pins : filesTab != nil ? .files : .messages
     }
 
     /// Shows the content of `tab`, which the header has just selected. Each tab is its own case, so a tab's content is
-    /// connected without touching another's.
+    /// connected without touching another's. While the chosen tab's content shows nothing yet, the header keeps marking
+    /// the tab still shown, and both change together when it shows (`RoomPaneController.tabContentShown`).
     private func showTab(_ tab: HeaderTab) {
+        let shownBefore = displayedTab
+        defer {
+            header.heldMark = pane.tabContent != nil && !pane.showsTabContent ? shownBefore : nil
+        }
+        searchField.giveWay()
         switch tab {
         case .messages:
             pane.showTabContent(nil)
@@ -166,7 +255,7 @@ extension MainWindowController {
             })
         let files = FilesTabViewController(
             model: GalleryModel(context: context, room: room, filter: .photosAndVideos), files: surface.media.repository, limit: downloadLimit,
-            formatter: formatter, clock: parts.clock, actions: actions)
+            formatter: formatter, clock: parts.clock, actions: actions, originals: session.mediaOpener.originalActivity)
         pane.showTabContent(files)
         if let window = window as? ShellWindow {
             files.installShortcuts(in: window)

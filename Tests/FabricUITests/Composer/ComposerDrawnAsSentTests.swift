@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricRichText
 import FabricUI
@@ -118,7 +119,9 @@ struct ComposerDrawnAsSentTests {
         #expect(keyboard.sent.html == "run <code>make</code> now")
     }
 
-    /// A chip between words uses real layout space. Its start and end remain editable at the original offsets.
+    /// A chip between words uses real layout space: its edges meet its neighbours, as in the sent message, and the caret
+    /// at either edge stands inside the chip, halfway between its edge and its code. Its start and end remain editable at
+    /// the original offsets.
     @Test func inlineCodeReservesSpaceBetweenNeighbours() throws {
         // Arrange
         let keyboard = ComposerKeyboard()
@@ -144,15 +147,16 @@ struct ComposerDrawnAsSentTests {
 
         // Assert
         #expect(abs(chip.rect.width - wordWidth - 8) < 0.5)
-        #expect(chip.rect.minX > left + neighbourWidth + 0.5)
-        #expect(abs(start - chip.rect.minX - 4) < 0.5)
-        #expect(right > chip.rect.maxX + 0.5)
+        #expect(abs(chip.rect.minX - (left + neighbourWidth)) < 0.5)
+        #expect(abs(start - chip.rect.minX - 2) < 0.5)
+        #expect(abs(chip.rect.maxX - right - 2) < 0.5)
         #expect(keyboard.view.selectedRange() == NSRange(location: 5, length: 0))
         #expect(keyboard.view.string == "XmakeX")
         #expect(keyboard.sent.html == "X<code>make</code>X")
     }
 
-    /// A code span can start and finish at the field's edges, including when a long word is broken across lines.
+    /// A code span can start and finish at the field's edges, including when a long word is broken across lines: the
+    /// first line starts one chip side in, and where the wrap cuts the chip it is drawn flush with the text column.
     @Test func inlineCodeReservesSpaceOnEachWrappedLine() throws {
         // Arrange
         let keyboard = ComposerKeyboard()
@@ -170,11 +174,12 @@ struct ComposerDrawnAsSentTests {
         let grid = try keyboard.pixels()
 
         // Assert
-        #expect(chips.count == 4)
+        #expect(chips.count == 3)
         for chip in chips {
-            #expect(chip.rect.minX >= 0.5 && chip.rect.maxX <= width - 0.5)
+            #expect(chip.rect.minX >= 0 && chip.rect.maxX <= width)
             #expect(chip.rect.minY >= 0 && chip.rect.maxY <= height, "chip \(chip.rect) in field of height \(height)")
-            #expect(ComposerKeyboard.looks(grid.colour(atPoint: CGPoint(x: chip.rect.minX + 2, y: chip.rect.midY)), like: .inlineCodeFill))
+            let row = stride(from: chip.rect.minX + 1.5, to: chip.rect.maxX - 1.5, by: 0.5).map { grid.colour(atPoint: CGPoint(x: $0, y: chip.rect.midY)) }
+            #expect(row.contains { ComposerKeyboard.looks($0, like: .inlineCodeFill) }, "no chip fill along \(chip.rect)")
         }
         for (line, next) in zip(chips, chips.dropFirst()) {
             #expect(next.rect.minY >= line.rect.maxY + 0.5)

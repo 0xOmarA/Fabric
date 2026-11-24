@@ -1,7 +1,10 @@
 import AppKit
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricPresentation
+import FabricStore
+import FabricStrings
 import FabricTestTime
 import FabricTextLayout
 import FabricUI
@@ -28,6 +31,39 @@ struct ThreadListLookTests {
         #expect(!scroll.drawsBackground)
         #expect(threads.table.backgroundColor.alphaComponent == 0 && threads.table.style == .plain)
         #expect(threads.emptyState == nil)
+    }
+
+    /// A failed read replaces the wait with a weather line and offers one retry for a transient failure.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func failedReadShowsWeatherBeforeTheTabBecomesReady(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let threads = ThreadListViewController(
+            scheduler: NoFrames(), locale: Locale(identifier: "en_US_POSIX"), rows: Self.services(), clock: ManualClock()) { _ in }
+        let view = threads.view
+        let size = CGSize(width: 400, height: 300)
+        let wasWaiting = threads.showsNothingYet
+
+        // Act
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { variant in
+            view.appearance = NSAppearance(named: variant.appearance)
+            view.frame.size = size
+            threads.applyReadState(.failed(.busy))
+            return view
+        })
+        let recoverable = try #require(threads.readFailure)
+        let ready = !threads.showsNothingYet
+        threads.applyReadState(.failed(.corrupt))
+        let fatal = try #require(threads.readFailure)
+
+        // Assert
+        #expect(wasWaiting && ready)
+        #expect(bitmap.pixelsHigh == 600)
+        #expect(recoverable.retry?.title == L10n.pinsTabTryAgain())
+        #expect(recoverable.frame.width > 0 && recoverable.contentHeight > 0)
+        #expect(fatal.sentence.stringValue == L10n.threadsTabReadFailed())
+        #expect(fatal.retry == nil)
+        #expect(threads.emptyState == nil && threads.skeleton == nil)
+        #expect(view.subviews.filter { $0 is InlineNoticeView }.count == 1)
     }
 
     /// A card's people line names everyone up to three, "you" last when the account took part, the user ID of a member

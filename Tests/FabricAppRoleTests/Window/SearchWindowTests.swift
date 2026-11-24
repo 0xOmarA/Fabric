@@ -66,7 +66,9 @@ struct SearchWindowTests {
 
         // Act
         await open.scene.settled { window.searchField.escape() }
-        await open.scene.settle { open.session.shownRoom == open.rooms[0] && window.timeline.displayed.contains { $0.id == .item(.event(read)) } }
+        await open.scene.settle {
+            open.session.shownRoom == open.rooms[0] && window.timeline.displayed.contains { $0.id == .item(.event(read)) } && !window.paneCurtainShows
+        }
         let middle = Self.middleRow(of: window)
         let tab = rail.chosenTab
         let listFilter = open.session.listModel.filter

@@ -196,7 +196,33 @@ struct DockMenuTests {
         // Assert
         #expect(single == ["Not Delivered", "Family", "Mentions", "Book Club", "Show All Mentions", "New Message, dimmed"])
         #expect(several == ["Mentions", "Book Club, Personal", "Show All Mentions, menu", "New Message"])
-        #expect(accounts == ["Personal, @me:example.org", "Work, @ada:work.example, dimmed"])
+        #expect(accounts == ["Personal, @me:example.org", "Work, Locked, dimmed"])
+    }
+
+    /// Show All Mentions names each account once (C-222): a display name over its user ID, a nameless account by its ID
+    /// alone, and an account that cannot be chosen by its ID over why, Locked or not readable now, dimmed.
+    @Test func showAllMentionsNamesEachAccountOnceAndSaysWhyOneIsDimmed() throws {
+        // Arrange
+        let third = try AccountKey("11111111111111111111111111111111")
+        let fourth = try AccountKey("22222222222222222222222222222222")
+        let lee = try UserId("@lee:example.org")
+        let kim = try UserId("@kim:example.org")
+        let facts = DockMenuFacts(
+            accounts: [
+                Self.account(Self.personal, Self.me, "Personal"),
+                Self.account(Self.work, Self.ada, Self.ada.rawValue),
+                DockAccount(key: third, user: lee, name: lee.rawValue, standing: .locked, mentions: [], undelivered: []),
+                DockAccount(key: fourth, user: kim, name: kim.rawValue, standing: .storeUnavailable, mentions: [], undelivered: []),
+            ], newMessageEnabled: true)
+
+        // Act
+        let accounts = Self.menu(facts).items.first { $0.hasSubmenu }?.submenu?.items.map(DockMenuAnnouncement.text)
+
+        // Assert
+        #expect(accounts == [
+            "Personal, @me:example.org", "@ada:work.example", "@lee:example.org, Locked, dimmed",
+            "@kim:example.org, Can't be read right now, dimmed",
+        ])
     }
 
     /// With no account signed in the Mentions section is absent: New Message alone, disabled.

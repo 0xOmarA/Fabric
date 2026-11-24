@@ -1,6 +1,7 @@
 import AppKit
 import FabricAPI
 @testable import FabricAccount
+import FabricComponents
 import FabricCore
 import FabricMedia
 import FabricPresentation
@@ -119,8 +120,8 @@ struct SignInReplicaRenders {
         #expect(render.sideBySide.map { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) } ?? true)
     }
 
-    /// Gallery `02-desktop-onboarding/05`: first run's Keep Your Messages Safe, its Copy and Save to File… as Slack's
-    /// outlined step buttons beside "Copy Invite Link", its field in Slack's step radius and Later as "Skip this step".
+    /// Gallery `02-desktop-onboarding/05`: first run's Keep Your Messages Safe, its Copy and Save to File… as compact
+    /// outlined file actions, its field in Slack's step radius and Later as "Skip this step".
     @Test func keepSafeStepDesktop() throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "signin-replica")
@@ -133,7 +134,7 @@ struct SignInReplicaRenders {
             size: DesignSize(width: 1280, height: 654), into: folder)
 
         // Assert
-        #expect(render.methods.count == 2 && render.methods.allSatisfy { $0.height == 44 && $0.minX >= 77 }, "\(render.methods)")
+        #expect(render.methods.count == 2 && render.methods.allSatisfy { $0.height == 36 && $0.minX >= 77 }, "\(render.methods)")
         #expect(render.sideBySide.map { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) } ?? true)
     }
 

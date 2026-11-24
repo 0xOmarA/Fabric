@@ -89,10 +89,15 @@ struct RestrictionSurfaceCompositionTests {
         let banner = health.selection
         let restriction = process.restrictions.restriction(of: open.account.key)
         let stored = try await process.registry.lock(of: open.account.key)
+        let list = open.session.list
+        let waits = { list.displayed.first { $0.id == room }.map { if case .waitingSuspended = $0.preview { true } else { false } } ?? false }
+        await open.scene.settle { waits() }
+        let rowWaits = waits()
         await open.close()
 
         // Assert
         #expect(banner == .banner(.session(.restricted(.suspended))))
+        #expect(rowWaits)
         #expect(restriction == .restricted(.suspended, reason: UserText("You cannot perform this action while suspended.")))
         #expect(stored == .unlocked)
     }

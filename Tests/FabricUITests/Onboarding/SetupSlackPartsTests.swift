@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricAPI
 import FabricCore
 import FabricPresentation
@@ -33,7 +34,8 @@ struct SetupSlackPartsTests {
             let window = SetupFlowHarness.window(showing: view)
             window.appearance = NSAppearance(named: .aqua)
             view.layoutSubtreeIfNeeded()
-            let button = try #require(view.column.subviews.lazy.compactMap { $0 as? NSButton }.first { $0.title == SetupCopy.tryAgain })
+            let buttons = SetupPagesTests.descendants(of: view.column).compactMap { $0 as? NSButton }
+            let button = try #require(buttons.first { $0.title == SetupCopy.tryAgain })
             let run = SetupPagesTests.firstRun(of: button.attributedTitle)
             var ink: CGColor?
             NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance { ink = run?[AttributeScopes.AppKitAttributes.ForegroundColorAttribute.self]?.cgColor }
@@ -77,10 +79,8 @@ struct SetupSlackPartsTests {
         #expect(backFont?.pointSize == 15, "\(String(describing: backFont))")
     }
 
-    /// Keep Your Messages Safe's Copy and Save to File… are Slack's outlined step buttons ("Copy Invite Link", gallery
-    /// `02-desktop-onboarding/05`): 44 pt tall, their titles in 18 pt Bold, radius 8 with a 1 pt edge, side by side at
-    /// the column's leading edge 20 pt apart; and the step's field takes Slack's step radius, 8 pt, where a sign-in
-    /// page's keeps its 12.
+    /// The recovery card uses compact 36 pt file actions, 14 pt bold text and a one-point edge.
+    /// The first-run field retains its 8 pt corner, while the sign-in field uses 12 pt.
     @Test func keepSafeStepUsesSlacksStepButtonsAndField() throws {
         // Arrange
         let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: false, hasRecovery: false)
@@ -99,8 +99,8 @@ struct SetupSlackPartsTests {
 
         // Assert
         #expect(buttons.map(\.method.title) == [SetupCopy.copyKey, SetupCopy.saveKey], "\(buttons.map(\.method.title))")
-        #expect(buttons.allSatisfy { $0.frame.height == 44 && $0.cornerRadius == 8 && $0.edgeLine == 1 }, "\(buttons.map(\.frame))")
-        #expect(fonts.allSatisfy { $0?.pointSize == 18 && $0.map { NSFontManager.shared.traits(of: $0).contains(.boldFontMask) } == true }, "\(fonts)")
+        #expect(buttons.allSatisfy { $0.frame.height == 36 && $0.cornerRadius == 8 && $0.edgeLine == 1 }, "\(buttons.map(\.frame))")
+        #expect(fonts.allSatisfy { $0?.pointSize == 14 && $0.map { NSFontManager.shared.traits(of: $0).contains(.boldFontMask) } == true }, "\(fonts)")
         #expect(buttons.first?.frame.minX == SetupPageView.stepLeadingInset, "\(buttons.map(\.frame))")
         #expect(buttons.count == 2 && buttons[1].frame.minX - buttons[0].frame.maxX == 20 && buttons[0].frame.minY == buttons[1].frame.minY)
         #expect(stepRadius == 8, "\(String(describing: stepRadius))")
@@ -170,7 +170,7 @@ struct SetupSlackPartsTests {
         let view = SetupPageView(page: SetupPages.page(for: .choosing(options, .wrongCredentials), context: typed), appIcon: nil, options: .fixed(.standard))
         let window = SetupFlowHarness.window(showing: view)
         view.layoutSubtreeIfNeeded()
-        let glyph = try #require(view.column.subviews.compactMap { $0 as? NSImageView }.first)
+        let (sentence, glyph) = try SetupPagesTests.warning(in: view.column, sentence: SetupCopy.wrongAccountOrPassword)
 
         // Act
         let bitmap = try #require(glyph.bitmapImageRepForCachingDisplay(in: glyph.bounds))
@@ -183,12 +183,12 @@ struct SetupSlackPartsTests {
         let rows = inked.map(\.1)
         let width = CGFloat((columns.max() ?? 0) - (columns.min() ?? 0) + 1) / scale
         let height = CGFloat((rows.max() ?? 0) - (rows.min() ?? 0) + 1) / scale
-        let sentence = try #require(view.column.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == SetupCopy.wrongAccountOrPassword })
-        let baseline = sentence.frame.minY + SetupNoticeRow.baseline(of: SetupText.fieldLineFont, lineHeight: SetupText.fieldLineHeight)
+        let baseline = sentence.frame.minY + 18 + SetupText.fieldLineFont.descender
         let inkBottom = glyph.frame.minY + CGFloat((rows.max() ?? 0) + 1) / scale
         window.close()
 
         // Assert
+        #expect(sentence.stringValue == SetupCopy.wrongAccountOrPassword)
         #expect(scale == 2, "drawn at \(scale)x")
         #expect(glyph.image?.size == glyph.frame.size, "a \(String(describing: glyph.image?.size)) image in a \(glyph.frame.size) frame")
         #expect(abs(width - 12) <= 0.25, "the triangle's ink is \(width) pt wide")

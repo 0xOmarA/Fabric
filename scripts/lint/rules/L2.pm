@@ -37,6 +37,7 @@ our @ISLAND_FILES = (
     'Sources/FabricUI/Media/RenderedPeakIsland.swift',
     'Sources/FabricMedia/Attachments/QuarantineAttributeIsland.swift',
     'Sources/FabricTestHarness/Process/KernelCallsIsland.swift',
+    'Tests/FabricComponentsTests/CenteredText/CaretIsland.swift',
     'Tests/FabricDesignTests/Support/ViewTreeIsland.swift',
     'Tests/Platform/AgentAccess/Probes/ForgingClientCalls.swift',
 );

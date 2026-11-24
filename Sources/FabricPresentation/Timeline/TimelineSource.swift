@@ -61,6 +61,8 @@ nonisolated package struct TimelinePage: Sendable {
     package var anythingUnread = false
     /// What the cold opening can tell from the snapshot that supplied these rows.
     var openingPlacement: TimelineOpeningPlacement?
+    /// While the cold opening awaits unread, where its first stored event row sits (`TimelineOpening.apply(_:drawnFrom:)`).
+    var openingDrawnFrom: OrderKey?
 }
 
 /// One row of a page.
@@ -111,7 +113,7 @@ nonisolated package struct SourceEvent: Sendable {
     package let id: EventId
     /// The sender.
     package let sender: UserId
-    /// The sender's disambiguated name in the room, when the summary projection named the member.
+    /// The sender's name in the room alone (`PersonName`), when the summary projection named the member.
     package let senderName: MemberNameLookup
     /// The outer type.
     package let type: EventType
@@ -168,6 +170,8 @@ nonisolated package struct SourceEvent: Sendable {
     package var keywords: KeywordHighlights = .none
     /// The sender's picture in the room, which the row's avatar shows (C28): their member event's `avatar_url`.
     package var senderAvatar: MxcUri? = nil
+    /// What the sender line shows dimmed beside the sender's name (`PersonAsides.inConversation`).
+    package var senderAside: PersonAside? = nil
     /// The first reactors other than the account of each reaction group, by its grouping key, named as the row's sender
     /// is (DESIGN.md C49); a group of a row read without them has no entry.
     package var reactors: [String: [SenderLabel]] = [:]
@@ -387,6 +391,12 @@ nonisolated package final class UnreadHoldBox: Sendable, Equatable {
         state.withLock { $0.hold = .dismissed }
     }
 
+    /// The conversation was marked unread from a message: the line and the bar follow the store's next answer, the new
+    /// boundary, and hold it from then on.
+    package func release() {
+        state.withLock { $0.hold = .live }
+    }
+
     /// The window is away: from now on each read shows the store's answer, until the person may read it again.
     package func away() {
         state.withLock { $0.reading = .away }
@@ -442,6 +452,10 @@ nonisolated final class TimelineOpening: Sendable, Equatable {
     private let openedAt: ServerInstant
     /// The opening decision accepted by the model.
     private let choice = Mutex<TimelineOpeningPlacement?>(nil)
+    /// The oldest stored event the opening drew while it awaited unread. Unread that starts above it is history that
+    /// loaded above rows the person already sees (the history sync, a scroll up), not unread the opening missed: the
+    /// opening stays where it is (row B33, 2026-11-23).
+    private let drawnFrom = Mutex<OrderKey?>(nil)
 
     /// Keeps the opening boundary for pages that arrive after the first one.
     init(openedAt: ServerInstant) {
@@ -457,18 +471,29 @@ nonisolated final class TimelineOpening: Sendable, Equatable {
         if let earlier, earlier != .awaitingUnread {
             return earlier
         }
-        guard case .event(_, let since) = unread else {
+        guard case .event(let start, let since) = unread else {
             return .awaitingUnread
         }
-        return earlier == nil || since.firstSent <= openedAt ? .unread : .liveEnd
+        if earlier == nil {
+            return .unread
+        }
+        if let drawn = drawnFrom.withLock({ $0 }), start < drawn {
+            return .liveEnd
+        }
+        return since.firstSent <= openedAt ? .unread : .liveEnd
     }
 
-    /// Records the applied page's decision. A settled opening keeps that decision.
-    func apply(_ placement: TimelineOpeningPlacement) {
-        choice.withLock { choice in
+    /// Records the applied page's decision, and while it awaits unread the oldest stored event it drew (`drawn`). A
+    /// settled opening keeps that decision.
+    func apply(_ placement: TimelineOpeningPlacement, drawnFrom drawn: OrderKey? = nil) {
+        let awaiting = choice.withLock { choice in
             if choice == nil || choice == .awaitingUnread {
                 choice = placement
             }
+            return choice == .awaitingUnread
+        }
+        if awaiting, let drawn {
+            drawnFrom.withLock { $0 = min($0 ?? drawn, drawn) }
         }
     }
 
@@ -597,6 +622,9 @@ nonisolated struct TimelineSnapshot {
         page.unreadStart = unreadStart
         page.anythingUnread = live != .nothingUnread
         page.openingPlacement = opening
+        page.openingDrawnFrom =
+            opening == .awaitingUnread
+            ? windowRows.first { row in if case .event = row.content { true } else { false } }?.cursor.order : nil
         (page.mentionedNames, page.unknownMentioned) = try MentionedPeople.names(
             in: MentionedPeople.events(of: rows), room: parameters.room, names: &names, snapshot: snapshot)
         page.storedBefore = storedBefore
@@ -847,6 +875,8 @@ extension ThreadEventColumns {
 nonisolated struct SenderNames {
     /// The names read so far.
     private var known: [UserId: MemberNameLookup] = [:]
+    /// The sender lines' asides read so far; a sender without one is remembered as `nil`.
+    private var asides: [UserId: PersonAside?] = [:]
     /// The pictures read so far; a member without one is remembered as `nil`.
     private var pictures: [UserId: MxcUri?] = [:]
 
@@ -867,7 +897,27 @@ nonisolated struct SenderNames {
         if let name = known[user] {
             return name
         }
-        var name = try RoomSummaryRead.memberName(of: user, in: room, snapshot: snapshot)
+        let name = try named(user, in: room, read: RoomSummaryRead.memberName(of: user, in: room, snapshot: snapshot), snapshot: snapshot)
+        known[user] = name
+        return name
+    }
+
+    /// What `user`'s sender line shows dimmed beside their name in `room` (`PersonAsides.inConversation`), read at most
+    /// once per page.
+    mutating func aside(of user: UserId, in room: RoomId, own: UserId, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PersonAside? {
+        if let aside = asides[user] {
+            return aside
+        }
+        let aside = try PersonAsides.inConversation(of: user, in: room, own: own, store: snapshot)
+        asides[user] = .some(aside)
+        return aside
+    }
+
+    /// `read`, or for a person the room names by their bare user ID, the last name their member events carry.
+    private func named(_ user: UserId, in room: RoomId, read: MemberNameLookup, snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> MemberNameLookup
+    {
+        var name = read
         let bare: Bool =
             switch name {
             case .named(let named): named == UserText(user.rawValue)
@@ -876,7 +926,6 @@ nonisolated struct SenderNames {
         if bare, let departed = try DepartedMemberName.read(of: user, in: room, snapshot: snapshot) {
             name = .named(departed)
         }
-        known[user] = name
         return name
     }
 }
@@ -975,6 +1024,7 @@ nonisolated struct SourceEventReader {
             rooting: Self.rooting(of: columns), repliers: repliers,
             keywords: highlight == .highlighted ? depth.keywords : .none,
             senderAvatar: try names.avatar(of: columns.sender, in: room, snapshot: snapshot))
+        event.senderAside = try names.aside(of: columns.sender, in: room, own: own.user, snapshot: snapshot)
         if depth.isRow, columns.sender == own.user {
             event.sentAs = try SentTransactions.transaction(of: nid, in: snapshot)
         }

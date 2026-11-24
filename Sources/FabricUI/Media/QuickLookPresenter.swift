@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import QuickLookUI
 
 /// A window that shows one image or file in Quick Look (ES 1.8.1): the system's own renderer over a local file,
@@ -21,7 +22,7 @@ package final class QuickLookWindowController: NSWindowController, NSWindowDeleg
     /// A window for `file`, whose local URL it previews; `onClose` hears about the close after the plaintext is
     /// released.
     package init?(file: OpenedFile, onClose: @escaping (QuickLookWindowController) -> Void) {
-        guard let url = file.url, let view = QLPreviewView(frame: NSRect(x: 0, y: 0, width: 720, height: 540), style: .normal) else {
+        guard let url = file.url, let view = QLPreviewView(frame: NativeMediaPreviewWindow.Kind.quickLook.frame, style: .normal) else {
             return nil
         }
         self.file = file
@@ -29,11 +30,7 @@ package final class QuickLookWindowController: NSWindowController, NSWindowDeleg
         previewView = view
         view.previewItem = PreviewItem(url: url, title: file.title)
         view.shouldCloseWithWindow = true
-        let window = NSWindow(
-            contentRect: view.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
-        window.title = file.title
-        window.contentView = view
-        window.isReleasedWhenClosed = false
+        let window = NativeMediaPreviewWindow(.quickLook, title: file.title, content: view)
         super.init(window: window)
         window.delegate = self
     }
@@ -106,7 +103,7 @@ package final class QuickLookPresenter {
 ///
 /// Quick Look reads the item's URL and title from its own queues, so the class is not main-actor isolated: it
 /// holds two immutable values and nothing else.
-nonisolated private final class PreviewItem: NSObject, QLPreviewItem {
+nonisolated final class PreviewItem: NSObject, QLPreviewItem {
     /// The file.
     let url: URL
     /// The title the preview shows.

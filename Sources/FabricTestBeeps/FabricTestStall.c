@@ -372,6 +372,34 @@ FabricRunnableThreads fabric_test_machine_runnable_threads(void) {
     return found;
 }
 
+int fabric_test_children_running_threads(void) {
+    pid_t children[512];
+    int bytes = proc_listpids(PROC_PPID_ONLY, (uint32_t)getpid(), children, (int)sizeof(children));
+    if (bytes <= 0) {
+        return 0;
+    }
+    uint64_t *threadIDs = calloc(8192, sizeof(uint64_t));
+    if (threadIDs == NULL) {
+        return 0;
+    }
+    int running = 0;
+    for (int index = 0; index < bytes / (int)sizeof(pid_t); index++) {
+        if (children[index] <= 0) {
+            continue;
+        }
+        int listed = proc_pidinfo(children[index], PROC_PIDLISTTHREADS, 0, threadIDs, 8192 * (int)sizeof(uint64_t));
+        for (int thread = 0; listed > 0 && thread < listed / (int)sizeof(uint64_t); thread++) {
+            struct proc_threadinfo info;
+            if (proc_pidinfo(children[index], PROC_PIDTHREADINFO, threadIDs[thread], &info, sizeof(info)) == (int)sizeof(info)
+                && info.pth_run_state == TH_STATE_RUNNING) {
+                running += 1;
+            }
+        }
+    }
+    free(threadIDs);
+    return running;
+}
+
 int fabric_test_stall_dump(int thread, int descriptor, int timeoutMilliseconds) {
     if (!atomic_load(&installed) || thread < 0 || thread >= FabricStallThreads || !atomic_load(&ready[thread])) {
         return -1;

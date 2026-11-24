@@ -19,8 +19,8 @@ struct UndecryptableMessagesCapabilityTests {
     /// A message sent before Alice signed in on this Mac says so in a few words ("Unable to decrypt · Sent before this
     /// Mac"), and the line under it, the newest such message, names the one remedy her account has: her phone holds her
     /// identity and she has no key storage, so it says to verify this Mac and never names a recovery key; its Verify This
-    /// Mac… link opens Settings › Privacy & Security at This Mac, where she verifies the Mac; its VoiceOver label says
-    /// the same and its first action is Encryption Settings….
+    /// Mac… link opens the Verify This Mac sheet over the window, where she chooses how, as the banner's Verify… does
+    /// (A150); its VoiceOver label says the same and its first action is Encryption Settings….
     @Test func aMessageFromBeforeThisMacSaysWhyAndLeadsToTheRemedy() async throws {
         try await SecurityPeers.run { scenario, peers in
             // Arrange
@@ -52,7 +52,9 @@ struct UndecryptableMessagesCapabilityTests {
             let link = try #require(view.inlineActionControl)
             let window = try app.window
             await app.act { link.performClick(nil) }
-            try await app.settle("Settings open") { window.settings != nil }
+            try await app.settle("Verify This Mac open") {
+                if let form = window.form, case .encryption(.verifyThisMac) = form.kind { true } else { false }
+            }
 
             // Assert
             #expect(atPhone.map(\.decrypted) == [true])
@@ -67,8 +69,7 @@ struct UndecryptableMessagesCapabilityTests {
             #expect(!label.contains("Before the Mac"))
             #expect(actions.first == TimelineRowAction.openEncryptionSettings.title)
             #expect(link.title == "Verify This Mac…")
-            #expect(window.settingsModel.pane == .privacyAndSecurity)
-            #expect(window.settingsModel.focus == .thisMac)
+            #expect(window.settings == nil, "the link sent her to Settings")
         }
     }
 }

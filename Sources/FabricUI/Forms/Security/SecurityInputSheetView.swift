@@ -1,4 +1,6 @@
+internal import FabricComponents
 internal import FabricCore
+internal import FabricPresentation
 internal import FabricStrings
 package import Foundation
 package import SwiftUI
@@ -82,6 +84,10 @@ package struct SecurityInputSheetView: View {
     @State private var host = HostWindow()
     /// What the recovery key field last refused (an exported keys file, a paste far longer than a key), said under it.
     @State private var refused: RefusedEntry?
+    /// The action this sheet started and waits for, on a sheet that stays until it ends (`waitsForTheResult`).
+    @State private var started: SecurityAction?
+    /// Why that action refused what was typed or chosen, said in the sheet over the fields that keep it.
+    @State private var startRefused: String?
 
     /// The sheet `sheet`, starting its action through `actions`, choosing files with `chooser`, closed by `close`.
     package init(sheet: SecurityInputSheet, actions: SecurityActionModel, chooser: any FileChoosing, close: @escaping () -> Void) {
@@ -91,15 +97,21 @@ package struct SecurityInputSheetView: View {
         self.close = close
     }
 
+    /// These two forms can grow while the user changes the method or fixes a validation line.
+    private var needsRefitting: Bool { sheet == .setUpRecovery || sheet == .changeRecoveryKey }
+
     /// The sheet.
     package var body: some View {
-        FormSheet(SecurityInputSheet.title(of: sheet), close: close, shortcuts: shortcutActions) {
+        FormSheet(SecurityInputSheet.title(of: sheet), bodyFit: needsRefitting ? .settingsReview : .fitted, close: close, shortcuts: shortcutActions) {
             switch sheet {
             case .setUpRecovery, .changeRecoveryKey: recoveryChoice
             case .enterRecovery: recoveryEntry
             case .resetBackup: resetEntry
             case .repair(let offer): repairEntry(offer)
             case .exportKeys, .importKeys: transfer
+            }
+            if let startRefused {
+                PrefsErrorLine(startRefused)
             }
         } footer: {
             Button(SecurityCopy.decline) { close() }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
@@ -110,6 +122,39 @@ package struct SecurityInputSheetView: View {
             }
             Button(SecurityCopy.confirm) { start() }.buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize().keyboardShortcut(.defaultAction)
                 .accessibilityLabel(SecurityCopy.confirm).disabled(!canStart)
+        }
+        .onChange(of: actions.state) { _, state in
+            ended(state)
+        }
+    }
+
+    /// Whether `sheet` stays open while its action runs, so that a key the storage refuses is said in the sheet, over the
+    /// entry it keeps, rather than closing it before any answer and putting a generic refusal above the encryption card
+    /// (C-232): Enter Recovery Key. Import Keys says its result under Message keys (C-238).
+    package static func waitsForTheResult(_ sheet: SecurityInputSheet) -> Bool {
+        sheet == .enterRecovery
+    }
+
+    /// Whether `result` refuses what the person typed or chose, which they can correct in the sheet.
+    package static func refusesTheEntry(_ result: SecurityResult) -> Bool {
+        switch result {
+        case .refused(.recoveryInputWrong), .refused(.recoveryKeyMalformed), .refused(.keyFileRejected): true
+        default: false
+        }
+    }
+
+    /// The action this sheet waits for ended in `state`: a refusal of the entry stays in the sheet, with the pane's strip
+    /// cleared; any other end closes the sheet and the strip says it.
+    private func ended(_ state: SecurityActionState) {
+        guard let started, case .finished(let action, let result) = state, action == started else {
+            return
+        }
+        self.started = nil
+        if Self.refusesTheEntry(result) {
+            startRefused = SecurityCopy.result(result)
+            actions.dismiss()
+        } else {
+            close()
         }
     }
 
@@ -150,7 +195,7 @@ package struct SecurityInputSheetView: View {
 
     /// Random key or passphrase, as Slack's radios, with the passphrase's field under them once it is chosen.
     private var recoveryChoice: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        FormSectionBody(.sheetFields) {
             PrefsRadioGroup(
                 options: [PrefsRadioOption(SecurityCopy.randomKeyChoice), PrefsRadioOption(SecurityCopy.passphraseChoice)],
                 selection: Binding(get: { randomKey ? 0 : 1 }, set: { randomKey = $0 == 0 }))
@@ -164,13 +209,14 @@ package struct SecurityInputSheetView: View {
     /// The recovery key or passphrase field, at most `EntryLimit.recoveryCharacters` long; on Enter Recovery Key what a
     /// recovery key looks like and what an exported keys file is above it, and what it refused under it.
     private var recoveryEntry: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        FormSectionBody(.fieldNotes) {
             if sheet == .enterRecovery {
                 PrefsText(L10n.firstRunRecoveryBody(), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
             }
             LabeledSheetField(
                 SecurityCopy.recoveryKeyField, secure: $secret, content: .password,
-                limit: EntryLimit(characters: EntryLimit.recoveryCharacters) { entry in refused = entry }
+                limit: EntryLimit(characters: EntryLimit.recoveryCharacters) { entry in refused = entry },
+                placeholder: SecurityCopy.recoveryKeyPlaceholder
             )
             if let shown = Self.refusal(refused, secret: secret) {
                 PrefsText(shown, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
@@ -189,7 +235,7 @@ package struct SecurityInputSheetView: View {
 
     /// The recovery key or passphrase the new backup key is stored under, with what going on without it means.
     private var resetEntry: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        FormSectionBody(.fieldNotes) {
             recoveryEntry
             PrefsText(SecurityCopy.resetBackupKeyHelp, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
         }
@@ -207,11 +253,9 @@ package struct SecurityInputSheetView: View {
     /// The file and passphrase of a key transfer: the file as Slack's bordered button holding its name, then the
     /// passphrase.
     private var transfer: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        FormSectionBody(.sheetFields, attachment: AnyView(HostWindowReader(host: host))) {
             LabeledSheetField(SecurityPaneCopy.fileLabel) {
-                Button(file?.lastPathComponent ?? SecurityPaneCopy.chooseFile) { pickFile() }.buttonStyle(PrefsButtonStyle()).fixedSize()
-                    .accessibilityLabel(file?.lastPathComponent ?? SecurityPaneCopy.chooseFile)
-                    .background(HostWindowReader(host: host))
+                FormFileChoice(filename: file?.lastPathComponent, prompt: SecurityPaneCopy.chooseFile, style: PrefsButtonStyle()) { pickFile() }
             }
             LabeledSheetField(SecurityCopy.passphraseField, secure: $secret, content: sheet == .exportKeys ? .newPassword : .password)
             if sheet == .exportKeys {
@@ -257,7 +301,7 @@ package struct SecurityInputSheetView: View {
     /// clears the file.
     private func pickFile() {
         let take: @MainActor (URL?) -> Void = { chosen in
-            file = chosen
+            file = Self.file(after: chosen, keeping: file)
         }
         switch sheet {
         case .exportKeys: chooser.chooseExportDestination(suggestedName: SecurityPaneCopy.exportFileName, on: host.window, chosen: take)
@@ -266,14 +310,28 @@ package struct SecurityInputSheetView: View {
         }
     }
 
-    /// Starts the sheet's action and closes the sheet; `withoutKey` resets the backup without the recovery key.
+    /// The file after the chooser answered `chosen`: a new choice replaces `current`, and a cancelled chooser keeps it
+    /// (C-237, DESIGN §3.30.4).
+    static func file(after chosen: URL?, keeping current: URL?) -> URL? {
+        chosen ?? current
+    }
+
+    /// Starts the sheet's action and closes the sheet, or, on a sheet that waits for the result, keeps it until the action
+    /// ends; `withoutKey` resets the backup without the recovery key.
     private func start(withoutKey: Bool = false) {
         let chosen: SecurityAction? =
             withoutKey ? .resetBackup(nil) : Self.action(of: sheet, secret: secret, repeated: repeated, older: older, randomKey: randomKey, file: file)
-        if let action = chosen {
-            actions.begin(action)
+        guard let action = chosen else {
+            close()
+            return
         }
-        close()
+        actions.begin(action)
+        if Self.waitsForTheResult(sheet), case .running(action) = actions.state {
+            startRefused = nil
+            started = action
+        } else {
+            close()
+        }
     }
 
     /// The action `sheet` starts with what the user typed and chose, or nil while it lacks what the action needs: a

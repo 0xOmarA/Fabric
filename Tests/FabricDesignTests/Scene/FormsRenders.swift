@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricAPI
 import FabricAppRole
 import FabricCore
@@ -136,6 +137,45 @@ struct FormsRenders {
                     #expect(!lines.contains(heading), "\(heading) drawn over a card in \(output.png.lastPathComponent)")
                 }
             }
+        }
+    }
+
+    /// A successful empty Add People lookup explains how to continue without enabling Add for a partial name.
+    @Test func addPeopleRendersAnEmptyDirectoryResult() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "forms")
+        let query = "unmatched"
+
+        // Act
+        var outputs: [RenderOutput] = []
+        for set in [RenderSet.a, .c] {
+            for appearance in set.appearances {
+                let model = InviteModel(
+                    room: FormsRenderFixtures.room("!design:example.org"), inviter: FormsRenderFixtures.Inviter(), people: FormsRenderFixtures.People(),
+                    time: ManualTimeSource().timeSource)
+                let sheet = InviteSheetController(model: model, title: nil, server: "example.org") {}
+                let window = FormsRenderFixtures.sheetWindow(sheet)
+                sheet.prefill([], typing: query)
+                model.suggestions.search(query)
+                await model.suggestions.settled()
+                let key = try RenderKey(surface: "s17", state: "add-people-empty-search", appearance: appearance, contrast: set.contrast)
+                let output = try WindowRenderer.render(window, RenderRequest(key: key, set: set), into: folder)
+                outputs.append(output)
+            }
+        }
+
+        // Assert
+        #expect(outputs.count == 4)
+        for output in outputs {
+            let lines = RenderedText.texts(in: output.sidecar)
+            #expect(RenderedText.contains("No one found.", in: lines))
+            #expect(RenderedText.contains("@name:example.org", in: lines))
+            let hint = try #require(output.sidecar.views.first { $0.textRuns.contains { $0.text.hasPrefix("No one found.") } })
+            #expect(hint.frame.height <= 19 && hint.textRuns.first?.size == 13)
+            let add = try #require(output.sidecar.views.first { view in
+                view.control != .notAControl && (view.accessibility?.label == FormsCopy.add || view.textRuns.contains { $0.text == FormsCopy.add })
+            })
+            #expect(add.control == .disabled)
         }
     }
 
@@ -324,7 +364,7 @@ struct FormsRenders {
         let cases: [(String, JoinSheetRoom, Bool, [String], [String])] = [
             ("join-sheet", climbing, false, ["Join \u{201C}Climbing Club\u{201D}?", "Climbing Club", "212 members", "Cancel", "Join"], []),
             ("ask-sheet", knock, true, ["Ask to join", "Knock Club", "38 members", "You're asking as @noor:example.org", "Add a message (optional)", "Ask to Join"], []),
-            ("join-sheet-no-card", bare, false, ["Join this conversation?", "Cancel"], ["members"]),
+            ("join-sheet-no-card", bare, false, ["Join \u{201C}!bare:example.org\u{201D}?", "Cancel"], ["members", "Join this conversation?"]),
         ]
         var outputs: [(RenderOutput, [String], [String])] = []
 

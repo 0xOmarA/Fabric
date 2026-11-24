@@ -376,26 +376,5 @@ open class CountBadgeView: NSView {
     }
 }
 
-/// The mark's glyph has no accessible name. Its enclosing control announces the meaning of the mark.
-package final class BadgeSymbolView: NSImageView {
-    /// An image whose AppKit cell is also hidden from accessibility.
-    override package init(frame: NSRect) {
-        super.init(frame: frame)
-        cell?.setAccessibilityElement(false)
-    }
-
-    /// Marks are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The row or tile is the only accessibility element.
-    override package func isAccessibilityElement() -> Bool {
-        false
-    }
-
-    /// The system glyph name is decorative.
-    override package func accessibilityLabel() -> String? {
-        nil
-    }
-}
+/// Shares the passive glyph implementation with rows, tiles and search.
+package typealias BadgeSymbolView = DecorativeImageView
