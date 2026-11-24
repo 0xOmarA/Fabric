@@ -45,6 +45,8 @@ package final class ComposerTextView: ComposerNativeEditorView {
     var caretToReveal = false
     /// Whether the caret moved during the key command being carried out, which may scroll after it moves the caret.
     var caretMovedInCommand = false
+    /// How many key commands are being carried out inside one another (a command can send another).
+    private var commandDepth = 0
     /// Whether a character the person typed is being inserted: the text system scrolls to it itself, so the box reads no
     /// caret geometry for an ordinary keystroke.
     var typingOneCharacter = false
@@ -139,11 +141,15 @@ package final class ComposerTextView: ComposerNativeEditorView {
 
     /// Decides a command with `ComposerKeyRules` and carries it out.
     override package func doCommand(by selector: Selector) {
-        caretMovedInCommand = false
-        // A command can move the caret and then scroll on its own (Page Down scrolls by a page after it moves the caret):
-        // the caret's line is shown again once the command is done.
+        if commandDepth == 0 {
+            caretMovedInCommand = false
+        }
+        commandDepth += 1
+        // A command can move the caret and then scroll on its own, or send another command that does: the caret's line
+        // is shown again once the outermost command is done.
         defer {
-            if caretMovedInCommand {
+            commandDepth -= 1
+            if commandDepth == 0, caretMovedInCommand {
                 caretToReveal = true
                 revealCaretIfNeeded()
             }
