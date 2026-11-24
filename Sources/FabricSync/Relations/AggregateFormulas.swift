@@ -44,8 +44,8 @@ enum ThreadSummaryFormula {
     ///
     /// The summary exists without the root (a placeholder root, C89). The latest reply is the placed reply
     /// with the greatest main-sequence key, or, when no reply is placed in the main sequence, the reply
-    /// first stored last; the thread list orders by that reply's commit, never by timestamps (relations
-    /// mode 7). Participation follows the spec and Slack: the user sent the root or a reply, or was mentioned in the
+    /// first stored last; the thread list orders by that reply's server time, then by its commit
+    /// (`ThreadRootsQuery`). Participation follows the spec and Slack: the user sent the root or a reply, or was mentioned in the
     /// thread (`mentioned`, the owner's report R18). The root's stored bundle contributes only its `m.thread.count`,
     /// kept as a hint (8.9).
     static func summary(
