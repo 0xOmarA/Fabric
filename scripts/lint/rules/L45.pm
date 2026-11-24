@@ -1,7 +1,7 @@
 # L45 Input and focus (the product owner's rule of 2026-11-09; docs/TESTING.md section 2 "UI", section 3): nothing a
 # run starts posts input into the person's apps or takes their focus. The merge gate lints the whole tree on every
 # change, so these hold wherever the code lies, also where no test the change selects would read it. Findings, with no
-# allowlist:
+# allowlist but the one exception below (@EXCEPTIONS: the acceptance driver's real-pointer function):
 #
 # - a global input post, in every source of Sources/, Tests/ and scripts/: a CGEvent posted to an event tap
 #   (`.post(tap:`, `CGEventTapPostEvent`, `.tapPostEvent(`), `CGEventPost(` or `CGEventPostToPSN(`, `.postToPSN(`, a
@@ -33,7 +33,7 @@
 # The engine walks the Swift files of Sources/ and Tests/ and the Python files of Tests/; this rule reads the other
 # kinds (shell, C, Objective-C, AppleScript, Python of Sources/, everything of scripts/, scripts/research/ included)
 # itself. Only Fixtures/ folders, whose lint fixtures hold these patterns on purpose, are not read; there is no
-# allowlist.
+# allowlist, only the one exception of @EXCEPTIONS.
 package Lint::Rule::L45;
 
 use strict;
@@ -296,6 +296,46 @@ sub own_files {
     return sort { $a->[0] cmp $b->[0] } @files;
 }
 
+# The one exception (the lead's decision of 2026-11-24 on the owner's lift of 2026-11-21, while he travels): the
+# acceptance driver's function that moves the real pointer and clicks or scrolls with it, for a row whose copy is in
+# front. Only that function, in only that file, and only while it checks all three conditions before its first warp or
+# post: the runner was started with --may-come-forward, the marker that the owner is away exists, and the window in
+# front under the point is the copy's own. A list that grows past this one entry, or a function that loses a check, fails
+# FabricToolingTests (LintInputFocusRuleTests); a function that loses a check also loses the exception here.
+our @EXCEPTIONS = (['scripts/acceptance/axdrive.swift', 'realPointerAct']);
+
+# The checks the excepted function makes before it moves anything, as they read in its code.
+our @EXCEPTION_CHECKS = (
+    ['guard mayComeForward', 'the runner was started with --may-come-forward'],
+    ['/.build/owner-away', 'the marker that the owner is away exists'],
+    ['kCGWindowOwnerPID', 'the window in front under the point is the copy\'s'],
+);
+
+# excepted($rel, $lines, $found): the findings of $found that do not lie in an excepted function of $rel, and a finding
+# for each check an excepted function lacks before its first warp or post (it then keeps its findings).
+sub excepted {
+    my ($rel, $lines, $found) = @_;
+    my @kept = @$found;
+    for my $exception (@EXCEPTIONS) {
+        my ($file, $symbol) = @$exception;
+        next unless $rel eq $file;
+        my ($start) = grep { $lines->[$_] =~ /^func \Q$symbol\E\(/ } 0 .. $#$lines;
+        next unless defined $start;
+        my ($end) = grep { $lines->[$_] =~ /^\}/ } $start + 1 .. $#$lines;
+        next unless defined $end;
+        my ($first) = grep { $lines->[$_] =~ /CGWarpMouseCursorPosition|\.post\(tap:/ } $start .. $end;
+        my $before = join "\n", @{$lines}[$start .. (defined $first ? $first : $end)];
+        my @missing = grep { index($before, $_->[0]) < 0 } @EXCEPTION_CHECKS;
+        if (@missing) {
+            push @kept, [$start + 1, 1, "the real-pointer function $symbol, L45's one exception, does not check that "
+                . join(', ', map { $_->[1] } @missing) . " before it moves anything, so it is no exception"];
+            next;
+        }
+        @kept = grep { $_->[0] < $start + 1 || $_->[0] > $end + 1 } @kept;
+    }
+    return @kept;
+}
+
 return {
     id => 'L45',
     bases => ['Sources', 'Tests'],
@@ -328,6 +368,7 @@ return {
             my @found = $kind eq 'swift'
                 ? swift($rel, Lint::File->new(rel => $rel, kind => 'swift', lines => \@lines))
                 : other($rel, $kind, \@lines);
+            @found = excepted($rel, \@lines, \@found);
             $by_path{$rel} = \@found if @found;
         }
         my @findings;
