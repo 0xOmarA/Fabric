@@ -75,8 +75,15 @@ def inside(inner: Frame, outer: Frame) -> bool:
 
 
 def bar_controls(tree: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    return [n for n in tree if n.get("frame") and n["frame"][2] > 0 and (
+    """The title bar's controls: the search field, the window's buttons and the toolbar's, within the band at the window's
+    top (a card's own search field, such as the details' Find members, is not one)."""
+    top = frame_of(window_node(tree))[1]
+    return [n for n in tree if n.get("frame") and n["frame"][2] > 0 and n["frame"][1] < top + BAND and (
         n.get("subrole") in BAR_SUBROLES or str(n.get("identifier") or "").startswith("fabric.toolbar"))]
+
+
+BAND = 60
+"""The title bar band's height from the window's top, in points: the toolbar is 52 pt tall."""
 
 
 def window_node(tree: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -316,22 +323,28 @@ def k23(t: Row) -> None:
         raise kit.Skip(f"{'; '.join(not_run)}; the parts that ran passed")
 
 
+def seen(node: Dict[str, Any]) -> str:
+    """An element as the steps compare windows before and after a press: its place, role and name (a place alone is a
+    position, which a new sheet can take over from an element that was there before)."""
+    return f"{node['path']}|{node['role']}|{kit.name_of(node)}"
+
+
 def new_card(app: kit.App, before: set, what: str) -> Optional[Dict[str, Any]]:
     """The largest element that appeared since `before` (paths) in the main window, smaller than the window: a sheet,
     picker or card drawn in the window. Elements of other windows (system sheets, popovers) are macOS's."""
     tree = app.tree()
     window = frame_of(window_node(tree))
     area = window[2] * window[3]
-    found = [n for n in tree if n["path"] not in before and n["path"].startswith("w0/") and n.get("frame")
+    found = [n for n in tree if seen(n) not in before and n["path"].startswith("w0/") and n.get("frame")
              and n["role"] in ("AXGroup", "AXSheet", "AXDialog", "AXScrollArea") and 15000 <= n["frame"][2] * n["frame"][3] < area * 0.95]
     return max(found, key=lambda n: n["frame"][2] * n["frame"][3]) if found else None
 
 
 def escape_all(app: kit.App) -> None:
-    """Closes what the steps opened: a sheet by its Cancel button (keys sent to the window do not reach an in-window
+    """Closes what the steps opened: a sheet by its Cancel or Close button (keys sent to the window do not reach an in-window
     sheet's own responder), then Escape for cards and menus."""
     for _ in range(3):
-        cancel = next((n for n in app.tree() if n["role"] == "AXButton" and kit.name_of(n) == "Cancel" and n.get("frame")), None)
+        cancel = next((n for n in app.tree() if n["role"] == "AXButton" and kit.name_of(n) in ("Cancel", "Close") and n.get("frame")), None)
         if cancel is not None:
             app.ax("action", f"path={cancel['path']}", "AXPress", check=False)
             time.sleep(0.5)
@@ -353,7 +366,7 @@ def sheets_at(t: Row, app: kit.App, size: str) -> List[str]:
         t.note(f"{size} {what}: {frame_of(card)} {card['role']} {card['path']} “{kit.name_of(card)[:50]}”")
 
     def paths() -> set:
-        return {n["path"] for n in app.tree()}
+        return {seen(n) for n in app.tree()}
 
     def message(words: str) -> Optional[Dict[str, Any]]:
         return next((n for n in app.tree() if n["role"] == "AXCell" and words in (n.get("description") or "")
@@ -379,6 +392,9 @@ def sheets_at(t: Row, app: kit.App, size: str) -> List[str]:
         if card is None and pressed.returncode != 0:
             problems.append(f"{size} {what}: pressing “{kit.name_of(item)}” failed ({pressed.stderr.strip()[:120]})")
         else:
+            if card is None:
+                fresh = [(n["role"], kit.name_of(n)[:30], n["path"]) for n in app.tree() if seen(n) not in before and n.get("frame")]
+                t.note(f"{size} {what}: after pressing “{kit.name_of(item)}” the windows gained {fresh[:10]}")
             judge(card, what)
         escape_all(app)
     before = paths()
@@ -388,23 +404,28 @@ def sheets_at(t: Row, app: kit.App, size: str) -> List[str]:
     details = next((n for n in app.tree() if n["role"] == "AXGroup" and kit.name_of(n) == "Conversation Details" and n.get("frame")), None) \
         or new_card(app, before, "details")
     judge(details, "conversation details")
-    settings = next((n for n in app.tree() if n["role"] in ("AXRadioButton", "AXButton", "AXTab") and kit.name_of(n) == "Settings"), None)
+    settings = next((n for n in app.tree() if n["role"] in ("AXRadioButton", "AXButton", "AXTab") and kit.name_of(n) == "Settings"
+                     and details is not None and n["path"].startswith(details["path"] + "/")), None)
     if settings is not None:
         app.press(f"path={settings['path']}")
         time.sleep(1.0)
         tree = app.tree()
-        topic = next((n for n in tree if n["role"] == "AXStaticText" and kit.name_of(n) == "Topic" and n.get("frame")), None)
-        edits = [n for n in tree if n["role"] == "AXButton" and kit.name_of(n).startswith("Edit") and n.get("frame")]
-        edit = min(edits, key=lambda n: abs(n["frame"][1] - topic["frame"][1])) if topic and edits else None
+        # The Topic row is a group named "Topic"; its Edit button is the first Edit after it.
+        start = next((i for i, n in enumerate(tree) if n["role"] in ("AXGroup", "AXStaticText") and kit.name_of(n) == "Topic"), None)
+        edit = next((n for n in tree[start:] if n["role"] == "AXButton" and kit.name_of(n) == "Edit" and n.get("frame")), None) \
+            if start is not None else None
         if edit is None:
-            problems.append(f"{size} Edit topic sheet: the details offer no Edit beside Topic")
+            inside = [n for n in tree if details is not None and n["path"].startswith(details["path"] + "/")]
+            texts = [f"{n['role'][2:]} {kit.name_of(n)[:24]}" for n in inside if n.get("frame")][:30]
+            problems.append(f"{size} Edit topic sheet: the details offer no Edit beside Topic (they show {texts})")
         else:
             before = paths()
             app.press(f"path={edit['path']}")
             time.sleep(1.2)
             judge(new_card(app, before, "Edit topic"), "Edit topic sheet")
     else:
-        problems.append(f"{size} Edit topic sheet: the details show no Settings tab")
+        tabs = [kit.name_of(n) for n in app.tree() if n["role"] in ("AXRadioButton", "AXTab")]
+        problems.append(f"{size} Edit topic sheet: the details show no Settings tab (tabs: {tabs[:8]})")
     escape_all(app)
     escape_all(app)
     try:
@@ -426,17 +447,20 @@ def foot_details(t: Row, app: kit.App, size: str) -> List[str]:
     if not labelled:
         t.note(f"{size}: the foot shows every notice, so it offers no details card")
         return []
-    more = next((n for n in tree if "AXPress" in (n.get("actions") or []) and n.get("frame")
-                 and any(n["path"] == m["path"] or n["path"].startswith(m["path"] + "/") or m["path"].startswith(n["path"] + "/")
-                         for m in labelled)), None)
+    label = labelled[0]["path"]
+    pressable = [n for n in tree if "AXPress" in (n.get("actions") or []) and n.get("frame")]
+    # The labelled element itself, else the first pressable inside it, else the nearest pressable around it.
+    more = next((n for n in pressable if n["path"] == label), None) \
+        or next((n for n in pressable if n["path"].startswith(label + "/")), None) \
+        or max((n for n in pressable if label.startswith(n["path"] + "/")), key=lambda n: len(n["path"]), default=None)
     if more is None:
         return [f"{size} the foot's details card: “{kit.name_of(labelled[0])}” offers no press"]
-    before = {n["path"] for n in tree}
+    before = {seen(n) for n in tree}
     pressed = app.ax("action", f"path={more['path']}", "AXPress", check=False)
     if pressed.returncode != 0:
         return [f"{size} the foot's details card: pressing “{kit.name_of(more)}” failed ({pressed.stderr.strip()[:120]})"]
     time.sleep(1.2)
-    card = next((n for n in app.tree() if n["path"] not in before and kit.name_of(n).endswith(" lines") and n.get("frame")), None) \
+    card = next((n for n in app.tree() if seen(n) not in before and kit.name_of(n).endswith(" lines") and n.get("frame")), None) \
         or new_card(app, before, "the foot's details")
     if card is None:
         return [f"{size} the foot's details card: it did not open from “{kit.name_of(more)}”"]
