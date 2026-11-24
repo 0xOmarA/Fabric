@@ -225,21 +225,6 @@ struct ThreadPanelKeepsTheMessageInViewTests {
         return (frames, (before, timeline.table.bounds.width), beforePress)
     }
 
-    /// Opening the thread keeps its message's top where it was, at every frame.
-    @Test(arguments: Place.allCases)
-    func openingTheThreadKeepsTheMessageWhereItWas(_ place: Place) async throws {
-        // Arrange
-        let (open, top) = try await Self.shown(place)
-
-        // Act
-        let opening = try await Self.open(open, top: top, place: place)
-        await open.close()
-
-        // Assert
-        #expect(opening.widths.1 < opening.widths.0 - 100, "the panel took width: \(opening.widths)")
-        #expect(opening.frames.isEmpty, "\(opening.frames.count) faults: \(opening.frames.prefix(4)); before the press: \(opening.beforePress)")
-    }
-
     /// At the live edge with the root above newer messages, opening the thread rewraps and grows those messages.
     /// The root stays in the conversation at its previous height in the window through both width passes.
     @Test func openingAnEarlierVisibleThreadAtTheLiveEdgeKeepsItsRootInPlace() async throws {

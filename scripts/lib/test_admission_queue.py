@@ -57,6 +57,9 @@ if verb == 'submit':
     label = opts.get('--label', '')
     rehearsal = label.startswith('OWNER speed act ')
     step = label.removeprefix('OWNER speed act ') if rehearsal else label.rpartition(': ')[2]
+    if (root / 'watch-retry').exists() and (root / 'quiet').exists():
+        with (root / 'quiet-trace').open('a') as out:
+            print(json.dumps(['retry-job', opts.get('--priority'), (root / 'retry-helper').exists()]), file=out)
     if step == 'manifest':
         call = [sys.executable, '-c',
                 "import shutil,sys; shutil.copyfile('Package.swift', sys.argv[1])", call[-1]]
@@ -84,7 +87,7 @@ if verb == 'submit':
                                  start_new_session=independent,
                                  env={**os.environ, 'TOY_LIMITER_LABEL': f'admission rehearsal: {step}' if rehearsal else label})
         fields = dict(child_pid=child.pid, cwd=cwd, started=start, status='running', cmd=call, label=label,
-                      group=opts.get('--group'),
+                      group=opts.get('--group'), klass=opts.get('--class'),
                       independent=independent, stage_group=os.getpgrp())
         metadata = jobs / (id + '.json')
         save(metadata, fields)
@@ -128,6 +131,7 @@ elif verb == 'quiet':
         if traced == 'probe' and (root / 'draining-helper').exists():
             print('quiet: still running: helper')
         else:
+            (root / 'retry-helper').unlink(missing_ok=True)
             print('quiet: waited 0s; no job below priority 11 runs')
     elif action in ('show', 'on'):
         print(f'quiet: ON since 17:00:00 by {state.read_text()}, until 18:00' if state.exists() else 'quiet: off')
@@ -243,7 +247,8 @@ failures = {
 parallel_failure = narrow and mode == '// parallel assertions' and suite in ('design', 'system')
 selected_failure = parallel_failure or (mode in ('// selected assertion', '// live selected assertion')
                                         and narrow and suite == 'unit')
-failed = selected_failure or (not narrow and failures.get(mode, False))
+system_break = suite == 'system' and Path('Sources/Math/SystemBreak.swift').exists()
+failed = selected_failure or (not narrow and (failures.get(mode, False) or system_break))
 identities = [identity]
 if (mode in ('// outside several', '// outside stays red', '// mixed reach', '// sibling tests')
         and suite in ('unit', 'integration', 'system')):
@@ -255,6 +260,8 @@ if failed and mode == '// watchdog stopped':
 tests = [dict(id=name, fullID=f'{name}/{location}:3:5', file=location, suite=stream,
               outcome=('unfinished' if mode == '// watchdog stopped' else 'failed') if failed else 'passed')
          for name in identities] if chosen else []
+if focused and suite == 'system' and not Path('Tests/SystemFixtureTests/Gate.swift').exists():
+    tests = []  # A filtered run finds no test a commit does not hold.
 run = Path('.tools/run') / f'run-{os.getpid()}'
 run.mkdir(parents=True)
 if parallel_failure:
@@ -391,11 +398,27 @@ done
             file.write(f"17:00 | {name} | {head} | released | fixture proof{description} | {tag}\n")
 
     def queue(self, *options, check=True):
+        if "--fast-selector" in options and not {"--check-only", "--follow-develop"} & set(options):
+            options = (*options, "--follow-develop", "--audit-scratch", self.prepare_follower())
         return self.run_checked(PYTHON, "-B", QUEUE, "--repo", self.repo, "--scratch", self.scratch,
                                 "--once", *options, check=check)
 
+    def prepare_follower(self):
+        """A short proof publishes only beside the follower; give it a checkout and a green develop tip."""
+        if getattr(self, "audit_scratch", None) is None:
+            self.audit_scratch = self.repo.parent / "audit"
+            self.git("worktree", "add", "-q", "--detach", self.audit_scratch, "develop")
+            (self.audit_scratch / ".tools").symlink_to(self.repo / ".tools", target_is_directory=True)
+            self.audit_journal = self.state / "develop-audit.json"
+            self.git("branch", "green", "develop")
+            self.git("push", "-q", "origin", "green")
+        return self.audit_scratch
+
     @contextmanager
     def open_worker(self, *, fast_selector=False, max_batch=1, follow_develop=False):
+        if fast_selector:
+            follow_develop = True
+            self.prepare_follower()
         self.state.mkdir()
         module = runpy.run_path(str(QUEUE))
         args = argparse.Namespace(repo=self.repo, scratch=self.scratch, state=self.state, ready=self.ready,
@@ -498,8 +521,8 @@ done
                 "--follow-develop", "--audit-scratch", self.audit_scratch, "--fast-selector",
                 "--poll", "0.05", "--max-batch", "1")
 
-    def follow(self, *, check=True):
-        return self.run_checked(*self.follow_command(), check=check)
+    def follow(self, *options, check=True):
+        return self.run_checked(*self.follow_command(), *options, check=check)
 
     def test_follower_bootstraps_from_a_passed_audit_of_the_tip(self):
         self.follower_setup(seed_green=False)
@@ -524,15 +547,17 @@ done
         tip = self.git("rev-parse", "develop")
         self.git("push", "-q", "origin", "develop")
         self.write(".build/admission-queue-stopped-yesterday/run-passed/check.log",
-                   f"VERDICT: {checked[:10]} passed 19:24:59\n")
+                   f"VERDICT: {checked[:10]} FAILED 19:24:40\n"
+                   f"VERDICT: {checked[:10]} passed after retry 1120-170000-0001 1120-170000-0002\n")
         self.write(".build/admission-queue-stopped-yesterday/run-side/check.log",
                    f"VERDICT: {second[:10]} passed 19:25:00\n")
         self.write(".build/admission-queue-stopped-yesterday/run-red/check.log",
                    f"VERDICT: {tip[:10]} passed 19:25:00\nVERDICT: {tip[:10]} FAILED 19:26:00\n")
 
+        worker_module = runpy.run_path(str(QUEUE))
         with self.open_worker(follow_develop=True) as worker:
             worker.audit.open()
-            self.assertEqual(worker.audit.limit(), 7)
+            self.assertEqual(worker.audit.limit(), worker_module["AUDIT_MAX_HEADS"] - 1)
 
         self.assertEqual(self.remote_ref("green"), checked)
         self.assertEqual(self.git("rev-parse", "green"), checked)
@@ -674,7 +699,7 @@ done
         self.assertEqual(self.audit_state()["red"]["candidate"], checked)
         self.assertEqual(self.remote_ref("green"), self.base)
 
-    def test_following_holds_when_the_failure_no_longer_reproduces_on_develop(self):
+    def test_following_reverts_nothing_when_a_later_landing_already_repaired_the_failure(self):
         # Arrange
         self.follower_setup()
         a = self.submit("first", "Sources/Math/Answer.swift", "// permanent failure\n")
@@ -682,13 +707,19 @@ done
         b = self.submit("second", "Sources/Math/Answer.swift", "// four\n", base=a)
 
         # Act
-        checked = self.land_while_audit_is_paused(a, b, first_ready, exit_code=1)
+        checked = self.land_while_audit_is_paused(a, b, first_ready)
 
         # Assert
-        self.assertIn("no single landing", self.audit_state()["hold"])
+        events = (self.state / "events.log").read_text()
+        self.assertIn(" | red resolved | ", events)
+        self.assertNotIn(" | reverted | ", events)
+        self.assertIsNone(self.audit_state()["red"])
+        self.assertIsNone(self.audit_state().get("hold"))
         self.assertEqual(self.git("rev-list", "--first-parent", "--count", f"{checked}..develop"), "1")
         self.assertEqual(self.remote_ref("green"), self.base)
-        self.assertNotIn(" | reverted | ", (self.state / "events.log").read_text())
+        self.advance_fixture_clock()
+        self.follow()
+        self.assertEqual(self.remote_ref("green"), self.remote_ref("develop"))
 
     def test_following_reverts_only_the_middle_landing_then_certifies_the_revert(self):
         # Arrange
@@ -701,12 +732,128 @@ done
 
         # Assert
         revert = self.assert_three_landings_repaired(heads, old_tip)
+        landings = {row["head"]: row["commit"] for row in self.audit_state()["landings"] if "head" in row}
+        focused = {path.name.removeprefix("focused-") for path in self.state.glob("audit-*/focused-*")}
+        self.assertEqual(focused, {self.base, landings[heads[0]], landings[heads[1]]})
+        events = (self.state / "events.log").read_text()
+        self.assertIn(f" | attributed | second {landings[heads[1]][:12]} introduced OtherTests.", events)
+        self.assertIn(f" | MISS | {landings[heads[1]]} second missed integration OtherTests.", events)
         self.advance_fixture_clock()
         self.follow()
         self.assertEqual(self.remote_ref("green"), revert)
         self.assertEqual(self.git("rev-parse", "green"), revert)
         self.assertFalse(self.audit_state()["landings"])
         self.assertNotIn("develop is red", (self.state / "status.txt").read_text())
+
+    def test_following_reverts_the_earlier_landing_and_keeps_the_newer_batch(self):
+        # 2026-11-23 06:14: a whole check failed on a fault of the landing before the batch it was checking, and
+        # the newest batch (five innocent fixes) was reverted.
+        self.follower_setup()
+        self.change_audit_state(last_start=time.time())
+        bad = self.submit("earlier", "Sources/Math/Answer.swift", "// permanent failure\n")
+        self.follow()
+        innocent = [self.submit(f"innocent-{n}", f"Sources/Math/Innocent{n}.swift", f"{n}\n") for n in range(2)]
+        self.follow("--max-batch", "2")
+        rows = self.audit_state()["landings"]
+        self.assertEqual([row["head"] for row in rows], [bad, *innocent])
+        self.advance_fixture_clock()
+
+        self.follow()
+
+        self.assertEqual(self.git("show", "develop:Sources/Math/Answer.swift"), "// four")
+        for n in range(2):
+            self.assertEqual(self.git("show", f"develop:Sources/Math/Innocent{n}.swift"), str(n))
+        events = (self.state / "events.log").read_text()
+        self.assertEqual(events.count(" | reverted | "), 1, events)
+        self.assertIn(f"earlier READY head {bad} reverted", events)
+        self.assertEqual({path.name.removeprefix("focused-") for path in self.state.glob("audit-*/focused-*")},
+                         {self.base, rows[0]["commit"]}, "the newer landings were tested after the culprit")
+
+    def test_following_charges_a_failing_test_to_the_landing_that_added_it(self):
+        # A test a landing added does not exist at green or at the landings before it; its absence there is not missing
+        # evidence (it used to hold publication for the lead).
+        self.follower_setup()
+        self.change_audit_state(last_start=time.time())
+        kept = self.submit("kept", "Sources/Math/Kept.swift", "kept\n")
+        self.git("switch", "-q", "-c", "adds-a-failing-test", "develop")
+        self.write("Tests/SystemFixtureTests/Gate.swift", "@Test func system() {}\n")
+        self.write("Sources/Math/SystemBreak.swift", "break\n")
+        added = self.commit("Add a system test that fails")
+        self.git("switch", "-q", "develop")
+        self.append_ready("adds-a-failing-test", added[:10], "speed-1120")
+        self.follow()
+        self.assertEqual([row["head"] for row in self.audit_state()["landings"]], [kept, added])
+        self.advance_fixture_clock()
+
+        self.follow()
+
+        self.assertIsNone(self.audit_state().get("hold"))
+        self.assertNotIn("SystemBreak.swift", self.git("ls-tree", "--name-only", "develop", "Sources/Math/"))
+        self.assertEqual(self.git("show", "develop:Sources/Math/Kept.swift"), "kept")
+        events = (self.state / "events.log").read_text()
+        self.assertIn(f"adds-a-failing-test READY head {added} reverted", events)
+        self.assertNotIn(f"kept READY head {kept} reverted", events)
+
+    def test_following_reverts_each_landing_that_introduced_a_failure_and_nothing_else(self):
+        self.write("Tests/SystemFixtureTests/Gate.swift", "@Test func system() {}\n")
+        self.follower_setup()
+        self.change_audit_state(last_start=time.time())
+        first = self.submit("integration-break", "Sources/Math/Answer.swift", "// permanent failure\n")
+        kept = self.submit("kept", "Sources/Math/Kept.swift", "kept\n")
+        second = self.submit("system-break", "Sources/Math/SystemBreak.swift", "break\n")
+        self.follow()
+        self.assertEqual([row["head"] for row in self.audit_state()["landings"]], [first, kept, second])
+        old_tip = self.remote_ref("develop")
+        self.advance_fixture_clock()
+
+        self.follow()
+
+        revert = self.remote_ref("develop")
+        self.assertEqual(self.git("show", "-s", "--format=%P", revert), old_tip)
+        self.git("verify-commit", revert)
+        self.assertEqual(self.git("show", "develop:Sources/Math/Answer.swift"), "// four")
+        self.assertEqual(self.git("show", "develop:Sources/Math/Kept.swift"), "kept")
+        self.assertNotIn("SystemBreak.swift", self.git("ls-tree", "--name-only", "develop", "Sources/Math/"))
+        events = (self.state / "events.log").read_text()
+        self.assertIn(f"integration-break READY head {first} reverted by {revert}", events)
+        self.assertIn(f"system-break READY head {second} reverted by {revert}", events)
+        self.assertNotIn(f"kept READY head {kept} reverted", events)
+        checked = json.loads((self.state / "checked.json").read_text())
+        self.assertEqual(checked["checked"], self.base)
+        self.assertEqual([row["head"] for row in checked["unchecked"]], [first, kept, second, None])
+
+    def test_following_marks_every_landing_unchecked_until_a_whole_check_contains_it(self):
+        self.follower_setup()
+        self.change_audit_state(last_start=time.time())
+        head = self.submit("first", "Sources/Math/First.swift", "first\n")
+
+        self.follow()
+
+        landing = self.remote_ref("develop")
+        checked = json.loads((self.state / "checked.json").read_text())
+        self.assertEqual(checked["checked"], self.base)
+        self.assertEqual(checked["develop"], landing)
+        self.assertEqual([(row["commit"], row["branch"], row["head"]) for row in checked["unchecked"]],
+                         [(landing, "first", head)])
+        status = (self.state / "status.txt").read_text()
+        self.assertIn(f"Checked: {self.base} (builds take this commit;", status)
+        self.assertRegex(status, rf"Unchecked: {landing[:12]} first landed \d+s ago")
+        self.advance_fixture_clock()
+        self.follow()
+        checked = json.loads((self.state / "checked.json").read_text())
+        self.assertEqual((checked["checked"], checked["unchecked"]), (landing, []))
+        self.assertNotIn("Unchecked:", (self.state / "status.txt").read_text())
+
+    def test_a_short_proof_never_publishes_without_the_follower(self):
+        self.selector_setup()
+        self.submit("narrow", "Tests/MathTests/Four.swift", "@Test func four() {} // check\n")
+
+        result = self.run_checked(PYTHON, "-B", QUEUE, "--repo", self.repo, "--scratch", self.scratch, "--once",
+                                  "--fast-selector", check=False)
+
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("--fast-selector publishes before the whole check and needs --follow-develop", result.stdout)
+        self.assertEqual(self.remote_ref("develop"), self.base)
 
     def test_following_restarts_the_same_signed_revert_after_the_local_step(self):
         # Arrange
@@ -752,22 +899,23 @@ done
         self.assertEqual(self.audit_state()["checkpoint"], checked)
         self.assertEqual(len(list(self.state.glob("audit-*"))), 1)
 
-    def test_following_freezes_at_eight_uncertified_heads(self):
+    def test_following_freezes_at_the_uncertified_head_limit(self):
         # Arrange
+        limit = runpy.run_path(str(QUEUE))["AUDIT_MAX_HEADS"]
         self.follower_setup()
         self.change_audit_state(last_start=time.time())
-        heads = [self.submit(f"change-{n}", f"Sources/Math/Change{n}.swift", f"{n}\n") for n in range(9)]
+        heads = [self.submit(f"change-{n}", f"Sources/Math/Change{n}.swift", f"{n}\n") for n in range(limit + 1)]
 
         # Act
         self.follow()
 
         # Assert
-        self.assertEqual([row["head"] for row in self.audit_state()["landings"]], heads[:8])
+        self.assertEqual([row["head"] for row in self.audit_state()["landings"]], heads[:limit])
         self.assertNotEqual(self.git("merge-base", "develop", heads[-1]), heads[-1])
         self.assertEqual(self.remote_ref("green"), self.base)
         self.assertIn("Publication frozen", (self.state / "status.txt").read_text())
 
-    def test_following_freezes_at_45_minutes_and_keeps_the_age_across_restart(self):
+    def test_following_freezes_at_the_age_limit_and_keeps_the_age_across_restart(self):
         # Arrange
         self.follower_setup()
         self.change_audit_state(last_start=time.time())
@@ -775,7 +923,7 @@ done
         self.follow()
         tip = self.remote_ref("develop")
         rows = self.audit_state()["landings"]
-        rows[0]["at"] = time.time() - 45 * 60
+        rows[0]["at"] = time.time() - runpy.run_path(str(QUEUE))["AUDIT_MAX_AGE"]
         self.change_audit_state(landings=rows)
         self.submit("second", "Sources/Math/Second.swift", "second\n")
 
@@ -856,13 +1004,21 @@ done
     def test_following_only_takes_quiet_after_a_repeated_assertion(self):
         self.follower_setup()
         self.submit("first", "Sources/Math/Answer.swift", "// first run only\n")
+        limiter = self.plant_retry_helper()
 
         self.follow()
 
         repeats = [row for row in self.selector_trace() if row["stage"] == "retry-report-integration"]
         self.assertEqual([row["quiet"] for row in repeats], [False, True])
         self.assertEqual(repeats[0]["filters"], repeats[1]["filters"])
-        self.assertEqual(self.remote_ref("green"), self.remote_ref("develop"))
+        checked = self.remote_ref("green")
+        self.assertEqual(checked, self.remote_ref("develop"))
+        self.assert_retry_overlapped_helper(limiter)
+        folder, = self.state.glob("audit-*")
+        certificate = json.loads((folder / "certificate.json").read_text())
+        retry = certificate["quiet_retries"]["integration"]
+        log = (folder / "check.log").read_text().splitlines()
+        self.assertEqual(log[-1], f"VERDICT: {checked[:10]} passed after retry {retry}")
 
     def test_following_records_a_failure_already_on_green_without_reverting(self):
         # Arrange
@@ -965,9 +1121,13 @@ done
         report = [json.loads(line) for line in (self.state / "findings.jsonl").read_text().splitlines()]
         self.assertEqual(len(report), 4)
         self.assertEqual({row["suite"] for row in report}, {"integration", "system"})
-        self.assertEqual(len({row["retry_job"] for row in report}), 2)
+        jobs = sorted({row["retry_job"] for row in report})
+        self.assertEqual(len(jobs), 2)
         self.assertTrue(all(row["candidate"] == landing and row["failed_job"] != row["retry_job"]
                             for row in report))
+        folder, = self.state.glob("run-*")
+        log = (folder / "check.log").read_text().splitlines()
+        self.assertEqual(log[-1], f"VERDICT: {landing[:10]} passed after retry {' '.join(jobs)}")
 
     def test_red_full_check_retries_each_plan_shape(self):
         self.selector_setup()
@@ -1018,12 +1178,16 @@ done
                 worker.serve()
 
         self.assertEqual(worker.history["resolved"], dict.fromkeys(heads, "landed"), worker.events.read_text())
-        self.assertEqual(retried, expected_plans)
+        self.assertCountEqual(retried, expected_plans)
         self.assertEqual(selected, [{"unit": {"MathTests": None}}, {"unit": {"MathTests": ["Four.swift"]}}])
         rows = self.shadow_rows()
         self.assertEqual([row["disposition"] for row in rows], ["quiet-retry-green"] * 4)
-        self.assertEqual([row["scope"] for row in rows], ["everything"] * 2 + ["affected"] * 2)
-        self.assertEqual([len(row["misses"]) for row in rows], [0, 0, 1, 1])
+        self.assertEqual({row["branches"][0]: (row["scope"], len(row["misses"])) for row in rows}, {
+            "bare": ("everything", 0),
+            "everything": ("everything", 0),
+            "targets": ("affected", 1),
+            "files": ("affected", 1),
+        })
         for row in rows:
             self.assertEqual(set(row["retry"]), {"scope", "targets", "files"})
 
@@ -1066,6 +1230,8 @@ done
         self.assertIn("blocked by failures outside the head's reach: OtherTests.Contract/unrelated()", status)
         self.assertIn("OtherTests.Contract/unrelatedAgain()", status)
         self.assertEqual(len(list(self.state.glob("run-*/retry.log"))), 1)
+        folder, = self.state.glob("run-*")
+        self.assertNotIn("passed after retry", (folder / "check.log").read_text())
         self.assertFalse((self.state / "findings.jsonl").exists())
 
     def test_any_inside_failure_keeps_the_single_test_retry_limit(self):
@@ -1139,21 +1305,21 @@ done
         self.assertRegex(status, r"landed today: 1, refused: 1, blocked: 0, median minutes from READY to landed: 5\.\d")
         self.assertEqual((self.state / "events.log").read_text().count("| requeued |"), 1)
 
-    def test_fast_green_checks_the_exact_published_tree_after_selected_tests(self):
+    def test_fast_green_lands_and_the_follower_checks_the_exact_published_tree(self):
         self.selector_setup()
         head = self.submit("narrow", "Tests/MathTests/Four.swift", "@Test func four() {} // check\n")
         self.queue("--fast-selector")
         traces = self.selector_trace()
-        selected, *audit = traces
         landing = self.git("rev-parse", "develop")
         self.assertEqual(self.git("merge-base", head, landing), head)
-        self.assertEqual(selected["stage"], "selected-unit")
-        self.assertEqual(selected["origin"], self.base)
-        self.assertTrue(audit and all(trace["origin"] == trace["candidate"] == landing for trace in audit),
-                        self.gate_logs())
+        selected = [trace for trace in traces if trace["checkout"] == "scratch"]
+        self.assertEqual([(trace["stage"], trace["origin"]) for trace in selected], [("selected-unit", self.base)])
+        audit = [trace for trace in traces if trace["checkout"] == "audit"]
+        self.assertTrue(audit and all(trace["candidate"] == landing for trace in audit), traces)
+        self.assertEqual(self.remote_ref("green"), landing)
         row, = self.shadow_rows()
         self.assertEqual(row["files"], {"MathTests": ["Four.swift"]})
-        self.assertEqual(row["disposition"], "audit-green")
+        self.assertEqual(row["disposition"], "published-before-whole-check")
         self.assertTrue(row["published_before_full_check"])
 
     def test_fast_selector_proves_a_batch_before_either_head_lands(self):
@@ -1168,6 +1334,78 @@ done
         self.assertEqual({trace["stage"] for trace in traces if trace["origin"] == self.base},
                          {"selected-integration", "selected-unit"})
         self.assertEqual(self.git("rev-parse", "develop"), row["candidate"])
+
+    def test_short_heads_land_before_the_whole_plan_batch(self):
+        self.selector_setup()
+        packaging = self.submit("packaging", "Packaging/Flags.txt", "whole check\n")
+        unmapped = self.submit("unmapped-target", "Sources/Unmapped/Source.swift", "// no consumer\n")
+        math = self.submit("math", "Tests/MathTests/Four.swift", "@Test func four() {} // edited\n")
+        integration = self.submit("integration", "Tests/OtherTests/Other.swift", "@Test func unrelated() {} // edited\n")
+
+        self.queue("--fast-selector")
+
+        rows = self.shadow_rows()
+        self.assertEqual([row["heads"] for row in rows], [[math, integration], [packaging, unmapped]])
+        self.assertEqual([row["scope"] for row in rows], ["affected", "everything"])
+        self.assertTrue(rows[0]["published_before_full_check"])
+
+    def test_owner_heads_get_the_first_batches_to_themselves(self):
+        self.selector_setup()
+        ordinary = self.submit("ordinary", "Sources/Math/Extra.swift", "// ordinary\n")
+        whole = self.submit("owner-whole", "Packaging/Flags.txt", "whole check\n", tag="owner-1121")
+        math = self.submit("owner-math", "Tests/MathTests/Four.swift", "@Test func four() {} // edited\n",
+                           tag="owner-1121")
+        integration = self.submit("owner-integration", "Tests/OtherTests/Other.swift",
+                                  "@Test func unrelated() {} // edited\n", tag="owner-1121")
+
+        self.queue("--fast-selector")
+
+        self.assertEqual([row["heads"] for row in self.shadow_rows()], [[math, integration], [whole], [ordinary]])
+
+    def test_a_missing_batch_manifest_keeps_unclassified_heads_separate(self):
+        self.selector_setup()
+        whole = self.submit("whole", "Packaging/Flags.txt", "whole check\n")
+        short = self.submit("short", "Tests/MathTests/Four.swift", "@Test func four() {} // edited\n")
+        with self.open_worker(fast_selector=True, max_batch=2) as worker:
+            original = worker.proof_manifest
+            packages = iter(({},))
+
+            def manifest(candidate, folder):
+                empty = next(packages, None)
+                return (empty, "temporarily missing") if empty is not None else original(candidate, folder)
+
+            worker.proof_manifest = manifest
+            worker.serve()
+
+        rows = self.shadow_rows()
+        self.assertEqual([row["heads"] for row in rows], [[short], [whole]])
+        self.assertEqual([row["scope"] for row in rows], ["affected", "everything"])
+
+    def test_status_names_why_each_head_waits_outside_a_batch(self):
+        self.selector_setup()
+        whole = self.submit("whole", "Packaging/Flags.txt", "whole check\n")
+        path = "Tests/MathTests/Four.swift"
+        first = self.submit("first", path, "@Test func four() {} // first\n")
+        conflict = self.submit("conflict", path, "@Test func four() {} // competing change\n")
+        second = self.submit("second", "Tests/OtherTests/Other.swift", "@Test func unrelated() {} // edited\n")
+        overflow = self.submit("overflow", "Sources/Math/Extra.swift", "// another short proof\n")
+        snapshots = []
+        with self.open_worker(fast_selector=True, max_batch=2) as worker:
+            original = worker.stage
+
+            def stage(kind, *args, **options):
+                if kind == "preflight":
+                    snapshots.append((self.state / "status.txt").read_text())
+                return original(kind, *args, **options)
+
+            worker.stage = stage
+            worker.serve()
+
+        self.assertEqual(self.shadow_rows()[0]["heads"], [first, second])
+        self.assertIn("Waiting heads: 3", snapshots[0])
+        self.assertIn(f"whole | {whole[:12]} | whole-plan head, short proof first", snapshots[0])
+        self.assertIn(f"conflict | {conflict[:12]} | conflict with the trial merge", snapshots[0])
+        self.assertIn(f"overflow | {overflow[:12]} | batch limit 2", snapshots[0])
 
     def test_fast_rehearsal_prints_changed_test_file_and_never_publishes(self):
         self.selector_setup()
@@ -1197,6 +1435,14 @@ assert Path('.build/{other}').exists(), 'static lint and the build must overlap'
         self.assertEqual(self.git("rev-parse", "develop"), self.base)
         self.assertEqual(self.git("ls-remote", "origin", "develop").split()[0], self.base)
 
+    def test_the_source_check_takes_a_lint_place_and_never_a_test_place(self):
+        # 2026-11-23 06:57: the 20-second source check, a test job, waited 637 s for a test place.
+        head = self.submit("source", "Sources/guide.txt", "first\n")
+        self.queue("--check-only", head)
+        job = self.rehearsal_verdict()["jobs"]["source"]
+        record = json.loads((self.repo / f".tools/testq/state/jobs/{job}.json").read_text())
+        self.assertEqual(record["klass"], "lint")
+
     def test_preflight_runs_python_runner_only_for_the_two_input_families(self):
         for family in ("acceptance", "lib"):
             with self.subTest(family=family):
@@ -1206,44 +1452,30 @@ assert Path('.build/{other}').exists(), 'static lint and the build must overlap'
                 self.assertIn("runner", self.rehearsal_verdict()["jobs"])
                 shutil.rmtree(directory)
 
-    def test_fast_red_reverts_only_its_landing_and_restart_resumes_rejected_revert_push(self):
+    def test_fast_red_landing_is_attributed_reverted_and_recorded_as_a_miss(self):
         self.selector_setup()
-        marker = self.origin / "refuse-revert"
-        marker.touch()
-        hook = self.origin / "hooks/pre-receive"
-        hook.write_text("""#!/bin/sh
-while read -r old new ref; do
-    if test -f refuse-revert && git log -1 --format=%s "$new" | grep -q '^Revert landing '; then
-        exit 1
-    fi
-done
-""")
-        hook.chmod(0o755)
-        self.git("config", "--unset", "core.hooksPath")
         head = self.submit("narrow", "Sources/Math/Answer.swift", "// permanent failure\n")
-        self.assertNotEqual(self.queue("--fast-selector", check=False).returncode, 0)
-        receipt = json.loads((self.state / "publication.json").read_text())
-        landing, revert = receipt["candidate"], receipt["revert"]
-        self.assertEqual(self.git("rev-parse", "develop"), revert)
-        self.assertEqual(self.git("ls-remote", "origin", "develop").split()[0], landing)
-        marker.unlink()
-        self.queue()
+
+        self.queue("--fast-selector")
+
+        revert = self.remote_ref("develop")
+        landing = self.git("rev-parse", f"{revert}^")
+        self.assertEqual(self.git("rev-parse", f"{landing}^2"), head)
+        self.assertEqual(self.audit_state()["red"]["candidate"], landing)
         self.assertEqual(self.git("show", "-s", "--format=%P", revert), landing)
         self.assertEqual(self.git("rev-parse", f"{revert}^{{tree}}"), self.git("rev-parse", f"{self.base}^{{tree}}"))
-        self.assertEqual(self.git("rev-parse", "refs/heads/narrow"), head)
-        self.assertEqual(self.git("ls-remote", "origin", "develop").split()[0], revert)
         self.git("verify-commit", revert)
-        self.assertFalse((self.state / "publication.json").exists())
-        row, = self.shadow_rows()
-        self.assertEqual(row["verdict"], "MISS", self.gate_logs())
-        self.assertEqual(row["disposition"], "audit-red")
-        self.assertIn(revert, (self.state / "status.txt").read_text())
+        events = (self.state / "events.log").read_text()
+        self.assertIn(f" | MISS | {landing} narrow missed integration OtherTests.Contract/unrelated()", events)
+        self.assertIn(f"narrow READY head {head} reverted by {revert}", events)
+        self.assertEqual(self.remote_ref("green"), self.base)
 
     def test_fast_filter_with_no_test_evidence_falls_back_before_publishing(self):
         self.selector_setup()
         self.submit("narrow", "Sources/Math/Answer.swift", "// empty filter\n")
         self.queue("--fast-selector")
-        self.assertTrue(all(trace["origin"] == self.base for trace in self.selector_trace()))
+        before_landing = [trace for trace in self.selector_trace() if trace["checkout"] == "scratch"]
+        self.assertTrue(before_landing and all(trace["origin"] == self.base for trace in before_landing))
         row, = self.shadow_rows()
         self.assertEqual(row["disposition"], "full-green", self.gate_logs())
         self.assertFalse(row["published_before_full_check"])
@@ -1400,7 +1632,8 @@ exit 1
     def test_sigterm_stops_a_selected_test_and_releases_the_lock(self):
         self.selector_setup()
         head = self.submit("ready", "Sources/Math/Answer.swift", "// changed\n")
-        self.assert_term_stops_stage("selected-unit", "--fast-selector")
+        self.assert_term_stops_stage("selected-unit", "--fast-selector", "--follow-develop",
+                                     "--audit-scratch", self.prepare_follower())
         state = json.loads((self.state / "state.json").read_text())
         self.assertNotIn(head, state["resolved"])
         self.assertEqual(self.gate_logs(), "")
@@ -1549,6 +1782,7 @@ exit 1
 
     def test_quiet_retry_records_the_two_jobs_and_exact_candidate(self):
         head = self.submit("needs-quiet", "Sources/math.txt", "quiet\n")
+        limiter = self.plant_retry_helper()
         self.queue()
         findings = self.state / "findings.jsonl"
         self.assertTrue(findings.exists(), self.gate_logs())
@@ -1557,8 +1791,28 @@ exit 1
         self.assertNotEqual(finding["failed_job"], finding["retry_job"])
         self.assertEqual(self.git("rev-parse", "develop"), finding["candidate"])
         self.assertEqual(self.git("rev-parse", "develop^2"), head)
+        folder, = self.state.glob("run-*")
+        log = (folder / "check.log").read_text().splitlines()
+        retry = finding["retry_job"]
+        self.assertEqual(log[-1], f"VERDICT: {finding['candidate'][:10]} passed after retry {retry}")
+        self.assert_retry_overlapped_helper(limiter)
         self.assertFalse((self.repo / ".build/known-intermittent.txt").exists())
         self.assertNotIn("checking:", self.queue().stdout)
+
+    def plant_retry_helper(self):
+        limiter = self.repo / ".tools/testq/state"
+        limiter.mkdir(parents=True, exist_ok=True)
+        (limiter / "watch-retry").touch()
+        (limiter / "retry-helper").touch()
+        return limiter
+
+    def assert_retry_overlapped_helper(self, limiter):
+        rows = [json.loads(line) for line in (limiter / "quiet-trace").read_text().splitlines()]
+        self.assertEqual([row for row in rows if row[0] == "retry-job"], [["retry-job", "11", True]])
+        actions = [row[0] for row in rows if row[0] != "show" and row[0] != "preflight-source"]
+        self.assertEqual(actions, ["on", "retry-job", "off"])
+        self.assertTrue((limiter / "retry-helper").exists())
+        self.assertFalse((limiter / "quiet").exists())
 
     def test_refusals_precede_suite_jobs(self):
         unsigned = self.submit("unsigned", "Sources/unsigned.txt", "x", "Unsigned test input", "--no-gpg-sign")

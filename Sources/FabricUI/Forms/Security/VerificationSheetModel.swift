@@ -114,6 +114,15 @@ nonisolated package struct VerificationSubject: Sendable, Equatable {
         }
     }
 
+    /// The name as it reads inside a sentence: an own device without a name is "your other device", lower case, so a
+    /// line such as "Waiting for your other device to accept…" never capitalises it mid-sentence.
+    package var nameInSentence: String {
+        if name == nil, case .ownDevice = peer {
+            return "your other device"
+        }
+        return displayName
+    }
+
     /// The full account or device identifier. No device ID is fabricated for a broadcast request.
     package var identifier: String? {
         switch peer {

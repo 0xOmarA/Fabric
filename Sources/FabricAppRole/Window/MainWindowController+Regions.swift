@@ -41,11 +41,11 @@ extension MainWindowController {
         }
         if details.panel != nil {
             let focusWasInCard = focusedRegion == .rightCard
-            closeDetails(animated: true)
+            closeDetails()
             releaseRightCardFocus(otherwise: focusWasInCard && timeline.model != nil ? timeline.table : nil)
             return
         }
-        split.showRightCard(false, animated: true)
+        split.showRightCard(false)
         releaseRightCardFocus(otherwise: nil)
     }
 

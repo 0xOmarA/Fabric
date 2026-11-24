@@ -161,9 +161,10 @@ struct SearchPanelWindowTests {
 
     /// The field and the panel are one surface, as Slack's field grows into its panel (`search/005` to `search/008`):
     /// focused, the field widens and draws as the panel's first row (no fill of its own), inside the panel's frame, and
-    /// the panel is the field and 12 pt each side, at most 720 pt, and ends before Help (which the toolbar draws over
-    /// the content); closed by Escape, the field is the band's again at its own width. Fails if the panel hangs under the
-    /// field, runs under Help, or the field keeps the row's look after.
+    /// the panel is the field and 12 pt each side, at most 720 pt, but 4 pt clear of Forward and Help where the toolbar
+    /// leaves less room (the owner's report of 2026-11-23); closed by Escape, the field is the band's again at its own
+    /// width. Fails if the panel hangs under the field, runs under Help or over Forward, or the field keeps the row's look
+    /// after.
     @Test func fieldAndPanelAreOneSurface() async throws {
         // Arrange
         let (open, field) = try await Self.launch()
@@ -177,6 +178,8 @@ struct SearchPanelWindowTests {
         let fieldFrame = band.convert(band.bounds, to: host)
         let help = open.window.toolbar.band.help
         let helpFrame = help.convert(help.bounds, to: host)
+        let forward = try #require(field.band?.titleControls.dropFirst().first)
+        let forwardFrame = forward.convert(forward.bounds, to: host)
         let shown = (band.drawsAsPanelRow, panel.frame, host.bounds.width)
         let editorSize = (band.currentEditor() as? NSTextView)?.font?.pointSize
         let editorKeptFocus = field.focused && open.window.window?.firstResponder === band.currentEditor()
@@ -190,9 +193,9 @@ struct SearchPanelWindowTests {
         #expect(shown.1.contains(fieldFrame), "panel \(shown.1), field \(fieldFrame)")
         #expect(editorSize == 15)
         #expect(fieldFrame.minY >= shown.1.minY && fieldFrame.maxY <= shown.1.minY + 44, "the editor sits inside the first row")
-        #expect(shown.1.width == fieldFrame.width + 24, "\(shown.1), field \(fieldFrame)")
-        let room = helpFrame.minX - ToolbarBandView.searchBeforeHelp + 12 - shown.1.minX
-        #expect(shown.1.width == min(720, room, shown.2 - 8 - shown.1.minX), "Slack's 720 pt where there is room: \(shown.1), room \(room)")
+        let leading = max(fieldFrame.minX - 12, forwardFrame.maxX + 4)
+        let trailing = min(fieldFrame.maxX + 12, helpFrame.minX - 4, leading + 720, shown.2 - 8)
+        #expect(abs(shown.1.minX - leading) < 1 && abs(shown.1.maxX - trailing) < 1, "\(shown.1), field \(fieldFrame), forward \(forwardFrame)")
         #expect(shown.1.maxX <= helpFrame.minX, "Help would draw over the panel: \(shown.1) \(helpFrame)")
         #expect(closed.0 == false && closed.1 == restingWidth && closed.2, "\(closed) resting \(restingWidth)")
     }
@@ -313,6 +316,32 @@ struct SearchPanelWindowTests {
         #expect(searched == "message")
         #expect(afterFirst == ("message", true, true))
         #expect(afterSecond == ("", false))
+    }
+
+    /// The owner's report of 2026-11-23 ("the search bar at the top always sits above everything"): the open panel meets
+    /// none of the toolbar's back, forward and Help controls, at the smallest window and at 1200 x 800. Fails if the
+    /// panel's 12 pt margin runs over a control where the band leaves the field less room (at 620 pt it ran 5 pt under
+    /// Help, at 1200 pt 1.5 pt over Forward).
+    @Test(arguments: [CGSize(width: 620, height: 480), CGSize(width: 1200, height: 800)])
+    func theOpenPanelMeetsNoToolbarControl(size: CGSize) async throws {
+        // Arrange
+        let (open, field) = try await Self.launch(rooms: 3)
+        let window = try #require(open.window.window)
+        SearchWindowTests.resize(window, to: NSSize(width: size.width, height: size.height))
+        await open.scene.settled {}
+        await Self.focus(open, field)
+
+        // Act
+        await Self.type("Room", open, field)
+        await open.scene.settle { !field.driver.panel.isHidden }
+        let panel = field.driver.panel.convert(field.driver.panel.bounds, to: nil)
+        let controls = (field.band?.titleControls ?? []).filter { !$0.isHiddenOrHasHiddenAncestor }.map { $0.convert($0.bounds, to: nil) }
+        await open.close()
+
+        // Assert
+        #expect(controls.count == 3)
+        #expect(!panel.isEmpty)
+        #expect(controls.allSatisfy { !$0.intersects(panel) }, "panel \(panel), controls \(controls)")
     }
 
     /// ⌥⌘F (Find in Conversation) writes `in:` and the open conversation at the start of the field, a space and the caret

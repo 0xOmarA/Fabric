@@ -254,8 +254,12 @@ def select(changes, package, script, classifications, test_sources, path_rules=N
         if action in {"module", "tests"}:
             name = owning_target(records, path, include_inputs=True)
             if action == "module" and name and name not in declared_tests:
+                # Every test target that reaches the module, through the package graph or through an executable
+                # it launches. Running only the module's own tests missed 55 of 483 recorded failures, among them
+                # the four of the 2026-11-23 revert (a FabricPresentation change broke runtime, system and
+                # capability tests).
                 own = name + "Tests"
-                affected = {own} if own in tests else {test for test in tests if name in edges[test]}
+                affected = {test for test in tests if reaches(edges, test, name)} | ({own} & tests)
                 if not affected:
                     return broad(changes, f"{path}: no direct test consumer of {name}")
                 whole.update(affected)

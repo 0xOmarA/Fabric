@@ -258,8 +258,8 @@ def autofill_seen(output: str) -> Optional[str]:
 class MayNotComeForward(Skip):
     """A step that needs the test copy in front (the frontmost application, its window key), refused: the copy never
     takes the front from the person at this Mac unless the runner was started with --may-come-forward, which only the
-    lead passes when the owner said the Mac is free, and the Mac then had FORWARD_IDLE seconds without input
-    (`notify.raise_app`). A row or part refused this counts as not run, never as passed."""
+    lead passes when the owner said the Mac is free, and the Mac then had `forward_idle()` seconds without input (none
+    while the lead's marker `OWNER_AWAY` says the owner is away) (`notify.raise_app`). A row or part refused this counts as not run, never as passed."""
 
 
 class SetupError(Exception):
@@ -1897,11 +1897,22 @@ def act_on_message(app: Any, what: str, find: Callable[[], Optional[Node]], act:
     if read_back:
         again = find()
         after = window_place(app.tree(), again["path"]) if again is not None else None
-        if after != before:
+        if not same_place(before, after):
             now = f"is now at {again['path']} {after}" if again is not None else "no longer shows"
             raise Fail(f"{what}: the transcript moved under the act: the message was at {message['path']} {before} and "
                        f"{now}, so the act may have reached another message")
     return result
+
+
+def same_place(before: Optional[Tuple[Optional[str], str]], after: Optional[Tuple[Optional[str], str]]) -> bool:
+    """Whether two `window_place` reads name the same place. A window read without a title (its AXTitle empty for an
+    instant while a card opened beside the transcript, row K17 on 2026-11-23) names no window, so the place below it
+    decides; two different titles are two windows."""
+    if before is None or after is None:
+        return before == after
+    if before[1] != after[1]:
+        return False
+    return before[0] == after[0] or not before[0] or not after[0]
 
 
 def window_place(tree: List[Node], path: str) -> Tuple[Optional[str], str]:
@@ -2052,6 +2063,11 @@ ACTIONS = ("press", "action", "set", "focus", "insert", "select", "click", "righ
 CLICK_MODIFIERS = ("command", "shift", "option", "control")
 # Seconds an action that met no window waits for the next one (`App.ax`).
 ACTION_WINDOW_WAIT = 5.0
+# Seconds a press or a select waits for its target, and then for the app's answer to it (`App.act_waiting`): the same
+# for every row.
+TARGET_WAIT = 10.0
+# What a press or a select whose target is not there yet waited for, by the driver's status (`App.act_waiting`).
+TARGET_MISSING = {2: "a window of the app", 3: "{target}", 5: "the app to answer Accessibility"}
 
 
 class App:
@@ -2074,9 +2090,10 @@ class App:
         return self.row.driver == backends.IN_APP and self.socket is not None and command in backends.IN_APP_COMMANDS
 
     def ax(self, *arguments: str, check: bool = True, backend: Optional[str] = None,
-           quick: bool = False) -> subprocess.CompletedProcess:
+           quick: bool = False, once: bool = False, settings: Optional[Dict[str, str]] = None) -> subprocess.CompletedProcess:
         """Runs `axdrive <command> <pid> ...` on the row's backend (`backend` forces one). `quick`: one call into the app
-        may take one second and nothing is asked again, for a look at a process that may be ending."""
+        may take one second and nothing is asked again, for a look at a process that may be ending. `once`: asked once,
+        for a caller that keeps its own deadline (`act_waiting`). `settings`: more of the driver's environment."""
         inside = self.in_app(arguments[0]) if backend is None else (backend == backends.IN_APP and self.socket is not None)
         if inside and getattr(self.row, "measures", False) is True:
             raise SetupError(f"{self.row.id} measures the app, so it makes no in-app request: one would set the app's "
@@ -2085,6 +2102,7 @@ class App:
         prefix = ["--in-app", str(self.socket)] if inside else []
         argv = [*prefix, arguments[0], str(self.pid), *arguments[1:]]
         overrides = {"AXDRIVE_TIMEOUT": "1"} if quick else {}
+        overrides.update(settings or {})
 
         def call() -> subprocess.CompletedProcess:
             # The in-app backend talks to the copy's own socket, where Accessibility trust plays no part: a process of
@@ -2101,7 +2119,7 @@ class App:
             with open(os.environ["AXDRIVE_TIMING"], "a") as log:
                 log.write(f"{self.row.id}\t{arguments[0]}\t{time.monotonic() - started:.3f}\t{result.returncode}\n")
         # Status 5: the app was too busy to answer Accessibility in time; ask again rather than fail the row on load.
-        for _ in range(0 if quick else 3):
+        for _ in range(0 if quick or once else 3):
             if result.returncode != 5:
                 break
             time.sleep(1)
@@ -2111,7 +2129,7 @@ class App:
         # page). A person waits for the next page; so does the action, for up to ACTION_WINDOW_WAIT, while the screen is
         # lit (a locked screen gives an outside client no windows at all). The driver acts on nothing before it has a
         # window, so asking again never acts twice.
-        if not quick and not inside and arguments[0] in ACTIONS:
+        if not quick and not once and not inside and arguments[0] in ACTIONS:
             deadline = time.monotonic() + ACTION_WINDOW_WAIT
             while result.returncode == 2 and time.monotonic() < deadline and not windows_unreachable():
                 time.sleep(0.5)
@@ -2350,12 +2368,12 @@ class App:
 
     def press(self, query: str, real_click: bool = False) -> None:
         """Presses the element `query` finds: through Accessibility, or with `real_click` as a person's left click at its
-        middle (`click`)."""
+        middle (`click`). Through Accessibility it follows the rule of `act_waiting`."""
         if real_click:
             self.click(query)
             return
         self.compare_query("press", query)
-        self.ax("press", query)
+        self.act_waiting("press", query, f"the window to show {query}")
 
     # Real clicks: mouse-down and mouse-up the outside driver posts to this app's own process, never to the session, at
     # a point of an element, with the window under it named, so the app's own hit testing decides what is reached. The
@@ -2469,8 +2487,38 @@ class App:
         self.ax("set", query, value)
 
     def select(self, query: str) -> None:
+        """Selects the table row of the cell `query` finds, by the rule of `act_waiting`. A list redraws its rows while
+        rooms arrive and change (the row of an invitation gives way to the joined room's as the join syncs), so a cell
+        the row saw a moment before can be out of the window for that moment (B46, 2026-11-24, one run in eleven on a
+        loaded Mac)."""
         self.compare_query("select", query)
-        self.ax("select", query)
+        label = dict(part.split("=", 1) for part in query.split(";") if "=" in part).get("label", query)
+        self.act_waiting("select", query, f"the list to show {label}")
+
+    def act_waiting(self, command: str, query: str, target: str) -> None:
+        """The one rule of a press and a select, the same for every row. A target that is not there yet (the driver's
+        status 2, no window; 3, no match; 5, the app did not answer the reads that look for it; each before anything is
+        sent) is asked for again until TARGET_WAIT from the first ask. The press or select itself is sent once and the
+        app has TARGET_WAIT to answer it; when it does not (status 8) the row fails and nothing is sent again, since a
+        busy app acts on the call when it gets to it (H28, 2026-11-24: Continue was not answered within 5 s on a loaded
+        Mac). Any other answer, the app's refusal among them, fails at once. A failure says what was waited for and for
+        how long. On a locked screen (no windows for an outside client) a missing window is not waited for."""
+        inside = self.in_app(command)
+        started = time.monotonic()
+        settings = {"AXDRIVE_ACTION_TIMEOUT": f"{TARGET_WAIT:g}"}
+        result = self.ax(command, query, check=False, once=True, settings=settings)
+        while (result.returncode in TARGET_MISSING and time.monotonic() - started < TARGET_WAIT
+               and not (result.returncode == 2 and (inside or windows_unreachable()))):
+            time.sleep(0.25)
+            result = self.ax(command, query, check=False, once=True, settings=settings)
+        if result.returncode == 0:
+            return
+        state = "still running" if alive(self.pid) else "no longer running"
+        said = result.stderr.strip()
+        if result.returncode in TARGET_MISSING:
+            waited = TARGET_MISSING[result.returncode].format(target=target)
+            said = f"waited {time.monotonic() - started:.1f} s for {waited} (TARGET_WAIT {TARGET_WAIT:g} s): {said}"
+        raise Fail(f"axdrive {command} {query}{' (in-app)' if inside else ''}: {said} (pid {self.pid} {state})")
 
     def menu(self, path: str) -> None:
         self.ax("menu", path)
@@ -2606,9 +2654,19 @@ SEARCH_ENGINES = ("blind-index", "search-file")
 # Every driver command that reads the copy's windows; each read is searched for the AutoFill list (`autofill_seen`).
 AUTOFILL_READS = ("tree", "find", "texts", "audit", "frames", "focused")
 # Whether a step may bring the test copy to the front (`notify.raise_app`): set only by run.py's --may-come-forward,
-# and even then only after FORWARD_IDLE seconds without input at the Mac.
+# and even then only after `forward_idle()` seconds without input at the Mac.
 MAY_COME_FORWARD = False
 FORWARD_IDLE = 600.0
+# The lead's marker that the owner is away from this Mac and has given it to the work, in the main checkout's .build
+# (every worktree's .tools links there): while it exists, other helpers' pointer events are the only input, so a raise
+# need not wait for FORWARD_IDLE. The lead creates it on his word and deletes it the minute he is back; nothing else
+# lowers the wait (2026-11-23: a raise refused all morning by helpers' pointer events, none of them his).
+OWNER_AWAY = TOOLS.resolve().parent / ".build" / "owner-away"
+
+
+def forward_idle() -> float:
+    """Seconds without input at the Mac that a raise needs: none while `OWNER_AWAY` exists, else FORWARD_IDLE."""
+    return 0.0 if OWNER_AWAY.exists() else FORWARD_IDLE
 
 
 class Crash:

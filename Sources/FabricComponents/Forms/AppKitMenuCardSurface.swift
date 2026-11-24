@@ -87,12 +87,16 @@ package enum AppKitMenuCardSurface {
         package let isDestructive: Bool
         /// Whether the row leads to another card.
         package let hasSubmenu: Bool
+        /// Whether the row is there to be read, not chosen (why some people may not read a message): drawn in body ink,
+        /// its title and subtitle wrapped over the lines they need (`informationHeight`), never dimmed as disabled.
+        package let isInformation: Bool
 
         /// Creates the visible part of a native menu item.
         package init(
             title: String, subtitle: String?, trailing: String?, image: NSImage?,
-            isEnabled: Bool, isHighlighted: Bool, isDestructive: Bool, hasSubmenu: Bool
+            isEnabled: Bool, isHighlighted: Bool, isDestructive: Bool, hasSubmenu: Bool, isInformation: Bool = false
         ) {
+            self.isInformation = isInformation
             self.title = title
             self.subtitle = subtitle
             self.trailing = trailing
@@ -137,6 +141,7 @@ package enum AppKitMenuCardSurface {
         for (index, frame) in frames.enumerated() where !viewport.isPinned(frame) {
             draw(frame, in: viewport, offset: offset, symbols: symbols, look: look) { itemAt(index) }
         }
+        drawScrollSigns(viewport, offset: offset, look: look)
         NSGraphicsContext.restoreGraphicsState()
         for (index, frame) in frames.enumerated() where viewport.isPinned(frame) {
             draw(frame, in: viewport, offset: offset, symbols: symbols, look: look) { itemAt(index) }
@@ -145,6 +150,33 @@ package enum AppKitMenuCardSurface {
         look.edge.setStroke()
         card.lineWidth = 1
         card.stroke()
+    }
+
+    /// The height of the fade at a scrolling edge.
+    package static let scrollFade: CGFloat = 20
+    /// The scroller knob's width and its inset from the card's trailing edge.
+    package static let scrollerWidth: CGFloat = 4
+
+    /// A list that scrolls says so (the lead's decision of 2026-11-24): the edge with more rows beyond it fades into the
+    /// card's fill, and a knob at the trailing edge shows where the visible part lies in the whole list.
+    private static func drawScrollSigns(_ viewport: MenuCardViewport, offset: CGFloat, look: Look) {
+        guard viewport.scrolls else {
+            return
+        }
+        let clip = viewport.listClip
+        let clear = look.fill.withAlphaComponent(0)
+        if viewport.hasMoreAbove(at: offset), let gradient = NSGradient(starting: look.fill, ending: clear) {
+            let band = CGRect(x: clip.minX, y: clip.minY, width: clip.width, height: scrollFade)
+            gradient.draw(from: CGPoint(x: band.midX, y: band.minY), to: CGPoint(x: band.midX, y: band.maxY), options: [])
+        }
+        if viewport.hasMoreBelow(at: offset), let gradient = NSGradient(starting: clear, ending: look.fill) {
+            let band = CGRect(x: clip.minX, y: clip.maxY - scrollFade, width: clip.width, height: scrollFade)
+            gradient.draw(from: CGPoint(x: band.midX, y: band.minY), to: CGPoint(x: band.midX, y: band.maxY), options: [])
+        }
+        if let knob = viewport.scrollerKnob(at: offset, width: scrollerWidth, inset: scrollerWidth) {
+            look.subtle.withAlphaComponent(0.7).setFill()
+            NSBezierPath(roundedRect: knob, xRadius: scrollerWidth / 2, yRadius: scrollerWidth / 2).fill()
+        }
     }
 
     /// Draws a visible row without changing its text alignment when the viewport clips it.
@@ -161,8 +193,59 @@ package enum AppKitMenuCardSurface {
         }
     }
 
+    /// Where an information row's title starts below the row's top: where a one-line row's title sits.
+    private static func informationTitleTop(font: NSFont) -> CGFloat {
+        (rowHeight - ceil(font.ascender - font.descender)) / 2
+    }
+
+    /// The heights of an information row's wrapped title and subtitle in a text column `width` wide.
+    package static func informationLines(title: String, subtitle: String?, width: CGFloat, font: NSFont, hintFont: NSFont) -> (title: CGFloat, subtitle: CGFloat) {
+        func height(_ text: String, _ font: NSFont) -> CGFloat {
+            guard !text.isEmpty else { return 0 }
+            let bounds = NSAttributedString(string: text, attributes: [.font: font]).boundingRect(
+                with: NSSize(width: max(width, 1), height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin])
+            return ceil(bounds.height)
+        }
+        return (height(title, font), height(subtitle ?? "", hintFont))
+    }
+
+    /// An information row's height in a text column `width` wide: its whole title and subtitle, at least a row's.
+    package static func informationHeight(title: String, subtitle: String?, width: CGFloat, font: NSFont, hintFont: NSFont) -> CGFloat {
+        let lines = informationLines(title: title, subtitle: subtitle, width: width, font: font, hintFont: hintFont)
+        let top = informationTitleTop(font: font)
+        let text = lines.title + (lines.subtitle > 0 ? informationGap + lines.subtitle : 0)
+        return max(rowHeight, ceil(top + text + top))
+    }
+
+    /// The space between an information row's title and its subtitle.
+    private static let informationGap: CGFloat = 2
+
+    /// Draws an information row: its symbol, then its title and subtitle wrapped in body ink.
+    private static func drawInformation(_ item: Item, in rect: NSRect, symbols: Bool, look: Look) {
+        if let image = item.image {
+            let slot = NSRect(x: symbolInset, y: rect.minY + (rowHeight - symbolSide) / 2, width: symbolSide, height: symbolSide)
+            Self.draw(image, in: slot, tint: image.isTemplate ? look.body : nil)
+        }
+        let leading = symbols ? titleInset : plainTitleInset
+        let width = max(rect.maxX - trailingInset - leading, 1)
+        let lines = informationLines(title: item.title, subtitle: item.subtitle, width: width, font: look.font, hintFont: look.hintFont)
+        let top = rect.minY + informationTitleTop(font: look.font)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byWordWrapping
+        NSAttributedString(string: item.title, attributes: [.font: look.font, .foregroundColor: look.body, .paragraphStyle: paragraph])
+            .draw(with: NSRect(x: leading, y: top, width: width, height: lines.title), options: [.usesLineFragmentOrigin])
+        if let subtitle = item.subtitle, !subtitle.isEmpty {
+            NSAttributedString(string: subtitle, attributes: [.font: look.hintFont, .foregroundColor: look.body, .paragraphStyle: paragraph])
+                .draw(with: NSRect(x: leading, y: top + lines.title + informationGap, width: width, height: lines.subtitle), options: [.usesLineFragmentOrigin])
+        }
+    }
+
     /// Draws one item's row.
     private static func draw(_ item: Item, in rect: NSRect, symbols: Bool, look: Look) {
+        if item.isInformation {
+            drawInformation(item, in: rect, symbols: symbols, look: look)
+            return
+        }
         let lit = item.isHighlighted && item.isEnabled
         if lit {
             look.highlight.setFill()
@@ -213,7 +296,7 @@ package enum AppKitMenuCardSurface {
             image.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             return
         }
-        let tinted = NSImage(size: size, flipped: false) { rect in
+        let tinted = NSImage(size: size, flipped: false) { @Sendable rect in
             image.draw(in: rect)
             tint.set()
             rect.fill(using: .sourceAtop)

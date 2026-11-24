@@ -372,27 +372,17 @@ extension TimelineViewController {
         let y = flipped ? visible.minY + top : visible.maxY - top - height
         let mirror = LayoutMirror(view)
         let x = mirror.x(view.bounds.maxX - inset - width, width: width)
-        let preferred = CGRect(x: x, y: y, width: width, height: height)
-        if let placement = MessageHoverClearance.place(
-            preferred: preferred, compactWidth: TimelineHoverBar.width(of: [.more]), viewport: visible,
-            ink: hoverInk(near: rowInTable, in: clip.documentVisibleRect),
-            textGap: FabricMetric[.space8], rightToLeft: mirror.rightToLeft)
-        {
-            let cells: [TimelineHoverBar.Cell] = placement.compact ? [.more] : wanted.cells
-            hoverBar.show(cells, disabled: wanted.disabled.intersection(cells), selected: HoverBarCells.given(cells, on: item))
-            hoverBar.frame = placement.frame
-            let motion = DisplayOptionsSource.shared.options.motion
-            hoverBar.reveal(fade: motion == .reduced ? 0 : MotionToken.quick.seconds)
-        } else {
+        // One bar for every message (the owner's report of 2026-11-24): its full set at the trailing edge, rising over the
+        // row above as Slack's does, whatever text lies under it; it shows in one frame, with no fade (DECISIONS, Motion).
+        guard width <= visible.width else {
             hoverBar.isHidden = true
+            followPointerInBar()
+            return
         }
+        hoverBar.show(wanted.cells, disabled: wanted.disabled, selected: HoverBarCells.given(wanted.cells, on: item))
+        hoverBar.frame = CGRect(x: x, y: y, width: width, height: height)
+        hoverBar.reveal(fade: 0)
         followPointerInBar()
-    }
-
-    /// Converts the displayed text of only the rows the action strip can reach into its overlay coordinates.
-    private func hoverInk(near row: CGRect, in viewport: CGRect) -> [CGRect] {
-        let band = row.insetBy(dx: 0, dy: -3 * TimelineHoverBar.height).intersection(viewport)
-        return visibleTextFrames(near: band).map { view.convert($0, from: table) }
     }
 
     /// Places the bar's top below the viewport's top, measured downwards. The maximum offset keeps its bottom visible.
@@ -497,8 +487,11 @@ extension TimelineViewController {
         }
         if section.delivery != nil, let sent = item.shownEvent, let model {
             openReceipts = section
+            let actions = environment.actions
+            let key = model.key
+            let verify = { actions.perform(.verifyThisMac, on: item, in: key) }
             tasks.spawn {
-                section.showUnreadable(await model.unreadable(of: sent))
+                section.showUnreadable(await model.unreadable(of: sent), verifyThisMac: verify)
             }
         }
         guard section.seenBy != nil else {

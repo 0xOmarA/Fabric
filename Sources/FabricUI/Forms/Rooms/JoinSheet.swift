@@ -94,7 +94,9 @@ package final class JoinSheetController: FormSheetController {
         join.target = self
         join.action = #selector(confirmPressed)
         join.keyEquivalent = "\r"
-        let title = asking ? FormsCopy.askTitle(room.name ?? room.address) : FormsCopy.joinTitle(room.name ?? room.address)
+        // A room known by nothing but its ID is named by it: the question never hides the only identity it has (C-96).
+        let named = room.name ?? room.address ?? room.id
+        let title = asking ? FormsCopy.askTitle(named) : FormsCopy.joinTitle(named)
         show(FormSheetView(width: 440, title: title, body: body, buttons: [cancel, join]), firstResponder: first)
     }
 

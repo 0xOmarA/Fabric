@@ -144,6 +144,9 @@ nonisolated package enum SessionsActivity: Sendable, Equatable {
 nonisolated package enum SessionsNotice: Sendable, Equatable {
     /// The session was renamed.
     case renamed
+    /// The server took the new name, but reading it back failed: the list is read again once, and the write is not
+    /// repeated (C-331).
+    case renamedNotReadBack
     /// The sessions were signed out.
     case signedOut(count: Int)
     /// The old sessions of this Mac are kept and not offered again.
@@ -224,6 +227,9 @@ package final class SessionsModel: StateModel<SessionsState> {
     private var stoppedSignOut = false
     /// The running sign-out's ticket, prompt and stop, while one runs.
     private var runningSignOut: RunningSignOut?
+    /// How many times an action (a rename, a sign-out, an answer to the old-sessions offer) began, so a quiet re-read
+    /// that was asked before one began never shows its older list over what the action showed.
+    private var actionsBegun = 0
     /// Gives a sign-out up (Stop Sign-Out).
     private let stops: AttemptRunner<OperationWithdrawal>
     /// What the account may do: a guest renames this Mac but signs out no other session (ES 1.4.7).
@@ -291,6 +297,34 @@ package final class SessionsModel: StateModel<SessionsState> {
         }
     }
 
+    /// Reads the list again and keeps what is shown until the answer comes (DESIGN 3.24.3: the list reads `/devices`
+    /// again when the window becomes active, C-330): the pane asks for it when it appears and when Fabric becomes active
+    /// again, so a device signed out on the account page in the browser goes from the list on return, with no loading
+    /// skeleton in between. A list still loading is left to finish, and a failed one keeps its failure and Try Again for
+    /// the person to answer. While an action runs nothing is read, and an answer that comes after an action began is
+    /// dropped, as is a failed one: the rows shown stay until a list replaces them.
+    package func refresh() {
+        switch state.listing {
+        case .loading, .failed:
+            return
+        case .listed:
+            break
+        }
+        guard state.activity == .idle else {
+            return
+        }
+        let begun = actionsBegun
+        let manager = manager
+        loads.start(limit: Self.limit, operation: { SessionsLoad(listing: await manager.list(), management: await manager.policy()) }) { [weak self] end in
+            guard let self, actionsBegun == begun, state.activity == .idle, case .finished(let load) = end,
+                case .listed(let sessions) = load.listing
+            else {
+                return
+            }
+            move(to: SessionsState(listing: .listed(offer.shown(sessions)), activity: .idle, notice: state.notice, management: load.management))
+        }
+    }
+
     /// Where signing `device` out leads on the account's server: native, the account page's link, withheld, or unknown
     /// until the server's kind was read.
     package func signOutRoute(for device: DeviceId) -> DeviceSignOutRoute {
@@ -299,6 +333,9 @@ package final class SessionsModel: StateModel<SessionsState> {
 
     /// Shows `listing`, `activity` and `notice`, keeping what the server allows.
     private func show(listing: SessionsListing, activity: SessionsActivity, notice: SessionsNotice?) {
+        if activity != .idle {
+            actionsBegun += 1
+        }
         move(to: SessionsState(listing: listing, activity: activity, notice: notice, management: state.management))
     }
 
@@ -333,11 +370,15 @@ package final class SessionsModel: StateModel<SessionsState> {
             }
             switch end {
             case .finished(let rename):
+                let readBack: Bool
                 if case .read(let name, let lastSeen) = rename.reading {
                     show(listing: Self.listing(state.listing, renaming: device, to: name, lastSeen: lastSeen), activity: state.activity, notice: state.notice)
+                    readBack = true
+                } else {
+                    readBack = false
                 }
-                ended(.finished(rename.outcome), success: .renamed)
-                if case .done = rename.outcome, !loads.isSettled, case .loading = state.listing {
+                ended(.finished(rename.outcome), success: readBack ? .renamed : .renamedNotReadBack)
+                if case .done = rename.outcome, !readBack || (!loads.isSettled && state.listing == .loading) {
                     load()
                 }
             case .timedOut:

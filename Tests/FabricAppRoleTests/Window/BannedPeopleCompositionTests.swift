@@ -323,7 +323,8 @@ struct BannedPeopleCompositionTests {
         await open.close()
 
         // Assert
-        #expect(said == [RoomAdminCopy.failure(.connection(.refused(.forbidden)))], "\(said)")
+        let reason = RoomAdminCopy.failure(.connection(.refused(.forbidden)))
+        #expect(said == [MainWindowController.refusal(.unban, of: UserText("Bob Stone"), invitation: false, because: reason)], "\(said)")
         #expect(!states.contains(5), "the refused unban stayed failed on the room's lane: \(states)")
     }
 }

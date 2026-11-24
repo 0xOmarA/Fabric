@@ -264,7 +264,7 @@ package final class InviteSheetController: FormSheetController {
     /// The chips changed: Add follows them, and a guest sees the hint under each person of another server.
     private func chosenChanged(_ tokens: [PersonToken]) {
         chosen = tokens
-        addButton?.isEnabled = tokens.contains { $0.user != nil || $0.email != nil }
+        addButton?.isEnabled = model.mayInvite && tokens.contains { $0.user != nil || $0.email != nil }
         guard let hints else {
             return
         }

@@ -10,7 +10,9 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct StoreFailureShellRenders {
-    /// Both sizes show one reason and action, leaving the single account tile available for switching.
+    /// Both sizes show one reason and action, leaving the single account tile available for switching. The scene seeds the
+    /// cast's corpus (Design Review's conversation and the cast's accounts), whose template the authentication dialogs of
+    /// the same shard build, so it is a clone of that template rather than a corpus seeded for this test alone.
     @Test(arguments: [false, true])
     func storeFailuresReplaceTheOpenShell(newerVersion: Bool) async throws {
         // Arrange
@@ -20,7 +22,7 @@ struct StoreFailureShellRenders {
         let action = newerVersion ? AppCopy.quit : AppCopy.openStorageSettings
 
         // Act
-        let result = try await DesignScene.run(seeding: [.row(.cast), .designReview(.conversation)]) { scene, corpus in
+        let result = try await DesignScene.run(seeding: [.row(.cast)]) { scene, corpus in
             let window = try #require(scene.composition.window)
             let room = try #require(corpus.manifest.rooms[.designReview])
             let session = corpus.session

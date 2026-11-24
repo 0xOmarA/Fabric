@@ -203,7 +203,7 @@ struct SessionsAndLogExportTests {
     @Test func renamingEndsInATypedNotice() async throws {
         // Arrange
         let device = try DeviceId("OTHERPHONE")
-        let ok = ScriptedDeviceManager(listing: .listed(Self.sessions))
+        let ok = ScriptedDeviceManager(listing: .listed(Self.sessions), reading: .read(name: UserText("Phone"), lastSeen: nil))
         let refused = ScriptedDeviceManager(listing: .listed(Self.sessions), rename: { .failed(.refused(.forbidden)) })
         let first = Self.model(ok)
         let second = Self.model(refused)
@@ -487,7 +487,9 @@ struct SessionsAndLogExportTests {
     /// goes to the manager, read back and noticed as renamed.
     @Test func oauthAccountKeepsTheListAndRename() async throws {
         // Arrange
-        let manager = ScriptedDeviceManager(listing: .listed(Self.sessions), management: try Self.oauth([.deviceDelete]))
+        let shown = Self.sessions[1]
+        let manager = ScriptedDeviceManager(
+            listing: .listed(Self.sessions), management: try Self.oauth([.deviceDelete]), reading: .read(name: shown.name, lastSeen: shown.lastSeen))
         let model = Self.model(manager)
         model.load()
         await model.settled()
@@ -505,6 +507,7 @@ struct SessionsAndLogExportTests {
 
     /// After a rename the row shows the name the server reads back (it may normalise the name), not the typed one; a
     /// read-back that fails keeps the row as the list showed it.
+    /// A read-back that fails says so and reads the list once more, without renaming again (C-331).
     @Test func renameShowsTheNameTheServerReadsBack() async throws {
         // Arrange
         let read = ScriptedDeviceManager(listing: .listed(Self.sessions), reading: .read(name: UserText("Ada's Phone"), lastSeen: nil))
@@ -530,7 +533,9 @@ struct SessionsAndLogExportTests {
         #expect(shown[1].name == UserText("Ada's Phone"))
         #expect(kept[1].name == nil)
         #expect(readModel.state.notice == .renamed)
-        #expect(unreadModel.state.notice == .renamed)
+        #expect(unreadModel.state.notice == .renamedNotReadBack)
+        #expect(read.asked.filter { $0 == "list" }.count == 1)
+        #expect(unread.asked.filter { $0 == "list" }.count == 2 && unread.asked.filter { $0.hasPrefix("rename") }.count == 1)
     }
 
     /// A rename keeps the device's seal (3.14.13): the row read back shows the new name and is still verified.

@@ -60,7 +60,9 @@ struct ForgottenRoomTests {
         try await store.syncBatches([TestEvent.acceptedInvite("$carol-kept", token: "tok-kept", at: 1_700_000_100_000)], prefix: "k", in: kept)
         let before = try await store.read { snapshot throws(StoreFailure) in try RoomThirdPartyInvites.read(of: forgotten, in: snapshot).acceptedTokens }
         try await store.forget(forgotten)
-        let policy = CompactionPolicy.standard.lowered(keptNewestEvents: 5_000, evictableRooms: .every, budget: .fixed(try StoreBytes(1 << 40)))
+        let policy = CompactionPolicy(
+            budget: .fixed(try StoreBytes(1 << 40)), periodCommits: CompactionPolicy.standard.periodCommits, rowsPerChunk: CompactionPolicy.standard.rowsPerChunk,
+            negativeFetchCommits: CompactionPolicy.standard.negativeFetchCommits)
 
         // Act
         _ = try await store.drain(store.job(policy: policy))
@@ -121,8 +123,7 @@ struct ForgottenRoomTests {
         let before = try await store.audit([forgotten])
         try await store.forget(forgotten)
         let policy = CompactionPolicy(
-            keptNewestEvents: 5_000, evictableRooms: .every, budget: .fixed(try StoreBytes(1 << 40)),
-            periodCommits: CompactionPolicy.standard.periodCommits, eventsPerChunk: 200, rowsPerChunk: 2,
+            budget: .fixed(try StoreBytes(1 << 40)), periodCommits: CompactionPolicy.standard.periodCommits, rowsPerChunk: 2,
             negativeFetchCommits: CompactionPolicy.standard.negativeFetchCommits)
         let job = store.job(policy: policy)
 

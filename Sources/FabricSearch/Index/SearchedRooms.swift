@@ -2,14 +2,15 @@ package import FabricCore
 package import FabricStore
 
 /// The conversations message search covers (search spec C1, agent access 15.17): every room the account is joined to
-/// or has left, as the store's own membership says; invitations, knocks and bans hold no messages search reads. Who
+/// or has left, and every public room it never joined that is stored because anyone may read it (owner 2026-11-22), as
+/// the store's own membership says; invitations, knocks and bans hold no messages search reads. Who
 /// may see each is the caller's to decide (a program's grant, `RoomVisibilityReading`); this only lists them.
 ///
 /// ```swift
-/// let rooms = try SearchedRooms.of(in: snapshot)   // joined and left, in room order
+/// let rooms = try SearchedRooms.of(in: snapshot)   // joined, left and readable not joined, in room order
 /// ```
 package enum SearchedRooms {
-    /// The joined and left rooms of the account whose store `snapshot` reads.
+    /// The joined, left and readable never-joined rooms of the account whose store `snapshot` reads.
     package static func of(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomId] {
         var rooms: [RoomId] = []
         for nid in try snapshot.query(JoinedOrLeftRoomsQuery.all, NoBindings()) {
@@ -21,7 +22,7 @@ package enum SearchedRooms {
     }
 }
 
-/// The rooms the account is joined to or has left, by integer.
+/// The rooms the account is joined to, has left, or reads without joining, by integer.
 enum JoinedOrLeftRoomsQuery: StoreQuery {
     /// Every one.
     case all
@@ -32,7 +33,7 @@ enum JoinedOrLeftRoomsQuery: StoreQuery {
     typealias Row = RoomNid
 
     /// The SQL: `room_meta` holds one row per room the store knows, a small table read once per search call.
-    var sql: StaticString { "SELECT room_nid FROM room_meta WHERE own_membership IN (1, 4) ORDER BY room_nid" }
+    var sql: StaticString { "SELECT room_nid FROM room_meta WHERE own_membership IN (1, 4, 6) ORDER BY room_nid" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
 }

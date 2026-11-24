@@ -41,7 +41,7 @@ struct SessionsEmptyListTests {
     }
 
     /// Every accessibility label and value under `root`, as VoiceOver walks it.
-    private static func labels(under root: NSObject) -> [String] {
+    static func labels(under root: NSObject) -> [String] {
         var found: [String] = []
         var queue: [NSObject] = [root]
         var seen = 0

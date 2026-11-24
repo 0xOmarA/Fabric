@@ -272,10 +272,69 @@ package enum SuiteRows {
             }
             largest = max(largest, offset)
         }
+        /// The list's scroll view, or the table, whose place on screen the row judges.
+        let list: NSView = table.enclosingScrollView ?? table
         return [
             "table": String(describing: type(of: table)), "tableLabel": table.accessibilityLabel() ?? "", "loaded": loaded, "off": off,
             "largest": (Double(largest) * 10).rounded() / 10, "window": window.windowNumber,
+            "frame": rounded(list.convert(list.bounds, to: nil)), "shownFrame": rounded(shownFrame(of: list, in: window)),
         ]
+    }
+
+    /// Where `view` is drawn across this frame: its frame in its window, moved along x by how far Core Animation's
+    /// presentation of its layer and of every enclosing view's layer stands from the model (a slide in progress), and as
+    /// wide as its layer's presentation (a width in progress). The model frame when nothing animates.
+    static func shownFrame(of view: NSView, in window: NSWindow) -> NSRect {
+        var frame = view.convert(view.bounds, to: nil)
+        guard let content = window.contentView else {
+            return frame
+        }
+        for step in chain(from: content, to: view) {
+            if let layer = step.layer, let shown = layer.presentation() {
+                frame.origin.x += shown.position.x - layer.position.x
+                if step === view {
+                    frame.size.width = shown.bounds.width
+                }
+            }
+        }
+        return frame
+    }
+
+    /// The views from `top` down to `target` through `subviews`, both included; empty when `target` is not under `top`.
+    static func chain(from top: NSView, to target: NSView) -> [NSView] {
+        /// The views left to visit, each with the views above it.
+        var pending: [(view: NSView, above: [NSView])] = [(top, [])]
+        while let next = pending.popLast() {
+            let path = next.above + [next.view]
+            if next.view === target {
+                return path
+            }
+            for child in next.view.subviews {
+                pending.append((child, path))
+            }
+        }
+        return []
+    }
+
+    /// Every layer under `windows`' content views that carries an animation now, as "its view's class or the layer's
+    /// class: its animation keys", so a row can tell a slide, a fade or a picture laid over the window from a still frame.
+    static func animating(in windows: [NSWindow]) -> [String] {
+        var found: [String] = []
+        for window in windows {
+            guard let root = window.contentView?.layer else {
+                continue
+            }
+            /// The layers left to visit.
+            var pending: [CALayer] = [root]
+            while let layer = pending.popLast() {
+                if let keys = layer.animationKeys(), !keys.isEmpty {
+                    let owner = layer.delegate.map { String(describing: type(of: $0)) } ?? String(describing: type(of: layer))
+                    found.append("\(owner): \(keys.sorted().joined(separator: ","))")
+                }
+                pending.append(contentsOf: layer.sublayers ?? [])
+            }
+        }
+        return found
     }
 
     /// One row's JSON object.
@@ -320,12 +379,12 @@ package enum SuiteRows {
         [frame.minX, frame.minY, frame.width, frame.height].map { (Double($0) * 10).rounded() / 10 }
     }
 
-    /// `rows-record start [pictures]` and `stop`.
+    /// `rows-record start [pictures|surfaces]` and `stop`.
     static func record(_ argument: String?, _ option: String? = nil, windows: @escaping @MainActor @Sendable () -> [NSWindow]) -> SuiteDriverCommands.Answer {
         switch (argument, option) {
-        case ("start", nil), ("start", "pictures"):
+        case ("start", nil), ("start", "pictures"), ("start", "surfaces"):
             recording?.stop()
-            recording = Recording(windows: windows, pictures: option == "pictures")
+            recording = Recording(windows: windows, pictures: option == "pictures", surfaces: option == "surfaces")
             return .done("recording\n")
         case ("stop", nil):
             guard let running = recording else {
@@ -335,7 +394,7 @@ package enum SuiteRows {
             running.stop()
             return .done(running.lines())
         default:
-            return .failed(64, "usage: axdrive rows-record <pid> start [pictures]|stop")
+            return .failed(64, "usage: axdrive rows-record <pid> start [pictures|surfaces]|stop")
         }
     }
 
@@ -364,12 +423,16 @@ package enum SuiteRows {
         private let windows: @MainActor @Sendable () -> [NSWindow]
         /// Whether each tick reads the windows' pictures too.
         private let pictures: Bool
+        /// Whether each tick reads the windows' drawn surfaces too (`SuiteSurfaces`).
+        private let surfaces: Bool
 
-        /// Starts reading `windows`' rows, and their pictures when `pictures`, at every tick.
-        init(windows: @escaping @MainActor @Sendable () -> [NSWindow], pictures: Bool) {
+        /// Starts reading `windows`' rows, and their pictures when `pictures` or their surfaces when `surfaces`, at
+        /// every tick.
+        init(windows: @escaping @MainActor @Sendable () -> [NSWindow], pictures: Bool, surfaces: Bool) {
             /// The windows each tick reads.
             self.windows = windows
             self.pictures = pictures
+            self.surfaces = surfaces
             /// The 60 Hz timer on the main run loop, in every mode.
             let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { _ in
                 // The current recording's tick: a recording replaced by a new start has had its timer invalidated.
@@ -412,11 +475,14 @@ package enum SuiteRows {
             }
             var read: [String: Any] = [
                 "tick": ticks.count, "at": started.elapsed().milliseconds.rounded() / 1_000, "rows": SuiteRows.rows(in: windows),
-                "tables": SuiteRows.placements(in: windows), "panels": SuiteRows.panels(in: windows),
+                "tables": SuiteRows.placements(in: windows), "panels": SuiteRows.panels(in: windows), "animating": SuiteRows.animating(in: windows),
                 "draws": draws, "layouts": layouts,
             ]
             if pictures {
                 read["pictures"] = SuitePictures.pictures(in: windows, colour: false)
+            }
+            if surfaces {
+                read["surfaces"] = SuiteSurfaces.surfaces(in: windows)
             }
             ticks.append(read)
             if ticks.count >= SuiteRows.limit {

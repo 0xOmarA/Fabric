@@ -62,6 +62,19 @@ open class ToolbarBand: NSView {
     /// The last direction applied to the history controls.
     private var arrowsDirection: NSUserInterfaceLayoutDirection?
 
+    /// The band's own controls around the search field: back, forward and Help.
+    package var titleControls: [NSView] { [history.back, history.forward, helpControl] }
+
+    /// The span along the band, in its own coordinates, between the controls before the search field and the controls
+    /// after it: the search field's suggestions panel stays inside it, so it never meets back, forward or Help (the
+    /// owner's report of 2026-11-23, "the search bar at the top always sits above everything").
+    package var clearSpan: ClosedRange<CGFloat> {
+        let field = searchControl.frame
+        let before = titleControls.map(\.frame).filter { $0.maxX <= field.midX }.map(\.maxX).max() ?? bounds.minX
+        let after = titleControls.map(\.frame).filter { $0.minX >= field.midX }.map(\.minX).min() ?? bounds.maxX
+        return before...max(before, after)
+    }
+
     /// The conversation's leading edge, expressed in window coordinates in its layout direction.
     package var contentLeading: CGFloat {
         didSet { if contentLeading != oldValue { needsLayout = true } }

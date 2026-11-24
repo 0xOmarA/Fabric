@@ -1177,7 +1177,8 @@ final class ThreadsTabChromeRow: NSTableRowView {
         face = ThreadCardRowFace(
             titleFont: FabricFont.font(size: ActivityCardGeometry.threadTitleSize, weight: .bold, design: .standard), titleInk: FabricColor.color(.nameText),
             peopleFont: FabricFont.font(.headerSubtitle), peopleInk: FabricColor.color(.metaText), linkLeading: TimelineRowMetrics.textLeading,
-            linkInk: FabricColor.color(.link), reply: rest)
+            linkInk: FabricColor.color(.link), reply: rest, fieldInset: ThreadListViewController.replyFieldInset,
+            editorInsets: ThreadListViewController.replyEditorInsets)
         super.init(frame: frameRect)
         identifier = Self.reuseIdentifier
         addSubview(face)

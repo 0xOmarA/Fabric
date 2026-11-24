@@ -167,6 +167,41 @@ struct SearchFileEnginesTests {
         #expect(junk.allSatisfy { $0 == nil })
     }
 
+    /// Mistake: a search answered from a search file that is behind what the store already holds (the lead's decision
+    /// of 2026-11-23 09:32; row H24 on build 58 searched 190 ms after the sync that carried the message, before the
+    /// file had written it, and the open page never showed it). The real owner runs with its drain held back (it hears
+    /// of no store commit), a message is stored, and a search through the seam finds it at once.
+    @Test func aSearchWaitsForTheWritesTheStoreAlreadyHolds() async throws {
+        // Arrange
+        let engines = SearchFileEngines(now: { 1_735_689_600_000 })
+        let owner = WiredFileOwner(user: SearchStore.alice, engines: engines)
+        let file = try await OpenedSearchFile.make(stages: [owner.stage])
+        let room = TestIDs.room("arriving")
+        try await file.store.setRoom(room, own: .joined)
+        let work = SearchFileOwnerWork(
+            handle: file.handle, readers: file.store.readers, storeState: SearchStoreState(file.store), plaintext: file.store.plaintext,
+            clock: FixedSearchReceiveClock(SearchStore.receiveLimit), commits: ChangeFeed().subscribeToEveryCommit(), world: HeldMoveWorld(),
+            activity: .untracked)
+        let running = Task { await owner.run(work) }
+        await file.handle.untilCatchesUp()
+        try await file.store.store([TestEvent.text("arrived", "the lapwing nests by the pond", at: 2_000)], in: room)
+        let pending = try await file.store.read { txn throws(StoreFailure) in try txn.query(OutboxProbe.rows, NoBindings()) }
+
+        // Act
+        let outcome = try await engines.account(file.parts).pager().page(Self.request("lapwing", sort: .newest))
+        running.cancel()
+        await running.value
+        await file.close()
+
+        // Assert
+        #expect(pending == [TestIDs.event("arrived").rawValue])
+        guard case .page(let answer) = outcome else {
+            Issue.record("the page was superseded")
+            return
+        }
+        #expect(answer.hits.map(\.event) == [TestIDs.event("arrived")])
+    }
+
     /// A first page of `text` under `sort`, or the page after `after`.
     static func request(_ text: String, sort: SearchSort, after: MessagePageCursor? = nil) -> MessagePageRequest {
         let parsed = SearchQueryParser.parse(text, dates: QueryDateContext(now: Date(timeIntervalSince1970: 1_735_689_600), timeZone: .gmt))
@@ -183,6 +218,28 @@ struct SearchFileEnginesTests {
             return error
         }
     }
+}
+
+/// A move world whose conditions hold the move until the task is cancelled: the search file is written by the live path
+/// alone.
+struct HeldMoveWorld: SearchMoveWorld {
+    /// A serious thermal state, which holds the move.
+    func conditions() async -> SearchMoveConditions {
+        SearchMoveConditions(power: .thermallyLimited, sinceInput: nil, searching: false)
+    }
+
+    /// Returns only when the task is cancelled.
+    func conditionsChange() async {
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        for await _ in stream {}
+        continuation.finish()
+    }
+
+    /// Returns at once.
+    func sleep(for duration: Duration) async {}
+
+    /// None.
+    func openConversations() async -> [RoomId] { [] }
 }
 
 /// A search store with its search file opened and attached to readers, and the handle the owner would hold.
@@ -203,9 +260,21 @@ struct OpenedSearchFile {
         return { attachment throws(StoreFailure) in try SearchFileScratch.writer(main, search: attachment) }
     }
 
+    /// A fresh store with its file created, its commits run through `stages` alone.
+    static func make(stages: [any Projection]) async throws -> OpenedSearchFile {
+        let created = try await SearchStore.make()
+        let root = created.root
+        await created.close()
+        return try await make(store: try await SearchStore.open(root: root, stages: stages))
+    }
+
     /// A fresh store with its file created.
     static func make(extra: [any SchemaModule.Type] = []) async throws -> OpenedSearchFile {
-        let store = try await SearchStore.make(extra: extra)
+        try await make(store: try await SearchStore.make(extra: extra))
+    }
+
+    /// `store` with its file created.
+    static func make(store: SearchStore) async throws -> OpenedSearchFile {
         let connect = Self.connect(store.location.paths)
         let opened = try await SearchFileOpening.open(paths: store.location.paths, state: SearchStoreState(store), connect: connect)
         let readers = try ReaderPool(

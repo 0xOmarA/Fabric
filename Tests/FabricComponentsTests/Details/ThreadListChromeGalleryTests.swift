@@ -15,7 +15,7 @@ struct ThreadListChromeGalleryTests {
             label: "Reply in thread", radius: 8, edge: colours.rule)
         let row = ThreadCardRowFace(
             titleFont: .boldSystemFont(ofSize: 15), titleInk: colours.ink, peopleFont: .systemFont(ofSize: 13), peopleInk: colours.ink.withAlphaComponent(0.7),
-            linkLeading: 56, linkInk: colours.ink, reply: rest)
+            linkLeading: 56, linkInk: colours.ink, reply: rest, fieldInset: 20, editorInsets: NSEdgeInsets())
         let live = NSTextField(string: "A reply")
         live.textColor = colours.ink
         live.backgroundColor = colours.card
@@ -25,7 +25,7 @@ struct ThreadListChromeGalleryTests {
         row.showReply(part == .editing ? live : nil, press: part == .resting ? { opened += 1 } : nil)
 
         // Act
-        let size = CGSize(width: 360, height: 56)
+        let size = CGSize(width: 360, height: ThreadCardReplyMetrics.height + ThreadCardReplyMetrics.topGap + ThreadCardReplyMetrics.bottomGap)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             DetailsGalleryPictures.card(row, size: size, appearance: appearance)
         })
@@ -35,7 +35,7 @@ struct ThreadListChromeGalleryTests {
         // Assert
         #expect(bitmap.pixelsWide == 720)
         #expect(rest.isHidden == (part != .resting))
-        #expect(rest.frame.size == CGSize(width: 336, height: 44))
+        #expect(rest.frame.size == CGSize(width: 320, height: 44))
         #expect(row.subviews.contains { $0 === live } == (part == .editing))
         #expect(opened == (part == .resting ? 1 : 0))
         if part == .editing { #expect(live.frame == rest.frame) }
