@@ -1140,7 +1140,9 @@ case "click", "right-click", "drag", "hover":
             guard let number = Int(value), (1...3).contains(number) else { fail(64, "--count takes 1, 2 or 3") }
             count = number
         case "--pointer":
-            guard command == "hover", value == "real" else { fail(64, "--pointer real is the hover's, for a copy in front") }
+            guard command == "hover" || command == "click", value == "real" else {
+                fail(64, "--pointer real is the hover's and the click's, for a copy in front")
+            }
             realPointer = true
         default:
             fail(64, "unknown option \(option)")
@@ -1220,7 +1222,7 @@ case "click", "right-click", "drag", "hover":
         print("drag: posted from \(Int(point.x)),\(Int(point.y)) to \(Int(end.x)),\(Int(end.y)) in window \(number)")
         exit(0)
     }
-    if command == "hover" && realPointer {
+    if realPointer {
         // The real pointer, for a copy brought in front (a row that may come forward): tracking areas' entered and exited
         // events come from the window server and follow the real cursor only, which events posted to the process do not
         // move. The topmost on-screen window under the point must be the app's own, so the pointer never rests on another
@@ -1233,6 +1235,25 @@ case "click", "right-click", "drag", "hover":
         }
         guard let topmost, (topmost[kCGWindowOwnerPID as String] as? Int).map(pid_t.init) == pid else {
             fail(2, "the window in front at \(Int(point.x)),\(Int(point.y)) is not the app's; the real pointer was not moved")
+        }
+        if command == "click" {
+            // A person's click: the cursor goes to the point, then a left click goes to the session there, which hands
+            // it to the window in front, the app's (a button tracks its click against the real cursor).
+            CGWarpMouseCursorPosition(point)
+            usleep(30_000)
+            for click in 1...count {
+                for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+                    guard let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .left) else {
+                        fail(4, "the event could not be made")
+                    }
+                    event.flags = flags
+                    event.setIntegerValueField(.mouseEventClickState, value: Int64(click))
+                    event.post(tap: .cghidEventTap)
+                    usleep(20_000)
+                }
+            }
+            print("click: the real pointer clicked at \(Int(point.x)),\(Int(point.y)) over window \(number)")
+            exit(0)
         }
         let start = CGPoint(x: max(point.x - 80, windowOrigin.x + 2), y: point.y)
         let steps = 6

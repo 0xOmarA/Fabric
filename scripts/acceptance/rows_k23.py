@@ -391,7 +391,7 @@ def cards_at(t: Row, app: kit.App, size: str, not_run: List[str]) -> List[str]:
             named = sorted({kit.name_of(n) for n in app.tree() if n["role"] in ("AXButton", "AXCell", "AXRadioButton")})[:40]
             problems.append(f"{what}: hovering the message shows no More actions button (buttons: {named})")
             return
-        app.click(f"path={button['path']}")
+        app.click(f"path={button['path']}", real_pointer=True)
         time.sleep(1.0)
         cards = menu_cards()
         if not cards:

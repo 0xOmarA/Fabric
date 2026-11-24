@@ -2381,12 +2381,15 @@ class App:
     # driver: on the in-app one (a locked screen) the row is skipped.
 
     def click(self, query: str, at: Optional[Tuple[float, float]] = None, modifiers: Sequence[str] = (),
-              count: int = 1) -> None:
+              count: int = 1, real_pointer: bool = False) -> None:
         """A real left click on the element `query` finds: at its middle, or at `at` (x, y points from its top-left),
-        holding `modifiers` (any of CLICK_MODIFIERS), `count` times in a row (2: a double click)."""
+        holding `modifiers` (any of CLICK_MODIFIERS), `count` times in a row (2: a double click). With `real_pointer`,
+        for a copy a row brought in front, the real pointer goes there and the click goes to the session, after a check
+        that the window in front under the point is the app's (a button tracks its click against the real cursor)."""
         if count not in (1, 2, 3):
             raise SetupError(f"a click's count is 1, 2 or 3, not {count!r}")
-        self.post_click("click", query, at, modifiers, ["--count", str(count)] if count != 1 else [])
+        self.post_click("click", query, at, modifiers, (["--count", str(count)] if count != 1 else [])
+                        + (["--pointer", "real"] if real_pointer else []))
 
     def hover(self, query: str, at: Optional[Tuple[float, float]] = None, real_pointer: bool = False) -> None:
         """Moves the pointer, as this app sees it, onto the element `query` finds (its middle, or `at` from its top
