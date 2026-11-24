@@ -111,7 +111,7 @@ extension ActionButtonView {
         /// The outline measures.
         private let measure: Measure
         /// The optional monogram and a space's photo layer.
-        package let initials = NSTextField(labelWithString: "")
+        package let initials: NSTextField = CentredLineLabel(centring: "")
         /// Photo or monogram fill for a space.
         private let face = CALayer()
         /// The hover ring or chosen space plate.
@@ -250,9 +250,9 @@ extension ActionButtonView {
                 mark.addEllipse(in: dotFrame)
                 dot.path = mark
             }
-            initials.sizeToFit()
-            initials.frame = CGRect(x: 0, y: ((bounds.height - initials.frame.height) / 2).rounded(),
-                                    width: bounds.width, height: initials.frame.height)
+            // The whole tile, so the label's cell puts the initials' capitals on the tile's middle (`CentredLineCell`;
+            // centring the label's own line box put them 0.78 pt low).
+            initials.frame = bounds
             face.frame = bounds
             cover.frame = bounds
             cover.path = outline(bounds)
@@ -385,7 +385,7 @@ extension ActionButtonView {
         /// Resolves the create mark into the backing layer's ink.
         private static func tinted(_ image: NSImage?, _ colour: NSColor) -> NSImage? {
             guard let image else { return nil }
-            return NSImage(size: image.size, flipped: false) { rect in
+            return NSImage(size: image.size, flipped: false) { @Sendable rect in
                 image.draw(in: rect)
                 colour.set()
                 rect.fill(using: .sourceAtop)
