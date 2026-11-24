@@ -19,7 +19,8 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThreadCardFramesCompositionTests {
-    /// The first frame of a thread card has a visible Close control that accessibility can press.
+    /// The first frame of a thread card, in the turn its thread's first read answers, has a visible Close control that
+    /// accessibility can press.
     @Test func closeWorksOnTheFirstThreadCardFrame() async throws {
         // Arrange
         let open = try await ThreadCardCompositionTests.launch()
@@ -32,7 +33,6 @@ struct ThreadCardFramesCompositionTests {
 
         // Act
         window.openThread(ThreadCardCompositionTests.root, in: key)
-        // The card shows in the turn its thread's first read answers, whole (the owner's report of 2026-11-24).
         await open.scene.settle { window.split.isRightCardShown }
         shell.contentView?.layoutSubtreeIfNeeded()
         shell.contentView?.displayIfNeeded()
