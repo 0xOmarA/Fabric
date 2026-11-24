@@ -1,7 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricCore
-import FabricPresentation
+@testable import FabricPresentation
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
@@ -65,7 +65,7 @@ struct OneHoverBarTests {
     /// pointer rests on each message in turn: every one shows the whole bar (three recent emoji, Add Reaction, Reply in
     /// Thread, Forward, Reply, More), in that order, with the same width at the same trailing edge, in the frame in which
     /// it shows.
-    @Test(arguments: [CGFloat(456), TimelineWindow.size.width])
+    @Test(arguments: [CGFloat(456), CGFloat(800)])
     func everyMessageShowsTheSameBarAtTheSameEdge(width: CGFloat) async throws {
         // Arrange
         let store = try await Self.seeded()
@@ -114,7 +114,7 @@ struct OneHoverBarTests {
         // Arrange
         let context = MessageActionsTests.context()
         let inThread = MessageActionsTests.context(thread: .thread(root: MessageActionsTests.root))
-        let header = { (event: String, authorship: Authorship, edit: EditMark, authenticity: AuthenticityMark) throws -> TimelineItem in
+        let header = { (event: String, authorship: FabricPresentation.Authorship, edit: EditMark, authenticity: AuthenticityMark) throws -> TimelineItem in
             var header = EventHeader(
                 event: try EventId(event), sender: try UserId("@alice:example.org"), senderLabel: .named(UserText("Alice")),
                 authorship: authorship, timestamp: ServerInstant(milliseconds: 1_700_000_000_000), time: "09:00", edit: edit, reactions: [],
@@ -150,6 +150,6 @@ struct OneHoverBarTests {
         }
         #expect(thread == full.filter { $0 != .replyInThread })
         #expect(picture == full.filter { $0 != .forward })
-        #expect(sentEcho.disabled == Set(full.filter { $0 != .more }), "an echo names no event: \(sentEcho.disabled)")
+        #expect(sentEcho.disabled == Set<TimelineHoverBar.Cell>(full.filter { $0 != .more }), "an echo names no event: \(sentEcho.disabled)")
     }
 }
