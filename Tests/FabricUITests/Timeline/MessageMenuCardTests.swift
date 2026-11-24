@@ -2,6 +2,7 @@ import AppKit
 import FabricComponents
 import FabricCore
 import FabricPresentation
+import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
 import Testing
@@ -233,7 +234,10 @@ struct MessageMenuCardTests {
         #expect(resumed === up && composer.actions.requests == ["editLast"])
     }
 
-    /// In the 760 × 480 scene the main menu and its wide receipts list stay within the window, including after a menu update.
+    /// In the 760 × 480 scene the main menu and its wide receipts list stay within the window, including after a menu
+    /// update. The receipts list has no room beside the menu, so → opens it in the menu's place under a Back row, never
+    /// over the menu (the owner's report of 2026-11-23); its readers scroll between the Back row pinned at the top and
+    /// Show All pinned at the foot, and Back returns.
     @Test func crowdedMenusScrollInsideTheWindow() throws {
         // Arrange
         let frame = NSRect(x: 0, y: 0, width: 760, height: 480)
@@ -271,22 +275,105 @@ struct MessageMenuCardTests {
         _ = card.view.key(try Self.key(126, "\u{F700}", in: window))
         let selected = card.view.drawnFrame(ofItem: menu.index(of: seen))
         _ = card.view.key(try Self.key(124, "\u{F703}", in: window))
-        let submenu = try #require(card.view.submenuCard)
-        let allBefore = submenu.drawnFrame(ofItem: readers.index(of: showAll))
-        let scrolled = submenu.scrollRows(by: -200)
-        let lastReader = submenu.drawnFrame(ofItem: readers.indexOfItem(withTitle: "Reader 20"))
-        let allAfter = submenu.drawnFrame(ofItem: readers.index(of: showAll))
+        let inPlace = card.view.showsSubmenuInPlace
+        let shownMenu = card.view.cardMenu
+        let backTitle = card.view.cardMenu.items.first?.title
+        let readersCard = card.view
+        let allBefore = readersCard.drawnFrame(ofItem: readers.index(of: showAll))
+        let backBefore = readersCard.drawnFrame(ofItem: 0)
+        let scrolled = readersCard.scrollRows(by: -1_000)
+        let backAfter = readersCard.drawnFrame(ofItem: 0)
+        let lastReader = readersCard.drawnFrame(ofItem: readers.indexOfItem(withTitle: "Reader 20"))
+        let showAllIndex = readers.index(of: showAll)
+        let allAfter = readersCard.drawnFrame(ofItem: showAllIndex)
+        let hitBeside = readersCard.item(at: NSPoint(x: -1, y: allAfter.midY))
+        let hitShowAll = readersCard.item(at: NSPoint(x: allAfter.midX, y: allAfter.midY))
+        _ = card.view.key(try Self.key(123, "\u{F702}", in: window))
+        let backInMenu = card.view.cardMenu === menu && !card.view.showsSubmenuInPlace && readers.items.first?.title.hasPrefix("Reader Reader") == true
 
         // Assert
-        #expect(card.view.frame.height == 464)
+        #expect(card.view.frame.height <= 464)
         #expect(frame.insetBy(dx: 8, dy: 8).contains(card.view.frame))
         #expect(selected.height == 28)
-        #expect(frame.insetBy(dx: 8, dy: 8) == submenu.frame)
+        #expect(card.view.submenuCard == nil)
+        #expect(inPlace && shownMenu === readers && backTitle == L10n.menuBack())
+        #expect(backBefore.height == 28 && backAfter == backBefore)
         #expect(scrolled && lastReader.height == 28)
         #expect(allBefore == allAfter && allAfter.height == 28)
-        #expect(submenu.item(at: NSPoint(x: -1, y: allAfter.midY)) == nil)
-        #expect(submenu.item(at: NSPoint(x: submenu.bounds.maxX + 1, y: allAfter.midY)) == nil)
-        #expect(submenu.item(at: NSPoint(x: allAfter.midX, y: allAfter.midY)) == readers.index(of: showAll))
+        #expect(hitBeside == nil)
+        #expect(hitShowAll == showAllIndex)
+        #expect(backInMenu)
+    }
+
+    /// The menu opens beside the control that opened it and flips up where it does not fit below: from a control near
+    /// the window's top its top edge is the control's, from one near the bottom its bottom edge is the control's (the
+    /// owner's report of 2026-11-23: it opened at one place for the first and the last message).
+    @Test func theMenuOpensBesideItsControlAndFlipsUpNearTheBottom() throws {
+        // Arrange
+        let frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
+        let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let content = NSView(frame: frame)
+        window.contentView = content
+        let high = NSView(frame: NSRect(x: 900, y: 700, width: 28, height: 28))
+        let low = NSView(frame: NSRect(x: 900, y: 60, width: 28, height: 28))
+        content.addSubview(high)
+        content.addSubview(low)
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        for number in 1...8 {
+            menu.addItem(withTitle: "Action \(number)", action: nil, keyEquivalent: "")
+        }
+
+        // Act
+        let fromHigh = try #require(MenuCard.show(menu, from: high, placement: .besideLeading)).view.frame
+        let card = try #require(MenuCard.show(menu, from: low, placement: .besideLeading))
+        let fromLow = card.view.frame
+        card.close(.cancelled)
+        window.close()
+
+        // Assert
+        #expect(fromHigh.maxY == high.frame.maxY && fromHigh.maxX == high.frame.minX, "\(fromHigh)")
+        #expect(fromLow.minY == low.frame.minY && fromLow.maxX == low.frame.minX, "\(fromLow)")
+        #expect(fromHigh.height == fromLow.height)
+    }
+
+    /// A card taller than the window scrolls and says so: its visible list ends between two rows (no row shows in part),
+    /// the edge with more beyond it has its sign, and at the end of the list only the top edge has one, which also falls
+    /// between two rows.
+    @Test func aScrollingCardEndsBetweenRowsAndShowsWhereMoreIs() throws {
+        // Arrange
+        let frame = NSRect(x: 0, y: 0, width: 620, height: 480)
+        let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let content = NSView(frame: frame)
+        window.contentView = content
+        let anchor = NSView(frame: NSRect(x: 560, y: 300, width: 28, height: 28))
+        content.addSubview(anchor)
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        for number in 1...30 {
+            if number.isMultiple(of: 4) { menu.addItem(.separator()) }
+            menu.addItem(withTitle: "Action \(number)", action: nil, keyEquivalent: "")
+        }
+
+        // Act
+        let card = try #require(MenuCard.show(menu, from: anchor, placement: .besideLeading))
+        let heights = menu.items.indices.filter { !menu.items[$0].isSeparatorItem }.map { card.view.drawnFrame(ofItem: $0).height }
+        let atStart = card.view.scrollSigns
+        _ = card.view.scrollRows(by: -10_000)
+        let atEnd = card.view.scrollSigns
+        let heightsAtEnd = menu.items.indices.filter { !menu.items[$0].isSeparatorItem }.map { card.view.drawnFrame(ofItem: $0).height }
+        card.close(.cancelled)
+        window.close()
+
+        // Assert
+        #expect(heights.allSatisfy { $0 == 0 || $0 == 28 }, "\(heights)")
+        #expect(heights.contains(0))
+        #expect(!atStart.above && atStart.below)
+        #expect(atEnd.above && !atEnd.below)
+        #expect(heightsAtEnd.allSatisfy { $0 == 0 || $0 == 28 }, "\(heightsAtEnd)")
+        #expect(heightsAtEnd.last == 28)
     }
 
     /// Inserting an item above a highlighted item keeps the same item at the pointer when it can still fit.

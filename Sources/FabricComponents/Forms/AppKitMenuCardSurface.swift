@@ -137,6 +137,7 @@ package enum AppKitMenuCardSurface {
         for (index, frame) in frames.enumerated() where !viewport.isPinned(frame) {
             draw(frame, in: viewport, offset: offset, symbols: symbols, look: look) { itemAt(index) }
         }
+        drawScrollSigns(viewport, offset: offset, look: look)
         NSGraphicsContext.restoreGraphicsState()
         for (index, frame) in frames.enumerated() where viewport.isPinned(frame) {
             draw(frame, in: viewport, offset: offset, symbols: symbols, look: look) { itemAt(index) }
@@ -145,6 +146,33 @@ package enum AppKitMenuCardSurface {
         look.edge.setStroke()
         card.lineWidth = 1
         card.stroke()
+    }
+
+    /// The height of the fade at a scrolling edge.
+    package static let scrollFade: CGFloat = 20
+    /// The scroller knob's width and its inset from the card's trailing edge.
+    package static let scrollerWidth: CGFloat = 4
+
+    /// A list that scrolls says so (the lead's decision of 2026-11-24): the edge with more rows beyond it fades into the
+    /// card's fill, and a knob at the trailing edge shows where the visible part lies in the whole list.
+    private static func drawScrollSigns(_ viewport: MenuCardViewport, offset: CGFloat, look: Look) {
+        guard viewport.scrolls else {
+            return
+        }
+        let clip = viewport.listClip
+        let clear = look.fill.withAlphaComponent(0)
+        if viewport.hasMoreAbove(at: offset), let gradient = NSGradient(starting: look.fill, ending: clear) {
+            let band = CGRect(x: clip.minX, y: clip.minY, width: clip.width, height: scrollFade)
+            gradient.draw(from: CGPoint(x: band.midX, y: band.minY), to: CGPoint(x: band.midX, y: band.maxY), options: [])
+        }
+        if viewport.hasMoreBelow(at: offset), let gradient = NSGradient(starting: clear, ending: look.fill) {
+            let band = CGRect(x: clip.minX, y: clip.maxY - scrollFade, width: clip.width, height: scrollFade)
+            gradient.draw(from: CGPoint(x: band.midX, y: band.minY), to: CGPoint(x: band.midX, y: band.maxY), options: [])
+        }
+        if let knob = viewport.scrollerKnob(at: offset, width: scrollerWidth, inset: scrollerWidth) {
+            look.subtle.withAlphaComponent(0.7).setFill()
+            NSBezierPath(roundedRect: knob, xRadius: scrollerWidth / 2, yRadius: scrollerWidth / 2).fill()
+        }
     }
 
     /// Draws a visible row without changing its text alignment when the viewport clips it.
