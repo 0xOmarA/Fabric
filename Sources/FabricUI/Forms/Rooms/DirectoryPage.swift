@@ -642,6 +642,25 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
     package let focusRing = KeyFocusRingView(radius: 6)
     /// Whether the row holds keyboard focus.
     package private(set) var hasKeyFocus = false
+    /// The conversation's name as the row shows it.
+    package private(set) var title = ""
+    /// The row's room ID.
+    package private(set) var room = ""
+    /// The name's label.
+    private var titleLabel = NSTextField()
+    /// The line under the name: Joined, the member count and the description.
+    private var metaLabel = NSTextField()
+
+    /// How far below the row's top its name's label begins, laid out.
+    package var titleInset: CGFloat {
+        titleLabel.convert(titleLabel.bounds, to: self).minY.rounded()
+    }
+
+    /// How many lines the line under the name takes, laid out.
+    package var metaLineCount: Int {
+        let line = NSLayoutManager().defaultLineHeight(for: metaLabel.font ?? FormKit.metaFont)
+        return max(1, Int((metaLabel.frame.height / line).rounded()))
+    }
 
     /// A row showing `content`.
     package init(_ content: RoomRowContent) {
@@ -653,6 +672,9 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
         let glyph = FormKit.symbol(content.glyph, size: DirectoryRoomRowLayout.joinGlyphSize, weight: .semibold, ink: .metaText)
         glyph.hideFromVoiceOver()
         let title = FormKit.label(content.name, font: FabricFont.font(size: DirectoryRoomRowLayout.titleSize, weight: .bold, design: .standard), ink: .bodyText)
+        self.title = content.name
+        room = content.id
+        titleLabel = title
         let line1 = FormKit.row([glyph, title], spacing: DirectoryRoomRowLayout.titleGap)
         var parts: [(String, NSFont, ColourRole)] = []
         let meta = FormKit.metaFont
@@ -665,6 +687,7 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
             parts.append((" \u{00B7} \(topic)", meta, .metaText))
         }
         let line2 = FormKit.label(parts: parts)
+        metaLabel = line2
         var lines: [NSView] = [line1, line2]
         if let caption = content.caption {
             let font = FabricFont.font(size: DirectoryRoomRowLayout.captionSize, weight: .regular, design: .standard)
