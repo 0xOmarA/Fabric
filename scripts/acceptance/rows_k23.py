@@ -350,18 +350,22 @@ def cards_at(t: Row, app: kit.App, size: str, not_run: List[str]) -> List[str]:
         t.note(f"{size} {what}: {frame_of(card)}")
 
     def close_by_click() -> None:
-        """Closes an open menu as a person does, with a real click outside it, on the composer's text (the card reads
-        Escape through its event monitor, which the in-app driver's keys, handed straight to a view, never reach)."""
+        """Closes an open menu as a person does, with a real click outside it: on the words of the last message shown,
+        150 pt in from its leading edge, left of any card (the card reads Escape through its event monitor, which the
+        in-app driver's keys, handed straight to a view, never reach)."""
         if not menu_cards():
             return
-        field = next((n for n in app.tree() if str(n.get("placeholder") or "").startswith("Message") and n.get("frame")), None)
-        if field is not None:
-            before = [frame_of(c) for c in menu_cards()]
-            app.click(f"path={field['path']}", real_pointer=True)
-            time.sleep(0.8)
-            after = [(c["path"], frame_of(c)) for c in menu_cards()]
-            if after:
-                t.note(f"a click on the message box at {frame_of(field)} left the menu cards {after} (before: {before})")
+        before = [frame_of(c) for c in menu_cards()]
+
+        def last() -> Optional[Dict[str, Any]]:
+            shown = shown_messages()
+            return shown[-1] if shown else None
+        kit.act_on_message(app, "click outside the menu, on the last message's words", last,
+                           lambda query, node: app.click(query, at=(150, frame_of(node)[3] / 2), real_pointer=True))
+        time.sleep(0.8)
+        after = [(c["path"], frame_of(c)) for c in menu_cards()]
+        if after:
+            t.note(f"a click on the last message's words left the menu cards {after} (before: {before})")
 
     def click_more(which: str) -> None:
         """A real click on the ⋯ of the `which` message's hover bar; the menu must sit at that button."""
