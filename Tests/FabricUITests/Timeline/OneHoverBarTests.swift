@@ -18,6 +18,7 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct OneHoverBarTests {
+    /// The conversation every test of the suite opens.
     static let room = try! RoomId("!one-bar:example.org")
     /// A sentence long enough to run under the bar's place at the narrow width.
     static let long = "The agenda for the spacing review covers the header, the sidebar rows, the composer and every card in the window"
