@@ -11,8 +11,9 @@ All of them on alice's own server, so nobody is told apart by an ID or a server:
 
 In light and then dark (each a relaunch on the same data, the second with `-AppleInterfaceStyle Dark`): the sidebar, the
 DMs tab, the Mentions tab's card and the conversation header name each person alone, and no text of the window holds
-"(@". A copy's Mentions tab lists no card for this mention (develop ab9eaa5fa8 too, a fault of its own reported with
-section N): the row then says NOT SEEN for the card and still reads the tab for IDs.
+"(@". The Mentions tab's card is read the way VoiceOver reads it, from its row's cell: up to develop 0bdd6ee3fe each card
+had a blank cell view in front of its row, so the tab seemed to list nothing (the owner's report of 2026-11-23,
+section N).
 
 What the row cannot show: a person from another server (one tuwunel, one server); `LookAlikeNamesWindowTests` covers
 that presentation (the server dimmed after the name).
@@ -117,10 +118,8 @@ def check_window(t: Row, app: kit.App, names: Dict[str, str], look: str) -> List
     try:
         t.wait(f"the Mentions tab's card from {robin}", lambda: mention_card(app, robin), 60)
     except Fail:
-        # Not this row's fault to judge: a copy's Mentions tab lists no card here, on develop ab9eaa5fa8 too (reported
-        # with section N); what it does list is still read for IDs below.
-        t.note(f"{look}: NOT SEEN: the Mentions tab lists no card from “{robin}” (the Mentions fault reported with section N); "
-               f"it shows {owner.window_summary(app)[:12]}")
+        problems.append(f"{look}: the Mentions tab reads no card from “{robin}”, the mention its sidebar row counts; "
+                        f"it shows {owner.window_summary(app)[:12]}")
     if words_with_ids(app):
         problems.append(f"{look}: the Mentions tab shows a name with its ID: {words_with_ids(app)[:6]}")
     return problems
