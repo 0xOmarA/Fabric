@@ -55,7 +55,9 @@ struct MenuReachabilityTests {
     /// With a one-to-one conversation shown beside nine favourites, a space, a Low Priority conversation, an own message
     /// and a step back in the history, from the composer, the transcript, the list and the rail: every Fabric item of the
     /// window reaches the menu router, every formatting item reaches the composer while it has focus and nothing
-    /// otherwise, every shown item is enabled but the listed ones, and the hidden ones are exactly the listed ones.
+    /// otherwise, every shown item is enabled but the listed ones, and the hidden ones are exactly the listed ones,
+    /// besides the hidden items that carry a command's further keys (A147; `MainMenuTests` holds that each command shows
+    /// once).
     /// View's space item is titled with the space's name and Verify… with the person's.
     @Test func everyMenuItemIsReachableAndEnabled() async throws {
         // Arrange
@@ -76,7 +78,7 @@ struct MenuReachabilityTests {
         let composer = try #require(readings["composer"])
         let fabric = composer.filter { $0.action != nil }
         let shownTitles = Set(fabric.filter { !$0.hidden }.map(\.item.title))
-        #expect(Set(fabric.filter(\.hidden).map(\.item.title)) == Set(Self.hiddenInTheRichState.keys))
+        #expect(Set(fabric.filter { $0.hidden && !$0.item.allowsKeyEquivalentWhenHidden }.map(\.item.title)) == Set(Self.hiddenInTheRichState.keys))
         #expect(Set(fabric.filter { !$0.hidden && !$0.enabled }.map(\.item.title)) == Set(Self.disabledInTheRichState.keys))
         let services = open.window.menuBar.servicesMenu
         let emptySubmenus = composer.filter { $0.action == nil && $0.item.submenu != nil && $0.item.submenu !== services && !$0.hidden && !$0.enabled }
