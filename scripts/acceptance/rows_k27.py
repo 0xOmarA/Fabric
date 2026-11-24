@@ -1,7 +1,7 @@
 """K27: one hover bar for every message (the owner's report of 2026-11-24: "Some messages get the correct hover thing.
 Others get a smaller one, like a very, very, very small one to the left with just the three dots").
 
-The row seeds a room with twenty-two messages from alice, bob and carol in three runs of one sender, long sentences that reach
+The row seeds a room with twenty-three messages from alice, bob and carol in three runs of one sender, long sentences that reach
 under the bar's place, a reply, an edited message and one with a reaction. It signs alice in, makes the window 760 wide and as tall as the built-in display allows, marks the conversation read (no unread banner over the top messages), brings the
 copy forward (its hover bar answers the pointer only in the key window), and rests the pointer, with mouse-moved events
 the real pointer (the copy is in front; the window under the point is checked to be the copy's first) on each of the
@@ -58,7 +58,7 @@ def k27(t: Row) -> None:
     bob.join(room)
     carol.join(room)
     # Three runs of one sender (first messages and continuations), so the twenty newest fit one tall window.
-    senders = [alice] * 7 + [bob] * 7 + [carol] * 8
+    senders = [alice] * 7 + [bob] * 8 + [carol] * 8
     events: List[str] = []
     for index, person in enumerate(senders):
         body = f"bar message {index + 1:02d}: " + (LONG if index in (10, 15, 19) else "short")
@@ -78,7 +78,7 @@ def k27(t: Row) -> None:
     steps.wait_shows_anywhere(t, app, ROOM, 60)
     app.select(f"role=AXCell;label={ROOM}")
     steps.wait_open(t, app, ROOM, 30)
-    steps.wait_transcript_shows(t, app, ROOM, "bar message 22", 30)
+    steps.wait_transcript_shows(t, app, ROOM, "bar message 23", 30)
     # As tall as the built-in display allows, so the twenty messages show with no scrolling, and the conversation read,
     # so no unread banner lies over the top messages (rows under the banner show no bar).
     t.note(app.resize(760, 1200))
@@ -116,7 +116,7 @@ def k27(t: Row) -> None:
     try:
         # Newest first: the window opens at the newest messages, and the transcript is scrolled up, by wheel events over
         # the topmost message shown, until each older one shows whole.
-        for number in range(22, 2, -1):
+        for number in range(23, 3, -1):
             words = f"bar message {number:02d}"
             tree = app.tree()
             cell = message_cell(tree, words)
