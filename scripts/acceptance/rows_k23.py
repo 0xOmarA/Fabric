@@ -356,8 +356,12 @@ def cards_at(t: Row, app: kit.App, size: str, not_run: List[str]) -> List[str]:
             return
         field = next((n for n in app.tree() if str(n.get("placeholder") or "").startswith("Message") and n.get("frame")), None)
         if field is not None:
+            before = [frame_of(c) for c in menu_cards()]
             app.click(f"path={field['path']}", real_pointer=True)
             time.sleep(0.8)
+            after = [(c["path"], frame_of(c)) for c in menu_cards()]
+            if after:
+                t.note(f"a click on the message box at {frame_of(field)} left the menu cards {after} (before: {before})")
 
     def click_more(which: str) -> None:
         """A real click on the ⋯ of the `which` message's hover bar; the menu must sit at that button."""
