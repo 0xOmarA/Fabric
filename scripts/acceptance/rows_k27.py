@@ -81,15 +81,43 @@ def k27(t: Row) -> None:
         raise kit.Skip(f"the pointer over each message (the hover bar answers it only in the key window): {refusal}") from None
     seen: List[Tuple[str, List[str], Frame]] = []
     problems: List[str] = []
+    def message_cell(words: str) -> Optional[Dict[str, Any]]:
+        return next((n for n in app.tree() if n["role"] == "AXCell" and words in (n.get("description") or "") and n.get("frame")), None)
+
+    def on_screen(node: Dict[str, Any]) -> bool:
+        """Whether the message's row lies whole in the transcript's part of the window (below the header, above the box)."""
+        window = frame_of(next(n for n in app.tree() if n["role"] == "AXWindow" and n.get("frame")))
+        box = frame_of(node)
+        return box[1] >= window[1] + 130 and box[1] + box[3] <= window[1] + window[3] - 150
+
+    def away() -> None:
+        """The pointer onto the message box, away from every message (a "label=" query of the room's name also matches
+        its messages, whose labels begin with it)."""
+        field = next((n for n in app.tree() if str(n.get("placeholder") or "").startswith("Message") and n.get("frame")), None)
+        if field is not None:
+            app.hover(f"path={field['path']}")
+            time.sleep(0.4)
+
     try:
-        app.hover(f"role=AXCell;label={ROOM}")
-        time.sleep(0.5)
-        for number in range(3, 23):
+        # Newest first: the window opens at the newest messages, and the transcript is scrolled up, by wheel events over
+        # the topmost message shown, until each older one shows whole.
+        for number in range(22, 2, -1):
             words = f"bar message {number:02d}"
-            cell = next((n for n in app.tree() if n["role"] == "AXCell" and words in (n.get("description") or "") and n.get("frame")), None)
-            if cell is None:
-                problems.append(f"{words}: not on screen")
+            cell = message_cell(words)
+            tries = 0
+            while cell is not None and not on_screen(cell) and tries < 12:
+                shown = sorted((n for n in app.tree() if n["role"] == "AXCell" and "bar message" in (n.get("description") or "")
+                                and n.get("frame") and on_screen(n)), key=lambda n: frame_of(n)[1])
+                if not shown:
+                    break
+                app.scroll(f"path={shown[0]['path']}", by=-120)
+                time.sleep(0.4)
+                cell = message_cell(words)
+                tries += 1
+            if cell is None or not on_screen(cell):
+                problems.append(f"{words}: not brought on screen")
                 continue
+            away()
             app.hover(f"path={cell['path']}")
             deadline = time.time() + 5
             cells: List[Dict[str, Any]] = []
