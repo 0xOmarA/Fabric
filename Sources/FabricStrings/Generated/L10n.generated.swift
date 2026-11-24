@@ -6174,9 +6174,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Settings sidebar and title.
     case settingsPaneAccessibility
 
-    /// Accessibility preferences.
-    case settingsAccessibilityDisplayOptions
-
     /// Label of the animation choice in Accessibility settings.
     case settingsAllowAnimatedImages
 
@@ -16986,10 +16983,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .settingsPaneAccessibility:
             return L10nTemplate(segments: [
                 .literal("Accessibility"),
-            ])
-        case .settingsAccessibilityDisplayOptions:
-            return L10nTemplate(segments: [
-                .literal("Other display options"),
             ])
         case .settingsAllowAnimatedImages:
             return L10nTemplate(segments: [
@@ -37026,14 +37019,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func settingsPaneAccessibility(resolver: L10nResolver = .main) -> String {
         resolver.render(.settingsPaneAccessibility, arguments: [])
-    }
-
-    /// Accessibility preferences.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func settingsAccessibilityDisplayOptions(resolver: L10nResolver = .main) -> String {
-        resolver.render(.settingsAccessibilityDisplayOptions, arguments: [])
     }
 
     /// Label of the animation choice in Accessibility settings.

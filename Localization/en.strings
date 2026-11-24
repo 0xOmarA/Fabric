@@ -6649,8 +6649,6 @@
 /* Settings sidebar and title. */
 "settingsPaneAccessibility" = "Accessibility";
 
-/* Accessibility preferences. */
-"settingsAccessibilityDisplayOptions" = "Other display options";
 /* Label of the animation choice in Accessibility settings. */
 "settingsAllowAnimatedImages" = "Allow animated images and emoji";
 /* Animation choice that follows the Mac accessibility setting. */
