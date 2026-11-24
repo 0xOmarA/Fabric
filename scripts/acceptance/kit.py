@@ -2389,7 +2389,7 @@ class App:
         if count not in (1, 2, 3):
             raise SetupError(f"a click's count is 1, 2 or 3, not {count!r}")
         self.post_click("click", query, at, modifiers, (["--count", str(count)] if count != 1 else [])
-                        + (["--pointer", "real"] if real_pointer else []))
+                        + self.real_pointer_options(real_pointer))
 
     def hover(self, query: str, at: Optional[Tuple[float, float]] = None, real_pointer: bool = False) -> None:
         """Moves the pointer, as this app sees it, onto the element `query` finds (its middle, or `at` from its top
@@ -2400,7 +2400,7 @@ class App:
         cursor only. The outside driver's."""
         if self.row.driver == backends.IN_APP:
             raise WindowsUnreachable()
-        self.ax("hover", query, *(["--at", self.point(at)] if at is not None else []), *(["--pointer", "real"] if real_pointer else []))
+        self.ax("hover", query, *(["--at", self.point(at)] if at is not None else []), *self.real_pointer_options(real_pointer))
 
     def right_click(self, query: str, at: Optional[Tuple[float, float]] = None, modifiers: Sequence[str] = ()) -> None:
         """A real right click on the element `query` finds, at its middle or at `at`, holding `modifiers`."""
@@ -2435,8 +2435,21 @@ class App:
         if not isinstance(by, int) or (by == 0 and not lines) or abs(by) > 2000 or not 1 <= times <= 200:
             raise SetupError(f"scroll takes a distance of 1 to 2000 points and 1 to 200 events, not {by!r} x {times!r}")
         options = (["--by", str(by), "--times", str(times)] + (["--lines", "yes"] if lines else [])
-                   + (["--at", self.point(at)] if at is not None else []) + (["--pointer", "real"] if real_pointer else []))
+                   + (["--at", self.point(at)] if at is not None else []) + self.real_pointer_options(real_pointer))
         self.ax("scroll", query, *options)
+
+    def real_pointer_options(self, real_pointer: bool) -> List[str]:
+        """The driver's options for a gesture of the real pointer, the one exception to lint rule L45 (the owner's lift of
+        2026-11-21 while he travels): refused here, and again in the driver at the act (`realPointerAct`), unless the runner
+        was started with --may-come-forward and the lead's marker that the owner is away exists; the driver also checks
+        that the window in front under the point is the copy's. None for a gesture posted to the copy's process."""
+        if not real_pointer:
+            return []
+        if not MAY_COME_FORWARD:
+            raise Fail("the real pointer moves only for a row whose runner was started with --may-come-forward")
+        if not OWNER_AWAY.exists():
+            raise Fail(f"the real pointer moves only while the marker that the owner is away ({OWNER_AWAY}) exists")
+        return ["--pointer", "real", "--may-come-forward", "yes", "--away-marker", str(OWNER_AWAY)]
 
     def resize(self, width: int, height: int) -> str:
         """Sets the app's standard window to `width` by `height` points through Accessibility, inside the built-in
