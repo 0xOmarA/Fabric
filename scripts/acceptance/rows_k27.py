@@ -114,7 +114,10 @@ def k27(t: Row) -> None:
         its messages, whose labels begin with it)."""
         field = next((n for n in app.tree() if str(n.get("placeholder") or "").startswith("Message") and n.get("frame")), None)
         if field is not None:
-            app.hover(f"path={field['path']}", real_pointer=True)
+            try:
+                app.hover(f"path={field['path']}", real_pointer=True)
+            except kit.Fail as failure:  # the box's element comes and goes; this move only makes the next one an entry
+                t.note(f"the pointer did not go to the message box first: {str(failure)[:120]}")
             time.sleep(0.4)
 
     try:
