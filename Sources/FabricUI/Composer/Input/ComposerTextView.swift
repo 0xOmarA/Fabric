@@ -41,6 +41,8 @@ package final class ComposerTextView: ComposerNativeEditorView {
     private var interpretedEvent: NSEvent?
     /// How deep the view is inside `insertText`, so `didChangeText` leaves insertions to `insertText`.
     private var insertionDepth = 0
+    /// Whether the caret moved since the box last scrolled it into view (`caretMoved()`).
+    var caretToReveal = false
     /// Who is editing the storage now: while the composer edits it, `didChangeText` reacts to nothing, because the
     /// composer's edit reports itself once when it is done.
     var editSource = ComposerEditSource.textSystem
@@ -258,6 +260,7 @@ package final class ComposerTextView: ComposerNativeEditorView {
     /// composer applies its own edit.
     override package func didChangeText() {
         super.didChangeText()
+        caretMoved()
         keepEmptyBoxPlain()
         blocksChanged()
         contentChanged()
@@ -290,6 +293,7 @@ package final class ComposerTextView: ComposerNativeEditorView {
         guard !stillSelecting, !hasMarkedText() else {
             return
         }
+        caretMoved()
         syncTrailingTypingAttributes()
         speakCaretBlock()
     }

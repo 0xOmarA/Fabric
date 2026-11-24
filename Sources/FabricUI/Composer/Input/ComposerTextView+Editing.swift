@@ -350,11 +350,47 @@ extension ComposerTextView {
         return lines
     }
 
+    /// The caret or the selection's end moved, or the text changed: the box shows the caret's whole line, an empty one
+    /// too, in this frame (the owner's report of 2026-11-24: after Shift-Return in a list the box scrolled only at the
+    /// first letter typed). The one place the box follows its caret: every way the caret moves reaches it through
+    /// `setSelectedRanges` or `didChangeText`, and the surface's layout asks again when the box grows or shrinks.
+    func caretMoved() {
+        caretToReveal = true
+        enclosingScrollView?.superview?.needsLayout = true
+        revealCaretIfNeeded()
+    }
+
+    /// Scrolls the box so the caret's line lies inside its visible part, once after `caretMoved`: the view first takes
+    /// the height of its laid-out text, the empty last line included (a list command edits the text and moves the caret
+    /// before the view has grown, which left the new line under the box's edge), then the caret's rectangle is scrolled
+    /// into view by the least distance. Nothing when the caret has not moved since, so a person scrolling the box with
+    /// the wheel is not pulled back.
+    package func revealCaretIfNeeded() {
+        guard caretToReveal, let clip = enclosingScrollView?.contentView, clip.bounds.height > 0 else {
+            return
+        }
+        caretToReveal = false
+        let height = max(laidOutHeight(width: frame.width) + textContainerOrigin.y, minSize.height)
+        if frame.height < height - 0.25 {
+            setFrameSize(NSSize(width: frame.width, height: height))
+        }
+        // A selection grown by Shift and an arrow shows the end it grew at.
+        guard let caret = caretRect(at: NSMaxRange(selectedRange())) else {
+            return
+        }
+        scrollToVisible(caret)
+    }
+
     /// The caret's rectangle in the view's coordinates, from TextKit 2's selection segments; `nil` before layout.
     package func caretRect() -> NSRect? {
+        caretRect(at: selectedRange().location)
+    }
+
+    /// The caret's rectangle at UTF-16 offset `offset`, in the view's coordinates; `nil` before layout.
+    func caretRect(at offset: Int) -> NSRect? {
         statistics.layoutPasses &+= 1
         guard let layout = textLayoutManager, let content = textContentStorage,
-            let location = content.location(content.documentRange.location, offsetBy: selectedRange().location),
+            let location = content.location(content.documentRange.location, offsetBy: offset),
             let range = NSTextRange(location: location, end: location)
         else {
             return nil
