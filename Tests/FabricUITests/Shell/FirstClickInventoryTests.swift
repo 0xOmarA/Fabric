@@ -149,6 +149,7 @@ struct FirstClickInventoryTests {
         "SetupFormLabel": "the shared passive label on set-up pages",
         "SetupLabel": "a set-up page's label",
         "SetupLineLabel": "a set-up field's label",
+        "SheetLineTextField": "a sheet's one-line text field: the click puts the caret in it",
         "SetupMethodButton": "a set-up page's sign-in method",
         "SetupPointerButton": "a set-up page's button",
         "SetupPrimaryButton": "a set-up page's Continue",
