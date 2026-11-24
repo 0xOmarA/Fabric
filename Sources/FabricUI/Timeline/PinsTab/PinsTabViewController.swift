@@ -30,10 +30,6 @@ package import FabricAPI
 package final class PinsTabViewController: NSViewController, FrameClient, TabContentWait {
     /// The inset around a message row.
     package static let padding = PinnedMessagesLayout.padding
-    /// The most lines of a pinned message's text a card shows (DESIGN.md 3.13.7: one to three lines of the body); the
-    /// rest is read by going to the message.
-    package static let lineLimit = 3
-
     /// What the tab shows.
     package let model: PinnedListModel
     /// What the rows are drawn with.
@@ -236,9 +232,10 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
         }
     }
 
-    /// The lines of `item`'s text a card draws: the first `lineLimit` of the transcript's prepared lines, once prepared.
+    /// The lines of `item`'s text a card draws: every one of the transcript's prepared lines, once prepared; a message
+    /// is never folded where it is read (DECISIONS "Folding").
     private func preparedText(of item: TimelineItem, width: LayoutWidth) -> PreparedText? {
-        rows.textLayout.preparedText(of: item, in: rows.timeline, width: width)?.limited(toLines: Self.lineLimit)
+        rows.textLayout.preparedText(of: item, in: rows.timeline, width: width)
     }
 
     /// The height of `item`'s text in its card: that of the lines it draws once prepared, the measured height before.

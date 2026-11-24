@@ -13851,7 +13851,7 @@ The header's Pins tab (3.7.3) replaces the message list with the room's pinned m
 - The tab lies on `tabField`, the header tabs' grey field (`states/071`), as Threads and Files do.
 - Each pin is a card in the card's readable column (at most 820 pt wide, 20 pt side insets, 8 pt apart): radius 10, a
   1 pt `resultCardEdge` on `resultCard` (white on the field, as Threads' cards), 12 pt padding, holding the message drawn by the row renderer [C40] (36 pt
-  avatar, name, time, one to three lines of the body), in the order of the room's `m.room.pinned_events` list.
+  avatar, name, time, the whole body however long: a message is never folded where it is read, DECISIONS "Folding"), in the order of the room's `m.room.pinned_events` list.
 - Only displayable pins are listed and counted: an event the account can fetch (a 403 or 404 leaves it out) that is
   neither redacted nor a state event. A pin that cannot be decrypted yet shows the transcript's decryption placeholder
   [S8.3]. Pins still being fetched are skeleton cards ([C38 Empty, loading and locked states]) after 150 ms; the count follows
