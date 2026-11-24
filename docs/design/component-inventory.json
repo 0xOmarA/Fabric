@@ -1763,14 +1763,6 @@
     "bypass": "\\b(?:class|struct)\\s+(?:MessageExplanationView)\\s*[:{]"
   },
   {
-    "name": "RightCardTransition",
-    "owners": [
-      "Sources/FabricComponents/Shell/RightCardTransition.swift"
-    ],
-    "call": "\\bRightCardTransition\\s*\\(",
-    "bypass": "\\bclass\\s+\\w*RightCardTransition\\w*\\s*[:{]"
-  },
-  {
     "name": "ReactionPickerPlacement",
     "owners": [
       "Sources/FabricComponents/Messages/ReactionPickerPlacement.swift"

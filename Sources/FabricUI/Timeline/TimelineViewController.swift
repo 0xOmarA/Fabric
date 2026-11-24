@@ -742,9 +742,16 @@ package final class TimelineViewController: NSViewController, FrameClient {
         return try? LayoutWidth(points: Double(TimelineRowMetrics.textWidth(inTableOf: available)))
     }
 
-    /// Draws the opening root, or the restored reading place, before the thread card is presented.
+    /// Draws the thread card's rows before it is presented: the restored reading place; or, once the thread's first read
+    /// has answered, the root with every reply the store holds, the first screen typeset now on the main actor (one
+    /// screen of rows), so the card's first frame is whole (the owner's report of 2026-11-24: the replies arrived after
+    /// the card); or, while that read is still out, the root it was opened from alone.
     package func drawNow(restoring place: ReadingPlace? = nil) {
-        draw(openingRoot: place == nil ? threadRoot : nil, restoring: place)
+        if place == nil, let model, case .loading = model.content {
+            draw(openingRoot: threadRoot, restoring: nil)
+            return
+        }
+        draw(openingRoot: nil, restoring: place, firstScreenNow: true)
     }
 
     /// Measures the returning window and prepares the saved viewport while the old card still owns the timeline.
@@ -780,7 +787,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     }
 
     /// Draws the opening root immediately even if the live model already has replies, then schedules the live rows.
-    private func draw(openingRoot: TimelineItem? = nil, restoring place: ReadingPlace? = nil) {
+    private func draw(openingRoot: TimelineItem? = nil, restoring place: ReadingPlace? = nil, firstScreenNow: Bool = false) {
         frameRequest = .idle
         guard let model else {
             return
@@ -823,7 +830,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         renamedPending.formUnion(
             environment.textLayout.names.learn(people: Self.senderNames(in: target).merging(model.content.mentionedNames) { sender, _ in sender }))
         typesetAThreadsHeldRootNow(target, width: width, model: model)
-        if let place {
+        if place != nil || firstScreenNow {
             // The split may have resized since preparation. Finish at its actual width before a frame can show.
             let layout = environment.textLayout
             for row in layout.unmeasured(target, in: model.key, width: width) {
@@ -842,7 +849,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         // is never configured without its text. Only the rows on screen and near it, as after a restyle: a row further
         // away is typeset when it comes into view, and a first show typesets its first screen.
         let restyled = restyledVisibleRows(model: model) + arriving + renamedVisibleRows()
-        guard missing.isEmpty, place != nil || firstScreenIsPrepared(target, width: width, model: model),
+        guard missing.isEmpty, place != nil || firstScreenNow || firstScreenIsPrepared(target, width: width, model: model),
             environment.textLayout.unprepared(restyled, in: model.key, width: width).isEmpty
         else {
             startLayoutJob(target, width: width, model: model, restyled: restyled)

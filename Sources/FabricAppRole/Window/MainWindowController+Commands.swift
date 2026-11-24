@@ -506,7 +506,7 @@ extension MainWindowController: MenuCommandHandling {
         releaseThreadForOtherContent()
         inspector.show(content, controller: controller)
         sideCard.header.show(title: Self.sideCardTitle(of: content))
-        split.showRightCard(true, animated: true)
+        split.showRightCard(true)
     }
 
     /// The account was locked: the right card closes and lets go of the thread, profile or details it showed, since a
