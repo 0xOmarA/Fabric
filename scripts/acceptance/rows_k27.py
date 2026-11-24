@@ -156,7 +156,9 @@ def k27(t: Row) -> None:
                 box = frame_of(cell)
                 near = [(n["role"], kit.name_of(n), [round(v) for v in frame_of(n)]) for n in tree
                         if n["role"] in ("AXButton", "AXToolbar", "AXGroup") and n.get("frame") and box[1] - 60 <= frame_of(n)[1] <= box[1] + box[3]]
-                t.note(f"{words}: no bar; the row at {[round(v) for v in box]}; near it {near[:14]}")
+                hit = app.ax("hit", str(box[0] + box[2] / 2), str(box[1] + box[3] / 2), check=False)
+                t.note(f"{words}: no bar; the row at {[round(v) for v in box]}; near it {near[:14]}; under the pointer "
+                       f"{hit.stdout.strip()[:400]}")
                 problems.append(f"{words}: no bar while the pointer rests on it")
                 continue
             # An emoji cell's title is the emoji; its description says "React with" it.
