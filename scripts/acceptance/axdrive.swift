@@ -1639,6 +1639,28 @@ case "banners", "banner":
     default:
         fail(64, "unknown banner action \(arguments[2])")
     }
+case "hit":
+    // The element the app's own accessibility hit test answers at a screen point (top-left origin, points), with its
+    // ancestors' roles and labels up to the window: what lies under a point, as VoiceOver's cursor finds it. Reads only.
+    guard arguments.count >= 4, let pid = pid_t(arguments[1]), let x = Float(arguments[2]), let y = Float(arguments[3]) else {
+        fail(64, "usage: axdrive hit <pid> <x> <y>")
+    }
+    let application = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(application, messagingTimeout)
+    var hit: AXUIElement?
+    guard AXUIElementCopyElementAtPosition(application, x, y, &hit) == .success, var element = hit else {
+        fail(3, "nothing at \(x) \(y)")
+    }
+    var chain: [String] = []
+    for _ in 0..<12 {
+        let role = text(element, kAXRoleAttribute)
+        let name = [kAXTitleAttribute, kAXDescriptionAttribute].map { text(element, $0) }.first { !$0.isEmpty } ?? ""
+        chain.append("\(role)|\(name.prefix(60))")
+        if role == "AXWindow" { break }
+        guard let parent = attribute(element, kAXParentAttribute) else { break }
+        element = parent as! AXUIElement
+    }
+    print(chain.joined(separator: "\t"))
 case "frames":
     // Every element matching the query, with its size in points and the names of its custom actions: what a row needs
     // to tell drawn content apart where labels read the same (a typeset formula and its source text).

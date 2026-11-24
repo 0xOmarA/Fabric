@@ -444,6 +444,10 @@ nonisolated package struct EventHeader: Sendable, Equatable {
     /// The sender's picture in the room (their member event's `avatar_url`), which the row's avatar shows in place of the
     /// default avatar once decoded (C28); nil while they have none or a header was built without the timeline's read.
     package var senderAvatar: MxcUri? = nil
+    /// What the sender line shows dimmed beside the sender's name, never inside it (`PersonAside`): their user ID while
+    /// another member of the conversation has exactly their name, their server for a look-alike from another server;
+    /// nil without either or for a header built without the timeline's read.
+    package var senderAside: PersonAside? = nil
     /// Whether the room's `m.room.pinned_events` names the event, read in the snapshot of the row's other facts: the
     /// message menu offers Unpin from Conversation on a pinned event and Pin to Conversation otherwise (DESIGN.md 3.8.5).
     /// A header built without the timeline's read (a test's row, a quote) is not pinned.
@@ -530,7 +534,7 @@ nonisolated package enum MessageDisclosure: Sendable, Hashable {
 
 /// A sender as shown.
 nonisolated package enum SenderLabel: Sendable, Hashable {
-    /// The member's disambiguated name.
+    /// The member's name alone (`PersonName`).
     case named(UserText)
     /// The user ID, while no name is known (DC 9.3).
     case userId(UserId)

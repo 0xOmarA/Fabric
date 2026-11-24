@@ -23,6 +23,7 @@ enum WiredAnswer {
             switch hit.standing.conversation {
             case .joined: .joined
             case .left: .left
+            case .notJoined: .notJoined
             }
         let event: MessageHitStanding.Event =
             switch hit.standing.event {

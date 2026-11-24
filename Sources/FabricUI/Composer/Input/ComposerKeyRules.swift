@@ -15,7 +15,10 @@ package import FabricRichText
 /// its next line, and on an empty item, or an empty last line of a quote or code block, leaves the block (an empty
 /// nested item moves out one level first); Down or Right at the very end of a quote or code block leaves it for a plain
 /// line after it; Backspace at the start of an empty item, of a quote's first line or in an empty code block takes the
-/// block away; Tab and Shift-Tab nest and un-nest a list item, and do nothing where it cannot move.
+/// block away; Tab and Shift-Tab nest and un-nest a list item, and do nothing where it cannot move. Anywhere else Tab
+/// stays in the box and types nothing, as Slack's message box does: it completes a mention or an emoji only while the
+/// popup offers one, and never sends the keyboard elsewhere mid-sentence (A140: the rest of a sentence went into search
+/// and nothing was sent). Shift-Tab still moves the focus back, so the keyboard has a way out besides Escape.
 ///
 /// ```swift
 /// switch ComposerKeyRules.action(for: ComposerKey(selector, modifiers: event.modifierFlags), in: context) {
@@ -59,7 +62,7 @@ nonisolated package enum ComposerKeyRules {
                     return nesting.canIndent ? .indentItem : .ignore
                 }
                 return nesting.depth > 0 ? .outdentItem : .ignore
-            case .ordinary, .codeFence, .quote: return .moveFocus(key == .tab ? .forward : .backward)
+            case .ordinary, .codeFence, .quote: return key == .tab ? .ignore : .moveFocus(.backward)
             }
         case .other:
             return .passToTextSystem

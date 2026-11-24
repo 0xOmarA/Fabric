@@ -17,8 +17,8 @@ import kit
 import steps
 from kit import Fail, Row, row
 
-PANES = ["Notifications", "Appearance", "Messages & media", "Accessibility", "Calls", "Privacy & security", "Agents", "Storage",
-         "Advanced"]
+PANES = ["Notifications", "Appearance", "Messages & media", "Keyboard Shortcuts", "Calls", "Privacy & security", "Agents", "Storage",
+         "Sync", "Advanced", "Accessibility"]
 
 
 # What the last read of the windows found, for the evidence when a wait runs out.

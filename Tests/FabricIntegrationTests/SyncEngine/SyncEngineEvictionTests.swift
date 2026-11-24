@@ -11,21 +11,18 @@ import FabricWork
 import Foundation
 import Testing
 
-/// DC 16 "Events of encrypted rooms" against tuwunel with a nio peer: eviction removes encrypted history and its
-/// decrypted payloads but never the inbound sessions, so a page that brings an evicted range back decrypts it locally.
-@Suite(.scratchDirectory)
+/// Fabric never removes a message from this Mac by itself (owner 2026-11-23), against tuwunel with a nio peer: the
+/// compaction job the runtime registers, far past any budget, keeps every encrypted message placed and decrypted.
+@Suite(.serialized, .scratchDirectory)
 struct SyncEngineEvictionTests {
-    /// Bob (nio) sends 80 Megolm messages in an encrypted room shared with Alice; Alice's engine syncs the newest 20
-    /// (the live filter's limit) and her pages fetch the rest, 50 and then the oldest 10 with the room's first events,
-    /// each page decrypting what it places. Alice reads the newest message, and the compaction job the runtime
-    /// registers (`AccountCompaction`, every participant, over a store of every production module; the room's newest
-    /// 4 kept, a 1-byte budget) evicts what lies older than the newest page boundary below the kept events, the first
-    /// page's oldest event (the sync's batch records none so close to the room's first boundary): exactly the 10 oldest
-    /// messages go, an evicted message's decrypted payload goes with it and a kept one's stays. Paging back into the
-    /// eviction gap brings the evicted range again from tuwunel: every message is placed and decrypts to what Bob
-    /// sent, with the same inbound sessions and no key request.
+    /// Bob (nio) sends 130 Megolm messages in an encrypted room shared with Alice; Alice's engine syncs the newest 20 and
+    /// her pages fetch the rest, each page decrypting what it places. Alice reads the newest message, and the compaction
+    /// job the runtime registers (`AccountCompaction`, every participant, over a store of every production module, a
+    /// 1-byte budget) runs to its end: every message is still placed, decrypts to what Bob sent, and no decrypted
+    /// payload, inbound session or key request changed. Fails if the job removed any of them (the eviction of DC 16
+    /// removed the oldest messages and their decrypted text here).
     @Test
-    func evictedRangePaginatesAgainAndDecryptsLocally() async throws {
+    func aStoreFarPastItsBudgetKeepsEveryEncryptedMessage() async throws {
         try await EngineFixture.with(schema: .production) { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
@@ -41,51 +38,42 @@ struct SyncEngineEvictionTests {
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.decryptedBody(newest, snapshot) != nil }
             let pages = EvictionPages(fixture: fixture, owner: owner)
             try await pages.fill(room, until: sent)
-            let decryptedBeforeEviction = try await Self.bodies(of: sent, owner: owner)
             try await owner.write { txn throws(StoreFailure) in try EvictionTestReceipt.markRead(newest, room: room, account: fixture.alice, in: &txn) }
+            let decryptedBefore = try await owner.read { snapshot throws(StoreFailure) in
+                try snapshot.query(EvictionTestCount.decryptedPayloads, NoBindings()).first ?? 0
+            }
             let sessions = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(EvictionTestCount.sessions, NoBindings()).first ?? 0 }
             let keyRequests = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(EvictionTestCount.keyRequests, NoBindings()).first ?? 0 }
             let job = AccountCompaction.job(
                 account: fixture.alice, decryption: owner.crypto.decryption, clock: owner.homeserverClock,
                 checkpointer: WALCheckpointer(writer: owner.writer, profile: .host),
-                policy: CompactionPolicy.standard.lowered(keptNewestEvents: Self.kept, evictableRooms: .every, budget: .fixed(try FabricSync.StoreBytes(1))))
-            try await EvictionPages.drain(job, owner: owner)
-            let placedAfterEviction = try await Self.placed(sent, in: room, owner: owner)
-            let keptAfterEviction = try await Self.placedFlags(sent, in: room, owner: owner)
-            let bodiesAfterEviction = try await Self.bodies(of: sent, owner: owner)
-            let decryptedAfterEviction = try await owner.read { snapshot throws(StoreFailure) in
-                try snapshot.query(EvictionTestCount.decryptedPayloads, NoBindings()).first ?? 0
-            }
+                policy: CompactionPolicy(
+                    budget: .fixed(try FabricSync.StoreBytes(1)), periodCommits: 1, rowsPerChunk: CompactionPolicy.standard.rowsPerChunk,
+                    negativeFetchCommits: CompactionPolicy.standard.negativeFetchCommits))
 
             // Act
-            try await pages.fill(room, until: sent)
+            try await EvictionPages.drain(job, owner: owner)
+            let placed = try await Self.placed(sent, in: room, owner: owner)
             let bodies = try await Self.bodies(of: sent, owner: owner)
+            let decryptedAfter = try await owner.read { snapshot throws(StoreFailure) in
+                try snapshot.query(EvictionTestCount.decryptedPayloads, NoBindings()).first ?? 0
+            }
             let sessionsAfter = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(EvictionTestCount.sessions, NoBindings()).first ?? 0 }
             let keyRequestsAfter = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(EvictionTestCount.keyRequests, NoBindings()).first ?? 0 }
             await bob.stop()
 
             // Assert
-            let expected = (0..<Self.messages).map { "evict \($0)" }
-            #expect(decryptedBeforeEviction == expected)
-            #expect(placedAfterEviction == Self.messages - Self.evicted)
-            #expect(keptAfterEviction == Array(repeating: false, count: Self.evicted) + Array(repeating: true, count: Self.messages - Self.evicted))
-            #expect(bodiesAfterEviction == zip(keptAfterEviction, expected).map { $0 ? $1 : "-" })
-            #expect(decryptedAfterEviction == Int64(placedAfterEviction))
-            #expect(bodies == expected)
-            #expect(sessionsAfter == sessions)
-            #expect(sessions >= 1)
+            #expect(placed == Self.messages)
+            #expect(bodies == (0..<Self.messages).map { "evict \($0)" })
+            #expect(decryptedAfter == decryptedBefore)
+            #expect(sessionsAfter == sessions && sessions >= 1)
             #expect(keyRequestsAfter == keyRequests)
             await owner.release()
         }
     }
 
-    /// Bob's messages: the live sync's 20 (`SyncFilterLimits.liveCount`), a full back-pagination page of 100 (the
-    /// notification gap fill's `PageSize.gapFill`, which `EvictionPages` pages with) and 10 more on the last page.
+    /// Bob's messages: the live sync's 20 (`SyncFilterLimits.liveCount`), a full back-pagination page of 100 and 10 more.
     static let messages = 130
-    /// The newest events eviction must keep, all inside the sync's batch.
-    static let kept = 4
-    /// The messages older than the first page's oldest event, the boundary eviction cuts at.
-    static let evicted = 10
 
     /// The decrypted bodies of `events`, `"-"` for an event without one.
     static func bodies(of events: [EventId], owner: EngineOwner) async throws -> [String] {

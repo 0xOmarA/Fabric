@@ -171,6 +171,7 @@ package struct RoomFacts: Sendable {
         case .knocked: return .known(.knocked)
         case .left: return .known(.left)
         case .banned: return .known(.banned)
+        case .outsider: return .known(.outsider)
         case .invited:
             let inviter = try txn.query(InviterQuery.byRoom, Parameters(nid)).first?.inviter
             return .known(.invited(inviter: inviter.map(InviterFact.named) ?? .notNamed))
@@ -315,6 +316,8 @@ package enum OwnMembershipFact: Sendable, Equatable {
     case left
     /// Banned.
     case banned
+    /// Never joined: a public room read without joining because anyone may read its history.
+    case outsider
 }
 
 /// Who sent an invite.

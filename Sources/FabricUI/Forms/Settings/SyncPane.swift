@@ -17,10 +17,9 @@ nonisolated package enum SyncPageCopy {
     package static let reading = "Reading the sync's progress…"
     /// Try Again on every failed row at once.
     package static let retryAll = "Try All Again"
-    /// The window status's button, to this pane.
-    package static let openSettings = "Open Settings…"
 
-    /// The overall line.
+    /// The overall line: while work is left, the share of the history downloaded and, apart from it, how many
+    /// conversations are complete, so the two numbers never read as one; once everything is here, how much is here.
     package static func overall(_ overview: SyncPageOverview) -> String {
         let counts = overview.counts
         let total = counts.total
@@ -30,31 +29,42 @@ nonisolated package enum SyncPageCopy {
         if total == 0 {
             return "There's no conversation to download yet."
         }
+        let messages = overview.conversations.reduce(0) { $0 + $1.messagesOnDevice }
         if overview.allDone {
-            return total == 1 ? "The conversation's history is on this Mac." : "The history of all \(number(total)) conversations is on this Mac."
+            return "All your history is on this Mac: \(number(total)) \(total == 1 ? "conversation" : "conversations"), \(number(messages)) \(messages == 1 ? "message" : "messages")."
         }
-        let done = "\(number(counts.done)) of \(number(total)) \(total == 1 ? "conversation" : "conversations") done (\(overview.percent)%)."
+        let complete = "\(number(counts.done)) of \(number(total)) \(total == 1 ? "conversation" : "conversations") complete"
+        let share = "\(overview.percent)% downloaded · \(complete)."
         switch overview.activity {
         case .running:
-            return "Downloading: \(done)"
+            return "Downloading message history: \(overview.percent)% · \(complete)."
         case .paused(.offline):
-            return "Paused: no connection to the server. \(done) Fabric continues when the connection is back."
+            return "Paused: no connection to the server. \(share) Fabric continues when the connection is back."
         case .paused(.limitedConnection):
-            return "Older messages wait for another connection: this one is limited. \(done)"
+            return "Older messages wait for another connection: this one is limited. \(share)"
         case .paused(.lowPowerMode):
-            return "Paused while Low Power Mode is on. \(done)"
+            return "Paused while Low Power Mode is on. \(share)"
         case .paused(.lowBattery):
-            return "Paused while the battery is low. \(done)"
+            return "Paused while the battery is low. \(share)"
         case .paused(.diskAlmostFull):
-            return "Paused: this Mac's disk is almost full. \(done)"
+            return "Paused: this Mac's disk is almost full. \(share)"
         case .waitingToRetry:
-            return "\(done) Fabric tries the failed conversations again by itself."
+            return "\(share) Fabric tries the failed conversations again by itself."
         case .complete:
-            return counts.failed == 1 ? "\(done) One conversation couldn't be downloaded." : "\(done) \(number(counts.failed)) conversations couldn't be downloaded."
+            let failed = counts.failed == 1 ? "One couldn't be downloaded." : "\(number(counts.failed)) couldn't be downloaded."
+            return "\(number(counts.done)) of \(number(total)) conversations are complete. \(failed)"
         case .off:
             return ""
         }
     }
+
+    /// The disclosure over the complete conversations' list.
+    package static func showComplete(_ count: Int) -> String {
+        "Show complete conversations (\(number(count)))"
+    }
+
+    /// The disclosure's word while the list shows.
+    package static let hideComplete = "Hide complete conversations"
 
     /// A group's heading with its count.
     package static func group(_ group: SyncPageGroup, count: Int) -> String {
@@ -62,8 +72,8 @@ nonisolated package enum SyncPageCopy {
             switch group {
             case .failed: "Failed"
             case .inProgress: "In progress"
-            case .notStarted: "Not started"
-            case .done: "Done"
+            case .notStarted: "Waiting"
+            case .done: "Complete"
             }
         return "\(name) (\(number(count)))"
     }
@@ -71,9 +81,10 @@ nonisolated package enum SyncPageCopy {
     /// A row's trailing status.
     package static func status(_ conversation: SyncPageConversation) -> String {
         switch conversation.state {
-        case .done: "Done"
-        case .notStarted: "Not started"
+        case .done: "Complete"
+        case .notStarted: "Waiting"
         case .failed: "Failed"
+        case .inProgress where SyncPageGroup(conversation.state) == .notStarted: "Waiting"
         case .inProgress: "\(conversation.percent)%"
         }
     }
@@ -101,8 +112,8 @@ nonisolated package enum SyncPageCopy {
     /// The window's status while the sync runs or waits.
     package static func windowStatus(_ overview: SyncPageOverview) -> String {
         switch overview.activity {
-        case .paused: "History sync paused, \(overview.percent)%"
-        case .running, .waitingToRetry, .complete, .off: "Syncing history, \(overview.percent)%"
+        case .paused: "History sync paused \(overview.percent)%"
+        case .running, .waitingToRetry, .complete, .off: "Syncing history \(overview.percent)%"
         }
     }
 
@@ -138,7 +149,9 @@ struct SyncPane: View {
     }
 }
 
-/// The overall line with its meter, then the groups; Try All Again sits beside the Failed heading when two or more failed.
+/// The overall line with its meter, then the groups that need something (failed, in progress, waiting); the complete
+/// conversations are folded behind "Show complete conversations (n)". Try All Again sits beside the Failed heading when
+/// two or more failed.
 package struct SyncOverviewRows: View {
     /// The overview.
     let overview: SyncPageOverview
@@ -146,6 +159,9 @@ package struct SyncOverviewRows: View {
     let retry: ([RoomId]) -> Void
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
+    /// Whether the complete conversations are listed: folded until the person asks, so a finished page is its summary
+    /// and the conversations that still need something.
+    @State private var showsComplete: Bool
 
     /// The gap between the overall part and the first group, and between groups.
     static let groupGap = FabricMetric[.space20]
@@ -154,10 +170,11 @@ package struct SyncOverviewRows: View {
     /// The gap between the overall line, its meter and Try All Again.
     static let overallGap = FabricMetric[.space8]
 
-    /// Rows of `overview`; Try Again calls `retry`.
-    package init(overview: SyncPageOverview, retry: @escaping ([RoomId]) -> Void) {
+    /// Rows of `overview`; Try Again calls `retry`; the complete conversations start listed when `showsComplete`.
+    package init(overview: SyncPageOverview, retry: @escaping ([RoomId]) -> Void, showsComplete: Bool = false) {
         self.overview = overview
         self.retry = retry
+        _showsComplete = State(initialValue: showsComplete)
     }
 
     /// The rows.
@@ -173,7 +190,20 @@ package struct SyncOverviewRows: View {
             }
             ForEach(SyncPageGroup.allCases, id: \.self) { group in
                 let members = overview.conversations.filter { SyncPageGroup($0.state) == group }
-                if !members.isEmpty {
+                if group == .done, !members.isEmpty {
+                    VStack(alignment: .leading, spacing: Self.headingGap) {
+                        PrefsQuietLink(showsComplete ? SyncPageCopy.hideComplete : SyncPageCopy.showComplete(members.count)) {
+                            showsComplete.toggle()
+                        }
+                        if showsComplete {
+                            LazyVStack(alignment: .leading, spacing: 0) {
+                                ForEach(members) { conversation in
+                                    SyncConversationRow(conversation: conversation) { retry([conversation.room]) }
+                                }
+                            }
+                        }
+                    }
+                } else if !members.isEmpty {
                     VStack(alignment: .leading, spacing: Self.headingGap) {
                         HStack(alignment: .center, spacing: Self.overallGap) {
                             PrefsText(SyncPageCopy.group(group, count: members.count), role: .prefsLabel, colour: .fixed(.bodyText))
@@ -214,7 +244,7 @@ struct SyncConversationRow: View {
     /// The row.
     var body: some View {
         let failure: SyncPageFailure? = if case .failed(let reason) = conversation.state { reason } else { nil }
-        let inProgress: Bool = if case .inProgress = conversation.state { true } else { false }
+        let inProgress = SyncPageGroup(conversation.state) == .inProgress
         ProgressListRow(
             title: {
                 PrefsText(conversation.name, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1).truncationMode(.tail)
@@ -258,16 +288,16 @@ extension SettingsPaneViews {
 }
 
 extension HealthLine {
-    /// The footer line of the history sync while conversations are left (running or paused): "Syncing history, 42%"
-    /// with its bar and Open Settings… to Settings › Sync; none once every conversation is done, before the first
-    /// overview, or in a copy whose sync is off. It is pinned: the footer never folds a running sync's share.
+    /// The footer line of the history sync while conversations are left (running or paused): one line, "Syncing
+    /// history 42%", whose words are the link to Settings › Sync (A128: a line and a separate Open Settings… took two);
+    /// none once every conversation is done, before the first overview, or in a copy whose sync is off. It is pinned:
+    /// the footer never folds a running sync's share.
     package static func historySync(_ overview: SyncPageOverview?) -> HealthLine? {
         guard let overview, overview.showsWindowStatus else {
             return nil
         }
-        return HealthLine(
-            glyph: .syncing, text: SyncPageCopy.windowStatus(overview), button: (SyncPageCopy.openSettings, .fix(.showSettings(.sync))),
-            progress: overview.fraction, pinned: true)
+        let words = SyncPageCopy.windowStatus(overview)
+        return HealthLine(glyph: .syncing, text: words, button: (words, .fix(.showSettings(.sync))), pinned: true)
     }
 
     /// The footer's lines with the history sync's after them while conversations are left; its line is pinned, so the

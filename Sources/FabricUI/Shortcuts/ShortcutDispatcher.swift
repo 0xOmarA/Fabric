@@ -93,13 +93,22 @@ package final class ShortcutDispatcher {
         return true
     }
 
+    /// Whether `event` is a function key, F1 to F35: no typing, so with text focused it still reaches its command, as in
+    /// Slack (the lead's decision of 2026-11-23: F1 and F6 work from the message box). Marked text still keeps every key.
+    package static func isFunctionKey(_ event: NSEvent) -> Bool {
+        guard let scalar = event.charactersIgnoringModifiers?.unicodeScalars.first else {
+            return false
+        }
+        return (UInt32(NSF1FunctionKey)...UInt32(NSF35FunctionKey)).contains(scalar.value)
+    }
+
     /// Handles a matching key in scope. An unavailable command still owns its key.
     package func handle(
         _ event: NSEvent, textHasFocus: Bool, hasMarkedText: Bool, windowUnderSheet: Bool
     ) -> KeyEquivalentAnswer {
         guard event.type == .keyDown, !hasMarkedText, !windowUnderSheet else { return .notHandled }
         let modifiers = MenuModifiers(event.modifierFlags)
-        guard !textHasFocus || !modifiers.isEmpty else { return .notHandled }
+        guard !textHasFocus || !modifiers.isEmpty || Self.isFunctionKey(event) else { return .notHandled }
         for command in commands {
             guard let handler = handlers[command.id], bindings.keys(for: command).contains(where: { $0.matches(event) }),
                   handler.isInScope() else { continue }

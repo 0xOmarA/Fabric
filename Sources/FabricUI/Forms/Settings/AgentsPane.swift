@@ -17,8 +17,12 @@ nonisolated package enum AgentsCopy {
     package static let turnOn = "Turn on agent access to let apps connect."
     /// Set up.
     package static let setUp = "Set up"
-    /// The set-up targets, in the pop-up's order.
-    package static let targets = ["Claude Code", "Claude Code with live events", "Claude Desktop", "Other app"]
+    /// The set-up targets, in the pop-up's order: each command-line agent's one command, then the entry for its own
+    /// configuration file, and last the bare helper for any other app.
+    package static let targets = [
+        "Claude Code", "Claude Code with live events", "Claude Desktop", "Codex", "Codex config.toml", "OpenCode",
+        "OpenCode config file", "Other app",
+    ]
     /// Copy Setup.
     package static let copySetup = "Copy Setup"
     /// Apps.
@@ -224,6 +228,10 @@ nonisolated package enum AgentsCopy {
         case 0: "claude mcp add --scope user fabric -- \"\(helperPath)\""
         case 1: "claude mcp add --scope user fabric-live -- \"\(helperPath)\" --claude-channel"
         case 2: "{\"mcpServers\": {\"fabric\": {\"command\": \"\(helperPath)\"}}}"
+        case 3: "codex mcp add fabric -- \"\(helperPath)\""
+        case 4: "[mcp_servers.fabric]\ncommand = \"\(helperPath)\""
+        case 5: "opencode mcp add fabric --global -- \"\(helperPath)\""
+        case 6: "{\"mcp\": {\"servers\": {\"fabric\": {\"type\": \"local\", \"command\": [\"\(helperPath)\"]}}}}"
         default: helperPath
         }
     }
