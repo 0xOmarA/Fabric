@@ -1,7 +1,8 @@
 """U1122S: what a REAL click on a sidebar swipe action does (the owner's report 6 of 2026-11-22, the lead's order of
 2026-11-23 06:41), with the copy not in front and, when the runner may bring it forward, in front: Hide Alerts must mute
 the room on the server, Mark as Read must move the read marker to the newest message, and Leave must ask before it
-leaves (a first click from another app on Leave only brings the window forward). Each click is a real pointer event
+leaves (a first click from another app on Leave only brings the window forward, and the strip stays open for the next
+click). Each click is a real pointer event
 posted to the copy; the swipe itself is the in-app gesture B54 uses. Made-up accounts only.
 """
 
@@ -90,6 +91,10 @@ def u1122s(t: Row) -> None:
         except Fail:
             pass
         sheet = any(n["role"] == "AXSheet" for n in app.tree())
+        if title == "Leave" and mode == "background":
+            # A first click from another app on Leave only brings the window forward (rule 3); the strip stays open
+            # for the next click, so leaving never takes a second swipe (the owner's report 6).
+            ok = not sheet and "Leave" in [b["title"] for b in after["buttons"]]
         trace = [e.get("eventMessage", "")[:80] for e in t.log(f'processID == {app.pid} AND eventMessage BEGINSWITH "swipe "')][-6:]
         results.append(f"{mode} {title}: effect {'yes' if ok else 'NO'}; strip after {[b['title'] for b in after['buttons']]}; "
                        f"key {after.get('key')}; sheet {sheet}; the app's swipe log: {trace}; the click meets: {meets}")
@@ -115,6 +120,6 @@ def u1122s(t: Row) -> None:
         finally:
             if front:
                 notify.give_back(front)
-    failed = [line for line in results if ": effect NO" in line and " Leave:" not in line]
+    failed = [line for line in results if ": effect NO" in line]
     if failed:
         raise Fail("a real click on a swipe action did nothing: " + " | ".join(failed))

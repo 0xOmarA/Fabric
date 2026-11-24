@@ -42,6 +42,35 @@ struct SwipeStripPressTests {
         #expect(!besideStrip)
     }
 
+    /// A press is on an action when the window's hit is the action, or the table holding the row (as AppKit answers a
+    /// first click from another app that Leave refuses, so the strip stays for the next click), and beside it when the
+    /// hit is anything else over the strip or nothing.
+    @Test func aPressAnsweredByTheRowsTableStillLandsOnTheAction() throws {
+        // Arrange
+        let table = NSTableView(frame: CGRect(x: 0, y: 0, width: 260, height: 28))
+        let row = RoomListRowView(frame: CGRect(x: 0, y: 0, width: 260, height: 28))
+        table.addSubview(row)
+        row.configure(
+            try SidebarSamples.item("Design review", access: .open), density: .compact, listSize: .medium, locale: Locale(identifier: "en_US"),
+            time: "09:00", avatars: RecordingRoomAvatars())
+        row.installSwipe(actions: [RowSwipe(.hideAlerts) {}, RowSwipe(.leave) {}], edge: .trailing) { _ in }
+        row.revealSwipe(at: row.swipeWidth)
+        let leave = try #require(row.swipeActionsView?.buttons.last)
+        let otherTable = NSTableView(frame: .zero)
+        let overlay = NSView(frame: .zero)
+
+        // Act
+        let byButton = SidebarRowSwipeController.landsOn(leave, of: row, hit: leave)
+        let byTable = SidebarRowSwipeController.landsOn(leave, of: row, hit: table)
+        let byAnotherTable = SidebarRowSwipeController.landsOn(leave, of: row, hit: otherTable)
+        let byOverlay = SidebarRowSwipeController.landsOn(leave, of: row, hit: overlay)
+        let byNothing = SidebarRowSwipeController.landsOn(leave, of: row, hit: nil)
+
+        // Assert
+        #expect(byButton && byTable)
+        #expect(!byAnotherTable && !byOverlay && !byNothing)
+    }
+
     /// A left mouse-down at `point`, in the window numbered `window`'s coordinates, or in screen coordinates for 0 (an
     /// event without a window).
     static func press(at point: CGPoint, window: Int) throws -> NSEvent {
