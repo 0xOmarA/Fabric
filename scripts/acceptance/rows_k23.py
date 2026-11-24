@@ -356,7 +356,7 @@ def cards_at(t: Row, app: kit.App, size: str, not_run: List[str]) -> List[str]:
             return
         field = next((n for n in app.tree() if str(n.get("placeholder") or "").startswith("Message") and n.get("frame")), None)
         if field is not None:
-            app.click(f"path={field['path']}")
+            app.click(f"path={field['path']}", real_pointer=True)
             time.sleep(0.8)
 
     def click_more(which: str) -> None:
