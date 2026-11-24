@@ -30,9 +30,12 @@ package enum JobMarks {
         try txn.query(JobMarkQuery.next, Parameters(job.rawValue, Int64(limit)))
     }
 
-    /// Removes a drained mark.
-    package static func remove(job: JobName, item: [UInt8], in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(JobMarkDeleteStatement.delete, Parameters(job.rawValue, item), effect: .bookkeeping)
+    /// Removes a drained mark, recording `effect` (bookkeeping unless the job's work is marking a scope changed, so
+    /// that projections recompute it in the same transaction).
+    package static func remove(job: JobName, item: [UInt8], effect: StatementEffect = .bookkeeping, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        try txn.execute(JobMarkDeleteStatement.delete, Parameters(job.rawValue, item), effect: effect)
     }
 }
 

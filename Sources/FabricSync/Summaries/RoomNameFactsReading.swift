@@ -79,7 +79,28 @@ extension RoomNameFacts {
             } else {
                 heroes
             }
-        return .known(NamingMemberFacts(heroes: othersPresent > 0 ? heroes : [], othersPresent: othersPresent, formerMembers: former.map(\.name)))
+        let formerNames = try former.map { hero throws(StoreFailure) in try formerName(of: hero, room: room, in: store) }
+        return .known(NamingMemberFacts(heroes: othersPresent > 0 ? heroes : [], othersPresent: othersPresent, formerMembers: formerNames))
+    }
+
+    /// The name an empty room's title gives a person who was in it (lead, 2026-11-24): the display name of their newest
+    /// stored member event in the room that names one, in its content or its `unsigned.prev_content` (a leave's or a
+    /// removal's previous content is their last membership), as their message rows read it (`DepartedMemberName`), drawn
+    /// as `DisplayNames.visible` of it (hostile-input A8); else the room's stored name for them when it is a display name;
+    /// else the local part of their user ID, never the whole ID. The read is bounded: at most
+    /// `DepartedMemberName.searched` member events each, through the member-event index, for at most five people.
+    private static func formerName<Store: SummaryReading & ~Copyable>(
+        of hero: NamingHero, room: SummaryRoom, in store: borrowing Store
+    ) throws(StoreFailure) -> String {
+        if let name = try DepartedMemberName.lastName(of: hero.user, in: room.nid, store: store).map(DisplayNames.visible),
+            name.contains(where: { !$0.isWhitespace })
+        {
+            return name
+        }
+        if hero.name != hero.user.rawValue {
+            return hero.name
+        }
+        return String(hero.user.rawValue.dropFirst().prefix { $0 != ":" })
     }
 
     /// How many members other than the user are present: the local count when the member list is complete,
