@@ -226,6 +226,8 @@ extension MainWindowController {
               case .showing(let current) = page.model.state, current.summary == preview.summary, page.offer(for: current) == .join,
               session.capabilities.availability(of: .joinRoom) == .offered else { return }
         page.beginMembershipAction()
+        // The footer says Joining… while the server has not answered, and a refusal under the Join (DESIGN.md 3.21.1-2).
+        page.show(.joining)
         let links = session.surface.links
         let access = session.capabilities.current.tokenAccess
         let account = session.surface.key
@@ -238,9 +240,11 @@ extension MainWindowController {
             switch answer {
             case .joined:
                 self.showJoinedPreview(room, of: account)
-            case .refused(let refusal): page.actionNotice = GuestCopy.joinRefusal(refusal)
-            case .notRecorded: page.actionNotice = RoomAdminCopy.failure(.storage)
-            case .stoppedWaiting: break
+            case .refused(let refusal): page.show(.refused(refusal))
+            case .notRecorded:
+                page.show(.none)
+                page.actionNotice = RoomAdminCopy.failure(.storage)
+            case .stoppedWaiting: page.show(.none)
             }
         }
     }
