@@ -69,10 +69,13 @@ extension MainWindowController {
         } else {
             observedSummary = nil
         }
-        let state = withObservationTracking { page.model.state } onChange: { [weak self, weak page, weak session] in
+        // The page is found again by its identity on the main actor, so no page reference is sent across the
+        // observation's callback.
+        let followed = ObjectIdentifier(page)
+        let state = withObservationTracking { page.model.state } onChange: { [weak self, weak session] in
             MainActor.assumeIsolated {
-                self?.tasks.onNextTurn { [weak self, weak page, weak session] in
-                    guard let self, let page, let session else { return }
+                self?.tasks.onNextTurn { [weak self, weak session] in
+                    guard let self, let session, let page = self.roomPreviewPage, ObjectIdentifier(page) == followed else { return }
                     self.followPreviewSummary(of: page, in: session, confirm: confirm && observedSummary == nil, previous: observedSummary)
                 }
             }
