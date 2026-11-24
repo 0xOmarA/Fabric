@@ -11,7 +11,7 @@ Checked for the opening and for the closing, in every recorded frame from the fi
 the request: the conversation's list is at its final x and width as drawn, the panel's list is at its final x and width
 as drawn (or absent once closed), the space between them is the final one (no window background in between), the opened
 message stands where the last frame has it, no layer of the window animates (the window's running indicators, a
-spinner or the typing dots, excepted), and the panel's first frame already draws the root and both replies. The opened
+caret's blink or a spinner running at rest too, excepted), and the panel's first frame already draws the root and both replies. The opened
 message stands in the last frame where it stood before the opening. Nothing comes to the front.
 
     scripts/acceptance.sh --only K24 --instance <n>
@@ -19,6 +19,7 @@ message stands in the last frame where it stood before the opening. Nothing come
 
 from __future__ import annotations
 
+import json
 import secrets
 import time
 from typing import Any, Dict, List, Optional, Tuple
@@ -33,21 +34,21 @@ from kit import Fail, Row, row
 SLACK = 0.5
 LONG = ("Sharing a few field notes from our launch research before the review: the strongest signal is keeping the first "
         "week simple and visible for everyone who joins, and the second is a short written summary. ")
-# Indicators that run on their own wherever they show; they are not the panel's motion.
-RUNNING = ("Spinner", "TypingDots")
 
 
 def lists(tick: Dict[str, Any]) -> List[List[float]]:
-    """The timeline lists the tick drew (the conversation's, and the thread panel's when it shows), each as drawn this
-    frame, left to right."""
-    found = [t for t in tick.get("tables", []) if t.get("table") == "TimelineTableView" and t.get("shownFrame")]
-    return sorted((t["shownFrame"] for t in found), key=lambda f: f[0])
+    """The timeline lists of the tick (the conversation's, and the thread panel's when it shows), left to right, each at
+    its frame in the window. A slide or a fade between two places shows in `animating`; a tick read inside the turn
+    that moved the lists, before Core Animation commits it, draws the frame before it (its `shownFrame`), so the frames
+    are judged as laid out and the motion by the layers that animate."""
+    found = [t for t in tick.get("tables", []) if t.get("table") == "TimelineTableView" and t.get("frame")]
+    return sorted((t["frame"] for t in found), key=lambda f: f[0])
 
 
 def root_y(tick: Dict[str, Any], room: str, root: str) -> Optional[float]:
-    """The opened message's row's y in the conversation's list."""
+    """The opened message's row's top in the window (window coordinates rise upward: y plus height)."""
     rows = [r for r in b30.transcript_rows(tick.get("rows", []), room) if r.get("event") == root]
-    return rows[0]["frame"][1] if rows else None
+    return rows[0]["frame"][1] + rows[0]["frame"][3] if rows else None
 
 
 def thread_rows(tick: Dict[str, Any], room: str, root: str) -> int:
@@ -55,9 +56,17 @@ def thread_rows(tick: Dict[str, Any], room: str, root: str) -> int:
     return len([r for r in tick.get("rows", []) if r.get("room") == room and r.get("thread") == root and r.get("shown", True)])
 
 
-def moving(tick: Dict[str, Any]) -> List[str]:
-    """The layers that animate in the tick, the running indicators left out."""
-    return [a for a in tick.get("animating", []) if not any(name in a for name in RUNNING)]
+def moving(tick: Dict[str, Any], resting: List[str]) -> List[str]:
+    """The layers that animate in the tick and not at rest: the caret's blink and a spinner run in every frame, the
+    rest frame included; a slide or a fade runs only while it lasts."""
+    left = list(resting)
+    found = []
+    for entry in tick.get("animating", []):
+        if entry in left:
+            left.remove(entry)
+        else:
+            found.append(entry)
+    return found
 
 
 def judge(ticks: List[Dict[str, Any]], what: str, room: str, root: str, opening: bool) -> Tuple[List[str], str]:
@@ -86,7 +95,7 @@ def judge(ticks: List[Dict[str, Any]], what: str, room: str, root: str, opening:
         y = root_y(tick, room, root)
         if y is not None and final_y is not None and abs(y - final_y) > SLACK:
             problems.append(f"{at}: the opened message at y {y}, at rest {final_y}")
-        animating = moving(tick)
+        animating = moving(tick, last.get("animating", []))
         if animating:
             problems.append(f"{at}: animating {animating[:4]}")
     if opening and thread_rows(ticks[first], room, root) < 3:
@@ -138,6 +147,7 @@ def k24(t: Row) -> None:
     finally:
         opened = b30.record(app, "stop")
     t.note(f"opened by {way}")
+    (t.folder / "k24-opening.json").write_text(json.dumps(opened))
     found, account = judge(opened, "opening", room, root, opening=True)
     t.note(account)
     problems += found
@@ -150,6 +160,7 @@ def k24(t: Row) -> None:
         frames_for(t, 1.0)
     finally:
         closed = b30.record(app, "stop")
+    (t.folder / "k24-closing.json").write_text(json.dumps(closed))
     found, account = judge(closed, "closing", room, root, opening=False)
     t.note(account)
     problems += found
