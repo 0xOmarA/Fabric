@@ -154,7 +154,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package private(set) var filter = SidebarFilter()
     /// The scope the model's page was read in.
     package private(set) var scope = ListScopeTitle.account
-    /// Lets the shell present a change between the Home list and DMs with the destination's rows ready.
+    /// Lets the shell present a change of view (Home, DMs, a space: `sameView(_:_:)`) with the destination's rows ready,
+    /// so the window's other parts change in the same turn.
     package var presentScope: (_ scope: ListScopeTitle, _ apply: () -> Void) -> Void = { _, apply in apply() }
     /// A space scope's own children and subspace sections (3.5.4).
     package private(set) var space = SidebarSpace.none
@@ -486,7 +487,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         let (target, scope, sections) = observedItems(of: model)
         let nextSpace = SidebarSpace(sections, locale: environment.locale)
-        if (scope == .directMessages) != (self.scope == .directMessages) {
+        if !Self.sameView(scope, self.scope) {
             presentScope(scope) {
                 self.takeScope(scope, of: model)
                 self.space = nextSpace
@@ -540,6 +541,16 @@ package final class RoomListViewController: NSViewController, FrameClient {
         case .freeze:
             apply(frozen)
             pending = .frozen(since: since)
+        }
+    }
+
+    /// Whether `one` and `other` are the same view's rows: the whole account, the DMs, or the same space (whatever its
+    /// name or topic read now). A page of another view is shown through `presentScope`, with the window's other parts.
+    package static func sameView(_ one: ListScopeTitle, _ other: ListScopeTitle) -> Bool {
+        switch (one, other) {
+        case (.account, .account), (.directMessages, .directMessages): true
+        case (.space(let a, _, _), .space(let b, _, _)): a == b
+        default: false
         }
     }
 

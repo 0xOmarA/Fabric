@@ -183,6 +183,7 @@ struct NavigationShortcutTests {
         try await open.showRoomWithRows(try #require(open.rooms.first))
         let window = try #require(open.window.window)
         open.session.chooseView(.directMessages)
+        await open.scene.settle { !MainWindowController.awaitsRows(of: open.session) }
         open.window.perform(.threads)
         let tab = try #require(zip(HeaderTab.allCases, open.window.header.tabs).first { $0.0 == .threads }?.1)
         window.makeFirstResponder(tab)
@@ -193,6 +194,7 @@ struct NavigationShortcutTests {
         let fromHeader = open.window.shell.rail.chosenTab
         window.makeFirstResponder(open.session.list.table)
         let sidebarHandled = try Self.press("1", [.control], in: window, controller: open.window)
+        await open.scene.settle { !MainWindowController.awaitsRows(of: open.session) }
         let fromSidebar = open.window.shell.rail.chosenTab
         await open.close()
 

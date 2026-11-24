@@ -231,7 +231,8 @@ struct RoomCreationCompositionTests {
 
     /// File › Create Space…, chosen in the menu bar, opens New Group or Room's sheet in space mode, and with a space as the list's scope New
     /// Group or Room opens in it, its Add to the space switch offered only where the account meets the space's
-    /// `m.space.child` level: in the team (an admin) and not in the club (an ordinary member) (DESIGN.md 3.17.2).
+    /// `m.space.child` level: in the team (an admin) and not in the club (an ordinary member) (DESIGN.md 3.17.2). New
+    /// Group or Room follows the space the window shows, which changes with its rows, so each step waits for them.
     @Test func createSpaceAndTheScopedSpaceOpenTheSheetInTheirMode() async throws {
         // Arrange
         let open = try await Self.launch(capabilities: Self.modern)
@@ -243,10 +244,12 @@ struct RoomCreationCompositionTests {
         open.window.router.perform(.createSpace, sender: item)
         let spaceMode = sheet()?.context
         open.session.rail.click(Self.team)
+        await open.scene.settle { open.session.rail.chosen == Self.team }
         open.window.perform(.newRoom)
         await open.scene.settle { sheet()?.context.space?.id == Self.team }
         let team = sheet()?.context
         open.session.rail.click(Self.club)
+        await open.scene.settle { open.session.rail.chosen == Self.club }
         open.window.perform(.newRoom)
         await open.scene.settle { sheet()?.context.space?.id == Self.club }
         let club = sheet()?.context

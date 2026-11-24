@@ -17,9 +17,11 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct HoverBarReachTests {
-    /// At minimum transcript width a long neighboring sentence leaves a hit-testable More action clear of both rows.
+    /// At minimum transcript width, with a long sentence of the row above under the bar's place, the bar is still the whole
+    /// bar at the trailing edge, over that sentence as Slack's is (the owner's report of 2026-11-24: one bar for every
+    /// message); before, it shrank to More alone and moved aside to clear the text.
     @Test(arguments: [LayoutDirection.leftToRight, .rightToLeft])
-    func narrowHoverActionsLeaveThePreviousSentenceAndHeaderClear(direction: LayoutDirection) async throws {
+    func aNarrowTranscriptKeepsTheWholeBarAtTheTrailingEdge(direction: LayoutDirection) async throws {
         // Arrange
         let content = #"{"msgtype":"m.text","body":"The preceding message is still fully legible."}"#
         let scene = try await HoverScene.make(direction: direction, contents: [0: content], width: 456)
@@ -39,14 +41,14 @@ struct HoverBarReachTests {
         pointer.move(to: scene.inLowerRowAwayFromBar)
         let frame = scene.barFrame()
         let isHidden = timeline.hoverBar.isHidden
-        let target = scene.hitCell(at: CGPoint(x: frame.midX, y: frame.midY))
+        let cells = timeline.hoverBar.cells
         await scene.close()
 
         // Assert
         #expect(ink.contains { preferred.intersects($0) }, "preferred \(preferred), message ink \(ink)")
-        #expect(!isHidden && frame.width > 0 && frame != preferred)
-        #expect(ink.allSatisfy { $0.insetBy(dx: -8, dy: -8).intersection(frame).isEmpty }, "placed \(frame), message ink \(ink)")
-        #expect(target?.barCell == .more)
+        #expect(!isHidden)
+        #expect(frame == preferred, "placed \(frame), wanted \(preferred)")
+        #expect(cells == wanted.cells)
     }
 
     /// The pointer goes from the hovered row into the bar's lower half, across the line between the rows into its upper

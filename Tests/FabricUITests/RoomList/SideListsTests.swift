@@ -27,7 +27,8 @@ struct SideListsTests {
 
     /// The rail's space region shows the joined top-level spaces only (a subspace and a plain room are not tiles; Home
     /// is the rail's tab, not a tile), one tile each; clicking a tile chooses that space as the list's scope, and
-    /// clicking the chosen tile again shows every conversation (DESIGN.md 3.5.1).
+    /// clicking the chosen tile again shows every conversation (DESIGN.md 3.5.1). The chooser rings the chosen tile, as
+    /// the window does once it shows the chosen rows.
     @Test func spacesRegionShowsTopLevelSpacesAndTheChosenTileTogglesTheScope() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -42,8 +43,14 @@ struct SideListsTests {
         let frames = HandFrameSource()
         let scheduler = FrameScheduler(source: frames)
         var chosen: [RoomListFilter] = []
+        weak var shown: SpacesRailViewController?
         let rail = SpacesRailViewController(
-            scheduler: scheduler, reader: store.readers, feed: store.feed, locale: Locale(identifier: "en_US_POSIX"), choose: { chosen.append($0) })
+            scheduler: scheduler, reader: store.readers, feed: store.feed, locale: Locale(identifier: "en_US_POSIX"),
+            choose: { filter in
+                chosen.append(filter)
+                if case .space(let space) = filter { shown?.mark(space) } else { shown?.mark(nil) }
+            })
+        shown = rail
         let window = Self.window(for: rail)
 
         // Act

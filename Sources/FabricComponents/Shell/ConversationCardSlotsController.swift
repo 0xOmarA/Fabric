@@ -55,10 +55,14 @@ open class ConversationCardSlotsController: NSViewController {
         nil
     }
 
-    /// A clear, flipped container with the pane in it.
+    /// A clear, flipped container with the pane in it. The pane draws only inside its own frame, under the header: since
+    /// macOS 14 a view's drawing is not clipped to its bounds, and a tab's surface that fills the rectangle it is asked to
+    /// redraw (Threads, Pins, Files) painted the card's colour over the header and its tab row (the owner's report of
+    /// 2026-11-24), which lie beneath the pane in drawing order.
     override public func loadView() {
         let container = ConversationCardContent(frame: CGRect(origin: .zero, size: Self.initialSize))
         addChild(pane)
+        pane.view.clipsToBounds = true
         container.addSubview(pane.view)
         view = container
     }
