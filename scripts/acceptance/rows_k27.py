@@ -112,7 +112,8 @@ def k27(t: Row) -> None:
             tries = 0
             if cell is not None and not on_screen(tree, cell):
                 # As VoiceOver brings a message into view; the wheel below if the list does not answer it.
-                app.ax("action", f"path={cell['path']}", "AXScrollToVisible", check=False)
+                kit.act_on_message(app, f"bring {words} into view", lambda: message_cell(app.tree(), words),
+                                   lambda query, _: app.ax("action", query, "AXScrollToVisible", check=False))
                 time.sleep(0.5)
                 tree = app.tree()
                 cell = message_cell(tree, words)
@@ -121,7 +122,9 @@ def k27(t: Row) -> None:
                                 and n.get("frame") and on_screen(tree, n)), key=lambda n: frame_of(n)[1])
                 if not shown:
                     break
-                app.scroll(f"path={shown[0]['path']}", by=-120)
+                top = kit.name_of(shown[0])
+                kit.act_on_message(app, "scroll the transcript up", lambda: next((n for n in app.tree() if n["role"] == "AXCell"
+                                   and kit.name_of(n) == top and n.get("frame")), None), lambda query, _: app.scroll(query, by=-120))
                 time.sleep(0.4)
                 tree = app.tree()
                 cell = message_cell(tree, words)
@@ -132,7 +135,9 @@ def k27(t: Row) -> None:
                 problems.append(f"{words}: not brought on screen")
                 continue
             away()
-            app.hover(f"path={cell['path']}", real_pointer=True)
+            kit.act_on_message(app, f"rest the pointer on {words}", lambda: message_cell(app.tree(), words),
+                               lambda query, _: app.hover(query, real_pointer=True), read_back=True)
+            cell = message_cell(app.tree(), words) or cell
             deadline = time.time() + 5
             cells: List[Dict[str, Any]] = []
             while time.time() < deadline:
