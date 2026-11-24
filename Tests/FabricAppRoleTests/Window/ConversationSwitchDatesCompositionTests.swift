@@ -137,9 +137,9 @@ struct ConversationSwitchDatesCompositionTests {
             record()
             return frames.last?.shown == name && !open.window.paneCurtainShows
         }
-        let end = Date().addingTimeInterval(0.5)
-        while Date() < end {
-            try? await Task.sleep(for: .milliseconds(8))
+        // Half a second after, on the scene's own clock, in steps of a frame or three.
+        for _ in 0..<10 {
+            await open.scene.time.advance(by: .milliseconds(50))
             record()
         }
         return frames

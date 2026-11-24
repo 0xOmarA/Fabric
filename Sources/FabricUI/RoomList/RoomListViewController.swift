@@ -599,12 +599,6 @@ package final class RoomListViewController: NSViewController, FrameClient {
         rows.compactMap { $0.item?.id }
     }
 
-    /// Selects `room`'s row without opening it (the window opened it); a room the list does not show leaves no row
-    /// selected, and stays the selection when it appears. A room listed in two sections takes the copy in `section`
-    /// when one is named (the row a step of Go › Next Room reached); otherwise it keeps the copy the user chose, and
-    /// chosen from outside the list it takes its first. The rows are laid out again, so a collapsed section or a filter
-    /// lists the new selection and lets the old one go. A new selection takes the keyboard cursor off a section header,
-    /// so Up, Down, Left and Right go on from the selected row, not from a header the cursor was left on.
     /// The conversation the rows draw as selected while the window holds the list's selected look, `.some(nil)` for none;
     /// nil while the rows follow the table's selection.
     package private(set) var heldSelectionLook: RoomId??
@@ -638,6 +632,12 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
     }
 
+    /// Selects `room`'s row without opening it (the window opened it); a room the list does not show leaves no row
+    /// selected, and stays the selection when it appears. A room listed in two sections takes the copy in `section`
+    /// when one is named (the row a step of Go › Next Room reached); otherwise it keeps the copy the user chose, and
+    /// chosen from outside the list it takes its first. The rows are laid out again, so a collapsed section or a filter
+    /// lists the new selection and lets the old one go. A new selection takes the keyboard cursor off a section header,
+    /// so Up, Down, Left and Right go on from the selected row, not from a header the cursor was left on.
     package func select(_ room: RoomId?, in section: SidebarSectionID? = nil) {
         let moved = room != selectedRoom || (room != nil && section != nil && section != selectedSection)
         cursorRoom = nil
