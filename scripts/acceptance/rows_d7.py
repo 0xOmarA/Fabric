@@ -402,6 +402,18 @@ def settings_texts(app: kit.App) -> List[str]:
     return [words(n) for n in settings_nodes(app) if words(n)]
 
 
+def shown_recovery_key(nodes: List[Dict[str, Any]]) -> Optional[str]:
+    """The recovery key Settings shows once, as one line of 12 groups, or None. Each attribute is read on its own, its
+    line breaks taken as spaces: the rebuilt key card (RecoveryKeyCard) draws the key in three lines of four groups as
+    its text's value, under the accessible name "Recovery key", where the earlier pane had one line of text."""
+    for node in nodes:
+        for field in ("value", "title", "description"):
+            text = " ".join(str(node.get(field) or "").split())
+            if RECOVERY_KEY.match(text):
+                return text
+    return None
+
+
 def press_in_settings(t: Row, app: kit.App, title: str, timeout: float = 60) -> None:
     """Presses the first enabled control titled `title` in Settings or its sheet, by path."""
     def find() -> Optional[Dict[str, Any]]:
@@ -763,7 +775,7 @@ def d7(t: Row) -> None:
     press_in_settings(t, second, "Set Up Recovery…")
     press_in_settings(t, second, "Continue", 30)
     made = t.wait("the recovery key Fabric shows once",
-                  lambda: next((s for s in settings_texts(second) if RECOVERY_KEY.match(s.strip())), None), 180)
+                  lambda: shown_recovery_key(settings_nodes(second)), 180)
     fabric_key = made.strip()
     secret_words += key_forms(fabric_key)
     t.note("Settings > Set Up Recovery… showed a recovery key of 12 groups of 4 (not quoted here)")
