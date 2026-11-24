@@ -100,10 +100,14 @@ def k27(t: Row) -> None:
         return max(found, key=lambda n: frame_of(n)[0]) if found else None
 
     def on_screen(tree: List[Dict[str, Any]], node: Dict[str, Any]) -> bool:
-        """Whether the message's row lies whole in the transcript's part of the window (below the header, above the box)."""
-        window = frame_of(next(n for n in tree if n["role"] == "AXWindow" and n.get("frame")))
+        """Whether the message's row lies whole in the transcript's visible part: inside the nearest scroll area that holds
+        it (the transcript's, below the header and the tabs, above the message box)."""
+        areas = [n for n in tree if n["role"] == "AXScrollArea" and n.get("frame") and node["path"].startswith(n["path"] + "/")]
+        if not areas:
+            return False
+        area = frame_of(max(areas, key=lambda n: len(n["path"])))
         box = frame_of(node)
-        return box[1] >= window[1] + 130 and box[1] + box[3] <= window[1] + window[3] - 120
+        return box[1] >= area[1] - 0.5 and box[1] + box[3] <= area[1] + area[3] + 0.5
 
     def away() -> None:
         """The pointer onto the message box, away from every message (a "label=" query of the room's name also matches
