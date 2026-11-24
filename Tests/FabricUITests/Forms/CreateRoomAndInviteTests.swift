@@ -102,8 +102,8 @@ struct CreateRoomAndInviteTests {
         #expect(model.runningTasks == 0)
     }
 
-    /// A creation nobody answers ends as timed out exactly at the limit, its late answer is discarded, and the form can be
-    /// reset.
+    /// A creation nobody answers says so exactly at the limit and goes on waiting: its late answer still ends the form
+    /// (C-384), and the form can be reset.
     @Test func silentCreationTimesOutAndCanBeReset() async {
         // Arrange
         let release = Gate()
@@ -132,8 +132,8 @@ struct CreateRoomAndInviteTests {
         // Assert
         #expect(beforeLimit == .creating)
         #expect(timedOut == .timedOut)
-        #expect(afterLate == .timedOut)
-        #expect(model.discardedResults == 1)
+        #expect(afterLate == .created(Self.room))
+        #expect(model.discardedResults == 0)
         #expect(time.sleeperCount == 0)
         #expect(model.state == .editing([], nil))
     }
