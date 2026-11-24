@@ -237,6 +237,9 @@ extension MainWindowController: MenuBarFacts {
             // on a result) is opened for real: a preview, if one showed, has ended.
             publisher.showsSearchPreview = false
         }
+        if unchosenRoom != session?.shownRoom {
+            unchosenRoom = nil
+        }
         conversationWatch = nil
         showMessagesTab()
         closeDetailsOfAnotherConversation()
@@ -340,6 +343,7 @@ extension MainWindowController: MenuBarFacts {
         pane.composerSurface.show(subject: ComposerSubject(header: content))
         threadCard.roomEncryptionChanged(notEncrypted: content.notEncrypted, in: room)
         conversationCard.showsHeader = true
+        selectArrivalTab()
         refreshProfileCall()
     }
 
@@ -363,6 +367,7 @@ extension MainWindowController: MenuBarFacts {
         header.show(content)
         pane.composerSurface.show(subject: ComposerSubject(header: content))
         conversationCard.showsHeader = true
+        selectArrivalTab()
     }
 
     /// The header for `room` while its facts are read, from its list row `item`: the row's title, kind and person, or no
@@ -1034,13 +1039,16 @@ extension MainWindowController: MenuBarFacts {
             }
             self.followListScope()
         }
-        session.list.presentScope = { [weak self, weak session] scope, apply in
+        session.list.presentScope = { [weak self, weak session] _, apply in
             guard let self, let session, self.session === session, session.listView.tab != .mentions else {
                 apply()
                 return
             }
+            // The rows of the chosen view arrived: the rows, the pane's width and background, the rail's tile and the
+            // list in place of Mentions change together, in this one turn, with nothing animated (DECISIONS.md, Motion).
             self.timeline.keepingReadingPlace(of: self.timeline.model) {
-                self.split.showListView(scope == .directMessages ? .directMessages : .home, animated: true, updating: apply)
+                apply()
+                self.followListScope()
                 self.window?.layoutIfNeeded()
             }
         }
@@ -1066,14 +1074,23 @@ extension MainWindowController: MenuBarFacts {
 
     /// The rail lights the one tile of what the window shows (3.5.1, C31): the session's `railSelection`, a tab or the
     /// space the Home view shows, never both.
+    ///
+    /// A view whose rows the list has not read yet changes nothing on screen: the window keeps showing the view it shows,
+    /// its tile, background and rows, until the list's `presentScope` brings the new rows, and then changes all of them
+    /// in that one turn (the owner's recording of 2026-11-24: the tile and the background moved on the click, the rows a
+    /// read later).
     func followListScope() {
-        followSidebarPalette()
         guard let session else {
+            followSidebarPalette()
             shell.rail.choose(.home)
             split.showListView(.home)
             return
         }
         let mentions = session.listView.tab == .mentions
+        guard mentions || session.listView.showsUnreads || !Self.awaitsRows(of: session) else {
+            return
+        }
+        followSidebarPalette()
         if !mentions, session.listView.showsUnreads {
             showUnreadsList()
         } else {
@@ -1083,7 +1100,27 @@ extension MainWindowController: MenuBarFacts {
         session.markChosenSpace()
         // Follow the list on screen. A pending Home or DM page installs its own width once its rows arrive (3.3.3).
         let width: ListPaneWidthKind = !mentions && session.list.scope == .directMessages ? .directMessages : .home
-        split.showListView(width, animated: true)
+        split.showListView(width)
+    }
+
+    /// Whether `session`'s list still shows the rows of another view than the one chosen (Home's for DMs, the DMs'
+    /// for Home, another space's) while the read of the chosen one runs; a read that failed is shown at once, with its
+    /// notice, never waited on.
+    package static func awaitsRows(of session: AccountSession) -> Bool {
+        switch session.listModel.content {
+        case .failed, .failedKeeping: return false
+        case .loading, .loaded: break
+        }
+        return !RoomListViewController.sameView(session.list.scope, Self.scope(of: session.listModel.filter))
+    }
+
+    /// The scope whose rows `filter` reads, as far as the list tells views apart: a space by its ID alone.
+    private static func scope(of filter: RoomListFilter) -> ListScopeTitle {
+        switch filter {
+        case .people: .directMessages
+        case .space(let space): .space(space, name: nil, topic: nil)
+        case .all, .unread, .section: .account
+        }
     }
 
     /// Only the actual Direct Messages destination gets the neutral sidebar palette.

@@ -1,0 +1,510 @@
+"""K23: every card the app draws inside its own window stays in the content area below the title bar and can show each
+of its rows (the owner's report of 2026-11-23: "the search bar at the top always sits above everything": a message's
+More menu under the search field and cut by the window's edges, the Seen By list under the window buttons, the search
+field, back, forward and Help).
+
+The row signs alice in to a room of 13 of her messages, the last one read by 25 people, and at the smallest window
+Fabric allows and at 1200 x 800 opens, through Accessibility (no front is needed, no key goes to the session): the More
+menu of the topmost message shown and of the last one, the Seen By list from it, the reaction picker, the Delete
+Message modal, the search field's suggestions and the From popover of the results page. For each card it reads the
+frames, in screen points:
+- no card meets a title bar control (the three window buttons, back, forward, the search field, Help); the search
+  field's own suggestions are the field's surface and meet only the field;
+- every card lies inside the window, and every card but the suggestions lies below the lowest title bar control;
+- a menu card's first row shows whole as it opens, and its last row shows whole once it is scrolled to its end with
+  wheel events posted to the copy's own process (a card that clips a row and cannot scroll to it fails);
+- at 620, where the Seen By list has no room beside the menu, it replaces the menu's rows in the same card under a
+  Back row, which stays whole at the card's top after the list is scrolled to its end (the lead's decision of
+  2026-11-24); at 1200 it opens as a second card beside the menu;
+- at 620 the More menu of the topmost message, taller than the window, says it scrolls, read from the window's own
+  picture (`App.in_app_picture`): a scroller knob down its trailing edge, and, as it opens and once scrolled to its end,
+  a fade at the edge with more rows beyond it wherever a row's words lie under it (they are drawn fainter there than
+  the menu's other rows) and none at the other edge (the lead's decision of 2026-11-24);
+- at 1200 a real click on the ⋯ (More actions) of the topmost and of the last message's hover bar, with the copy
+  brought forward (its hover bar answers the pointer only in the key window) and the front given back, opens the menu at
+  that button: its trailing edge at the button's leading edge, level with the button's top (opening down) or its
+  bottom (flipped up near the window's foot).
+What it cannot see: pixels other than those fades (a frame says where a view is, not what is drawn over it), and cards
+in windows of their own (the composer's suggestion panel, the composer's emoji popover, system menus), which macOS
+places. With K23_PICTURES set to a folder it also saves the window there after each menu opens (the window as the copy
+draws itself, no screen capture), and with K23_APPEARANCE=light the copy runs in the light appearance.
+
+    scripts/acceptance.sh --only K23 --instance <n>
+"""
+
+from __future__ import annotations
+
+import os
+import statistics
+import struct
+import subprocess
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+import backends
+import kit
+import matrix
+import notify
+import rows_h as h
+import steps
+from kit import Fail, Row, row
+
+Frame = Tuple[float, float, float, float]
+BAR_SUBROLES = ("AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton", "AXSearchField")
+ROOM = "Card room"
+
+
+def frame_of(node: Dict[str, Any]) -> Frame:
+    x, y, w, h = node["frame"]
+    return float(x), float(y), float(w), float(h)
+
+
+def meets(a: Frame, b: Frame) -> bool:
+    """Whether two frames share any area."""
+    return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
+
+
+def inside(inner: Frame, outer: Frame) -> bool:
+    return inner[0] >= outer[0] - 0.5 and inner[1] >= outer[1] - 0.5 and inner[0] + inner[2] <= outer[0] + outer[2] + 0.5 \
+        and inner[1] + inner[3] <= outer[1] + outer[3] + 0.5
+
+
+def bar_controls(tree: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    return [n for n in tree if n.get("frame") and n["frame"][2] > 0 and (
+        n.get("subrole") in BAR_SUBROLES or str(n.get("identifier") or "").startswith("fabric.toolbar"))]
+
+
+def window_node(tree: List[Dict[str, Any]]) -> Dict[str, Any]:
+    return next(n for n in tree if n["role"] == "AXWindow" and n.get("frame"))
+
+
+def placement_problems(tree: List[Dict[str, Any]], card: Dict[str, Any], what: str, own_field: bool = False) -> List[str]:
+    """What is wrong with where `card` lies: a title bar control it meets, an edge of the window or of the title bar band
+    it crosses."""
+    problems = []
+    window = frame_of(window_node(tree))
+    box = frame_of(card)
+    controls = bar_controls(tree)
+    for control in controls:
+        if own_field and control.get("subrole") == "AXSearchField":
+            continue
+        if meets(box, frame_of(control)):
+            name = control.get("subrole") or control.get("identifier")
+            problems.append(f"{what} {box} meets the title bar control {name} {frame_of(control)}")
+    if not inside(box, window):
+        problems.append(f"{what} {box} leaves the window {window}")
+    if not own_field and controls:
+        band = max(frame_of(c)[1] + frame_of(c)[3] for c in controls)
+        if box[1] < band - 0.5:
+            problems.append(f"{what} starts at y {box[1]:.1f}, above the title bar controls' bottom {band:.1f}")
+    return problems
+
+
+def menu_rows(tree: List[Dict[str, Any]], card: Dict[str, Any]) -> List[Dict[str, Any]]:
+    prefix = card["path"] + "/"
+    return [n for n in tree if n["role"] == "AXMenuItem" and n["path"].startswith(prefix) and n["path"].count("/") == prefix.count("/")]
+
+
+def whole(row_node: Dict[str, Any], card: Dict[str, Any], height: float) -> bool:
+    box = frame_of(row_node)
+    return box[3] >= height - 0.5 and inside(box, frame_of(card))
+
+
+class Picture:
+    """A window's own picture: 32-bit BGRA rows read from the BMP the copy writes (`App.in_app_picture`), as K7 reads it."""
+
+    def __init__(self, path: Path, window: Frame):
+        data = path.read_bytes()
+        if data[:2] != b"BM":
+            raise Fail(f"{path} is not a BMP")
+        offset = struct.unpack_from("<I", data, 10)[0]
+        self.width, height = struct.unpack_from("<ii", data, 18)
+        if struct.unpack_from("<H", data, 28)[0] != 32:
+            raise Fail(f"{path}: only 32-bit BGRA pictures are read")
+        self.top_down = height < 0
+        self.height = abs(height)
+        self.pixels = memoryview(data)[offset:]
+        self.scale = self.width / window[2]
+
+    def pixel(self, x: int, y: int) -> Tuple[int, int, int]:
+        row_index = y if self.top_down else self.height - 1 - y
+        at = (row_index * self.width + x) * 4
+        b, g, r = self.pixels[at:at + 3]
+        return r, g, b
+
+    def box(self, frame: Frame) -> Tuple[int, int, int, int]:
+        x0, y0 = max(int(frame[0] * self.scale), 0), max(int(frame[1] * self.scale), 0)
+        x1 = min(int((frame[0] + frame[2]) * self.scale), self.width)
+        y1 = min(int((frame[1] + frame[3]) * self.scale), self.height)
+        return x0, y0, x1, y1
+
+    def commonest(self, frame: Frame) -> Tuple[int, int, int]:
+        """The commonest colour inside `frame` (window points): its background."""
+        x0, y0, x1, y1 = self.box(frame)
+        counts: Dict[Tuple[int, int, int], int] = {}
+        for y in range(y0, y1, 2):
+            for x in range(x0, x1, 2):
+                colour = self.pixel(x, y)
+                counts[colour] = counts.get(colour, 0) + 1
+        return max(counts, key=lambda c: counts[c]) if counts else (0, 0, 0)
+
+    def peak(self, frame: Frame, base: Tuple[int, int, int]) -> int:
+        """The strongest ink inside `frame`: the largest distance of a pixel from `base`."""
+        x0, y0, x1, y1 = self.box(frame)
+        return max((max(abs(a - b) for a, b in zip(self.pixel(x, y), base)) for y in range(y0, y1) for x in range(x0, x1)),
+                   default=0)
+
+    def longest_run(self, x: float, top: float, bottom: float, base: Tuple[int, int, int]) -> float:
+        """The longest unbroken run, in points, of pixels that differ from `base` by more than 12 down the column at `x`
+        between `top` and `bottom` (window points): the scroller knob's length where the column crosses it."""
+        column = int(x * self.scale)
+        longest = run = 0
+        for y in range(max(int(top * self.scale), 0), min(int(bottom * self.scale), self.height)):
+            if max(abs(a - b) for a, b in zip(self.pixel(column, y), base)) > 12:
+                run += 1
+                longest = max(longest, run)
+            else:
+                run = 0
+        return longest / self.scale
+
+
+FADE = 20  # the fade's height at a scrolling edge (AppKitMenuCardSurface.scrollFade)
+
+
+def sign_problems(app: kit.App, card_path: str, what: str, more: str, name: str) -> List[str]:
+    """Whether the menu card at `card_path`, scrolled so that rows lie beyond its `more` edge ("top" or "bottom") only,
+    says so in the window's own picture: a scroller knob at least 20 pt long down its trailing edge; at the edge with
+    more, where a row's words lie under the 20 pt fade, their strongest ink in the part under the fade is under 0.75 of
+    the same part of the card's other rows (the fade over the card's own fill, or over a separator, cannot be seen and
+    is not judged); at the other edge, the row there is not faded (at least 0.85)."""
+    tree = app.tree()
+    window = frame_of(window_node(tree))
+    card = next((n for n in tree if n["path"] == card_path), None)
+    if card is None:
+        return [f"{what}: the card went before its picture was taken"]
+    rows = menu_rows(tree, card)
+    height = max((frame_of(r)[3] for r in rows), default=0)
+    shown = [r for r in rows if whole(r, card, height)]
+    if len(shown) < 4:
+        return [f"{what}: {len(shown)} whole rows, too few to compare"]
+    picture = Picture(Path(str(app.in_app_picture(name, what)["path"])), window)
+    cx, cy, cw, ch = frame_of(card)
+    left, top = cx - window[0], cy - window[1]
+    fill = picture.commonest((left + 8, top + 8, cw - 40, ch - 16))
+    problems = []
+    knob = picture.longest_run(left + cw - 6, top + 4, top + ch - 4, fill)
+    if knob < 20:
+        problems.append(f"{what}: no scroller knob down its trailing edge (the longest mark there is {knob:.0f} pt)")
+
+    def band_peak(node: Dict[str, Any], upper: bool) -> int:
+        x, y, w, h = frame_of(node)
+        x, y = x - window[0], y - window[1]
+        words = (x + 48, y, max(w - 48 - 90, 10), h)
+        base = picture.commonest(words)
+        part = (words[0], y + 2, words[2], 12) if upper else (words[0], y + h - 14, words[2], 12)
+        return picture.peak(part, base)
+
+    first, last = shown[0], shown[-1]
+    upper_peaks = [band_peak(r, True) for r in shown[1:-1]]
+    lower_peaks = [band_peak(r, False) for r in shown[1:-1]]
+    upper, lower = statistics.median(upper_peaks), statistics.median(lower_peaks)
+    under_top = frame_of(first)[1] - cy < FADE - 6
+    under_bottom = cy + ch - (frame_of(last)[1] + frame_of(last)[3]) < FADE - 14
+    top_ratio = band_peak(first, True) / upper if upper else 1.0
+    bottom_ratio = band_peak(last, False) / lower if lower else 1.0
+    if more == "top":
+        if under_top and top_ratio >= 0.75:
+            problems.append(f"{what}: the top edge has more rows beyond it, but the row under its fade is not faded ({top_ratio:.2f})")
+        if bottom_ratio < 0.85:
+            problems.append(f"{what}: the bottom edge, with nothing beyond it, is faded ({bottom_ratio:.2f})")
+    else:
+        if under_bottom and bottom_ratio >= 0.75:
+            problems.append(f"{what}: the bottom edge has more rows beyond it, but the row under its fade is not faded "
+                            f"({bottom_ratio:.2f})")
+        if top_ratio < 0.85:
+            problems.append(f"{what}: the top edge, with nothing beyond it, is faded ({top_ratio:.2f})")
+    app.row.note(f"{what}: knob {knob:.0f} pt; top row {top_ratio:.2f}{' under the fade' if under_top else ''}, bottom row "
+                 f"{bottom_ratio:.2f}{' under the fade' if under_bottom else ''}")
+    return problems
+
+
+PICTURES = os.environ.get("K23_PICTURES", "")
+
+
+def capture(t: Row, app: kit.App, name: str) -> None:
+    """With K23_PICTURES set, the copy's window as it draws itself now (`App.in_app_picture`: no screen capture, no
+    front), saved there as `name`.png."""
+    if not PICTURES:
+        return
+    answer = app.in_app_picture(f"k23-{name}", f"the window for {name}")
+    target = Path(PICTURES) / f"{name}.png"
+    subprocess.run(["/usr/bin/sips", "-s", "format", "png", str(answer["path"]), "--out", str(target)], capture_output=True, check=False)
+    t.note(f"picture {target}")
+
+
+def row_problems(t: Row, app: kit.App, card_path: str, what: str) -> List[str]:
+    """The menu card's first row whole as it opens, and the last of the rows it does not show whole as it opens (below
+    a pinned final row, such as Seen By's Show All) whole after the card is scrolled to its end."""
+    tree = app.tree()
+    card = next((n for n in tree if n["path"] == card_path), None)
+    if card is None:
+        return [f"{what}: the card went before its rows were read"]
+    rows = menu_rows(tree, card)
+    if not rows:
+        return [f"{what}: the card lists no rows"]
+    height = max(frame_of(r)[3] for r in rows)
+    problems = []
+    if not whole(rows[0], card, height):
+        problems.append(f"{what}: the first row “{kit.name_of(rows[0])}” {frame_of(rows[0])} is not whole as the card opens")
+    hidden = [r for r in rows if not whole(r, card, height)]
+    if hidden:
+        last_name = kit.name_of(hidden[-1])
+        app.scroll(f"path={card_path}", by=80, times=20)
+        time.sleep(0.6)
+        tree = app.tree()
+        card = next((n for n in tree if n["path"] == card_path), card)
+        last = next((n for n in menu_rows(tree, card) if kit.name_of(n) == last_name), None)
+        if last is None or not whole(last, card, height):
+            problems.append(f"{what}: the last row “{last_name}” {frame_of(last) if last else 'gone'} cannot be scrolled whole into "
+                            f"the card {frame_of(card)}")
+        else:
+            t.note(f"{what}: the last row “{last_name}” shows whole after scrolling")
+    return problems
+
+
+@row("K23", "Every card inside the window stays below the title bar, inside the window, and shows each row", unlocked=True)
+def k23(t: Row) -> None:
+    server = t.server()
+    alice = server.register("alice")
+    readers = [server.register(f"reader{i:02d}") for i in range(25)]
+    for i, person in enumerate(readers):
+        person.call("PUT", f"/_matrix/client/v3/profile/{matrix.quote(person.user_id)}/displayname", {"displayname": f"Reader {i + 1}"})
+    room = alice.create_room(ROOM, invite=[p.user_id for p in readers])
+    for person in readers:
+        person.join(room)
+    for i in range(12):
+        alice.send_text(room, f"card message {i + 1:02d}: the agenda for the spacing review")
+    last = alice.send_text(room, "card message 13: the last one, read by everyone")
+    for person in readers:
+        person.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/receipt/m.read/{matrix.quote(last)}", {})
+    light = os.environ.get("K23_APPEARANCE", "") == "light"
+    app = t.launch(agent=False, arguments=["-NSRequiresAquaSystemAppearance", "YES"] if light else None)
+    steps.sign_in(t, app, server, alice)
+    steps.wait_shows_anywhere(t, app, ROOM, 60)
+    app.select(f"role=AXCell;label={ROOM}")
+    steps.wait_open(t, app, ROOM, 30)
+    steps.wait_transcript_shows(t, app, ROOM, "the last one, read by everyone", 30)
+    problems: List[str] = []
+    not_run: List[str] = []
+    for size in ((620, 428), (1200, 800)):
+        t.note(app.resize(*size))
+        time.sleep(1.2)
+        problems += cards_at(t, app, f"{size[0]}x{size[1]}", not_run)
+    t.check(not problems, "every card stays below the title bar, inside the window, with each row reachable"
+            + ("" if not problems else ": " + "; ".join(problems)))
+    if not_run:
+        raise kit.Skip(f"{'; '.join(not_run)}; the parts that ran passed")
+
+
+def cards_at(t: Row, app: kit.App, size: str, not_run: List[str]) -> List[str]:
+    problems: List[str] = []
+
+    def escape() -> None:
+        for _ in range(3):
+            app.ax("keys", "role=AXWindow", "escape", check=False, backend=backends.IN_APP)
+        time.sleep(0.5)
+
+    def shown_messages() -> List[Dict[str, Any]]:
+        tree = app.tree()
+        window = frame_of(window_node(tree))
+        cells = [n for n in tree if n["role"] == "AXCell" and "card message" in (n.get("description") or "")
+                 and not (n.get("description") or "").startswith(ROOM) and n.get("frame")
+                 and window[1] < n["frame"][1] + n["frame"][3] / 2 < window[1] + window[3]]
+        return sorted(cells, key=lambda n: n["frame"][1])
+
+    def menu_cards() -> List[Dict[str, Any]]:
+        return [n for n in app.tree() if n.get("identifier") == "fabric.menu-card" and n.get("frame")]
+
+    def open_menu(which: str) -> Optional[Dict[str, Any]]:
+        def find() -> Optional[Dict[str, Any]]:
+            cells = shown_messages()
+            return (cells[0] if which == "top" else cells[-1]) if cells else None
+        kit.act_on_message(app, f"Show Menu on the {which} message", find,
+                           lambda query, _: app.ax("action", query, "AXShowMenu", check=False), read_back=True)
+        time.sleep(1.0)
+        cards = menu_cards()
+        return cards[0] if cards else None
+
+    def item(prefix: str) -> Optional[Dict[str, Any]]:
+        return next((n for n in app.tree() if n["role"] == "AXMenuItem" and kit.name_of(n).startswith(prefix)), None)
+
+    def judge(card: Optional[Dict[str, Any]], what: str, rows: bool = True, own_field: bool = False) -> None:
+        if card is None:
+            problems.append(f"{size} {what}: it did not open")
+            return
+        tree = app.tree()
+        problems.extend(placement_problems(tree, card, f"{size} {what}", own_field))
+        if rows:
+            problems.extend(row_problems(t, app, card["path"], f"{size} {what}"))
+        t.note(f"{size} {what}: {frame_of(card)}")
+
+    def close_by_click() -> None:
+        """Closes an open menu as a person does, with a real click outside it, on the composer's text (the card reads
+        Escape through its event monitor, which the in-app driver's keys, handed straight to a view, never reach)."""
+        if not menu_cards():
+            return
+        field = next((n for n in app.tree() if str(n.get("placeholder") or "").startswith("Message") and n.get("frame")), None)
+        if field is not None:
+            app.click(f"path={field['path']}")
+            time.sleep(0.8)
+
+    def click_more(which: str) -> None:
+        """A real click on the ⋯ of the `which` message's hover bar; the menu must sit at that button."""
+        what = f"{size} More menu of the {which} message, opened by a click on its ⋯"
+        cells = shown_messages()
+        if not cells:
+            problems.append(f"{what}: no message is shown")
+            return
+        cell = cells[0] if which == "top" else cells[-1]
+        close_by_click()
+        if menu_cards():
+            problems.append(f"{what}: a menu from the step before stays open after a click outside it")
+            return
+        app.hover(f"role=AXCell;label={ROOM}")
+        time.sleep(0.5)
+        app.hover(f"path={cell['path']}")
+        middle = frame_of(cell)[1] + frame_of(cell)[3] / 2
+
+        def more_button() -> Optional[Dict[str, Any]]:
+            buttons = [n for n in app.tree() if kit.name_of(n).lower() == "more actions" and n.get("frame") and frame_of(n)[2] > 0]
+            return min(buttons, key=lambda n: abs(frame_of(n)[1] + frame_of(n)[3] / 2 - middle)) if buttons else None
+        deadline = time.time() + 10
+        button = more_button()
+        while button is None and time.time() < deadline:
+            time.sleep(0.5)
+            button = more_button()
+        if button is None:
+            named = sorted({kit.name_of(n) for n in app.tree() if n["role"] in ("AXButton", "AXCell", "AXRadioButton")})[:40]
+            problems.append(f"{what}: hovering the message shows no More actions button (buttons: {named})")
+            return
+        app.click(f"path={button['path']}")
+        time.sleep(1.0)
+        cards = menu_cards()
+        if not cards:
+            problems.append(f"{what}: the click opened no menu")
+            return
+        card, at = frame_of(cards[0]), frame_of(button)
+        beside = abs(card[0] + card[2] - at[0]) <= 3
+        level = abs(card[1] - at[1]) <= 3 or abs(card[1] + card[3] - (at[1] + at[3])) <= 3
+        if not (beside and level):
+            problems.append(f"{what}: the menu {card} is not at the button {at} (its trailing edge at the button's leading "
+                            f"edge, level with the button's top or bottom)")
+        judge(cards[0], what)
+        t.note(f"{what}: button {at}")
+
+    shown = shown_messages()
+    if not shown:
+        return [f"{size}: no message of {ROOM} is shown"]
+    tag = "" if size.startswith("620") else "-" + size
+    if size.startswith("1200"):
+        # The hover bar answers the pointer only in the key window (B49), so the copy comes forward for these two clicks.
+        try:
+            front = notify.raise_app(app.pid)
+        except kit.MayNotComeForward as refusal:
+            not_run.append(f"{size}: the clicks on ⋯ (the hover bar answers the pointer only in the key window): {refusal}")
+            t.note(f"[the clicks on ⋯] {refusal}")
+            front = None
+        if front is not None:
+            try:
+                click_more("top")
+                capture(t, app, "after-2a-click-1200x800")
+                close_by_click()
+                click_more("last")
+                close_by_click()
+            finally:
+                notify.give_back(front)
+    top_card = open_menu("top")
+    capture(t, app, f"after-2a{tag}")
+    if top_card is not None and size.startswith("620"):
+        problems.extend(sign_problems(app, top_card["path"], f"{size} More menu of the topmost message as it opens", "bottom",
+                                      "k23-fade-start"))
+    judge(top_card, "More menu of the topmost message")
+    if top_card is not None and size.startswith("620"):
+        problems.extend(sign_problems(app, top_card["path"], f"{size} More menu of the topmost message at its end", "top",
+                                      "k23-fade-end"))
+    escape()
+    judge(open_menu("last"), "More menu of the last message")
+    capture(t, app, f"after-2b{tag}")
+    seen = item("Seen by")
+    if seen is None:
+        problems.append(f"{size}: the last message's menu has no Seen by row")
+    else:
+        app.press(f"path={seen['path']}")
+        time.sleep(1.2)
+        cards = menu_cards()
+        back = item("Back")
+        if len(cards) > 1:
+            judge(cards[-1], "Seen By list")
+        elif cards and back is not None:
+            judge(cards[0], "Seen By list, in the menu's place")
+            tree = app.tree()
+            card = next((n for n in tree if n["path"] == cards[0]["path"]), cards[0])
+            rows = menu_rows(tree, card)
+            height = max((frame_of(r)[3] for r in rows), default=0)
+            back = next((r for r in rows if kit.name_of(r) == "Back"), None)
+            if back is None or not whole(back, card, height):
+                problems.append(f"{size} Seen By list, in the menu's place: the Back row {frame_of(back) if back else 'gone'} "
+                                f"is not whole at the card's top after the list was scrolled to its end")
+            elif frame_of(back)[1] > frame_of(card)[1] + 12:
+                problems.append(f"{size} Seen By list, in the menu's place: the Back row {frame_of(back)} is not at the card's "
+                                f"top {frame_of(card)}")
+        else:
+            problems.append(f"{size} Seen By list: it opened neither beside the menu nor in its place under a Back row")
+        capture(t, app, f"after-7{tag}")
+    escape()
+    open_menu("top")
+    react = item("Add reaction")
+    if react is not None:
+        app.press(f"path={react['path']}")
+        time.sleep(1.2)
+    picker = next((n for n in app.tree() if n.get("identifier") == "fabric.emoji-picker" and n.get("frame")), None)
+    judge(picker, "reaction picker", rows=False)
+    escape()
+    open_menu("last")
+    delete = item("Delete message")
+    if delete is not None:
+        app.press(f"path={delete['path']}")
+        time.sleep(1.2)
+    modal = next((n for n in app.tree() if n.get("identifier") == "fabric.delete-modal" and n.get("frame")), None)
+    judge(modal, "Delete Message modal", rows=False)
+    escape()
+    app.ax("focus", "subrole=AXSearchField")
+    app.set("subrole=AXSearchField", "card")
+    time.sleep(1.2)
+    panel = next((n for n in app.tree() if n.get("identifier") == "fabric.part.search-suggestions" and n.get("frame")), None)
+    judge(panel, "search suggestions", rows=False, own_field=True)
+    escape()
+    try:
+        h.open_results(t, app, "card")
+    except Fail as failure:
+        problems.append(f"{size}: the results page did not open: {failure}")
+    time.sleep(1.5)
+    chip = next((n for n in app.tree() if n["role"] in ("AXButton", "AXMenuButton", "AXPopUpButton") and kit.name_of(n).startswith("From")
+                 and n.get("frame")), None)
+    if chip is None:
+        problems.append(f"{size}: the results page shows no From filter")
+    else:
+        before = {n["path"] for n in app.tree() if n["role"] == "AXGroup"}
+        app.press(f"path={chip['path']}")
+        time.sleep(1.2)
+        popover = next((n for n in app.tree() if n["role"] == "AXGroup" and n["path"] not in before and n.get("frame")
+                        and kit.name_of(n).startswith("From")), None)
+        judge(popover, "From popover", rows=False)
+    escape()
+    for _ in range(3):
+        if h.results(app) is None:
+            break
+        app.ax("press", "role=AXButton;id=fabric.toolbar.back", check=False)
+        time.sleep(1.0)
+    return problems

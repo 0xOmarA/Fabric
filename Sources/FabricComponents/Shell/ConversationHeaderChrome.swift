@@ -78,7 +78,7 @@ package final class ConversationHeaderChrome: NSView {
     /// A vertical form of the system ellipsis for the header's More control.
     package static func upright(_ dots: NSImage) -> NSImage {
         let size = NSSize(width: dots.size.height, height: dots.size.width)
-        let upright = NSImage(size: size, flipped: false) { rect in
+        let upright = NSImage(size: size, flipped: false) { @Sendable rect in
             guard let context = NSGraphicsContext.current?.cgContext else {
                 return false
             }

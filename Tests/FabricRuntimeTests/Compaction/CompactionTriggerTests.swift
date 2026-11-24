@@ -7,46 +7,10 @@ import FabricTestTime
 import FabricWork
 import Testing
 
-/// When the compaction job runs (DC 5.5, DC 16): commit counts and the store budget, never time, and never again
-/// over budget until the store could have something new to evict.
+/// When the compaction job runs (DC 5.5, DC 16): commit counts and forgotten rooms, never time and never the store's
+/// size.
 @Suite(.scratchDirectory)
 struct CompactionTriggerTests {
-    /// 50 messages, the newest 10,000 kept (nothing is evictable) and a 1-byte budget: the run ends over budget and
-    /// records the size it reached. Batches of 5 messages until the store is larger than that size, but by less than
-    /// 5%, start no run; once batches of 25 messages have grown the store 5% past that size the trigger fires again
-    /// (attack R2-PERFORMANCE-07; the system variant is W13.1's).
-    @Test func overLimitCompactionDoesNotRetrigger() async throws {
-        // Arrange
-        let store = try await CompactionStore.make()
-        let room = try RoomId("!full:example.org")
-        try await store.join(room)
-        try await store.history(50, prefix: "o", in: room)
-        try await store.read(upTo: try EventId("$o49"), in: room)
-        try await store.endGapWork()
-        let job = store.job(policy: CompactionStore.policy(kept: 10_000))
-        try await store.drain(job)
-        let record = try await store.read { snapshot throws(StoreFailure) in try CompactionRecord.read(in: snapshot) }
-        guard case .overBudget(let reached, _) = record.budget else {
-            Issue.record("the run did not end over budget")
-            return
-        }
-
-        // Act
-        var batches = 0
-        let slightlyGrown = try await Self.grow(store, in: room, batchesOf: 5, counting: &batches) { $0.value > reached.value }
-        let afterSmallGrowth = try await Self.planning(of: job, in: store)
-        let grown = try await Self.grow(store, in: room, batchesOf: 25, counting: &batches) { $0.value >= reached.value + reached.value / 20 }
-        let afterGrowth = try await Self.planning(of: job, in: store)
-
-        // Assert
-        #expect(slightlyGrown.value > reached.value)
-        #expect(slightlyGrown.value < reached.value + reached.value / 20)
-        #expect(afterSmallGrowth == nil)
-        #expect(grown.value >= reached.value + reached.value / 20)
-        #expect(afterGrowth == .phases)
-        await store.release()
-    }
-
     /// A store under budget whose job has not run for fewer than the policy's commits: neither a homeserver clock moved
     /// a year ahead nor a drain woken again (the agent's safety pass) starts a run, so time alone never compacts and an
     /// idle agent does nothing for it; the commits that reach the threshold do, and not one commit earlier.
@@ -56,9 +20,7 @@ struct CompactionTriggerTests {
         let room = try RoomId("!idle:example.org")
         try await store.join(room)
         let now = ServerInstant(milliseconds: 1_800_000_000_000)
-        let policy = CompactionPolicy(
-            keptNewestEvents: 5_000, evictableRooms: .notOpenedWithin(.seconds(30 * 86_400)), budget: .fixed(try StoreBytes(1 << 40)),
-            periodCommits: 60, eventsPerChunk: 200, rowsPerChunk: 500, negativeFetchCommits: 100_000)
+        let policy = CompactionPolicy(budget: .fixed(try StoreBytes(1 << 40)), periodCommits: 60, rowsPerChunk: 500, negativeFetchCommits: 100_000)
         let later = now.advanced(by: .seconds(365 * 86_400))
         let drainNow = try Self.drain(store.job(policy: policy, now: now), store: store)
         let drainLater = try Self.drain(store.job(policy: policy, now: later), store: store)

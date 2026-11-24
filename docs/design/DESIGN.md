@@ -790,7 +790,6 @@ here with their sources; where a section names a feature differently (3.24's
 | Key sharing policy | `end_to_end_encryption.md`, EI 1.18 | [S24] Privacy & Security (3.24.6) |
 | Account suspended or locked | client-server `_index.md` "Account locking", "Account suspension" | [S20], [S24] (3.24.8) |
 | Storage per account and damaged interface data | MAP §24, ES 1.8.11, ES 1.8.14 | [S24] Storage (3.24.11) |
-| Keep all encrypted history on this Mac (per account) (new in revision 3) | DC 16 | [S24] Storage (3.24.11) |
 | Camera choice and capture permissions | ES 1.6, ES 1.6.6 | [S24] Calls (3.24.10) |
 | Agent access on and off ("Let apps on this Mac use Fabric") | REQUIREMENTS 10 Agent access, owner decision 17, CR-W14-28 | [S24] Agents (3.24.13) |
 | Agent setup: copy the setup command for Claude Code, Claude Desktop and other apps | AA 3.9, owner decision 17 | [S24] Agents (3.24.13) |
@@ -1737,9 +1736,9 @@ Everything here sits on the field. No rail mark is red (C31 `railMarksNeverUseRe
 |------|-------|------|------|------|---------|----------|---------|
 | `railGlyph` [T] | #FFFFFF | #FBEFFF | #FFFFFF | #FFFFFF | the field; the rail tile fills | glyph 3:1. L 14.00, D 14.22 m; on the selected tile L 6.79, D 6.98, L IC 5.74, D IC 6.77 | C31 tab symbols, +, the IC tile edge; the rail tiles' focus ring (3.32.5), which Fabric draws in this role on the field |
 | `railLabel` [T] | #FFFFFF | #FBEFFF 90% | #FFFFFF | #FFFFFF | the field | L 14.00, D 11.72 m, L IC 15.58, D IC 15.81 | C31; 2.2 `railLabel` |
-| `railTileSelected` [T] | white 24% | white 22% | white 32% and a 1 pt `railGlyph` inner edge | white 26% and the edge | the field | see `railGlyph`; D label on it 7.27 m | C31 selected and pressed tab tiles |
+| `railTileSelected` [T] | white 24% | white 22% | white 32% and a 1 pt `railGlyph` inner edge | white 26% and the edge | the field | see `railGlyph`; D label on it 7.27 m | C31 selected tab tiles |
 | `bandSearchFill` [T] | #6A416B | #704F74 | #7A527B | #7D5C82 | the field | `railLabel` on it L 8.14, D 5.37, L IC 6.32, D IC 5.64 | C63 the band's search field, flat: Slack's measured fill (owner/01 #6A416B; owner/02 #6F4F74 to #75527A) |
-| `railTileHover` [T] | white 14% | white 12% | white 20% | white 18% | the field | glyph L 9.37, D 10.13 | C31 hover, the pressed space tile, the account tile's ring |
+| `railTileHover` [T] | white 14% | white 12% | white 20% | white 18% | the field | glyph L 9.37, D 10.13 | C31 hover, the pressed tab and space tiles (a press never draws the chosen look: DECISIONS.md, Motion), the account tile's ring |
 | `railCreateFill` [T] | white 22% | white 20% | white 28% | white 26% | the field | glyph 3:1 or more over the field (Slack's lighter + circle, owner/02) | C31 + circle |
 | `railHairline` [T] | white 26% | white 16% | white 50% | white 40% | the field | decorative | C31 |
 | `railBadge` [T], `railBadgeText` [T] | #F9EDFF, digits #3B0537 | #CC9ED6, digits #300338 | same | same | the field, cut out by 2 pt (C28) | digits L 14.72, D 7.89 m; badge on the field L 12.39, D 6.63, L IC 13.79 | C29 rail badge (counts), C31 |
@@ -3563,7 +3562,7 @@ hand, the ring). Five kinds:
   |-------|------|--------|
   | Default | none | outline |
   | Hover | `railTileHover` | outline |
-  | Pressed | `railTileSelected` | outline |
+  | Pressed | `railTileHover` (never the chosen look: the chosen tile changes with the content, in one frame; DECISIONS.md, Motion) | outline |
   | Selected (the shown view, 3.5.1) | `railTileSelected` | filled |
   | Selected, Increase Contrast | `railTileSelected` and a 1 pt `railGlyph` inner edge | filled |
   | Disabled (account locked, [S3]) | none | symbol and label at 42 percent |
@@ -3754,9 +3753,11 @@ Metrics by the system's sidebar size (3.0):
   with no badge (owner-01, owner-02, the gallery thread capture). One line, tail-truncated.
 - Suffix, 6 pt after the name, 13 pt `listMeta`, never truncated: "left", "removed", "banned", "Leaving…"; "request
   sent" for a room the account has asked to join (own membership `knock`, which DC lists, 20-data-core
-  "Membership in the list"). A direct conversation whose person's display name looks like that of someone else the
-  account shares a joined room with is titled with the person's user ID after the name ("Alice (@mallory:evil.org)",
-  hostile-input A8) [D22].
+  "Membership in the list"). A direct conversation is titled with its person's name alone; when that person is on
+  another server than the account's and their display name looks like that of someone the account shares a joined room
+  with (not on their server), the suffix is their server ("Alice  evil.org", hostile-input A8, the lead's rule of
+  2026-11-23); two people of the account's own server are never told apart. The row's help tag carries the person's
+  user ID [D22].
 - Trailing slot, leading to trailing, 4 pt apart, ending 16 pt from the pane's trailing edge (3.4.4): typing dots
   [C29]; degraded federation (`exclamationmark.triangle` in `listMeta`, its reason as tooltip, ES C88); not delivered
   (`exclamationmark.circle.fill` in `failure`); a saved draft (`pencil` in `listMeta`, not drawn on the selected row,
@@ -4006,8 +4007,12 @@ Title row, leading to trailing, vertically centred on y 22:
 With a conversation available, notification permission and optional recovery setup use the list pane's tier-2 footer (3.20.2).
 
 - Place: the list pane's bottom accessory (`addBottomAlignedAccessoryViewController(_:)`). The lines are text
-  outside glass with no backdrop, so the list ends at the top line (`footerHeight`, 3.4.8) and nothing scrolls under
-  them: no row is drawn under a line at rest or scrolled, and the last row scrolls into view above them. Lines stack
+  outside glass with no backdrop, so every view of the pane (the room list, Mentions, All Unreads and any view in the
+  list's place) ends at the top line and nothing scrolls under them: no row is drawn or takes a click under a line at
+  rest or scrolled, and the last row scrolls into view above them. The sidebar measures how much of its content the
+  lines cover where AppKit placed them, at times over the content, at times with the content above them
+  (`SessionSidebarController.footInset`), and gives it to the room list (`footerHeight`, 3.4.8) and to a view in the
+  list's place (`ListContentHost.footInset`), whose own surface runs on under the lines. Lines stack
   upward; the lowest line's bottom is 8 pt above the pane's bottom edge. The "Unread mentions" capsule floats 8 pt
   above the top line (3.4.8).
 - A line is 28 pt (36 pt with a progress bar): the glyph at 13 pt centred in the row glyph column (x 16 to 34), the
@@ -8662,7 +8667,10 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
 - Back and Forward walk the window's navigation history: conversations,
   messages landed on (a link, also one inside the conversation already shown,
   a search result, a notification), threads opened in the right card, search
-  results and the Mentions view. History is kept per account; switching
+  results, the Mentions view and the conversation tabs the person chooses
+  (Threads, Pins, Files, and Messages again): a step between two entries of
+  the conversation shown only switches its tab, leaving the transcript, its
+  scroll and the draft as they were. History is kept per account; switching
   accounts adds no entry [S19]. An entry keeps where the person was reading
   when the window moved on: Back returns to that row at the same offset (or
   to the newest message when the view followed it); Forward to a message
@@ -9501,8 +9509,8 @@ Motion), and is an opaque `floatingPillOpaque` capsule under Reduce
 Transparency. Its glass takes the pane's tone: dark over the dark aubergine pane in light mode [D43] and over the near-black plum pane in dark mode.
 It sits in its host, a clear view as large as the capsule whose identifier
 names 5.5's `list-capsule-host` region (`UnreadMentionsCapsuleHost`), the one
-place on the list pane where glass may sit; the window tells the list the
-footer's height as it changes (`footerHeight`), so the capsule stays 8 pt
+place on the list pane where glass may sit; the sidebar tells the list how much
+of it the footer covers as that changes (`footerHeight`), so the capsule stays 8 pt
 above the top line and the list ends at that line, never drawing a row under
 the lines. VoiceOver: "Unread mentions below, button". Checks:
 `unreadMentionsCapsuleShowsOnlyWhileMentionsAreOutOfView` (rows above, below,
@@ -12872,10 +12880,15 @@ none of these marks is a character of the text, so the text is exactly what is s
   carries its own bullet.
 - Quote: a bar in `quoteBar` (a fifth of the text size, at least 2 pt, round-ended) beside all the quote's lines,
   the text 1.2 text sizes in.
-- Inline code: Monaco in `inlineCodeText` on a chip of `inlineCodeFill` with a 1 pt `inlineCodeEdge`, 3 pt corners,
-  and the message chip's padding of 3 pt on each side, 2 pt above and 1 pt below. The field reserves room for the
-  chip and its border on every wrapped line and keeps adjacent text and insertion points clear of the border.
-- Code block: Monaco in `codeText` on one box of `codeBlockFill` with a 1 pt `codeBlockEdge` and 4 pt corners behind
+- Inline code: Monaco at the inline code role's size (13 pt beside the 15 pt text, the sent message's) in
+  `inlineCodeText` on a chip of `inlineCodeFill` with a 1 pt `inlineCodeEdge`, 3 pt corners, and the message chip's
+  padding of 3 pt on each side, 2 pt above and 1 pt below. The chip's side (padding and edge, 4 pt) is the only room
+  between the code and the text beside it, as in the sent message: the chip meets the space before and after it, and a
+  line holding code does not move. A paragraph that starts with code starts 4 pt in; where a wrap meets a chip, the
+  chip is cut flush with the text column. The caret at either edge of a chip stands inside it, halfway between its
+  edge and its code.
+- Code block: Monaco at the sent message's code block size (12 pt on 18 pt lines beside the 15 pt text) in
+  `codeText` on one box of `codeBlockFill` with a 1 pt `codeBlockEdge` and 4 pt corners behind
   all the block's lines, across the text's whole width whatever the lines' lengths; the code sits 7 pt inside the
   box's sides (the message list's `codeInset`).
 - The empty line the caret stands on in a block is drawn as that block (an empty next item shows its number, an empty
@@ -18034,9 +18047,9 @@ Changes of meaning, each settled by the owner's 2026-10-28 direction or by the p
 - Appearance has no colour mode. Fabric follows the Mac's appearance, light or dark (ES 1.8.10). The owner asked for
   both modes to be designed, not for a choice between them. One Aubergine theme ships and is the default; the theme
   choice offers it and the themes the person brought in as files (2.7.6) [D41].
-- Three rows that Fabric's documents define and revision 2 never drew are now drawn: "Format as you type" and
-  "Markdown headings" (ES 1.7.7) in Advanced, and "Keep all encrypted history on this Mac" (DC 16, per account) in
-  Storage. The notification exceptions list (ES 1.8.11, "per-room rules") is drawn in Notifications.
+- Two rows that Fabric's documents define and revision 2 never drew are now drawn: "Format as you type" and
+  "Markdown headings" (ES 1.7.7) in Advanced. (Storage's "Keep all encrypted history on this Mac" was removed on
+  2026-11-23 with the eviction it governed.) The notification exceptions list (ES 1.8.11, "per-room rules") is drawn in Notifications.
 - Lists lose their + and − buttons. Each row has its own remove button and each list has one add button under it, as
   Slack's Preferences lists do (`preferences/010`). What removing and adding do, and the alerts they ask, are
   unchanged; Delete on a selected row still removes it through the same alert.
@@ -19359,19 +19372,14 @@ ES 1.6.6 has: the camera choice and the capture permissions. Audio input and out
 #### 3.24.11 Storage
 
 No Slack pattern [R]; the layout is 3.24's. Revision 2's Storage pane held space used per account and damaged data
-recovery (MAP §24, ES 1.8.11); DC 16's "Keep all encrypted history on this Mac" is drawn here because DC shows it
-"with the encrypted share of storage".
+recovery (MAP §24, ES 1.8.11), with each account's encrypted share. Fabric keeps every message on this Mac (owner
+2026-11-23): the pane says how much room it uses and offers no automatic removal.
 
 ```
   On this Mac
   ╭───────────────────────────────────────────────────────────────────────────────╮
   │ (AC) Ava Chen   @ava:example.org                                       1.2 GB │
   │      Encrypted conversations use 640 MB of it.                                 │
-  │      [ ] Keep all encrypted history on this Mac                                │
-  │          When Fabric's storage passes 4 GB, it may remove older messages of    │
-  │          conversations you haven't opened for 30 days; they load again from    │
-  │          example.org when you scroll back. Turn this on to keep every message  │
-  │          of encrypted conversations on this Mac.                               │
   ╰───────────────────────────────────────────────────────────────────────────────╯
   ─────────────────────────────────────────────────────────────────────────────────
   Damaged interface data
@@ -19387,18 +19395,13 @@ recovery (MAP §24, ES 1.8.11); DC 16's "Keep all encrypted history on this Mac"
 - On this Mac: a list card with one block per signed-in account, in the pane list's order: the 28 pt [C28 Avatar and monogram], the
   display name in `prefsLabel` and the user ID in `metaText`, and the space the account's store uses on this Mac
   trailing in `prefsBody` (tabular figures): the store's own report (`StorageReport`, its pages that hold data, the
-  figure DC 16's budget is held to), never a walk of the account's folder; under them, "Encrypted conversations use 640 MB of it." in
-  `prefsDescription`; then the checkbox "Keep all encrypted history on this Mac" (DC 16's per-account
-  `EncryptedHistoryRetention`, `keptAll` when checked, off by default) with its help text, which states DC 16's rule in
-  the account's words: "When Fabric's storage passes 4 GB, it may remove older messages of conversations you haven't
-  opened for 30 days; they load again from example.org when you scroll back. Turn this on to keep every message of
-  encrypted conversations on this Mac." Keys and undecryptable messages are never removed (DC 16), so removed messages
-  decrypt again when they load. The figures are read
+  never a walk of the account's folder), under them, "Encrypted conversations use 640 MB of it." in
+  `prefsDescription`. There is no retention choice: no message is ever removed (DC 16); a stored choice from an older
+  build is ignored. The figures are read
   when the pane opens, whenever it is chosen again and after each change, off the main thread; "Measuring…" in
   `metaText` stands in for a figure until then. An account whose store this Mac cannot open has no figure: "Fabric
   can't open this account's data on this Mac." in `prefsDescription` stands under its name. Guests have the row too (their stores hold encrypted conversations). Checks:
-  `keepAllEncryptedHistoryWritesTheRetention` (checking writes `keptAll` for that account only; eviction then skips
-  its encrypted rooms, DC 16's test); `storageFiguresComeFromTheStore`.
+  `storageFiguresComeFromTheStore`; `anUnmeasuredAccountOffersTryAgainAndAMeasuredOneOffersNoRemoval`.
 - Damaged interface data (ES 1.8.14, `StorageSettingsModel` over `FileDamagedUIStateAccess`): the section title
   "Damaged interface data", description "Fabric found its interface data damaged and started with fresh data. Your
   messages and keys are not affected, and notifications behave as you set them. The damaged file is kept here until you
@@ -19525,7 +19528,8 @@ rows out.
   working and Fabric is closed, Fabric stays signed in to carry out what it asks, without showing notifications." With
   agent access off, every section below is dimmed (50 percent) and inert, with "Turn on agent access to let apps
   connect." under the checkbox.
-- Set up section: a pop-up row with Claude Code, Claude Code with Live Events, Claude Desktop and Other App, and the
+- Set up section: a pop-up row with Claude Code, Claude Code with Live Events, Claude Desktop, Codex, Codex
+  config.toml, OpenCode, OpenCode Config File and Other App, and the
   push button "Copy Setup" 8 pt after it on the same line, which copies the command or JSON of AA 3.9 with this
   bundle's helper path; a help line names the path; for Live Events a second help line says to use that entry instead
   of the plain one, that pushes need Claude Code started with the channel flag, and that turning pushes on below takes

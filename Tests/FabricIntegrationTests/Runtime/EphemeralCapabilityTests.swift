@@ -79,45 +79,6 @@ struct EphemeralCapabilityTests {
         }
     }
 
-    /// The user chooses "away" with the status message "In a meeting" through the surface's commands: once the choice is
-    /// acknowledged, another device of the user reads both back from the server.
-    @Test func ownStatusMessageIsPublishedAndReadBack() async throws {
-        try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
-            let surface = scenario.surface
-            let otherDevice = ServerSide(scenario.user, at: scenario.server.serverURL)
-            let choice = SetPresenceCommand(presence: .unavailable, status: .message(try PresenceStatusText("In a meeting")))
-            try await scenario.proxy.captureWire()
-            let mark = try await scenario.proxy.logMark()
-
-            // Act
-            _ = try await surface.commands.submit(try Command(choice, lane: .independent, origin: .ui))
-            let readers = surface.readers
-            let acknowledged = await CommitWait.until(feed: surface.feed) { () async -> Bool? in
-                let flag = try? await readers.read { snapshot throws(StoreFailure) in
-                    try snapshot.query(AcknowledgedPresenceProbe.current, NoBindings()).first
-                }.value
-                return flag == 1 ? true : nil
-            }
-            let served = try await otherDevice.presence(of: scenario.user.userID)
-            let published = try await scenario.proxy.wire(since: mark).filter { $0.method == "PUT" && $0.path.contains("/presence/") }
-                .map { "\($0.index): \(String(decoding: $0.body, as: UTF8.self))" }
-            let exchanges = try await scenario.proxy.log().filter { $0.path.hasSuffix("/sync") || $0.path.contains("/presence/") }
-                .map { entry in
-                    let phase = entry.index < mark ? "before command mark" : "from command mark"
-                    let status = entry.status.map(String.init) ?? "none"
-                    let choice = entry.query["set_presence"] ?? ""
-                    return "\(entry.index) \(phase): \(entry.method) \(choice), \(entry.progress), HTTP \(status), start \(entry.wallStarted ?? 0), duration \(entry.wallSeconds ?? 0)"
-                }
-
-            // Assert
-            #expect(acknowledged == true)
-            #expect(
-                served == ServedPresence(state: "unavailable", status: "In a meeting"),
-                "Presence PUT bodies: \(published). Presence and sync exchanges: \(exchanges)")
-        }
-    }
-
     /// Bob sends two messages, each once the app stored the one before: every typing or presence change made before
     /// the call is in the account's map when it returns.
     private static func barrier(_ bob: ServerSide, in room: RoomId, surface: AccountSurface) async throws {

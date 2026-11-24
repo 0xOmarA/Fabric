@@ -121,7 +121,7 @@ package enum SetupButtonFace {
     /// Pads a decorative method image by the measured gap before the button's native title.
     package static func spaced(_ image: NSImage, gap: CGFloat) -> NSImage {
         let size = NSSize(width: image.size.width + gap, height: image.size.height)
-        let padded = NSImage(size: size, flipped: false) { _ in
+        let padded = NSImage(size: size, flipped: false) { @Sendable _ in
             image.draw(in: NSRect(origin: .zero, size: image.size))
             return true
         }

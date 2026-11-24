@@ -437,7 +437,7 @@ private final class StripTabButton: ActionButtonView {
 
     /// Uses the same foreground role for a tab's title and its decorative symbol.
     private func drawGlyph(_ image: NSImage, at origin: CGPoint, ink: NSColor) {
-        let tinted = NSImage(size: image.size, flipped: false) { area in
+        let tinted = NSImage(size: image.size, flipped: false) { @Sendable area in
             image.draw(in: area)
             ink.set()
             area.fill(using: .sourceAtop)

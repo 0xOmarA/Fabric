@@ -6,31 +6,31 @@ nonisolated package enum WindowShortcuts {
     /// menuAbout command.
     package static let about = ShortcutCommand(
         "window.about", title: .key(.menuAbout), keys: [],
-        action: .responderChain("showAboutFabric:", tag: 0))
+        scope: .application, action: .responderChain("showAboutFabric:", tag: 0))
 
     /// menuSettings command.
     package static let settings = ShortcutCommand(
-        "window.settings", title: .key(.menuSettings), keys: [MenuKeyEquivalent(",", [.command])], slackRows: [4],
+        "window.settings", title: .key(.menuSettings), keys: [MenuKeyEquivalent(",", [.command])], scope: .application, slackRows: [4],
         action: .fabric(.openSettings, tag: 0), trace: .windowAndNavigation)
 
     /// menuHideFabric command.
     package static let hideFabric = ShortcutCommand(
-        "window.hideFabric", title: .key(.menuHideFabric), keys: [MenuKeyEquivalent("h", [.command])], slackRows: [104],
+        "window.hideFabric", title: .key(.menuHideFabric), keys: [MenuKeyEquivalent("h", [.command])], scope: .application, slackRows: [104],
         action: .responderChain("hide:", tag: 0))
 
     /// menuHideOthers command.
     package static let hideOthers = ShortcutCommand(
-        "window.hideOthers", title: .key(.menuHideOthers), keys: [MenuKeyEquivalent("h", [.command, .option])], slackRows: [105],
+        "window.hideOthers", title: .key(.menuHideOthers), keys: [MenuKeyEquivalent("h", [.command, .option])], scope: .application, slackRows: [105],
         action: .responderChain("hideOtherApplications:", tag: 0))
 
     /// menuShowAll command.
     package static let showAll = ShortcutCommand(
         "window.showAll", title: .key(.menuShowAll), keys: [],
-        action: .responderChain("unhideAllApplications:", tag: 0))
+        scope: .application, action: .responderChain("unhideAllApplications:", tag: 0))
 
     /// menuQuit command.
     package static let quit = ShortcutCommand(
-        "window.quit", title: .key(.menuQuit), keys: [MenuKeyEquivalent("q", [.command])], slackRows: [21],
+        "window.quit", title: .key(.menuQuit), keys: [MenuKeyEquivalent("q", [.command])], scope: .application, slackRows: [21],
         action: .responderChain("terminate:", tag: 0))
 
     /// menuNewMessage command.
@@ -60,7 +60,7 @@ nonisolated package enum WindowShortcuts {
 
     /// menuCloseWindow command.
     package static let closeWindow = ShortcutCommand(
-        "window.closeWindow", title: .key(.menuCloseWindow), keys: [MenuKeyEquivalent("w", [.command])], slackRows: [18],
+        "window.closeWindow", title: .key(.menuCloseWindow), keys: [MenuKeyEquivalent("w", [.command])], scope: .application, slackRows: [18],
         action: .responderChain("performClose:", tag: 0))
 
     /// menuUndo command.
@@ -372,27 +372,27 @@ nonisolated package enum WindowShortcuts {
     /// menuFabricWindow command.
     package static let fabricWindow = ShortcutCommand(
         "window.fabricWindow", title: .key(.menuFabricWindow), keys: [],
-        action: .fabric(.showMainWindow, tag: 0), trace: .windowAndNavigation)
+        scope: .application, action: .fabric(.showMainWindow, tag: 0), trace: .windowAndNavigation)
 
     /// menuCallWindow command.
     package static let callWindow = ShortcutCommand(
         "window.callWindow", title: .key(.menuCallWindow), keys: [],
-        action: .fabric(.showCallWindow, tag: 0), trace: .feature("Calls (voice and video)"))
+        scope: .application, action: .fabric(.showCallWindow, tag: 0), trace: .feature("Calls (voice and video)"))
 
     /// menuAnswerCall command.
     package static let answerCall = ShortcutCommand(
         "window.answerCall", title: .key(.menuAnswerCall), keys: [],
-        action: .fabric(.answerCall, tag: 0), trace: .feature("Calls (voice and video)"))
+        scope: .application, action: .fabric(.answerCall, tag: 0), trace: .feature("Calls (voice and video)"))
 
     /// menuDeclineCall command.
     package static let declineCall = ShortcutCommand(
         "window.declineCall", title: .key(.menuDeclineCall), keys: [],
-        action: .fabric(.declineCall, tag: 0), trace: .feature("Calls (voice and video)"))
+        scope: .application, action: .fabric(.declineCall, tag: 0), trace: .feature("Calls (voice and video)"))
 
     /// menuFabricHelp command.
     package static let fabricHelp = ShortcutCommand(
         "window.fabricHelp", title: .key(.menuFabricHelp),
-        keys: ["/", "ö", "・", "'", "à"].map { MenuKeyEquivalent($0, [.command]) }, slackRows: [98],
+        keys: ["/", "ö", "・", "'", "à"].map { MenuKeyEquivalent($0, [.command]) }, scope: .application, slackRows: [98],
         action: .fabric(.showFabricHelp, tag: 0), trace: .windowAndNavigation)
 
     /// The rebuilt Help menu's second label for the same window, with one key assignment on Fabric Help.
@@ -402,22 +402,22 @@ nonisolated package enum WindowShortcuts {
     /// menuExportLogs command.
     package static let exportLogs = ShortcutCommand(
         "window.exportLogs", title: .key(.menuExportLogs), keys: [],
-        action: .fabric(.exportLogs, tag: 0), trace: .feature("Health tiers, quit sheet, export logs"))
+        scope: .application, action: .fabric(.exportLogs, tag: 0), trace: .feature("Health tiers, quit sheet, export logs"))
 
     /// menuReportProblem command.
     package static let reportProblem = ShortcutCommand(
         "window.reportProblem", title: .key(.menuReportProblem), keys: [],
-        action: .fabric(.reportProblem, tag: 0), trace: .feature("Health tiers, quit sheet, export logs"))
+        scope: .application, action: .fabric(.reportProblem, tag: 0), trace: .feature("Health tiers, quit sheet, export logs"))
 
     /// menuContactServerSupport command.
     package static let contactServerSupport = ShortcutCommand(
         "window.contactServerSupport", title: .key(.menuContactServerSupport), keys: [],
-        action: .fabric(.contactServerSupport, tag: 0), trace: .feature("Contact Server Support"))
+        scope: .application, action: .fabric(.contactServerSupport, tag: 0), trace: .feature("Contact Server Support"))
 
     /// Window › Bring All to Front.
     package static let bringAllToFront = ShortcutCommand(
         "window.bringAllToFront", title: .key(.menuBringAllToFront), keys: [],
-        action: .application("arrangeInFront:"))
+        scope: .application, action: .application("arrangeInFront:"))
 
     /// Filter by one of the rail's numbered spaces.
     package static func space(_ slot: SpaceSlot) -> ShortcutCommand {

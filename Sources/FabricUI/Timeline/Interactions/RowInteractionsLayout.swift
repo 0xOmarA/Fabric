@@ -169,7 +169,7 @@ enum InteractionInk {
     /// `image` filled with `colour` where it is opaque.
     @MainActor
     static func tinted(_ image: NSImage, _ colour: NSColor) -> NSImage {
-        NSImage(size: image.size, flipped: false) { rect in
+        NSImage(size: image.size, flipped: false) { @Sendable rect in
             image.draw(in: rect)
             colour.set()
             rect.fill(using: .sourceAtop)

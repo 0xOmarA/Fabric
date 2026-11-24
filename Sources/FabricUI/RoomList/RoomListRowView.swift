@@ -929,7 +929,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         } else if item != nil {
             switch density {
             case .compact: layoutCompact()
-            case .standard: layoutStandard()
+            case .standard:
+                layoutStandard()
+                toolTip = RoomListText.helpTag(peer: item?.directPeer, truncated: nil)
             }
         }
         layoutSwipe()
@@ -972,7 +974,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let nameWidth = widths?.nameWidth ?? min(name.frame.width, max(available - suffixWidth, 0))
         let inviterWidth = widths?.inviterWidth ?? suffix.frame.width
         suffix.isHidden = suffix.stringValue.isEmpty || inviterWidth == 0
-        toolTip = widths?.isTruncated == true ? spokenLabel : nil
+        toolTip = RoomListText.helpTag(peer: item?.directPeer, truncated: widths?.isTruncated == true ? spokenLabel : nil)
         place(name, NSRect(x: nameX, y: ((height - lineHeight) / 2).rounded(), width: nameWidth, height: lineHeight))
         let suffixY = name.frame.minY + (lineHeight - suffix.frame.height) / 2 + SidebarRowMetrics.suffixBaselineAdjustment
         place(suffix, NSRect(x: name.frame.maxX + suffixGap, y: suffixY, width: inviterWidth, height: suffix.frame.height))

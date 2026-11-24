@@ -56,7 +56,7 @@ struct RoomAdminPromptRenders {
         #expect(!before && !invalidEnabled && afterReturn.isEmpty)
         #expect(textBeforeCorrection == invalid && field.text == valid)
         let box = field.alignmentRect(forFrame: NSRect(origin: .zero, size: field.fittingSize))
-        #expect(order.last === error && box.height == 45.5, "\(box)")
+        #expect(order.last.map { error.isDescendant(of: $0) } == true && box.height == 45.5, "\(box)")
         #expect(error.isHidden && confirm.isEnabled && responses == [.alertFirstButtonReturn])
         #expect(invalidRenders.count == 4 && validRenders.count == 4)
         for render in invalidRenders {

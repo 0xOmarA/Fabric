@@ -4,7 +4,7 @@ internal import FabricSync
 internal import Observation
 internal import Foundation
 
-/// A room's member list (ES 1.8.2 inspector; DC 9.3): joined then invited members with their disambiguated names,
+/// A room's member list (ES 1.8.2 inspector; DC 9.3): joined then invited members with their names alone and asides,
 /// paged; the requests to join (`knock`) apart, since they lead the list; how many members are invited and how many
 /// ask to join, so a paged list counts every group in full; whether the list is complete; and the room's pending
 /// third-party invitations (`PendingThirdPartyInvites`), which the full list shows in its Invited group.
@@ -16,7 +16,7 @@ internal import Foundation
 /// (`openingAPartialMemberListLoadsAllMembers`). Updates arrive through the per-frame pipeline like every list.
 ///
 /// ```swift
-/// let members = MemberListModel(room: room, reader: pool, feed: feed, scheduler: scheduler, loading: surface.memberLoading)
+/// let members = MemberListModel(room: room, own: account, reader: pool, feed: feed, scheduler: scheduler, loading: surface.memberLoading)
 /// if case .partial = members.coverage { showLoadingAllMembers() }
 /// ```
 package final class MemberListModel: Observable {
@@ -40,13 +40,16 @@ package final class MemberListModel: Observable {
     /// The request's task.
     private let tasks: ModelTasks
 
-    /// The member list of `room`, asking `loading` for the whole list when the first read finds it partial.
-    package init(room: RoomId, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling, loading: any MemberListLoading) {
+    /// The member list of `room` as the account `own` sees it (nil names no account, which gives only exact namesakes
+    /// their aside), asking `loading` for the whole list when the first read finds it partial.
+    package init(
+        room: RoomId, own: UserId?, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling, loading: any MemberListLoading
+    ) {
         tasks = ModelTasks(census: feed.census)
         self.room = room
         self.loading = loading
         query = LiveQuery(
-            definition: MemberListDefinition(), parameters: MemberListParameters(room: room, rows: PageRows(clamping: Self.pageRows)),
+            definition: MemberListDefinition(own: own), parameters: MemberListParameters(room: room, rows: PageRows(clamping: Self.pageRows)),
             reader: reader, feed: feed, scheduler: scheduler)
         query.start { [weak self] application in
             self?.applied(application)
@@ -186,8 +189,13 @@ nonisolated package enum MemberLoadRequest: Sendable, Equatable {
 /// The member list's live query: the page, the coverage and the pending third-party invitations in one snapshot, rebuilt
 /// when the room's membership, its names or its state (third-party invitations and the tokens that bind them) change.
 nonisolated package struct MemberListDefinition: LiveQueryDefinition {
-    /// The definition.
-    package init() {}
+    /// The account the list is read for, whose server decides who is from elsewhere (`PersonAsides.inConversation`).
+    package let own: UserId?
+
+    /// The definition for the account `own`.
+    package init(own: UserId?) {
+        self.own = own
+    }
 
     /// Membership, the summary projection's member names, and room state for the third-party invitations.
     package var interest: Set<InputKind> {
@@ -218,16 +226,30 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
         var leading: [MemberListItem] = []
         for user in parameters.leading {
             if let row = try snapshot.query(MemberLeadQuery.joined, FabricStore.Parameters(nid.value, user.rawValue)).first {
-                leading.append(MemberListItem(row: row))
+                leading.append(try MemberListItem(row: row, room: parameters.room, own: own, in: snapshot))
             }
         }
         let invited = try snapshot.query(MemberShareQuery.ofMembership, FabricStore.Parameters(nid.value, Membership.invite.rawValue)).first ?? 0
         let knocks = try snapshot.query(MemberShareQuery.ofMembership, FabricStore.Parameters(nid.value, Membership.knock.rawValue)).first ?? 0
         return MemberListPage(
-            members: page.map { MemberListItem(row: $0) }, knocking: knocking.map { MemberListItem(row: $0) }, completeness: coverage.completeness,
+            members: try Self.items(page, room: parameters.room, own: own, in: snapshot),
+            knocking: try Self.items(knocking, room: parameters.room, own: own, in: snapshot),
+            completeness: coverage.completeness,
             present: coverage.present.map(MemberCount.counted) ?? .notCounted, invited: Int(invited), knocks: Int(knocks),
             more: rows.count > limit.value ? .available : .complete, pendingInvites: try PendingThirdPartyInvites.read(of: parameters.room, in: snapshot),
             leading: leading)
+    }
+
+    /// The items of `rows`.
+    private static func items(_ rows: [MemberPageRow], room: RoomId, own: UserId?, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> [MemberListItem]
+    {
+        var items: [MemberListItem] = []
+        items.reserveCapacity(rows.count)
+        for row in rows {
+            items.append(try MemberListItem(row: row, room: room, own: own, in: snapshot))
+        }
+        return items
     }
 
     /// The page of the members `parameters.filter` finds: the room's joined, invited and knocking members read in full
@@ -242,12 +264,13 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
         var leading: [MemberListItem] = []
         for user in parameters.leading {
             if let row = try snapshot.query(MemberLeadQuery.joined, FabricStore.Parameters(room, user.rawValue)).first, filter.matches(row) {
-                leading.append(MemberListItem(row: row))
+                leading.append(try MemberListItem(row: row, room: parameters.room, own: own, in: snapshot))
             }
         }
         let invited = present.filter { $0.membership == .invite }.count
         return MemberListPage(
-            members: present.prefix(limit).map { MemberListItem(row: $0) }, knocking: knocking.prefix(limit).map { MemberListItem(row: $0) },
+            members: try Self.items(Array(present.prefix(limit)), room: parameters.room, own: own, in: snapshot),
+            knocking: try Self.items(Array(knocking.prefix(limit)), room: parameters.room, own: own, in: snapshot),
             completeness: completeness, present: .counted(Int64(present.count)), invited: invited, knocks: knocking.count,
             more: present.count > limit ? .available : .complete,
             pendingInvites: try PendingThirdPartyInvites.read(of: parameters.room, in: snapshot), leading: leading)
@@ -348,17 +371,30 @@ nonisolated package struct MemberListItem: Sendable, Identifiable, Equatable {
     package let label: SenderLabel
     /// The member's avatar.
     package let avatar: RoomAvatar
+    /// What the row shows dimmed beside the name: the user ID while another member in the room now has exactly the
+    /// member's name, else the server of someone from another server whose name looks like someone the account knows
+    /// (`PersonAsides.inConversation`).
+    package var aside: PersonAside? = nil
 
     /// The stored time of a request to join, if applicable.
     package let requestedAt: ServerInstant?
     /// The request's reason as supplied by the person.
     package let requestReason: UserText?
 
-    /// The item of a page row.
-    init(row: MemberPageRow) {
+    /// The item of a page row, named alone (`PersonName`), with the aside `snapshot` gives a member the room tells apart
+    /// from another (the stored name carries their user ID) or, for the account `own`, a named member from another
+    /// server; a member of the account's server whose stored name carries no user ID has none, so it is not read.
+    init(row: MemberPageRow, room: RoomId, own: UserId?, in snapshot: borrowing ReadTransaction) throws(StoreFailure) {
         id = row.user
         membership = row.membership
-        label = row.name.map { .named(UserText($0)) } ?? .userId(row.user)
+        label = row.name.map { .named(UserText(PersonName.alone($0))) } ?? .userId(row.user)
+        if let name = row.name {
+            let namesake = name.hasSuffix(" (\(row.user.rawValue))")
+            let elsewhere = own.map { $0.server != row.user.server } ?? false
+            if namesake || elsewhere {
+                aside = try PersonAsides.inConversation(of: row.user, in: room, own: own, store: snapshot)
+            }
+        }
         avatar = row.avatar.map(RoomAvatar.media) ?? .none
         requestedAt = row.requestedAt
         requestReason = row.requestReason
