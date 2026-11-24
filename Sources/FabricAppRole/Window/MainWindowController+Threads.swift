@@ -263,10 +263,25 @@ extension MainWindowController {
         threadCardOpening = opening
         let heldRoot = self.timeline.model?.room == timeline.room ? TimelineItem.row(.item(.event(root)), in: self.timeline.displayed) : nil
         if let heldRoot, place == nil {
-            showThread(opening, rootItem: heldRoot, session: session)
-            return
+            // The card shows once its thread's first read answers, so its first frame holds the root and every reply the
+            // store has, in one frame with the conversation's new width (the owner's report of 2026-11-24: the replies
+            // arrived after the card). A read slower than the clear 150 ms shows the root the conversation draws alone.
+            opening.heldRoot = heldRoot
+            showHeldRootAfterTheLoadingDelay(opening)
         }
         waitForThreadRoot(thread.model)
+    }
+
+    /// Shows the card with the root the conversation draws when the thread's first read has not answered after the clear
+    /// 150 ms, as it showed at once before the card waited for that read.
+    private func showHeldRootAfterTheLoadingDelay(_ opening: ThreadCardOpening) {
+        let clock = OpenedClock.continuous(of: parts.time)
+        tasks.spawn { [weak self, weak opening] in
+            guard (try? await clock.sleep(for: .seconds(MotionToken.loadingDelay.seconds))) != nil,
+                let self, let opening, self.isCurrent(opening), let held = opening.heldRoot, let session = self.session
+            else { return }
+            self.showThread(opening, rootItem: held, session: session)
+        }
     }
 
     /// Once the local read has no root, the requested thread's right card takes over while the event is fetched.
@@ -380,7 +395,14 @@ extension MainWindowController {
                 }
             }
         }
+        if opening.heldRoot != nil, case .loading = content {
+            return
+        }
         guard case .read(let item?) = model.threadRoot else {
+            if let held = opening.heldRoot {
+                showThread(opening, rootItem: held, session: session)
+                return
+            }
             if opening.attempt == 0 {
                 switch content {
                 case .loaded, .failedKeeping, .failed: showPendingThreadRoot(opening, in: session)
@@ -456,7 +478,7 @@ extension MainWindowController {
         // it was.
         self.timeline.openThreadRoot = root
         if opening.place == nil || !split.isRightCardShown {
-            split.showRightCard(true, animated: true)
+            split.showRightCard(true)
         }
         if opening.place != nil {
             sideCard.view.layoutSubtreeIfNeeded()
@@ -536,13 +558,13 @@ extension MainWindowController {
     /// Closes the thread card, its composer's draft saved at once (as `releaseThreadForOtherContent()` saves it), so the
     /// thread opened again shows what was typed in its last 2 s. When F6 gave the card focus, focus returns to the owner
     /// it came from, as Escape in the right card does (3.32.5); otherwise it goes to the conversation's timeline.
-    package func closeThread(animated: Bool = true) {
+    package func closeThread() {
         threadCardOpening = nil
         guard case .thread = inspector.content else {
             return
         }
         saveThreadDraft()
-        split.showRightCard(false, animated: animated)
+        split.showRightCard(false)
         sideCard.slots.clear(.header)
         inspector.clear()
         threadCard.clear()
@@ -578,7 +600,7 @@ extension MainWindowController {
     /// header leaves the slot and its timeline and composer let go of the thread, so no dead header stays over an
     /// empty body and no other account's thread stays alive.
     func clearInspector() {
-        closeThread(animated: false)
+        closeThread()
         inspector.clear()
     }
 
@@ -600,7 +622,7 @@ extension MainWindowController {
             return
         }
         let opening = threadCardOpening
-        closeThread(animated: false)
+        closeThread()
         threadCardOpening = opening
     }
 
@@ -658,6 +680,9 @@ final class ThreadCardOpening {
     var readAfterFetch: UInt64?
     /// Whether this attempt has ended in a visible failure.
     var didFail = false
+    /// The root as the conversation draws it, when it does: the card shows it alone if the thread's first read is slower
+    /// than the clear 150 ms.
+    var heldRoot: TimelineItem?
 
     /// A thread to show once its destination is ready.
     init(

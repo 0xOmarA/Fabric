@@ -43,9 +43,11 @@ struct ThreadReplyBoxCompositionTests {
         #expect(longFrames.list.minY == longFrames.box.maxY + ComposerLayout.listGap)
     }
 
-    /// The root has a first frame, but the editor only first appears at the measured reply position.
+    /// A thread whose replies the store holds opens whole (the owner's report of 2026-11-24: the replies arrived after
+    /// the card): the card's first shown state holds the root and every reply, its reply box visible where it rests,
+    /// with no placeholder; nothing moves afterwards, and the box takes the keyboard.
     @Test(arguments: [1, 3])
-    func knownRepliesNeverMoveAnAlreadyVisibleEditor(replies: Int) async throws {
+    func aKnownThreadOpensWholeWithItsEditorInPlace(replies: Int) async throws {
         // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: replies)
         let room = try #require(open.rooms.first)
@@ -53,40 +55,31 @@ struct ThreadReplyBoxCompositionTests {
         let window = open.window
         let card = window.threadCard
         let key = TimelineKey(account: open.account.key, room: room, thread: .main)
+        let placeholder = { card.view.subviews.compactMap { $0 as? ThreadPanelState }.first { !$0.isHidden } != nil }
 
         // Act
         window.openThread(ThreadCardCompositionTests.root, in: key)
-        card.view.layoutSubtreeIfNeeded()
-        let rootFirst = card.timeline.displayed.map(\.id) == [.item(.event(ThreadCardCompositionTests.root))]
-        let hiddenWhileMeasuring = card.composerSurface.isHidden
-        let noEarlyFocus = window.window?.firstResponder !== card.composer?.textView
-        let visiblePlaceholder = {
-            card.view.subviews.compactMap { $0 as? ThreadPanelState }.first { !$0.isHidden }
-        }
-        await open.scene.time.advance(by: .milliseconds(149))
-        let showedEarly = visiblePlaceholder() != nil
-        await open.scene.time.advance(by: .milliseconds(1))
-        let heldRows = card.timeline.displayed.count == 1 && card.composerSurface.isHidden
-        let waited = visiblePlaceholder() != nil
-        var firstVisibleEditor: CGRect?
+        var first: (rows: Int, editor: CGRect, hidden: Bool, placeholder: Bool)?
         await open.scene.settle {
-            card.view.layoutSubtreeIfNeeded()
-            if !card.composerSurface.isHidden, firstVisibleEditor == nil {
-                firstVisibleEditor = card.composerSurface.frame
+            if first == nil, window.split.isRightCardShown {
+                card.view.layoutSubtreeIfNeeded()
+                first = (card.timeline.displayed.count, card.composerSurface.frame, card.composerSurface.isHidden, placeholder())
             }
-            return card.timeline.displayed.count == replies + 1 && !card.composerSurface.isHidden
+            return first != nil
         }
+        _ = await open.scene.rest()
+        card.view.layoutSubtreeIfNeeded()
         let finalEditor = card.composerSurface.frame
+        let finalRows = card.timeline.displayed.count
         let replyGap = card.timeline.view.frame.minY - finalEditor.maxY
         let tookFocus = window.window?.firstResponder === card.composer?.textView
         await open.close()
 
         // Assert
-        #expect(rootFirst)
-        #expect(hiddenWhileMeasuring && noEarlyFocus)
-        #expect(!showedEarly && heldRows && waited)
-        let first = try #require(firstVisibleEditor)
-        #expect(abs(first.minY - finalEditor.minY) <= 1)
+        let shown = try #require(first)
+        #expect(shown.rows == replies + 1 && finalRows == replies + 1, "first \(shown.rows) rows, at rest \(finalRows)")
+        #expect(!shown.hidden && !shown.placeholder)
+        #expect(abs(shown.editor.minY - finalEditor.minY) <= 1, "first \(shown.editor), at rest \(finalEditor)")
         #expect(replyGap == 10)
         #expect(tookFocus)
     }

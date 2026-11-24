@@ -14,19 +14,23 @@ internal import FabricUI
 /// read up to the newest reply the card showed (replying is an explicit act). No "Also send to" box: Matrix has no
 /// thread broadcast.
 extension ThreadListViewController {
-    /// The resting box's height, inside the card.
-    static let replyRestHeight = ThreadCardReplyMetrics.height
-    /// The box's inset from the card's sides, and its space below.
-    static let replyInset = ThreadCardReplyMetrics.inset
+    /// The reply field's sides in the card: the avatar column's edge, where the message box beside a conversation stands
+    /// too (`ComposerLayout.sideInset`).
+    static let replyFieldInset = ComposerLayout.sideInset
+    /// The live message box's own space around its box: its side insets and the strip under it.
+    static let replyEditorInsets = NSEdgeInsets(top: 0, left: ComposerLayout.sideInset, bottom: ComposerLayout.bottomInset, right: ComposerLayout.sideInset)
 
-    /// The height of the reply row of the card of `root`: the live composer's while the card holds it, the resting box's
-    /// otherwise.
+    /// The height of the reply row of the card of `root`: the field's gaps above and below (the same in both states)
+    /// around the live box's height while the card holds it, the resting field's otherwise.
     func replyHeight(of root: EventId) -> CGFloat {
+        let gaps = ThreadCardReplyMetrics.topGap + ThreadCardReplyMetrics.bottomGap
         guard replyingIn == root else {
-            return Self.replyRestHeight + Self.replyInset
+            return ThreadCardReplyMetrics.height + gaps
         }
-        replySurface.frame.size.width = max(table.bounds.width - 2 * Self.replyInset, 1)
-        return replySurface.accessoryHeight(cardHeight: max(scrollView.contentSize.height, 1)) + Self.replyInset
+        let insets = Self.replyEditorInsets
+        replySurface.frame.size.width = max(table.bounds.width - 2 * Self.replyFieldInset + insets.left + insets.right, 1)
+        let box = replySurface.accessoryHeight(cardHeight: max(scrollView.contentSize.height, 1)) - insets.top - insets.bottom
+        return box + gaps
     }
 
     /// Puts the live composer of the thread of `root` in its card's box, focused: the composer the window makes for the
@@ -87,7 +91,13 @@ extension ThreadListViewController {
             return
         }
         rowMeasurements[rows[index].id] = measure(of: rows[index], width: width)
-        table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
+        // The card grows in the frame the box goes live in: NSTableView animates a changed height by default, which drew
+        // the rows below the box at their old places for a quarter of a second.
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0
+            context.allowsImplicitAnimation = false
+            table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
+        }
         if let view = table.rowView(atRow: index, makeIfNecessary: false) {
             configure(view, at: index)
         }

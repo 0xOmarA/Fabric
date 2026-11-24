@@ -258,7 +258,6 @@ struct CenteredTextCoverageTests {
         "MessageReplyInk",
         "TimelineClipView",
         "MessageExplanation",
-        "RightCardTransition",
         "ReactionPickerPlacement",
         "ListWidthTransition",
         "FileEntryCard",
@@ -374,6 +373,7 @@ struct CenteredTextCoverageTests {
         "FormActivityViewport",
         "ControlClickReach",
         "SplitDividerFocusStop",
+        "FormRowPlaceholder",
     ]
 
     /// Every catalogued component has exactly one place here, and every name here is in the catalogue.

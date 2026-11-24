@@ -525,7 +525,7 @@ extension MainWindowController: MenuCommandHandling {
         releaseThreadForOtherContent()
         inspector.show(content, controller: controller)
         sideCard.header.show(title: Self.sideCardTitle(of: content))
-        split.showRightCard(true, animated: true)
+        split.showRightCard(true)
     }
 
     /// The account was locked: the right card closes and lets go of the thread, profile or details it showed, since a
@@ -856,6 +856,8 @@ package enum PresentedFormKind {
     /// An encryption input sheet (Enter Recovery Key…, Import Keys…, Set Up Recovery…) opened from an unreadable message's
     /// fix or the foot's reminder.
     case encryption(EncryptionSheet)
+    /// Tags › New Tag… of a conversation (DESIGN 3.4.6).
+    case newTag(room: RoomId)
 
     /// What quitting with the form open loses, said as the question over it says it (`FabricApplication`), or nil when
     /// it loses nothing (an Activity sheet, Manage Packs, an encryption or server-support sheet), so a quit takes it down without
@@ -866,7 +868,7 @@ package enum PresentedFormKind {
         case .invite: AppCopy.quitLosesInvitations
         case .report: AppCopy.quitLosesReport
         case .authentication, .reauthentication, .addAccount: AppCopy.quitCancelsAuthentication
-        case .activityLines, .managePacks, .encryption, .serverSupport: nil
+        case .activityLines, .managePacks, .encryption, .serverSupport, .newTag: nil
         }
     }
 
@@ -875,7 +877,7 @@ package enum PresentedFormKind {
     var holdsTypedText: Bool {
         switch self {
         case .createRoom, .invite, .report, .addAccount: true
-        case .authentication, .reauthentication, .activityLines, .managePacks, .encryption, .serverSupport: false
+        case .authentication, .reauthentication, .activityLines, .managePacks, .encryption, .serverSupport, .newTag: false
         }
     }
 

@@ -458,7 +458,7 @@ extension MainWindowController {
     }
 
     /// A person's name as the open details show it: the member row's, the panel's, else the user ID.
-    private func personName(of user: UserId) -> String {
+    func personName(of user: UserId) -> String {
         if let member = details.feed?.shown?.groups.flatMap(\.members).first(where: { $0.id == user }) {
             return member.name
         }

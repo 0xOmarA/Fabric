@@ -3163,7 +3163,7 @@ For readers of citations to revision 2's 2.9:
 |-------|--------|---------------|
 | Hover bar appears | a fade over `quick`, no delay, no bounce (R8: hosted SwiftUI glass draws nothing offscreen, so no `glassEffectTransition`) | fade |
 | Menus, popovers, sheets | the system's presentations, springing from their control | system |
-| Right card opens | slides in over `standard` | crossfade over `quick` |
+| Right card opens or closes | none: in one frame, as Slack's side panel (the owner's report of 2026-11-24) | none |
 | Composer grows or shrinks | `glassEffectID` morph over `standard` | instant |
 | Composer becomes the inline editor | matched geometry from the composer's glass to the row's editor over `standard` | crossfade over `quick` |
 | Sticky date pill | the content pill crossfades into glass as it detaches (`quick`); fades after `datePillLinger` | appears and hides with no fade |
@@ -6162,8 +6162,10 @@ of the message's More actions menu [C65].
   root, replies kept).
 - The typing line [C59] never shows in the thread card: `m.typing` carries no
   thread, so it would name people typing anywhere in the room.
-- Motion: the card slides in from the trailing edge while the conversation
-  card narrows, `standard`; the gutter stays 8 pt. Reduce Motion: crossfade.
+- Motion: none. The card opens and closes in one frame: the first frame after
+  the request shows the conversation at its new width, the card in place with
+  the root and the replies the store holds, and the opened message where it
+  stood; the gutter stays 8 pt.
 - Keyboard and VoiceOver: the card is a landmark labelled "Thread, 4
   replies"; F6 moves focus between the rail, the list, the conversation, the
   thread card and the composers; ⌘R inside the card replies within the
@@ -6227,7 +6229,12 @@ of the message's More actions menu [C65].
   move to the top, and the panel opening the thread (and the other way).
   Only the card being typed in holds the live composer; every other card
   draws the box at rest (a 44 pt box with `composerEdge` and "Reply…"),
-  which goes live on a click or a press; when the panel shows the thread,
+  which goes live on a click or a press. At rest and live the box has one
+  set of edges: its sides at the avatars' edge (20 pt in from the card's),
+  its top 4 pt under the last reply, and 20 pt between it and the card's
+  bottom edge (the composer's own bottom inset, which holds its typing line
+  and new-line hint while live); going live only grows it downward, in one
+  frame. When the panel shows the thread,
   the panel's composer takes the focus instead (one composer per thread).
   Going live sends nothing; Return sends one reply through the composer's
   own path, which shows in the card, and then one threaded receipt reads
@@ -8814,7 +8821,7 @@ Every item is centred on x 36.
 | Store cannot open | [S31]'s full-page state replaces the list pane and the cards: one card from 8 pt after the rail to the trailing gutter, holding a centred 48 pt `externaldrive.badge.exclamationmark`, a 22 pt Bold headline, one sentence and its actions. The toolbar is hidden (`window.toolbar?.isVisible = false`). The rail shows only the account tile, so another account can be chosen [S19] |
 | Account locked (the window's account is `session(.restricted(.locked))`, [S20]; CR-W14-25) | W14.13's two locked views in place of the list pane's contents and the conversation card, hosted from `LockedAccountSlots.sidebar` and `.pane`, which the shell reads from the account's `SessionPresentation` (ES 1.4.2); no composer and no right card. Disabled: the search field, Back and Forward, the rail's tabs, space tiles and +, File > New Message, New Group or Room…, Create Space… and Browse Public Rooms…, View's view, scope and filter items [S5], and Edit > Find's Search, Find in Conversation, Find Next and Find Previous, since the list and conversation they act on are not drawn. The account tile still switches accounts. From the first frame after a relaunch while the stored lock holds; back to the list, as it was, when the session is `active` again |
 | Offline | the normal window plus the footer line [C36 Health line] |
-| Right card open | the conversation card narrows by 408 pt (400 plus the gutter); the right card slides in from the trailing edge (`standard`, a crossfade under Reduce Motion) |
+| Right card open | the conversation card narrows by 408 pt (400 plus the gutter) and the right card shows in its place, in one frame |
 | Narrow window (below 1100 pt) | opening the right card collapses the list pane (3.3.3) |
 | Narrow window (below 980 pt) | no gutters (3.3.1); search results replace the conversation and Back returns [S6] |
 | Wide window (1680 x 1050) | message text stops at its 820 pt measure [S8]; extra width is margin on the trailing side of the card |
@@ -8846,7 +8853,7 @@ conversations"); the space tiles are a list named "Spaces" [S5]; + reads
 button". The right card is a landmark named "Thread" or the person's name.
 Check: `everyControlHasALabelAndTooltip` (3.0) with these labels.
 
-Motion: the right card slides in and out (`standard`); the list pane
+Motion: the right card opens and closes in one frame; the list pane
 collapses with the system's animation; the icon-only snap uses `standard`;
 the field never moves. Check: 2.10's checks.
 
@@ -11231,8 +11238,9 @@ replaces them only if the probe shows it draws exactly this. Not glass.
 | Files | `square.3.layers.3d` | | photos, videos and documents | 3.13.8 |
 
 - A joined or held conversation shows all four: received content is always shown (3.0), and a tab never appears late,
-  so the row never moves. Pins gains its count with the first displayable pin. A preview or an invite shows Messages
-  only.
+  so the row never moves. Pins gains its count with the first displayable pin. The tabs are spaced evenly by what
+  they show: the count takes room only while it shows, and Files moves with it in the same frame. A preview or an
+  invite shows Messages only.
 - Choosing Threads, Pins or Files replaces the message list in the card; the composer and the typing line hide, and
   the draft is kept. Choosing Messages brings the list back at the scroll position it had. Selecting another
   conversation, or opening one from a link, a search result or a notification, shows its Messages tab.
@@ -14306,7 +14314,7 @@ leave enables it again. Over a held row the details show what the account receiv
   group named "Profile"; the tab row is a tab group; each page is a group named by its title; the Members table and
   Shared conversations are lists; member rows read name, "you" where it applies, verification, presence, status and
   role, with the member menu's items as custom actions.
-- Motion: the sheet uses the system presentation; the profile panel slides in over `standard` (0.25 s); tab switches
+- Motion: the sheet uses the system presentation; the profile panel opens in one frame; tab switches
   crossfade over `quick` (0.15 s); pages push and pop with the navigation slide. Under Reduce Motion, fades.
 
 #### 3.13.19 Gating

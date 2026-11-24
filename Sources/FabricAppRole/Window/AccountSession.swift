@@ -828,6 +828,15 @@ package final class AccountSession {
         return made
     }
 
+    /// A live reading of `room`'s power rules, for a form that follows them while it shows (Add People's Add, C-87); nil
+    /// once the followers stopped.
+    package func roomCapabilities(of room: RoomId) -> RoomCapabilitiesModel? {
+        guard !stopped else {
+            return nil
+        }
+        return RoomCapabilitiesModel(room: room, own: surface.account.userId, reader: surface.readers, feed: surface.feed, scheduler: services.scheduler)
+    }
+
     /// The tasks of the session's own followers still running (tests check it returns to zero once they stopped).
     package var runningFollowers: Int {
         tasks.count + verifications.runningTasks + health.runningTasks + serverNotices.runningTasks + receiptChoice.runningTasks

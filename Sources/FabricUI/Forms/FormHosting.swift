@@ -106,9 +106,15 @@ package enum FormHosting {
         RoomSettingsTabController(model: model, chooser: chooser)
     }
 
-    /// The report form, with the target's title in the in-sheet header and the window's accessibility name.
-    package static func report(_ model: ReportModel, subject: ReportSubject, avatars: (any RoomAvatarImages)? = nil, close: @escaping () -> Void) -> NSViewController {
-        FormSheetHostingController(rootView: ReportView(model: model, subject: subject, avatars: avatars, close: close), title: subject.title, titleBarFill: { FabricColor.color(.cardBackground) })
+    /// The report form, with the target's title in the in-sheet header and the window's accessibility name; a sent person
+    /// report offers `block` beside Done (C-162).
+    package static func report(
+        _ model: ReportModel, subject: ReportSubject, avatars: (any RoomAvatarImages)? = nil, block: (title: String, run: () -> Void)? = nil,
+        close: @escaping () -> Void
+    ) -> NSViewController {
+        FormSheetHostingController(
+            rootView: ReportView(model: model, subject: subject, avatars: avatars, close: close, block: block), title: subject.title,
+            titleBarFill: { FabricColor.color(.cardBackground) })
     }
 
     /// A conversation's Activity sheet (DESIGN 3.8.8.5).
@@ -118,15 +124,26 @@ package enum FormHosting {
         )
     }
 
+    /// Verify This Mac (3.14.11) offering `choices`, for a sheet of the main window: the banner's Verify… asks how there,
+    /// where it was pressed, as Settings' Verify This Mac… does (A150). `choose` hears the way the person chose.
+    package static func verifyThisMac(
+        _ choices: VerifyThisMacChoices, close: @escaping () -> Void, choose: @escaping (VerifyThisMacChoice) -> Void
+    ) -> NSViewController {
+        FormSheetHostingController(rootView: VerifyThisMacSheet(choices: choices, close: close, choose: choose), title: VerifyThisMacCopy.title)
+    }
+
     /// One of Privacy & Security's encryption input sheets (Enter Recovery Key…, Import Keys…, Set Up Recovery…) over the
     /// account's security actions, for a sheet of the main window: the sheet an unreadable message's fix and the foot's
     /// reminder open where they were pressed, the same sheet as the pane's (the lead's decision of 2026-11-18).
     package static func encryptionSheet(
         _ sheet: EncryptionSheet, actions: SecurityActionModel, chooser: any FileChoosing, close: @escaping () -> Void
     ) -> NSViewController {
-        FormSheetHostingController(
-            rootView: SecurityInputSheetView(sheet: sheet.input, actions: actions, chooser: chooser, close: close),
-            title: SecurityInputSheet.title(of: sheet.input)
+        // The main window opens input sheets only; Verify This Mac, a choice with no input, opens from Settings alone, and
+        // its own way on to the recovery key is this sheet.
+        let input = sheet.input ?? .enterRecovery
+        return FormSheetHostingController(
+            rootView: SecurityInputSheetView(sheet: input, actions: actions, chooser: chooser, close: close),
+            title: SecurityInputSheet.title(of: input)
         )
     }
 }

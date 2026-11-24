@@ -333,6 +333,35 @@ struct SettingsWindowCompositionTests {
         #expect(shown == AgentRequestFixture.secondCode)
     }
 
+    /// Show in Conversation on an activity row closes the activity sheet and opens the row's conversation in the main
+    /// window (C-279).
+    @Test func showInConversationOpensTheRowsConversation() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2)
+        let target = open.rooms[1]
+        open.window.openSettings(.agents(request: nil))
+        let panes = try #require(open.window.settings?.panes)
+        let agents = panes.agents
+        let place = AgentActivityPlace(account: open.account.key, room: target)
+        panes.activityPage = { _, _ in
+            var entry = AgentActivityEntry(
+                id: 7, at: nil, app: "Example App", account: "@paper:example.org", action: "Read messages", conversation: "Planning", result: "Done")
+            entry.place = place
+            return AgentActivityPage(entries: [entry], more: false, apps: [AgentActivityApp(id: "first", name: "Example App")])
+        }
+        agents.perform(.showActivity(nil))
+        await open.scene.settle { agents.facts.activity?.entries.first?.place == place }
+
+        // Act
+        agents.perform(.showInConversation(place))
+        await open.scene.settle { open.session.shownRoom == target }
+        let sheet = agents.facts.activity
+        await open.close()
+
+        // Assert
+        #expect(sheet == nil)
+    }
+
     /// Choosing an app clears the old page and its cursor immediately, so Show More cannot overtake the new first page.
     @Test func activityPagingWaitsForTheSelectedAppsFirstPage() async throws {
         // Arrange

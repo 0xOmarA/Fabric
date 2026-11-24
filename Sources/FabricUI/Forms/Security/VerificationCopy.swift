@@ -50,14 +50,14 @@ nonisolated package enum VerificationCopy {
         case .incomingRequest: subject.map { "\($0.displayName) wants to verify." } ?? "The other device wants to verify with you."
         case .incomingRequestWithoutSupportedMethod:
             "The other device asked to verify, but offers no method Fabric supports. You can decline, or verify from another device."
-        case .waitingForPeer: "Waiting for \(subject?.displayName ?? "the other device") to accept…"
+        case .waitingForPeer: "Waiting for \(subject?.nameInSentence ?? "the other device") to accept…"
         case .choosingMethod(let choices):
             choices.canCompare || choices.canScan || choices.shownCode != nil
                 ? "Choose how to verify." : "The other device offers no way to verify that Fabric supports."
         case .negotiating: "Preparing the comparison…"
         case .comparing(let comparison):
             comparison.symbols.isEmpty ? "Check that these numbers are the same on the other device." : "Check that these symbols are the same, in the same order, on the other device."
-        case .waitingForPeerToConfirm: "Waiting for \(subject?.displayName ?? "the other device") to confirm…"
+        case .waitingForPeerToConfirm: "Waiting for \(subject?.nameInSentence ?? "the other device") to confirm…"
         case .peerScanned: "The other device scanned your code. Did it show that the scan worked?"
         case .finishing: "Finishing verification…"
         case .finished(let result): end(result)

@@ -29,6 +29,23 @@ open class AccessibleTextFieldView: NSTextField {
         attachingWindow = nil
     }
 
+    /// Hears the field take the keyboard (true, before anything is typed) and give it away (false), so a form's chrome
+    /// draws its focus look from the moment the caret arrives rather than from the first keystroke.
+    package var keyboardChanged: (Bool) -> Void = { _ in }
+
+    /// Takes the keyboard and says so.
+    override open func becomeFirstResponder() -> Bool {
+        guard super.becomeFirstResponder() else { return false }
+        keyboardChanged(true)
+        return true
+    }
+
+    /// Gives the keyboard away and says so.
+    override open func textDidEndEditing(_ notification: Notification) {
+        super.textDidEndEditing(notification)
+        keyboardChanged(false)
+    }
+
     /// The cell an assistive application reaches.
     override open class var cellClass: AnyClass? {
         get { AccessibleTextFieldCell.self }
@@ -100,6 +117,23 @@ open class AccessibleTextFieldView: NSTextField {
 /// out of process reaches the field's cell, not the field (`SecureEntryCell`), which hands the field both ways
 /// such a client types: a value set, and text inserted at the field editor's selection.
 open class AccessibleSecureFieldView: NSSecureTextField {
+    /// Hears the field take the keyboard (true, before anything is typed) and give it away (false), so a form's chrome
+    /// draws its focus look from the moment the caret arrives rather than from the first keystroke.
+    package var keyboardChanged: (Bool) -> Void = { _ in }
+
+    /// Takes the keyboard and says so.
+    override open func becomeFirstResponder() -> Bool {
+        guard super.becomeFirstResponder() else { return false }
+        keyboardChanged(true)
+        return true
+    }
+
+    /// Gives the keyboard away and says so.
+    override open func textDidEndEditing(_ notification: Notification) {
+        super.textDidEndEditing(notification)
+        keyboardChanged(false)
+    }
+
     /// The cell an assistive application reaches.
     override open class var cellClass: AnyClass? {
         get { SecureEntryCell.self }

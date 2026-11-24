@@ -1755,14 +1755,6 @@
     "bypass": "\\b(?:class|struct)\\s+(?:MessageExplanationView)\\s*[:{]"
   },
   {
-    "name": "RightCardTransition",
-    "owners": [
-      "Sources/FabricComponents/Shell/RightCardTransition.swift"
-    ],
-    "call": "\\bRightCardTransition\\s*\\(",
-    "bypass": "\\bclass\\s+\\w*RightCardTransition\\w*\\s*[:{]"
-  },
-  {
     "name": "ReactionPickerPlacement",
     "owners": [
       "Sources/FabricComponents/Messages/ReactionPickerPlacement.swift"
@@ -3041,5 +3033,13 @@
     ],
     "call": "\\b(?:ControlClickReach|RailTabReach)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*ControlClickReach\\w*\\s*[:{]"
+  },
+  {
+    "name": "FormRowPlaceholder",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormRowPlaceholder.swift"
+    ],
+    "call": "\\bFormRowPlaceholder\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormRowPlaceholder\\b"
   }
 ]

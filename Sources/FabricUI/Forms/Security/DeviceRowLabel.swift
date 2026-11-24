@@ -20,13 +20,24 @@ nonisolated package struct DeviceRowContent: Sendable, Equatable, Identifiable {
     package let isVerified: Bool
     /// Whether this is This Mac.
     package let isCurrent: Bool
+    /// Whether the device has no name, so the row's name is its ID.
+    package let isUnnamed: Bool
+
+    /// What VoiceOver reads for the device: its name, or for a device without one that it has none, then its ID, so the
+    /// ID shown as a name is never taken for one (C-336).
+    package var spokenName: String {
+        isUnnamed ? "\(SessionsCopy.unnamed), \(id)" : name
+    }
 
     /// The row of `session` at `now`, `verified` when its owner cross-signed it. A device with no display name shows its
-    /// device ID as its name; a listed device the server never saw shows no time, only its device ID.
+    /// device ID as its name; a listed device the server never saw shows no time, only its device ID, or, when the ID is
+    /// already its name, that no activity was recorded, so the ID is never printed twice (C-336).
     package init(_ session: DeviceSession, verified: Bool, now: Date, locale: Locale = .autoupdatingCurrent) {
         id = session.id.rawValue
         let typed = session.name?.revealForDisplay()
-        name = typed.flatMap { $0.isEmpty ? nil : $0 } ?? session.id.rawValue
+        let named = typed.flatMap { $0.isEmpty ? nil : $0 }
+        name = named ?? session.id.rawValue
+        isUnnamed = named == nil
         glyph = DeviceGlyph(name: typed)
         isVerified = verified
         isCurrent = session.isCurrent
@@ -34,6 +45,8 @@ nonisolated package struct DeviceRowContent: Sendable, Equatable, Identifiable {
             detail = DeviceRowCopy.thisMac
         } else if let seen = session.lastSeen {
             detail = DeviceRowCopy.lastSeen(seen, now: now, locale: locale)
+        } else if named == nil {
+            detail = DeviceRowCopy.noActivity
         } else {
             detail = session.id.rawValue
         }
@@ -47,6 +60,8 @@ nonisolated package struct DeviceRowContent: Sendable, Equatable, Identifiable {
 nonisolated package enum DeviceRowCopy {
     /// This Mac's detail line.
     package static let thisMac = "This Mac"
+    /// The detail line of a device with no name the server never saw active.
+    package static let noActivity = "No activity recorded"
     /// The seal's tooltip.
     package static let verifiedHelp = "Verified"
     /// "Last seen 2 days ago" for a device last seen at `seen`, read at `now`: under a minute "Last seen just now".
