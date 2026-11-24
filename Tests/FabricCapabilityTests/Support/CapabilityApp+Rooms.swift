@@ -328,6 +328,23 @@ extension CapabilityApp {
         await act { Self.press(button) }
     }
 
+    /// Presses View on the row of the room named `name` and returns its preview, in the conversation card, once it
+    /// offers its action (B-88: an unjoined row previews; Join and Ask to Join are the preview's).
+    func preview(ofRoomNamed name: String, in page: NSViewController) async throws -> RoomPreviewPageController {
+        try await pressRowButton(FormsCopy.view, ofRoomNamed: name, in: page)
+        let window = try window
+        try await settle("the preview of \(name) with its action") {
+            window.roomPreviewPage.map { preview in
+                preview.view.layoutSubtreeIfNeeded()
+                return !preview.actionButton.isHidden
+            } == true
+        }
+        guard let preview = window.roomPreviewPage else {
+            throw CapabilityFailure.noForm("the preview of \(name)")
+        }
+        return preview
+    }
+
     // MARK: Spaces
 
     /// Chooses `space`'s tile in the spaces rail, once the rail shows it; the list then shows the space's rooms.
