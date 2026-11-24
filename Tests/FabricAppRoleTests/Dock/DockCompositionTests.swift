@@ -108,28 +108,37 @@ struct DockCompositionTests {
             steps.append(RailStep(filter: session.listModel.filter, tab: rail.chosenTab))
             rings.append(session.rail.chosen)
         }
+        await Self.showsRows(open)
 
         // Act
         rail.onTab(.directMessages)
+        await Self.showsRows(open)
         step()
         session.rail.click(Self.space)
+        await Self.showsRows(open)
         step()
         open.window.showMentions(of: account)
+        await Self.showsRows(open)
         step()
         rail.onTab(.home)
+        await Self.showsRows(open)
         step()
         rail.onTab(.home)
+        await Self.showsRows(open)
         step()
         session.listModel.setFilter(.unread)
         rail.onTab(.home)
+        await Self.showsRows(open)
         step()
         rail.onTab(.directMessages)
         rail.onTab(.home)
+        await Self.showsRows(open)
         step()
         open.window.showMentions(of: account)
         session.selectSpace(.one)
         rail.onTab(.directMessages)
         rail.onTab(.home)
+        await Self.showsRows(open)
         step()
         await open.close()
 
@@ -154,18 +163,26 @@ struct DockCompositionTests {
         let rail = open.window.shell.rail
         await open.scene.settle { !session.rail.displayed.isEmpty }
         session.rail.click(Self.space)
+        await Self.showsRows(open)
         rail.onTab(.directMessages)
+        await Self.showsRows(open)
 
         // Act
         let delivered = open.window.router.perform(.showMessagesScope, sender: nil)
+        await Self.showsRows(open)
         let fromDirect = RailStep(filter: session.listModel.filter, tab: rail.chosenTab)
         session.rail.click(Self.space)
+        await Self.showsRows(open)
         open.window.showMentions(of: open.account.key)
         open.window.router.perform(.showMessagesScope, sender: nil)
+        await Self.showsRows(open)
         let fromMentions = RailStep(filter: session.listModel.filter, tab: rail.chosenTab)
         session.rail.click(Self.space)
+        await Self.showsRows(open)
         rail.onTab(.directMessages)
+        await Self.showsRows(open)
         rail.onTab(.home)
+        await Self.showsRows(open)
         let byTab = RailStep(filter: session.listModel.filter, tab: rail.chosenTab)
         let byTabRing = session.rail.chosen
         await open.close()
@@ -188,20 +205,28 @@ struct DockCompositionTests {
         let rail = open.window.shell.rail
         await open.scene.settle { !session.rail.displayed.isEmpty }
         session.rail.click(Self.space)
+        await Self.showsRows(open)
 
         // Act
         let shownSpace = (ring: session.rail.chosen, tab: rail.chosenTab)
         rail.onTab(.directMessages)
+        await Self.showsRows(open)
         let inDirect = (ring: session.rail.chosen, tab: rail.chosenTab)
         open.window.showMentions(of: open.account.key)
+        await Self.showsRows(open)
         let inMentions = (ring: session.rail.chosen, tab: rail.chosenTab)
         rail.onTab(.directMessages)
+        await Self.showsRows(open)
         session.rail.click(Self.space)
+        await Self.showsRows(open)
         let clickedFromDirect = (ring: session.rail.chosen, tab: rail.chosenTab, filter: session.listModel.filter)
         session.rail.click(Self.space)
+        await Self.showsRows(open)
         let clickedAgain = (ring: session.rail.chosen, tab: rail.chosenTab, filter: session.listModel.filter)
         session.rail.click(Self.space)
+        await Self.showsRows(open)
         open.window.router.perform(.showMessagesScope, sender: nil)
+        await Self.showsRows(open)
         let afterHome = (ring: session.rail.chosen, tab: rail.chosenTab)
         await open.close()
 
@@ -212,6 +237,12 @@ struct DockCompositionTests {
         #expect(clickedFromDirect.ring == Self.space && clickedFromDirect.tab == nil && clickedFromDirect.filter == .space(Self.space))
         #expect(clickedAgain.ring == nil && clickedAgain.tab == .home && clickedAgain.filter == .all)
         #expect(afterHome.ring == nil && afterHome.tab == .home)
+    }
+
+    /// Waits until the window shows the rows of the view it chose: the rail's tile and ring change with them, in one
+    /// frame (DECISIONS.md, Motion), so a step reads the rail once they are shown.
+    static func showsRows(_ open: OpenWindow) async {
+        await open.scene.settle { !MainWindowController.awaitsRows(of: open.session) }
     }
 
     /// A pending invite counts on the badge and the user's own knock does not, though the list holds both in its

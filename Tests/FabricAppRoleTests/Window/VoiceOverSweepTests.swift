@@ -82,6 +82,7 @@ struct VoiceOverSweepTests {
 
         // Act
         await open.scene.settled { open.window.shell.rail.tabTiles[1].performClick(nil) }
+        await open.scene.settle { !MainWindowController.awaitsRows(of: open.session) }
         open.window.header.tabs[1].performClick(nil)
         await open.scene.settle { open.window.header.heldMark == nil }
         let after = (rail: Self.selection(in: views, of: window), header: Self.selection(in: conversationViews, of: window))

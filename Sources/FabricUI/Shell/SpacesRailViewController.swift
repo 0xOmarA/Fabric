@@ -272,18 +272,14 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
         displayed.indices.contains(index) ? RoomListText.title(displayed[index].title, locale: locale) : nil
     }
 
-    /// Clicks the tile of `space`, as a person would: chooses it, or shows every conversation when it was chosen.
+    /// Clicks the tile of `space`, as a person would: chooses it, or shows every conversation when it was chosen. The
+    /// ring moves when the window shows the chosen rows (`mark(_:)`), in the same frame (DECISIONS.md, Motion), never
+    /// on the click.
     package func click(_ space: RoomId) {
         guard isEnabled else {
             return
         }
-        if chosen == space {
-            mark(nil)
-            choose(.all)
-        } else {
-            mark(space)
-            choose(.space(space))
-        }
+        choose(chosen == space ? .all : .space(space))
     }
 
     /// Rings `space`'s tile as the chosen scope (Go › Space 1 to 9 filter the list themselves), or no tile, and scrolls
