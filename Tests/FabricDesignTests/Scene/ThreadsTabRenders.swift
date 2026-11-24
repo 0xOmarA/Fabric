@@ -1,5 +1,6 @@
 import AppKit
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricStrings
@@ -85,6 +86,58 @@ struct ThreadsTabRenders {
             let rows = views.filter { $0.className.hasSuffix(".TimelineRowView") }
             #expect(rows.count >= 2, "\(output.sidecar.render): \(rows.count) conversation rows")
         }
+    }
+
+    /// The owner's report of 2026-11-24: the card's reply field is rendered live, light and dark, after it was read at
+    /// rest. Its box keeps the resting field's top and sides, which stand at the avatars' edge (Slack's `threads/028`).
+    @Test func threadsTabRendersTheCardsReplyBoxLive() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "threads-tab")
+
+        // Act
+        let run = try await DesignScene.run(seeding: Self.recipe) { scene, corpus in
+            let room = try #require(corpus.manifest.rooms[.designReview])
+            await scene.show(room, in: corpus.session)
+            let window = try #require(scene.composition.window)
+            try await scene.settle("the Design Review header") { window.shownFacts?.room == room }
+            window.header.select(.threads)
+            try await scene.settle("the thread's card") { window.threadsTab?.rows.contains { $0.id.place == .reply } == true }
+            let tab = try #require(window.threadsTab)
+            let root = try #require(tab.rows.first { $0.id.place == .reply }?.id.root)
+            let rest = try Self.replyField(in: tab, live: false)
+            await scene.operate("scene.replyInCard") { tab.reply(in: root) }
+            try await scene.settle("the card's live box") { tab.replyingIn == root }
+            let live = try Self.replyField(in: tab, live: true)
+            var outputs: [RenderOutput] = []
+            for appearance in RenderSet.a.appearances {
+                let key = try RenderKey(surface: "s3", state: "design-review-threads-replying", appearance: appearance)
+                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+            }
+            return (outputs: outputs, rest: rest, live: live)
+        }
+        _ = try DesignAudits.write(run.value.outputs, surface: "threads-tab-replying", context: .other, into: folder)
+
+        // Assert
+        #expect(run.value.outputs.count == RenderSet.a.appearances.count)
+        let rest = run.value.rest, live = run.value.live
+        #expect(abs(rest.minX - TimelineRowMetrics.leadingInset) <= 0.5, "resting field \(rest)")
+        #expect(abs(live.minX - rest.minX) <= 0.5 && abs(live.maxX - rest.maxX) <= 0.5, "resting \(rest), live \(live)")
+        #expect(abs(live.minY - rest.minY) <= 0.5, "resting \(rest), live \(live)")
+    }
+
+    /// The card's reply field in the table's coordinates: the resting box, or the live message box's glass.
+    static func replyField(in tab: ThreadListViewController, live: Bool) throws -> CGRect {
+        tab.table.layoutSubtreeIfNeeded()
+        if live {
+            tab.replySurface.layoutSubtreeIfNeeded()
+            return tab.replySurface.glass.convert(tab.replySurface.glass.bounds, to: tab.table)
+        }
+        let index = try #require(tab.rows.firstIndex { $0.id.place == .reply })
+        let row = try #require(tab.table.rowView(atRow: index, makeIfNecessary: true))
+        row.layoutSubtreeIfNeeded()
+        func views(_ view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + views($0) } }
+        let rest = try #require(views(row).first { $0 is ThreadReplyRestButton && !$0.isHidden })
+        return rest.convert(rest.bounds, to: tab.table)
     }
 
     /// Glass Experiments has no thread: each appearance of set A renders the tab's empty state as Slack's `threads/040`
