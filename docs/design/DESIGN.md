@@ -6227,7 +6227,12 @@ of the message's More actions menu [C65].
   move to the top, and the panel opening the thread (and the other way).
   Only the card being typed in holds the live composer; every other card
   draws the box at rest (a 44 pt box with `composerEdge` and "Reply…"),
-  which goes live on a click or a press; when the panel shows the thread,
+  which goes live on a click or a press. At rest and live the box has one
+  set of edges: its sides at the avatars' edge (20 pt in from the card's),
+  its top 4 pt under the last reply, and 20 pt between it and the card's
+  bottom edge (the composer's own bottom inset, which holds its typing line
+  and new-line hint while live); going live only grows it downward, in one
+  frame. When the panel shows the thread,
   the panel's composer takes the focus instead (one composer per thread).
   Going live sends nothing; Return sends one reply through the composer's
   own path, which shows in the card, and then one threaded receipt reads
