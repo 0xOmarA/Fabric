@@ -8667,7 +8667,10 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
 - Back and Forward walk the window's navigation history: conversations,
   messages landed on (a link, also one inside the conversation already shown,
   a search result, a notification), threads opened in the right card, search
-  results and the Mentions view. History is kept per account; switching
+  results, the Mentions view and the conversation tabs the person chooses
+  (Threads, Pins, Files, and Messages again): a step between two entries of
+  the conversation shown only switches its tab, leaving the transcript, its
+  scroll and the draft as they were. History is kept per account; switching
   accounts adds no entry [S19]. An entry keeps where the person was reading
   when the window moved on: Back returns to that row at the same offset (or
   to the newest message when the view followed it); Forward to a message
