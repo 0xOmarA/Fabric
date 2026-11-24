@@ -1,4 +1,4 @@
-"""K24. The label under each of the three rail icons belongs to the same button as its icon."""
+"""K28. The label under each of the three rail icons belongs to the same button as its icon."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ def hit(app: kit.App, query: str, point: tuple[float, float]) -> dict:
     return json.loads(result.stdout.splitlines()[0])
 
 
-@row("K24", "The Home, DMs and Mentions labels share their icons' click and hover target", unlocked=True)
+@row("K28", "The Home, DMs and Mentions labels share their icons' click and hover target", unlocked=True)
 def k19(t: Row) -> None:
     server = t.server()
     user = server.register("alice")
