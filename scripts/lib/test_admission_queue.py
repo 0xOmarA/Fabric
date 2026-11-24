@@ -1470,6 +1470,15 @@ assert Path('.build/{other}').exists(), 'static lint and the build must overlap'
         record = json.loads((self.repo / f".tools/testq/state/jobs/{job}.json").read_text())
         self.assertEqual(record["klass"], "lint")
 
+    def test_the_plan_takes_a_lint_place_and_never_a_build_place(self):
+        # 2026-11-23 17:06: the 3-second manifest job waited 322 s for a build place before a whole check.
+        self.selector_setup()
+        head = self.submit("plan", "Tests/MathTests/Four.swift", "@Test func four() {} // check\n")
+        self.queue("--check-only", head, "--fast-selector")
+        job = self.rehearsal_verdict()["jobs"]["manifest"]
+        record = json.loads((self.repo / f".tools/testq/state/jobs/{job}.json").read_text())
+        self.assertEqual(record["klass"], "lint")
+
     def test_preflight_runs_python_runner_only_for_the_two_input_families(self):
         for family in ("acceptance", "lib"):
             with self.subTest(family=family):

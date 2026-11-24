@@ -194,7 +194,9 @@ def run_stage(stage, repo, checkout, candidate, out, tools, extra, env, limiter)
                  "ADMISSION_QUEUE_CHECK_AT": str(checked.with_name("merge-check-at.sh"))})
     elif stage == "manifest":
         targets = Path(__file__).resolve().parent.parent / "test-targets.py"
-        limiter.job("build", "manifest", "/bin/sh", "-ec",
+        # It reads the package's manifest for three seconds and builds nothing: a lint place, never a build place
+        # (2026-11-23 17:06: 322 s in line for a build place before a whole check of the owner's fixes).
+        limiter.job("lint", "manifest", "/bin/sh", "-ec",
                     'exec /usr/bin/python3 -I -B "$1" --repo . --dump > "$2"',
                     "dump-package", str(targets), str(out / "manifest.json"))
     elif stage == "selected":
