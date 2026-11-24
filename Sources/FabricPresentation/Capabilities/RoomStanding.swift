@@ -92,6 +92,9 @@ nonisolated package enum RoomStanding: Sendable, Equatable {
     case bannedWithoutHistory
     /// Left: the departure line and any route back.
     case left(DepartureLine, reentry: HeldRoomReentry = .none)
+    /// Never joined: a public conversation anyone may read, stored so search covers it; a line says so and offers Join
+    /// instead of the composer (owner 2026-11-22).
+    case notJoined
     /// Nothing stored about a room's standing.
     case other
 }
@@ -246,6 +249,8 @@ nonisolated package struct RoomStandingDefinition: LiveQueryDefinition {
             return .left(line, reentry: try Self.reentry(parameters, facts: facts, in: snapshot))
         case .known(.knocked):
             return .requestPending
+        case .known(.outsider):
+            return .notJoined
         case .known(.banned):
             let hold = try RoomFacts(account: parameters.own).hold(of: parameters.room, in: snapshot)
             return hold == .notHeld ? .bannedWithoutHistory : .banned

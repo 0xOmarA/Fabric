@@ -265,7 +265,7 @@ struct Specimen: CustomTestStringConvertible, Sendable {
 
     /// Every specimen.
     static var all: [Specimen] {
-        badges + pills + tabs + buttons
+        badges + pills + tabs + buttons + batchOne + batchTwo
     }
 
     /// Search results' badge.

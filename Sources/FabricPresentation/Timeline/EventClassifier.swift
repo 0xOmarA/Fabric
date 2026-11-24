@@ -400,6 +400,7 @@ nonisolated struct EventClassifier {
             reactions: event.reactions.map { Self.reaction($0, reactors: event.reactors[$0.groupKey]) }, thread: thread, authenticity: Self.authenticity(of: event),
             pendingRedaction: event.pendingRedaction, rooting: event.rooting)
         header.senderAvatar = event.senderAvatar
+        header.senderAside = event.senderAside
         header.pinned = event.pinned
         header.heldRelation = event.heldRelation
         if case .root = thread, let repliers = event.repliers {

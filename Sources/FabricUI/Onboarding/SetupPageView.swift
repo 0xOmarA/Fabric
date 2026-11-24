@@ -66,8 +66,6 @@ package final class SetupPageView: SetupPageLayoutView {
     /// pop-up or a checkbox for the focus: with it off, Tab stops only at the page's text fields and neither takes the
     /// focus.
     package var keyboardNavigation: () -> Bool = { NSApp.isFullKeyboardAccessEnabled }
-    /// The direction of the next changed title after a native page action.
-    private var nextPageDirection = SetupPageDirection.forward
     /// The app icon step 1 shows.
     private let appIcon: NSImage?
     /// The page's native controls in their shared column.
@@ -170,10 +168,7 @@ package final class SetupPageView: SetupPageLayoutView {
             }
         }
         if page.title != shown.title {
-            if shown.layout == .centred, page.layout == .centred, hostWindow?.isVisible == true {
-                animatePageChange(nextPageDirection)
-            }
-            nextPageDirection = .forward
+            // The new page shows in one frame, every part final: no fade, no slide (DECISIONS.md, Motion 1-3).
             focusesPage = true
             scrollsToTop = true
             returnsFocus = false
@@ -189,13 +184,6 @@ package final class SetupPageView: SetupPageLayoutView {
         self.page = page
         rebuild(keepsActionFocus: shown.title == page.title)
         announceChange(from: shown)
-    }
-
-    /// Uses the sign-in transition for a changed page or an entire replacement form.
-    private func animatePageChange(_ direction: SetupPageDirection) {
-        let standard = motion == .standard
-        let token = standard ? MotionToken.standard : .quick
-        SetupPageTransition.crossfade(on: self, moving: contentColumn, direction: direction, duration: token.seconds, includeSlide: standard)
     }
 
     /// Tells VoiceOver what changed from `shown` to the page now (DESIGN.md 3.22.14, 3.23): a page with another title is
@@ -444,12 +432,8 @@ package final class SetupPageView: SetupPageLayoutView {
         regionSelectView?.select.look = selectLook
     }
 
-    /// Records the page direction from the same native action before forwarding it to the host.
+    /// Forwards a native page action to the host.
     private func activate(_ action: SetupAction) {
-        switch action {
-        case .back, .cancel, .changeServer: nextPageDirection = .backward
-        default: nextPageDirection = .forward
-        }
         onAction(action)
     }
 

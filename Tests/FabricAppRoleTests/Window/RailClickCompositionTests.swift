@@ -38,9 +38,11 @@ struct RailClickCompositionTests {
         )
         let mentionsPalette = window.shell.listPane.wash.sidebarPalette
         let dmsSent = try await Self.click(rail.tabTiles[1], in: nswindow, scene: open.scene)
+        await open.scene.settle { !MainWindowController.awaitsRows(of: open.session) }
         let onDMs = (tab: open.session.listView.tab, mentions: window.mentionsList != nil, rooms: !open.session.list.view.isHidden)
         let directPalettes = (window.shell.listPane.wash.sidebarPalette, open.session.list.sidebarPalette)
         let homeSent = try await Self.click(rail.tabTiles[0], in: nswindow, scene: open.scene)
+        await open.scene.settle { !MainWindowController.awaitsRows(of: open.session) }
         let onHome = (tab: open.session.listView.tab, mentions: window.mentionsList != nil, rooms: !open.session.list.view.isHidden)
         let homePalettes = (window.shell.listPane.wash.sidebarPalette, open.session.list.sidebarPalette)
         await open.close()

@@ -205,7 +205,7 @@ struct RoomStateSource {
         switch (room.meta.ownMembership, invite) {
         case (.invited, .some(let invite)), (.knocked, .some(let invite)):
             return RoomStateSource(origin: .stripped(StrippedState(bytes: invite.stripped)), stored: [:])
-        case (.invited, .none), (.knocked, .none), (.joined, _), (.left, _), (.banned, _):
+        case (.invited, .none), (.knocked, .none), (.joined, _), (.left, _), (.banned, _), (.outsider, _):
             var stored: [StateKeyName: JSONView] = [:]
             for key in keys(account: room.account) {
                 stored[key] = try store.query(StateContentQuery.byKey, Parameters(room.nid, key.type, key.stateKey)).first?.validContent()

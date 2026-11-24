@@ -236,7 +236,7 @@ package enum TranscriptMarkPaint {
             guard let image else { return }
             let size = image.size
             let target = CGRect(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2, width: size.width, height: size.height)
-            let tinted = NSImage(size: size, flipped: false) { rect in
+            let tinted = NSImage(size: size, flipped: false) { @Sendable rect in
                 image.draw(in: rect)
                 ink.set()
                 rect.fill(using: .sourceAtop)

@@ -55,18 +55,6 @@ package final class ConversationHeaderChrome: NSView {
         return title
     }
 
-    /// Reserves two localized digits so the next tab stays in place when the initial count arrives or reaches ten.
-    package static func extraCountWidth(
-        _ title: NSAttributedString, label: String, countFont: NSFont, measure: (NSAttributedString) -> CGFloat
-    ) -> CGFloat {
-        let length = (label as NSString).length
-        guard length <= title.length else { return 0 }
-        let reserved = NSMutableAttributedString(attributedString: title.attributedSubstring(from: NSRange(location: 0, length: length)))
-        let sample = "\u{2009}" + (88.formatted(.number.locale(.autoupdatingCurrent)))
-        reserved.append(NSAttributedString(string: sample, attributes: [.font: countFont]))
-        return max(measure(reserved) - measure(title), 0)
-    }
-
     /// Applies one material to the divider.
     package func show(_ colour: NSColor) { layer?.backgroundColor = colour.cgColor }
 
@@ -78,7 +66,7 @@ package final class ConversationHeaderChrome: NSView {
     /// A vertical form of the system ellipsis for the header's More control.
     package static func upright(_ dots: NSImage) -> NSImage {
         let size = NSSize(width: dots.size.height, height: dots.size.width)
-        let upright = NSImage(size: size, flipped: false) { rect in
+        let upright = NSImage(size: size, flipped: false) { @Sendable rect in
             guard let context = NSGraphicsContext.current?.cgContext else {
                 return false
             }

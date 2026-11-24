@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricPresentation
 package import FabricRuntime
 internal import FabricStore
@@ -15,6 +15,13 @@ extension RoomAccessGlyph {
 /// The words of a room row (ES 1.8.4, 1.8.9): its title, preview, badge, and the label VoiceOver reads ("name, unread
 /// and mention counts, preview"), from FabricStrings and the badge formatter.
 nonisolated package enum RoomListText {
+    /// The row's help tag: the whole label of a row whose name is cut short, and for a conversation with one person,
+    /// that person's user ID on its own line, the one place a row shows it (`PersonName`: the title names them alone).
+    package static func helpTag(peer: UserId?, truncated: String?) -> String? {
+        let lines = [truncated, peer?.rawValue].compactMap(\.self)
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
+
     /// The title as shown: plain names as they are, Fabric's sentences ("Alice, Bob and 3 others") from the strings.
     package static func title(_ title: RoomTitle, locale: Locale) -> String {
         switch title {
@@ -125,11 +132,12 @@ nonisolated package enum RoomListText {
         return parts.joined(separator: ", ")
     }
 
-    /// The grey suffix after a held row's name ("removed", "banned") or a knocked row's ("Request sent"); nil for every
-    /// other row.
+    /// The grey suffix after a held row's name ("removed", "banned"), a knocked row's ("Request sent"), or the server of
+    /// a person from another server named like someone the account knows (`RoomListItem.peerAside`); nil for every other
+    /// row.
     package static func suffix(of item: RoomListItem) -> String? {
         switch item.standing {
-        case .member: nil
+        case .member: item.peerAside?.rawValue
         case .knocked: L10n.listRowRequestSent()
         case .held(.removed): L10n.listRowRemoved()
         case .held(.banned): L10n.listRowBanned()

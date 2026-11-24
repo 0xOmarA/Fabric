@@ -322,6 +322,7 @@ package final class ConversationHeaderView: NSView {
             }
             if !shows(selectedTab) {
                 selectedTab = .messages
+                heldMark = nil
                 onTab(.messages)
             }
             needsLayout = true
@@ -434,13 +435,33 @@ package final class ConversationHeaderView: NSView {
     /// A tab was chosen, or the selection went back to Messages because another conversation is shown: the window shows
     /// the tab's content in place of the message list (3.7.3).
     package var onTab: (HeaderTab) -> Void = { _ in }
+    /// A person chose a tab (a click, VoiceOver's press): the window records the choice as a step of its history and
+    /// selects it (`select(_:)`); nil selects it at once.
+    package var onTabChosen: ((HeaderTab) -> Void)?
+    /// The tab drawn as chosen while the window waits for the selected tab's content to show something: the tab whose
+    /// content still shows, so the mark moves in the frame in which the content changes (DECISIONS, Motion 4); nil while
+    /// the selected tab's content shows.
+    package var heldMark: HeaderTab? {
+        didSet {
+            guard heldMark != oldValue else {
+                return
+            }
+            readSelection()
+            refreshColours()
+            needsLayout = true
+        }
+    }
+    /// The tab drawn and read as chosen: the held mark while the selected tab's content is awaited, else the selected tab.
+    package var markedTab: HeaderTab {
+        heldMark ?? selectedTab
+    }
 
     /// Gives each tab its selection for VoiceOver as soon as the selection changes, before the next layout draws it.
     private func readSelection() {
         for (button, tab) in zip(tabs, HeaderTab.allCases) {
-            button.setVoiceOverValue(tab == selectedTab)
+            button.setVoiceOverValue(tab == markedTab)
             // The chosen tab is the tab row's one stop in the key-view loop (3.7.3).
-            (button as? HeaderTabButton)?.isChosenTab = tab == selectedTab
+            (button as? HeaderTabButton)?.isChosenTab = tab == markedTab
         }
     }
 
@@ -702,6 +723,7 @@ package final class ConversationHeaderView: NSView {
         self.content = content
         if (previous?.conversation != content.conversation || content.tabs == .messagesOnly), selectedTab != .messages {
             selectedTab = .messages
+            heldMark = nil
             onTab(.messages)
         }
         name.stringValue = content.name
@@ -1139,7 +1161,7 @@ package final class ConversationHeaderView: NSView {
             guard shown else {
                 continue
             }
-            let selected = tab == selectedTab
+            let selected = tab == markedTab
             (button as? HeaderTabButton)?.glyph = tab.glyph(selected: selected)
             let compact = width < ConversationHeaderChrome.symbolOnlyTabWidth
             (button.cell as? HeaderTabCell)?.symbolOnly = compact
@@ -1153,12 +1175,9 @@ package final class ConversationHeaderView: NSView {
                     x: button.frame.minX - Self.underlineOverhang, y: Self.height - Self.underlineHeight, width: button.frame.width + Self.underlineOverhang * 2,
                     height: Self.underlineHeight)
             }
-            let countRoom = tab == .pins && width >= ConversationHeaderChrome.symbolOnlyTabWidth
-                ? ConversationHeaderChrome.extraCountWidth(
-                    button.attributedTitle, label: tab.label, countFont: FabricFont.font(.headerTabCount),
-                    measure: { HeaderTabCell.ink(of: $0).width }) : 0
-            // The pin count's reserved room is a measured width: the next tab still starts on a whole point.
-            x = (button.frame.maxX + Self.tabPitchGap + countRoom).rounded(.up)
+            // Tabs are spaced by what they show: the Pins tab's count widens its button only while it shows, and the tabs
+            // after it move in the same layout pass. The next tab starts on a whole point.
+            x = (button.frame.maxX + Self.tabPitchGap).rounded(.up)
         }
         underline.isHidden = !underlined
     }
@@ -1217,7 +1236,7 @@ package final class ConversationHeaderView: NSView {
                 (button as? HeaderTabButton)?.hoverInk = roleColour(.nameText)
             }
             for (button, tab) in zip(tabs, HeaderTab.allCases) {
-                let selected = tab == selectedTab
+                let selected = tab == markedTab
                 let colour = selected ? roleColour(.nameText) : roleColour(.headerGlyph)
                 let font = FabricFont.font(.headerTab)
                 button.contentTintColor = colour
@@ -1308,7 +1327,12 @@ package final class ConversationHeaderView: NSView {
         guard let index = tabs.firstIndex(of: sender) else {
             return
         }
-        select(HeaderTab.allCases[index])
+        let tab = HeaderTab.allCases[index]
+        if let onTabChosen {
+            onTabChosen(tab)
+        } else {
+            select(tab)
+        }
     }
 
     /// Whether the header shows `tab`: Messages always; the others in a joined or held conversation, where the window
@@ -1323,6 +1347,7 @@ package final class ConversationHeaderView: NSView {
             return
         }
         selectedTab = tab
+        heldMark = nil
         refreshColours()
         needsLayout = true
         onTab(tab)

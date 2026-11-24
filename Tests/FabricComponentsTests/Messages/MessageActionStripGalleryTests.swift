@@ -5,15 +5,11 @@ import Testing
 /// The message action strip and sender hit target.
 @MainActor
 struct MessageActionStripGalleryTests {
-    /// The full and compact strips keep a clear gap from neighboring message text.
+    /// The strip shows its whole set in one size, More drawn pressed while its menu shows; there is no smaller strip
+    /// (the owner's report of 2026-11-24: one bar for every message).
     @Test(arguments: ComponentGalleryAppearance.allCases)
-    func narrowPlacementOffersTheMenuInClearSpace(_ appearance: ComponentGalleryAppearance) throws {
+    func theStripShowsItsWholeSet(_ appearance: ComponentGalleryAppearance) throws {
         // Arrange
-        let viewport = CGRect(x: 0, y: 0, width: 320, height: 210)
-        let preferred = CGRect(x: 29, y: 34, width: 273, height: 40)
-        let above = CGRect(x: 64, y: 28, width: 232, height: 18)
-        let sender = CGRect(x: 64, y: 60, width: 158, height: 18)
-        let body = CGRect(x: 64, y: 82, width: 158, height: 18)
         let bar = TimelineHoverBar(
             title: "Message actions", ink: .labelColor, hoverInk: .selectedContentBackgroundColor, edgeInk: .separatorColor,
             emojiFont: .systemFont(ofSize: 16)
@@ -31,21 +27,14 @@ struct MessageActionStripGalleryTests {
 
         // Act
         bar.show(actions, disabled: [.forward], selected: ["👍"])
-        let full = try #require(ComponentGallery.bitmap(size: CGSize(width: bar.width, height: 40), appearance: appearance) { _ in bar })
-        let placement = try #require(MessageHoverClearance.place(
-            preferred: preferred, compactWidth: TimelineHoverBar.width(of: [.more]), viewport: viewport,
-            ink: [above, sender, body], textGap: 8, rightToLeft: false))
-        bar.show([.more], disabled: [])
         bar.pressMore(true)
-        let compact = try #require(ComponentGallery.bitmap(size: placement.frame.size, appearance: appearance) { _ in bar })
+        let full = try #require(ComponentGallery.bitmap(size: CGSize(width: bar.width, height: 40), appearance: appearance) { _ in bar })
 
         // Assert
-        #expect(bar.cells == [.more])
-        #expect(placement.compact && placement.frame.height == 40)
-        #expect(![above, sender, body].contains { $0.insetBy(dx: -8, dy: -8).intersects(placement.frame) })
+        #expect(bar.cells == actions)
+        #expect(bar.width == TimelineHoverBar.width(of: actions))
         #expect(bar.isMorePressed)
         try Self.write(full, name: "message-actions", appearance: appearance)
-        try Self.write(compact, name: "message-actions-compact", appearance: appearance)
     }
 
     /// Reaching a sender's name paints its underline. The avatar stays clear.

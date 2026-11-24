@@ -123,7 +123,7 @@ package final class ReactionPickerChrome: NSView {
         if let searchSymbol {
             let size = searchSymbol.size
             let frame = CGRect(x: layout.searchBox.minX + Self.symbolInset, y: layout.searchBox.midY - size.height / 2, width: size.width, height: size.height)
-            let tinted = NSImage(size: size, flipped: false) { rect in
+            let tinted = NSImage(size: size, flipped: false) { @Sendable rect in
                 searchSymbol.draw(in: rect)
                 ink.symbol.set()
                 rect.fill(using: .sourceAtop)

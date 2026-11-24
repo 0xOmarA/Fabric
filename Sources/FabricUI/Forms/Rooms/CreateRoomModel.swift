@@ -353,7 +353,10 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
         }
         move(to: .creating)
         let creator = creator
-        runner.start(limit: Self.limit, operation: { await creator.create(spec) }) { [weak self] end in
+        // Past the limit the form says the server has not answered and keeps waiting: a late answer still ends it, so a
+        // late refusal is said and Back comes back, and a late room opens (C-384).
+        runner.start(slowAfter: Self.limit, operation: { await creator.create(spec) }, slow: { [weak self] in self?.move(to: .timedOut) }) {
+            [weak self] end in
             switch end {
             case .finished(.created(let room)): self?.move(to: .created(room))
             case .finished(.failed(let failure)): self?.move(to: .editing([], failure))
