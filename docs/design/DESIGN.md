@@ -1736,9 +1736,9 @@ Everything here sits on the field. No rail mark is red (C31 `railMarksNeverUseRe
 |------|-------|------|------|------|---------|----------|---------|
 | `railGlyph` [T] | #FFFFFF | #FBEFFF | #FFFFFF | #FFFFFF | the field; the rail tile fills | glyph 3:1. L 14.00, D 14.22 m; on the selected tile L 6.79, D 6.98, L IC 5.74, D IC 6.77 | C31 tab symbols, +, the IC tile edge; the rail tiles' focus ring (3.32.5), which Fabric draws in this role on the field |
 | `railLabel` [T] | #FFFFFF | #FBEFFF 90% | #FFFFFF | #FFFFFF | the field | L 14.00, D 11.72 m, L IC 15.58, D IC 15.81 | C31; 2.2 `railLabel` |
-| `railTileSelected` [T] | white 24% | white 22% | white 32% and a 1 pt `railGlyph` inner edge | white 26% and the edge | the field | see `railGlyph`; D label on it 7.27 m | C31 selected and pressed tab tiles |
+| `railTileSelected` [T] | white 24% | white 22% | white 32% and a 1 pt `railGlyph` inner edge | white 26% and the edge | the field | see `railGlyph`; D label on it 7.27 m | C31 selected tab tiles |
 | `bandSearchFill` [T] | #6A416B | #704F74 | #7A527B | #7D5C82 | the field | `railLabel` on it L 8.14, D 5.37, L IC 6.32, D IC 5.64 | C63 the band's search field, flat: Slack's measured fill (owner/01 #6A416B; owner/02 #6F4F74 to #75527A) |
-| `railTileHover` [T] | white 14% | white 12% | white 20% | white 18% | the field | glyph L 9.37, D 10.13 | C31 hover, the pressed space tile, the account tile's ring |
+| `railTileHover` [T] | white 14% | white 12% | white 20% | white 18% | the field | glyph L 9.37, D 10.13 | C31 hover, the pressed tab and space tiles (a press never draws the chosen look: DECISIONS.md, Motion), the account tile's ring |
 | `railCreateFill` [T] | white 22% | white 20% | white 28% | white 26% | the field | glyph 3:1 or more over the field (Slack's lighter + circle, owner/02) | C31 + circle |
 | `railHairline` [T] | white 26% | white 16% | white 50% | white 40% | the field | decorative | C31 |
 | `railBadge` [T], `railBadgeText` [T] | #F9EDFF, digits #3B0537 | #CC9ED6, digits #300338 | same | same | the field, cut out by 2 pt (C28) | digits L 14.72, D 7.89 m; badge on the field L 12.39, D 6.63, L IC 13.79 | C29 rail badge (counts), C31 |
@@ -3562,7 +3562,7 @@ hand, the ring). Five kinds:
   |-------|------|--------|
   | Default | none | outline |
   | Hover | `railTileHover` | outline |
-  | Pressed | `railTileSelected` | outline |
+  | Pressed | `railTileHover` (never the chosen look: the chosen tile changes with the content, in one frame; DECISIONS.md, Motion) | outline |
   | Selected (the shown view, 3.5.1) | `railTileSelected` | filled |
   | Selected, Increase Contrast | `railTileSelected` and a 1 pt `railGlyph` inner edge | filled |
   | Disabled (account locked, [S3]) | none | symbol and label at 42 percent |
@@ -8667,7 +8667,10 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
 - Back and Forward walk the window's navigation history: conversations,
   messages landed on (a link, also one inside the conversation already shown,
   a search result, a notification), threads opened in the right card, search
-  results and the Mentions view. History is kept per account; switching
+  results, the Mentions view and the conversation tabs the person chooses
+  (Threads, Pins, Files, and Messages again): a step between two entries of
+  the conversation shown only switches its tab, leaving the transcript, its
+  scroll and the draft as they were. History is kept per account; switching
   accounts adds no entry [S19]. An entry keeps where the person was reading
   when the window moved on: Back returns to that row at the same offset (or
   to the newest message when the view followed it); Forward to a message
@@ -12877,10 +12880,15 @@ none of these marks is a character of the text, so the text is exactly what is s
   carries its own bullet.
 - Quote: a bar in `quoteBar` (a fifth of the text size, at least 2 pt, round-ended) beside all the quote's lines,
   the text 1.2 text sizes in.
-- Inline code: Monaco in `inlineCodeText` on a chip of `inlineCodeFill` with a 1 pt `inlineCodeEdge`, 3 pt corners,
-  and the message chip's padding of 3 pt on each side, 2 pt above and 1 pt below. The field reserves room for the
-  chip and its border on every wrapped line and keeps adjacent text and insertion points clear of the border.
-- Code block: Monaco in `codeText` on one box of `codeBlockFill` with a 1 pt `codeBlockEdge` and 4 pt corners behind
+- Inline code: Monaco at the inline code role's size (13 pt beside the 15 pt text, the sent message's) in
+  `inlineCodeText` on a chip of `inlineCodeFill` with a 1 pt `inlineCodeEdge`, 3 pt corners, and the message chip's
+  padding of 3 pt on each side, 2 pt above and 1 pt below. The chip's side (padding and edge, 4 pt) is the only room
+  between the code and the text beside it, as in the sent message: the chip meets the space before and after it, and a
+  line holding code does not move. A paragraph that starts with code starts 4 pt in; where a wrap meets a chip, the
+  chip is cut flush with the text column. The caret at either edge of a chip stands inside it, halfway between its
+  edge and its code.
+- Code block: Monaco at the sent message's code block size (12 pt on 18 pt lines beside the 15 pt text) in
+  `codeText` on one box of `codeBlockFill` with a 1 pt `codeBlockEdge` and 4 pt corners behind
   all the block's lines, across the text's whole width whatever the lines' lengths; the code sits 7 pt inside the
   box's sides (the message list's `codeInset`).
 - The empty line the caret stands on in a block is drawn as that block (an empty next item shows its number, an empty

@@ -138,6 +138,11 @@ package final class AccountSession {
     /// tile, the View menu, Go › Space), so the window counts it as their latest navigation: a destination still waiting
     /// (another account's notification, a link) lands nowhere after it, and open search results give way to it.
     package var personNavigated: () -> Void = {}
+    /// Shows every unread message, grouped by conversation, opening none (the empty pane's View Unreads, A61); the window
+    /// sets it.
+    package var showUnreads: () -> Void = {}
+    /// The unread conversations the empty pane's card counts now, nil while it does not show (A61).
+    private var waitingUnreadCount: Int?
     /// The number of the latest read of `callPeer`: a read that lands after a later one started is dropped, so a read of
     /// an older store (the room before its other member arrived) never replaces a newer answer.
     private var callPeerReading = 0
@@ -364,6 +369,7 @@ package final class AccountSession {
             return Self.firstConversationActions(through: router)
         }
         list.emptyAccountChanged = { [weak self] in self?.updateFirstConversationCard() }
+        list.displayedChanged = { [weak self] in self?.updateFirstConversationCard() }
         list.exploreUnjoined = { [weak self] space in
             guard let self, self.drawsInWindow, let owner = self.services.pane.hostWindow?.windowController as? MainWindowController,
                   owner.offered(.browseSpace, in: self) else { return nil }
@@ -397,12 +403,30 @@ package final class AccountSession {
         }
     }
 
-    /// Keeps the roomless conversation card in step with the confirmed empty Home list.
+    /// Keeps the roomless conversation card in step with the confirmed empty Home list, and with the unread
+    /// conversations waiting while none is open: the card counts them and offers View Unreads, opening none by itself
+    /// (A61; the launch opens no conversation the person did not choose).
     private func updateFirstConversationCard() {
-        guard drawsInWindow, shownRoom == nil else { return }
+        guard drawsInWindow, shownRoom == nil else {
+            waitingUnreadCount = nil
+            return
+        }
         let pane = services.pane
         if list.emptyAccountView == nil {
             FirstConversationCard.dismiss(in: pane)
+            let roomless = UnreadsWaitingCard.isShown(in: pane) || { if case .status(let message) = pane.content { message == AppCopy.noRoomSelected } else { false } }()
+            guard roomless else {
+                waitingUnreadCount = nil
+                return
+            }
+            let unread = list.displayed.filter { $0.badge != .none && $0.badge != .notCounted }.count
+            if unread == 0 {
+                waitingUnreadCount = nil
+                UnreadsWaitingCard.dismiss(in: pane)
+            } else if unread != waitingUnreadCount || !UnreadsWaitingCard.isShown(in: pane) {
+                waitingUnreadCount = unread
+                UnreadsWaitingCard.show(in: pane, unread: unread) { [weak self] in self?.showUnreads() }
+            }
         } else if case .status(let message) = pane.content,
                   message == AppCopy.noRoomSelected || FirstConversationCard.isShown(in: pane) {
             FirstConversationCard.show(in: pane, actions: list.emptyAccountActions())
@@ -976,15 +1000,14 @@ package final class AccountSession {
         services.poster.announce(words, priority: .medium, from: rail.view)
     }
 
-    /// Shows `filter` in the list, rings the Home view's space in the rail (or none), and tells the window, whose rail
-    /// tabs follow the list's view (3.5.1: choosing a space leaves Home, DMs and Mentions unselected). The ring follows
-    /// the Home view's scope, not the filter shown, so the chosen tile keeps its ring in DMs and Mentions too.
+    /// Shows `filter` in the list and tells the window, whose rail tabs and space ring follow the list's view once its
+    /// rows are shown (3.5.1: choosing a space leaves Home, DMs and Mentions unselected; DECISIONS.md, Motion: the ring
+    /// and the rows change in one frame), through `markChosenSpace()`.
     package func chooseFilter(_ filter: RoomListFilter) {
         personNavigated()
         if filter != listModel.filter {
             listModel.setFilter(filter)
         }
-        markChosenSpace()
         filterChanged()
     }
 

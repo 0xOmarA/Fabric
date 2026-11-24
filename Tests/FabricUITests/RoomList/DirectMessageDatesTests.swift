@@ -102,7 +102,7 @@ struct DirectMessageDatesTests {
         #expect(rows.first { $0.id == joined }?.preview == .text(UserText("older message")))
         #expect(rows.first { $0.id == empty }?.directMessageDate?.preview == nil)
         let former = try #require(rows.first { $0.id == departed })
-        #expect(former.title == .plain(UserText("peer-17")))
+        #expect(former.title == .sentence(.emptyRoom(formerMembers: [UserText("peer-17")])), "the DMs page titles it as the sidebar and the header do")
         #expect(former.personAvatar == (try MxcUri(avatar)))
     }
 

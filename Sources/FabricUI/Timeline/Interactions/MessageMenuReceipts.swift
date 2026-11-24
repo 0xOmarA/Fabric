@@ -159,6 +159,7 @@ package final class MessageMenuReceipts {
             let item = MessageMenu.styledItem(title: words.title, symbol: .exclamationmarkShield)
             item.subtitle = words.fix
             item.isEnabled = false
+            item.identifier = MenuCard.information
             item.setAccessibilityLabel(words.title + ". " + words.fix)
             rows.append(item)
         }
@@ -167,6 +168,7 @@ package final class MessageMenuReceipts {
             let title = others == 1 ? L10n.actionsMenuUnreadableMoreOne() : L10n.actionsMenuUnreadableMore(count: others)
             let more = MessageMenu.styledItem(title: title, symbol: .exclamationmarkShield)
             more.isEnabled = false
+            more.identifier = MenuCard.information
             rows.append(more)
         }
         return rows

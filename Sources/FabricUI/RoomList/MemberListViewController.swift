@@ -12,7 +12,7 @@ internal import SwiftUI
 ///
 /// ```swift
 /// let members = MemberListViewController(scheduler: scheduler)
-/// members.show(MemberListModel(room: room, reader: pool, feed: feed, scheduler: scheduler))
+/// members.show(MemberListModel(room: room, own: account, reader: pool, feed: feed, scheduler: scheduler))
 /// ```
 package final class MemberListViewController: NSViewController, FrameClient {
     /// The row height.

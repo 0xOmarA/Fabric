@@ -10,7 +10,7 @@ internal import os
 /// loading that is live, so asking again is harmless.
 ///
 /// ```swift
-/// let members = MemberListModel(room: room, reader: surface.readers, feed: surface.feed, scheduler: scheduler, loading: surface.memberLoading)
+/// let members = MemberListModel(room: room, own: surface.account.userId, reader: surface.readers, feed: surface.feed, scheduler: scheduler, loading: surface.memberLoading)
 /// ```
 nonisolated package struct AccountMemberLoading: MemberListLoading {
     /// The account's commands.

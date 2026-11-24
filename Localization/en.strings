@@ -1533,6 +1533,13 @@
 
 /* View menu item that shows every conversation's unread messages. */
 "menuAllUnreads" = "All Unreads";
+/* The empty conversation pane while one conversation has unread messages and none is open: the way to them, opening nothing by itself (A61). */
+"emptyPaneUnreadOne" = "One conversation has unread messages.";
+/* The empty conversation pane while several conversations have unread messages and none is open (A61). */
+/* @args count:int */
+"emptyPaneUnreadMany" = "%1$d conversations have unread messages.";
+/* The empty conversation pane's button that shows every unread message, grouped by conversation, without opening one (A61). */
+"emptyPaneViewUnreads" = "View Unreads";
 
 /* The Mentions view's empty state title (DESIGN.md 3.5.6). */
 "mentionsEmptyTitle" = "No Mentions";

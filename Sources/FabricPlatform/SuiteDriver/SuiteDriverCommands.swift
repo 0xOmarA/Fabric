@@ -28,7 +28,7 @@ internal import Foundation
 /// | `body-ink <pid> <event ID>` | in-app only: the mean sRGB ink of an event's text view drawn to a bitmap, as a JSON array of channels; status 3 before the view draws text |
 /// | `look <pid> <query>` | in-app only: how the element's view looks now, from a render of its layers in the app (`SuitePictures.look`): one JSON line with its size, a digest of the render and its mean colour, so a row can tell that a hover changed a control's look; never a picture of the screen |
 /// | `pictures <pid>` | in-app only: every person's or conversation's picture the windows draw now (`SuitePictures`): one JSON line each with whose it is (owner), whether it is a photo, a generated picture or a monogram, its frame in its window, the list it is in and its nearest labelled place, and its colour at one point, from a render of its own layers in the app, never from the screen |
-/// | `rows-record <pid> start [pictures]\|stop` | in-app only: reads those rows at every tick of a 60 Hz timer from `start`, and with `pictures` the windows' pictures too (as `pictures` reads them, without their colour); `stop` answers one JSON line per tick (number, seconds since the start, rows, the tables' placements, the search suggestions panels' rows, pictures when asked) and stops; a recording ends by itself after a minute |
+/// | `rows-record <pid> start [pictures\|surfaces]\|stop` | in-app only: reads those rows at every tick of a 60 Hz timer from `start`, and with `pictures` the windows' pictures too (as `pictures` reads them, without their colour), with `surfaces` the drawn surfaces (`SuiteSurfaces`: rail tiles, the list pane's background, the list's header, with the animations on their layers); `stop` answers one JSON line per tick (number, seconds since the start, rows, the tables' placements, the search suggestions panels' rows, pictures or surfaces when asked) and stops; a recording ends by itself after a minute |
 /// | `picture <pid> <name>` | in-app only: the first normal-level window's own drawing, frame view and all, drawn with `cacheDisplay(in:to:)` and written beside the socket as `<name>.bmp`, a 32-bit top-down BMP in sRGB (`SuitePicture`): one JSON line with its path, size in pixels, the window's frame in points, backing scale, appearance and layout direction; never the screen, so the window need not be in front or on a display |
 /// | `onscreen <pid>` | how many of the app's windows show at the normal level |
 /// | `windows` | the app's own windows as JSON lines (owner pid and name, layer, bounds, titles); other processes' windows are the outside backend's |
@@ -834,8 +834,8 @@ package enum SuiteDriverCommands {
     /// window that is not key: the window's own hit test (from the view that holds the content view, as `sendEvent:`
     /// tests) finds a view, and only if that view takes the first click (`acceptsFirstMouse(for:)`) does it get the
     /// mouse-down; otherwise the click only brings the window forward. The hit test starts at the content view, so a
-    /// point on the title bar meets nothing. The first line sums it up; the others are the view and its superviews up
-    /// to the first table row or control, or up to the content view.
+    /// point on the title bar meets nothing. The first line lists the hit and its hover owners at the point; the others
+    /// are the view and its superviews up to the first table row or control, or up to the content view.
     package static func firstClick(at point: NSPoint, in window: NSWindow, appActive: Bool) -> [[String: Any]] {
         guard let content = window.contentView else {
             return [["window": window.windowNumber, "hit": NSNull()]]
@@ -862,9 +862,30 @@ package enum SuiteDriverCommands {
         let summary: [String: Any] = [
             "window": window.windowNumber, "key": window.isKeyWindow, "active": appActive, "point": [point.x, point.y],
             "hit": hit.map { String(describing: type(of: $0)) } ?? NSNull(), "takesFirstClick": takes,
+            "hitView": hit.map { String(describing: ObjectIdentifier($0)) } ?? NSNull(),
+            "hoverOwners": hit.map { hoverOwners(at: point, for: $0, among: path.dropLast().last?.subviews ?? [$0]) } ?? [],
             "delivered": window.isKeyWindow || takes,
         ]
         return [summary] + chain
+    }
+
+    /// Finds the hit view's hover owners whose own area or an adjacent extension covers the window point. `siblings` are
+    /// the subviews of the hit view's parent on the hit path, read from that path rather than from `superview`.
+    private static func hoverOwners(at point: NSPoint, for hit: NSView, among siblings: [NSView]) -> [String] {
+        let events: NSTrackingArea.Options = [.mouseEnteredAndExited, .mouseMoved]
+        let installed = Set(hit.trackingAreas.compactMap { area in
+            area.options.contains(events) ? area.owner.map { ObjectIdentifier($0 as AnyObject) } : nil
+        })
+        guard !installed.isEmpty else { return [] }
+        let owners = siblings.flatMap { view in
+            let local = view.convert(point, from: nil)
+            return view.trackingAreas.compactMap { area -> ObjectIdentifier? in
+                let tracked = area.options.contains(.inVisibleRect) ? view.visibleRect : area.rect
+                guard !view.isHidden, area.options.contains(events), tracked.contains(local) else { return nil }
+                return area.owner.map { ObjectIdentifier($0 as AnyObject) }
+            }
+        }
+        return installed.intersection(owners).map { String(describing: $0) }.sorted()
     }
 
     /// Finds a descendant's path from the window's content down through retained subviews.
