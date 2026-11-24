@@ -233,13 +233,21 @@ package final class RepliesBarView: NSView, PointerFollowing {
     /// (the owner's report of 2026-11-24).
     package var openBeside = false {
         didSet {
-            if openBeside != oldValue, let last = shown {
-                show(replies: last.replies, summary: last.summary, style: style, today: last.today, photos: last.photos)
+            if openBeside != oldValue {
+                showAgain()
             }
         }
     }
     /// What `show` was last given, so the bar can be drawn again when `openBeside` changes.
     private var shown: (replies: ThreadReplyCount, summary: RepliesSummary?, today: TranscriptToday, photos: [PersonPhoto: CGImage])?
+
+    /// Draws the bar again from what `show` was last given.
+    private func showAgain() {
+        guard let shown else {
+            return
+        }
+        show(replies: shown.replies, summary: shown.summary, style: style, today: shown.today, photos: shown.photos)
+    }
 
     /// Shows the bar of `replies` with the repliers and last reply of `summary`, in `style`, its age told from `today`;
     /// each replier shows their picture among `photos` once decoded, else their default avatar (C28).
