@@ -59,11 +59,11 @@ struct StyleMetrics {
     /// How far subscript text drops below the baseline.
     var subscriptOffset: Double { -base * 0.2 }
 
-    /// A code block's text size: Slack's 12 pt beside its 15 pt body, in proportion at every text size.
-    var codeSize: Double { base * 12 / 15 }
+    /// A code block's text size (`CodeType.blockPointSize(besideBody:)`).
+    var codeSize: Double { CodeType.blockPointSize(besideBody: base) }
 
-    /// A code block's line: Slack's 1.5 times its 12 pt code (`rich-content/008`), 18 pt beside a 15 pt body.
-    var codeLineHeight: Double { (codeSize * 1.5 * 2).rounded() / 2 }
+    /// A code block's line (`CodeType.blockLineHeight(besideBody:)`).
+    var codeLineHeight: Double { CodeType.blockLineHeight(besideBody: base) }
 
     /// How far a code block's text sits inside its box's edge on the leading and the trailing side: Slack's 8 pt padding
     /// (`rich-content/002`, `008`).
