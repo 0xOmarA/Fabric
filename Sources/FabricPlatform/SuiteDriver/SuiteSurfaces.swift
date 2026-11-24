@@ -1,5 +1,4 @@
 package import AppKit
-internal import QuartzCore
 
 /// A view whose drawn state the in-app driver reads at every tick of a recording (`rows-record start surfaces`): a rail
 /// tile and whether it draws itself chosen, the list pane's background and its palette, the list's header and the view
