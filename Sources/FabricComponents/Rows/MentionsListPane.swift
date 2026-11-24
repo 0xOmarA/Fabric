@@ -17,6 +17,8 @@ package final class MentionsListPane: NSView {
     package let scrollView = NSScrollView()
     /// The same neutral background as the other activity cards.
     private let field: ActivityCardField
+    /// The field's colour, which the sidebar continues under its foot notices.
+    package let surfaceFill: NSColor
     /// An inline failure can sit over the retained local page.
     private var notice: InlineNoticeView?
     /// The space after the inline failure before the first retained result.
@@ -28,6 +30,7 @@ package final class MentionsListPane: NSView {
     package init(heading: String, font: NSFont, ink: NSColor, fill: NSColor, table: MentionsTable) {
         self.heading = NSTextField(labelWithString: heading)
         field = ActivityCardField(fill: fill)
+        surfaceFill = fill
         content = ListContentHost(content: scrollView)
         super.init(frame: .zero)
         self.heading.font = font
@@ -79,6 +82,9 @@ package final class MentionsListPane: NSView {
         content.frame = CGRect(x: 0, y: 0, width: bounds.width, height: max(height - reserve, 0))
     }
 }
+
+/// The pane's neutral field runs on under the sidebar's foot notices.
+extension MentionsListPane: ListSurfacePainting {}
 
 /// Keeps the native keyboard cursor and lets Return open the current mention.
 package final class MentionsTable: NSTableView {

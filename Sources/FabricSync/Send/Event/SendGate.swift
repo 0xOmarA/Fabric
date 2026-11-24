@@ -78,7 +78,7 @@ struct SendGate {
         }
         switch try facts.ownMembership(of: payload.room, in: snapshot) {
         case .known(.joined): break
-        case .known(.left), .known(.banned): return .notJoined
+        case .known(.left), .known(.banned), .known(.outsider): return .notJoined
         case .known(.invited), .known(.knocked), .confirmedAbsent, .unknown, .unavailable: return .wait(.ownJoinObserved)
         }
         if let pending = try ExpectedEncryption.pending(payload.room, in: snapshot) {

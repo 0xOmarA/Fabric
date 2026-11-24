@@ -104,6 +104,8 @@ package struct RoomListOrder: Projection {
             return .excluded(.notSummarised)
         }
         switch membership {
+        case .outsider:
+            return .excluded(.notAMember)
         case .left, .banned:
             guard case .held = try HeldRooms.hold(of: room, in: store) else {
                 return .excluded(.notAMember)

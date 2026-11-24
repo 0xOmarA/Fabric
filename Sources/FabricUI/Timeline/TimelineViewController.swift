@@ -309,6 +309,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// once for the first rows after `show` handed it a new model, with the room and the count: the suite report's
     /// measure of how long a conversation takes to show its messages and whether shown messages vanish.
     package var messageRowsChanged: (RoomId, Int) -> Void = { _, _ in }
+    /// Whether the transcript draws its load state now (`TranscriptLoadState`: the waiting line or the failure), in place
+    /// of rows not read yet.
+    package var drawsLoading: Bool {
+        loadState.state != .hidden
+    }
     /// The count of message rows last passed to `messageRowsChanged` for the model shown; nil before its first.
     private var reportedMessageRows: Int?
     /// The window edge whose button was pressed last, until the update that moves the window on keeps the reader's
@@ -871,6 +876,14 @@ package final class TimelineViewController: NSViewController, FrameClient {
                looks again here, or it would wait for an update that never comes. */
             if let pendingOriginal {
                 seekOriginal(pendingOriginal, asked: .again)
+            }
+            // The opening chose the first unread message after these very rows were shown (a short conversation's
+            // newest page and its unread page are the same rows, so no update follows): the New line is placed now, as
+            // an update that lands there places it (B46: once in twelve under load the list stayed at its end).
+            if model.needsOpeningUnreadPlacement, let marker = displayed.firstIndex(where: { $0.content == .readMarker }) {
+                scroll(toY: table.rect(ofRow: marker).minY - newLineRest)
+                model.placedUnreadOpening()
+                viewportChanged()
             }
             // A window that grew through stored rows that draw nothing changes no row either: the list asks beyond it
             // again, until it draws rows or the store holds no more (`TimelineModel.loadOlder()`).

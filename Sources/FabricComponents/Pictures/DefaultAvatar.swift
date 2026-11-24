@@ -60,10 +60,11 @@ nonisolated package enum DefaultAvatarRenderer {
         return path
     }
 
-    /// The default avatar of `pair` at `side`, as an image.
+    /// The default avatar of `pair` at `side`, as an image. AppKit may run the image's drawing on any thread (Core
+    /// Animation draws layer contents on its commit thread), so the drawing closure is not tied to the main actor.
     @MainActor
     package static func image(_ pair: DefaultAvatarPalette.Pair, side: CGFloat) -> NSImage {
-        NSImage(size: CGSize(width: side, height: side), flipped: false) { rect in
+        NSImage(size: CGSize(width: side, height: side), flipped: false) { @Sendable rect in
             guard let context = NSGraphicsContext.current?.cgContext else {
                 return false
             }

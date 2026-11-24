@@ -108,6 +108,7 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
                                       isEnabled: { [weak panes] in panes?.utilityShortcut(action, in: pane) != nil },
                                       repetition: .singlePress, perform: { [weak panes] in panes?.utilityShortcut(action, in: pane)?() })
         }
+        window.installFocusedRecorderShortcuts()
         // The accounts' photos reach the pane list's account rows as they arrive, and the ones already here at once.
         let list = columns.list
         panes.accountPhotosChanged = { [weak list] photos in list?.showPhotos(photos) }
@@ -185,6 +186,21 @@ final class SettingsWindow: NSWindow, ShortcutWindowDispatching {
     /// The commands of the Settings panes.
     let shortcuts = ShortcutDispatcher()
 
+    /// Registers the keyboard controls of the focused shortcut row.
+    func installFocusedRecorderShortcuts() {
+        for action in ShortcutEditorRowAction.allCases {
+            let control = { [weak self] in self?.focusedRecorder?.action(for: action) }
+            shortcuts.register(action.command, isInScope: { [weak self] in self?.focusedRecorder != nil },
+                               isEnabled: { control() != nil }, repetition: .singlePress, perform: { control()?() })
+        }
+    }
+
+    /// The shortcut recorder still visible in the window and receiving keys.
+    private var focusedRecorder: ShortcutRecorderButton? {
+        guard let recorder = firstResponder as? ShortcutRecorderButton, !recorder.isHiddenOrHasHiddenAncestor else { return nil }
+        return recorder
+    }
+
     /// Gives shortcut recording priority, then routes the current Settings commands.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if let recorder = firstResponder as? ShortcutRecorderButton, recorder.recordIfActive(event) { return true }
@@ -192,13 +208,13 @@ final class SettingsWindow: NSWindow, ShortcutWindowDispatching {
             firstResponder?.keyDown(with: event)
             return true
         }
-        return takesRegisteredShortcut(event) || super.performKeyEquivalent(with: event)
+        return takeHostedFormShortcut(event) || takesRegisteredShortcut(event) || super.performKeyEquivalent(with: event)
     }
 
     /// Also handles key-downs outside the key-equivalent path.
     override func sendEvent(_ event: NSEvent) {
         if let recorder = firstResponder as? ShortcutRecorderButton, recorder.recordIfActive(event) { return }
-        if !takesRegisteredShortcut(event) {
+        if !takeHostedFormShortcut(event) && !takesRegisteredShortcut(event) {
             super.sendEvent(event)
         }
     }
@@ -244,8 +260,6 @@ package final class SettingsPanes {
     /// its store when Storage lists it, again whenever Storage is chosen, and shown as the person chose while that is
     /// recorded.
     private var retention: [AccountKey: ObservedValue<StorageFigure>] = [:]
-    /// The retention writes, one at a time per account (C-273).
-    private let retentionWrites = RetentionChoiceQueue()
     /// The newest report read started for each account: an older read that ends later never replaces a newer one's
     /// answer (a read started before a repair would otherwise say "couldn't measure" after Try Again measured it).
     private var retentionReads: [AccountKey: Int] = [:]
@@ -587,7 +601,7 @@ package final class SettingsPanes {
             return SettingsPaneViews.agents(agents)
         case .storage:
             return SettingsPaneViews.storage(
-                storage(), accounts: storageFigures(), keepAll: { [weak self] key, keep in self?.keepAllEncryptedHistory(keep, for: key) },
+                storage(), accounts: storageFigures(),
                 remeasure: { [weak self] key in self?.remeasure(key) },
                 warning: window.storageWarning(), bannerActions: window.bannerActions,
                 confirm: confirmDamagedStoreRemoval,
@@ -677,9 +691,6 @@ package final class SettingsPanes {
         case .remeasureStorage:
             guard let key = settings.chosenAccount?.key, retention[key]?.value.reading == .unmeasured else { return nil }
             return { [weak self] in self?.remeasure(key) }
-        case .keepEncryptedHistory:
-            guard let key = settings.chosenAccount?.key, case .measured(let facts)? = retention[key]?.value.reading else { return nil }
-            return { [weak self] in self?.keepAllEncryptedHistory(!facts.keepsAll, for: key) }
         case .recoverKeptDrafts, .removeDamagedFile:
             guard let storageModel, storageModel.state.activity == .idle else { return nil }
             let files = storageModel.state.files
@@ -698,12 +709,11 @@ package final class SettingsPanes {
     }
 
     /// Storage's figures: each listed account with its store's own report (`StorageReport`: the space the store uses and
-    /// its encrypted history), once read; an account whose store cannot be opened says so (3.24.11,
-    /// `storageFiguresComeFromTheStore`), one whose report could not be read says so with Try Again, and a "Keep all
-    /// encrypted history" choice that could not be recorded says so under its checkbox.
+    /// its encrypted share), once read; an account whose store cannot be opened says so (3.24.11,
+    /// `storageFiguresComeFromTheStore`) and one whose report could not be read says so with Try Again.
     package func storageFigures() -> [StorageAccountFigures] {
         settings.accounts.map { account in
-            StorageAccountFigures(account: account, store: storeReading(of: account.key), keepFailed: retention[account.key]?.value.keepFailed ?? false)
+            StorageAccountFigures(account: account, store: storeReading(of: account.key))
         }
     }
 
@@ -717,58 +727,12 @@ package final class SettingsPanes {
         return unopenable.contains(key) ? .unavailable : .measuring
     }
 
-    /// Turns "Keep all encrypted history on this Mac" on or off for `key`'s account (DC 16, 3.24.11): the checkbox
-    /// shows the choice at once and `sync.setStorageSettings` carries it, with the store's budget, through the account's
-    /// inbox, for that account only. A choice that could not be recorded gives way to the stored one and says so under the
-    /// checkbox; a recorded one is read back from the store once its import commits (`StorageChoiceReadBack`), so the
-    /// checkbox ends on what the store holds.
-    package func keepAllEncryptedHistory(_ keep: Bool, for key: AccountKey) {
-        guard let session = openSessions().first(where: { $0.surface.key == key }), let figure = retention[key],
-            case .measured(let facts) = figure.value.reading, facts.keepsAll != keep
-        else {
-            return
-        }
-        figure.value = StorageFigure(reading: .measured(facts.keeping(keep)), keepFailed: false)
-        // One write at a time per account: a second click while one runs only becomes the newest choice (C-273).
-        guard retentionWrites.request(keep, for: key) else {
-            return
-        }
-        writeRetention(keep, from: facts, of: session, into: figure, for: key)
-    }
-
-    /// Writes `keep` for `key` and reads it back, then writes the newest choice when a click came meanwhile and the store
-    /// does not hold it yet; the checkbox shows the newest choice until the store's answer for it arrives.
-    private func writeRetention(
-        _ keep: Bool, from facts: StorageRetentionFacts, of session: AccountSession, into figure: ObservedValue<StorageFigure>, for key: AccountKey
-    ) {
-        let commands = session.surface.commands
-        let readBack = StorageChoiceReadBack(readers: session.surface.readers, feed: session.surface.feed)
-        tasks.spawn { [weak self] in
-            let submit: @Sendable () async throws -> Void = {
-                let settings = StorageSettings(budget: try StoreBytes(facts.budgetBytes), encryptedHistory: keep ? .keptAll : .evictable)
-                _ = try await commands.submit(try Command(SetStorageSettingsCommand(settings: settings), lane: .independent, origin: .ui))
-            }
-            let result = await readBack.record(keep, previous: facts, submit: submit)
-            guard let self else {
-                return
-            }
-            let stored: StorageRetentionFacts? = if case .measured(let held) = result.reading { held } else { nil }
-            guard let stored, let next = self.retentionWrites.finished(for: key, stored: stored.keepsAll, failed: result.keepFailed) else {
-                _ = self.retentionWrites.finished(for: key, stored: nil, failed: true)
-                figure.value = result
-                return
-            }
-            figure.value = StorageFigure(reading: .measured(stored.keeping(next)), keepFailed: false)
-            self.writeRetention(next, from: stored, of: session, into: figure, for: key)
-        }
-    }
-
     /// Try Again under a report that could not be read: measures `key`'s store again.
     package func remeasure(_ key: AccountKey) {
         guard let figure = retention[key], let session = openSessions().first(where: { $0.surface.key == key }) else {
             return
         }
-        figure.value = StorageFigure(reading: .measuring, keepFailed: false)
+        figure.value = StorageFigure(reading: .measuring)
         reread(retentionOf: session, into: figure)
     }
 
@@ -783,7 +747,7 @@ package final class SettingsPanes {
             open(key)
             return nil
         }
-        let figure = ObservedValue(StorageFigure(reading: .measuring, keepFailed: false))
+        let figure = ObservedValue(StorageFigure(reading: .measuring))
         retention[key] = figure
         reread(retentionOf: session, into: figure)
         return figure.value
@@ -797,14 +761,13 @@ package final class SettingsPanes {
         let mine = (retentionReads[key] ?? 0) + 1
         retentionReads[key] = mine
         tasks.spawn { [weak self] in
-            let measured = await StorageChoiceReadBack.report(readers)
+            let measured = await StorageFigure.report(readers)
             guard self?.retentionReads[key] == mine else {
                 return
             }
-            let keepFailed = figure.value.keepFailed
             switch measured {
-            case .some(let facts): figure.value = StorageFigure(reading: .measured(facts), keepFailed: keepFailed)
-            case .none: figure.value = StorageFigure(reading: .unmeasured, keepFailed: keepFailed)
+            case .some(let facts): figure.value = StorageFigure(reading: .measured(facts))
+            case .none: figure.value = StorageFigure(reading: .unmeasured)
             }
         }
     }

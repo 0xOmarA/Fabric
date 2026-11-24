@@ -70,17 +70,17 @@ struct OutgoingTextTests {
         #expect(outgoing.format == .html(FormattedBody(format: .customHTML, body: "<blockquote>wise words</blockquote><ul><li>one</li><li>two</li></ul>")))
     }
 
-    /// When the HTML would not show the composer's text (a tab collapses), the message is sent as plain text
+    /// When the HTML would not show the composer's text (a form feed collapses), the message is sent as plain text
     /// exactly as shown.
     @Test func htmlThatWouldChangeTheVisibleTextFallsBackToPlain() {
         // Arrange
-        let draft = RichDocument(blocks: [.paragraph([.styled(.bold, [.text("a\tb")])])])
+        let draft = RichDocument(blocks: [.paragraph([.styled(.bold, [.text("a\u{0C}b")])])])
 
         // Act
         let outgoing = OutgoingText(draft: draft, names: NoMentionNames())
 
         // Assert
-        #expect(outgoing.body == "a\tb")
+        #expect(outgoing.body == "a\u{0C}b")
         #expect(outgoing.format == .plain(.htmlWouldDiffer))
     }
 

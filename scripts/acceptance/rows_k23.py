@@ -1,0 +1,256 @@
+"""K23: every card the app draws inside its own window stays in the content area below the title bar and can show each
+of its rows (the owner's report of 2026-11-23: "the search bar at the top always sits above everything": a message's
+More menu under the search field and cut by the window's edges, the Seen By list under the window buttons, the search
+field, back, forward and Help).
+
+The row signs alice in to a room of 13 of her messages, the last one read by 25 people, and at the smallest window
+Fabric allows and at 1200 x 800 opens, through Accessibility (no front is needed, no key goes to the session): the More
+menu of the topmost message shown and of the last one, the Seen By list from it, the reaction picker, the Delete
+Message modal, the search field's suggestions and the From popover of the results page. For each card it reads the
+frames, in screen points:
+- no card meets a title bar control (the three window buttons, back, forward, the search field, Help); the search
+  field's own suggestions are the field's surface and meet only the field;
+- every card lies inside the window, and every card but the suggestions lies below the lowest title bar control;
+- a menu card's first row shows whole as it opens, and its last row shows whole once it is scrolled to its end with
+  wheel events posted to the copy's own process (a card that clips a row and cannot scroll to it fails).
+What it cannot see: pixels (a frame says where a view is, not what is drawn over it), and cards in windows of their own
+(the composer's suggestion panel, the composer's emoji popover, system menus), which macOS places.
+
+    scripts/acceptance.sh --only K23 --instance <n>
+"""
+
+from __future__ import annotations
+
+import time
+from typing import Any, Dict, List, Optional, Tuple
+
+import backends
+import kit
+import matrix
+import rows_h as h
+import steps
+from kit import Fail, Row, row
+
+Frame = Tuple[float, float, float, float]
+BAR_SUBROLES = ("AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton", "AXSearchField")
+ROOM = "Card room"
+
+
+def frame_of(node: Dict[str, Any]) -> Frame:
+    x, y, w, h = node["frame"]
+    return float(x), float(y), float(w), float(h)
+
+
+def meets(a: Frame, b: Frame) -> bool:
+    """Whether two frames share any area."""
+    return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
+
+
+def inside(inner: Frame, outer: Frame) -> bool:
+    return inner[0] >= outer[0] - 0.5 and inner[1] >= outer[1] - 0.5 and inner[0] + inner[2] <= outer[0] + outer[2] + 0.5 \
+        and inner[1] + inner[3] <= outer[1] + outer[3] + 0.5
+
+
+def bar_controls(tree: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    return [n for n in tree if n.get("frame") and n["frame"][2] > 0 and (
+        n.get("subrole") in BAR_SUBROLES or str(n.get("identifier") or "").startswith("fabric.toolbar"))]
+
+
+def window_node(tree: List[Dict[str, Any]]) -> Dict[str, Any]:
+    return next(n for n in tree if n["role"] == "AXWindow" and n.get("frame"))
+
+
+def placement_problems(tree: List[Dict[str, Any]], card: Dict[str, Any], what: str, own_field: bool = False) -> List[str]:
+    """What is wrong with where `card` lies: a title bar control it meets, an edge of the window or of the title bar band
+    it crosses."""
+    problems = []
+    window = frame_of(window_node(tree))
+    box = frame_of(card)
+    controls = bar_controls(tree)
+    for control in controls:
+        if own_field and control.get("subrole") == "AXSearchField":
+            continue
+        if meets(box, frame_of(control)):
+            name = control.get("subrole") or control.get("identifier")
+            problems.append(f"{what} {box} meets the title bar control {name} {frame_of(control)}")
+    if not inside(box, window):
+        problems.append(f"{what} {box} leaves the window {window}")
+    if not own_field and controls:
+        band = max(frame_of(c)[1] + frame_of(c)[3] for c in controls)
+        if box[1] < band - 0.5:
+            problems.append(f"{what} starts at y {box[1]:.1f}, above the title bar controls' bottom {band:.1f}")
+    return problems
+
+
+def menu_rows(tree: List[Dict[str, Any]], card: Dict[str, Any]) -> List[Dict[str, Any]]:
+    prefix = card["path"] + "/"
+    return [n for n in tree if n["role"] == "AXMenuItem" and n["path"].startswith(prefix) and n["path"].count("/") == prefix.count("/")]
+
+
+def whole(row_node: Dict[str, Any], card: Dict[str, Any], height: float) -> bool:
+    box = frame_of(row_node)
+    return box[3] >= height - 0.5 and inside(box, frame_of(card))
+
+
+def row_problems(t: Row, app: kit.App, card_path: str, what: str) -> List[str]:
+    """The menu card's first row whole as it opens, and the last of the rows it does not show whole as it opens (below
+    a pinned final row, such as Seen By's Show All) whole after the card is scrolled to its end."""
+    tree = app.tree()
+    card = next((n for n in tree if n["path"] == card_path), None)
+    if card is None:
+        return [f"{what}: the card went before its rows were read"]
+    rows = menu_rows(tree, card)
+    if not rows:
+        return [f"{what}: the card lists no rows"]
+    height = max(frame_of(r)[3] for r in rows)
+    problems = []
+    if not whole(rows[0], card, height):
+        problems.append(f"{what}: the first row “{kit.name_of(rows[0])}” {frame_of(rows[0])} is not whole as the card opens")
+    hidden = [r for r in rows if not whole(r, card, height)]
+    if hidden:
+        last_name = kit.name_of(hidden[-1])
+        app.scroll(f"path={card_path}", by=80, times=20)
+        time.sleep(0.6)
+        tree = app.tree()
+        card = next((n for n in tree if n["path"] == card_path), card)
+        last = next((n for n in menu_rows(tree, card) if kit.name_of(n) == last_name), None)
+        if last is None or not whole(last, card, height):
+            problems.append(f"{what}: the last row “{last_name}” {frame_of(last) if last else 'gone'} cannot be scrolled whole into "
+                            f"the card {frame_of(card)}")
+        else:
+            t.note(f"{what}: the last row “{last_name}” shows whole after scrolling")
+    return problems
+
+
+@row("K23", "Every card inside the window stays below the title bar, inside the window, and shows each row", unlocked=True)
+def k23(t: Row) -> None:
+    server = t.server()
+    alice = server.register("alice")
+    readers = [server.register(f"reader{i:02d}") for i in range(25)]
+    for i, person in enumerate(readers):
+        person.call("PUT", f"/_matrix/client/v3/profile/{matrix.quote(person.user_id)}/displayname", {"displayname": f"Reader {i + 1}"})
+    room = alice.create_room(ROOM, invite=[p.user_id for p in readers])
+    for person in readers:
+        person.join(room)
+    for i in range(12):
+        alice.send_text(room, f"card message {i + 1:02d}: the agenda for the spacing review")
+    last = alice.send_text(room, "card message 13: the last one, read by everyone")
+    for person in readers:
+        person.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/receipt/m.read/{matrix.quote(last)}", {})
+    app = t.launch(agent=False)
+    steps.sign_in(t, app, server, alice)
+    steps.wait_shows_anywhere(t, app, ROOM, 60)
+    app.select(f"role=AXCell;label={ROOM}")
+    steps.wait_open(t, app, ROOM, 30)
+    steps.wait_transcript_shows(t, app, ROOM, "the last one, read by everyone", 30)
+    problems: List[str] = []
+    for size in ((620, 428), (1200, 800)):
+        t.note(app.resize(*size))
+        time.sleep(1.2)
+        problems += cards_at(t, app, f"{size[0]}x{size[1]}")
+    t.check(not problems, "every card stays below the title bar, inside the window, with each row reachable"
+            + ("" if not problems else ": " + "; ".join(problems)))
+
+
+def cards_at(t: Row, app: kit.App, size: str) -> List[str]:
+    problems: List[str] = []
+
+    def escape() -> None:
+        for _ in range(3):
+            app.ax("keys", "role=AXWindow", "escape", check=False, backend=backends.IN_APP)
+        time.sleep(0.5)
+
+    def shown_messages() -> List[Dict[str, Any]]:
+        tree = app.tree()
+        window = frame_of(window_node(tree))
+        cells = [n for n in tree if n["role"] == "AXCell" and "card message" in (n.get("description") or "")
+                 and not (n.get("description") or "").startswith(ROOM) and n.get("frame")
+                 and window[1] < n["frame"][1] + n["frame"][3] / 2 < window[1] + window[3]]
+        return sorted(cells, key=lambda n: n["frame"][1])
+
+    def menu_cards() -> List[Dict[str, Any]]:
+        return [n for n in app.tree() if n.get("identifier") == "fabric.menu-card" and n.get("frame")]
+
+    def open_menu(which: str) -> Optional[Dict[str, Any]]:
+        def find() -> Optional[Dict[str, Any]]:
+            cells = shown_messages()
+            return (cells[0] if which == "top" else cells[-1]) if cells else None
+        kit.act_on_message(app, f"Show Menu on the {which} message", find,
+                           lambda query, _: app.ax("action", query, "AXShowMenu", check=False), read_back=True)
+        time.sleep(1.0)
+        cards = menu_cards()
+        return cards[0] if cards else None
+
+    def item(prefix: str) -> Optional[Dict[str, Any]]:
+        return next((n for n in app.tree() if n["role"] == "AXMenuItem" and kit.name_of(n).startswith(prefix)), None)
+
+    def judge(card: Optional[Dict[str, Any]], what: str, rows: bool = True, own_field: bool = False) -> None:
+        if card is None:
+            problems.append(f"{size} {what}: it did not open")
+            return
+        tree = app.tree()
+        problems.extend(placement_problems(tree, card, f"{size} {what}", own_field))
+        if rows:
+            problems.extend(row_problems(t, app, card["path"], f"{size} {what}"))
+        t.note(f"{size} {what}: {frame_of(card)}")
+
+    shown = shown_messages()
+    if not shown:
+        return [f"{size}: no message of {ROOM} is shown"]
+    judge(open_menu("top"), "More menu of the topmost message")
+    escape()
+    judge(open_menu("last"), "More menu of the last message")
+    seen = item("Seen by")
+    if seen is None:
+        problems.append(f"{size}: the last message's menu has no Seen by row")
+    else:
+        app.press(f"path={seen['path']}")
+        time.sleep(1.2)
+        cards = menu_cards()
+        judge(cards[-1] if len(cards) > 1 else None, "Seen By list")
+    escape()
+    open_menu("top")
+    react = item("Add reaction")
+    if react is not None:
+        app.press(f"path={react['path']}")
+        time.sleep(1.2)
+    picker = next((n for n in app.tree() if n.get("identifier") == "fabric.emoji-picker" and n.get("frame")), None)
+    judge(picker, "reaction picker", rows=False)
+    escape()
+    open_menu("last")
+    delete = item("Delete message")
+    if delete is not None:
+        app.press(f"path={delete['path']}")
+        time.sleep(1.2)
+    modal = next((n for n in app.tree() if n.get("identifier") == "fabric.delete-modal" and n.get("frame")), None)
+    judge(modal, "Delete Message modal", rows=False)
+    escape()
+    app.ax("focus", "subrole=AXSearchField")
+    app.set("subrole=AXSearchField", "card")
+    time.sleep(1.2)
+    panel = next((n for n in app.tree() if n.get("identifier") == "fabric.part.search-suggestions" and n.get("frame")), None)
+    judge(panel, "search suggestions", rows=False, own_field=True)
+    escape()
+    try:
+        h.open_results(t, app, "card")
+    except Fail as failure:
+        problems.append(f"{size}: the results page did not open: {failure}")
+    time.sleep(1.5)
+    chip = next((n for n in app.tree() if n["role"] in ("AXButton", "AXMenuButton", "AXPopUpButton") and kit.name_of(n).startswith("From")
+                 and n.get("frame")), None)
+    if chip is None:
+        problems.append(f"{size}: the results page shows no From filter")
+    else:
+        before = {n["path"] for n in app.tree() if n["role"] == "AXGroup"}
+        app.press(f"path={chip['path']}")
+        time.sleep(1.2)
+        popover = next((n for n in app.tree() if n["role"] == "AXGroup" and n["path"] not in before and n.get("frame")
+                        and kit.name_of(n).startswith("From")), None)
+        judge(popover, "From popover", rows=False)
+    escape()
+    for _ in range(3):
+        if h.results(app) is None:
+            break
+        app.ax("press", "role=AXButton;id=fabric.toolbar.back", check=False)
+        time.sleep(1.0)
+    return problems
