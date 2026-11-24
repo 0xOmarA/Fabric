@@ -245,7 +245,7 @@ extension PersonPictureState {
             return artwork
         }
         guard pixels != nil || unknownFill != nil else { return NSImage(size: bounds) }
-        return NSImage(size: bounds, flipped: false) { rect in
+        return NSImage(size: bounds, flipped: false) { @Sendable rect in
             guard let context = NSGraphicsContext.current?.cgContext else {
                 return false
             }

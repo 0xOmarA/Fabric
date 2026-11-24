@@ -12,6 +12,8 @@ nonisolated package enum SearchPanelMetrics {
     package static let fieldInsets = 2 * fieldInset
     /// The minimum clearance from the window sides.
     package static let windowInset: CGFloat = 8
+    /// The least gap between the suggestions panel and the toolbar's back, forward and Help controls beside the field.
+    package static let controlGap: CGFloat = 4
     /// The height of a text row.
     package static let rowHeight: CGFloat = 32
     /// The height of a message preview and its surrounding space.

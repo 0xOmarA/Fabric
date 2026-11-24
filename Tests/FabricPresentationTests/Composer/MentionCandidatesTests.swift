@@ -72,9 +72,9 @@ struct MentionCandidatesTests {
         #expect(Array(names.prefix(4)) == ["M07", "M42", "M00", "M01"])
     }
 
-    /// Two members who share a display name are offered under their disambiguated names, so the pill says which one it
-    /// mentions.
-    @Test func membersSharingADisplayNameAreOfferedUnderTheirDisambiguatedNames() async throws {
+    /// Two members who share a display name are both offered, each under the name alone, which the pill shows
+    /// (`PersonName`, lead 2026-11-23); the candidate's user ID says which one it mentions.
+    @Test func membersSharingADisplayNameAreOfferedUnderTheNameAlone() async throws {
         // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Twins", members: [PresentationStore.alice, try UserId("@alice:other.org")])
@@ -84,6 +84,6 @@ struct MentionCandidatesTests {
         await store.release()
 
         // Assert
-        #expect(names == ["Alice (@alice:example.org)", "Alice (@alice:other.org)"])
+        #expect(names == ["Alice", "Alice"])
     }
 }

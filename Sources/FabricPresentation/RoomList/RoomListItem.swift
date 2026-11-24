@@ -65,6 +65,9 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
     /// Who the row is drawn as (`ConversationFaces`): a person's conversation is that person, by their user ID, whether
     /// or not the account's data marks it direct and also after they left; a room is its monogram.
     package let face: ConversationFace
+    /// The server of the conversation's person, dimmed after the name, when they are from another server than the
+    /// account's and named like someone the account shares a conversation with (`PersonAsides.lookAlike`); nil otherwise.
+    package let peerAside: ServerName?
 
     /// An item from its parts; the facts revision 3's rows add default to an ordinary joined room.
     package init(
@@ -73,9 +76,10 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
         alerts: RowAlerts = .shown, userTags: [RowUserTag] = [], activity: Int64 = 0, directMessageDate: DirectMessageDate? = nil,
         standing: RoomListStanding = .member, otherMembers: Int? = nil,
         directPeer: UserId? = nil, groupLead: UserId? = nil, personAvatar: MxcUri? = nil, face: ConversationFace? = nil,
-        favourite: Bool? = nil, lowPriority: Bool? = nil, stack: [StackMember] = []
+        favourite: Bool? = nil, lowPriority: Bool? = nil, stack: [StackMember] = [], peerAside: ServerName? = nil
     ) {
         self.id = id
+        self.peerAside = peerAside
         self.section = section
         self.title = title
         self.avatar = avatar

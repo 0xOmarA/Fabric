@@ -620,8 +620,8 @@ def leave_call(ctx: "Context") -> None:
     drive(ctx, "press", "role=AXButton;id=hangUp")
 
 
-PANES = ["Notifications", "Appearance", "Messages & media", "Accessibility", "Calls", "Privacy & security", "Agents", "Storage",
-         "Advanced"]
+PANES = ["Notifications", "Appearance", "Messages & media", "Keyboard Shortcuts", "Calls", "Privacy & security", "Agents", "Storage",
+         "Sync", "Advanced", "Accessibility"]
 
 SURFACES: List[Surface] = [
     Surface("sign-in: server page", None, {"label": "Sign in to Matrix"}),

@@ -203,8 +203,10 @@ struct NavigationShortcutTests {
         #expect(fromSidebar == .home)
     }
 
-    /// Unmodified F6 stays with the composer and moves focus from the sidebar.
-    @Test func bareFocusShortcutYieldsToTextInput() async throws {
+    /// Unmodified F6 moves focus from the message box as it does from the sidebar (the lead's decision of 2026-11-23:
+    /// F1 and F6 work from the message box, as in Slack; bare function keys are not typing). Fails if the message box
+    /// keeps F6.
+    @Test func bareFocusShortcutLeavesTheMessageBoxAsTheSidebar() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(try #require(open.rooms.first))
@@ -215,15 +217,17 @@ struct NavigationShortcutTests {
         window.makeFirstResponder(composer)
 
         // Act
-        _ = window.performKeyEquivalent(with: event)
-        let whileTyping = window.firstResponder
+        window.sendEvent(event)
+        let fromComposer = open.window.focusedRegion
+        let leftComposer = window.firstResponder !== composer
         window.makeFirstResponder(open.session.list.table)
         _ = window.performKeyEquivalent(with: event)
         let fromSidebar = open.window.focusedRegion
         await open.close()
 
         // Assert
-        #expect(whileTyping === composer)
+        #expect(leftComposer)
+        #expect(fromComposer != nil && fromComposer != .composer)
         #expect(fromSidebar == .sidebarDivider)
     }
 
