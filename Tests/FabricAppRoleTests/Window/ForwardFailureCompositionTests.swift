@@ -135,7 +135,7 @@ struct ForwardFailureCompositionTests {
         let gone = try EventId("$gone:example.org")
         let destination = open.rooms[1]
         open.scene.prompts.conversation = destination
-        open.scene.prompts.beforeConversationAnswer = { [weak window] in window?.closeThread(animated: false) }
+        open.scene.prompts.beforeConversationAnswer = { [weak window] in window?.closeThread() }
 
         // Act
         await open.scene.settled { window.pane.forward(gone, card) }

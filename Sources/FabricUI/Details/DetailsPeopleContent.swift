@@ -186,8 +186,11 @@ nonisolated package enum DetailsMemberGroupKind: Sendable, Hashable, CaseIterabl
 nonisolated package struct DetailsMember: Sendable, Hashable, Identifiable {
     /// The person.
     package let id: UserId
-    /// The disambiguated name.
+    /// The name alone (`PersonName`).
     package let name: String
+    /// What the row shows dimmed beside the name (`PersonAside`'s text): the user ID while another member of the room
+    /// has exactly this name.
+    package var aside: String? = nil
     /// The 36 pt avatar: the monogram the row draws until the photo arrives, and in its place without one.
     package let avatar: AvatarContent
     /// The person's photo, from their member event, if any.
@@ -315,6 +318,9 @@ nonisolated package struct ProfileContent: Sendable, Hashable {
     package let localTime: ProfileLocalTime?
     /// The profile lookup could not reach the person's server.
     package let serverUnavailable: Bool
+    /// The sentence that says the person is from another server and has the same name as someone the account shares a
+    /// conversation with (`PersonAsides.lookAlike`); nil otherwise.
+    package let lookAlike: String?
     /// The buttons row's buttons, in order; empty on the user's own page.
     package let buttons: [ProfileButton]
     /// The cards under the buttons, top to bottom.
@@ -323,8 +329,9 @@ nonisolated package struct ProfileContent: Sendable, Hashable {
     /// A profile of these parts.
     package init(
         context: ProfileContext?, photo: AvatarContent, name: String, userID: String, isVerified: Bool, presence: DetailsPresence?, status: String?,
-        localTime: ProfileLocalTime?, buttons: [ProfileButton], cards: [DetailsCard], serverUnavailable: Bool = false
+        localTime: ProfileLocalTime?, buttons: [ProfileButton], cards: [DetailsCard], serverUnavailable: Bool = false, lookAlike: String? = nil
     ) {
+        self.lookAlike = lookAlike
         self.context = context
         self.photo = photo
         self.name = name
@@ -345,7 +352,7 @@ extension ProfileContent {
         guard !buttons.contains(.message) else { return self }
         return ProfileContent(
             context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
-            buttons: [.message] + buttons, cards: cards, serverUnavailable: serverUnavailable)
+            buttons: [.message] + buttons, cards: cards, serverUnavailable: serverUnavailable, lookAlike: lookAlike)
     }
 
     /// Updates the Shared Conversations disclosure without changing the identity or other commands.
@@ -358,7 +365,7 @@ extension ProfileContent {
         }
         return ProfileContent(
             context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
-            buttons: buttons, cards: updated, serverUnavailable: serverUnavailable)
+            buttons: buttons, cards: updated, serverUnavailable: serverUnavailable, lookAlike: lookAlike)
     }
 
     /// The call split button's state, `.hidden` where the profile has none.
@@ -382,28 +389,28 @@ extension ProfileContent {
         }
         return ProfileContent(
             context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
-            buttons: shown, cards: cards, serverUnavailable: serverUnavailable)
+            buttons: shown, cards: cards, serverUnavailable: serverUnavailable, lookAlike: lookAlike)
     }
 
     /// This profile with `name` in place of its name.
     package func with(name: String) -> ProfileContent {
         ProfileContent(
             context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
-            buttons: buttons, cards: cards, serverUnavailable: serverUnavailable)
+            buttons: buttons, cards: cards, serverUnavailable: serverUnavailable, lookAlike: lookAlike)
     }
 
     /// This profile with `photo` in place of its photo.
     package func with(photo: AvatarContent) -> ProfileContent {
         ProfileContent(
             context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
-            buttons: buttons, cards: cards, serverUnavailable: serverUnavailable)
+            buttons: buttons, cards: cards, serverUnavailable: serverUnavailable, lookAlike: lookAlike)
     }
 
     /// This profile with the presence line, status message and Local Time line given in place of its own.
     package func with(presence: DetailsPresence?, status: String?, localTime: ProfileLocalTime?) -> ProfileContent {
         ProfileContent(
             context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
-            buttons: buttons, cards: cards, serverUnavailable: serverUnavailable)
+            buttons: buttons, cards: cards, serverUnavailable: serverUnavailable, lookAlike: lookAlike)
     }
 }
 

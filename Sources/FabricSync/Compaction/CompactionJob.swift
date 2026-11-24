@@ -8,9 +8,10 @@ internal import Synchronization
 /// The `compaction` job (DC 5.5, DC 16): bounded growth of the account store, run by whichever process owns the
 /// account (`anyOwner`), so the always-on agent keeps the store bounded even when the app rarely starts (S7).
 ///
-/// A run starts only when `CompactionTrigger` says so: every `periodCommits` commits, when the store's live bytes
-/// exceed the budget (and have grown 5% past the size a run that could not get under it left), or when a forgotten
-/// room waits. The trigger reads no clock, so nothing ever starts a run on a timer and an idle agent is never woken
+/// A run starts only when `CompactionTrigger` says so: every `periodCommits` commits, or when a forgotten room waits.
+/// It never removes a message because the store grew (owner 2026-11-23: "messages should not be pruned"; the
+/// eviction of DC 16 is gone): every message stays on this Mac and stays searchable; only the person's own Forget
+/// deletes a conversation's history. The trigger reads no clock, so nothing ever starts a run on a timer and an idle agent is never woken
 /// for one (backbone 9.1). A run then goes through its phases, one chunk per transaction under the 50 ms budget of job
 /// chunks:
 ///
@@ -18,16 +19,12 @@ internal import Synchronization
 /// 2. pruning: old negative `event_fetch` rows, hierarchy pages of spaces no longer joined (`StoragePruning`), then
 ///    the participants' rows kept by count beyond their share of the budget in force (PN's history records and
 ///    suppressed rings, `EvictionParticipant.budgetTrimmed`);
-/// 3. eviction, while the store is over budget: whole pages of rooms not opened recently, oldest-touched first
-///    (`RoomEviction`), encrypted rooms too unless the user keeps all encrypted history;
-/// 4. interning residue: the `event_ref` rows of deleted events that a kept row named when they went, released once
+/// 3. interning residue: the `event_ref` rows of deleted events that a kept row named when they went, released once
 ///    nothing names them any more (`InterningResidue`);
-/// 5. vacuum: `incremental_vacuum(2000)` while the freelist exceeds 10% of the file;
-/// 6. maintenance: one step of each participant (FabricSearch's FTS `merge`);
-/// 7. checkpoint: `wal_checkpoint(TRUNCATE)` on a separate connection that never waits (`compute`), then the run's
-///    record: the commit it finished at, `checkpointDeferred` when a reader held the log, and
-///    `BudgetStanding.overBudget(reached:commit:)` when the store is still over the budget in force (nothing more was
-///    evictable), which keeps the budget trigger quiet until the store has grown 5% past that size.
+/// 4. vacuum: `incremental_vacuum(2000)` while the freelist exceeds 10% of the file;
+/// 5. maintenance: one step of each participant (FabricSearch's FTS `merge`);
+/// 6. checkpoint: `wal_checkpoint(TRUNCATE)` on a separate connection that never waits (`compute`), then the run's
+///    record: the commit it finished at and `checkpointDeferred` when a reader held the log.
 ///
 /// Where a run stands lives in memory only: every phase re-reads what is left from the store, so a run cut short by a
 /// crash or a handover simply starts again when the trigger next fires, and the trigger still fires because the
@@ -79,8 +76,7 @@ package struct CompactionJob: DeferredJob {
         }
         let record = try CompactionRecord.read(in: snapshot)
         let inputs = CompactionTriggerInputs(
-            commit: try snapshot.storeMeta().commitSeq.value, record: record, live: try StoreSpace.measure(in: snapshot).live,
-            budget: budget(of: record), forgottenRoomsWaiting: try ForgottenRooms.waiting(in: snapshot))
+            commit: try snapshot.storeMeta().commitSeq.value, record: record, forgottenRoomsWaiting: try ForgottenRooms.waiting(in: snapshot))
         guard case .start(let reasons) = CompactionTrigger.decide(inputs, policy: policy) else {
             return .drained
         }
@@ -138,15 +134,9 @@ package struct CompactionJob: DeferredJob {
                 return .discardedStale
             }
             let record = try CompactionRecord.read(in: txn)
-            let live = try StoreSpace.measure(in: txn).live
             let finished = try txn.storeMeta().commitSeq.value &+ 1
-            let standingAgainstBudget: BudgetStanding = live > budget(of: record) ? .overBudget(reached: live, commit: finished) : .withinBudget
-            try CompactionRecord(lastRunCommit: finished, budget: standingAgainstBudget, checkpoint: standing, settings: record.settings)
-                .write(in: &txn)
+            try CompactionRecord(lastRunCommit: finished, budget: .withinBudget, checkpoint: standing, settings: record.settings).write(in: &txn)
             try reachCrashPoint()
-            if case .overBudget(let reached, _) = standingAgainstBudget {
-                Log.sync.notice("compaction run ended over budget at \(reached.value, privacy: .public) bytes")
-            }
             run.finish()
             return .progressed(processed: 1)
         }
@@ -171,8 +161,6 @@ package struct CompactionJob: DeferredJob {
                 return pruned
             }
             return try budgetTrimChunk(in: &txn)
-        case .eviction:
-            return try evictionChunk(progress: &progress, in: &txn)
         case .interningResidue:
             return try InterningResidue.releaseChunk(
                 limit: policy.rowsPerChunk, after: &progress.residueCursor, participants: participants, in: &txn)
@@ -217,53 +205,6 @@ package struct CompactionJob: DeferredJob {
         return deleted > 0 ? .worked(deleted) : .finished
     }
 
-    /// One eviction chunk: the next room, oldest-touched first, that still has an admissible range, while the store
-    /// is over budget. A room whose bounded window held none (only held items, gaps or refused ranges) ends the chunk
-    /// with its walk's cursor kept, so the next chunk reads on past them instead of giving the room up.
-    private func evictionChunk(progress: inout RunProgress, in txn: inout WriteTransaction) throws(StoreFailure) -> ChunkWork {
-        let record = try CompactionRecord.read(in: txn)
-        let live = try StoreSpace.measure(in: txn).live
-        guard live > budget(of: record) else {
-            return .finished
-        }
-        let honoursWaits = policy.honoursWaits(live: live, budget: budget(of: record))
-        if !honoursWaits {
-            Log.sync.notice("compaction evicts events participants wait for: the store is past its budget's allowance")
-        }
-        let cutoff: Int64
-        switch policy.evictableRooms {
-        case .every:
-            cutoff = Int64.max
-        case .notOpenedWithin(let window):
-            guard case .known(let now) = clock.now() else {
-                Log.sync.notice("compaction skips eviction: the homeserver's time is not known yet")
-                return .finished
-            }
-            cutoff = now.advanced(by: .zero - window).milliseconds
-        }
-        let rooms = try txn.query(EvictionRoomsQuery.byTouch, Parameters(cutoff, record.settings.encryptedHistory))
-        var examined = 0
-        for room in rooms where !progress.exhausted.contains(room.nid) {
-            guard examined < Self.roomsPerChunk else {
-                return .scanned
-            }
-            examined += 1
-            let eviction = RoomEviction(room: room, account: account, policy: policy, participants: participants, honoursWaits: honoursWaits)
-            switch try eviction.run(resuming: progress.walks[room.nid], in: &txn) {
-            case .evicted(let summary, let cursor):
-                progress.walks[room.nid] = cursor
-                return .worked(max(summary.events, 1))
-            case .walked(let cursor):
-                progress.walks[room.nid] = cursor
-                return .scanned
-            case .nothingEvictable:
-                progress.walks[room.nid] = nil
-                progress.exhausted.insert(room.nid)
-            }
-        }
-        return examined > 0 ? .scanned : .finished
-    }
-
     /// Reaches `compaction.chunk(k)` at the end of the `k`-th chunk, before its commit: an armed `fail` rule throws, so
     /// the transaction rolls back whole, which is what a crash before `COMMIT` leaves (DC 16 crash test).
     private func reachCrashPoint() throws(StoreFailure) {
@@ -273,9 +214,6 @@ package struct CompactionJob: DeferredJob {
         }
         throw .constraint(ConstraintName(kind: .storeInvariant, detail: "injected failure at \(point.text)"))
     }
-
-    /// Rooms one eviction chunk examines at most before it hands the writer back.
-    private static let roomsPerChunk = 16
 }
 
 /// What the next chunk of a run is.
@@ -300,8 +238,6 @@ enum CompactionPhase: Int, Sendable, Comparable, CaseIterable {
     case forgottenRooms
     /// Pruning.
     case pruning
-    /// Eviction.
-    case eviction
     /// Interning residue.
     case interningResidue
     /// Free pages.
@@ -322,11 +258,6 @@ enum CompactionPhase: Int, Sendable, Comparable, CaseIterable {
 
 /// What a run has learned so far, which the store does not hold.
 struct RunProgress: Sendable, Equatable {
-    /// Rooms with nothing more to evict in this run.
-    var exhausted: Set<RoomNid> = []
-    /// Where each room's eviction walk reads on in its next chunk (DC 16: held items never stop the walk); a room
-    /// without an entry is walked from its oldest end.
-    var walks: [RoomNid: EvictionCursor] = [:]
     /// Where the deletion of the forgotten room being deleted stands; absent before its first chunk.
     var forgotten: ForgottenScan?
     /// Whether the maintenance step ran.
@@ -398,41 +329,3 @@ package protocol CompactionCheckpointer: Sendable {
 
 /// FabricStore's checkpointer is the production one: a fresh connection with `busy_timeout = 0`.
 extension WALCheckpointer: CompactionCheckpointer {}
-
-/// The rooms eviction may touch, oldest-touched first: never opened, then by the newest opening, then by the last
-/// stream activity.
-enum EvictionRoomsQuery: StoreQuery {
-    /// Rooms not opened after a cutoff, encrypted ones only when encrypted history is evictable.
-    case byTouch
-
-    /// The cutoff in homeserver milliseconds and the encrypted-history setting.
-    typealias Bindings = Parameters<Int64, EncryptedHistoryRetention>
-    /// A room.
-    typealias Row = EvictionRoom
-
-    /// The SQL.
-    var sql: StaticString {
-        """
-        SELECT r.room_id, m.room_nid FROM room_meta AS m
-        JOIN room_ref AS r ON r.room_nid = m.room_nid
-        LEFT JOIN room_opened AS o ON o.room_nid = m.room_nid
-        LEFT JOIN room_encryption AS e ON e.room_nid = m.room_nid
-        WHERE (o.opened_ms IS NULL OR o.opened_ms <= ?1) AND (?2 = 1 OR e.state IS NULL OR e.state <> 2)
-        ORDER BY o.opened_ms IS NOT NULL, o.opened_ms, m.last_stream_commit, m.room_nid
-        """
-    }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-}
-
-extension EvictionRoom: SQLRowDecodable {
-    /// Decodes `room_id, room_nid`.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        do {
-            id = try RoomId(try row.text(0))
-            nid = try RoomNid(try row.int64(1))
-        } catch {
-            throw row.failure(0, .outOfRange)
-        }
-    }
-}

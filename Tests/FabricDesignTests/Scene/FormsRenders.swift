@@ -364,7 +364,7 @@ struct FormsRenders {
         let cases: [(String, JoinSheetRoom, Bool, [String], [String])] = [
             ("join-sheet", climbing, false, ["Join \u{201C}Climbing Club\u{201D}?", "Climbing Club", "212 members", "Cancel", "Join"], []),
             ("ask-sheet", knock, true, ["Ask to join", "Knock Club", "38 members", "You're asking as @noor:example.org", "Add a message (optional)", "Ask to Join"], []),
-            ("join-sheet-no-card", bare, false, ["Join this conversation?", "Cancel"], ["members"]),
+            ("join-sheet-no-card", bare, false, ["Join \u{201C}!bare:example.org\u{201D}?", "Cancel"], ["members", "Join this conversation?"]),
         ]
         var outputs: [(RenderOutput, [String], [String])] = []
 

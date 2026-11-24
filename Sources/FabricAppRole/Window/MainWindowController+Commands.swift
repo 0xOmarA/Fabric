@@ -219,9 +219,17 @@ extension MainWindowController: MenuCommandHandling {
     /// Go › Back and Forward: the place shown before or after, in its account. The entry left keeps where the person was
     /// reading it; a conversation opens where the person was reading it, the same row at the same offset, and a message
     /// the window had landed on is landed on again, with its flash.
+    /// A step between a conversation's tabs (Back after choosing Threads) only selects the tab: the conversation stays as
+    /// it was left, its scroll and its draft with it.
     func step(_ direction: HistoryDirection) {
         history.keepPlace(readingPlaces())
+        let left = history.current
         guard case .moved(let entry) = history.step(direction) else {
+            return
+        }
+        if stepsBetweenTabs(from: left, to: entry) {
+            header.select(entry.target.tab)
+            refreshNavigation()
             return
         }
         showHistoryEntry(entry, direction: direction)
@@ -231,6 +239,7 @@ extension MainWindowController: MenuCommandHandling {
     func showHistoryEntry(_ entry: HistoryEntry, direction: HistoryDirection) {
         // The show this step starts lands on the entry it moved to: it visits nothing (`visit(_:leaving:)`).
         stepping = entry
+        selectTabOnArrival(of: entry)
         // One landing at a time: Forward to a message lands on it with its flash; anything else that kept a place
         // returns to that place alone, never to the message as well; a newer step replaces one still landing.
         if direction == .forward, case .message(let event) = entry.target {
@@ -506,7 +515,7 @@ extension MainWindowController: MenuCommandHandling {
         releaseThreadForOtherContent()
         inspector.show(content, controller: controller)
         sideCard.header.show(title: Self.sideCardTitle(of: content))
-        split.showRightCard(true, animated: true)
+        split.showRightCard(true)
     }
 
     /// The account was locked: the right card closes and lets go of the thread, profile or details it showed, since a
@@ -538,7 +547,7 @@ extension MainWindowController: MenuCommandHandling {
         let members = MemberListViewController(scheduler: scheduler)
         members.show(
             MemberListModel(
-                room: room, reader: session.surface.readers, feed: session.surface.feed, scheduler: scheduler, loading: session.surface.memberLoading))
+                room: room, own: session.surface.account.userId, reader: session.surface.readers, feed: session.surface.feed, scheduler: scheduler, loading: session.surface.memberLoading))
         inspect(.members(room), controller: members)
     }
 
@@ -876,6 +885,8 @@ package enum PresentedFormKind {
     /// An encryption input sheet (Enter Recovery Key…, Import Keys…, Set Up Recovery…) opened from an unreadable message's
     /// fix or the foot's reminder.
     case encryption(EncryptionSheet)
+    /// Tags › New Tag… of a conversation (DESIGN 3.4.6).
+    case newTag(room: RoomId)
 
     /// What quitting with the form open loses, said as the question over it says it (`FabricApplication`), or nil when
     /// it loses nothing (browsing the directory, exploring a space, previewing a room), so a quit takes it down without
@@ -886,7 +897,7 @@ package enum PresentedFormKind {
         case .invite: AppCopy.quitLosesInvitations
         case .report: AppCopy.quitLosesReport
         case .authentication, .reauthentication, .addAccount: AppCopy.quitCancelsAuthentication
-        case .directory, .spaceExplorer, .roomPreview, .activityLines, .managePacks, .encryption, .serverSupport: nil
+        case .directory, .spaceExplorer, .roomPreview, .activityLines, .managePacks, .encryption, .serverSupport, .newTag: nil
         }
     }
 
@@ -895,7 +906,7 @@ package enum PresentedFormKind {
     var holdsTypedText: Bool {
         switch self {
         case .createRoom, .invite, .report, .addAccount: true
-        case .directory, .spaceExplorer, .roomPreview, .authentication, .reauthentication, .activityLines, .managePacks, .encryption, .serverSupport: false
+        case .directory, .spaceExplorer, .roomPreview, .authentication, .reauthentication, .activityLines, .managePacks, .encryption, .serverSupport, .newTag: false
         }
     }
 

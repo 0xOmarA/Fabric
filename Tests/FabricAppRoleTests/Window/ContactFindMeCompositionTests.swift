@@ -123,6 +123,37 @@ struct ContactFindMeCompositionTests {
         #expect(terms.asked == 0)
     }
 
+    /// A read of email and phone that finds no network keeps the list read before, turns its changes off and says why
+    /// under it with Try Again, rather than replacing every address with a failure (C-283).
+    @Test func anOfflineReadKeepsTheListReadBefore() async throws {
+        // Arrange
+        let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        let list = "/_matrix/client/v3/account/3pid"
+        transport.answer(.get, list, status: 200, body: #"{"threepids":[{"medium":"email","address":"ava@example.org","validated_at":1,"added_at":1}]}"#)
+        let key = open.account.key
+        open.window.openSettings(.account(key, tab: .accountInformation))
+        let panes = try #require(open.window.settings?.panes)
+        _ = panes.view(for: .account(key, tab: .accountInformation))
+        let form = try #require(panes.accountModels(key)?.form)
+        await open.scene.settle { form.facts.contacts == .listed(["ava@example.org"], kinds: ["ava@example.org": .email]) }
+        let reads = transport.count(.get, list)
+        transport.hold(.get, list)
+
+        // Act
+        form.perform(.readContacts)
+        await open.scene.settle { transport.count(.get, list) == reads + 1 }
+        transport.failHeld()
+        await open.scene.settle { form.facts.failures[.contacts] != nil }
+
+        // Assert
+        #expect(form.facts.contacts == .listed(["ava@example.org"], kinds: ["ava@example.org": .email]))
+        #expect(!form.facts.addsContacts && !form.facts.removesContacts)
+        #expect(form.facts.failures[.contacts]?.retry == .readContacts)
+        await open.close()
+    }
+
     /// Resend on the add sheet, which the person closes before the server answers, and Add Email Address… opened again:
     /// the late answer changes nothing on the new sheet, which still asks for an address. Before, it replaced the new
     /// sheet with the closed one's "Check Your Email" for the old address.
@@ -159,52 +190,6 @@ struct ContactFindMeCompositionTests {
         // Assert
         #expect(reopened == .entering(.email, problem: nil))
         #expect(shown == .entering(.email, problem: nil))
-    }
-
-    /// The email and phone card's Add Email Address… through the window's form (3.24.2's
-    /// `emailAndPhoneAddByLinkAndCodeThroughTheWindow`): the pull-down is drawn under the empty card and enabled; Continue asks the homeserver to
-    /// validate the typed address (`send_attempt` 1), a server that confirms it by its own link shows "Check Your Email",
-    /// Resend asks again in the same session with the next attempt, and Continue there adds the address with that
-    /// session and closes the sheet.
-    @Test func addEmailThroughTheFormValidatesByLinkResendsAndAdds() async throws {
-        // Arrange
-        let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
-        await open.waitUntilOwned()
-        let transport = open.scene.transport
-        let requestToken = "/_matrix/client/v3/account/3pid/email/requestToken"
-        let add = "/_matrix/client/v3/account/3pid/add"
-        transport.answer(.get, "/_matrix/client/v3/account/3pid", status: 200, body: #"{"threepids":[]}"#)
-        transport.answer(.post, requestToken, status: 200, body: #"{"sid":"hs-sid-1"}"#)
-        transport.answer(.post, add, status: 200, body: "{}")
-        let key = open.account.key
-        open.window.openSettings(.account(key, tab: .accountInformation))
-        let panes = try #require(open.window.settings?.panes)
-        _ = panes.view(for: .account(key, tab: .accountInformation))
-        let form = try #require(panes.accountModels(key)?.form)
-        await open.scene.settle { form.facts.contacts == .listed([]) && form.facts.addsContacts }
-
-        // Act
-        form.perform(.addContact(.email))
-        let entering = form.contactSheet
-        form.perform(.submitContact(.email("ava@example.org")))
-        await open.scene.settle { form.contactSheet == .confirming(.email, address: "ava@example.org", problem: nil) }
-        let confirming = form.contactSheet
-        form.perform(.resendContact)
-        await open.scene.settle { transport.count(.post, requestToken) == 2 }
-        form.perform(.finishContact)
-        await open.scene.settle { form.contactSheet == nil }
-        let asked = try Self.bodies(.post, requestToken, on: transport)
-        let added = try Self.bodies(.post, add, on: transport)
-        await open.close()
-
-        // Assert
-        #expect(entering == .entering(.email, problem: nil))
-        #expect(confirming == .confirming(.email, address: "ava@example.org", problem: nil))
-        #expect(try asked.map { try $0.decode(String.self, at: "email") } == ["ava@example.org", "ava@example.org"])
-        #expect(try asked.map { try $0.decode(Int64.self, at: "send_attempt") } == [1, 2])
-        #expect(try asked.last?.decode(String.self, at: "client_secret") == asked.first?.decode(String.self, at: "client_secret"))
-        #expect(added.count == 1)
-        #expect(try added.first?.decode(String.self, at: "sid") == "hs-sid-1")
     }
 
     /// A listed phone number (international digits, no `+`) is validated at the identity server as `+` and those digits

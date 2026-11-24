@@ -148,9 +148,11 @@ struct AccessibilityPane: View {
     var body: some View {
         let choices = AnimatedImagePreference.allCases
         let followsSystem = model.values.animatedImagePreference == .system
-        PrefsSection(L10n.settingsAccessibilityDisplayOptions()) {
-            PrefsPopUpRow(
-                L10n.settingsAllowAnimatedImages(), items: choices.map(Self.title),
+        // The pane's one choice is its section's title, as Camera's and Text Size's are: a second bold line under a title
+        // read as two equal labels, and "Other display options" named a first section the pane never had (A106).
+        PrefsSection(L10n.settingsAllowAnimatedImages()) {
+            SectionPopUpRow(
+                label: L10n.settingsAllowAnimatedImages(), items: choices.map(Self.title),
                 selection: Binding(
                     get: { choices.firstIndex(of: model.values.animatedImagePreference) ?? choices.startIndex },
                     set: { index in

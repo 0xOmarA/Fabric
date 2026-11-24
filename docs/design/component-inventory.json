@@ -804,7 +804,7 @@
     "owners": [
       "Sources/FabricComponents/Onboarding/SetupPageTransition.swift"
     ],
-    "call": "\\bSetupPageTransition\\.(?:crossfade|slide)\\s*\\(",
+    "call": "\\bSetupPageTransition\\.shake\\s*\\(",
     "bypass": "\\b(?:class|struct|enum)\\s+SetupPageTransition\\s*[:{]"
   },
   {
@@ -1215,14 +1215,6 @@
     ],
     "call": "\\b(?:FormSurfaceView\\s*\\(|AppKitFormSurface\\s*\\()",
     "bypass": "\\b(?:class|struct)\\s+\\w*AppKitFormSurface\\w*\\s*[:{]"
-  },
-  {
-    "name": "MessageHoverClearance",
-    "owners": [
-      "Sources/FabricComponents/Messages/MessageHoverClearance.swift"
-    ],
-    "call": "\\bMessageHoverClearance\\.place\\s*\\(",
-    "bypass": "\\benum\\s+MessageHoverClearance\\b"
   },
   {
     "name": "UnreadBannerClearance",
@@ -1761,14 +1753,6 @@
     ],
     "call": "\\b(?:MessageExplanationView)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+(?:MessageExplanationView)\\s*[:{]"
-  },
-  {
-    "name": "RightCardTransition",
-    "owners": [
-      "Sources/FabricComponents/Shell/RightCardTransition.swift"
-    ],
-    "call": "\\bRightCardTransition\\s*\\(",
-    "bypass": "\\bclass\\s+\\w*RightCardTransition\\w*\\s*[:{]"
   },
   {
     "name": "ReactionPickerPlacement",
@@ -3049,5 +3033,13 @@
     ],
     "call": "\\b(?:ControlClickReach|RailTabReach)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*ControlClickReach\\w*\\s*[:{]"
+  },
+  {
+    "name": "FormRowPlaceholder",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormRowPlaceholder.swift"
+    ],
+    "call": "\\bFormRowPlaceholder\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormRowPlaceholder\\b"
   }
 ]

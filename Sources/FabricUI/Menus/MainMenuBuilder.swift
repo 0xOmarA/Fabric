@@ -62,21 +62,22 @@ package enum MainMenuBuilder {
         return menu
     }
 
-    /// Adds the primary item and one menu equivalent for each default alias.
+    /// Adds the command's one visible item and, for each further key, a hidden item that only carries that key (A147:
+    /// a menu lists each command once, however many keys it has).
     private static func add(_ spec: MenuItemSpec, to menu: NSMenu, resolver: L10nResolver, bar: FabricMenuBar) {
         let command = ShortcutRegistry.commands.first { $0.id == spec.shortcutID }
         let keys = command?.defaultKeys.filter { !$0.modifiers.isEmpty } ?? []
         for index in 0..<max(1, keys.count) {
             let item = item(spec, resolver: resolver, bar: bar)
             menu.addItem(item)
-            if let id = spec.shortcutID {
+            if let command {
                 let hidesWithoutKey: Bool
                 if case .shortcut = spec.action {
                     hidesWithoutKey = true
                 } else {
                     hidesWithoutKey = index > 0
                 }
-                bar.project(item, id: id, keyIndex: index, hidesWithoutKey: hidesWithoutKey)
+                bar.project(item, command: command, keyIndex: index, hidesWithoutKey: hidesWithoutKey)
             }
         }
     }
@@ -159,8 +160,8 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
     private struct Assignment {
         /// The item kept alive by the menu.
         let item: NSMenuItem
-        /// A stable registry identity.
-        let commandID: String
+        /// The declared command that supplies the current keys.
+        let command: ShortcutCommand
         /// The position among the modifier bindings.
         let keyIndex: Int
         /// Whether the row exists only to carry its shortcut.
@@ -169,11 +170,16 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
 
     /// The menu items that follow the current assignments.
     private var assignments: [Assignment] = []
+    /// The hidden items that only carry a command's further keys: a menu opening never shows them (A147).
+    private var aliasItems: Set<ObjectIdentifier> = []
 
     /// Projects a command into an existing menu item and follows future changes.
-    func project(_ item: NSMenuItem, id: String, keyIndex: Int, hidesWithoutKey: Bool) {
-        let assignment = Assignment(item: item, commandID: id, keyIndex: keyIndex, hidesWithoutKey: hidesWithoutKey)
+    func project(_ item: NSMenuItem, command: ShortcutCommand, keyIndex: Int, hidesWithoutKey: Bool) {
+        let assignment = Assignment(item: item, command: command, keyIndex: keyIndex, hidesWithoutKey: hidesWithoutKey)
         assignments.append(assignment)
+        if keyIndex > 0 {
+            aliasItems.insert(ObjectIdentifier(item))
+        }
         update(assignment)
     }
 
@@ -184,18 +190,28 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
         }
     }
 
-    /// Updates one menu item to match its position among the current modifier bindings.
+    /// Updates one menu item to match its position among the current modifier bindings. The first key is the command's
+    /// visible item; each further key is a hidden item that still answers its key, so the menu lists the command once
+    /// (A147: React was listed six times and Fabric Help five).
     private func update(_ assignment: Assignment) {
-        let keys = bindings.keys(for: assignment.commandID).filter { !$0.modifiers.isEmpty }
+        let keys = bindings.keys(for: assignment.command).filter { !$0.modifiers.isEmpty }
         let key = keys.dropFirst(assignment.keyIndex).first
-        assignment.item.keyEquivalent = key?.key ?? ""
-        assignment.item.keyEquivalentModifierMask = key?.modifiers.mask ?? []
-        if assignment.hidesWithoutKey { assignment.item.isHidden = key == nil }
+        let item = assignment.item
+        let characters = key?.key ?? ""
+        let modifiers = key?.modifiers.mask ?? []
+        if item.keyEquivalent != characters { item.keyEquivalent = characters }
+        if item.keyEquivalentModifierMask != modifiers { item.keyEquivalentModifierMask = modifiers }
+        if assignment.keyIndex > 0 {
+            if !item.isHidden { item.isHidden = true }
+            if item.allowsKeyEquivalentWhenHidden != (key != nil) { item.allowsKeyEquivalentWhenHidden = key != nil }
+        } else if assignment.hidesWithoutKey, item.isHidden != (key == nil) {
+            item.isHidden = key == nil
+        }
     }
 
     /// Whether the relevant window can perform this shortcut from its menu.
     package func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        guard let id = item.representedObject as? String, let window = NSApp.keyWindow?.shortcutTarget,
+        guard let id = item.representedObject as? String, let window = NSApp.keyWindow?.shortcutTarget(for: id),
               !window.isComposing, !window.isUnderSheet else { return false }
         return window.shortcuts.canPerform(id)
     }
@@ -203,7 +219,7 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
     /// Forwards a menu press through the same availability check as its key.
     @objc func performShortcut(_ item: NSMenuItem) {
         guard validateMenuItem(item), let id = item.representedObject as? String,
-              let window = NSApp.keyWindow?.shortcutTarget else { return }
+              let window = NSApp.keyWindow?.shortcutTarget(for: id) else { return }
         window.shortcuts.perform(id)
     }
 
@@ -258,6 +274,7 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
                 item.isHidden = favourites.items.allSatisfy { $0.isHidden || $0.isSeparatorItem }
                 continue
             }
+            if aliasItems.contains(ObjectIdentifier(item)) { continue }
             if item.keyEquivalent.isEmpty && assignments.contains(where: { $0.item === item && $0.hidesWithoutKey }) { continue }
             let subject: MenuBarItem
             if item.identifier == Self.tagsIdentifier {

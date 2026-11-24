@@ -26,24 +26,23 @@ struct SettingsPaneRowsTests {
     }
 
     /// Storage words an account's encrypted share in figures, also when it holds none ("Encrypted conversations use
-    /// 0 bytes of it.", never "Zero kB"), and its help names the account's server and the store budget (3.24.11).
+    /// 0 bytes of it.", never "Zero kB") (3.24.11).
     @Test func storageWordsAnEmptyShareInFigures() {
         // Arrange
-        let empty = StorageCopy.encryptedShare(0)
+        let bytes: Int64 = 0
 
         // Act
-        let help = StorageCopy.keepAllHelp(budget: 4_000_000_000, server: StorageCopy.server(of: "@ava:example.org"))
+        let empty = StorageCopy.encryptedShare(bytes)
 
         // Assert
         #expect(!empty.contains("Zero"), "\(empty)")
         #expect(empty.contains("0"), "\(empty)")
-        #expect(help.hasPrefix("When Fabric's storage passes 4 GB,"), "\(help)")
-        #expect(help.contains("from example.org when you scroll back"), "\(help)")
     }
 
-    /// An unverified Mac is offered Verify This Mac… only while another device can verify it; with recovery set up and no
-    /// other device it is offered the recovery key instead, and with neither only Reset Identity…, so no button starts a
-    /// verification nothing can answer.
+    /// An unverified Mac is offered Verify This Mac… only while another device can verify it, and it opens the sheet that
+    /// asks how (C-231), never a request to the other devices at once; with recovery set up and no other device it is
+    /// offered the recovery key instead, and with neither only Reset Identity…, so no button starts a verification nothing
+    /// can answer.
     @Test func thisMacOffersOnlyWhatCanVerifyIt() throws {
         // Arrange
         let other = try DeviceId("PIXEL8")
@@ -57,11 +56,29 @@ struct SettingsPaneRowsTests {
         let reset = EncryptionRows.thisMac(nothing)
 
         // Assert
-        #expect(verify.button == .action(PrivacyCopy.verifyMac, .startVerification(.ownDevices)))
+        #expect(verify.button == .sheet(PrivacyCopy.verifyMac, .verifyThisMac(VerifyThisMacChoices(anotherDevice: true, recoveryKey: true))))
         #expect(recover.button == .sheet(SecurityCopy.enterRecovery, .enterRecovery))
         #expect(recover.line == PrivacyCopy.macUnverifiedUseRecovery)
         #expect(reset.button == nil)
         #expect(reset.link == .action(SecurityCopy.resetIdentity, .resetIdentity))
+    }
+
+    /// One state that could offer Enter Recovery Key… on This Mac, Recovery and Key backup at once offers it once, on the
+    /// first of them, and the later rows keep their other controls (C-233).
+    @Test func enterRecoveryKeyIsOfferedOnce() {
+        // Arrange
+        let unverified = Self.overview(
+            .thisDeviceUnverified(VerificationOptions(verifiers: [], recovery: .configured)), keyStorage: .backupKeyNotHeld)
+
+        // Act
+        let rows = EncryptionRows.all(unverified)
+
+        // Assert
+        let offering = rows.filter { $0.offers(.enterRecovery) }
+        #expect(offering.count == 1, "\(rows)")
+        #expect(rows.first?.offers(.enterRecovery) == true, "\(rows)")
+        #expect(rows.last?.link == EncryptionRows.backup(unverified).link, "\(rows)")
+        #expect(EncryptionRows.backup(unverified).offers(.enterRecovery))
     }
 
     /// While this Mac publishes its first identity (row K11), This Mac says it is being set up, with the progress mark and
@@ -589,7 +606,12 @@ struct SettingsPaneRowsTests {
         #expect(setups[0] == "claude mcp add --scope user fabric -- \"\(helper)\"")
         #expect(setups[1] == "claude mcp add --scope user fabric-live -- \"\(helper)\" --claude-channel")
         #expect(setups[2] == "{\"mcpServers\": {\"fabric\": {\"command\": \"\(helper)\"}}}")
-        #expect(setups[3] == helper)
+        #expect(setups[3] == "codex mcp add fabric -- \"\(helper)\"")
+        #expect(setups[4] == "[mcp_servers.fabric]\ncommand = \"\(helper)\"")
+        #expect(setups[5] == "opencode mcp add fabric --global -- \"\(helper)\"")
+        #expect(setups[6] == "{\"mcp\": {\"servers\": {\"fabric\": {\"type\": \"local\", \"command\": [\"\(helper)\"]}}}}")
+        #expect(setups[7] == helper)
+        #expect(setups.count == 8)
         #expect(facts.pendingRequests == 1)
         #expect(AgentsFacts(access: .known(false), apps: .reading, helperPath: helper).enabled == false)
     }

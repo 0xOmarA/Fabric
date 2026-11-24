@@ -43,8 +43,9 @@ struct HistorySenderLabelTests {
     }
 
     /// Mallory is known only from a page, under "Alice" with a zero-width space after it, and Alice is a member named
-    /// "Alice": Mallory's notification carries her user ID after the name, as her rows do.
-    @Test func aLookAlikeOfAMembersNameShowsTheUserID() async throws {
+    /// "Alice": Mallory's notification names her alone, drawn without the invisible character (`PersonName`, lead
+    /// 2026-11-23: only the conversation's sender lines and member list show the user ID).
+    @Test func aLookAlikeOfAMembersNameIsShownAlone() async throws {
         // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.alice])
@@ -61,7 +62,7 @@ struct HistorySenderLabelTests {
             Issue.record("expected a message text")
             return
         }
-        #expect(sender == .name(UserText("Alice (@mallory:example.org)")))
+        #expect(sender == .name(UserText("Alice")))
     }
 }
 

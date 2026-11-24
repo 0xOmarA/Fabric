@@ -150,6 +150,12 @@ package final class ShortcutBindings {
         return result
     }
 
+    /// Keeps an explicit clear even when this version shipped the command unbound.
+    package func clear(_ command: ShortcutCommand) {
+        overrides[command.id] = []
+        changed()
+    }
+
     /// Restores the entire default keyboard layout.
     package func restoreDefaults() {
         overrides.removeAll()

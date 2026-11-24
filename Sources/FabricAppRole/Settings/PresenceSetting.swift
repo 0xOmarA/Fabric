@@ -191,6 +191,13 @@ package final class PresenceSetting {
         await probe()
     }
 
+    /// Reads the person's choice from the account's store again: Account Information's Try Again after it could not be read.
+    package func reread() {
+        tasks.spawn { [weak self] in
+            await self?.read()
+        }
+    }
+
     /// Asks the server again whether it keeps presence (Settings opened on the account): the own presence is read once
     /// more and judged as `probe()` judges it.
     package func recheck() {

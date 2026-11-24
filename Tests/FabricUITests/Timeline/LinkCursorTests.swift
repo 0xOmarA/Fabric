@@ -57,7 +57,8 @@ struct LinkCursorTests {
         #expect(underScrim == [.arrow, .arrow, .arrow], "\(underScrim)")
     }
 
-    /// Natural placement keeps the link clear. An action strip placed over the link still has click and cursor priority.
+    /// The bar of the next message may lie over a link of the row above, as Slack's does (one bar for every message, the
+    /// owner's report of 2026-11-24): where it lies, the bar has click and cursor priority; beside it the link shows the hand.
     @Test func noHandUnderTheNextMessagesBar() async throws {
         // Arrange
         let scene = try await HoverScene.make(direction: .leftToRight, contents: [0: Self.rich])
@@ -80,7 +81,8 @@ struct LinkCursorTests {
             width: normalFrame.width, height: normalFrame.height)
 
         // Act
-        let atRest = text.cursor(at: covered)
+        let underNatural = samples.filter { normalFrame.contains($0) }.map { text.cursor(at: $0) }
+        let besideNatural = samples.filter { !normalFrame.contains($0) }.map { text.cursor(at: $0) }
         bar.frame = host.convert(overlap, from: nil)
         bar.layoutSubtreeIfNeeded()
         let underBar = text.cursor(at: covered)
@@ -88,8 +90,8 @@ struct LinkCursorTests {
         await scene.close()
 
         // Assert
-        #expect(!samples.contains { normalFrame.contains($0) })
-        #expect(atRest == .pointingHand)
+        #expect(underNatural.allSatisfy { $0 == .arrow }, "\(underNatural)")
+        #expect(!besideNatural.isEmpty && besideNatural.allSatisfy { $0 == .pointingHand }, "\(besideNatural)")
         #expect(overlap.contains(covered) && !overlap.contains(beside))
         #expect(underBar == .arrow)
         #expect(clear == .pointingHand)

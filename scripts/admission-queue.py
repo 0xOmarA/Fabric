@@ -36,14 +36,18 @@ PYTHON = "/usr/bin/python3"
 DEVELOP = "refs/heads/develop"
 GREEN = "refs/heads/green"
 AUDIT_INTERVAL = 30 * 60
-AUDIT_MAX_HEADS = 8
-AUDIT_MAX_AGE = 45 * 60
+# A landing waits for at most the whole check already running and then its own; those took 38 to 56 minutes on
+# 2026-11-22/23. At 45 minutes the bound froze landings for half of every check cycle.
+AUDIT_MAX_HEADS = 16
+AUDIT_MAX_AGE = 150 * 60
 SUITES = selector.TEST_SUITES
 STEPS = (*SUITES, "lint", "build", "lint-graphs")
 JOB_ID = r"\d{4}-\d{6}-[0-9a-f]{4}"
 STEP = re.compile(fr"^([\w-]+): ({JOB_ID}) done exit=(\d+) took=\d+s", re.MULTILINE)
 HEAD = re.compile(r"[0-9a-f]{7,64}", re.ASCII)
-PASSED_WHOLE_CHECK = re.compile(r"VERDICT: ([0-9a-f]{7,64}) passed(?: \d{2}:\d{2}:\d{2})?")
+PASSED_WHOLE_CHECK = re.compile(
+    rf"VERDICT: ([0-9a-f]{{7,64}}) passed(?: \d{{2}}:\d{{2}}:\d{{2}}| after retry {JOB_ID}(?: {JOB_ID})*)?"
+)
 FORBIDDEN = re.compile(r"co-authored-by|claude|anthropic|codex|openai|chatgpt", re.IGNORECASE)
 STOP = False
 
@@ -119,6 +123,15 @@ def atomically(path, contents):
     os.replace(temporary, path)
 
 
+def record_retry_verdict(path, candidate, jobs):
+    verdict = f"VERDICT: {candidate[:10]} passed after retry {' '.join(sorted(set(jobs)))}"
+    log = path.read_text(errors="replace")
+    if verdict not in log.splitlines():
+        if not log.endswith("\n"):
+            log += "\n"
+        atomically(path, log + verdict + "\n")
+
+
 def load(path, default=None):
     try:
         return json.loads(path.read_text())
@@ -165,6 +178,9 @@ class Queue:
         self.stages = {}
         self.held = []
         self.waiting = 0
+        self.waiting_requests = {}
+        self.batch_reasons = {}
+        self.batch_manifest = None
         self.current = None
         self.status_message = ""
         self.rendered_status = None
@@ -177,6 +193,8 @@ class Queue:
         self.daily_day = None
         self.daily = {}
         self.audit = DevelopAudit(self) if getattr(args, "follow_develop", False) else None
+        if getattr(args, "fast_selector", False) and not (self.audit or args.check_only):
+            raise Blocked("--fast-selector needs --follow-develop")
 
     def daily_event(self, timestamp, kind, detail, metadata=None):
         if timestamp[:10] != self.daily_day or kind not in ("landed", "refused", "gate waiting"):
@@ -286,7 +304,12 @@ class Queue:
         stats = (f"landed today: {len(self.daily['landed'])}, refused: {len(self.daily['refused'])}, "
                  f"blocked: {len(self.daily['gate waiting'])}, median minutes from READY to landed: {minutes}")
         waiting = "".join(f"{detail}\n" for detail in dict.fromkeys(self.gate_waiting.values()))
+        outside = "".join(
+            f"  {request.branch} | {head[:12]} | {self.batch_reasons.get(head, 'arrived after batch selection')}\n"
+            for head, request in self.waiting_requests.items() if head not in self.active
+        ) if self.active else ""
         contents = (f"{self.status_message}\nCurrent stage: {stage}\nWaiting heads: {self.waiting}\n"
+                    f"{outside}"
                     f"{stats}\n{waiting}"
                     f"Last landed: {seen.get('landed', '—')}\nLast refused: {seen.get('refused', '—')}\n"
                     f"Last reverted: {seen.get('reverted', '—')}\n"
@@ -380,6 +403,7 @@ class Queue:
             else:
                 waiting.setdefault(request.head, request)
         self.held = list(held.values())
+        self.waiting_requests = waiting
         self.waiting = len(waiting.keys() - self.active)
         self.write_status()
         return list(waiting.values())
@@ -708,33 +732,62 @@ class Queue:
         except FileNotFoundError:
             return ""
 
-    def prepare_selection(self, base, candidate, requests, folder):
+    def changed_paths(self, base, candidate):
         raw = git(self.repo, "diff", "--raw", "-z", "--no-renames", base, candidate, "--", binary=True).stdout
-        changes = selector.changes_from_raw(raw)
-        commits = {"base": base, "candidate": candidate}
-        selector.describe_changes(changes, lambda key, path: git(
-            self.repo, "show", f"{commits[key]}:{path}", binary=True).stdout)
+        return selector.changes_from_raw(raw)
+
+    def test_sources(self, candidate, paths=("Tests",)):
+        if not paths:
+            return {}
         source_result = git(self.repo, "grep", "--null", "--count", "-I", "-E",
-                            "-e", r"@Test([^[:alnum:]_]|$)", candidate, "--", "Tests", check=False, binary=True)
+                            "-e", r"@Test([^[:alnum:]_]|$)", candidate, "--", *paths, check=False, binary=True)
         sources = {}
         if source_result.returncode == 0:
             for name, count in re.findall(rb"([^\0]+)\0(\d+)\n", source_result.stdout):
                 if name.startswith(candidate.encode() + b":") and name.endswith(b".swift"):
                     sources[name[len(candidate) + 1:].decode("utf-8", "surrogateescape")] = int(count)
-        package, script, classes = {}, "", ""
+        return sources
+
+    @staticmethod
+    def path_rules():
         try:
-            path_rules = selector.read_paths()
+            return selector.read_paths()
         except (OSError, ValueError):
-            path_rules = []
-        if changes and all(selector.path_rule(change, path_rules)[0] != "everything" for change in changes):
-            self.event("selecting", f"{candidate[:12]} evaluate the SwiftPM graph")
-            mode = ("--rehearsal",) if self.args.check_only and self.args.fast_selector else ()
-            code, _ = self.stage("manifest", candidate, folder, *mode)
+            return []
+
+    @staticmethod
+    def needs_graph(changes, rules):
+        return bool(changes) and all(selector.path_rule(change, rules)[0] != "everything" for change in changes)
+
+    def proof_manifest(self, candidate, folder):
+        self.event("selecting", f"{candidate[:12]} evaluate the SwiftPM graph")
+        mode = ("--rehearsal",) if self.args.check_only and self.args.fast_selector else ()
+        code, log = self.stage("manifest", candidate, folder, *mode)
+        if code == 0:
             try:
-                if not code:
-                    package = load(folder / "manifest.json", {})
-                    script = (self.scratch / "scripts/test.sh").read_text()
-                    classes = (self.scratch / "scripts/test-classes.txt").read_text()
+                return load(folder / "manifest.json", {}), log
+            except (OSError, ValueError):
+                pass
+        return {}, log
+
+    def prepare_selection(self, base, candidate, requests, folder):
+        changes = self.changed_paths(base, candidate)
+        commits = {"base": base, "candidate": candidate}
+        selector.describe_changes(changes, lambda key, path: git(
+            self.repo, "show", f"{commits[key]}:{path}", binary=True).stdout)
+        sources = self.test_sources(candidate)
+        package, script, classes = {}, "", ""
+        path_rules = self.path_rules()
+        if self.needs_graph(changes, path_rules):
+            if self.batch_manifest and self.batch_manifest[0] == base:
+                _, package, log = self.batch_manifest
+                atomically(folder / "manifest.json", json.dumps(package) + "\n")
+                atomically(folder / "manifest.log", log)
+            else:
+                package, _ = self.proof_manifest(candidate, folder)
+            try:
+                script = (self.scratch / "scripts/test.sh").read_text()
+                classes = (self.scratch / "scripts/test-classes.txt").read_text()
             except (OSError, ValueError):
                 package, script, classes = {}, "", ""
         selection = selector.select(changes, package, script, classes, sources, path_rules)
@@ -930,7 +983,7 @@ class Queue:
         identities = ", ".join(dict.fromkeys(test["id"] for test in tests))
         detail = f"blocked by failures outside the head's reach: {identities}"
         self.event("retrying", f"{candidate[:12]} {identities} after {' '.join(job for job, _, _ in failures.values())}")
-        with self.quiet(self.args.quiet_seconds or 3600) as quiet:
+        with self.quiet(self.args.quiet_seconds or 3600, drain=False) as quiet:
             if not quiet or STOP:
                 raise GateWaiting(detail if outside else "blocked waiting for quiet to retry " + identities,
                                   outside=outside)
@@ -1009,6 +1062,9 @@ class Queue:
             self.advance_develop(base, candidate, local, remote)
         findings = record.get("findings") or ([record["finding"]] if record.get("finding") else [])
         if findings:
+            if retry_run := record.get("retry_run"):
+                record_retry_verdict(self.state / retry_run / "check.log", candidate,
+                                     (finding["retry_job"] for finding in findings))
             file = self.state / "findings.jsonl"
             current = file.read_text() if file.exists() else ""
             added = [json.dumps({"candidate": candidate, **finding}, sort_keys=True) for finding in findings]
@@ -1028,39 +1084,20 @@ class Queue:
         if "revert" in record:
             self.revert_publication(record)
             return
-        if not self.publish(record):
-            return
-        if "audit_run" not in record:
+        if "audit_run" in record:
+            # Written by the retired mode that published a short proof and then ran a blocking whole check of the
+            # published tree. A watcher stopped those checks, and two landings were reverted on 2026-11-23 for
+            # faults nobody had checked. A short proof now publishes only with --follow-develop.
+            raise Blocked(f"publication journal {record['candidate']} comes from the retired published-tree audit; "
+                          "restart with --follow-develop or archive the state folder")
+        if self.publish(record):
+            # Without the follower every landing passed the whole check of exactly this commit.
+            checked = {"checked": record["candidate"], "develop": record["candidate"], "unchecked": [],
+                       "red": None, "hold": None,
+                       "updated": datetime.now().astimezone().isoformat(timespec="seconds")}
+            atomically(self.state / "checked.json", json.dumps(checked, indent=1, sort_keys=True) + "\n")
+        if self.publication.exists():
             self.publication.unlink()
-            return
-        base, candidate = record["base"], record["candidate"]
-        folder = self.state / record["audit_run"]
-        receipt = load(folder / "selection.json")
-        if not receipt or receipt["candidate"] != candidate or receipt["base"] != base:
-            raise Blocked("the published selection receipt does not match the landing")
-        proof_path = folder / "audit-result.json"
-        proof = load(proof_path)
-        if proof is None:
-            if self.local() != candidate or self.remote() != candidate:
-                raise Blocked(f"develop moved before the audit of {candidate}; receipt retained")
-            self.checkout(candidate)
-            self.event("auditing", f"{candidate[:12]} published tree ({folder})")
-            code, check = self.full_check(candidate, folder, "audit of the published tree")
-            proof = {"exit": code, "passed": code == 0 and self.full_check_proven(check)}
-            atomically(proof_path, json.dumps(proof) + "\n")
-        self.record_shadow(folder, check=(folder / "check.log").read_text(), check_status=proof["exit"],
-                           disposition="audit-green" if proof["passed"] else "audit-red", audit=True)
-        if proof["passed"]:
-            self.event("audited", f"{candidate} passed the full check after publication")
-            self.publication.unlink()
-            return
-        # One publication has one original base. Using its tree exactly avoids
-        # guessing the mainline parent or reapplying any parts of a merge.
-        revert = git(self.repo, "commit-tree", "-S", self.tree(base), "-p", candidate,
-                     "-m", f"Revert landing {candidate[:12]}").stdout.strip()
-        record["revert"] = revert
-        atomically(self.publication, json.dumps(record) + "\n")
-        self.revert_publication(record)
 
     def tree(self, commit):
         return git(self.repo, "rev-parse", f"{commit}^{{tree}}").stdout.strip()
@@ -1115,8 +1152,11 @@ class Queue:
             self.current = None
         if split:
             middle = len(split) // 2
-            self.attempt(split[:middle])
-            self.attempt(split[middle:])
+            first, second = split[:middle], split[middle:]
+            self.batch_reasons.update((request.head, "waiting for the other half of the split batch")
+                                      for request in second)
+            self.attempt(first)
+            self.attempt(second)
 
     def check_candidate(self, requests):
         if STOP:
@@ -1185,9 +1225,11 @@ class Queue:
                 if failure:
                     raise Refused(failure)
                 if code == 0 and self.verify_selected(selection, log):
-                    record["audit_run"] = folder.name
                     atomically(self.publication, json.dumps(record) + "\n")
                     self.audited_publication(record)
+                    landed = self.ancestor(candidate, self.local())
+                    self.record_shadow(folder, disposition="published-before-whole-check" if landed
+                                       else "publication-paused", audit=landed)
                     return
                 self.event("selected fallback", f"{candidate[:12]} selected proof had incomplete evidence ({folder})")
             code, check = self.full_check(candidate, folder, " ".join(branches))
@@ -1215,6 +1257,8 @@ class Queue:
                 raise Refused(summary)
             self.verify_scratch(candidate)
             record["findings"] = findings
+            if findings:
+                record["retry_run"] = folder.name
             atomically(self.publication, json.dumps(record) + "\n")
             self.audited_publication(record)
         except (Refused, GateWaiting) as error:
@@ -1238,32 +1282,24 @@ class Queue:
         finally:
             quiet_scope.close()
 
-    def group(self, requests):
-        base = self.local()
-        selected, tip = [], base
+    def batch_candidates(self, base, requests):
         for request in requests:
+            if STOP:
+                return
             if (request.head, base) in self.deferred:
+                self.batch_reasons[request.head] = self.gate_waiting.get(request.head, "gate waiting")
                 continue
             if self.ancestor(request.head, base):
                 self.event("already landed", f"{request.branch} {request.head} in {base}",
                            (request.head,), "landed")
                 continue
             if self.includes_hold(base, request.head):
+                self.batch_reasons[request.head] = "includes a held head"
                 continue
             try:
                 self.verify(base, request)
                 tree = self.merge_tree(base, request)
-                if not self.ancestor(request.head, tip):
-                    if tip != base:
-                        try:
-                            tree = self.merge_tree(tip, request)
-                        except Refused:
-                            # This head passed on develop. Reconsider it after the batch.
-                            continue
-                    # Keep both parents for the next three-way merge. Only the
-                    # eventual checked candidate is signed and may be published.
-                    tip = git(self.repo, "commit-tree", "--no-gpg-sign", tree, "-p", tip,
-                              "-p", request.head, "-m", "Trial batch merge").stdout.strip()
+                changes = self.changed_paths(base, tree) if self.args.fast_selector else []
             except Refused as error:
                 self.event("refused", f"{request.branch} {request.head}: {error}",
                            (request.head,), "refused")
@@ -1273,9 +1309,98 @@ class Queue:
             except Exception as error:
                 self.refuse_candidate_fault([request], error)
                 continue
+            yield request, tree, changes
+
+    def batch_scope(self, candidate, changes, rules, package):
+        if not self.needs_graph(changes, rules):
+            return "everything"
+        if not package:
+            return "unavailable"
+        script = git(self.repo, "show", f"{candidate}:scripts/test.sh", check=False).stdout
+        classes = git(self.repo, "show", f"{candidate}:scripts/test-classes.txt", check=False).stdout
+        paths = [change["path"] for change in changes if selector.path_rule(change, rules)[0] == "tests"]
+        sources = self.test_sources(candidate, paths)
+        return selector.select(changes, package, script, classes, sources, rules)["scope"]
+
+    def group(self, requests, capacity=None):
+        self.batch_reasons = {}
+        self.batch_manifest = None
+        if not requests:
+            return []
+        base = self.local()
+        limit = min(capacity, self.args.max_batch) if capacity is not None else self.args.max_batch
+        owners = [request for request in requests if request.tag == "owner-1121"]
+        ordinary = [request for request in requests if request.tag != "owner-1121"]
+        candidates = list(self.batch_candidates(base, owners))
+        if candidates:
+            self.batch_reasons.update((request.head, "owner-1121 priority") for request in ordinary)
+        else:
+            candidates = list(self.batch_candidates(base, ordinary))
+        if not candidates:
+            return []
+
+        rules, package = self.path_rules(), {}
+        if self.args.fast_selector and any(self.needs_graph(changes, rules) for _, _, changes in candidates):
+            self.wait_for_helpers()
+            if STOP:
+                return []
+            self.checkout(base)
+            with tempfile.TemporaryDirectory(prefix="batch-plan-", dir=self.state) as directory:
+                package, log = self.proof_manifest(base, Path(directory))
+            self.verify_scratch(base)
+            # An affected path cannot change Package.swift. Reuse this graph for
+            # the batch and evaluate file ownership and routing on each merged tree.
+            if package:
+                self.batch_manifest = base, package, log
+        scopes = {}
+        for request, tree, changes in candidates:
+            if STOP:
+                return []
+            try:
+                scopes[request.head] = (self.batch_scope(tree, changes, rules, package)
+                                        if self.args.fast_selector else "everything")
+            except Blocked:
+                raise
+            except Exception as error:
+                self.refuse_candidate_fault([request], error)
+        family = next((scope for scope in ("affected", "unavailable") if scope in scopes.values()), "everything")
+        if family == "unavailable":
+            limit = min(limit, 1)
+        selected, tip = [], base
+        for request, tree, _ in candidates:
+            if STOP:
+                return []
+            if request.head not in scopes:
+                continue
+            if scopes[request.head] != family:
+                self.batch_reasons[request.head] = ("whole-plan head, short proof first" if family == "affected"
+                                                   else "whole-plan head, verifying the preceding plan")
+                continue
+            if len(selected) >= limit:
+                self.batch_reasons[request.head] = f"batch limit {limit}"
+                continue
+            try:
+                if not self.ancestor(request.head, tip):
+                    if tip != base:
+                        tree = self.merge_tree(tip, request)
+                        if family == "affected" and self.batch_scope(
+                                tree, self.changed_paths(base, tree), rules, package) != family:
+                            self.batch_reasons[request.head] = "combined plan would require a whole check"
+                            continue
+                    # Preserve both parents for the next three-way merge.
+                    tip = git(self.repo, "commit-tree", "--no-gpg-sign", tree, "-p", tip,
+                              "-p", request.head, "-m", "Trial batch merge").stdout.strip()
+            except Refused:
+                self.batch_reasons[request.head] = "conflict with the trial merge"
+                continue
+            except Blocked:
+                raise
+            except Exception as error:
+                self.refuse_candidate_fault([request], error)
+                continue
             selected.append(request)
-            if len(selected) >= self.args.max_batch:
-                break
+        if not selected:
+            self.current = None
         return selected
 
     def check_scratch_available(self, scratch=None):
@@ -1372,7 +1497,7 @@ class Queue:
         while not STOP:
             capacity = self.audit.tick() if self.audit else self.args.max_batch
             waiting = self.pending()
-            group = self.group(waiting)[:capacity] if capacity else []
+            group = self.group(waiting, capacity) if capacity else []
             if group:
                 self.attempt(group)
                 continue
@@ -1402,6 +1527,23 @@ class DevelopAudit:
     def save(self, **fields):
         self.data.update(fields)
         atomically(self.path, json.dumps(self.data, sort_keys=True) + "\n")
+        self.write_checked()
+
+    def write_checked(self):
+        """The commit a build may take, and every landing a whole check has not yet passed."""
+        data = self.data
+        rows = [row for row in data.get("landings", ()) if "head" in row or "restoration" in row]
+        red = data.get("red")
+        record = {
+            "checked": data.get("checkpoint"),
+            "develop": data.get("tip"),
+            "unchecked": [{"commit": row["commit"], "branch": row.get("branch", "restoration"),
+                           "head": row.get("head"), "landed_at": int(row["at"])} for row in rows],
+            "red": red and {"candidate": red["candidate"], "tests": red["tests"]},
+            "hold": data.get("hold"),
+            "updated": datetime.now().astimezone().isoformat(timespec="seconds"),
+        }
+        atomically(self.q.state / "checked.json", json.dumps(record, indent=1, sort_keys=True) + "\n")
 
     def pairs(self, name):
         return self.ref(name), self.ref(name, remote=True)
@@ -1559,8 +1701,14 @@ class DevelopAudit:
             notes.append("Publication frozen: " + ("waiting for a whole-check certificate" if not self.data["checkpoint"]
                          else "develop is red" if red else "uncertified head or age limit reached"))
         detail = "".join(f"{note}\n" for note in notes)
+        now = time.time()
+        unchecked = "".join(f"Unchecked: {row['commit'][:12]} {row.get('branch', 'restoration')} "
+                            f"landed {int(max(0, now - row['at']))}s ago\n"
+                            for row in self.data["landings"] if "head" in row or "restoration" in row)
         return (f"Green: {self.data['checkpoint'] or 'none'} | Whole check: {running}\n"
-                f"Uncertified heads: {len(rows)} | Oldest: {oldest}s\n{detail}")
+                f"Checked: {self.data['checkpoint'] or 'none'} (builds take this commit; "
+                f"{self.q.state / 'checked.json'})\n"
+                f"Uncertified heads: {len(rows)} | Oldest: {oldest}s\n{unchecked}{detail}")
 
     def tick(self):
         if STOP:
@@ -1651,7 +1799,7 @@ class DevelopAudit:
         quiet_jobs = {}
         if found:
             self.q.event("whole check quiet retry", f"{tip} {found} ({folder})")
-            with self.q.quiet(self.q.args.quiet_seconds or 3600) as quiet:
+            with self.q.quiet(self.q.args.quiet_seconds or 3600, drain=False) as quiet:
                 if not quiet or STOP:
                     return self.defer_check(f"whole-check quiet retry interrupted for {tip} ({folder})")
                 rc, quiet_log = self.q.stage("audit-quiet-retry", tip, folder, json.dumps(found), scratch=self.scratch)
@@ -1699,7 +1847,8 @@ class DevelopAudit:
         receipt = self.data["advance"]
         before, after = receipt["before"], receipt["after"]
         active = self.data["active"]
-        result = load(self.q.state / active["folder"] / "certificate.json", {})
+        folder = self.q.state / active["folder"]
+        result = load(folder / "certificate.json", {})
         if active["candidate"] != after or result.get("candidate") != after:
             self.halt("green update has no matching full-check certificate")
         self.require_refs(DEVELOP, self.data["tip"])
@@ -1716,6 +1865,9 @@ class DevelopAudit:
             git(self.q.repo, "push", "origin", f"{after}:{GREEN}")
         if self.require_refs(GREEN, after) != (after, after):
             self.halt(f"could not verify green at {after}")
+        retries = {**result.get("shared_retries", {}), **result.get("quiet_retries", {})}
+        if retries:
+            record_retry_verdict(folder / "check.log", after, retries.values())
         rows = [row for row in self.data["landings"] if not self.q.ancestor(row["commit"], after)]
         repair = self.data.get("repair")
         fixed = repair and repair.get("published") and self.q.ancestor(repair["commit"], after)
@@ -1776,7 +1928,25 @@ class DevelopAudit:
             self.halt(f"publication {candidate} has no recorded first-parent landings")
         return rows
 
+    def present(self, commit, tests):
+        """`tests` without the ones whose test function the commit's test target does not hold: a test a later landing
+        added cannot fail before it. A target outside Tests/<name> finds nothing and fails safe (no landing is charged)."""
+        kept = {}
+        for suite, identities in tests.items():
+            for identity in identities:
+                target, _, rest = identity.partition(".")
+                name = rest.rpartition("/")[2].partition("(")[0]
+                found = git(self.q.repo, "grep", "-q", "-w", "-e", name, commit, "--", f"Tests/{target}", check=False)
+                if found.returncode not in (0, 1):
+                    self.halt(f"cannot read the tests of {commit}")
+                if found.returncode == 0:
+                    kept.setdefault(suite, []).append(identity)
+        return kept
+
     def focused(self, commit, tests, folder):
+        tests = self.present(commit, tests)
+        if not tests:
+            return set()
         folder = folder / f"focused-{commit}"
         folder.mkdir(exist_ok=True)
         self.q.checkout(commit, self.scratch)
@@ -1797,6 +1967,56 @@ class DevelopAudit:
             self.halt(f"focused verdict disagrees with reports on {commit} ({folder})")
         return failed
 
+    def attribute(self, tests, folder):
+        """Charge each failing test to the first landing since green whose tip fails it.
+
+        The failing tests rerun at green, then at every landing's tip oldest
+        first, and the search ends once every test has its landing. Nothing
+        drains or holds the Mac: the jobs start at the queue's priority beside
+        whatever runs (2026-11-23: a revert took back the newest batch for a
+        fault of the landing before it).
+        """
+        def plan(pairs):
+            grouped = {}
+            for suite, name in sorted(pairs):
+                grouped.setdefault(suite, []).append(name)
+            return grouped
+
+        remaining = {(suite, name) for suite, names in tests.items() for name in names}
+        tip = self.data["tip"]
+        if tip != self.data["red"]["candidate"]:
+            # A later landing may have repaired the tree; only what still fails is charged.
+            remaining = self.focused(tip, plan(remaining), folder) & remaining
+            if not remaining and not STOP:
+                self.q.event("red resolved", f"{tip[:12]} no longer fails the whole check's tests of "
+                             f"{self.data['red']['candidate'][:12]}")
+                self.save(red=None)
+                return None
+        if STOP:
+            return None
+        baseline = self.focused(self.data["checkpoint"], plan(remaining), folder)
+        if baseline:
+            for suite, test in sorted(baseline):
+                self.finding(self.data["checkpoint"], suite, [test], also_failed_on_green=True,
+                             audit=self.data["red"]["candidate"])
+            self.halt("develop is red; a failed test also fails on green")
+        charged = []
+        for row in self.data["landings"]:
+            if not remaining or STOP:
+                break
+            hits = self.focused(row["commit"], plan(remaining), folder) & remaining
+            if hits:
+                charged.append({**row, "tests": [f"{suite} {name}" for suite, name in sorted(hits)]})
+                remaining -= hits
+                self.q.event("attributed", f"{row['branch']} {row['commit'][:12]} introduced "
+                             + ", ".join(name for _, name in sorted(hits)))
+        if STOP:
+            return None
+        if remaining:
+            self.halt("develop is red; no landing since green reproduces "
+                      + ", ".join(name for _, name in sorted(remaining)))
+        return charged
+
     def repair(self):
         receipt = self.data.get("repair")
         if receipt:
@@ -1813,42 +2033,29 @@ class DevelopAudit:
         rows = self.data["landings"]
         if not rows or any("restoration" in row for row in rows):
             self.halt("develop is red without an unrepaired landing range")
-        expected = {(suite, name) for suite, names in tests.items() for name in names}
-        culprit = None
-        with self.q.quiet(self.q.args.quiet_seconds or 3600) as quiet:
-            if not quiet or STOP:
-                self.halt("develop is red; quiet was unavailable for diagnosis")
-            # Test newest first. Every failing identity must switch at the
-            # same landing and must stay reproducible through the current tip.
-            outcomes = [self.focused(row["commit"], tests, folder) for row in reversed(rows)]
-            baseline = self.focused(base, tests, folder)
-            if STOP or self.q.quiet_command("show") != quiet:
-                self.halt("develop is red; diagnosis lost its quiet interval")
-            if baseline:
-                for suite, test in sorted(baseline):
-                    self.finding(base, suite, [test], also_failed_on_green=True, audit=red["candidate"])
-                self.halt("develop is red; a failed test also fails on green")
-            for row, result in zip(rows, reversed(outcomes)):
-                if result == expected:
-                    culprit = culprit or row
-                elif result or culprit:
-                    self.halt("develop is red; no single landing explains all failing tests")
-        if not culprit:
-            self.halt("develop is red; no single landing reproduces the failures")
+        culprits = self.attribute(tests, folder)
+        if culprits is None:
+            return
+        for row in culprits:
+            self.q.event("MISS", f"{row['commit']} {row['branch']} missed {' / '.join(row['tests'])} | "
+                         f"found by the whole check of {red['candidate'][:12]}")
         self.require_refs(DEVELOP, tip)
         self.q.checkout(tip, self.scratch)
-        patch = git(self.q.repo, "diff", "--no-ext-diff", "--binary", culprit["parent"], culprit["commit"],
-                    binary=True).stdout
         try:
-            result = subprocess.run(("git", "-C", str(self.scratch), "apply", "--reverse", "--index", "--3way", "-"),
-                                    input=patch, capture_output=True)
-            if result.returncode:
-                self.halt(f"develop is red; cannot invert {culprit['branch']} {culprit['head']} cleanly")
+            # Newest first, so each inverse patch applies to the tree it changed last.
+            for culprit in reversed(culprits):
+                patch = git(self.q.repo, "diff", "--no-ext-diff", "--binary", culprit["parent"], culprit["commit"],
+                            binary=True).stdout
+                result = subprocess.run(("git", "-C", str(self.scratch), "apply", "--reverse", "--index", "--3way",
+                                         "-"), input=patch, capture_output=True)
+                if result.returncode:
+                    self.halt(f"develop is red; cannot invert {culprit['branch']} {culprit['head']} cleanly")
             tree = git(self.scratch, "write-tree").stdout.strip()
         finally:
             git(self.scratch, "reset", "--hard", tip)
+        names = " ".join(culprit["commit"][:12] for culprit in culprits)
         revert = git(self.q.repo, "commit-tree", "-S", tree, "-p", tip,
-                     "-m", f"Revert landing {culprit['commit'][:12]}").stdout.strip()
+                     "-m", f"Revert landing {names}").stdout.strip()
         proof = Path(tempfile.mkdtemp(prefix="repair-", dir=self.q.state))
         self.q.checkout(revert)
         try:
@@ -1869,13 +2076,14 @@ class DevelopAudit:
         self.q.verify_scratch(revert)
         if not passed or STOP:
             self.halt(f"develop is red; restoration proof failed or was interrupted ({proof})")
-        receipt = {"base": tip, "commit": revert, "culprit": culprit, "proof": proof.name}
+        receipt = {"base": tip, "commit": revert, "culprits": culprits, "proof": proof.name}
         atomically(proof / "proved.json", json.dumps(receipt, sort_keys=True) + "\n")
         self.save(repair=receipt)
         self.finish_repair(receipt)
 
     def finish_repair(self, receipt):
-        base, revert, culprit = (receipt[key] for key in ("base", "commit", "culprit"))
+        base, revert = receipt["base"], receipt["commit"]
+        culprits = receipt.get("culprits") or [receipt["culprit"]]
         if (load(self.q.state / receipt["proof"] / "proved.json") != receipt
                 or git(self.q.repo, "show", "-s", "--format=%P", revert).stdout.strip() != base):
             self.halt("restoration has an unexpected parent or missing proof receipt")
@@ -1886,12 +2094,14 @@ class DevelopAudit:
         self.q.main_checkout()
         self.require_refs(GREEN, self.data["checkpoint"])
         local, remote = self.require_refs(DEVELOP, base, revert)
-        self.q.event("reverting", f"{culprit['branch']} {culprit['head']} with {revert}")
+        names = " ".join(f"{culprit['branch']} {culprit['head']}" for culprit in culprits)
+        self.q.event("reverting", f"{names} with {revert}")
         self.q.advance_develop(base, revert, local, remote)
-        head = culprit["head"]
-        if self.q.history["resolved"].get(head) != "reverted":
-            self.q.event("reverted", f"{culprit['branch']} READY head {head} reverted by {revert}",
-                         (head,), "reverted")
+        for culprit in culprits:
+            head = culprit["head"]
+            if self.q.history["resolved"].get(head) != "reverted":
+                self.q.event("reverted", f"{culprit['branch']} READY head {head} reverted by {revert}",
+                             (head,), "reverted")
         self.save(tip=revert, repair={**receipt, "published": True},
                   landings=[*self.data["landings"], {"commit": revert, "at": time.time(), "restoration": True}])
 
@@ -1939,6 +2149,9 @@ def main():
         parser.error("--requeue-refused requires a full commit hash")
     if args.scratch == args.repo:
         parser.error("scratch must be a different checkout")
+    if args.fast_selector and not (args.follow_develop or args.check_only):
+        parser.error("--fast-selector publishes before the whole check and needs --follow-develop, which checks "
+                     "every landing in its own checkout and reverts only the landing that broke a test")
     if args.follow_develop and args.audit_scratch in (args.repo, args.scratch):
         parser.error("audit scratch must be separate from the main and admission checkouts")
     args.state.mkdir(parents=True, exist_ok=True)

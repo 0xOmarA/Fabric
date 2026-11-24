@@ -58,6 +58,9 @@ package final class SearchPageModel: Observable {
     private var storedFilters = SearchHonouredFilters.every
     /// The messages of the hits as their conversations show them, read once per page by `itemReader`.
     private var storedItems: [EventId: SearchMessageItem] = [:]
+    /// The text each stored message was read with: a hit whose text differs (the message was edited since, row H16) is
+    /// read again, so its card never draws the message as it was before the edit.
+    private var storedItemTexts: [EventId: String] = [:]
     /// Where the hits' messages are read as their conversations show them; none draws each card from its record.
     package var itemReader: (any SearchMessageItemReading)?
     /// Told when a filter edit changed the text, so the field shows the same text (S14).
@@ -530,7 +533,7 @@ package final class SearchPageModel: Observable {
         }
         let records = results.compactMap { item -> SearchPageRecord? in
             switch item {
-            case .message(let hit) where storedItems[hit.record.event] == nil:
+            case .message(let hit) where storedItems[hit.record.event] == nil || storedItemTexts[hit.record.event] != hit.record.text:
                 return hit.record
             case .file(let hit) where storedItems[hit.event] == nil:
                 guard let sender = hit.sender.user else { return nil }
@@ -545,6 +548,9 @@ package final class SearchPageModel: Observable {
         var seen: Set<EventId> = []
         let read = await itemReader.items(of: records.filter { seen.insert($0.event).inserted })
         guard sequence == newest, !read.isEmpty else { return }
+        for record in records where read[record.event] != nil {
+            storedItemTexts[record.event] = record.text
+        }
         mutate(\.items) { storedItems.merge(read) { _, new in new } }
     }
 

@@ -23,6 +23,9 @@ struct ReportView: View {
     let avatars: (any RoomAvatarImages)?
     /// Closes the sheet.
     let close: () -> Void
+    /// A person report's way to block them once it is sent ("Block Alex…" and what it does), where the account can
+    /// block that person and has not; nil otherwise (C-162).
+    var block: (title: String, run: () -> Void)? = nil
     /// The reason field.
     @State private var reason = ""
 
@@ -43,7 +46,7 @@ struct ReportView: View {
                     PrefsErrorLine(RoomCopy.problem(problem))
                 }
                 if let failure {
-                    PrefsErrorLine(RoomAdminCopy.failure(failure))
+                    PrefsErrorLine(subject.sentence(of: failure))
                 }
             case .sending:
                 progress(RoomCopy.reportSending)
@@ -69,7 +72,12 @@ struct ReportView: View {
                 button(RoomCopy.reportButton, kind: .primary, reach: .others) { model.send(reason: reason) }.keyboardShortcut(.defaultAction)
             case .sending, .withdrawing:
                 EmptyView()
-            case .sent, .withdrawn, .tooLate:
+            case .sent:
+                if let block {
+                    button(block.title) { block.run() }
+                }
+                button(RoomCopy.done, kind: .primary) { close() }.keyboardShortcut(.defaultAction)
+            case .withdrawn, .tooLate:
                 button(RoomCopy.done, kind: .primary) { close() }.keyboardShortcut(.defaultAction)
             case .waiting:
                 button(RoomCopy.reportDontSend, reach: .others) { model.dontSend() }

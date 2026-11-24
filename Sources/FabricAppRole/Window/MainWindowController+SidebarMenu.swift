@@ -305,14 +305,25 @@ extension MainWindowController {
         }
     }
 
-    /// Asks for a tag's name, then tags `room` with it (`u.` and the name, `room_tagging.md`).
+    /// Opens the New Tag sheet over `room` (DESIGN 3.4.6, C-270); its Add closes it and tags `room` with the name: the
+    /// account's own tag of that name where it has one (`preferredKey`), else `u.` and the name (`room_tagging.md`).
     private func askNewTag(for room: RoomId, in session: AccountSession) {
-        let question = Confirmation(message: L10n.sidebarNewTagQuestion(), detail: L10n.sidebarNewTagDetail(), confirmTitle: L10n.sidebarNewTagConfirm())
-        session.ui.askForText(question, placeholder: L10n.sidebarNewTagPlaceholder(), initial: "", on: window) { [weak self, weak session] answer in
-            guard case .confirmed(let name) = answer, !name.isEmpty, let session else {
+        let controller = FormHosting.newTag(add: { [weak self, weak session] name in
+            guard let self, let session else {
                 return
             }
-            self?.editTags(of: room, [.add(.unknown("u.\(name)"), nil)], in: session)
+            self.closeNewTag(of: room)
+            let same = self.userTagFacts(of: room, in: session).known.filter { $0.displayName == name }.map(\.name)
+            let key = same.isEmpty ? TagName.unknown("u.\(name)") : Self.preferredKey(of: same)
+            self.editTags(of: room, [.add(key, nil)], in: session)
+        }, cancel: { [weak self] in self?.closeNewTag(of: room) })
+        present(.newTag(room: room), titled: L10n.sidebarNewTagTitle(), in: session.ui, controller: controller)
+    }
+
+    /// Closes `room`'s New Tag sheet, if it is the form shown.
+    private func closeNewTag(of room: RoomId) {
+        if case .newTag(let shown)? = form?.kind, shown == room {
+            closeForm()
         }
     }
 

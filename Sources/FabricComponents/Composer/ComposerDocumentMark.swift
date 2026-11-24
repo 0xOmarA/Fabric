@@ -49,7 +49,7 @@ nonisolated package enum ComposerMentionGlyph {
         let text = label as NSString
         let size = NSSize(width: ceil(text.size(withAttributes: attributes).width + 2 * horizontalInset),
                           height: ceil(font.ascender - font.descender + 2 * verticalInset))
-        let image = NSImage(size: size, flipped: false) { rect in
+        let image = NSImage(size: size, flipped: false) { @Sendable rect in
             fill.setFill()
             let radius = rect.height / 2
             NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()

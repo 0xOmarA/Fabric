@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricE2EE
 import FabricRichText
@@ -72,6 +73,34 @@ struct UnreadableMenuRowsTests {
         #expect(target != nil)
         #expect(row.map { Self.plain($0.title) } == "Some people may not see this message")
         #expect(verifies == 1)
+    }
+
+    /// The rows naming who cannot read the message are there to be read: each is an information row of the card, as tall
+    /// as its whole sentence and fix wrapped at the card's 300 pt, and none widens the card (the same fault as A125 on the
+    /// rows for other people: dimmed as disabled and cut after one line).
+    @Test func eachPersonsRowShowsItsWholeSentenceAndFixAtTheCardsWidth() {
+        // Arrange
+        let people = [Self.person("bob", .unsignedDevices(3)), Self.person("carol", .unverifiedPerson), Self.person("dan", .unreachable(2))]
+        let menu = NSMenu()
+        menu.addItem(NSMenuItem(title: "Copy link", action: nil, keyEquivalent: ""))
+        let rows = MessageMenuReceipts.rows(of: people)
+        rows.forEach(menu.addItem)
+
+        // Act
+        let width = MenuCardLayout.width(of: menu, least: AppKitMenuCardSurface.width)
+        let frames = MenuCardLayout.rows(of: menu, width: width)
+        let text = width - AppKitMenuCardSurface.titleInset - AppKitMenuCardSurface.trailingInset
+        let heights = rows.indices.map { index in frames.first { $0.kind == .item(index + 1) }?.frame.height ?? 0 }
+        let needed = rows.map { row in
+            AppKitMenuCardSurface.informationHeight(
+                title: MenuCardLayout.words(of: row).title, subtitle: row.subtitle, width: text, font: MenuCardLayout.font, hintFont: MenuCardLayout.hintFont)
+        }
+
+        // Assert
+        #expect(width == AppKitMenuCardSurface.width)
+        #expect(rows.allSatisfy { $0.identifier == MenuCard.information })
+        #expect(heights == needed, "rows \(heights), their words need \(needed)")
+        #expect(needed.contains { $0 > AppKitMenuCardSurface.subtitledRowHeight }, "a sentence and its fix take more than two lines: \(needed)")
     }
 
     /// Each reason has its sentence and its fix under it, the row is not clickable, and VoiceOver hears both.
