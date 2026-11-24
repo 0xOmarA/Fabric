@@ -3,6 +3,7 @@ package import FabricComponents
 package import FabricAPI
 package import FabricPresentation
 package import FabricCore
+internal import FabricStore
 internal import FabricSync
 
 /// What a message row's interaction controls ask for (DESIGN.md C49 to C54): the pills, the hover bar's emoji and Add
