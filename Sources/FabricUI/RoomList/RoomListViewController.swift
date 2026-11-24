@@ -605,6 +605,39 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// chosen from outside the list it takes its first. The rows are laid out again, so a collapsed section or a filter
     /// lists the new selection and lets the old one go. A new selection takes the keyboard cursor off a section header,
     /// so Up, Down, Left and Right go on from the selected row, not from a header the cursor was left on.
+    /// The conversation the rows draw as selected while the window holds the list's selected look, `.some(nil)` for none;
+    /// nil while the rows follow the table's selection.
+    package private(set) var heldSelectionLook: RoomId??
+
+    /// Keeps the rows drawing `room` as the selected conversation, whatever the table selects, until
+    /// `releaseSelectionLook()`: a switch's pressed row takes its selected look in the turn the conversation pane shows
+    /// the new conversation, not before (DECISIONS "Motion" rule 4: what is selected and what is shown change together).
+    package func holdSelectionLook(on room: RoomId?) {
+        heldSelectionLook = .some(room)
+        applyHeldSelectionLook()
+    }
+
+    /// The rows follow the table's selection again, in this turn.
+    package func releaseSelectionLook() {
+        guard heldSelectionLook != nil else {
+            return
+        }
+        heldSelectionLook = nil
+        applyHeldSelectionLook()
+    }
+
+    /// Gives every loaded conversation row the held look, or none.
+    private func applyHeldSelectionLook() {
+        let held = heldSelectionLook
+        let rows = self.rows
+        table.enumerateAvailableRowViews { view, index in
+            guard let view = view as? RoomListRowView, rows.indices.contains(index), case .room(let item, _) = rows[index] else {
+                return
+            }
+            view.heldSelected = held.map { $0 == item.id }
+        }
+    }
+
     package func select(_ room: RoomId?, in section: SidebarSectionID? = nil) {
         let moved = room != selectedRoom || (room != nil && section != nil && section != selectedSection)
         cursorRoom = nil
@@ -1771,6 +1804,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         case .room(let item, _):
             let view = tableView.makeView(withIdentifier: RoomListRowView.reuseIdentifier, owner: nil) as? RoomListRowView ?? RoomListRowView()
             configure(view, with: item)
+            view.heldSelected = heldSelectionLook.map { $0 == item.id }
             view.onAccessibilityFocus = { [weak self] focus in
                 self?.rowAccessibilityFocus(focus)
             }
