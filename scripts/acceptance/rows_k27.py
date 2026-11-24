@@ -92,7 +92,7 @@ def k27(t: Row) -> None:
         """Whether the message's row lies whole in the transcript's part of the window (below the header, above the box)."""
         window = frame_of(next(n for n in tree if n["role"] == "AXWindow" and n.get("frame")))
         box = frame_of(node)
-        return box[1] >= window[1] + 130 and box[1] + box[3] <= window[1] + window[3] - 150
+        return box[1] >= window[1] + 130 and box[1] + box[3] <= window[1] + window[3] - 120
 
     def away() -> None:
         """The pointer onto the message box, away from every message (a "label=" query of the room's name also matches
@@ -124,7 +124,7 @@ def k27(t: Row) -> None:
                     break
                 top = kit.name_of(shown[0])
                 kit.act_on_message(app, "scroll the transcript up", lambda: next((n for n in app.tree() if n["role"] == "AXCell"
-                                   and kit.name_of(n) == top and n.get("frame")), None), lambda query, _: app.scroll(query, by=-120))
+                                   and kit.name_of(n) == top and n.get("frame")), None), lambda query, _: app.scroll(query, by=-120, real_pointer=True))
                 time.sleep(0.4)
                 tree = app.tree()
                 cell = message_cell(tree, words)
@@ -156,7 +156,13 @@ def k27(t: Row) -> None:
             names = [kit.name_of(n) for n in cells]
             left, right = frame_of(cells[0])[0], max(frame_of(n)[0] + frame_of(n)[2] for n in cells)
             seen.append((words, names, (left, frame_of(cells[0])[1], right - left, frame_of(cells[0])[3])))
-            t.note(f"{words}: {len(names)} cells, {left:.0f} to {right:.0f}")
+            t.note(f"{words}: {names}, {left:.0f} to {right:.0f}")
+            if len(names) != 8:
+                box = frame_of(cell)
+                band = [(n["role"], kit.name_of(n), n.get("description"), [round(v) for v in frame_of(n)]) for n in app.tree()
+                        if n.get("frame") and frame_of(n)[2] > 0 and frame_of(n)[0] >= left - 200 and box[1] - 60 <= frame_of(n)[1] <= box[1] + 10
+                        and n["role"] not in ("AXCell", "AXRow", "AXStaticText")]
+                t.note(f"{words}: everything in the bar's band: {band[:16]}")
     finally:
         notify.give_back(front)
     for words, names, box in seen:

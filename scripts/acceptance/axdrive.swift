@@ -1761,6 +1761,7 @@ case "scroll":
     var by: Int32?
     var lines = false
     var times = 1
+    var realPointer = false
     var options = Array(arguments.dropFirst(3))
     while !options.isEmpty {
         let option = options.removeFirst()
@@ -1777,6 +1778,9 @@ case "scroll":
         case "--lines":
             guard value == "yes" else { fail(64, "--lines takes yes") }
             lines = true
+        case "--pointer":
+            guard value == "real" else { fail(64, "--pointer takes real") }
+            realPointer = true
         case "--times":
             guard let number = Int(value), (1...200).contains(number) else { fail(64, "--times takes 1 to 200") }
             times = number
@@ -1813,6 +1817,32 @@ case "scroll":
         fail(4, "CGEventSetWindowLocation is not available; nothing was posted")
     }
     let source = CGEventSource(stateID: .privateState)
+    if realPointer {
+        // For a copy a row brought in front: the real pointer goes to the point and the wheel events go to the session
+        // there, after a check that the window in front under the point is the app's (a list that does not answer wheel
+        // events posted to its process scrolls under these).
+        let topmost = listed.first { entry in
+            guard (entry[kCGWindowLayer as String] as? Int) == 0, let bounds = entry[kCGWindowBounds as String] as? [String: Double] else {
+                return false
+            }
+            return CGRect(x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0, width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0).contains(point)
+        }
+        guard let topmost, (topmost[kCGWindowOwnerPID as String] as? Int).map(pid_t.init) == pid else {
+            fail(2, "the window in front at \(Int(point.x)),\(Int(point.y)) is not the app's; nothing was scrolled")
+        }
+        CGWarpMouseCursorPosition(point)
+        usleep(30_000)
+        for _ in 1...times {
+            guard let event = CGEvent(scrollWheelEvent2Source: source, units: lines ? .line : .pixel, wheelCount: 1, wheel1: -by, wheel2: 0, wheel3: 0) else {
+                fail(4, "the event could not be made")
+            }
+            event.location = point
+            event.post(tap: .cghidEventTap)
+            usleep(40_000)
+        }
+        print("scroll: the real pointer at \(Int(point.x)),\(Int(point.y)) scrolled \(times) event(s) of \(by) points over window \(number)")
+        exit(0)
+    }
     for _ in 1...times {
         // A wheel delta of -by moves the content up, as a person's scroll towards the end of a list does.
         guard let event = CGEvent(scrollWheelEvent2Source: source, units: lines ? .line : .pixel, wheelCount: 1, wheel1: -by, wheel2: 0, wheel3: 0) else {
