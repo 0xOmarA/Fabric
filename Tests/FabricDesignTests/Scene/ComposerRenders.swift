@@ -229,6 +229,56 @@ struct ComposerRenders {
         }
     }
 
+    /// The owner's report of 2026-11-24: design-review's composer holding "Example of `this` done", light and dark. The
+    /// code takes the inline code role's size, as the sent message does, and its chip meets the space before it, so the
+    /// chip stands one space from "of" and not two.
+    @Test func composerRendersInlineCodeAsSent() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "composer")
+
+        // Act
+        let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, corpus in
+            let window = try #require(scene.composition.window)
+            await scene.show(try #require(corpus.manifest.rooms[.designReview]), in: corpus.session)
+            try await scene.settle("design-review's composer") { window.pane.composer != nil }
+            for piece in ["Example of `this", "`", " done"] {
+                await Self.type(piece, in: scene, window: window)
+            }
+            let outputs = try await Self.renderBoth("inline-code", in: scene, window: window, into: folder)
+            _ = try DesignAudits.write(outputs.map(\.output), surface: "s11-inline-code", context: .other, into: folder)
+            let view = try #require(window.pane.composer?.textView)
+            let storage = try #require(view.storage)
+            let chip = try #require(view.currentMarks().first { $0.kind == .inlineCode })
+            let before = storage.attributedSubstring(from: NSRange(location: 0, length: 11)).size().width
+            let font = try #require(storage.fontAttributes(in: NSRange(location: 11, length: 1))[.font] as? NSFont)
+            return InlineCodeRun(renders: outputs, text: view.string, chipEdge: chip.rect.minX - view.textContainerOrigin.x, textBefore: before, codeSize: font.pointSize)
+        }
+
+        // Assert
+        #expect(run.value.renders.count == 2)
+        for render in run.value.renders {
+            let problems = Self.problems(of: render)
+            #expect(problems.isEmpty, "\(render.output.sidecar.render): \(problems)")
+        }
+        #expect(run.value.text == "Example of this done")
+        #expect(abs(run.value.chipEdge - run.value.textBefore) <= 0.5, "chip edge \(run.value.chipEdge), \"Example of \" ends at \(run.value.textBefore)")
+        #expect(run.value.codeSize == FabricFont.font(.inlineCode).pointSize)
+    }
+
+    /// What the inline code render read from the composer.
+    struct InlineCodeRun {
+        /// The two renders.
+        let renders: [ComposerRender]
+        /// The composer's text.
+        let text: String
+        /// The chip's leading edge from the start of the text.
+        let chipEdge: CGFloat
+        /// The width of the text before the code, its space included.
+        let textBefore: CGFloat
+        /// The code's point size.
+        let codeSize: CGFloat
+    }
+
     /// Four New Message states keep the title, recipient row and recovery line at the minimum window size.
     @Test func composerRendersNewMessageRecipients() async throws {
         // Arrange
