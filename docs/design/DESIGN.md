@@ -4693,8 +4693,8 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   24 pt plain cell with a
   hover fill, tooltip "Copy Code") sits in the top trailing corner, 4 pt in;
   it copies the block's plain text and shows the "Copied" toast [C70]. A
-  block longer than 15 lines shows the first 15 and "Show More" in `link`
-  under them; "Show Less" collapses it. When the block names a language
+  block shows all its lines, however many: a message is never folded where
+  it is read (DECISIONS "Folding", the owner 2026-11-24). When the block names a language
   (`class="language-…"` on `code`, `instant_messaging.md`) that Fabric's
   highlighter knows, keywords, types, numbers and comments take the
   `syntax*` roles (Xcode's defaults); otherwise every character is
