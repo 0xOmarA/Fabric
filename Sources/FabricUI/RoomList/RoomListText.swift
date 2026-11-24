@@ -22,6 +22,18 @@ nonisolated package enum RoomListText {
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 
+    /// The name of a conversation the account is not in, as a person reads it (the owner's report of 2026-11-24): the
+    /// name the server gives, else its main address without "#" and server, else "Unnamed conversation"; never its ID.
+    package static func unjoinedName(_ name: String?, address: String?) -> String {
+        if let name, !name.isEmpty {
+            return name
+        }
+        if let local = address?.drop(while: { $0 == "#" }).split(separator: ":", maxSplits: 1).first, !local.isEmpty {
+            return String(local)
+        }
+        return L10n.roomTitleUnnamed()
+    }
+
     /// The title as shown: plain names as they are, Fabric's sentences ("Alice, Bob and 3 others") from the strings.
     package static func title(_ title: RoomTitle, locale: Locale) -> String {
         switch title {

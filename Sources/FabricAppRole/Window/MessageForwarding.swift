@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricStrings
 package import FabricComponents
 internal import FabricJSON
 internal import FabricPresentation
@@ -53,7 +54,7 @@ nonisolated package struct MessageForwarding: Sendable {
             return try await readers.read { snapshot throws(StoreFailure) in
                 let named = try ForwardDestinations.rooms(of: user, in: snapshot)
                 let choices = named.map { room, name in
-                    ConversationChoice(room: room, name: name.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? room.rawValue)
+                    ConversationChoice(room: room, name: name.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? L10n.roomTitleUnnamed())
                 }
                 let groups = Dictionary(grouping: choices, by: \.name)
                 let facts = RoomFacts(account: user)

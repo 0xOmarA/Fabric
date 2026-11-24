@@ -106,4 +106,26 @@ struct SpaceListNamesAndRowsTests {
         #expect(lines.allSatisfy { $0 == 1 }, "\(lines)")
         #expect(long?.toolTip?.contains("https://docs.example.org/a/very/long/path") == true)
     }
+
+    /// The direct messages and the empty room are pictured as the sidebar pictures them: a person's conversation by its
+    /// person, never by a letter tile made from the room ID.
+    @Test func everyJoinedRowIsPicturedAsTheSidebarPicturesIt() async throws {
+        // Arrange
+        let (open, page) = try await Self.openList()
+        await open.scene.settle { open.session.list.displayed.count >= 4 }
+        let list = open.session.list
+        list.table.layoutSubtreeIfNeeded()
+
+        // Act
+        let rooms = [1, 2, 3].map { open.rooms[$0] }
+        let inTheList = rooms.map { room in page.roomRows.first { $0.room == room.rawValue }?.picture }
+        let inTheSidebar = rooms.map { room in
+            list.row(of: room).flatMap { (list.table.rowView(atRow: $0, makeIfNecessary: true) as? RoomListRowView)?.avatarContent }
+        }
+        await open.close()
+
+        // Assert
+        #expect(inTheList == inTheSidebar, "\(inTheList) against \(inTheSidebar)")
+        #expect(inTheList.first == .defaultAvatar(userID: AppScene.alice))
+    }
 }

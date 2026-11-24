@@ -596,12 +596,22 @@ package struct RoomRowContent {
     package let trailing: [NSView]
     /// The trailing buttons that turn green while the row is hovered: the outcome's Join, Ask to Join or Ask Again.
     package let litWithRow: [FormButton]
+    /// The picture, as the sidebar draws the conversation (a direct conversation its person); the room's monogram when nil.
+    package let picture: AvatarContent?
+    /// The photo the picture shows once it arrives.
+    package let photo: MxcUri?
+    /// Where the photo comes from.
+    package let avatars: (any RoomAvatarImages)?
 
     /// Content of its parts.
     package init(
         id: String, name: String, glyph: SymbolName, memberCount: Int, topic: String?, joined: Bool, caption: String?, trailing: [NSView],
-        litWithRow: [FormButton] = [], showsRefusal: Bool = false
+        litWithRow: [FormButton] = [], showsRefusal: Bool = false, picture: AvatarContent? = nil, photo: MxcUri? = nil,
+        avatars: (any RoomAvatarImages)? = nil
     ) {
+        self.picture = picture
+        self.photo = photo
+        self.avatars = avatars
         self.id = id
         self.name = name
         self.glyph = glyph
@@ -650,6 +660,13 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
     private var titleLabel = NSTextField()
     /// The line under the name: Joined, the member count and the description.
     private var metaLabel = NSTextField()
+    /// The picture the row shows.
+    package private(set) var picture = AvatarContent.personNotKnown
+
+    /// `text` on one line: its line breaks and runs of white space each one space.
+    static func oneLine(_ text: String) -> String {
+        text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ")
+    }
 
     /// How far below the row's top its name's label begins, laid out.
     package var titleInset: CGFloat {
@@ -683,11 +700,21 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
             parts.append(("\(FormsCopy.joined) \u{00B7} ", meta, .metaText))
         }
         parts.append((FormsCopy.members(content.memberCount), meta, .metaText))
-        if let topic = content.topic, !topic.isEmpty {
+        // The description is plain words on this one line, its line breaks spaces, cut at the row's end: a link in it is
+        // not laid out as a link and never wraps; the whole description is the row's help tag and VoiceOver text (the
+        // owner's report of 2026-11-24).
+        let topic = content.topic.map(Self.oneLine)
+        if let topic, !topic.isEmpty {
             parts.append((" \u{00B7} \(topic)", meta, .metaText))
         }
         let line2 = FormKit.label(parts: parts)
+        line2.usesSingleLineMode = true
+        line2.cell?.wraps = false
+        line2.lineBreakMode = .byTruncatingTail
+        line2.maximumNumberOfLines = 1
+        line2.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         metaLabel = line2
+        toolTip = content.topic.flatMap { $0.isEmpty ? nil : $0 }
         var lines: [NSView] = [line1, line2]
         if let caption = content.caption {
             let font = FabricFont.font(size: DirectoryRoomRowLayout.captionSize, weight: .regular, design: .standard)
@@ -703,7 +730,9 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
         }
         let text = FormKit.column(lines, spacing: DirectoryRoomRowLayout.lineGap)
         let avatar = AvatarView(side: DirectoryRoomRowLayout.portraitSide, surface: .card)
-        avatar.show(.roomMonogram(roomID: content.id, name: content.name))
+        let shown = content.picture ?? .roomMonogram(roomID: content.id, name: content.name)
+        picture = shown
+        avatar.show(shown, photo: content.photo, from: content.avatars)
         let end = FormKit.row(content.trailing, spacing: DirectoryRoomRowLayout.actionGap)
         DirectoryRoomRowLayout.install(in: self, portrait: avatar, text: text, actions: end, hasCaption: content.caption != nil)
         setAccessibilityElement(true)

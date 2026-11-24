@@ -6,7 +6,7 @@ package import FabricPresentation
 internal import FabricProtocol
 internal import FabricStore
 internal import FabricStrings
-internal import FabricSync
+package import FabricSync
 
 /// One navigation row of the list pane ([C34 Sidebar row], DESIGN.md 3.4.4): reused, manually framed, one
 /// accessibility element reading "name, counts, state, preview".
@@ -463,13 +463,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             // their default avatar from their user ID until it arrives or when they have none, also after they left; the
             // neutral tile while the person is not known yet; a group its first member's (`ConversationFaces`). A room,
             // and a group with its own photo until the photo arrives, shows the room's monogram (C28 rules 3 and 4).
-            let monogram = AvatarContent.roomMonogram(roomID: item.id.rawValue, name: title)
-            let fallback: AvatarContent = switch item.face {
-            case .person(let user) where leading != .groupPhoto: .defaultAvatar(userID: user)
-            case .group(let lead, _) where leading != .groupPhoto: .defaultAvatar(userID: lead)
-            case .personNotKnown where leading != .groupPhoto: .personNotKnown
-            case .person, .group, .personNotKnown, .room: monogram
-            }
+            let fallback = leading == .groupPhoto
+                ? AvatarContent.roomMonogram(roomID: item.id.rawValue, name: title)
+                : AvatarContent.conversation(face: item.face, roomID: item.id.rawValue, title: title)
             let photo = photo(of: item)
             avatar.show(fallback, photo: photo?.inGroupGlyph == false ? photo?.uri : nil, from: avatars)
             let lead = item.groupLead.map { AvatarContent.defaultAvatar(userID: $0) } ?? .personNotKnown
@@ -1431,6 +1427,21 @@ nonisolated package enum RoomListDensity: Sendable, Equatable {
         switch self {
         case .standard: StandardRowGeometry.height(previewLines: previewLines)
         case .compact: FabricMetric.listRowPitch(listSize)
+        }
+    }
+}
+
+extension AvatarContent {
+    /// The picture of a conversation the account is in, by who it is drawn as (C28; `ConversationFaces`): a person's
+    /// conversation its person's default avatar until their photo arrives, a group its first other member's, the neutral
+    /// tile while the person is not known yet, a room its monogram. The sidebar's rows and the space's conversation list
+    /// draw a conversation by this one rule (the owner's report of 2026-11-24).
+    package static func conversation(face: ConversationFace?, roomID: String, title: String) -> AvatarContent {
+        switch face {
+        case .person(let user): .defaultAvatar(userID: user)
+        case .group(let lead, _): .defaultAvatar(userID: lead)
+        case .personNotKnown: .personNotKnown
+        case .room, nil: .roomMonogram(roomID: roomID, name: title)
         }
     }
 }

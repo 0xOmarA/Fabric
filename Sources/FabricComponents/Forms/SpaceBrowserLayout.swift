@@ -84,10 +84,33 @@ package enum SpaceBrowserLayout {
         width.isActive = true
         if let windowSize {
             root.widthAnchor.constraint(equalToConstant: windowSize.width).isActive = true
-            root.heightAnchor.constraint(equalToConstant: windowSize.height).isActive = true
+            // As tall as the list needs, up to the placement's height, after which the list scrolls inside (the owner's
+            // report of 2026-11-24: no empty band under the last row); `fit` sets it as the list changes.
+            let height = root.heightAnchor.constraint(equalToConstant: windowSize.height)
+            height.identifier = fittedHeightIdentifier
+            height.isActive = true
         }
         return scroll
     }
+
+    /// The identifier of a sheet's height constraint that `fit` keeps to its list.
+    private static let fittedHeightIdentifier = "SpaceBrowserLayout.fittedHeight"
+
+    /// Sets `root`'s sheet height (installed with a window size) to its header, `column`'s fitting height between the
+    /// list's insets and its footer band, at least one row's room and at most `cap`; nothing without a window size.
+    package static func fit(_ root: NSView, column: NSView, cap: CGFloat) {
+        guard let height = root.constraints.first(where: { $0.identifier == fittedHeightIdentifier }) else {
+            return
+        }
+        let list = max(column.fittingSize.height, minimumList)
+        let wanted = min(cap, (headerHeight + 2 * listInset + list + bandHeight).rounded(.up))
+        if height.constant != wanted {
+            height.constant = wanted
+        }
+    }
+
+    /// The least room the list keeps: one directory row.
+    private static let minimumList = DirectoryRoomRowLayout.regularRowHeight
 
     /// Arranges the title, close control, secondary line and underside rule.
     package static func installHeader(in header: NSView, title: NSView, subtitle: NSView, close: NSView, rule: NSView) {

@@ -213,7 +213,7 @@ nonisolated struct RoomReader {
         }
         let header = try ConversationMenuReads.header(of: room, for: account, in: snapshot)
         let members = header.joinedMembers.count
-        let name = summary.map { title(RoomTitle($0.displayName, locale: locale)) } ?? room.rawValue
+        let name = title(summary.map { RoomTitle($0.displayName, locale: locale) } ?? .sentence(.unnamed))
         let membership: SearchMembership
         var inviter: String?
         switch try RoomFacts(account: account).ownMembership(of: room, in: snapshot) {
