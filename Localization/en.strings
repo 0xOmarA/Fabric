@@ -2024,6 +2024,20 @@
 /* @args server:text */
 "roomAdminPolicyNotOffered" = "%1$@ doesn't offer a policy server.";
 
+/* What is said under the policy server field while the typed server is checked (C-206). */
+/* @args server:text */
+"roomAdminPolicyChecking" = "Checking %1$@…";
+
+/* What is said when the policy server field holds text that is not a server name (C-206). */
+"roomAdminPolicyNotAServer" = "Type a server name, like example.org.";
+
+/* What is said when Fabric could not read who has joined the conversation to check the policy server (C-206). */
+"roomAdminPolicyMembersUnread" = "Fabric couldn't read who has joined this conversation. Type the name again to try again.";
+
+/* What is said when the typed policy server could not be reached (C-206). */
+/* @args server:text */
+"roomAdminPolicyUnreachable" = "Fabric couldn't reach %1$@. Type the name again to try again.";
+
 /* The button that names the policy server. */
 "roomAdminPolicyUse" = "Use Server";
 

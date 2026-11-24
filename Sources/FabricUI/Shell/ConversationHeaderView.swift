@@ -1175,12 +1175,9 @@ package final class ConversationHeaderView: NSView {
                     x: button.frame.minX - Self.underlineOverhang, y: Self.height - Self.underlineHeight, width: button.frame.width + Self.underlineOverhang * 2,
                     height: Self.underlineHeight)
             }
-            let countRoom = tab == .pins && width >= ConversationHeaderChrome.symbolOnlyTabWidth
-                ? ConversationHeaderChrome.extraCountWidth(
-                    button.attributedTitle, label: tab.label, countFont: FabricFont.font(.headerTabCount),
-                    measure: { HeaderTabCell.ink(of: $0).width }) : 0
-            // The pin count's reserved room is a measured width: the next tab still starts on a whole point.
-            x = (button.frame.maxX + Self.tabPitchGap + countRoom).rounded(.up)
+            // Tabs are spaced by what they show: the Pins tab's count widens its button only while it shows, and the tabs
+            // after it move in the same layout pass. The next tab starts on a whole point.
+            x = (button.frame.maxX + Self.tabPitchGap).rounded(.up)
         }
         underline.isHidden = !underlined
     }

@@ -2063,6 +2063,8 @@ ACTIONS = ("press", "action", "set", "focus", "insert", "select", "click", "righ
 CLICK_MODIFIERS = ("command", "shift", "option", "control")
 # Seconds an action that met no window waits for the next one (`App.ax`).
 ACTION_WINDOW_WAIT = 5.0
+# Seconds a select waits for its cell (`App.select`): a list redraws its rows while rooms arrive and change.
+SELECT_CELL_WAIT = 10.0
 
 
 class App:
@@ -2480,8 +2482,25 @@ class App:
         self.ax("set", query, value)
 
     def select(self, query: str) -> None:
+        """Selects the table row of the cell `query` finds. A list redraws its rows while rooms arrive and change (the
+        row of an invitation gives way to the joined room's as the join syncs), so a cell the row saw a moment before
+        can be out of the window for that moment. A select that finds no cell (status 3, on either driver: nothing is
+        selected) asks again until SELECT_CELL_WAIT, then fails saying the list did not show the cell within it (B46,
+        2026-11-24: one run in eleven on a loaded Mac met that moment)."""
         self.compare_query("select", query)
-        self.ax("select", query)
+        deadline = time.monotonic() + SELECT_CELL_WAIT
+        result = self.ax("select", query, check=False)
+        while result.returncode == 3 and time.monotonic() < deadline:
+            time.sleep(0.25)
+            result = self.ax("select", query, check=False)
+        if result.returncode == 0:
+            return
+        state = "still running" if alive(self.pid) else "no longer running"
+        said = result.stderr.strip()
+        if result.returncode == 3:
+            label = dict(part.split("=", 1) for part in query.split(";") if "=" in part).get("label", query)
+            said = f"the list did not show {label} within {SELECT_CELL_WAIT:g} s ({said})"
+        raise Fail(f"axdrive select {query}: {said} (pid {self.pid} {state})")
 
     def menu(self, path: str) -> None:
         self.ax("menu", path)

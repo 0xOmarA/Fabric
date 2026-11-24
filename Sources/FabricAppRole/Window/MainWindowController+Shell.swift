@@ -1193,7 +1193,8 @@ extension MainWindowController: MenuBarFacts {
         if menu.delegate === menuBar {
             menuBar.menuNeedsUpdate(menu)
         }
-        if !item.isHidden, let target = keyTarget(of: item), Self.enables(target, item) {
+        // A hidden item that carries a command's further key (⌘= for Bigger, A147) answers its key as AppKit's menu does.
+        if !item.isHidden || item.allowsKeyEquivalentWhenHidden, let target = keyTarget(of: item), Self.enables(target, item) {
             return .notHandled
         }
         let rules = menuRules

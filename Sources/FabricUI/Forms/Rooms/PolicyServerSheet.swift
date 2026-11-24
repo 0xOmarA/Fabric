@@ -5,10 +5,16 @@ internal import FabricStrings
 
 /// What the Set Policy Server sheet found for the name typed (DESIGN 3.18.8).
 nonisolated package enum PolicyServerCheck: Sendable, Equatable {
-    /// Nothing typed yet, or a check runs: nothing under the field, Use Server disabled.
+    /// Nothing typed yet: nothing under the field, Use Server hidden.
     case waiting
-    /// The text is not a server name.
+    /// The typed server is being checked: the sheet says so (C-206).
+    case checking(server: String)
+    /// The text is not a server name: the sheet says what to type (C-206).
     case notAServer
+    /// Who has joined the conversation could not be read, so nothing was checked (C-206).
+    case membersUnread
+    /// The server could not be reached: not the same as offering no policy server (C-206).
+    case unreachable(server: String)
     /// No user of the server has joined the conversation: nothing was read, and the sheet says who must join.
     case needsMember(server: String)
     /// The server publishes this Ed25519 key: the key, the line and Use Server show.
@@ -103,10 +109,11 @@ package final class PolicyServerSheet: FormSheetController {
         let number = attempt
         let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         checks.cancelAll()
-        display(.waiting)
         guard !typed.isEmpty, let check else {
+            display(.waiting)
             return
         }
+        display(.checking(server: typed))
         checks.spawn { [weak self] in
             let answer = await check(typed)
             guard let self, self.attempt == number else {
@@ -122,8 +129,16 @@ package final class PolicyServerSheet: FormSheetController {
         result.arrangedSubviews.forEach { $0.removeFromSuperview() }
         var lines: [NSTextField] = []
         switch answer {
-        case .waiting, .notAServer:
+        case .waiting:
             break
+        case .checking(let server):
+            lines.append(FormKit.label(L10n.roomAdminPolicyChecking(server: server), font: FormKit.metaFont, ink: .metaText, lines: 2))
+        case .notAServer:
+            lines.append(FormKit.label(L10n.roomAdminPolicyNotAServer(), font: FormKit.metaFont, ink: .inputError, lines: 2))
+        case .membersUnread:
+            lines.append(FormKit.label(L10n.roomAdminPolicyMembersUnread(), font: FormKit.metaFont, ink: .metaText, lines: 2))
+        case .unreachable(let server):
+            lines.append(FormKit.label(L10n.roomAdminPolicyUnreachable(server: server), font: FormKit.metaFont, ink: .metaText, lines: 2))
         case .needsMember(let server):
             lines.append(FormKit.label(L10n.roomAdminPolicyNeedsMember(server: server), font: FormKit.metaFont, ink: .metaText, lines: 2))
         case .offered(let server, let key):

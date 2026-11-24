@@ -1,5 +1,6 @@
-"""Two steps of the runner that met a passing moment as a failure: an action that met no window while a page of the
-window gave way to the next (`App.ax`, ACTION_WINDOW_WAIT), and a derived copy of the app that bundle.sh refused to sign,
+"""Steps of the runner that met a passing moment as a failure: an action that met no window while a page of the
+window gave way to the next (`App.ax`, ACTION_WINDOW_WAIT), a select whose cell the list was redrawing (`App.select`,
+SELECT_CELL_WAIT), and a derived copy of the app that bundle.sh refused to sign,
 which a later run took for a copy of the same build (`derive_identity`); and the commit a row quotes for its copy
 (`built_from`), taken only from the record of the copy's own build. The driver and bundle.sh are stand-ins here:
 `kit.drive` (the outside driver) and `kit.run` (bundle.sh) answer with the statuses a check gives them.
@@ -44,7 +45,8 @@ class ActionWaits(unittest.TestCase):
         command = argv
         self.calls.append(argv[0])
         status = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
-        return subprocess.CompletedProcess(command, status, "", "no windows" if status == 2 else "")
+        said = {2: "no windows", 3: f"no element matches {argv[2] if len(argv) > 2 else ''}"}.get(status, "")
+        return subprocess.CompletedProcess(command, status, "", said)
 
     def test_an_action_that_meets_no_window_waits_for_the_next_one(self) -> None:
         self.answers = [2, 2, 0]
@@ -65,6 +67,26 @@ class ActionWaits(unittest.TestCase):
         with self.assertRaises(kit.Fail):
             self.app.press("role=AXButton;exact=Continue")
         self.assertEqual(self.calls, ["press"])
+
+    def test_a_select_whose_cell_is_redrawn_asks_again_until_it_is_there(self) -> None:
+        self.answers = [3, 3, 0]
+        self.app.select("role=AXCell;label=Other room 3468")
+        self.assertEqual(self.calls, ["select", "select", "select"])
+
+    def test_a_select_whose_cell_never_comes_fails_naming_the_cell_and_the_wait(self) -> None:
+        self.answers = [3]
+        with mock.patch.object(kit, "SELECT_CELL_WAIT", 0.3):
+            with self.assertRaises(kit.Fail) as failure:
+                self.app.select("role=AXCell;label=Other room 3468")
+        self.assertGreater(len(self.calls), 1)
+        self.assertIn("the list did not show Other room 3468 within 0.3 s", str(failure.exception))
+        self.assertIn("no element matches", str(failure.exception))
+
+    def test_a_select_that_failed_another_way_is_not_asked_again(self) -> None:
+        self.answers = [4, 0]
+        with self.assertRaises(kit.Fail):
+            self.app.select("role=AXCell;label=Other room 3468")
+        self.assertEqual(self.calls, ["select"])
 
     def test_a_read_that_meets_no_window_is_not_asked_again(self) -> None:
         self.answers = [2, 0]

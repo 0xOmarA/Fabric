@@ -11233,8 +11233,9 @@ replaces them only if the probe shows it draws exactly this. Not glass.
 | Files | `square.3.layers.3d` | | photos, videos and documents | 3.13.8 |
 
 - A joined or held conversation shows all four: received content is always shown (3.0), and a tab never appears late,
-  so the row never moves. Pins gains its count with the first displayable pin. A preview or an invite shows Messages
-  only.
+  so the row never moves. Pins gains its count with the first displayable pin. The tabs are spaced evenly by what
+  they show: the count takes room only while it shows, and Files moves with it in the same frame. A preview or an
+  invite shows Messages only.
 - Choosing Threads, Pins or Files replaces the message list in the card; the composer and the typing line hide, and
   the draft is kept. Choosing Messages brings the list back at the scroll position it had. Selecting another
   conversation, or opening one from a link, a search result or a notification, shows its Messages tab.
@@ -17249,9 +17250,9 @@ logos.
   button, so pages never jump.
 - Step 1 when Fabric has no account: no leading button (there is no earlier page). Step 1 opened by Add Account…
   ([S19], Settings > Accounts' +): the leading button reads Cancel and closes the window with nothing stored.
-- Pages change with a `standard` crossfade and an 8 pt slide toward the leading edge going forward, toward the
-  trailing edge going back; under Reduce Motion, a `quick` crossfade only. Focus moves to the new page's first empty
-  field, or its first method button when it has no field.
+- Pages change in one frame, every part of the new page final in the first frame that differs, going forward or back:
+  no fade and no slide (DECISIONS.md, Motion). Focus moves to the new page's first empty field, or its first method
+  button when it has no field.
 Check: `setupWindowGeometry` (new; frames of the window, title bar, column, footer and its buttons from the sidecar;
 the column's vertical centring within 1 pt; the scroll view present only when the page overflows); `GlassAudit` (no
 glass view or glass bezel in the sign-in window, the footer's buttons included); `MotionRecorder` (page changes: only

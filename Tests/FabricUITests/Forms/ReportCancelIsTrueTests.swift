@@ -171,7 +171,8 @@ struct ReportCancelIsTrueTests {
     }
 
     /// New Group or Room's creation the server has not answered in time is still on its way: step 3 says so, offers no
-    /// Try Again, and Create and Back stay disabled, so a second press makes no second room.
+    /// Try Again, and Create and Back stay disabled, so a second press makes no second room; the room the server makes
+    /// later still ends the form (C-384).
     @Test func aCreationNotAnsweredInTimeIsNotSentAgain() async throws {
         // Arrange
         let time = ManualTimeSource()
@@ -198,17 +199,47 @@ struct ReportCancelIsTrueTests {
         sheet.view.layoutSubtreeIfNeeded()
         let buttons = Self.formButtons(in: sheet.view)
         let words = Self.labels(in: sheet.view)
+        let waiting = model.state
         sheet.createPressed()
         release.open()
         await model.settled()
         window.close()
 
         // Assert
-        #expect(model.state == .timedOut)
+        #expect(waiting == .timedOut)
+        #expect(model.state == .created(Self.room), "\(model.state)")
         #expect(words.contains(FormsCopy.creationStillOnItsWay))
         #expect(!buttons.contains { $0.title == FormsCopy.tryAgain })
         #expect(buttons.filter { $0.title == FormsCopy.back || $0.title == FormsCopy.creatingLabel }.allSatisfy { !$0.isEnabled })
         #expect(gateways.asked.filter { $0.hasPrefix("create") }.count == 1, "\(gateways.asked)")
+    }
+
+    /// A refusal that comes after New Group or Room said the server had not answered ends the wait: the form goes back
+    /// to its fields with the refusal said, so Back and Create work again (C-384).
+    @Test func aRefusalAfterTheLimitIsSaid() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let release = Gate()
+        var script = ScriptedRoomGateways.Script()
+        script.create = { _ in
+            await release.wait()
+            return .refused(.versionNotOffered)
+        }
+        let gateways = ScriptedRoomGateways(script)
+        let model = CreateRoomModel(creator: gateways, offer: .plainRoomsOnly, time: time.timeSource)
+        model.create(CreateRoomFields(name: "General", topic: "", visibility: .privateRoom, encrypted: true, address: "", invitees: "", isSpace: false))
+        await model.awaitHeld(at: release)
+        await time.settle()
+        await time.advance(by: CreateRoomModel.limit)
+        let waiting = model.state
+
+        // Act
+        release.open()
+        await model.settled()
+
+        // Assert
+        #expect(waiting == .timedOut)
+        #expect(model.state == .editing([.refused(.versionNotOffered)], nil), "\(model.state)")
     }
 
     // MARK: Helpers

@@ -134,6 +134,7 @@ nonisolated package enum RoomCopy {
         switch problem {
         case .nobody: "Name at least one person."
         case .invalid(let entry): "\"\(entry)\" is not a Matrix ID."
+        case .notAllowed: "You can no longer add people to this conversation."
         }
     }
 

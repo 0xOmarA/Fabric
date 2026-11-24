@@ -62,7 +62,8 @@ package enum MainMenuBuilder {
         return menu
     }
 
-    /// Adds the primary item and one menu equivalent for each default alias.
+    /// Adds the command's one visible item and, for each further key, a hidden item that only carries that key (A147:
+    /// a menu lists each command once, however many keys it has).
     private static func add(_ spec: MenuItemSpec, to menu: NSMenu, resolver: L10nResolver, bar: FabricMenuBar) {
         let command = ShortcutRegistry.commands.first { $0.id == spec.shortcutID }
         let keys = command?.defaultKeys.filter { !$0.modifiers.isEmpty } ?? []
@@ -169,11 +170,16 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
 
     /// The menu items that follow the current assignments.
     private var assignments: [Assignment] = []
+    /// The hidden items that only carry a command's further keys: a menu opening never shows them (A147).
+    private var aliasItems: Set<ObjectIdentifier> = []
 
     /// Projects a command into an existing menu item and follows future changes.
     func project(_ item: NSMenuItem, command: ShortcutCommand, keyIndex: Int, hidesWithoutKey: Bool) {
         let assignment = Assignment(item: item, command: command, keyIndex: keyIndex, hidesWithoutKey: hidesWithoutKey)
         assignments.append(assignment)
+        if keyIndex > 0 {
+            aliasItems.insert(ObjectIdentifier(item))
+        }
         update(assignment)
     }
 
@@ -184,7 +190,9 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
         }
     }
 
-    /// Updates one menu item to match its position among the current modifier bindings.
+    /// Updates one menu item to match its position among the current modifier bindings. The first key is the command's
+    /// visible item; each further key is a hidden item that still answers its key, so the menu lists the command once
+    /// (A147: React was listed six times and Fabric Help five).
     private func update(_ assignment: Assignment) {
         let keys = bindings.keys(for: assignment.command).filter { !$0.modifiers.isEmpty }
         let key = keys.dropFirst(assignment.keyIndex).first
@@ -193,7 +201,10 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
         let modifiers = key?.modifiers.mask ?? []
         if item.keyEquivalent != characters { item.keyEquivalent = characters }
         if item.keyEquivalentModifierMask != modifiers { item.keyEquivalentModifierMask = modifiers }
-        if assignment.hidesWithoutKey, item.isHidden != (key == nil) {
+        if assignment.keyIndex > 0 {
+            if !item.isHidden { item.isHidden = true }
+            if item.allowsKeyEquivalentWhenHidden != (key != nil) { item.allowsKeyEquivalentWhenHidden = key != nil }
+        } else if assignment.hidesWithoutKey, item.isHidden != (key == nil) {
             item.isHidden = key == nil
         }
     }
@@ -263,6 +274,7 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
                 item.isHidden = favourites.items.allSatisfy { $0.isHidden || $0.isSeparatorItem }
                 continue
             }
+            if aliasItems.contains(ObjectIdentifier(item)) { continue }
             if item.keyEquivalent.isEmpty && assignments.contains(where: { $0.item === item && $0.hidesWithoutKey }) { continue }
             let subject: MenuBarItem
             if item.identifier == Self.tagsIdentifier {

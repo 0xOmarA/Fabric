@@ -575,8 +575,8 @@ struct HeaderInkTests {
     }
 
     /// The tab row's ink: the first symbol 25 pt from the leading edge, each label 6 pt after its symbol, 22 pt from a
-    /// label to the next symbol, and the underline 8.5 pt past the selected tab's ink. Pins also reserves its count
-    /// width before Files so a loaded count does not move that control.
+    /// label to the next symbol, and the underline 8.5 pt past the selected tab's ink. Pins' count takes room only while
+    /// it shows: with no count, 1, 9 and 10 pins Files starts 22 pt after Pins' ink (the lead's decision of 2026-11-24).
     @Test func tabsAreSpacedAsSlacks() throws {
         // Arrange
         let content = ConversationHeaderViewTests.room("!a")
@@ -587,10 +587,10 @@ struct HeaderInkTests {
         let runs = Self.inkRuns(grid, rows: row, from: 0, to: 500, gap: 2.5)
         let tabs = header.tabs.map(\.frame)
         let pinCounts: [Int?] = [nil, 1, 9, 10]
-        let filePositions = pinCounts.map { count in
+        let fileGaps = pinCounts.map { count in
             header.pinCount = count
             header.layoutSubtreeIfNeeded()
-            return header.tabs[3].frame.minX
+            return header.tabs[3].frame.minX - header.tabs[2].frame.maxX
         }
 
         // Assert
@@ -600,11 +600,10 @@ struct HeaderInkTests {
             #expect(abs((runs[2 * tab + 1].lowerBound - runs[2 * tab].upperBound) - 6) <= 1, "\(runs)")
             #expect(abs(runs[2 * tab].lowerBound - tabs[tab].minX) <= 1 && abs(runs[2 * tab + 1].upperBound - tabs[tab].maxX) <= 1, "\(runs) \(tabs)")
         }
-        for tab in 0..<2 {
+        for tab in 0..<3 {
             #expect(abs((runs[2 * tab + 2].lowerBound - runs[2 * tab + 1].upperBound) - 22) <= 1, "\(runs)")
         }
-        #expect(runs[6].lowerBound - runs[5].upperBound >= 22)
-        #expect(filePositions.allSatisfy { abs($0 - tabs[3].minX) <= 0.5 })
+        #expect(fileGaps.allSatisfy { abs($0 - 22) <= 1 }, "\(fileGaps)")
         #expect(header.underline.frame.minX == tabs[0].minX - 8.5)
         #expect(header.underline.frame.maxX == tabs[0].maxX + 8.5)
     }

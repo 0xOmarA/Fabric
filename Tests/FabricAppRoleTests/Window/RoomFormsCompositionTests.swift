@@ -670,6 +670,44 @@ struct RoomFormsCompositionTests {
         #expect(open.scene.transport.paths.contains("/_matrix/client/v3/users/@alice:fabric.test/report"))
     }
 
+    /// Add People follows the room's rules while it shows (C-87): power levels that raise the invite level above the
+    /// account turn Add off and say why, without anyone pressing Add, and Add invites no one; levels that lower it again
+    /// put the form back as it was.
+    @Test func addPeopleFollowsTheRoomsInviteRule() async throws {
+        // Arrange
+        let mine = #"{"users":{"@me:fabric.test":50},"invite":0}"#
+        let power = SceneState(type: "m.room.power_levels", content: mine)
+        let sync = TimelineActionsTests.syncPath
+        let open = try await OpenWindow.launch(rooms: 1, state: [0: [power]]) { scene, _ in
+            scene.transport.answer(.get, sync, status: 200, body: #"{"next_batch":"s1"}"#)
+        }
+        open.session.open(open.rooms[0], origin: .keyboard)
+        open.window.showRoomInfo()
+        await open.commandsSettled()
+        let form = await Self.form(in: open) { ($0.inspector.shown as? RoomInfoController)?.invite(nil) }
+        guard case .invite(let model) = form else {
+            Issue.record("the invite form is not shown")
+            return
+        }
+        await open.scene.settle { open.scene.transport.requests(.get, sync).contains { $0.query("since") == "s1" } }
+        let before = (model.mayInvite, model.state)
+
+        // Act
+        open.scene.transport.answer(
+            .get, sync, status: 200, body: TimelineActionsTests.powerLevelsResponse(#"{"users":{"@me:fabric.test":50},"invite":100}"#, in: open.rooms[0]))
+        await open.scene.settle { !model.mayInvite }
+        let refused = (model.mayInvite, model.state)
+        model.invite("@bob:fabric.test")
+        let afterPress = model.state
+        await open.close()
+
+        // Assert
+        #expect(before.0 && before.1 == .editing([]))
+        #expect(!refused.0 && refused.1 == .editing([.notAllowed]), "\(refused)")
+        #expect(afterPress == .editing([.notAllowed]))
+        #expect(open.scene.transport.count(.post, "/_matrix/client/v3/rooms/!room0:fabric.test/invite") == 0)
+    }
+
     /// Room Info's settings read guest access from the room's `m.room.guest_access` (only `can_join` lets guests in), and
     /// saving the guest-access switch queues the `m.room.guest_access` state event on the room's lane (`guest_access.md`).
     @Test func roomSettingsReadGuestAccessAndQueueItsChange() async throws {
