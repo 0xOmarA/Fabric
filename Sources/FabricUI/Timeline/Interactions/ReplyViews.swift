@@ -233,8 +233,8 @@ package final class RepliesBarView: NSView, PointerFollowing {
     /// (the owner's report of 2026-11-24).
     package var openBeside = false {
         didSet {
-            if openBeside != oldValue, let shown {
-                show(replies: shown.replies, summary: shown.summary, style: style, today: shown.today, photos: shown.photos)
+            if openBeside != oldValue, let last = shown {
+                show(replies: last.replies, summary: last.summary, style: style, today: last.today, photos: last.photos)
             }
         }
     }
