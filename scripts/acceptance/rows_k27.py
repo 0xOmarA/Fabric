@@ -2,7 +2,7 @@
 Others get a smaller one, like a very, very, very small one to the left with just the three dots").
 
 The row seeds a room with twenty-two messages from alice, bob and carol: runs of one sender, long sentences that reach
-under the bar's place, a reply, an edited message and one with a reaction. It signs alice in at 760 x 600, brings the
+under the bar's place, a reply, an edited message and one with a reaction. It signs alice in, makes the window 760 wide and as tall as the built-in display allows, marks the conversation read (no unread banner over the top messages), brings the
 copy forward (its hover bar answers the pointer only in the key window), and rests the pointer, with mouse-moved events
 the real pointer (the copy is in front; the window under the point is checked to be the copy's first) on each of the
 twenty messages nearest the end in turn. For each it reads the bar
@@ -40,7 +40,7 @@ def bar_cells(tree: List[Dict[str, Any]], near: Frame) -> List[Dict[str, Any]]:
     """The bar's cells over the row at `near`: buttons named as the bar names its cells, lying from 60 pt above the
     row's top to its bottom, left to right."""
     cells = [n for n in tree if n["role"] == "AXButton" and n.get("frame") and frame_of(n)[2] > 0
-             and (kit.name_of(n) in TAIL or kit.name_of(n).startswith("React with "))
+             and (kit.name_of(n) in TAIL or str(n.get("description") or "").startswith("React with "))
              and near[1] - 60 <= frame_of(n)[1] <= near[1] + near[3]]
     return sorted(cells, key=lambda n: frame_of(n)[0])
 
@@ -56,7 +56,7 @@ def k27(t: Row) -> None:
                alice, bob, alice, carol]
     events: List[str] = []
     for index, person in enumerate(senders):
-        body = f"bar message {index + 1:02d}: " + (LONG if index % 3 == 1 else "short")
+        body = f"bar message {index + 1:02d}: " + (LONG if index in (10, 15, 19) else "short")
         if index == 9:
             answer = person.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/m.room.message/k27-reply", {
                 "msgtype": "m.text", "body": body, "m.relates_to": {"m.in_reply_to": {"event_id": events[8]}}})
@@ -74,8 +74,14 @@ def k27(t: Row) -> None:
     app.select(f"role=AXCell;label={ROOM}")
     steps.wait_open(t, app, ROOM, 30)
     steps.wait_transcript_shows(t, app, ROOM, "bar message 22", 30)
-    t.note(app.resize(760, 600))
+    # As tall as the built-in display allows, so the twenty messages show with no scrolling, and the conversation read,
+    # so no unread banner lies over the top messages (rows under the banner show no bar).
+    t.note(app.resize(760, 1200))
     time.sleep(1.2)
+    read = next((n for n in app.tree() if n["role"] == "AXButton" and kit.name_of(n) == "Mark as Read" and n.get("frame")), None)
+    if read is not None:
+        app.press(f"path={read['path']}")  # not a message: the unread banner's button
+        time.sleep(1.0)
     try:
         front = notify.raise_app(app.pid)
     except kit.MayNotComeForward as refusal:
@@ -153,7 +159,8 @@ def k27(t: Row) -> None:
                 t.note(f"{words}: no bar; the row at {[round(v) for v in box]}; near it {near[:14]}")
                 problems.append(f"{words}: no bar while the pointer rests on it")
                 continue
-            names = [kit.name_of(n) for n in cells]
+            # An emoji cell's title is the emoji; its description says "React with" it.
+            names = ["React with" if str(n.get("description") or "").startswith("React with ") else kit.name_of(n) for n in cells]
             left, right = frame_of(cells[0])[0], max(frame_of(n)[0] + frame_of(n)[2] for n in cells)
             seen.append((words, names, (left, frame_of(cells[0])[1], right - left, frame_of(cells[0])[3])))
             t.note(f"{words}: {names}, {left:.0f} to {right:.0f}")
@@ -166,7 +173,7 @@ def k27(t: Row) -> None:
     finally:
         notify.give_back(front)
     for words, names, box in seen:
-        if len(names) != 8 or tuple(names[3:]) != TAIL or not all(n.startswith("React with ") for n in names[:3]):
+        if len(names) != 8 or tuple(names[3:]) != TAIL or names[:3] != ["React with"] * 3:
             problems.append(f"{words}: the bar holds {names}, not three emoji then {list(TAIL)}")
     if seen:
         first_words, first_names, first_box = seen[0]
