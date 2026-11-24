@@ -1111,6 +1111,7 @@ case "click", "right-click", "drag", "hover":
     var dragTo: CGPoint?
     var flags: CGEventFlags = []
     var count = 1
+    var realPointer = false
     var options = Array(arguments.dropFirst(3))
     while !options.isEmpty {
         let option = options.removeFirst()
@@ -1138,6 +1139,9 @@ case "click", "right-click", "drag", "hover":
         case "--count":
             guard let number = Int(value), (1...3).contains(number) else { fail(64, "--count takes 1, 2 or 3") }
             count = number
+        case "--pointer":
+            guard command == "hover", value == "real" else { fail(64, "--pointer real is the hover's, for a copy in front") }
+            realPointer = true
         default:
             fail(64, "unknown option \(option)")
         }
@@ -1214,6 +1218,35 @@ case "click", "right-click", "drag", "hover":
             usleep(20_000)
         }
         print("drag: posted from \(Int(point.x)),\(Int(point.y)) to \(Int(end.x)),\(Int(end.y)) in window \(number)")
+        exit(0)
+    }
+    if command == "hover" && realPointer {
+        // The real pointer, for a copy brought in front (a row that may come forward): tracking areas' entered and exited
+        // events come from the window server and follow the real cursor only, which events posted to the process do not
+        // move. The topmost on-screen window under the point must be the app's own, so the pointer never rests on another
+        // application's window; then the cursor moves there in six steps from 80 pt to its left.
+        let topmost = listed.first { entry in
+            guard (entry[kCGWindowLayer as String] as? Int) == 0, let bounds = entry[kCGWindowBounds as String] as? [String: Double] else {
+                return false
+            }
+            return CGRect(x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0, width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0).contains(point)
+        }
+        guard let topmost, (topmost[kCGWindowOwnerPID as String] as? Int).map(pid_t.init) == pid else {
+            fail(2, "the window in front at \(Int(point.x)),\(Int(point.y)) is not the app's; the real pointer was not moved")
+        }
+        let start = CGPoint(x: max(point.x - 80, windowOrigin.x + 2), y: point.y)
+        let steps = 6
+        for step in 1...steps {
+            let fraction = CGFloat(step) / CGFloat(steps)
+            let at = CGPoint(x: start.x + (point.x - start.x) * fraction, y: start.y + (point.y - start.y) * fraction)
+            CGWarpMouseCursorPosition(at)
+            guard let event = CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: at, mouseButton: .left) else {
+                fail(4, "the event could not be made")
+            }
+            event.post(tap: .cghidEventTap)
+            usleep(30_000)
+        }
+        print("hover: the real pointer moved to \(Int(point.x)),\(Int(point.y)) over window \(number)")
         exit(0)
     }
     if command == "hover" {

@@ -374,9 +374,9 @@ def cards_at(t: Row, app: kit.App, size: str, not_run: List[str]) -> List[str]:
         # Away over the message box first: a "label=" query of the room's name also matches its messages.
         field = next((n for n in app.tree() if str(n.get("placeholder") or "").startswith("Message") and n.get("frame")), None)
         if field is not None:
-            app.hover(f"path={field['path']}")
+            app.hover(f"path={field['path']}", real_pointer=True)
             time.sleep(0.5)
-        app.hover(f"path={cell['path']}")
+        app.hover(f"path={cell['path']}", real_pointer=True)
         middle = frame_of(cell)[1] + frame_of(cell)[3] / 2
 
         def more_button() -> Optional[Dict[str, Any]]:

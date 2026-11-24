@@ -4,7 +4,8 @@ Others get a smaller one, like a very, very, very small one to the left with jus
 The row seeds a room with twenty-two messages from alice, bob and carol: runs of one sender, long sentences that reach
 under the bar's place, a reply, an edited message and one with a reaction. It signs alice in at 760 x 600, brings the
 copy forward (its hover bar answers the pointer only in the key window), and rests the pointer, with mouse-moved events
-posted to the copy's own process, on each of the twenty messages nearest the end in turn. For each it reads the bar
+the real pointer (the copy is in front; the window under the point is checked to be the copy's first) on each of the
+twenty messages nearest the end in turn. For each it reads the bar
 through Accessibility: the names of its cells in order and their frames. It fails when two messages differ in their
 cells, in the bar's width or in its trailing edge, when a message shows no bar, or when the bar is not the whole set
 (three emoji, Add Reaction, Reply in Thread, Forward…, Reply, More Actions). The front is given back at the end.
@@ -82,7 +83,10 @@ def k27(t: Row) -> None:
     seen: List[Tuple[str, List[str], Frame]] = []
     problems: List[str] = []
     def message_cell(tree: List[Dict[str, Any]], words: str) -> Optional[Dict[str, Any]]:
-        return next((n for n in tree if n["role"] == "AXCell" and words in (n.get("description") or "") and n.get("frame")), None)
+        """The transcript's cell of the message: of the cells naming it, the one furthest right (the list's row of the
+        room previews its newest message too)."""
+        found = [n for n in tree if n["role"] == "AXCell" and words in (n.get("description") or "") and n.get("frame")]
+        return max(found, key=lambda n: frame_of(n)[0]) if found else None
 
     def on_screen(tree: List[Dict[str, Any]], node: Dict[str, Any]) -> bool:
         """Whether the message's row lies whole in the transcript's part of the window (below the header, above the box)."""
@@ -95,7 +99,7 @@ def k27(t: Row) -> None:
         its messages, whose labels begin with it)."""
         field = next((n for n in app.tree() if str(n.get("placeholder") or "").startswith("Message") and n.get("frame")), None)
         if field is not None:
-            app.hover(f"path={field['path']}")
+            app.hover(f"path={field['path']}", real_pointer=True)
             time.sleep(0.4)
 
     try:
@@ -106,6 +110,12 @@ def k27(t: Row) -> None:
             tree = app.tree()
             cell = message_cell(tree, words)
             tries = 0
+            if cell is not None and not on_screen(tree, cell):
+                # As VoiceOver brings a message into view; the wheel below if the list does not answer it.
+                app.ax("action", f"path={cell['path']}", "AXScrollToVisible", check=False)
+                time.sleep(0.5)
+                tree = app.tree()
+                cell = message_cell(tree, words)
             while cell is not None and not on_screen(tree, cell) and tries < 12:
                 shown = sorted((n for n in tree if n["role"] == "AXCell" and "bar message" in (n.get("description") or "")
                                 and n.get("frame") and on_screen(tree, n)), key=lambda n: frame_of(n)[1])
@@ -122,7 +132,7 @@ def k27(t: Row) -> None:
                 problems.append(f"{words}: not brought on screen")
                 continue
             away()
-            app.hover(f"path={cell['path']}")
+            app.hover(f"path={cell['path']}", real_pointer=True)
             deadline = time.time() + 5
             cells: List[Dict[str, Any]] = []
             while time.time() < deadline:
