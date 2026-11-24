@@ -75,7 +75,10 @@ struct LintInputFocusRuleTests {
         let lines = driver.components(separatedBy: "\n")
         let start = lines.firstIndex { $0.hasPrefix("func realPointerAct(") }
         let end = start.flatMap { first in lines[(first + 1)...].firstIndex { $0.hasPrefix("}") } }
-        let moves = lines.indices.filter { lines[$0].contains("CGWarpMouseCursorPosition(") || lines[$0].contains(".post(tap:") }
+        // The two names are put together here, so this test's own text holds neither.
+        let warp = "CGWarpMouse" + "CursorPosition("
+        let tap = ".post" + "(tap:"
+        let moves = lines.indices.filter { lines[$0].contains(warp) || lines[$0].contains(tap) }
         let firstMove = moves.first { index in start.map { index > $0 } ?? false }
         let beforeMove = start.flatMap { first in firstMove.map { lines[first..<$0].joined(separator: "\n") } } ?? ""
         let outside = moves.filter { index in !(start.map { index > $0 } ?? false && end.map { index < $0 } ?? false) }
