@@ -41,7 +41,7 @@ struct MentionsViewCapabilityTests {
             let listed = window.mentionsList?.displayed.map(\.id)
             let list = try #require(window.mentionsList)
             list.view.layoutSubtreeIfNeeded()
-            let row = try #require(list.table.view(atColumn: 0, row: try checkedRow(1, of: list.table.numberOfRows, "the Mentions list"), makeIfNecessary: true))
+            let row = try #require(list.table.rowView(atRow: try checkedRow(1, of: list.table.numberOfRows, "the Mentions list"), makeIfNecessary: true))
             let reachedRow = try await Self.click(row, in: app)
             #expect(reachedRow, "the click at the first mention's row did not land on it")
             try await app.settle("Plans open at Bob's first mention") {
@@ -211,11 +211,12 @@ struct MentionsViewCapabilityTests {
         try await app.listener.log(since: mark).filter { $0.path.hasSuffix("/notifications") }.count
     }
 
-    /// Scrolls row `row` of the Mentions list into view, then clicks it where a mouse lands (`click(_:in:)`).
+    /// Scrolls row `row` of the Mentions list into view, then clicks it where a mouse lands (`click(_:in:)`). A mention's
+    /// row view is its cell (it has no cell view, so VoiceOver reads the card), so the click goes to the row view.
     static func click(row: Int, of list: MentionsListViewController, in app: CapabilityApp) async throws -> Bool {
         list.table.scrollRowToVisible(row)
         list.view.layoutSubtreeIfNeeded()
-        return try await click(try #require(list.table.view(atColumn: 0, row: row, makeIfNecessary: true)), in: app)
+        return try await click(try #require(list.table.rowView(atRow: row, makeIfNecessary: true)), in: app)
     }
 
     /// Scrolls the Mentions list to its end as the person does: the end line comes into view and the table builds its
