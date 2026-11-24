@@ -180,6 +180,9 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var histories: [AccountKey: NavigationHistory] = [:]
     /// The history entry a Go › Back or Forward step is showing, whose own visit adds nothing.
     var stepping: HistoryEntry?
+    /// The history entry of another conversation's tab a Back or Forward step is showing: its tab is selected once the
+    /// header shows that conversation (`selectArrivalTab()`).
+    var arrivalTab: HistoryEntry?
     /// The question a link asked and that still shows (look it up, which account, start a chat): a newer link takes it
     /// down, so one link is asked about at a time.
     var linkQuestion: ShownPrompt?

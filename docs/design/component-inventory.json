@@ -1217,14 +1217,6 @@
     "bypass": "\\b(?:class|struct)\\s+\\w*AppKitFormSurface\\w*\\s*[:{]"
   },
   {
-    "name": "MessageHoverClearance",
-    "owners": [
-      "Sources/FabricComponents/Messages/MessageHoverClearance.swift"
-    ],
-    "call": "\\bMessageHoverClearance\\.place\\s*\\(",
-    "bypass": "\\benum\\s+MessageHoverClearance\\b"
-  },
-  {
     "name": "UnreadBannerClearance",
     "owners": [
       "Sources/FabricComponents/Messages/UnreadBannerClearance.swift"

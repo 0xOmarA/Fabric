@@ -213,7 +213,6 @@ struct CenteredTextCoverageTests {
         "DetailsDisclosureMark",
         "HealthDetail",
         "AppKitFormSurface",
-        "MessageHoverClearance",
         "UnreadBannerClearance",
         "MessageRowMark",
         "AttachmentRemoveControl",

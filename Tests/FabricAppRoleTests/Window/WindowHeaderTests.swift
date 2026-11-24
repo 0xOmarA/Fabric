@@ -393,7 +393,7 @@ struct WindowHeaderTests {
 
     /// The rail's tabs follow the list's view: DMs shows the direct messages and marks DMs; choosing a space marks no
     /// tab and rings the space; Home shows every conversation and clears the ring; Mentions marks its tab and shows the
-    /// Mentions list in the list pane, with no beep (DESIGN.md 3.5.6).
+    /// Mentions list in the list pane, with no beep (DESIGN.md 3.5.6). Each change shows with the chosen view's rows.
     @Test func railTabsFollowTheListsView() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, space: "Research", spaceChildren: [0])
@@ -402,10 +402,13 @@ struct WindowHeaderTests {
 
         // Act
         rail.tabTiles[1].performClick(nil)
+        await open.scene.settle { !MainWindowController.awaitsRows(of: open.session) }
         let dms = (rail.chosenTab, open.session.listModel.filter)
         open.session.selectSpace(.one)
+        await open.scene.settle { !MainWindowController.awaitsRows(of: open.session) }
         let space = (rail.chosenTab, open.session.rail.chosen)
         rail.tabTiles[0].performClick(nil)
+        await open.scene.settle { !MainWindowController.awaitsRows(of: open.session) }
         let home = (rail.chosenTab, open.session.rail.chosen, open.session.listModel.filter)
         let beepsBefore = open.scene.sounds.played.count
         rail.tabTiles[2].performClick(nil)

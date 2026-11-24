@@ -14,8 +14,7 @@ package enum PersonAsides {
     /// Beside `user`'s name in `room`'s transcript and member list: their user ID while they are joined or invited and
     /// another member joined or invited now shows exactly their name; else their server, when it is not the account's
     /// and their name looks like that of someone else in the room or of someone the account shares another conversation
-    /// with (`lookAlike`), who is not on their server; else nothing. Without `own` (the member list, which names no
-    /// account) only the user ID is given.
+    /// with (`lookAlike`), who is not on their server; else nothing. Without `own` only the user ID is given.
     package static func inConversation(of user: UserId, in room: RoomId, own: UserId?, store: borrowing ReadTransaction)
         throws(StoreFailure) -> PersonAside?
     {
