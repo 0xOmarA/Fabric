@@ -7089,6 +7089,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Keyboard shortcut settings and help.
     case shortcutsRestoreMessage
 
+    /// Keyboard shortcut settings. The restore operation affects exactly one command.
+    case shortcutsRestoreOneMessage
+
     /// Keyboard shortcut settings and help.
     case shortcutsUnbound
 
@@ -7107,6 +7110,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Keyboard shortcut settings and help.
     case shortcutsCancel
 
+    /// The command that dismisses a shortcut confirmation.
+    case shortcutsCancelChange
+
+    /// Keyboard shortcut for the focused row of the shortcuts editor.
+    case shortcutsRecordFocused
+
+    /// Keyboard shortcut for the focused row of the shortcuts editor.
+    case shortcutsClearFocused
+
+    /// Keyboard shortcut for the focused row of the shortcuts editor.
+    case shortcutsResetFocused
+
     /// Keyboard shortcut settings and help.
     case shortcutsMove
 
@@ -7118,6 +7133,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Keyboard shortcut settings and help.
     case shortcutsReserved
+
+    /// Keyboard shortcut settings. Explains why a protected text-editing key cannot be reassigned.
+    case shortcutsReservedTextEditing
+
+    /// Keyboard shortcut settings. Explains why a Slack default for a missing feature cannot be reassigned.
+    case shortcutsReservedSnippet
 
     /// Keyboard shortcut settings and help.
     case shortcutsModifierRequired
@@ -7937,6 +7958,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Name of a message list command in keyboard shortcut settings.
     case shortcutMessageFocusPoll
+
+    /// Keyboard Shortcuts Settings group for commands available across the app.
+    case shortcutScopeApplication
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -18273,6 +18297,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" customized commands will return to their defaults."),
             ])
+        case .shortcutsRestoreOneMessage:
+            return L10nTemplate(segments: [
+                .literal("1 customized command will return to its defaults."),
+            ])
         case .shortcutsUnbound:
             return L10nTemplate(segments: [
                 .literal("Unassigned"),
@@ -18299,6 +18327,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Cancel"),
             ])
+        case .shortcutsCancelChange:
+            return L10nTemplate(segments: [
+                .literal("Cancel Shortcut Change"),
+            ])
+        case .shortcutsRecordFocused:
+            return L10nTemplate(segments: [
+                .literal("Record Shortcut for Focused Command"),
+            ])
+        case .shortcutsClearFocused:
+            return L10nTemplate(segments: [
+                .literal("Clear Shortcut for Focused Command"),
+            ])
+        case .shortcutsResetFocused:
+            return L10nTemplate(segments: [
+                .literal("Reset Shortcut for Focused Command"),
+            ])
         case .shortcutsMove:
             return L10nTemplate(segments: [
                 .literal("Move Shortcut"),
@@ -18316,6 +18360,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutsReserved:
             return L10nTemplate(segments: [
                 .literal("macOS reserves this key combination."),
+            ])
+        case .shortcutsReservedTextEditing:
+            return L10nTemplate(segments: [
+                .literal("This key combination is used for standard text editing."),
+            ])
+        case .shortcutsReservedSnippet:
+            return L10nTemplate(segments: [
+                .literal("This key combination is kept for creating a snippet, which Fabric doesn’t support yet."),
             ])
         case .shortcutsModifierRequired:
             return L10nTemplate(segments: [
@@ -19408,6 +19460,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutMessageFocusPoll:
             return L10nTemplate(segments: [
                 .literal("Focus Poll Options"),
+            ])
+        case .shortcutScopeApplication:
+            return L10nTemplate(segments: [
+                .literal("Application"),
             ])
         }
     }
@@ -39473,6 +39529,14 @@ package enum L10n {
         resolver.render(.shortcutsRestoreMessage, arguments: [.integer(count)])
     }
 
+    /// Keyboard shortcut settings. The restore operation affects exactly one command.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsRestoreOneMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsRestoreOneMessage, arguments: [])
+    }
+
     /// Keyboard shortcut settings and help.
     ///
     /// - Parameters:
@@ -39523,6 +39587,38 @@ package enum L10n {
         resolver.render(.shortcutsCancel, arguments: [])
     }
 
+    /// The command that dismisses a shortcut confirmation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsCancelChange(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsCancelChange, arguments: [])
+    }
+
+    /// Keyboard shortcut for the focused row of the shortcuts editor.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsRecordFocused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsRecordFocused, arguments: [])
+    }
+
+    /// Keyboard shortcut for the focused row of the shortcuts editor.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsClearFocused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsClearFocused, arguments: [])
+    }
+
+    /// Keyboard shortcut for the focused row of the shortcuts editor.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsResetFocused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsResetFocused, arguments: [])
+    }
+
     /// Keyboard shortcut settings and help.
     ///
     /// - Parameters:
@@ -39554,6 +39650,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutsReserved(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutsReserved, arguments: [])
+    }
+
+    /// Keyboard shortcut settings. Explains why a protected text-editing key cannot be reassigned.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsReservedTextEditing(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsReservedTextEditing, arguments: [])
+    }
+
+    /// Keyboard shortcut settings. Explains why a Slack default for a missing feature cannot be reassigned.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsReservedSnippet(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsReservedSnippet, arguments: [])
     }
 
     /// Keyboard shortcut settings and help.
@@ -41738,5 +41850,13 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutMessageFocusPoll(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutMessageFocusPoll, arguments: [])
+    }
+
+    /// Keyboard Shortcuts Settings group for commands available across the app.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutScopeApplication(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutScopeApplication, arguments: [])
     }
 }

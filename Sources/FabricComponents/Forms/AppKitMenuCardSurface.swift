@@ -213,7 +213,7 @@ package enum AppKitMenuCardSurface {
             image.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             return
         }
-        let tinted = NSImage(size: size, flipped: false) { rect in
+        let tinted = NSImage(size: size, flipped: false) { @Sendable rect in
             image.draw(in: rect)
             tint.set()
             rect.fill(using: .sourceAtop)

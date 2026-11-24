@@ -34,7 +34,8 @@ package struct SearchSuggestionPalette {
 
 /// The desktop search suggestion's single-line label.
 func suggestionLabel(_ font: NSFont) -> NSTextField {
-    let label = NSTextField(labelWithString: "")
+    // Its capitals on the middle of its frame (`CentredLineCell`): AppKit's line box put a row's words 0.52 pt low.
+    let label = CentredLineLabel(centring: "")
     label.font = font
     label.maximumNumberOfLines = 1
     label.lineBreakMode = .byTruncatingTail
