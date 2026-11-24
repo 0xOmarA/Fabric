@@ -32,6 +32,8 @@ struct ThreadCardFramesCompositionTests {
 
         // Act
         window.openThread(ThreadCardCompositionTests.root, in: key)
+        // The card shows in the turn its thread's first read answers, whole (the owner's report of 2026-11-24).
+        await open.scene.settle { window.split.isRightCardShown }
         shell.contentView?.layoutSubtreeIfNeeded()
         shell.contentView?.displayIfNeeded()
         let shown = window.split.isRightCardShown && window.threadCard.timeline.table.numberOfRows > 0
