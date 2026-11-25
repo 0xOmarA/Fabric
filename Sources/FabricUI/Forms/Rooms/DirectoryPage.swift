@@ -665,11 +665,8 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
 
     /// How the line under the name ends where it does not fit, as it is drawn: by the paragraph style of its text.
     package var metaLineEnding: NSLineBreakMode? {
-        let text = metaLabel.attributedStringValue
-        guard text.length > 0 else {
-            return nil
-        }
-        return (text.attribute(.paragraphStyle, at: text.length - 1, effectiveRange: nil) as? NSParagraphStyle)?.lineBreakMode
+        let text = try? AttributedString(metaLabel.attributedStringValue, including: \.appKit)
+        return text?.runs.last?.appKit.paragraphStyle?.lineBreakMode
     }
 
     /// Whether the row draws its join-rule glyph; a direct conversation's row does not.
