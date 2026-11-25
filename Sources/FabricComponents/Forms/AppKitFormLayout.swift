@@ -103,6 +103,15 @@ package enum AppKitFormLayout {
         ])
         if lines > 1 {
             installMultilineHeight(in: surface, field: field, lines: lines)
+        } else if field.cell is SetupLineTextCell {
+            // A field that draws its text and placeholder on the field editor's line (a sheet's one-line field) has that
+            // line, and its insertion point, in the middle of the box (C-436): AppKit's own cell, centred by its frame,
+            // drew a sheet's placeholder up to 4.4 pt above it.
+            NSLayoutConstraint.activate([
+                surface.heightAnchor.constraint(equalToConstant: height),
+                field.topAnchor.constraint(equalTo: surface.topAnchor, constant: SetupEditorLine.top(of: font, secure: false, middle: height / 2)),
+                field.heightAnchor.constraint(equalToConstant: SetupEditorLine.height(of: font)),
+            ])
         } else {
             NSLayoutConstraint.activate([
                 surface.heightAnchor.constraint(equalToConstant: height),

@@ -3,7 +3,9 @@ conversation until another unverified device appears (the owner's reports R1 and
 `trust-line-can-be-dismissed`, on develop since 21:08).
 
 bob's nio device is cross-signed by his identity (as row B28 sets him up) in an encrypted conversation with alice; then
-bob signs in on a second device his identity does not sign, and the line shows above alice's message box. Checked:
+bob signs in on a second device his identity does not sign, and the line shows above alice's message box. Since
+01ad71ae75 (11-19) message keys go to every device by default, so such a device reads what alice sends and the line says
+nothing of it; alice first chooses "Devices Their Owners Verified" in Settings, as row B28 does. Checked:
 (a) it is one line that starts with bob's name ("Bob Jarvis has a device they haven't verified"), and a Close sits
     beside it;
 (b) Close (pressed through Accessibility, found again just before the press) takes the line away;
@@ -22,6 +24,7 @@ import matrix
 import nio_peers
 import steps
 from kit import Fail, Row, row
+from rows_owner_1116 import choose_sharing
 
 LINE_WORDS = "haven't verified"
 BOB = "Bob Jarvis"
@@ -85,6 +88,7 @@ def b39(t: Row) -> None:
     app = t.launch(agent=False)
     device = steps.sign_in(t, app, server, alice)
     t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
+    choose_sharing(t, app, "Devices Their Owners Verified")
     room = bob.create_room(name, invite=[alice.user_id], encrypted=True)
     alice.join(room)
     other_room = bob.create_room(other, invite=[alice.user_id])

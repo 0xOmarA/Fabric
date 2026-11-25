@@ -2371,9 +2371,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Body of the Pins tab's empty state when the user may not pin messages.
     case pinsTabEmptyBody
 
-    /// A pinned message's menu item and VoiceOver action in the Pins tab that unpins it.
-    case pinsTabUnpin
-
     /// Title of the Pins tab when its pinned messages could not be read.
     case pinsTabReadFailed
 
@@ -11351,10 +11348,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .pinsTabEmptyBody:
             return L10nTemplate(segments: [
                 .literal("Pinned messages appear here."),
-            ])
-        case .pinsTabUnpin:
-            return L10nTemplate(segments: [
-                .literal("Unpin"),
             ])
         case .pinsTabReadFailed:
             return L10nTemplate(segments: [
@@ -26514,14 +26507,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func pinsTabEmptyBody(resolver: L10nResolver = .main) -> String {
         resolver.render(.pinsTabEmptyBody, arguments: [])
-    }
-
-    /// A pinned message's menu item and VoiceOver action in the Pins tab that unpins it.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func pinsTabUnpin(resolver: L10nResolver = .main) -> String {
-        resolver.render(.pinsTabUnpin, arguments: [])
     }
 
     /// Title of the Pins tab when its pinned messages could not be read.

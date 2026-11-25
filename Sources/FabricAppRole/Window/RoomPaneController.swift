@@ -794,7 +794,7 @@ extension RoomPaneController: TimelineActionHandling {
 
     /// Copy: the message's text as plain text (pills by their text, links by their address), or the text of a message
     /// still being sent.
-    private func copyText(of item: TimelineItem) {
+    func copyText(of item: TimelineItem) {
         MessagePasteboard.copyText(of: item, to: pasteboard)
     }
 

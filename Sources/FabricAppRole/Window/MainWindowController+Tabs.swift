@@ -326,7 +326,8 @@ extension MainWindowController {
             model: pins, rows: rows, scheduler: scheduler, clock: parts.time.continuous,
             open: { [weak self] event in self?.showPinnedMessage(event, in: room, of: account) },
             unpin: { [weak self] event in self?.editPins(event, .unpin, in: conversation) },
-            copyLink: { [weak self] event in self?.pane.copyLink(to: event, in: room) })
+            copyLink: { [weak self] event in self?.pane.copyLink(to: event, in: room) },
+            copyText: { [weak self] item in self?.pane.copyText(of: item) })
         pane.showTabContent(tab)
     }
 

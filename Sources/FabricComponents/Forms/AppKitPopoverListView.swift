@@ -176,11 +176,18 @@ package final class AppKitPopoverListView: NSView {
         AppKitFormWindow.containing(self)?.selectPreviousKeyView(sender)
     }
 
-    /// Escape goes to the popover's owner, which closes it. The next responder is the superview chain AppKit keeps
-    /// alive while the list is shown; it is read through key-value coding, a strong reference, because the property
-    /// itself is `unowned(unsafe)`.
+    /// Closes the popover that holds the list; Escape calls it (B-109).
+    package var escape: (() -> Void)?
+
+    /// Escape closes the popover through its owner. Without an owner's handler it goes to the next responder, the
+    /// superview chain AppKit keeps alive while the list is shown, read through key-value coding, a strong reference,
+    /// because the property itself is `unowned(unsafe)`.
     override package func cancelOperation(_ sender: Any?) {
-        (value(forKey: "nextResponder") as? NSResponder)?.cancelOperation(sender)
+        if let escape {
+            escape()
+        } else {
+            (value(forKey: "nextResponder") as? NSResponder)?.cancelOperation(sender)
+        }
     }
 
     /// Up arrow shows one more row above.

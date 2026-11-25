@@ -451,7 +451,7 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
     /// A box with `text`, `placeholder`, an optional leading `glyph`, `lines` lines of text tall (one line is `height`
     /// tall: 45.5 pt in a sheet, 28 pt for a page's search field).
     package init(text: String = "", placeholder: String, glyph: SymbolName? = nil, lines: Int = 1, height: CGFloat = FormTextBox.sheetHeight) {
-        field = lines == 1 ? AccessibleTextField(string: text) : AccessibleTextField(wrappingLabelWithString: text)
+        field = lines == 1 ? SheetLineTextField(string: text) : AccessibleTextField(wrappingLabelWithString: text)
         let font = height >= Self.sheetHeight || lines > 1 ? FormKit.inputFont : FormKit.bodyFont
         super.init(fill: .cardBackground, edge: .controlEdge, radius: TextFieldChromeVariant.radius)
         let leadingIcon = glyph.map { FormKit.symbol($0, size: font.pointSize - 2, ink: .metaText) }
@@ -845,5 +845,24 @@ package class FormSheetController: NSViewController {
     /// Cancels the sheet: the owner closes it.
     package func cancel() {
         onCancel?()
+    }
+}
+
+/// A sheet's one-line text field (`FormTextBox`): the app's field on a cell that draws its text and placeholder on the
+/// field editor's line, which `AppKitFormLayout.installField` puts in the middle of the box (C-436).
+package final class SheetLineTextField: AccessibleTextField {
+    /// The cell that draws the resting line as the field editor does.
+    override package class var cellClass: AnyClass? {
+        get { SheetLineCell.self }
+        set {}
+    }
+}
+
+/// The cell of `SheetLineTextField`: the kit's `SetupLineTextCell`, a placeholder given as a plain string in the field's
+/// font and the placeholder role.
+final class SheetLineCell: SetupLineTextCell {
+    /// The field's font in `placeholder`.
+    override var placeholderFallback: (font: NSFont, ink: NSColor) {
+        (font ?? FormKit.inputFont, FabricColor.color(.placeholder))
     }
 }
