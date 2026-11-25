@@ -181,12 +181,6 @@ package final class ContentButtonPalette {
 /// The native C67 button. The button measures its face, configures its target, and paints the same face for text and icons.
 /// The existing inside-edge helper is supplied as a layer so it can be shared by sheets and other controls.
 open class ContentButtonView: ActionButtonView {
-    /// The cell that draws a disabled title in its palette's ink when the palette asks for it.
-    override open class var cellClass: AnyClass? {
-        get { ContentButtonCell.self }
-        set {}
-    }
-
     /// Whether the current palette gives the disabled title its final ink (`ContentButtonColours.keepsInkWhenDisabled`).
     package private(set) var keepsInkWhenDisabled = false
     /// The measured placement.
@@ -442,12 +436,13 @@ open class ContentButtonView: ActionButtonView {
     }
 }
 
-/// A content button's cell: like AppKit's, but a disabled title whose palette already gives it its disabled ink is drawn
-/// in that ink, not dimmed again (DESIGN C67: a disabled primary title keeps 4.5:1 on its disabled fill).
-final class ContentButtonCell: NSButtonCell {
+/// A content button's cell for a button whose disabled title has its own ink: like AppKit's, but such a title is drawn
+/// in that ink, not dimmed again (DESIGN C67: a disabled primary title keeps 4.5:1 on its disabled fill). A button opts
+/// in by naming it as its `cellClass`; the others keep AppKit's own cell and its layer-backed title.
+package final class ContentButtonCell: NSButtonCell {
     /// Draws the button's own title, in its palette's ink, when the button keeps its ink while disabled (AppKit hands
     /// this method a copy it has already dimmed); otherwise as AppKit does.
-    override func drawTitle(_ title: NSAttributedString, withFrame frame: NSRect, in controlView: NSView) -> NSRect {
+    override package func drawTitle(_ title: NSAttributedString, withFrame frame: NSRect, in controlView: NSView) -> NSRect {
         guard !isEnabled, let button = controlView as? ContentButtonView, button.keepsInkWhenDisabled else {
             return super.drawTitle(title, withFrame: frame, in: controlView)
         }
