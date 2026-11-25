@@ -1,6 +1,7 @@
 package import FabricCore
 internal import FabricAPI
 internal import FabricPresentation
+internal import FabricStrings
 package import FabricComponents
 
 /// The subject and recipient the user verifies before submitting a report.
@@ -33,8 +34,8 @@ nonisolated package struct ReportSubject: Sendable {
                 ?? MessagePreview(sender: "", senderID: "", time: "", text: event.rawValue)
             size = .compact
             notFound = "\(server.rawValue) can't find this message, or you can no longer see it."
-        case .room(let room):
-            let named = name ?? room.rawValue
+        case .room:
+            let named = name ?? L10n.roomTitleUnnamed()
             title = "Report “\(named)”"
             explanation = "\(destination) It doesn't remove anything for others."
             message = nil

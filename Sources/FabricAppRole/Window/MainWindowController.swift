@@ -829,7 +829,7 @@ package final class MainWindowController: NSWindowController {
             previewSuccessor: { [weak self] room, via, session in self?.presentRoomPreview(.room(room), via: via, in: session) },
             heldRoomListAction: { [weak self] action, room, session in
                 guard let self else { return }
-                let name = self.knownName(of: room, in: session) ?? room.rawValue
+                let name = self.knownName(of: room, in: session) ?? L10n.roomTitleUnnamed()
                 switch action {
                 case .forget: self.confirmForget(room, named: name, in: session)
                 case .removeFromList: self.confirmRemoveFromList(room, named: name, in: session)

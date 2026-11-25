@@ -304,7 +304,8 @@ struct FormsRenders {
 
     /// The space browser as a page in the conversation card (3.16.3): Fabric Design's children with joined rows, rows
     /// that offer Join, Ask to Join or say an invitation is needed, each with its join rule's glyph, and the footer's
-    /// Join All, and an empty space, light and dark.
+    /// Join All, an empty space, and a space whose conversations have no names or long linked descriptions (the owner's
+    /// report of 2026-11-24: never an ID, one line under every name), light and dark.
     @Test func spaceBrowserRendersInTheConversationCard() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "forms")
@@ -315,12 +316,17 @@ struct FormsRenders {
                 ["Conversations in Fabric Design", "Everything about Fabric's design", "Fabric Design", "Joined", "Ask to Join", "You need an invitation", "Join All"]
             ),
             ("space-browser-empty", [], ["No Conversations", "Conversations added to Fabric Design appear here."]),
+            (
+                "space-browser-names", FormsRenderFixtures.unnamedSpaceChildren(),
+                ["Alice Liddell", "Planning", "lobby", "Unnamed conversation", "Joined"]
+            ),
         ]
+        let absent: [String: [String]] = ["space-browser-names": ["!", ":example.org"]]
 
         // Act
         let run = try await DesignScene.run(seeding: ShellRenders.parts) { scene, _ in
             let window = try #require(scene.composition.window)
-            var outputs: [(RenderOutput, [String])] = []
+            var outputs: [(RenderOutput, [String], [String])] = []
             for entry in cases {
                 let model = SpaceExplorerModel(
                     space: FormsRenderFixtures.room("!fabric:example.org"), browser: FormsRenderFixtures.Space(children: entry.children), time: scene.time.timeSource)
@@ -332,7 +338,7 @@ struct FormsRenders {
                 for appearance in RenderSet.a.appearances {
                     try await ShellRenders.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s16", state: entry.state, appearance: appearance)
-                    outputs.append((try await scene.render(RenderRequest(key: key), into: folder), entry.words))
+                    outputs.append((try await scene.render(RenderRequest(key: key), into: folder), entry.words, absent[entry.state] ?? []))
                 }
                 await scene.operate("scene.closeSpace") {
                     window.slots.clear(.overlay)
@@ -343,11 +349,14 @@ struct FormsRenders {
 
         // Assert
         #expect(run.value.count == cases.count * 2)
-        for (output, words) in run.value {
+        for (output, words, missing) in run.value {
             #expect(PixelSummary(output.criticPixels).distinctColours > 64, "\(output.png.lastPathComponent)")
             let lines = RenderedText.texts(in: output.sidecar)
             for word in words {
                 #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.png.lastPathComponent): \(lines)")
+            }
+            for word in missing {
+                #expect(!lines.contains { $0.contains(word) }, "\(word) drawn in \(output.png.lastPathComponent): \(lines)")
             }
         }
     }
@@ -364,7 +373,7 @@ struct FormsRenders {
         let cases: [(String, JoinSheetRoom, Bool, [String], [String])] = [
             ("join-sheet", climbing, false, ["Join \u{201C}Climbing Club\u{201D}?", "Climbing Club", "212 members", "Cancel", "Join"], []),
             ("ask-sheet", knock, true, ["Ask to join", "Knock Club", "38 members", "You're asking as @noor:example.org", "Add a message (optional)", "Ask to Join"], []),
-            ("join-sheet-no-card", bare, false, ["Join \u{201C}!bare:example.org\u{201D}?", "Cancel"], ["members", "Join this conversation?"]),
+            ("join-sheet-no-card", bare, false, ["Join \u{201C}Unnamed conversation\u{201D}?", "Cancel"], ["members", "Join this conversation?", "!bare:example.org"]),
         ]
         var outputs: [(RenderOutput, [String], [String])] = []
 
@@ -524,6 +533,21 @@ enum FormsRenderFixtures {
         func apply(_ change: RoomSettingChange, in room: RoomId) async -> RoomSettingOutcome {
             .applied
         }
+    }
+
+    /// A space's children as the hierarchy names them for the owner's report of 2026-11-24: a direct conversation named
+    /// after its person, a description of three lines with a long link, one named by its address only and one with no
+    /// name at all.
+    static func unnamedSpaceChildren() -> [SpaceChild] {
+        let topic = "Agenda and notes for every week\nhttps://docs.example.net/planning/2026/agenda-and-minutes-for-the-whole-team\nThird line"
+        return [
+            SpaceChild(
+                id: room("!dm:example.org"), name: UserText("Alice Liddell"), topic: nil, memberCount: 2, isSpace: false, joined: true,
+                face: .person(try! UserId("@alice:example.org"))),
+            SpaceChild(id: room("!long:example.org"), name: UserText("Planning"), topic: UserText(topic), memberCount: 45, isSpace: false, joined: true),
+            SpaceChild(id: room("!aliased:example.org"), name: UserText("lobby"), topic: nil, memberCount: 3, isSpace: false, joined: false),
+            SpaceChild(id: room("!bare:example.org"), name: nil, topic: nil, memberCount: 1, isSpace: false, joined: false),
+        ]
     }
 
     /// The children of the space browser's render.

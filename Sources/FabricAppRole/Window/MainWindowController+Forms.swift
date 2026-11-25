@@ -201,6 +201,7 @@ extension MainWindowController {
         // From the rail the shown conversation is not the space: the list's header already read the space's topic (A102).
         let listedTopic: String? = if case .space(let shown, _, let topic) = session.list.scope, shown == space { topic } else { nil }
         let page = SpaceBrowserPageController(model: model, spaceName: name, topic: facts?.header?.topic ?? listedTopic)
+        page.avatars = session.avatars
         page.showAsk = { [presentation = parts.presentation] in presentation.showPopover($0, from: $1) }
         page.openJoined = { [weak self, weak page] room in
             guard let self, let page, self.spaceBrowserPage === page else { return }

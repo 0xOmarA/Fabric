@@ -29,6 +29,8 @@ package final class SpaceBrowserPageController: NSViewController {
     /// Opens a joined child's conversation: Return on its row (3.16.6, a click on the row in 3.16.1); nil while the
     /// window has no way to, and Return on a joined row does nothing.
     package var openJoined: ((RoomId) -> Void)?
+    /// Where the rows' photos come from: the account's pictures, as the sidebar's.
+    package var avatars: (any RoomAvatarImages)?
     /// The group's header drawn now, a keyboard stop.
     private(set) var groupHeaderView: GroupHeaderView?
     /// The rows drawn, top to bottom: ↑ and ↓ move keyboard focus between the header and them (3.16.6).
@@ -420,11 +422,14 @@ package final class SpaceBrowserPageController: NSViewController {
         if case .joiningAll = state.activity {
             lit.forEach { $0.isEnabled = false }
         }
-        let name = child.name?.revealForDisplay() ?? child.id.rawValue
+        // Named and pictured as the sidebar names and pictures the conversation; never by its room ID.
+        let name = child.name?.revealForDisplay() ?? L10n.roomTitleUnnamed()
+        let picture = child.face.map { AvatarContent.conversation(face: $0, roomID: child.id.rawValue, title: name) }
         let row = RoomRowView(
             RoomRowContent(
                 id: child.id.rawValue, name: name, glyph: JoinRuleGlyph.of(child.joinRule), memberCount: child.memberCount,
-                topic: child.topic?.revealForDisplay(), joined: joined, caption: caption, trailing: trailing + lit, litWithRow: lit))
+                topic: child.topic?.revealForDisplay(), joined: joined, caption: caption, trailing: trailing + lit, litWithRow: lit,
+                picture: picture, photo: child.photo, avatars: avatars))
         // Return on a joined child's row opens its conversation (3.16.6); on any other row it does nothing.
         if joined, let open = openJoined {
             let id = child.id
