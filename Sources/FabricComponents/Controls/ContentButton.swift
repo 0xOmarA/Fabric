@@ -445,12 +445,13 @@ open class ContentButtonView: ActionButtonView {
 /// A content button's cell: like AppKit's, but a disabled title whose palette already gives it its disabled ink is drawn
 /// in that ink, not dimmed again (DESIGN C67: a disabled primary title keeps 4.5:1 on its disabled fill).
 final class ContentButtonCell: NSButtonCell {
-    /// Draws `title` as given when the button keeps its ink while disabled; otherwise as AppKit does.
+    /// Draws the button's own title, in its palette's ink, when the button keeps its ink while disabled (AppKit hands
+    /// this method a copy it has already dimmed); otherwise as AppKit does.
     override func drawTitle(_ title: NSAttributedString, withFrame frame: NSRect, in controlView: NSView) -> NSRect {
         guard !isEnabled, let button = controlView as? ContentButtonView, button.keepsInkWhenDisabled else {
             return super.drawTitle(title, withFrame: frame, in: controlView)
         }
-        title.draw(with: frame, options: [.usesLineFragmentOrigin, .usesFontLeading])
+        button.attributedTitle.draw(with: frame, options: [.usesLineFragmentOrigin, .usesFontLeading])
         return frame
     }
 }
