@@ -18,6 +18,21 @@ nonisolated package enum ProfileDocumentMetrics {
     package static let actionShares = 2
     /// Initial document proposal before it is placed in a clip view.
     package static let initialSize = CGSize(width: 400, height: 800)
+    /// A profile shown in less than this height (a 480 pt window) keeps its portrait small, so the name, presence and
+    /// the actions show without scrolling, as Slack's narrow profile keeps them (A137).
+    package static let shortPane: CGFloat = 560
+    /// The portrait's side in a short pane.
+    package static let shortPanePortrait: CGFloat = 120
+
+    /// The portrait's side for `width` of content shown `visibleHeight` tall: the width's portrait, at most
+    /// `shortPanePortrait` in a short pane.
+    package static func portraitSide(width: CGFloat, visibleHeight: CGFloat?) -> CGFloat {
+        let side = PersonPictureSize.profile(availableWidth: width).side
+        guard let visibleHeight, visibleHeight > 0, visibleHeight < shortPane else {
+            return side
+        }
+        return min(side, shortPanePortrait)
+    }
 }
 
 /// The profile identity, commands and sections shared by a side panel and a page.
@@ -114,8 +129,8 @@ open class ProfileDocument: NSView {
     /// Places every part at `width` when `apply`, and returns the height they take.
     package func layoutProfile(width: CGFloat, apply: Bool) -> CGFloat {
         let textWidth = max(width - 2 * inset, 0)
-        let pictureSize = PersonPictureSize.profile(availableWidth: width)
-        let side = pictureSize.side
+        let side = ProfileDocumentMetrics.portraitSide(width: width, visibleHeight: enclosingScrollView?.contentView.bounds.height)
+        let pictureSize = PersonPictureSize.profile(availableWidth: side + PersonPictureTokens.profileMargin)
         var y = ProfileDocumentMetrics.photoTop
         if apply {
             photo.pictureSize = pictureSize
