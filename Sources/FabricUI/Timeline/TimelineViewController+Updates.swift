@@ -342,7 +342,7 @@ extension TimelineViewController {
     /// Applies heights measured at a new width or in a new text style to every row in one anchored update.
     func refreshHeights(width: LayoutWidth, model: TimelineModel) {
         let held = measurementsNeedWidth(width) ? openThreadRoot.map { TimelineRowID.item(.event($0)) } : nil
-        let before = captureAnchor(model: model, holding: held)
+        let before = captureAnchor(model: model, holding: held, followingHeldEnd: false, heldEdge: openThreadAnchor.edge)
         for item in displayed {
             rowMeasurements[item.id] = measure(of: item, width: width, key: model.key)
         }
@@ -387,7 +387,7 @@ extension TimelineViewController {
         if !isInLiveResize {
             requestFrame()
         }
-        layOutRowsOnScreen(at: width, model: model, holding: openThreadRoot.map { .item(.event($0)) })
+        layOutRowsOnScreen(at: width, model: model, holding: openThreadRoot.map { .item(.event($0)) }, heldEdge: openThreadAnchor.edge)
     }
 
     /// A live width pass can replace individual rows while the last complete measurement still reports the old width.
@@ -402,7 +402,7 @@ extension TimelineViewController {
     }
 
     /// Lays out the exposed and retained rows at `width` to a fixed point, keeping one anchor through every pass.
-    func layOutRowsOnScreen(at width: LayoutWidth, model: TimelineModel, holding held: TimelineRowID? = nil) {
+    func layOutRowsOnScreen(at width: LayoutWidth, model: TimelineModel, holding held: TimelineRowID? = nil, heldEdge: RowEdge = .top) {
         var anchor: AnchorCapture?
         var passes = 0
         var laidOut = 0
@@ -415,7 +415,7 @@ extension TimelineViewController {
             }
             passes += 1
             laidOut += rows.count
-            let before = anchor ?? captureAnchor(model: model, holding: held)
+            let before = anchor ?? captureAnchor(model: model, holding: held, followingHeldEnd: held == nil, heldEdge: heldEdge)
             anchor = before
             let changed = typesetNow(rows, width: width, model: model)
             RowHeightChange.commit {
@@ -553,7 +553,10 @@ extension TimelineViewController {
 
     /// Records what the user reads before an update: the live-edge pin, the visible rows with their offsets from the
     /// viewport's top (fully visible ones first), and the focused row's view.
-    private func captureAnchor(model: TimelineModel, holding held: TimelineRowID? = nil, landingAtUnread: Bool = false) -> AnchorCapture {
+    private func captureAnchor(
+        model: TimelineModel, holding held: TimelineRowID? = nil, landingAtUnread: Bool = false, followingHeldEnd: Bool = true,
+        heldEdge: RowEdge = .top
+    ) -> AnchorCapture {
         if !landingAtUnread, displayed.isEmpty, let kept = keptReading, kept.model == ObjectIdentifier(model) {
             // The same timeline shown again after a restyle, or a place Back returns to, opens where the user was reading,
             // not at its anchor again. The place is kept until an update shows rows: a frame before the store answered
@@ -596,11 +599,16 @@ extension TimelineViewController {
         // the message the reader reads away and keep the gap on screen.
         let read = candidates.filter { !$0.isGap }
         let anchors = read.filter { $0.offset >= 0 } + read.filter { $0.offset < 0 } + candidates.filter(\.isGap)
-        if let index = held.flatMap(index(of:)), let anchor = anchors.first(where: { $0.row == displayed[index].id }) {
+        if let index = held.flatMap(index(of:)), var anchor = anchors.first(where: { $0.row == displayed[index].id }) {
             // If messages follow the thread's root, they can grow below it as the pane narrows. Holding the bottom
-            // would then move the root or scroll it out of view. A root at the end can still follow the bottom.
-            let heldEdge: LiveEdgePin = anchor.row == displayed.last?.id || model.movedToLatestForSend ? edge : .unpinned
-            return AnchorCapture(edge: heldEdge, anchors: [anchor] + anchors.filter { $0.row != anchor.row }, focusedView: focusedView)
+            // would then move the root or scroll it out of view. A root at the end can still follow the bottom, except
+            // for the thread panel, whose held edge is the one the person acted on (`openThreadAnchor`).
+            if heldEdge == .bottom {
+                anchor.offset = table.rect(ofRow: index).maxY - scrollView.contentView.bounds.minY
+                anchor.edge = .bottom
+            }
+            let pin: LiveEdgePin = followingHeldEnd && (anchor.row == displayed.last?.id || model.movedToLatestForSend) ? edge : .unpinned
+            return AnchorCapture(edge: pin, anchors: [anchor] + anchors.filter { $0.row != anchor.row }, focusedView: focusedView)
         }
         return AnchorCapture(edge: edge, anchors: anchors, focusedView: focusedView)
     }
@@ -666,7 +674,8 @@ extension TimelineViewController {
                     shown.first { shown in shown.anchor.height.map { abs(table.rect(ofRow: shown.index).height - $0) < 0.5 } ?? true } ?? shown.first
                 }
             if let kept {
-                scroll(toY: table.rect(ofRow: kept.index).minY - kept.anchor.offset)
+                let rect = table.rect(ofRow: kept.index)
+                scroll(toY: (kept.anchor.edge == .bottom ? rect.maxY : rect.minY) - kept.anchor.offset)
             } else if let pressed {
                 // The window moved on past every row the reader saw: the rows nearest the pressed edge show. (The new
                 // window's opposite row is always its last or first row, so this is also where it shows.)
@@ -867,8 +876,10 @@ nonisolated private enum AnchorRule {
 nonisolated private struct ReadingAnchor {
     /// The row.
     let row: TimelineRowID
-    /// Its offset.
-    let offset: CGFloat
+    /// Its offset: where its `edge` stands below the viewport's top.
+    var offset: CGFloat
+    /// Which edge of the row the offset holds: its top, or its bottom (where a thread root's replies line is).
+    var edge: RowEdge = .top
     /// Whether it is a gap row, which anchors only when no other row is visible.
     let isGap: Bool
     /// Its height before the update; nil when not measured (a reading place kept from an earlier showing).
@@ -987,4 +998,12 @@ extension TimelineViewController {
         }
         return Set([old.historyKeys?.row, new.historyKeys?.row].compactMap(\.self))
     }
+}
+
+/// Which edge of a row a held anchor keeps in place.
+nonisolated enum RowEdge {
+    /// The row's top.
+    case top
+    /// The row's bottom.
+    case bottom
 }

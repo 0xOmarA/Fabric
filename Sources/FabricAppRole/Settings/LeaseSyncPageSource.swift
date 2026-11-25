@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricStrings
 package import FabricPresentation
 package import FabricRuntime
 package import FabricStore
@@ -113,7 +114,7 @@ package final class LeaseSyncPageSource: SyncPageSource {
                     case .unknown: nil
                     }
                 return SyncPageConversation(
-                    room: conversation.room, name: names[conversation.room] ?? conversation.room.rawValue, messagesOnDevice: conversation.messagesOnDevice,
+                    room: conversation.room, name: names[conversation.room] ?? L10n.roomTitleUnnamed(), messagesOnDevice: conversation.messagesOnDevice,
                     estimatedRemaining: remaining, state: state(of: conversation.status))
             })
     }

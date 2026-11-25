@@ -16,6 +16,11 @@ package final class FilesTabSurface: TabContentFocusView {
     package weak var stateView: NSView? {
         didSet { needsLayout = true }
     }
+    /// Whether `stateView` measures the whole tab rather than the content below the segments: an empty tab's words stand
+    /// where every conversation tab's do (Pins' place, Slack's `states/071`), the segments and filter drawn over it.
+    package var stateCoversTheTab = false {
+        didSet { needsLayout = true }
+    }
 
     /// Mounts the controls within the Files tab's measured field.
     package init(segments: NSSegmentedControl, filter: NSButton, count: NSTextField, body: NSView, status: NSTextField, action: NSButton,
@@ -62,7 +67,7 @@ package final class FilesTabSurface: TabContentFocusView {
         let (status, action) = footer
         let footerHeight = status.stringValue.isEmpty && action.isHidden ? 0 : metrics.tabFooter
         body.frame = CGRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top - footerHeight))
-        stateView?.frame = body.frame
+        stateView?.frame = stateCoversTheTab ? bounds : body.frame
         action.sizeToFit()
         action.frame.origin = CGPoint(x: max(0, bounds.width - inset - action.frame.width), y: body.frame.maxY + (footerHeight - action.frame.height) / 2)
         status.frame = CGRect(x: inset, y: body.frame.maxY + (footerHeight - labelHeight) / 2,
