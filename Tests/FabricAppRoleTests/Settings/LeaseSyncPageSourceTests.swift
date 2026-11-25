@@ -2,6 +2,7 @@ import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricRuntime
+import FabricStrings
 import Testing
 
 /// Settings › Sync reads the history sync's own progress (`HistorySyncProgress`): every state, status and failure lands
@@ -10,7 +11,8 @@ import Testing
 struct LeaseSyncPageSourceTests {
     /// A paused sync with one conversation of each status maps one to one, a repeated connection failure reads as
     /// Fabric not reaching the server, a disk failure as storage, an unknown estimate stays unknown, and a room without a
-    /// stored name shows its ID. Fails if a status, a pause or a failure lands on the wrong words.
+    /// stored name reads "Unnamed conversation", never its ID. Fails if a status, a pause or a failure lands on the wrong
+    /// words.
     @Test func everyStatusAndFailureLandsOnThePage() throws {
         // Arrange
         let a = try RoomId("!a:example.org")
@@ -38,7 +40,7 @@ struct LeaseSyncPageSourceTests {
         #expect(byRoom[b]?.state == .inProgress(fraction: 0.4) && byRoom[b]?.estimatedRemaining == 900 && byRoom[b]?.name == "Design reviews")
         #expect(byRoom[c]?.state == .notStarted && byRoom[c]?.estimatedRemaining == nil)
         #expect(byRoom[d]?.state == .failed(.connection))
-        #expect(byRoom[e]?.state == .failed(.storage) && byRoom[e]?.name == e.rawValue)
+        #expect(byRoom[e]?.state == .failed(.storage) && byRoom[e]?.name == L10n.roomTitleUnnamed())
         #expect(LeaseSyncPageSource.activity(of: .retrying(after: .seconds(30))) == .waitingToRetry)
         #expect(LeaseSyncPageSource.activity(of: .off) == .off)
         #expect(LeaseSyncPageSource.state(of: .failed(.repeatedlyFailed(.serverTransient))) == .failed(.serverProblem))

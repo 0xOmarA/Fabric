@@ -111,7 +111,7 @@ extension MainWindowController {
             }
         case .forgetConversation:
             if let room = session.shownRoom {
-                let name = shownFacts.flatMap { $0.room == room ? conversationName(of: room, facts: $0, in: session) : nil } ?? room.rawValue
+                let name = shownFacts.flatMap { $0.room == room ? conversationName(of: room, facts: $0, in: session) : nil } ?? L10n.roomTitleUnnamed()
                 confirmForget(room, named: name, in: session)
             }
         default:

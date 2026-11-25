@@ -529,6 +529,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Title of a room named after its members when more members exist than the names shown: the joined names, then the count of the others.
     case roomTitleNamesAndOthers
 
+    /// A conversation's title when it has no name, address or people to name it by; never its room ID (the owner's report of 2026-11-24).
+    case roomTitleUnnamed
+
     /// Title of a room that has no other members.
     case roomTitleEmpty
 
@@ -8750,6 +8753,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(" and "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                 .literal(" others"),
+            ])
+        case .roomTitleUnnamed:
+            return L10nTemplate(segments: [
+                .literal("Unnamed conversation"),
             ])
         case .roomTitleEmpty:
             return L10nTemplate(segments: [
@@ -21501,6 +21508,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomTitleNamesAndOthers(names: UserText, others: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(.roomTitleNamesAndOthers, arguments: [.user(names), .integer(others)])
+    }
+
+    /// A conversation's title when it has no name, address or people to name it by; never its room ID (the owner's report of 2026-11-24).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomTitleUnnamed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomTitleUnnamed, arguments: [])
     }
 
     /// Title of a room that has no other members.

@@ -1385,6 +1385,16 @@ package final class TimelineModel: Observable {
         }
     }
 
+    /// Whether this thread window still waits for its thread's first open (DC 8.5) before it shows the replies the
+    /// server holds: the window that opens a thread beside the conversation waits for it, within `threadRepliesWait`, so
+    /// the panel's first frame has the replies (ledger B-11).
+    package var waitsForThreadStart: Bool {
+        switch content {
+        case .loaded(let loaded): threadStartPending(loaded.output)
+        case .loading, .failed, .failedKeeping: false
+        }
+    }
+
     /// Whether a thread window that shows nothing stored before its first row is still waiting for its first open
     /// (DC 8.5): about to ask (the read shows no row), asked, answered but not read since, or waiting for ownership.
     private func threadStartPending(_ output: TimelineOutput) -> Bool {

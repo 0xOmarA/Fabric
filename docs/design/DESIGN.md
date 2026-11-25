@@ -3146,7 +3146,7 @@ For readers of citations to revision 2's 2.9:
 | Token | Value | Use |
 |-------|-------|-----|
 | `quick` | 0.15 s ease out | crossfades, status text changes, hover fills, the hover bar's materialise, the sticky date pill's detach, jump pills in and out, marks appearing, chevrons turning |
-| `standard` | 0.25 s ease out | the right card sliding in from the trailing edge while the conversation card narrows (the gutter stays 8), the composer's growth morph, the composer becoming the inline editor, the list pane collapsing and returning, the icon-only snap, sections collapsing, row inserts |
+| `standard` | 0.25 s ease out | the composer's growth morph, the composer becoming the inline editor, the list pane collapsing and returning, the icon-only snap, sections collapsing, row inserts |
 | `reactionAdd` | 0.15 s ease out, from scale 0.9 | a new reaction pill, or a pill that becomes the user's; its count rolls 4 pt vertically |
 | `typingCycle` | 1.2 s; three dots at phase 0, 0.2 and 0.4 s; opacity 0.35 to 1 | typing dots in the typing line and in a list row's trailing slot |
 | `jumpFlash` | 1 s | a message reached from search, a link (in a message or from another app), a thread reply, Mentions, Pins or a quote shows the jump flash tint and bar for 1 s, then nothing of it: no tint stays (owner, 2026-11-17) |
@@ -3155,6 +3155,7 @@ For readers of citations to revision 2's 2.9:
 | `hoverBarLinger` | 0.1 s | the hover bar goes this long after the pointer leaves both the row and the bar |
 | `tooltipDelay` | 0.5 s | hover bar and rail tooltips ("Reply in Thread ⇧⌘R"); elsewhere the system's delay |
 | `loadingDelay` | 0.15 s | nothing is drawn, then skeletons (3.0) |
+| `threadRepliesWait` | 0.5 s | a thread opened beside the conversation waits at most this long for the replies its root counts (from the store or the server), so the panel's first frame holds them; then it shows what it has |
 | `pendingDelay` | 2 s | a send waits this long before its row shows "Sending…" [S12] |
 | `offlineDelay` | 3 s | the offline health line appears this long after the condition starts; every other line at once |
 | `controlsHide` | 3 s pointer idle, then fade `standard` | call controls |
@@ -4693,8 +4694,8 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   24 pt plain cell with a
   hover fill, tooltip "Copy Code") sits in the top trailing corner, 4 pt in;
   it copies the block's plain text and shows the "Copied" toast [C70]. A
-  block longer than 15 lines shows the first 15 and "Show More" in `link`
-  under them; "Show Less" collapses it. When the block names a language
+  block shows all its lines, however many: a message is never folded where
+  it is read (DECISIONS "Folding", the owner 2026-11-24). When the block names a language
   (`class="language-…"` on `code`, `instant_messaging.md`) that Fabric's
   highlighter knows, keywords, types, numbers and comments take the
   `syntax*` roles (Xcode's defaults); otherwise every character is
@@ -13851,7 +13852,7 @@ The header's Pins tab (3.7.3) replaces the message list with the room's pinned m
 - The tab lies on `tabField`, the header tabs' grey field (`states/071`), as Threads and Files do.
 - Each pin is a card in the card's readable column (at most 820 pt wide, 20 pt side insets, 8 pt apart): radius 10, a
   1 pt `resultCardEdge` on `resultCard` (white on the field, as Threads' cards), 12 pt padding, holding the message drawn by the row renderer [C40] (36 pt
-  avatar, name, time, one to three lines of the body), in the order of the room's `m.room.pinned_events` list.
+  avatar, name, time, the whole body however long: a message is never folded where it is read, DECISIONS "Folding"), in the order of the room's `m.room.pinned_events` list.
 - Only displayable pins are listed and counted: an event the account can fetch (a 403 or 404 leaves it out) that is
   neither redacted nor a state event. A pin that cannot be decrypted yet shows the transcript's decryption placeholder
   [S8.3]. Pins still being fetched are skeleton cards ([C38 Empty, loading and locked states]) after 150 ms; the count follows

@@ -488,7 +488,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         let limited = Self.limits(of: report)
         let named = await conversations(of: limited.map(\.0))
         let names = Dictionary(named.map { ($0.room, $0.name) }, uniquingKeysWith: { first, _ in first })
-        facts.incomplete = limited.map { room, limit in SearchIncompleteConversation(room: room, name: names[room] ?? room.rawValue, limit: limit) }
+        facts.incomplete = limited.map { room, limit in SearchIncompleteConversation(room: room, name: names[room] ?? title(.sentence(.unnamed)), limit: limit) }
         return facts
     }
 
