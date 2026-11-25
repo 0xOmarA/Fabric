@@ -6,7 +6,7 @@ nonisolated package enum FirstRunStep: Sendable, Hashable, CaseIterable {
     case keepSafe
     /// Get Notified: asks before the system's notification prompt.
     case notify
-    /// Get Notified's second half: explains the Login Items step before macOS asks.
+    /// Run in the Background: explains the Login Items step before macOS asks; a numbered page of its own.
     case loginItems
     /// Done.
     case done
@@ -44,11 +44,11 @@ nonisolated package struct FirstRunPlan: Sendable, Equatable {
         self.canSetUpRecovery = canSetUpRecovery
     }
 
-    /// The numbered pages this account gets, in order: the ones the kicker counts. Get Notified and its Login Items half
-    /// are one page.
+    /// The numbered pages this account gets, in order: the ones the kicker counts, every page but Done, so no two pages
+    /// read the same step.
     package var numberedSteps: [FirstRunStep] {
         guard !isGuest else {
-            return [.notify]
+            return [.notify, .loginItems]
         }
         var steps: [FirstRunStep] = []
         if hasIdentityWithOtherDevices {
@@ -57,19 +57,18 @@ nonisolated package struct FirstRunPlan: Sendable, Equatable {
         if !hasRecovery && canSetUpRecovery {
             steps.append(.keepSafe)
         }
-        return steps + [.notify]
+        return steps + [.notify, .loginItems]
     }
 
-    /// Every page in order, Get Notified's halves and Done included.
+    /// Every page in order, Done included.
     package var steps: [FirstRunStep] {
-        numberedSteps + [.loginItems, .done]
+        numberedSteps + [.done]
     }
 
     /// "Step 2 of 3" over `step`'s title, drawn only when the account gets two or more numbered pages and never on Done.
     package func kicker(for step: FirstRunStep, excluding excluded: FirstRunStep? = nil) -> String? {
         let numbered = numberedSteps.filter { $0 != excluded }
-        let counted: FirstRunStep = step == .loginItems ? .notify : step
-        guard numbered.count >= 2, let index = numbered.firstIndex(of: counted) else {
+        guard numbered.count >= 2, let index = numbered.firstIndex(of: step) else {
             return nil
         }
         return SetupCopy.step(index + 1, of: numbered.count)
