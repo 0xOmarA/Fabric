@@ -553,8 +553,17 @@ def cards_at(t: Row, app: kit.App, size: str, not_run: List[str]) -> List[str]:
         def find_cell() -> Optional[Dict[str, Any]]:
             shown = shown_messages()
             return (shown[0] if which == "top" else shown[-1]) if shown else None
-        kit.act_on_message(app, f"rest the pointer on the {which} message", find_cell,
-                           lambda query, _: app.hover(query, real_pointer=True))
+        # Found again before each try: a tooltip window that comes or goes between the read and the move renumbers the
+        # windows, so the path just read names no element (1125-191659-73a2: w1/… after the top message's tooltip left).
+        for attempt in range(3):
+            try:
+                kit.act_on_message(app, f"rest the pointer on the {which} message", find_cell,
+                                   lambda query, _: app.hover(query, real_pointer=True))
+                break
+            except Fail as failure:
+                if "no element matches" not in str(failure) or attempt == 2:
+                    raise
+                time.sleep(0.4)
         cell = find_cell() or cell
         middle = frame_of(cell)[1] + frame_of(cell)[3] / 2
 
