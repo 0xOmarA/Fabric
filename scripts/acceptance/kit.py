@@ -1860,6 +1860,37 @@ def named(node: Dict[str, Any], name: str) -> bool:
 Node = Dict[str, Any]
 
 
+def one_change(ticks: List[Dict[str, Any]], shape: Callable[[Dict[str, Any]], Any], what: str) -> Tuple[List[str], Optional[int]]:
+    """The rule every row that reads the frames of a person's act judges by (DECISIONS "Motion" rules 2, 3 and 7): the
+    first tick is the frame before the press; every tick up to the first that differs from it is that frame, and every
+    tick from that one on is the last frame: one change, whole, in one frame, nothing after it. `shape(tick)` is what the
+    row compares (rows and dates in points, the scroller), leaving out what may change (the pressed look of the control
+    under the pointer, the caret). Returns the problems and the index of the changed tick (None when nothing changed)."""
+    if len(ticks) < 2:
+        return [f"{what}: only {len(ticks)} frame(s) recorded"], None
+    before, last = shape(ticks[0]), shape(ticks[-1])
+    first = next((index for index, tick in enumerate(ticks) if shape(tick) != before), None)
+    if first is None:
+        return [], None
+    problems = []
+    for tick in ticks[first:]:
+        now = shape(tick)
+        if now != last:
+            problems.append(f"{what}: at {tick.get('at')} s a frame between the change and the end differs from the last one: "
+                            f"{_shape_difference(now, last)}")
+            break
+    return problems, first
+
+
+def _shape_difference(now: Any, last: Any) -> str:
+    """A short account of how two shapes differ: the parts of each not in the other, when they are collections."""
+    try:
+        extra, missing = sorted(set(now) - set(last)), sorted(set(last) - set(now))
+        return f"has {extra[:3]}, lacks {missing[:3]}"
+    except TypeError:
+        return f"{str(now)[:160]} against {str(last)[:160]}"
+
+
 def act_on_message(app: Any, what: str, find: Callable[[], Optional[Node]], act: Callable[[str, Node], Any], *,
                    part: Optional[Callable[[Node], Optional[Node]]] = None, last_seen: Optional[str] = None,
                    read_back: bool = False, gone: Optional[str] = None) -> Any:

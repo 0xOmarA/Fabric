@@ -25,6 +25,9 @@ nonisolated package enum MotionToken: String, CaseIterable, Sendable {
     case tooltipDelay
     /// 0.15 s: nothing is drawn, then skeletons.
     case loadingDelay
+    /// 0.5 s: a thread opened beside the conversation waits at most this long for the replies its root counts, then
+    /// shows what it has.
+    case threadRepliesWait
     /// 2 s: a send waits this long before its row shows "Sending…".
     case pendingDelay
     /// 3 s: the offline health line appears this long after the condition starts.
@@ -41,7 +44,7 @@ nonisolated package enum MotionToken: String, CaseIterable, Sendable {
         case .jumpFlash, .newLineLinger: 1
         case .datePillLinger: 1.5
         case .hoverBarLinger: 0.1
-        case .tooltipDelay: 0.5
+        case .tooltipDelay, .threadRepliesWait: 0.5
         case .pendingDelay: 2
         case .offlineDelay, .controlsHide: 3
         }
@@ -56,7 +59,8 @@ nonisolated package enum MotionToken: String, CaseIterable, Sendable {
     package var isAnimation: Bool {
         switch self {
         case .quick, .standard, .reactionAdd, .typingCycle, .jumpFlash: true
-        case .datePillLinger, .newLineLinger, .hoverBarLinger, .tooltipDelay, .loadingDelay, .pendingDelay, .offlineDelay, .controlsHide:
+        case .datePillLinger, .newLineLinger, .hoverBarLinger, .tooltipDelay, .loadingDelay, .threadRepliesWait, .pendingDelay, .offlineDelay,
+            .controlsHide:
             false
         }
     }
