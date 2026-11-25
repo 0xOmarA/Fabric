@@ -576,8 +576,13 @@ def cards_at(t: Row, app: kit.App, size: str, not_run: List[str]) -> List[str]:
             time.sleep(0.5)
             button = more_button()
         if button is None:
-            named = sorted({kit.name_of(n) for n in app.tree() if n["role"] in ("AXButton", "AXCell", "AXRadioButton")})[:40]
-            problems.append(f"{what}: hovering the message shows no More actions button (buttons: {named})")
+            tree = app.tree()
+            named = sorted({kit.name_of(n) for n in tree if n["role"] in ("AXButton", "AXCell", "AXRadioButton")})[:40]
+            # What lies across the message's middle, so a run without the bar says where the pointer rested and what is there.
+            across = [(n["role"], kit.name_of(n)[:40], [round(v) for v in n["frame"]]) for n in tree if n.get("frame")
+                      and n["frame"][1] <= middle <= n["frame"][1] + n["frame"][3] and n["frame"][2] < 900][:12]
+            problems.append(f"{what}: hovering the message shows no More actions button; the message {frame_of(cell)}, the "
+                            f"window {frame_of(window_node(tree))}, across its middle {across} (buttons: {named})")
             return
         # The button is found again just before each try: a tooltip window that comes or goes renumbers the windows.
         for attempt in range(3):
