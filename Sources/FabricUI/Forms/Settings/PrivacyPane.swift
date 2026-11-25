@@ -30,6 +30,10 @@ nonisolated package enum PrivacyCopy {
     package static let block = "Block"
     /// Under Block Someone's field when the text is not a user ID.
     package static let blockNotAUserID = "That isn't a user ID. A user ID looks like @name:example.org."
+    /// Block Someone's field label.
+    package static let blockFieldLabel = "User ID"
+    /// Block Someone's line under the field, which stays while the person types.
+    package static let blockHelp = "Enter the person's user ID, like @name:example.org."
     /// Cancel.
     package static let cancel = "Cancel"
     /// Encryption.
@@ -356,7 +360,7 @@ package final class PrivacyPaneModel: Observable {
                 guard let toggle = backup.toggle, capabilities.offers(toggle.action.accountAction) else { return nil }
                 return { [weak self] in self?.setKeyBackup(!toggle.isOn) }
             }
-            controls += [EncryptionRows.thisMac(overview), EncryptionRows.recovery(overview), backup].flatMap { [$0.button, $0.link].compactMap { $0 } }
+            controls += EncryptionRows.all(overview).flatMap { [$0.button, $0.link].compactMap { $0 } }
         }
         guard let control = controls.first(where: { matches($0, shortcut) }), capabilities.offers(control.accountAction) else { return nil }
         return { [weak self] in self?.runEncryptionControl(control) }
@@ -370,6 +374,7 @@ package final class PrivacyPaneModel: Observable {
              (.resetBackup, .sheet(_, .resetBackup)), (.exportKeys, .sheet(_, .exportKeys)),
              (.importKeys, .sheet(_, .importKeys)), (.createIdentity, .action(_, .bootstrapCrossSigning)),
              (.resetIdentity, .action(_, .resetIdentity)), (.verifyThisMac, .action(_, .startVerification)),
+             (.verifyThisMac, .sheet(_, .verifyThisMac)),
              (.showKeptRecovery, .action(_, .showKeptRecoveryKey)):
             true
         default: false
@@ -420,6 +425,8 @@ struct PrivacyPane: View {
     let chooser: any FileChoosing
     /// The account whose stored member data can identify blocked people.
     let avatars: (any RoomAvatarImages)?
+    /// The sheet Verify This Mac's Use Recovery Key opens once Verify This Mac has gone, as one sheet replaces another.
+    @State private var afterVerify: PrivacySheet?
 
     /// The pane.
     var body: some View {
@@ -450,7 +457,9 @@ struct PrivacyPane: View {
                     }
                     .padding(.bottom, 8)
                     if card == .failed {
-                        PrefsErrorLine(PrivacyCopy.blockedUnreadable) { model.perform(.readBlocked) }.padding(.bottom, 8)
+                        // The card already says the list could not be read; under it only Try Again, as the email and
+                        // phone card does, so the sentence is never printed twice (C-77).
+                        PrefsButtonRow([PrefsButton(AccountFormCopy.tryAgain) { model.perform(.readBlocked) }]).padding(.bottom, 8)
                     }
                     if let failure = facts.blockFailure {
                         PrefsErrorLine(failure.sentence, retry: failure.retry.map { action in { model.perform(action) } }).padding(.bottom, 8)
@@ -476,6 +485,31 @@ struct PrivacyPane: View {
                 RepairSheet(offer: offer, actions: actions) { model.showSheet(nil) }
             }
         }
+        .sheet(
+            isPresented: Binding(get: { Self.verifyChoices(of: model.sheet) != nil }, set: { if !$0 { model.showSheet(nil) } }),
+            onDismiss: {
+                if let next = afterVerify {
+                    afterVerify = nil
+                    model.showSheet(next)
+                }
+            }
+        ) {
+            if let choices = Self.verifyChoices(of: model.sheet) {
+                VerifyThisMacSheet(choices: choices, close: { model.showSheet(nil) }) { choice in
+                    switch choice {
+                    case .anotherDevice:
+                        model.showSheet(nil)
+                        model.runEncryptionControl(.action(PrivacyCopy.verifyMac, .startVerification(.ownDevices)))
+                    case .recoveryKey:
+                        afterVerify = .encryption(.enterRecovery)
+                        model.showSheet(nil)
+                    case .resetIdentity:
+                        model.showSheet(nil)
+                        model.runEncryptionControl(.action(SecurityCopy.resetIdentity, .resetIdentity))
+                    }
+                }
+            }
+        }
         .sheet(isPresented: Binding(get: { model.sheet == .encryption(.resetBackup) }, set: { if !$0 { model.showSheet(nil) } })) {
             if let actions = model.securityActions {
                 ResetBackupSheet(actions: actions) { model.showSheet(nil) }
@@ -497,9 +531,17 @@ struct PrivacyPane: View {
             return nil
         }
         switch opened {
-        case .repair, .resetBackup: return nil
+        case .repair, .resetBackup, .verifyThisMac: return nil
         case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .exportKeys, .importKeys: return opened.input
         }
+    }
+
+    /// The ways on Verify This Mac offers, while `sheet` is that sheet.
+    private static func verifyChoices(of sheet: PrivacySheet?) -> VerifyThisMacChoices? {
+        guard case .encryption(.verifyThisMac(let choices)) = sheet else {
+            return nil
+        }
+        return choices
     }
 
     /// The repair whose recovery key `sheet` asks for.
@@ -576,7 +618,12 @@ private struct BlockSheet: View {
             SheetShortcutAction(SearchCallFileShortcuts.cancelBlock, perform: cancel),
             SheetShortcutAction(SearchCallFileShortcuts.confirmBlock, enabled: user != nil, perform: confirm),
         ]) {
-            PrefsTextInput(PrivacyCopy.blockField, text: $text)
+            // A label over the field and the example under it, which stay while the person types, so the field always
+            // says what it takes (A95).
+            LabeledSheetField(PrivacyCopy.blockFieldLabel) {
+                PrefsTextInput(PrivacyCopy.blockField, text: $text)
+            }
+            PrefsText(PrivacyCopy.blockHelp, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
             if let problem = BlockEntry.problem(in: text) {
                 PrefsErrorLine(problem)
             }
@@ -597,10 +644,13 @@ package enum BlockEntry {
         try? UserId(text.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    /// The line under the field once something was typed that is not a user ID; nil while empty or valid.
+    /// The line under the field once what was typed cannot become a user ID: it names a server already, does not start
+    /// with @, or holds a space (a person's name, A95); nil while empty, valid, or still being typed (`@sa`).
     package static func problem(in text: String) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, user(in: trimmed) == nil, trimmed.contains(":") else {
+        guard !trimmed.isEmpty, user(in: trimmed) == nil,
+            trimmed.contains(":") || !trimmed.hasPrefix("@") || trimmed.contains(where: \.isWhitespace)
+        else {
             return nil
         }
         return PrivacyCopy.blockNotAUserID
@@ -630,6 +680,7 @@ package enum EncryptionControl: Sendable, Equatable {
         case .sheet(_, .importKeys): .importKeys
         case .sheet(_, .setUpRecovery), .sheet(_, .changeRecoveryKey), .sheet(_, .enterRecovery), .sheet(_, .repair), .sheet(_, .resetBackup):
             .recoveryAndBackup
+        case .sheet(_, .verifyThisMac): SecurityAction.startVerification(.ownDevices).accountAction
         }
     }
 }
@@ -650,9 +701,12 @@ package enum EncryptionSheet: Sendable, Equatable {
     case exportKeys
     /// Import Keys….
     case importKeys
+    /// Verify This Mac… (DESIGN 3.14.11): the ways on it offers.
+    case verifyThisMac(VerifyThisMacChoices)
 
-    /// The input sheet the pane presents; a repair's recovery key and the reset's are asked for by their own sheets.
-    var input: SecurityInputSheet {
+    /// The input sheet the pane presents; a repair's recovery key and the reset's are asked for by their own sheets, and
+    /// Verify This Mac is a choice, not an input.
+    var input: SecurityInputSheet? {
         switch self {
         case .setUpRecovery: .setUpRecovery
         case .changeRecoveryKey: .changeRecoveryKey
@@ -660,6 +714,7 @@ package enum EncryptionSheet: Sendable, Equatable {
         case .resetBackup: .resetBackup
         case .exportKeys: .exportKeys
         case .importKeys: .importKeys
+        case .verifyThisMac: nil
         }
     }
 }
@@ -697,6 +752,21 @@ package struct EncryptionRow: Sendable, Equatable {
         self.link = link
         self.toggle = toggle
     }
+
+    /// Whether the row's button or link opens `sheet`.
+    package func offers(_ sheet: EncryptionSheet) -> Bool {
+        [button, link].contains { control in
+            if case .sheet(_, let opened) = control { opened == sheet } else { false }
+        }
+    }
+
+    /// The row without its button or link that opens `sheet`.
+    package func without(_ sheet: EncryptionSheet) -> EncryptionRow {
+        let kept = { (control: EncryptionControl?) -> EncryptionControl? in
+            if case .sheet(_, let opened) = control, opened == sheet { nil } else { control }
+        }
+        return EncryptionRow(line: line, busy: busy, button: kept(button), link: kept(link), toggle: toggle)
+    }
 }
 
 /// The encryption card's rows from the account's security overview (EI 1.23, 1.26): This Mac from the identity state
@@ -704,6 +774,18 @@ package struct EncryptionRow: Sendable, Equatable {
 /// verdict. Nothing is offered that the state cannot use: Verify This Mac… only while another device can verify, the
 /// recovery key in its place when recovery is set up, and nothing on This Mac while this Mac publishes its identity.
 package enum EncryptionRows {
+    /// This Mac's, Recovery's and Key backup's rows, in that order, each way on offered once: Enter Recovery Key… stays
+    /// on the first row that offers it and the later rows draw it no more, so one state never shows it two or three
+    /// times (C-233).
+    package static func all(_ overview: SecurityOverview?) -> [EncryptionRow] {
+        var offered = false
+        return [thisMac(overview), recovery(overview), backup(overview)].map { row in
+            let kept = offered ? row.without(.enterRecovery) : row
+            offered = offered || row.offers(.enterRecovery)
+            return kept
+        }
+    }
+
     /// This Mac's row. While this Mac publishes an identity it has not confirmed (the silent bootstrap after sign-in), the
     /// row says the identity is being set up, with the progress mark and no control (row K11): Create Identity would only
     /// wait for it, and what the identity state reads meanwhile is about to change. Past the bound
@@ -737,7 +819,11 @@ package enum EncryptionRows {
             return EncryptionRow(line: SecurityPaneCopy.identityChanged, button: .action(SecurityPaneCopy.acknowledge, .acknowledgeIdentityChange))
         case .thisDeviceUnverified(let options):
             if !options.verifiers.isEmpty {
-                return EncryptionRow(line: PrivacyCopy.macUnverified, button: .action(PrivacyCopy.verifyMac, .startVerification(.ownDevices)), link: reset)
+                // Verify This Mac… asks how first (DESIGN 3.14.11): another device, or the recovery key where there is one;
+                // nothing is requested from the other devices before the person chooses them (C-231).
+                let recovery = if case .loaded(.configured) = overview.recovery { true } else { false }
+                let choices = VerifyThisMacChoices(anotherDevice: true, recoveryKey: recovery)
+                return EncryptionRow(line: PrivacyCopy.macUnverified, button: .sheet(PrivacyCopy.verifyMac, .verifyThisMac(choices)), link: reset)
             }
             if case .loaded(.configured) = overview.recovery {
                 return EncryptionRow(line: PrivacyCopy.macUnverifiedUseRecovery, button: .sheet(SecurityCopy.enterRecovery, .enterRecovery), link: reset)
@@ -939,11 +1025,30 @@ package struct EncryptionCard: View {
         return model.securityActions.map { EncryptionStatus($0.state, recoveryMissing: recoveryMissing) } ?? .none
     }
 
+    /// Whether the strip belongs under Message keys: a key export or import that runs or ended shows its spinner and
+    /// result in that group, not above the whole card (C-238).
+    static func stripsInMessageKeys(_ state: SecurityActionState?) -> Bool {
+        switch state {
+        case .running(let action), .finished(let action, _):
+            switch action {
+            case .exportKeys, .importKeys: true
+            default: false
+            }
+        default: false
+        }
+    }
+
+    /// Whether `state` ended because the server or Fabric refused what the person entered, before anything changed: that
+    /// keeps the input-error ink, while a failure after acceptance uses the notice line (C-238).
+    static func rejectedInput(_ state: SecurityActionState) -> Bool {
+        if case .finished(_, let result) = state, case .refused = result.normalised { true } else { false }
+    }
+
     /// The strip and the card.
     package var body: some View {
         let status = self.status
         VStack(alignment: .leading, spacing: 0) {
-            if let actions = model.securityActions {
+            if let actions = model.securityActions, !Self.stripsInMessageKeys(actions.state) {
                 EncryptionStatusStrip(status: status, actions: actions)
             }
             card.disabled(status.isBusy)
@@ -961,9 +1066,10 @@ package struct EncryptionCard: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if read != .failed {
-                    row(PrivacyCopy.thisMac, EncryptionRows.thisMac(overview))
-                    row(PrivacyCopy.recovery, EncryptionRows.recovery(overview))
-                    row(PrivacyCopy.keyBackup, EncryptionRows.backup(overview))
+                    let rows = EncryptionRows.all(overview)
+                    row(PrivacyCopy.thisMac, rows[0])
+                    row(PrivacyCopy.recovery, rows[1])
+                    row(PrivacyCopy.keyBackup, rows[2])
                 }
             }
             LabeledFormGroup {
@@ -973,6 +1079,9 @@ package struct EncryptionCard: View {
                     ForEach(EncryptionRows.messageKeys, id: \.title) { EncryptionGroupRow.button($0, availability: availability, run: run) }
                 }
                 .padding(.top, PrefsStatusLine.buttonGap - LabeledFormGroupMetrics.titleGap)
+                if let actions = model.securityActions, Self.stripsInMessageKeys(actions.state) {
+                    EncryptionStatusStrip(status: status, actions: actions)
+                }
             }
             if let policy = model.facts.sharingPolicy {
                 // The title over the pop-up, as the other groups put their title over their controls: the widest
@@ -1078,6 +1187,24 @@ package struct EncryptionGroupRow: View {
     }
 }
 
+/// What the strip says under a recovery key after Save to File…: first run's words for a verified save or a failure,
+/// nothing before a save or after a cancelled panel.
+enum RecoveryKeySaveWords {
+    /// The line after `outcome`.
+    static func line(after outcome: RecoveryKeySave?) -> String? {
+        switch outcome {
+        case .saved(let name): SetupCopy.recoveryKeySaved(to: name)
+        case .failed(let name): SetupCopy.recoveryKeyNotSaved(to: name)
+        case .cancelled, nil: nil
+        }
+    }
+
+    /// Whether `outcome` is a failed save, said in the error colour.
+    static func failed(_ outcome: RecoveryKeySave?) -> Bool {
+        if case .failed = outcome { true } else { false }
+    }
+}
+
 /// The status strip above the encryption card: the confirmation with what the action loses and Cancel and Continue,
 /// "Working…" with Slack's spinner, or the result with Done.
 private struct EncryptionStatusStrip: View {
@@ -1085,6 +1212,8 @@ private struct EncryptionStatusStrip: View {
     let status: EncryptionStatus
     /// The running action's model.
     let actions: SecurityActionModel
+    /// How the last Save to File… of the shown key ended.
+    @State private var saved: RecoveryKeySave?
 
     /// The strip, nothing while idle.
     var body: some View {
@@ -1110,13 +1239,26 @@ private struct EncryptionStatusStrip: View {
             }
         case .finished(let sentence, let succeeded, let key, let followUp):
             FormSectionBody(.status) {
-                PrefsText(sentence, role: .prefsDescription, colour: .fixed(succeeded ? .metaText : .inputError))
+                // A refused entry (a wrong passphrase) keeps the input-error ink; an operation that failed after it was
+                // accepted says so in the shared notice line (C-238).
+                if succeeded || EncryptionCard.rejectedInput(actions.state) {
+                    PrefsText(sentence, role: .prefsDescription, colour: .fixed(succeeded ? .metaText : .inputError))
+                } else {
+                    PrefsErrorLine(sentence)
+                }
                 if let key {
                     PrefsText(SecurityCopy.recoveryKeyOnce, role: .prefsHelp, colour: .fixed(.metaText))
                     RecoveryKeyCard(key: key, label: SetupCopy.recoveryKeyLabel) { appearance, increased in
                         RecoveryKeyPalette.palette(in: appearance, contrast: increased ? .increased : .standard)
                     }
-                    PrefsButtonRow([PrefsButton(SecurityCopy.copyRecoveryKey) { actions.copySecret(key) }])
+                    // Copy and Save to File…, as first run offers them, with the save's verified result (C-235).
+                    PrefsButtonRow([
+                        PrefsButton(SecurityCopy.copyRecoveryKey) { actions.copySecret(key) },
+                        PrefsButton(SetupCopy.saveKey) { actions.saveSecret(key) { saved = $0 } },
+                    ])
+                    if let line = RecoveryKeySaveWords.line(after: saved) {
+                        PrefsText(line, role: .prefsHelp, colour: .fixed(RecoveryKeySaveWords.failed(saved) ? .inputError : .metaText))
+                    }
                     RecoveryKeyConfirmation(key: key, actions: actions)
                 } else if let followUp {
                     PrefsButtonRow([PrefsButton(SecurityCopy.done) { actions.dismiss() }, PrefsButton(SecurityCopy.resetAnyway, reach: .others) { actions.begin(followUp) }])
@@ -1152,6 +1294,9 @@ private struct RecoveryKeyConfirmation: View {
     var body: some View {
         FormSectionBody(.confirmation) {
             PrefsFillableInput(SecurityCopy.recoveryKeyLastGroup, text: $typed)
+            if RecoveryKeyLastGroup.isWrong(typed, key: key) {
+                PrefsErrorLine(SecurityCopy.recoveryKeyGroupWrong)
+            }
             HStack(spacing: PrefsButtonRow.spacing) {
                 Button(SecurityCopy.later) { actions.dismiss() }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SecurityCopy.later)
                 Button(SecurityCopy.recoveryKeySaved) { actions.begin(.confirmRecoveryKeySaved(RecoveryKeyText(key))) }
@@ -1176,6 +1321,14 @@ package enum RecoveryKeyLastGroup {
     package static func matches(_ typed: String, key: String) -> Bool {
         let group = of(key)
         return !group.isEmpty && typed.trimmingCharacters(in: .whitespaces) == group
+    }
+
+    /// Whether `typed` is a whole group that is not `key`'s last one: said under the field, while a group still being
+    /// typed says nothing (C-236).
+    package static func isWrong(_ typed: String, key: String) -> Bool {
+        let group = of(key)
+        let entry = typed.trimmingCharacters(in: .whitespaces)
+        return !group.isEmpty && entry.count >= group.count && entry != group
     }
 }
 

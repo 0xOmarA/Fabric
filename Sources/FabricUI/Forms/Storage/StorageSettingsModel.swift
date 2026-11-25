@@ -75,6 +75,12 @@ nonisolated package struct StorageState: Sendable, Equatable {
     /// How the last action ended.
     package let notice: StorageNotice?
 
+    /// Whether the last listing failed or took too long: the pane shows the failure with Try Again in place of the list,
+    /// never "nothing kept" (C-272).
+    package var listingFailed: Bool {
+        notice == .failed(.cannotList) || notice == .timedOut(.listing)
+    }
+
     /// A state of its parts.
     package init(files: [DamagedUIFile], activity: StorageActivity, notice: StorageNotice?) {
         self.files = files
@@ -133,8 +139,15 @@ package final class StorageSettingsModel: StateModel<StorageState> {
         tasks.count + listings.runningTasks + recoveries.runningTasks
     }
 
-    /// Lists the kept files; past `listLimit` the pane says so.
+    /// Lists the kept files; past `listLimit` the pane says so. A list asked for again (Try Again, or Storage opened
+    /// again after a failed list) shows its progress in place of the failure.
     package func load() {
+        guard state.activity == .idle || state.activity == .loading else {
+            return
+        }
+        if state.activity != .loading {
+            move(to: StorageState(files: state.files, activity: .loading, notice: nil))
+        }
         let access = access
         listings.start(limit: Self.listLimit) { () async -> StorageListing in
             do throws(DamagedStateFailure) {
@@ -148,6 +161,13 @@ package final class StorageSettingsModel: StateModel<StorageState> {
             case .finished(.failed(let failure)): self?.listed([], notice: .failed(failure))
             case .timedOut: self?.listed([], notice: .timedOut(.listing))
             }
+        }
+    }
+
+    /// Lists again when the last listing failed: Storage opened again is the way back the pane offers.
+    package func reloadIfListingFailed() {
+        if state.activity == .idle, state.listingFailed {
+            load()
         }
     }
 

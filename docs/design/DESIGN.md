@@ -3146,7 +3146,7 @@ For readers of citations to revision 2's 2.9:
 | Token | Value | Use |
 |-------|-------|-----|
 | `quick` | 0.15 s ease out | crossfades, status text changes, hover fills, the hover bar's materialise, the sticky date pill's detach, jump pills in and out, marks appearing, chevrons turning |
-| `standard` | 0.25 s ease out | the right card sliding in from the trailing edge while the conversation card narrows (the gutter stays 8), the composer's growth morph, the composer becoming the inline editor, the list pane collapsing and returning, the icon-only snap, sections collapsing, row inserts |
+| `standard` | 0.25 s ease out | the composer's growth morph, the composer becoming the inline editor, the list pane collapsing and returning, the icon-only snap, sections collapsing, row inserts |
 | `reactionAdd` | 0.15 s ease out, from scale 0.9 | a new reaction pill, or a pill that becomes the user's; its count rolls 4 pt vertically |
 | `typingCycle` | 1.2 s; three dots at phase 0, 0.2 and 0.4 s; opacity 0.35 to 1 | typing dots in the typing line and in a list row's trailing slot |
 | `jumpFlash` | 1 s | a message reached from search, a link (in a message or from another app), a thread reply, Mentions, Pins or a quote shows the jump flash tint and bar for 1 s, then nothing of it: no tint stays (owner, 2026-11-17) |
@@ -3155,6 +3155,7 @@ For readers of citations to revision 2's 2.9:
 | `hoverBarLinger` | 0.1 s | the hover bar goes this long after the pointer leaves both the row and the bar |
 | `tooltipDelay` | 0.5 s | hover bar and rail tooltips ("Reply in Thread ⇧⌘R"); elsewhere the system's delay |
 | `loadingDelay` | 0.15 s | nothing is drawn, then skeletons (3.0) |
+| `threadRepliesWait` | 0.5 s | a thread opened beside the conversation waits at most this long for the replies its root counts (from the store or the server), so the panel's first frame holds them; then it shows what it has |
 | `pendingDelay` | 2 s | a send waits this long before its row shows "Sending…" [S12] |
 | `offlineDelay` | 3 s | the offline health line appears this long after the condition starts; every other line at once |
 | `controlsHide` | 3 s pointer idle, then fade `standard` | call controls |
@@ -3163,7 +3164,7 @@ For readers of citations to revision 2's 2.9:
 |-------|--------|---------------|
 | Hover bar appears | a fade over `quick`, no delay, no bounce (R8: hosted SwiftUI glass draws nothing offscreen, so no `glassEffectTransition`) | fade |
 | Menus, popovers, sheets | the system's presentations, springing from their control | system |
-| Right card opens | slides in over `standard` | crossfade over `quick` |
+| Right card opens or closes | none: in one frame, as Slack's side panel (the owner's report of 2026-11-24) | none |
 | Composer grows or shrinks | `glassEffectID` morph over `standard` | instant |
 | Composer becomes the inline editor | matched geometry from the composer's glass to the row's editor over `standard` | crossfade over `quick` |
 | Sticky date pill | the content pill crossfades into glass as it detaches (`quick`); fades after `datePillLinger` | appears and hides with no fade |
@@ -4693,8 +4694,8 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   24 pt plain cell with a
   hover fill, tooltip "Copy Code") sits in the top trailing corner, 4 pt in;
   it copies the block's plain text and shows the "Copied" toast [C70]. A
-  block longer than 15 lines shows the first 15 and "Show More" in `link`
-  under them; "Show Less" collapses it. When the block names a language
+  block shows all its lines, however many: a message is never folded where
+  it is read (DECISIONS "Folding", the owner 2026-11-24). When the block names a language
   (`class="language-…"` on `code`, `instant_messaging.md`) that Fabric's
   highlighter knows, keywords, types, numbers and comments take the
   `syntax*` roles (Xcode's defaults); otherwise every character is
@@ -6162,8 +6163,10 @@ of the message's More actions menu [C65].
   root, replies kept).
 - The typing line [C59] never shows in the thread card: `m.typing` carries no
   thread, so it would name people typing anywhere in the room.
-- Motion: the card slides in from the trailing edge while the conversation
-  card narrows, `standard`; the gutter stays 8 pt. Reduce Motion: crossfade.
+- Motion: none. The card opens and closes in one frame: the first frame after
+  the request shows the conversation at its new width, the card in place with
+  the root and the replies the store holds, and the opened message where it
+  stood; the gutter stays 8 pt.
 - Keyboard and VoiceOver: the card is a landmark labelled "Thread, 4
   replies"; F6 moves focus between the rail, the list, the conversation, the
   thread card and the composers; ⌘R inside the card replies within the
@@ -6227,7 +6230,12 @@ of the message's More actions menu [C65].
   move to the top, and the panel opening the thread (and the other way).
   Only the card being typed in holds the live composer; every other card
   draws the box at rest (a 44 pt box with `composerEdge` and "Reply…"),
-  which goes live on a click or a press; when the panel shows the thread,
+  which goes live on a click or a press. At rest and live the box has one
+  set of edges: its sides at the avatars' edge (20 pt in from the card's),
+  its top 4 pt under the last reply, and 20 pt between it and the card's
+  bottom edge (the composer's own bottom inset, which holds its typing line
+  and new-line hint while live); going live only grows it downward, in one
+  frame. When the panel shows the thread,
   the panel's composer takes the focus instead (one composer per thread).
   Going live sends nothing; Return sends one reply through the composer's
   own path, which shows in the card, and then one threaded receipt reads
@@ -8814,7 +8822,7 @@ Every item is centred on x 36.
 | Store cannot open | [S31]'s full-page state replaces the list pane and the cards: one card from 8 pt after the rail to the trailing gutter, holding a centred 48 pt `externaldrive.badge.exclamationmark`, a 22 pt Bold headline, one sentence and its actions. The toolbar is hidden (`window.toolbar?.isVisible = false`). The rail shows only the account tile, so another account can be chosen [S19] |
 | Account locked (the window's account is `session(.restricted(.locked))`, [S20]; CR-W14-25) | W14.13's two locked views in place of the list pane's contents and the conversation card, hosted from `LockedAccountSlots.sidebar` and `.pane`, which the shell reads from the account's `SessionPresentation` (ES 1.4.2); no composer and no right card. Disabled: the search field, Back and Forward, the rail's tabs, space tiles and +, File > New Message, New Group or Room…, Create Space… and Browse Public Rooms…, View's view, scope and filter items [S5], and Edit > Find's Search, Find in Conversation, Find Next and Find Previous, since the list and conversation they act on are not drawn. The account tile still switches accounts. From the first frame after a relaunch while the stored lock holds; back to the list, as it was, when the session is `active` again |
 | Offline | the normal window plus the footer line [C36 Health line] |
-| Right card open | the conversation card narrows by 408 pt (400 plus the gutter); the right card slides in from the trailing edge (`standard`, a crossfade under Reduce Motion) |
+| Right card open | the conversation card narrows by 408 pt (400 plus the gutter) and the right card shows in its place, in one frame |
 | Narrow window (below 1100 pt) | opening the right card collapses the list pane (3.3.3) |
 | Narrow window (below 980 pt) | no gutters (3.3.1); search results replace the conversation and Back returns [S6] |
 | Wide window (1680 x 1050) | message text stops at its 820 pt measure [S8]; extra width is margin on the trailing side of the card |
@@ -8846,7 +8854,7 @@ conversations"); the space tiles are a list named "Spaces" [S5]; + reads
 button". The right card is a landmark named "Thread" or the person's name.
 Check: `everyControlHasALabelAndTooltip` (3.0) with these labels.
 
-Motion: the right card slides in and out (`standard`); the list pane
+Motion: the right card opens and closes in one frame; the list pane
 collapses with the system's animation; the icon-only snap uses `standard`;
 the field never moves. Check: 2.10's checks.
 
@@ -11231,8 +11239,9 @@ replaces them only if the probe shows it draws exactly this. Not glass.
 | Files | `square.3.layers.3d` | | photos, videos and documents | 3.13.8 |
 
 - A joined or held conversation shows all four: received content is always shown (3.0), and a tab never appears late,
-  so the row never moves. Pins gains its count with the first displayable pin. A preview or an invite shows Messages
-  only.
+  so the row never moves. Pins gains its count with the first displayable pin. The tabs are spaced evenly by what
+  they show: the count takes room only while it shows, and Files moves with it in the same frame. A preview or an
+  invite shows Messages only.
 - Choosing Threads, Pins or Files replaces the message list in the card; the composer and the typing line hide, and
   the draft is kept. Choosing Messages brings the list back at the scroll position it had. Selecting another
   conversation, or opening one from a link, a search result or a notification, shows its Messages tab.
@@ -13843,7 +13852,7 @@ The header's Pins tab (3.7.3) replaces the message list with the room's pinned m
 - The tab lies on `tabField`, the header tabs' grey field (`states/071`), as Threads and Files do.
 - Each pin is a card in the card's readable column (at most 820 pt wide, 20 pt side insets, 8 pt apart): radius 10, a
   1 pt `resultCardEdge` on `resultCard` (white on the field, as Threads' cards), 12 pt padding, holding the message drawn by the row renderer [C40] (36 pt
-  avatar, name, time, one to three lines of the body), in the order of the room's `m.room.pinned_events` list.
+  avatar, name, time, the whole body however long: a message is never folded where it is read, DECISIONS "Folding"), in the order of the room's `m.room.pinned_events` list.
 - Only displayable pins are listed and counted: an event the account can fetch (a 403 or 404 leaves it out) that is
   neither redacted nor a state event. A pin that cannot be decrypted yet shows the transcript's decryption placeholder
   [S8.3]. Pins still being fetched are skeleton cards ([C38 Empty, loading and locked states]) after 150 ms; the count follows
@@ -14306,7 +14315,7 @@ leave enables it again. Over a held row the details show what the account receiv
   group named "Profile"; the tab row is a tab group; each page is a group named by its title; the Members table and
   Shared conversations are lists; member rows read name, "you" where it applies, verification, presence, status and
   role, with the member menu's items as custom actions.
-- Motion: the sheet uses the system presentation; the profile panel slides in over `standard` (0.25 s); tab switches
+- Motion: the sheet uses the system presentation; the profile panel opens in one frame; tab switches
   crossfade over `quick` (0.15 s); pages push and pop with the navigation slide. Under Reduce Motion, fades.
 
 #### 3.13.19 Gating
@@ -17247,9 +17256,9 @@ logos.
   button, so pages never jump.
 - Step 1 when Fabric has no account: no leading button (there is no earlier page). Step 1 opened by Add Account…
   ([S19], Settings > Accounts' +): the leading button reads Cancel and closes the window with nothing stored.
-- Pages change with a `standard` crossfade and an 8 pt slide toward the leading edge going forward, toward the
-  trailing edge going back; under Reduce Motion, a `quick` crossfade only. Focus moves to the new page's first empty
-  field, or its first method button when it has no field.
+- Pages change in one frame, every part of the new page final in the first frame that differs, going forward or back:
+  no fade and no slide (DECISIONS.md, Motion). Focus moves to the new page's first empty field, or its first method
+  button when it has no field.
 Check: `setupWindowGeometry` (new; frames of the window, title bar, column, footer and its buttons from the sidecar;
 the column's vertical centring within 1 pt; the scroll view present only when the page overflows); `GlassAudit` (no
 glass view or glass bezel in the sign-in window, the footer's buttons included); `MotionRecorder` (page changes: only

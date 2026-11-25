@@ -201,6 +201,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package private(set) var replacement: (any ComposerReplacementBar)?
     /// The card's height the composer was last sized for, which caps its growth.
     private var cardHeight = ComposerFieldMetrics.defaultCardHeight
+    /// The scrolling text field's height at the last layout, so a box that grew or shrank shows its caret's line again.
+    private var laidOutTextHeight: CGFloat = 0
     /// The window's key notifications.
     private var keyObservers: [NotificationObservation] = []
     /// The reads of video chips' first frames.
@@ -519,7 +521,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             let collapsed = rows + [.poll(fields: fields, viewport: 0)]
             let fixed = ComposerLayout.glassHeightWithoutText(fillRows: collapsed, chipRows: chipRows) + ComposerLayout.lineHeight
             let viewport = ComposerPollChoiceList.viewportHeight(
-                target: cardHeight * ComposerLayout.capShare - fixed, available: cardHeight - ComposerLayout.bottomInset - fixed)
+                target: cardHeight * ComposerLayout.capShare - fixed, available: cardHeight - ComposerLayout.bottomInset - fixed, fields: fields)
             rows.append(.poll(fields: fields, viewport: viewport))
         } else if formattingShown {
             // The poll editor hides the tools, Aa's bar with them (C44).
@@ -890,6 +892,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             if view.frame.height < textFrame.height {
                 view.frame.size.height = textFrame.height
             }
+            if textFrame.height < laidOutTextHeight {
+                // The box shrank: its caret's line stays in view (a box that grows only shows more).
+                view.caretToReveal = true
+            }
+            laidOutTextHeight = textFrame.height
+            view.revealCaretIfNeeded()
         }
         layoutPlaceholder(in: textFrame)
         chipScroll.place(
@@ -1021,7 +1029,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
                 if let focused { self?.removeChip(focused) }
             }
         case .reviewDevices:
-            guard trustCopy != nil, trustCopy?.showsPeople.isEmpty != false, reviewDevices != nil else { return nil }
+            guard trustCopy?.offersReview == true, reviewDevices != nil else { return nil }
             return { [weak self] in self?.reviewTrust(nil) }
         case .showPeople:
             guard trustCopy?.showsPeople.isEmpty == false, showPeople != nil else { return nil }

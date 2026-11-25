@@ -451,7 +451,7 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
     /// A box with `text`, `placeholder`, an optional leading `glyph`, `lines` lines of text tall (one line is `height`
     /// tall: 45.5 pt in a sheet, 28 pt for a page's search field).
     package init(text: String = "", placeholder: String, glyph: SymbolName? = nil, lines: Int = 1, height: CGFloat = FormTextBox.sheetHeight) {
-        field = lines == 1 ? AccessibleTextField(string: text) : AccessibleTextField(wrappingLabelWithString: text)
+        field = lines == 1 ? SheetLineTextField(string: text) : AccessibleTextField(wrappingLabelWithString: text)
         let font = height >= Self.sheetHeight || lines > 1 ? FormKit.inputFont : FormKit.bodyFont
         super.init(fill: .cardBackground, edge: .controlEdge, radius: TextFieldChromeVariant.radius)
         let leadingIcon = glyph.map { FormKit.symbol($0, size: font.pointSize - 2, ink: .metaText) }
@@ -685,7 +685,7 @@ package final class FormWeatherLine: NSStackView {
 /// A sheet in Slack's modal anatomy ([C67], `channel-management/005`, `006`): 24 pt padding, the title in 22 pt Bold
 /// (`sheetTitle`) with the close × at the top trailing corner, an optional subtitle line under it, the body, then a
 /// footer holding the step ("Step 1 of 3", 14 pt `metaText`) at the leading end and the buttons at the trailing end.
-/// Its height follows the body; its width is fixed.
+/// Its height follows the title and the body; its width is fixed.
 package final class FormSheetView: FormSurfaceView {
     /// Gives the current form controls a chance to handle assigned keys.
     package var shortcut: (NSEvent) -> Bool = { _ in false }
@@ -716,7 +716,8 @@ package final class FormSheetView: FormSurfaceView {
         buttons: [FormButton], notice: NSView? = nil, closeLabel: String = FormsCopy.close, titleGap: CGFloat = FormKit.titleGap,
         height: CGFloat? = nil
     ) {
-        titleLabel = FormKit.label(title, font: FabricFont.font(.sheetTitle), ink: .nameText, lines: 2)
+        // The whole title, on as many lines as it needs: a question is never cut mid-sentence (V1N-11, V1N-15).
+        titleLabel = FormKit.label(title, font: FabricFont.font(.sheetTitle), ink: .nameText, lines: 0)
         titleLabel.setVoiceOverHeading()
         close = FormButton(symbol: SymbolUse(.xmark, 15, .medium), label: closeLabel, ink: .metaText)
         close.action = #selector(NSResponder.cancelOperation(_:))
@@ -845,5 +846,24 @@ package class FormSheetController: NSViewController {
     /// Cancels the sheet: the owner closes it.
     package func cancel() {
         onCancel?()
+    }
+}
+
+/// A sheet's one-line text field (`FormTextBox`): the app's field on a cell that draws its text and placeholder on the
+/// field editor's line, which `AppKitFormLayout.installField` puts in the middle of the box (C-436).
+package final class SheetLineTextField: AccessibleTextField {
+    /// The cell that draws the resting line as the field editor does.
+    override package class var cellClass: AnyClass? {
+        get { SheetLineCell.self }
+        set {}
+    }
+}
+
+/// The cell of `SheetLineTextField`: the kit's `SetupLineTextCell`, a placeholder given as a plain string in the field's
+/// font and the placeholder role.
+final class SheetLineCell: SetupLineTextCell {
+    /// The field's font in `placeholder`.
+    override var placeholderFallback: (font: NSFont, ink: NSColor) {
+        (font ?? FormKit.inputFont, FabricColor.color(.placeholder))
     }
 }

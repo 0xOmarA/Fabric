@@ -258,6 +258,36 @@ struct DetailsSheetTests {
         #expect(!pills.contains { $0.symbol == .phone })
     }
 
+    /// In a short window (760 × 480: the profile shows about 400 pt of its body) the portrait is at most 120 pt, so the
+    /// name, presence and the action buttons show without scrolling (A137: the 240 pt portrait pushed every action below
+    /// the fold); a tall profile keeps the 240 pt portrait.
+    @Test func aShortProfileKeepsItsActionsInSight() {
+        // Arrange
+        let content = ProfileContent(
+            context: .person("River Lamp"), photo: .person("@river:example.org"), name: "River Lamp",
+            userID: "@river:example.org", isVerified: false, presence: .online, status: nil, localTime: nil,
+            buttons: [.message, .call(.menu(.enabled)), .overflow], cards: [])
+        let short = ProfilePanelController(content: content) { _ in }
+        let tall = ProfilePanelController(content: content) { _ in }
+
+        // Act
+        short.view.frame = CGRect(x: 0, y: 0, width: 400, height: 480)
+        short.view.layoutSubtreeIfNeeded()
+        short.body.layoutSubtreeIfNeeded()
+        tall.view.frame = CGRect(x: 0, y: 0, width: 400, height: 900)
+        tall.view.layoutSubtreeIfNeeded()
+        tall.body.layoutSubtreeIfNeeded()
+        let shortPhoto = short.body.subviews.filter { $0.frame.width == $0.frame.height && $0.frame.width >= 60 }.map(\.frame.width).max()
+        let tallPhoto = tall.body.subviews.filter { $0.frame.width == $0.frame.height && $0.frame.width >= 60 }.map(\.frame.width).max()
+        let visible = short.scrollView.contentView.documentVisibleRect
+        let buttons = short.body.subviews.compactMap { $0 as? NSButton }.filter { !$0.isHidden }
+
+        // Assert
+        #expect(shortPhoto == ProfileDocumentMetrics.shortPanePortrait, "\(String(describing: shortPhoto))")
+        #expect(tallPhoto == PersonPictureTokens.profileMaximum, "\(String(describing: tallPhoto))")
+        #expect(!buttons.isEmpty && buttons.allSatisfy { visible.contains($0.frame) }, "visible \(visible), buttons \(buttons.map(\.frame))")
+    }
+
     /// With context the profile uses a 78 pt header; the photo fits up to 240 pt and shares the body inset with the name.
     @Test func detailsGeometryMatchesSpec() {
         // Arrange

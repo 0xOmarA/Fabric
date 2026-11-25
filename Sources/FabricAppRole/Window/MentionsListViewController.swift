@@ -331,7 +331,7 @@ package final class MentionsListViewController: NSViewController, FrameClient {
 
     /// The mention's identity, shown text and pictures already decoded by the account.
     package func words(of row: MentionRow) -> ActivityMentionCard.Content {
-        let room = row.roomName.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? row.room.rawValue
+        let room = row.roomName.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? L10n.roomTitleUnnamed()
         let context = L10n.mentionsContext(room: room, time: row.time)
         let symbol: SymbolName? = switch row.roomMark {
         case .person: .personFill
@@ -518,7 +518,8 @@ extension MentionsListViewController: NSTableViewDataSource, NSTableViewDelegate
         })
     }
 
-    /// AppKit supplies the cell for the sidebar row. The footer has its own controls and starts the next read.
+    /// A mention has no cell view: its row view is its cell, as in the sidebar. The footer has its own controls and starts
+    /// the next read.
     package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard displayed.indices.contains(row) else {
             guard row == displayed.count, let line = endLine else {
@@ -532,6 +533,9 @@ extension MentionsListViewController: NSTableViewDataSource, NSTableViewDelegate
             end.retry.action = #selector(retryOlder(_:))
             return end
         }
-        return NSTableCellView()
+        // No cell view in front of the mention's row: AppKit then serves the row view itself as the row's cell, which
+        // reads its sender, conversation and words through its press target, as the sidebar's rows do. A blank cell
+        // here was all VoiceOver read of every card (the owner's report of 2026-11-23).
+        return nil
     }
 }

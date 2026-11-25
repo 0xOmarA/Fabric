@@ -228,6 +228,26 @@ package final class RepliesBarView: NSView, PointerFollowing {
     /// How the bar is drawn: the button under a root in the conversation, or the divider under the root in its own
     /// thread card ("4 replies" and a hairline to the card's edge, C54), which is no button.
     package private(set) var style = RepliesBarStyle.bar
+    /// Whether the thread is open beside the conversation. An opened thread has been seen: the bar says "N replies" with
+    /// no dot from the frame the panel shows its replies, whatever the stored mark says until the read reaches the store
+    /// (the owner's report of 2026-11-24).
+    package var openBeside = false {
+        didSet {
+            if openBeside != oldValue {
+                showAgain()
+            }
+        }
+    }
+    /// What `show` was last given, so the bar can be drawn again when `openBeside` changes.
+    private var shown: (replies: ThreadReplyCount, summary: RepliesSummary?, today: TranscriptToday, photos: [PersonPhoto: CGImage])?
+
+    /// Draws the bar again from what `show` was last given.
+    private func showAgain() {
+        guard let shown else {
+            return
+        }
+        show(replies: shown.replies, summary: shown.summary, style: style, today: shown.today, photos: shown.photos)
+    }
 
     /// Shows the bar of `replies` with the repliers and last reply of `summary`, in `style`, its age told from `today`;
     /// each replier shows their picture among `photos` once decoded, else their default avatar (C28).
@@ -236,8 +256,9 @@ package final class RepliesBarView: NSView, PointerFollowing {
         photos: [PersonPhoto: CGImage] = [:]
     ) {
         self.style = style
+        shown = (replies, summary, today, photos)
         setAccessibilityRole(style == .bar ? .button : .staticText)
-        unread = style == .bar ? summary?.unread ?? .read : .read
+        unread = style == .bar && !openBeside ? summary?.unread ?? .read : .read
         // The bar says how many replies are new where the person reads (R18), in the count's own place and weight, so
         // the row keeps its height when the thread is read.
         countText = unread.count > 0 ? L10n.actionsNewReplies(count: unread.count) : RowInteractionsLayout.repliesText(replies)

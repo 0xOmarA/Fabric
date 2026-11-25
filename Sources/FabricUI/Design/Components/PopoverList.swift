@@ -107,6 +107,8 @@ package final class PopoverListController: NSViewController {
                     FabricFont.font(.popoverRow), FabricFont.font(.popoverDetail)),
             body: FabricColor.color(.bodyText), metadata: FabricColor.color(.metaText))
         let list = AppKitPopoverListView(title: content.title, groups: groups, look: look, feedback: feedback)
+        // A plain view between the list and this controller ends Escape's trip up the responder chain.
+        list.escape = { [weak self] in self?.dismiss?() }
         root.setFrameSize(list.frame.size)
         preferredContentSize = list.frame.size
         root.addSubview(list)

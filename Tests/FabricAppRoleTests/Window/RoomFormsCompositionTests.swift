@@ -4,6 +4,7 @@ import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricJSON
+import FabricPlatform
 import FabricPresentation
 import FabricProtocol
 import FabricRuntime
@@ -668,6 +669,110 @@ struct RoomFormsCompositionTests {
         // Assert
         #expect(model.state == .sent)
         #expect(open.scene.transport.paths.contains("/_matrix/client/v3/users/@alice:fabric.test/report"))
+    }
+
+    /// Once a person report is sent, the sheet offers Block beside Done; pressing it closes the report and asks the
+    /// details' Block question, and a Cancel there blocks no one (C-162).
+    @Test func aSentPersonReportOffersBlock() async throws {
+        // Arrange
+        let facts = try MediaEndpointCompositionTests.facts(versions: ["v1.14"])
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try ServerFactsRecord.record(facts, in: &txn)
+            }
+        }
+        await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
+        open.scene.transport.answer(.post, "/_matrix/client/v3/users/@alice:fabric.test/report", status: 200, body: "{}")
+        open.window.navigate(to: .user(open.account.key, AppScene.alice))
+        await open.commandsSettled()
+        let form = await Self.form(in: open) { PersonPanelProbe.choose(L10n.detailsReportPerson(), in: $0) }
+        guard case .report(let model) = form else {
+            Issue.record("the report form is not shown")
+            return
+        }
+        _ = AssistiveClient.announce()
+        defer { AssistiveClient.withdraw() }
+        open.scene.prompts.confirmation = .cancelled
+        model.send(reason: "Spam")
+        await open.scene.settle { model.state != .sending }
+        let sheet = try #require(open.window.form?.window)
+        let asked = open.scene.prompts.confirmations.count
+        let block = await Self.button(titledFrom: "Block ", in: sheet)
+
+        // Act
+        let pressed = block?.perform("AXPress") == true
+        await open.commandsSettled()
+        let question = open.scene.prompts.confirmations.dropFirst(asked).first
+        let closed = open.window.form == nil
+        let blockedPaths = open.scene.transport.paths.filter { $0.contains("account_data/m.ignored_user_list") }
+        await open.close()
+
+        // Assert
+        #expect(model.state == .sent)
+        #expect(block != nil && pressed, "the sent report offers no Block")
+        #expect(closed)
+        #expect(question?.confirmTitle == L10n.detailsBlockConfirm(), "\(String(describing: question))")
+        #expect(blockedPaths.isEmpty)
+    }
+
+    /// The button of `window` whose name starts with `prefix`, as VoiceOver finds it, once SwiftUI has drawn it (at most
+    /// 200 main-queue turns).
+    static func button(titledFrom prefix: String, in window: NSWindow) async -> AccessibilityElement? {
+        for _ in 0..<200 {
+            window.contentView?.layoutSubtreeIfNeeded()
+            var found: AccessibilityElement?
+            if let root = AccessibilityElement(window) {
+                SuiteDriverCommands.walk([root], depth: 40) { node in
+                    if node.element.role == "AXButton", node.element.labels.contains(where: { $0.hasPrefix(prefix) }) {
+                        found = node.element
+                    }
+                    return found == nil
+                }
+            }
+            if let found {
+                return found
+            }
+            await withCheckedContinuation { (turn: CheckedContinuation<Void, Never>) in DispatchQueue.main.async { turn.resume() } }
+        }
+        return nil
+    }
+
+    /// Add People follows the room's rules while it shows (C-87): power levels that raise the invite level above the
+    /// account turn Add off and say why, without anyone pressing Add, and Add invites no one; levels that lower it again
+    /// put the form back as it was.
+    @Test func addPeopleFollowsTheRoomsInviteRule() async throws {
+        // Arrange
+        let mine = #"{"users":{"@me:fabric.test":50},"invite":0}"#
+        let power = SceneState(type: "m.room.power_levels", content: mine)
+        let sync = TimelineActionsTests.syncPath
+        let open = try await OpenWindow.launch(rooms: 1, state: [0: [power]]) { scene, _ in
+            scene.transport.answer(.get, sync, status: 200, body: #"{"next_batch":"s1"}"#)
+        }
+        open.session.open(open.rooms[0], origin: .keyboard)
+        open.window.showRoomInfo()
+        await open.commandsSettled()
+        let form = await Self.form(in: open) { ($0.inspector.shown as? RoomInfoController)?.invite(nil) }
+        guard case .invite(let model) = form else {
+            Issue.record("the invite form is not shown")
+            return
+        }
+        await open.scene.settle { open.scene.transport.requests(.get, sync).contains { $0.query("since") == "s1" } }
+        let before = (model.mayInvite, model.state)
+
+        // Act
+        open.scene.transport.answer(
+            .get, sync, status: 200, body: TimelineActionsTests.powerLevelsResponse(#"{"users":{"@me:fabric.test":50},"invite":100}"#, in: open.rooms[0]))
+        await open.scene.settle { !model.mayInvite }
+        let refused = (model.mayInvite, model.state)
+        model.invite("@bob:fabric.test")
+        let afterPress = model.state
+        await open.close()
+
+        // Assert
+        #expect(before.0 && before.1 == .editing([]))
+        #expect(!refused.0 && refused.1 == .editing([.notAllowed]), "\(refused)")
+        #expect(afterPress == .editing([.notAllowed]))
+        #expect(open.scene.transport.count(.post, "/_matrix/client/v3/rooms/!room0:fabric.test/invite") == 0)
     }
 
     /// Room Info's settings read guest access from the room's `m.room.guest_access` (only `can_join` lets guests in), and

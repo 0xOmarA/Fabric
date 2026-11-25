@@ -94,6 +94,8 @@ nonisolated package enum InviteProblem: Sendable, Equatable {
     case nobody
     /// This entry is not a Matrix ID.
     case invalid(String)
+    /// The room's rules no longer let the account invite anyone (C-87).
+    case notAllowed
 }
 
 /// Where the invite form stands.
@@ -140,6 +142,17 @@ package final class InviteModel: StateModel<InviteState> {
     package private(set) var activeInvitee: Invitee?
     /// The original submitted order stays stable while results arrive or a particular person is retried.
     package private(set) var invitees: [Invitee] = []
+    /// Whether the room's rules let the account invite now, as the composition reads them while the form shows (C-87):
+    /// while false the form says so and Add invites no one; true again, the form is as it was.
+    package var mayInvite = true {
+        didSet {
+            if mayInvite != oldValue {
+                permissionChanged()
+            }
+        }
+    }
+    /// What the composition keeps alive with the form to follow the room's rules.
+    package var follows: AnyObject?
 
     /// A form inviting to `room` through `inviter`, suggesting people found by `people`, hinting as `hints` say; email
     /// addresses go through `addresses` when the account can invite by email.
@@ -156,6 +169,15 @@ package final class InviteModel: StateModel<InviteState> {
         super.init(.editing([]))
         settles(on: runner)
         settles(on: suggestions)
+    }
+
+    /// The room's rules changed while the form is edited: it says so, or stops saying so, keeping its other problems.
+    private func permissionChanged() {
+        guard case .editing(let problems) = state else {
+            return
+        }
+        let others = problems.filter { $0 != .notAllowed }
+        move(to: .editing(mayInvite ? others : [.notAllowed] + others))
     }
 
     /// The number of tasks still running (tests and diagnostics).
@@ -214,7 +236,7 @@ package final class InviteModel: StateModel<InviteState> {
 
     /// Invites the people named in `text`.
     package func invite(_ text: String) {
-        guard case .editing = state else {
+        guard case .editing = state, mayInvite else {
             return
         }
         switch Self.invitees(in: text, emails: addresses != nil) {

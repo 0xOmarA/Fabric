@@ -17,6 +17,8 @@ nonisolated package enum SheetShellSize: CaseIterable, Equatable, Sendable {
     case wideTable
     /// A one-time sign-in code, with dialog chrome.
     case signInCode
+    /// A one-field naming form: New Tag (DESIGN 3.4.6).
+    case naming
 
     /// The sheet's full width, including its insets.
     package var width: CGFloat {
@@ -28,6 +30,7 @@ nonisolated package enum SheetShellSize: CaseIterable, Equatable, Sendable {
         case .standard: 520
         case .wideTable: 720
         case .signInCode: 440
+        case .naming: 400
         }
     }
 

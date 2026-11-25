@@ -94,7 +94,9 @@ package final class JoinSheetController: FormSheetController {
         join.target = self
         join.action = #selector(confirmPressed)
         join.keyEquivalent = "\r"
-        let title = asking ? FormsCopy.askTitle(room.name ?? room.address) : FormsCopy.joinTitle(room.name ?? room.address)
+        // A room known by nothing but its ID is named by it: the question never hides the only identity it has (C-96).
+        let named = RoomListText.unjoinedName(room.name, address: room.address)
+        let title = asking ? FormsCopy.askTitle(named) : FormsCopy.joinTitle(named)
         show(FormSheetView(width: 440, title: title, body: body, buttons: [cancel, join]), firstResponder: first)
     }
 
@@ -107,7 +109,7 @@ package final class JoinSheetController: FormSheetController {
         let avatar = AvatarView(side: 32, surface: .card)
         avatar.show(.roomMonogram(roomID: room.id, name: room.name ?? room.address))
         avatar.translatesAutoresizingMaskIntoConstraints = false
-        let name = FormKit.label(room.name ?? room.address ?? room.id, font: FabricFont.font(size: 15, weight: .bold, design: .standard), ink: .bodyText)
+        let name = FormKit.label(RoomListText.unjoinedName(room.name, address: room.address), font: FabricFont.font(size: 15, weight: .bold, design: .standard), ink: .bodyText)
         let line = FormKit.label(detail, font: FormKit.metaFont, ink: .metaText)
         let text = FormKit.column([name, line], spacing: 2)
         card.addSubview(avatar)
@@ -124,7 +126,7 @@ package final class JoinSheetController: FormSheetController {
         ])
         card.setAccessibilityElement(true)
         card.setAccessibilityRole(.group)
-        card.setAccessibilityLabel([room.name ?? room.address ?? room.id, room.address, room.memberCount.map(FormsCopy.members)].compactMap { $0 }.joined(separator: ", "))
+        card.setAccessibilityLabel([RoomListText.unjoinedName(room.name, address: room.address), room.address, room.memberCount.map(FormsCopy.members)].compactMap { $0 }.joined(separator: ", "))
         return card
     }
 

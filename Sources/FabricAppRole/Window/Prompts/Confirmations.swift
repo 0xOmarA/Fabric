@@ -314,14 +314,17 @@ nonisolated package struct Confirmation: Sendable, Equatable {
 
     /// The scoped commands of this question, when it has them.
     package let shortcuts: ShortcutContext?
+    /// The dismissing button's title where the question words it itself ("Keep Invitation"), nil for the app's Cancel.
+    package let cancelTitle: String?
 
     /// A question from its texts.
     package init(
         message: String, detail: String, confirmTitle: String, destructive: Bool = false, defaultButton: PromptDefaultButton = .confirm,
         reach: FirstClickReach = .others,
         fieldLine: String = "", optionBehavior: OptionPromptBehavior = .choose, stepperRange: ClosedRange<Int64>? = nil,
-        chooserWidth: CGFloat? = nil, shortcuts: ShortcutContext? = nil
+        chooserWidth: CGFloat? = nil, shortcuts: ShortcutContext? = nil, cancelTitle: String? = nil
     ) {
+        self.cancelTitle = cancelTitle
         self.message = message
         self.detail = detail
         self.confirmTitle = confirmTitle
@@ -463,10 +466,11 @@ package final class SheetPrompts: WindowPrompting {
         return sheet
     }
 
-    /// The sheet's words of `question`, with the app's Cancel.
+    /// The sheet's words of `question`, with its own dismissing title or the app's Cancel.
     static func words(of question: Confirmation) -> PromptQuestion {
         PromptQuestion(
-            title: question.message, detail: question.detail, confirm: question.confirmTitle, cancel: AppCopy.cancel, destructive: question.destructive,
+            title: question.message, detail: question.detail, confirm: question.confirmTitle, cancel: question.cancelTitle ?? AppCopy.cancel,
+            destructive: question.destructive,
             defaultButton: question.defaultButton, reach: question.reach, fieldLine: question.fieldLine)
     }
 

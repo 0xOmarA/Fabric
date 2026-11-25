@@ -201,7 +201,8 @@ struct ServerACLCardsCompositionTests {
         await sheet.checked()
         let needsMember = (sheet.resultWords, sheet.offersUse, open.scene.transport.requests(.get, "/.well-known/matrix/policy_server").count)
         sheet.type("other.example")
-        await open.scene.settle { !sheet.resultWords.isEmpty }
+        let checking = sheet.resultWords
+        await sheet.checked()
         let notOffered = (sheet.resultWords, sheet.offersUse)
         sheet.type("policy.example")
         await open.scene.settle { sheet.offersUse }
@@ -217,6 +218,7 @@ struct ServerACLCardsCompositionTests {
         #expect(needsMember.0 == [L10n.roomAdminPolicyNeedsMember(server: "nobody.example")], "\(needsMember.0)")
         #expect(!needsMember.1)
         #expect(needsMember.2 == 0, "a well-known was read for a server with no joined user")
+        #expect(checking == [L10n.roomAdminPolicyChecking(server: "other.example")], "\(checking)")
         #expect(notOffered.0 == [L10n.roomAdminPolicyNotOffered(server: "other.example")], "\(notOffered.0)")
         #expect(!notOffered.1)
         #expect(offered == ["KEY", L10n.roomAdminPolicyWillCheck(server: "policy.example")], "\(offered)")
@@ -257,9 +259,10 @@ struct ServerACLCardsCompositionTests {
         #expect(name == "policy.example")
     }
 
-    /// Unblock lifts a block at once, asking nothing, and refuses a click that only brings Fabric forward: the row leaves
-    /// at once and the guarded removal queues; the server refuses it (403 `M_FORBIDDEN`), which the window says, and the
-    /// row comes back.
+    /// Unblock lifts a block at once, asking nothing, and refuses a click that only brings Fabric forward: the row stays,
+    /// saying Unblocking… with no Unblock, and the card never claims no server is blocked while the write waits (C-207);
+    /// the guarded removal queues; the server refuses it (403 `M_FORBIDDEN`), which the window says, and the row's
+    /// Unblock comes back.
     @Test func unblockingWritesAtOnceAndARefusalBringsTheRowBack() async throws {
         // Arrange
         let content = #"{"allow":["*"],"deny":["bad.example"]}"#
@@ -277,6 +280,7 @@ struct ServerACLCardsCompositionTests {
         let firstClick = unblock.acceptsFirstMouse(for: nil)
         unblock.performClick(nil)
         let leftAtOnce = open.window.details.unblocking.contains("bad.example")
+        let waiting = Self.card(L10n.roomAdminBlockedServersTitle(), in: tab).map { Self.words(in: $0) } ?? []
         await open.scene.settle(untilAsync: { (try? await Self.edits(open))?.isEmpty == false })
         let edits = try await Self.edits(open)
         await open.scene.settle { !open.scene.prompts.informations.isEmpty }
@@ -288,11 +292,13 @@ struct ServerACLCardsCompositionTests {
 
         // Assert
         #expect(!firstClick, "Unblock acted on a click that only brings Fabric forward")
-        #expect(leftAtOnce, "the row did not leave at once")
+        #expect(leftAtOnce, "the unblock did not start at once")
+        #expect(waiting.contains("bad.example") && waiting.contains(FormsCopy.unblockPending), "\(waiting)")
+        #expect(!waiting.contains(L10n.roomAdminNoServersBlocked()), "\(waiting)")
         #expect(asked == 0, "Unblock asked a question")
         #expect(edits == [.serverACL(open.rooms[0], .remove(.deny, try ACLPattern("bad.example")), ServerACLGuard(keeping: try ServerName("fabric.test")))])
         #expect(said == [RoomAdminCopy.failure(.connection(.refused(.forbidden)))], "\(said)")
-        #expect(words.contains("bad.example"), "the refused unblock's row did not come back: \(words)")
+        #expect(words.contains("bad.example") && !words.contains(FormsCopy.unblockPending), "the refused unblock's row did not come back: \(words)")
     }
 
     /// On a server that advertises less than v1.18, a policy server the room names still shows, read-only, with the line

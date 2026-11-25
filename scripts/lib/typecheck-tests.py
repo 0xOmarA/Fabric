@@ -41,10 +41,13 @@ compile type-checks every body the pass would, so checking them again would only
 """
 import argparse
 import concurrent.futures
+import contextlib
 import hashlib
 import json
 import os
 import re
+import shutil
+import signal
 import struct
 import subprocess
 import sys
@@ -191,6 +194,29 @@ def without_own_settings(arguments):
     return out
 
 
+def implicit_imports(package_root):
+    """Each target's implicit imports, from Package.swift's `implicitImportsByTarget`. A test target's own are flags its
+    check must carry and a template from another target's compile task has not (2026-11-23: FabricSearchTests imports
+    FabricSearchEngine implicitly; checked with another target's flags, every file of it naming IndexToken or
+    SearchTextColumns without its own import failed here while the real build passed)."""
+    try:
+        text = open(os.path.join(package_root, "Package.swift"), encoding="utf-8").read()
+    except OSError:
+        return {}
+    # The dictionary literal from its `=` to its closing bracket, on one line or across several (develop writes one
+    # entry per line since the UI test targets gained FabricComponents).
+    start = re.search(r"^let implicitImportsByTarget\b[^=]*=\s*\[", text, re.MULTILINE)
+    if not start:
+        return {}
+    depth, end = 1, start.end()
+    while end < len(text) and depth:
+        depth += {"[": 1, "]": -1}.get(text[end], 0)
+        end += 1
+    literal = text[start.end():end - 1]
+    return {target: re.findall(r'"(\w+)"', modules)
+            for target, modules in re.findall(r'"(\w+)"\s*:\s*\[([^\]]*)\]', literal)}
+
+
 def completed(arguments, scratch):
     """`arguments` with every C module of the build folder added: the module map SwiftPM generated for each C target
     (`GeneratedModuleMaps/<C target>.modulemap`, the ones naming an umbrella header) and its header folder, and the
@@ -238,7 +264,9 @@ def template_from(scratch, test_targets, from_library=False):
         for name, _, tasks in stores:
             test = next((module for module in sorted(tasks) if is_test(module)), None)
             if test:
-                return completed(tasks[test], scratch), test, f"test target {test}'s compile task in build description {name}"
+                # Without the settings only that target has: each target checked gets its own back (command_for).
+                return (completed(without_own_settings(tasks[test]), scratch), test,
+                        f"test target {test}'s compile task in build description {name}")
     for name, _, tasks in stores:
         libraries = [module for module in sorted(tasks) if is_library(module, tasks[module])]
         if not libraries:
@@ -253,8 +281,9 @@ def template_from(scratch, test_targets, from_library=False):
         "(swift build --scratch-path ...)")
 
 
-def command_for(template, template_name, target, filelist, batches, jobs):
-    """The type-check command of `target` over the files listed in `filelist`, from the template's arguments."""
+def command_for(template, template_name, target, filelist, batches, jobs, imports=()):
+    """The type-check command of `target` over the files listed in `filelist`, from the template's arguments, with the
+    target's own implicit imports (`imports`)."""
     out = []
     skip = 0
     for arg in template:
@@ -272,7 +301,8 @@ def command_for(template, template_name, target, filelist, batches, jobs):
         out.append(arg.replace(f"/{template_name}-p.build/", f"/{target}-p.build/"))
     module = out.index("-module-name")
     out[module + 1] = target
-    return out + ["-typecheck", f"-j{jobs}", "-driver-batch-count", str(batches)]
+    own = [flag for name in imports for flag in ("-Xfrontend", "-import-module", "-Xfrontend", name)]
+    return out + own + ["-typecheck", f"-j{jobs}", "-driver-batch-count", str(batches)]
 
 
 def missing_modules(target, package, scratch):
@@ -447,6 +477,83 @@ def inputs_digest(target, command, files, package, scratch, root):
     return digest.hexdigest()
 
 
+# The work folder of a run is `typecheck-tests-<pid>-<random>` in the temporary folder: it holds the file lists the
+# compiler reads, and it goes when the run ends, fails, raises or is stopped by a signal. A run killed without a chance
+# to clean up (SIGKILL) leaves it behind, so each run first removes the folders of this prefix older than an hour whose
+# owner is gone; a folder from before the owner was named (`typecheck-tests-<random>`) counts as one whose owner is gone
+# (on 2026-11-23 the per-user temporary folder held 1,192 of them, about 5 GB).
+WORK_PREFIX = "typecheck-tests-"
+LEFTOVER_AGE = 3600
+
+
+def work_owner(name):
+    """The process id a work folder's name gives its owner, or None for a name without one."""
+    match = re.fullmatch(re.escape(WORK_PREFIX) + r"(\d+)-.+", name)
+    return int(match.group(1)) if match else None
+
+
+def process_alive(pid):
+    """Whether a process with id `pid` runs now (one of another user counts as running)."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def sweep_leftovers(parent, now=None):
+    """Removes the work folders in `parent` older than `LEFTOVER_AGE` whose owner no longer runs; returns their names."""
+    now = time.time() if now is None else now
+    removed = []
+    try:
+        names = os.listdir(parent)
+    except OSError:
+        return removed
+    for name in sorted(names):
+        if not name.startswith(WORK_PREFIX):
+            continue
+        path = os.path.join(parent, name)
+        try:
+            info = os.lstat(path)
+        except OSError:
+            continue
+        if not os.path.isdir(path) or os.path.islink(path) or now - info.st_mtime < LEFTOVER_AGE:
+            continue
+        owner = work_owner(name)
+        if owner is not None and process_alive(owner):
+            continue
+        shutil.rmtree(path, ignore_errors=True)
+        removed.append(name)
+    return removed
+
+
+def stop_on_signal(signum, frame):
+    """Turns a stop signal into an exit, so the work folder is removed on the way out."""
+    raise SystemExit(128 + signum)
+
+
+@contextlib.contextmanager
+def work_folder():
+    """This run's work folder, after the leftovers of runs that are gone are swept; it is removed when the block ends,
+    by a return, an exit, an exception or a stop signal (SIGTERM, SIGHUP, SIGINT become an exit while it is held).
+    Call it on the main thread, which alone may set signal handlers."""
+    stops = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
+    previous = {stop: signal.signal(stop, stop_on_signal) for stop in stops}
+    path = None
+    try:
+        parent = tempfile.gettempdir()
+        sweep_leftovers(parent)
+        path = tempfile.mkdtemp(prefix=f"{WORK_PREFIX}{os.getpid()}-", dir=parent)
+        yield path
+    finally:
+        if path is not None:
+            shutil.rmtree(path, ignore_errors=True)
+        for stop, handler in previous.items():
+            signal.signal(stop, handler)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--scratch-path", required=True)
@@ -501,94 +608,95 @@ def main():
         raise SystemExit("typecheck-tests: no test target to check")
     template, template_name, origin = template_from(scratch, set(targets) | set(describe), options.flags_from_library)
     print(f"typecheck-tests: compiler flags from {origin}", flush=True)
-    work = tempfile.mkdtemp(prefix="typecheck-tests-")
-    plans = []
-    unbuilt = []
-    reused = []
-    digests = {}
-    records = os.path.join(scratch, "typecheck-passed")
-    package_root = package.get("path", os.getcwd()) if package else os.getcwd()
-    for target in list(targets):
-        missing = missing_modules(target, package, scratch) if package and target not in overrides else []
-        if missing:
-            names = ", ".join(name + (" (a program: its module comes only from a test build)" if program else "") for name, program in missing)
-            print(f"typecheck-tests: {target}: not checked: {scratch} holds no module of {names}; "
-                  f"scripts/typecheck-tests.sh --scratch-path {scratch} without --no-build builds it "
-                  f"(or: swift build --target {target} --scratch-path {scratch})", flush=True)
-            unbuilt.append(target)
-            targets.remove(target)
-    for target in targets:
-        files = sources_of(target, describe, overrides, scratch)
-        filelist = os.path.join(work, f"{target}.SwiftFileList")
-        with open(filelist, "w") as handle:
-            handle.write("\n".join(files) + "\n")
-        batches = LARGE_BATCHES if len(files) >= LARGE_FILES else MEDIUM_BATCHES if len(files) >= MEDIUM_FILES else 1
-        jobs = min(batches, options.slots)
-        command = command_for(template, template_name, target, filelist, batches, jobs)
-        if package and target not in overrides:
-            digests[target] = inputs_digest(target, command, files, package, scratch, package_root)
+    with work_folder() as work:
+        plans = []
+        unbuilt = []
+        reused = []
+        digests = {}
+        records = os.path.join(scratch, "typecheck-passed")
+        package_root = package.get("path", os.getcwd()) if package else os.getcwd()
+        imports = implicit_imports(package_root)
+        for target in list(targets):
+            missing = missing_modules(target, package, scratch) if package and target not in overrides else []
+            if missing:
+                names = ", ".join(name + (" (a program: its module comes only from a test build)" if program else "") for name, program in missing)
+                print(f"typecheck-tests: {target}: not checked: {scratch} holds no module of {names}; "
+                      f"scripts/typecheck-tests.sh --scratch-path {scratch} without --no-build builds it "
+                      f"(or: swift build --target {target} --scratch-path {scratch})", flush=True)
+                unbuilt.append(target)
+                targets.remove(target)
+        for target in targets:
+            files = sources_of(target, describe, overrides, scratch)
+            filelist = os.path.join(work, f"{target}.SwiftFileList")
+            with open(filelist, "w") as handle:
+                handle.write("\n".join(files) + "\n")
+            batches = LARGE_BATCHES if len(files) >= LARGE_FILES else MEDIUM_BATCHES if len(files) >= MEDIUM_FILES else 1
+            jobs = min(batches, options.slots)
+            command = command_for(template, template_name, target, filelist, batches, jobs, imports.get(target, ()))
+            if package and target not in overrides:
+                digests[target] = inputs_digest(target, command, files, package, scratch, package_root)
+                try:
+                    recorded = open(os.path.join(records, target)).read().strip()
+                except OSError:
+                    recorded = ""
+                if not options.recheck and recorded == digests[target]:
+                    print(f"typecheck-tests: {target}: {len(files)} files, the same inputs as its last passing check in this "
+                          f"folder (sources, flags, compiler, SDK and every module it can load), not checked again", flush=True)
+                    reused.append(target)
+                    continue
+            plans.append((len(files), target, command, jobs))
+        plans.sort(reverse=True)
+        slots = Slots(options.slots)
+        if not plans and unbuilt:
+            print(f"typecheck-tests: no test target checked, {len(unbuilt)} not built: {', '.join(unbuilt)}", flush=True)
+            sys.exit(1)
+
+        def run(plan):
+            count, target, command, jobs = plan
             try:
-                recorded = open(os.path.join(records, target)).read().strip()
+                os.remove(os.path.join(records, target))
             except OSError:
-                recorded = ""
-            if not options.recheck and recorded == digests[target]:
-                print(f"typecheck-tests: {target}: {len(files)} files, the same inputs as its last passing check in this "
-                      f"folder (sources, flags, compiler, SDK and every module it can load), not checked again", flush=True)
-                reused.append(target)
-                continue
-        plans.append((len(files), target, command, jobs))
-    plans.sort(reverse=True)
-    slots = Slots(options.slots)
-    if not plans and unbuilt:
-        print(f"typecheck-tests: no test target checked, {len(unbuilt)} not built: {', '.join(unbuilt)}", flush=True)
-        sys.exit(1)
+                pass
+            slots.take(jobs)
+            start = time.time()
+            try:
+                # wait4 gives the processor time of the driver and every compiler process it waited for.
+                process = subprocess.Popen(
+                    command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=options.working_directory)
+                output = process.stdout.read().decode("utf-8", "replace")
+                process.stdout.close()
+                _, status, usage = os.wait4(process.pid, 0)
+                process.returncode = code = os.waitstatus_to_exitcode(status)
+            finally:
+                slots.give(jobs)
+            plain = re.sub(r"\x1b\[[0-9;]*m", "", output)
+            errors = [line for line in plain.splitlines() if re.search(r":\d+:\d+: error: ", line)]
+            if code != 0 and not errors:
+                errors = [line for line in plain.splitlines() if "error" in line][:20] or [plain.strip()[-2000:]]
+            return target, count, time.time() - start, usage.ru_utime + usage.ru_stime, code, errors
 
-    def run(plan):
-        count, target, command, jobs = plan
-        try:
-            os.remove(os.path.join(records, target))
-        except OSError:
-            pass
-        slots.take(jobs)
         start = time.time()
-        try:
-            # wait4 gives the processor time of the driver and every compiler process it waited for.
-            process = subprocess.Popen(
-                command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=options.working_directory)
-            output = process.stdout.read().decode("utf-8", "replace")
-            process.stdout.close()
-            _, status, usage = os.wait4(process.pid, 0)
-            process.returncode = code = os.waitstatus_to_exitcode(status)
-        finally:
-            slots.give(jobs)
-        plain = re.sub(r"\x1b\[[0-9;]*m", "", output)
-        errors = [line for line in plain.splitlines() if re.search(r":\d+:\d+: error: ", line)]
-        if code != 0 and not errors:
-            errors = [line for line in plain.splitlines() if "error" in line][:20] or [plain.strip()[-2000:]]
-        return target, count, time.time() - start, usage.ru_utime + usage.ru_stime, code, errors
-
-    start = time.time()
-    failed = list(unbuilt)
-    total = 0.0
-    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(plans))) as pool:
-        for target, count, seconds, processor, code, errors in pool.map(run, plans):
-            print(f"typecheck-tests: {target}: {count} files, {seconds:.1f} s, {processor:.0f} processor-s, "
-                  f"{'failed' if code else 'ok'}", flush=True)
-            for line in errors:
-                print(line, flush=True)
-            total += processor
-            if code:
-                failed.append(target)
-            elif target in digests:
-                os.makedirs(records, exist_ok=True)
-                with open(os.path.join(records, target), "w") as handle:
-                    handle.write(digests[target] + "\n")
-    print(f"typecheck-tests: {len(plans)} test targets checked in {time.time() - start:.0f} s, {total:.0f} processor-s, "
-          f"{len(failed)} failed{': ' + ', '.join(failed) if failed else ''}"
-          + (f"; {len(reused)} not checked again, their inputs unchanged since they passed: {', '.join(reused)}" if reused else "")
-          + (f"; {len(excepted)} compiled in full by the caller (--except): {', '.join(excepted)}" if excepted else ""),
-          flush=True)
-    sys.exit(1 if failed else 0)
+        failed = list(unbuilt)
+        total = 0.0
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(plans))) as pool:
+            for target, count, seconds, processor, code, errors in pool.map(run, plans):
+                print(f"typecheck-tests: {target}: {count} files, {seconds:.1f} s, {processor:.0f} processor-s, "
+                      f"{'failed' if code else 'ok'}", flush=True)
+                for line in errors:
+                    print(line, flush=True)
+                total += processor
+                if code:
+                    failed.append(target)
+                elif target in digests:
+                    os.makedirs(records, exist_ok=True)
+                    with open(os.path.join(records, target), "w") as handle:
+                        handle.write(digests[target] + "\n")
+        print(f"typecheck-tests: {len(plans)} test targets checked in {time.time() - start:.0f} s, {total:.0f} processor-s, "
+              f"{len(failed)} failed{': ' + ', '.join(failed) if failed else ''}"
+              + (f"; {len(reused)} not checked again, their inputs unchanged since they passed: {', '.join(reused)}" if reused else "")
+              + (f"; {len(excepted)} compiled in full by the caller (--except): {', '.join(excepted)}" if excepted else ""),
+              flush=True)
+        sys.exit(1 if failed else 0)
 
 
 if __name__ == "__main__":

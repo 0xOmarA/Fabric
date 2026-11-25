@@ -102,6 +102,10 @@ open class ChoiceMarkView: NSButton {
         set {}
     }
 
+    /// Whether the checkbox shows the mixed state (`showMixed`): its value is not known, so it is neither checked nor
+    /// unchecked.
+    package private(set) var isMixed = false
+
     /// Whether the choice is checked or selected.
     package var isChecked: Bool {
         get { state == .on }
@@ -146,7 +150,26 @@ open class ChoiceMarkView: NSButton {
         // checkbox, so apply its role after installing the images.
         cell?.setAccessibilityLabel(label)
         cell?.setAccessibilityRole(accessibilityRole())
+        allowsMixedState = false
+        isMixed = false
         isChecked = isOn
+    }
+
+    /// Shows a checkbox whose value is not known: filled, with a dash in place of the tick, and the native mixed state,
+    /// which VoiceOver reads as mixed, so it never looks or reads as unchecked (C-285). A radio, or a details checkbox,
+    /// which draws no image, shows unchecked.
+    package func showMixed(label: String, palette: ChoiceMarkPalette) {
+        show(isOn: false, label: label, palette: palette)
+        guard variant.kind == .checkbox, variant != .details else {
+            return
+        }
+        let mixed = Self.mixedImage(for: variant, palette: palette)
+        image = mixed
+        alternateImage = mixed
+        allowsMixedState = true
+        state = .mixed
+        isMixed = true
+        needsDisplay = true
     }
 
     /// AppKit commits the value on activation. While tracking, shade the image for the committed value.
@@ -162,7 +185,7 @@ open class ChoiceMarkView: NSButton {
                 on: palette.on.blended(withFraction: Self.pressShade, of: .black) ?? palette.on,
                 off: palette.off.blended(withFraction: Self.pressShade, of: .black) ?? palette.off,
                 edge: palette.edge, ink: palette.ink)
-            cell.heldImage = Self.image(for: variant, isOn: isChecked, palette: pressed)
+            cell.heldImage = isMixed ? Self.mixedImage(for: variant, palette: pressed) : Self.image(for: variant, isOn: isChecked, palette: pressed)
         } else {
             cell.heldImage = nil
         }
@@ -244,6 +267,22 @@ open class ChoiceMarkView: NSButton {
     package static func image(for variant: ChoiceMarkVariant, isOn: Bool, palette: ChoiceMarkPalette) -> NSImage {
         NSImage(size: NSSize(width: variant.side, height: variant.side), flipped: true) { rect in
             drawMark(variant, on: isOn, in: rect, flipped: true, palette: palette)
+            return true
+        }
+    }
+
+    /// The mixed checkbox: the checked fill with a level dash of the tick's width across its middle.
+    package static func mixedImage(for variant: ChoiceMarkVariant, palette: ChoiceMarkPalette) -> NSImage {
+        NSImage(size: NSSize(width: variant.side, height: variant.side), flipped: true) { rect in
+            fill(outline(for: variant, in: rect), with: palette.on, overlay: nil)
+            let inset = rect.width * 0.27
+            let dash = NSBezierPath()
+            dash.move(to: CGPoint(x: rect.minX + inset, y: rect.midY))
+            dash.line(to: CGPoint(x: rect.maxX - inset, y: rect.midY))
+            dash.lineWidth = variant.check.width
+            dash.lineCapStyle = .round
+            palette.ink.setStroke()
+            dash.stroke()
             return true
         }
     }

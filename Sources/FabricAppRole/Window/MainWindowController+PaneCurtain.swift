@@ -52,7 +52,10 @@ extension MainWindowController {
         guard pane.bounds.width > 0, pane.bounds.height > 0, let picture = pane.bitmapImageRepForCachingDisplay(in: pane.bounds) else {
             return
         }
-        pane.cacheDisplay(in: pane.bounds, to: picture)
+        // The pinned date's glass is not drawn by cacheDisplay: it is painted as its opaque capsule for the picture.
+        timeline.stickyDate.paintingOpaque {
+            pane.cacheDisplay(in: pane.bounds, to: picture)
+        }
         let image = NSImage(size: pane.bounds.size)
         image.addRepresentation(picture)
         let appearance = DesignAppearance(pane.effectiveAppearance, contrast: shell.options.options.contrast)
@@ -64,6 +67,8 @@ extension MainWindowController {
         view.image = image
         view.cover(pane, in: window)
         (window as? ShellWindow)?.conversationCover = view
+        // The list keeps the conversation the picture shows selected until the next one shows (Motion rule 4).
+        session?.list.holdSelectionLook(on: before)
         let clock = OpenedClock.continuous(of: parts.time)
         let bound = tasks.spawnCancellable { [weak self] in
             do throws(CancellationError) {
@@ -96,6 +101,7 @@ extension MainWindowController {
         curtain.bound.cancel()
         (window as? ShellWindow)?.conversationCover = nil
         curtain.view.lift()
+        session?.list.releaseSelectionLook()
         parts.recording.record(.paneShown(room: curtain.room, rows: timeline.displayed.count, loading: timeline.drawsLoading, .now()))
     }
 

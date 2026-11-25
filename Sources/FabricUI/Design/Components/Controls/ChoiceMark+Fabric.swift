@@ -43,6 +43,11 @@ package class FabricChoiceMark: ChoiceMarkView {
         show(isOn: isOn, label: label, palette: Self.palette(for: variant, contrast: contrast))
     }
 
+    /// Shows a value that is not known (`ChoiceMarkView.showMixed`) in the colour roles' contrast.
+    package func showMixed(label: String, contrast: ContrastSetting) {
+        showMixed(label: label, palette: Self.palette(for: variant, contrast: contrast))
+    }
+
     /// The same mark as a native button image, currently used by FormKit's radio.
     static func image(for variant: ChoiceMarkVariant, isOn: Bool, contrast: ContrastSetting) -> NSImage {
         image(for: variant, isOn: isOn, palette: palette(for: variant, contrast: contrast))

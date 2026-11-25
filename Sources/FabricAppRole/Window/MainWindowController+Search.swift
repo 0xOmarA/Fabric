@@ -220,8 +220,16 @@ extension MainWindowController {
         }
         field.onEscape = { [weak self] in
             guard let self else { return }
-            if let search = self.search, search.isOpen { searchField.driver.remember(search.page.model.text.text) }
+            guard let search = self.search, search.isOpen, let session = self.session else {
+                escapeSearch()
+                return
+            }
+            // B-70: Escape closes the results as Back does and keeps them, so Forward shows them again as they were.
+            searchField.driver.remember(search.page.model.text.text)
+            let parked = park(search, way: .forward, committed: search.recommit, account: session.surface.key)
             escapeSearch()
+            search.parked = parked(history.current)
+            refreshNavigation()
         }
         field.onOpenProfile = { [weak self] user in
             self?.showProfile(user, of: key, click: nil)
@@ -415,7 +423,8 @@ extension MainWindowController {
     }
 
     /// Escape in the field or the results: the results close, and the content area and focus are as they were before
-    /// search opened (3.6.6).
+    /// search opened (3.6.6). Escape on open results parks them first (the field's `onEscape`), so Forward shows them
+    /// again.
     func escapeSearch() {
         search?.parked = nil
         search?.landing = nil

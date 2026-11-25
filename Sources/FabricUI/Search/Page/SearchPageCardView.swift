@@ -7,307 +7,65 @@ package import Foundation
 internal import FabricStrings
 internal import FabricRichText
 
-/// A message card's excerpt before its full row is available (DESIGN.md 3.6.3, S17): at most three lines around
-/// the first match, "…" where text is left out, and "Show More" at the end of the last line when cut.
-nonisolated package struct SearchCardExcerpt {
-    /// The text drawn.
-    package let text: NSAttributedString
-    /// Whether text was left out, so the card offers Show More.
-    package let cut: Bool
-    /// The ranges of the drawn text that are marked.
-    package let marked: [NSRange]
-    /// The range of "Show More" in the drawn text, when cut.
-    package let showMore: NSRange?
-    /// How many lines it takes.
-    package let lines: Int
-    /// How tall each line is.
-    package let lineHeight: CGFloat
-
-    /// The link "Show More" carries.
-    package static let showMoreLink = "fabric-search:show-more"
-
-    /// The body of `text` with `matches` marked, `width` wide: whole when `whole` or when it fits three lines.
-    package static func make(
-        text: String, matches: [SearchMatchSpan], edited: Bool, width: CGFloat, whole: Bool, style: MessageStyle = .text
-    ) -> SearchCardExcerpt {
-        let typography = ExcerptTypography(style)
-        let string = text as NSString
-        let full = marked(string, matches: matches, from: 0, to: string.length, prefix: false, edited: edited, typography: typography)
-        let fullLines = lineCount(full.text, width: width, lineHeight: typography.lineHeight)
-        if whole || fullLines <= SearchPageMetrics.bodyLines {
-            return SearchCardExcerpt(text: full.text, cut: false, marked: full.marked, showMore: nil, lines: fullLines, lineHeight: typography.lineHeight)
-        }
-        // The lines shown are those around the first match: start at a word a little before it.
-        let first = matches.map(\.range.lowerBound).min() ?? 0
-        var start = 0
-        if first > 40 {
-            start = wordStart(in: string, before: first - 30)
-        }
-        var low = start + 1
-        var high = string.length
-        var best = cutExcerpt(string, matches: matches, from: start, to: low, edited: edited, typography: typography)
-        while low <= high {
-            let middle = (low + high) / 2
-            let end = wordEnd(in: string, at: middle)
-            let candidate = cutExcerpt(string, matches: matches, from: start, to: end, edited: edited, typography: typography)
-            if lineCount(candidate.text, width: width, lineHeight: typography.lineHeight) <= SearchPageMetrics.bodyLines {
-                best = candidate
-                low = middle + 1
-            } else {
-                high = middle - 1
-            }
-        }
-        return SearchCardExcerpt(
-            text: best.text, cut: true, marked: best.marked, showMore: best.showMore,
-            lines: lineCount(best.text, width: width, lineHeight: typography.lineHeight), lineHeight: typography.lineHeight)
-    }
-
-    /// How many lines `text` takes `width` wide.
-    private static func lineCount(_ text: NSAttributedString, width: CGFloat, lineHeight: CGFloat) -> Int {
-        guard width > 0, text.length > 0 else {
-            return 1
-        }
-        let bounds = text.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading])
-        return max(Int((bounds.height / lineHeight).rounded(.up)), 1)
-    }
-
-    /// `string` from `start` to `end`, "…" before it when it starts inside, " … Show More" after it.
-    private static func cutExcerpt(
-        _ string: NSString, matches: [SearchMatchSpan], from start: Int, to end: Int, edited: Bool, typography: ExcerptTypography
-    ) -> SearchCardExcerpt {
-        let part = marked(string, matches: matches, from: start, to: end, prefix: start > 0, edited: false, typography: typography)
-        let result = NSMutableAttributedString(attributedString: part.text)
-        result.append(NSAttributedString(string: " … ", attributes: typography.attributes()))
-        if edited {
-            result.append(NSAttributedString(string: "\(L10n.searchPageEdited()) ", attributes: typography.attributes(ink: .metaText)))
-        }
-        var link = typography.attributes(ink: .link)
-        link[.font] = FabricFont.font(size: 12.5, weight: .semibold, design: .standard)
-        link[.link] = showMoreLink
-        let words = L10n.searchPageShowMore()
-        let range = NSRange(location: result.length, length: (words as NSString).length)
-        result.append(NSAttributedString(string: words, attributes: link))
-        return SearchCardExcerpt(text: result, cut: true, marked: part.marked, showMore: range, lines: 0, lineHeight: typography.lineHeight)
-    }
-
-    /// `string` from `start` to `end` with the spans inside marked, "…" before it when `prefix`, "(edited)" after it.
-    private static func marked(
-        _ string: NSString, matches: [SearchMatchSpan], from start: Int, to end: Int, prefix: Bool, edited: Bool, typography: ExcerptTypography
-    ) -> (text: NSAttributedString, marked: [NSRange]) {
-        let lead = prefix ? "… " : ""
-        let offset = (lead as NSString).length - start
-        let result = NSMutableAttributedString(
-            string: lead + string.substring(with: NSRange(location: start, length: end - start)), attributes: typography.attributes())
-        var ranges: [NSRange] = []
-        let bold = FabricFont.font(size: typography.font.pointSize, weight: .semibold, design: .standard)
-        for span in matches where span.range.lowerBound >= start && span.range.upperBound <= end {
-            let range = NSRange(location: span.range.lowerBound + offset, length: span.range.count)
-            result.addAttributes([.backgroundColor: FabricColor.color(.searchMatchFill), .foregroundColor: FabricColor.color(.searchMatchText), .font: bold], range: range)
-            ranges.append(range)
-        }
-        if edited {
-            result.append(NSAttributedString(string: " \(L10n.searchPageEdited())", attributes: typography.attributes(ink: .metaText)))
-        }
-        return (result, ranges)
-    }
-
-    /// The start of the word at or after `index`.
-    private static func wordStart(in string: NSString, before index: Int) -> Int {
-        var at = max(index, 0)
-        while at > 0, !isSpace(string.character(at: at - 1)) {
-            at -= 1
-        }
-        return at
-    }
-
-    /// The end of the word before `index`, so a cut never splits a word.
-    private static func wordEnd(in string: NSString, at index: Int) -> Int {
-        var at = min(index, string.length)
-        while at > 0, at < string.length, !isSpace(string.character(at: at)) {
-            at -= 1
-        }
-        while at > 0, isSpace(string.character(at: at - 1)) {
-            at -= 1
-        }
-        return max(at, 1)
-    }
-
-    /// Whether a UTF-16 unit is white space.
-    private static func isSpace(_ unit: unichar) -> Bool {
-        unit == 0x20 || unit == 0x0A || unit == 0x09
-    }
-}
-
-/// The plain excerpt's font, ink and line height. A known notice uses the same role as its full row.
-nonisolated private struct ExcerptTypography {
-    /// The regular face used for plain excerpt text.
-    let font: NSFont
-    /// The body ink while drawing, in the view's appearance.
-    let ink: ColourRole
-    /// The exact height of an excerpt line.
-    let lineHeight: CGFloat
-
-    /// An ordinary excerpt uses the search page's metrics. A notice uses its body role.
-    init(_ style: MessageStyle) {
-        if style == .notice {
-            let role = TextRole.messageNotice
-            font = FabricFont.font(role)
-            ink = role.transcriptBodyInk
-            lineHeight = role.style.lineHeight() ?? SearchPageMetrics.bodyLine
-        } else {
-            font = FabricFont.font(size: 13.5, weight: .regular, design: .standard)
-            ink = .bodyText
-            lineHeight = SearchPageMetrics.bodyLine
-        }
-    }
-
-    /// Attributes for plain text, with a different ink for a styled part such as Show More.
-    func attributes(ink: ColourRole? = nil) -> [NSAttributedString.Key: Any] {
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.minimumLineHeight = lineHeight
-        paragraph.maximumLineHeight = lineHeight
-        paragraph.lineBreakMode = .byWordWrapping
-        return [.font: font, .foregroundColor: FabricColor.color(ink ?? self.ink), .paragraphStyle: paragraph]
-    }
-}
-
-/// A message card [C64] of the results page (S17), drawn as `search/022` draws them: the sender's 32 pt avatar, the bold
-/// name, the context and the time; the body with its marks and Show More; the files; the replies line.
-package final class SearchPageCardView: NSView {
-    /// The surface shared with attachments and loading results.
-    private let plate = searchResultPlate(onDraw: { SuiteRows.noteDraw("search-result-card") })
+/// A message result of the results page: the component library's one result card (`SearchResultCardView`), filled
+/// with the result's conversation line and its message drawn by the conversation's own row (`TimelineRowView`), the
+/// sender's picture, name and the date beside the name ("Jun 15th at 5:51 PM") in the same places on every card (the
+/// owner's report of 2026-11-24). The page gives the row its configuration (`showRow`); this class draws nothing.
+package final class SearchPageCardView: SearchResultCardView {
     /// The hit.
     package let result: SearchMessageResult
-    /// The sender's avatar.
-    private let avatar = AvatarView(side: SearchPageMetrics.avatar, surface: .card)
-    /// The name.
-    package let name = searchLabel(FabricFont.font(size: 13.5, weight: .bold, design: .standard))
-    /// The context symbol.
-    private let contextGlyph = DecorativeImageView()
-    /// The context.
-    package let context = searchLabel(FabricFont.font(size: 12, weight: .regular, design: .standard))
-    /// The time.
-    package let time = searchLabel(FabricFont.font(size: 12, weight: .regular, design: .standard))
-    /// The "On Server" chip.
-    private let serverChip: NSTextField = searchResultBadge()
-    /// The "Left" chip, for a conversation the person left, or "Not joined" for a public one they never joined.
-    package let leftChip: NSTextField = searchResultBadge()
-    /// The body.
-    package let body = SearchLinkTextView()
-    /// The file cards.
-    private var fileCards: [SearchPageFileCard] = []
-    /// The native action exposing additional file previews in this result.
-    private let moreFiles = SearchPageLink()
-    /// The same date and sender for every attachment in the fallback result.
-    private let fileSharedText: String
-    /// The replies line's faces.
-    package private(set) var faces: [AvatarView] = []
-    /// "4 replies".
-    package let replies = searchLabel(FabricFont.font(.replyCount))
-    /// "Last reply 3 days ago".
-    private let lastReply = searchLabel(FabricFont.font(.lastReply))
+    /// The message as its conversation draws it: every result's picture, name, date, text, files and replies.
+    package let row = TimelineRowView()
+    /// The date beside the sender's name: "Today at 12:22 PM", "Jun 15th, 2025 at 5:51 PM".
+    package let date: String
+    /// The full date and time VoiceOver reads and the date's help tag shows.
+    package let fullDate: String
+    /// The "Left" badge, for a conversation the person left, or "Not joined" for a public one they never joined.
+    package let leftChip: NSTextField
     /// Whether the whole message shows (Show More was pressed).
     package private(set) var whole = false
-    /// The excerpt laid out last.
-    package private(set) var excerpt: SearchCardExcerpt?
-    /// Whether the card is chosen: drawn so, and the selected cell for VoiceOver and every assistive application (the
-    /// real window's check of 2026-11-19 saw no change on any card when ⌘G or Find Next chose one).
-    package var chosen = false {
-        didSet {
-            updatePlateState()
-            setAccessibilitySelected(chosen)
-        }
-    }
-    /// Whether the pointer is over it.
-    package var hovered = false {
-        didSet { updatePlateState() }
-    }
-    /// The pointer's press: a click acts on its release inside the card, never on the press (B-124).
-    private var press = ClickRelease()
+    /// Whether the row has been given its message.
+    package private(set) var drawsRow = false
     /// Told when Show More grew the card.
     package var grew: () -> Void = {}
-    /// The message as its conversation draws it (`TimelineRowView`), once its item and prepared text are known: its
-    /// sender's picture, name and time, pills, links, code, emoji and formatting, its files and its thread's replies.
-    package let row = TimelineRowView()
-    /// "Show More" under the row while three lines cut the message.
-    package let rowShowMore = SearchPageLink()
-    /// Whether the card draws its message through `row`.
-    package private(set) var drawsRow = false
-    /// The row's height.
-    private var rowHeight: CGFloat = 0
     /// The message facts used for speech, available as soon as the store read returns.
     private var descriptionItem: (TimelineItem, TimelineRowContext)?
-    /// Told a click on the card and its count (a double click opens it).
-    package var clicked: (Int) -> Void = { _ in }
 
     /// A card of `result`, dated against `now` in `style`.
     package init(result: SearchMessageResult, now: Date, style: RelativeTimeStyle, formatter: TimeFormatter, locale: Locale) {
         self.result = result
-        fileSharedText = SearchPageWords.sharedBy(result.senderName, on: result.record.sent, now: now, style: style)
-        super.init(frame: .zero)
-        addSubview(plate)
-        name.stringValue = result.senderName
-        name.textColor = FabricColor.color(.nameText)
-        contextGlyph.image = FabricSymbol.image(SymbolUse(SearchWords.contextSymbol(result.context), 11))
-        contextGlyph.contentTintColor = FabricColor.color(.metaText)
-        context.stringValue = SearchWords.context(result.context)
+        date = SearchPageWords.cardTime(result.record.sent, now: now, style: style, formatter: formatter)
+        fullDate = TimelineRowLines.fullTime(of: SearchPageCardView.instant(of: result.record.sent), locale: locale)
+        let glyph = DecorativeImageView()
+        glyph.contentTintColor = FabricColor.color(.metaText)
+        let context = searchLabel(FabricFont.font(size: 12, weight: .regular, design: .standard))
         context.textColor = FabricColor.color(.metaText)
-        time.stringValue = SearchPageWords.cardTime(result.record.sent, now: now, style: style, formatter: formatter)
-        time.textColor = FabricColor.color(.metaText)
-        time.alignment = .right
-        serverChip.stringValue = L10n.searchOnServerChip()
-        serverChip.isHidden = result.found != .serverOnly
-        leftChip.stringValue = result.standing.conversation == .notJoined ? L10n.searchPageNotJoinedChip() : L10n.searchPageLeftChip()
+        let serverChip = searchResultBadge()
+        leftChip = searchResultBadge()
         leftChip.alignment = .center
-        leftChip.isHidden = result.standing.conversation == .joined
-        body.followed = { [weak self] link in
-            if link == SearchCardExcerpt.showMoreLink {
-                self?.showWhole()
-            }
+        let fold = SearchPageLink()
+        fold.show(L10n.searchPageShowMore(), size: 12.5, chevron: false)
+        let metrics = SearchResultCardView.Metrics(
+            top: SearchPageMetrics.cardPadding, side: SearchPageMetrics.cardSide, contextLine: SearchPageMetrics.contextLine,
+            contextGap: SearchPageMetrics.contextGap, glyphSide: SearchPageMetrics.contextGlyph, glyphGap: SearchPageMetrics.contextGlyphGap,
+            badgeGap: SearchPageMetrics.badgeGap, badgeInset: SearchPageMetrics.badgeInset, labelHeight: SearchPageMetrics.contextLabel,
+            bottom: SearchPageMetrics.resultBottom)
+        let parts = SearchResultCardView.Parts(
+            plate: searchResultPlate(onDraw: { SuiteRows.noteDraw("search-result-card") }), glyph: glyph, context: context,
+            badges: [serverChip, leftChip], fold: fold)
+        super.init(metrics: metrics, parts: parts)
+        let left = switch result.standing.conversation {
+        case .joined: ""
+        case .left: L10n.searchPageLeftChip()
+        case .notJoined: L10n.searchPageNotJoinedChip()
         }
+        showContext(
+            glyph: FabricSymbol.image(SymbolUse(SearchWords.contextSymbol(result.context), 11)), text: SearchWords.context(result.context),
+            badges: [result.found == .serverOnly ? L10n.searchOnServerChip() : "", left])
         row.isHidden = true
-        rowShowMore.isHidden = true
-        rowShowMore.show(L10n.searchPageShowMore(), size: 12.5, chevron: false)
-        rowShowMore.target = self
-        rowShowMore.action = #selector(rowShowMorePressed(_:))
-        for view in [avatar, name, contextGlyph, context, serverChip, leftChip, time, body, row, rowShowMore] as [NSView] {
-            addSubview(view)
-        }
-        fileCards = result.files.prefix(2).map { SearchPageFileCard(file: $0, shared: fileSharedText) }
-        fileCards.forEach(addSubview)
-        moreFiles.isHidden = result.files.count <= fileCards.count
-        if !moreFiles.isHidden {
-            moreFiles.show(L10n.searchPageMoreFiles(count: result.files.count - fileCards.count), size: 12.5, chevron: false)
-            moreFiles.target = self
-            moreFiles.action = #selector(showMoreFiles(_:))
-            addSubview(moreFiles)
-        }
-        if let thread = result.replies {
-            faces = thread.repliers.prefix(4).map { _ in AvatarView(side: RowInteractionsLayout.replierSide, surface: .card) }
-            faces.forEach(addSubview)
-            replies.stringValue = SearchPageWords.replies(thread.count)
-            replies.textColor = FabricColor.color(.link)
-            lastReply.stringValue = SearchPageWords.lastReply(thread.last, now: now, locale: locale)
-            lastReply.textColor = FabricColor.color(.metaText)
-            addSubview(replies)
-            addSubview(lastReply)
-        }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.cell)
-        showPeople(from: nil)
-    }
-
-    /// Draws the record's faces while the full message is being prepared, or if the event is unavailable here.
-    func showPeople(from avatars: (any RoomAvatarImages)?) {
-        let room = result.record.room
-        avatar.show(person: result.record.sender, in: room, from: avatars)
-        if let thread = result.replies {
-            for (face, replier) in zip(faces, thread.repliers) {
-                if let user = replier.user {
-                    face.show(person: user, in: room, from: avatars)
-                }
-            }
-        }
+        unfold = { [weak self] in self?.showWhole() }
+        speech = { [weak self] in self?.spoken ?? "" }
+        messagePress = { [weak self] point in self?.press(at: point) }
     }
 
     /// Cards are built in code only.
@@ -315,7 +73,24 @@ package final class SearchPageCardView: NSView {
         nil
     }
 
-    /// What VoiceOver reads (3.6.6): context, sender, time, body, "4 replies", then "on server" where it applies.
+    /// The server's instant of a date.
+    private static func instant(of date: Date) -> ServerInstant {
+        ServerInstant(milliseconds: Int64((date.timeIntervalSince1970 * 1_000).rounded()))
+    }
+
+    /// The row's text when a press at `point` (in the row) lands on a link or pill of it; nil leaves it to the card.
+    private func press(at point: CGPoint) -> NSView? {
+        let text = row.textView
+        let textPoint = text.convert(point, from: row)
+        // Prepared regions can arrive before AppKit places the row. Only the visible text can take a press.
+        guard drawsRow, !row.isHidden, !text.isHidden, text.bounds.contains(textPoint), text.activatesRegion(at: textPoint) else {
+            return nil
+        }
+        return text
+    }
+
+    /// What VoiceOver reads (3.6.6): context, sender, the full date and time, body, "4 replies", then "on server" and
+    /// the conversation's standing where they apply.
     package var spoken: String {
         let header = descriptionItem.flatMap { TimelineRowHeader.header(of: $0.0.content) }
         let sender: String
@@ -324,7 +99,7 @@ package final class SearchPageCardView: NSView {
         } else {
             sender = result.senderName
         }
-        var parts = [context.stringValue, sender, time.stringValue]
+        var parts = [SearchWords.context(result.context), sender, fullDate]
         if let (item, rowContext) = descriptionItem, let header {
             parts += TimelineRowDescription.eventDetails(of: item, header: header, context: rowContext, spoilers: spoilers)
         } else {
@@ -350,11 +125,6 @@ package final class SearchPageCardView: NSView {
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
-    /// Reads the same label that Find Next and Find Previous announce.
-    package override func accessibilityLabel() -> String? {
-        spoken
-    }
-
     /// Before the text is drawn, any spoiler is still covered.
     private var spoilers: SpoilerSpeech {
         !drawsRow || row.textView.text == nil || row.textView.hasCoveredSpoiler ? .hidden : .revealed
@@ -365,287 +135,33 @@ package final class SearchPageCardView: NSView {
         descriptionItem = (item, context)
     }
 
-    /// Shows the whole message (Show More).
+    /// Shows the whole message (Show More), in place, in the frame the press is answered in.
     package func showWhole() {
         guard !whole else {
             return
+        }
+        if let window = FormKit.window(of: self), let responder = window.firstResponder as? NSView, responder.isDescendant(of: self) {
+            window.selectKeyView(following: responder)
         }
         whole = true
         grew()
     }
 
-    /// Draws the message through the timeline's row with `configuration`, `height` tall, its matched words marked; "Show
-    /// More" under it when `cut`. Nil goes back to the card's own drawing of the record (the message is not on this Mac).
+    /// Draws the message through the conversation's row with `configuration`, `height` tall, its matched words marked,
+    /// with Show More under it while `cut`; nil shows no message (a page without the window's text layout).
     package func showRow(_ configuration: TimelineRowConfiguration?, height: CGFloat, cut: Bool, marks: [String]) {
         drawsRow = configuration != nil
-        rowHeight = height
         if let configuration {
             row.configure(configuration)
             row.textView.matches = marks
         }
         row.isHidden = !drawsRow
-        rowShowMore.isHidden = !drawsRow || !cut || whole
-        for part in [avatar, name, body] as [NSView] {
-            part.isHidden = drawsRow
-        }
-        for part in fileCards as [NSView] + faces as [NSView] + [replies, lastReply] {
-            part.isHidden = drawsRow
-        }
-        moreFiles.isHidden = drawsRow || result.files.count <= fileCards.count
-        needsLayout = true
+        showMessage(drawsRow ? row : nil, height: height, foldX: TimelineRowMetrics.textLeading, folded: cut && !whole)
     }
 
     /// The width of the timeline row's text in a card `width` wide.
     package static func rowTextWidth(_ width: CGFloat) -> CGFloat {
         TimelineRowMetrics.textWidth(inTableOf: width)
-    }
-
-    /// The context line's height above the row.
-    static let contextLine: CGFloat = 18
-
-    /// Show More under the row grows the card to the whole message.
-    @objc private func rowShowMorePressed(_ sender: Any?) {
-        showWhole()
-    }
-
-    /// Reveals the remaining previews inside the same result without opening a conversation.
-    @objc private func showMoreFiles(_ sender: Any?) {
-        guard !moreFiles.isHidden else { return }
-        if let window = FormKit.window(of: moreFiles), window.firstResponder === moreFiles {
-            window.selectKeyView(following: moreFiles)
-        }
-        let added = result.files.dropFirst(fileCards.count).map { SearchPageFileCard(file: $0, shared: fileSharedText) }
-        added.forEach(addSubview)
-        fileCards += added
-        moreFiles.isHidden = true
-        grew()
-    }
-
-    /// The height occupied by the currently visible fallback previews.
-    private var fileStackHeight: CGFloat {
-        let bands = (fileCards.count + 1) / 2
-        let gap = SearchPageMetrics.attachmentTop
-        return CGFloat(bands) * SearchPageMetrics.fileCard + CGFloat(max(bands - 1, 0)) * gap
-    }
-
-    /// The text column's width in a card `width` wide.
-    private static func textWidth(_ width: CGFloat) -> CGFloat {
-        max(width - 2 * SearchPageMetrics.cardSide - SearchPageMetrics.avatar - SearchPageMetrics.avatarGap, 1)
-    }
-
-    /// The card's height `width` wide, laying its body out.
-    package func height(forWidth width: CGFloat) -> CGFloat {
-        if drawsRow {
-            let more: CGFloat = rowShowMore.isHidden ? 0 : 18
-            return SearchPageMetrics.cardPadding + Self.contextLine + 2 + rowHeight + more + SearchPageMetrics.cardBottom - 6
-        }
-        let excerpt = makeExcerpt(width: Self.textWidth(width))
-        self.excerpt = excerpt
-        let bodyTop = SearchPageMetrics.cardPadding + Self.contextLine + 2
-        var height = bodyTop + SearchPageMetrics.nameLine + SearchPageMetrics.bodyTop + CGFloat(excerpt.lines) * excerpt.lineHeight
-        if !fileCards.isEmpty {
-            height += SearchPageMetrics.attachmentTop + fileStackHeight
-            if !moreFiles.isHidden { height += SearchPageMetrics.attachmentTop + SearchPageMetrics.metaLine }
-        }
-        if result.replies != nil {
-            height += SearchPageMetrics.attachmentTop + RowInteractionsLayout.repliesHeight
-        }
-        height = max(height, bodyTop + SearchPageMetrics.avatar)
-        return height + SearchPageMetrics.cardBottom
-    }
-
-    /// Places the parts.
-    override package func layout() {
-        super.layout()
-        plate.frame = bounds
-        if drawsRow {
-            layoutRow()
-            return
-        }
-        time.isHidden = false
-        let width = bounds.width
-        let side = SearchPageMetrics.cardSide
-        let top = SearchPageMetrics.cardPadding + Self.contextLine + 2
-        layoutContext(endingAt: width - side)
-        avatar.frame = CGRect(x: side, y: top, width: SearchPageMetrics.avatar, height: SearchPageMetrics.avatar)
-        let textX = avatar.frame.maxX + SearchPageMetrics.avatarGap
-        let textWidth = Self.textWidth(width)
-        time.sizeToFit()
-        let timeWidth = ceil(time.frame.width)
-        time.frame = CGRect(x: width - side - timeWidth, y: top + 1, width: timeWidth, height: 16)
-        let room = max(time.frame.minX - 12 - textX, 0)
-        let nameWidth = min(ceil(name.fittingSize.width), room)
-        name.frame = CGRect(x: textX, y: top - 1, width: nameWidth, height: SearchPageMetrics.nameLine)
-        let excerpt = excerpt ?? makeExcerpt(width: textWidth)
-        let bodyY = name.frame.maxY + SearchPageMetrics.bodyTop
-        body.frame = CGRect(x: textX, y: bodyY, width: textWidth, height: CGFloat(excerpt.lines) * excerpt.lineHeight)
-        body.show(excerpt.text, links: excerpt.showMore.map { [SearchTextLink(range: $0, link: SearchCardExcerpt.showMoreLink)] } ?? [])
-        var y = body.frame.maxY
-        if !fileCards.isEmpty {
-            y += SearchPageMetrics.attachmentTop
-            let gap = SearchPageMetrics.attachmentTop
-            let column = fileCards.count == 1 ? textWidth : max(textWidth - gap, 0) / 2
-            let cardWidth = min(column, SearchPageMetrics.fileCardMaxWidth)
-            let band = SearchPageMetrics.fileCard + gap
-            for (index, card) in fileCards.enumerated() {
-                let x = textX + CGFloat(index % 2) * (cardWidth + gap)
-                card.frame = CGRect(x: x, y: y + CGFloat(index / 2) * band, width: cardWidth, height: SearchPageMetrics.fileCard)
-            }
-            y += fileStackHeight
-            if !moreFiles.isHidden {
-                y += gap
-                let width = min(moreFiles.intrinsicContentSize.width, textWidth)
-                moreFiles.frame = CGRect(x: textX, y: y, width: width, height: SearchPageMetrics.metaLine)
-                y += SearchPageMetrics.metaLine
-            }
-        }
-        if result.replies != nil {
-            y += SearchPageMetrics.attachmentTop
-            let side = RowInteractionsLayout.replierSide
-            let line = RowInteractionsLayout.repliesHeight
-            let faceGap = FabricMetric[.repliersGap]
-            let labelGap = FabricMetric[.repliesGap]
-            let end = textX + textWidth
-            var faceX = textX
-            for face in faces {
-                face.frame = CGRect(x: faceX, y: y + (line - side) / 2, width: side, height: side)
-                faceX += side + faceGap
-            }
-            replies.sizeToFit()
-            let countX = faces.last.map { $0.frame.maxX + labelGap } ?? textX
-            replies.frame.origin = CGPoint(x: countX, y: y + (line - replies.frame.height) / 2)
-            replies.frame.size.width = min(replies.frame.width, max(end - countX, 0))
-            lastReply.sizeToFit()
-            let lastX = replies.frame.maxX + labelGap
-            lastReply.frame.origin = CGPoint(x: lastX, y: y + (line - lastReply.frame.height) / 2)
-            lastReply.frame.size.width = min(lastReply.frame.width, max(end - lastX, 0))
-        }
-    }
-
-    /// The text-only card before the full event's row is available.
-    private func makeExcerpt(width: CGFloat) -> SearchCardExcerpt {
-        SearchCardExcerpt.make(text: result.record.text, matches: result.matches, edited: result.edited, width: width, whole: whole, style: result.bodyStyle)
-    }
-
-    /// The context line, the shared message row, then Show More while cut. The context supplies a time only when the row has none.
-    private func layoutRow() {
-        let width = bounds.width
-        let side = SearchPageMetrics.cardSide
-        let top = SearchPageMetrics.cardPadding
-        row.frame = CGRect(x: 0, y: top + Self.contextLine + 2, width: width, height: rowHeight)
-        row.layoutSubtreeIfNeeded()
-        time.isHidden = !row.timeLink.isHidden
-        time.sizeToFit()
-        let timeWidth = ceil(time.frame.width)
-        time.frame = CGRect(x: width - side - timeWidth, y: top, width: timeWidth, height: 16)
-        layoutContext(endingAt: time.isHidden ? width - side : time.frame.minX - 12)
-        if !rowShowMore.isHidden {
-            let more = rowShowMore.intrinsicContentSize
-            rowShowMore.frame = CGRect(x: TimelineRowMetrics.textLeading, y: row.frame.maxY, width: more.width, height: more.height)
-        }
-    }
-
-    /// The same conversation context precedes a local message and a remote excerpt.
-    private func layoutContext(endingAt contextEnd: CGFloat) {
-        let side = SearchPageMetrics.cardSide
-        let top = SearchPageMetrics.cardPadding
-        contextGlyph.frame = CGRect(x: side, y: top + 1, width: 13, height: 13)
-        let x = side + 17
-        let contextWidth = min(ceil(context.fittingSize.width), max(contextEnd - x, 0))
-        context.frame = CGRect(x: x, y: top, width: contextWidth, height: 16)
-        var chipX = context.frame.maxX + 6
-        for chip in [serverChip, leftChip] where !chip.isHidden {
-            let chipWidth = ceil(chip.fittingSize.width) + 12
-            chip.frame = CGRect(x: chipX, y: top, width: chipWidth, height: 16)
-            chipX = chip.frame.maxX + 6
-        }
-    }
-
-    /// A click on a link or pill of the message goes to the message's text, which opens it as the conversation does;
-    /// every other click is the card's (it chooses the result). The point is in the superview's coordinates and every
-    /// view of the page is flipped, so the frame's origin takes it to the card's.
-    override package func hitTest(_ point: NSPoint) -> NSView? {
-        guard !isHidden, frame.contains(point) else {
-            return nil
-        }
-        let local = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
-        if drawsRow {
-            let text = row.textView
-            let textPoint = text.convert(local, from: self)
-            // Prepared regions can arrive before AppKit places the row. Only the visible text can take a press.
-            if row.frame.contains(local), !text.isHidden, text.bounds.contains(textPoint), text.activatesRegion(at: textPoint) {
-                return text
-            }
-            if !rowShowMore.isHidden, rowShowMore.frame.contains(local) {
-                return rowShowMore
-            }
-            return self
-        }
-        if !moreFiles.isHidden, moreFiles.frame.contains(local) {
-            return moreFiles
-        }
-        if let hit = super.hitTest(point), hit is SearchLinkTextView {
-            return hit
-        }
-        return self
-    }
-
-    /// The selected outline takes precedence while the pointer is over the result.
-    private func updatePlateState() {
-        plate.state = press.pressed ? .pressed : chosen ? .selected : hovered ? .hovered : .resting
-    }
-
-    /// Colours follow the appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsLayout = true
-        needsDisplay = true
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
-    /// The click that only brings Fabric forward does nothing.
-    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        false
-    }
-
-    /// A press shows the pressed face and does nothing else yet: the release acts (B-124).
-    override package func mouseDown(with event: NSEvent) {
-        press.press(inside: contains(event))
-        updatePlateState()
-    }
-
-    /// Dragging out of the card cancels the press, even if the pointer comes back before the release.
-    override package func mouseDragged(with event: NSEvent) {
-        guard press.pressed, !contains(event) else { return }
-        press.press(inside: false)
-        updatePlateState()
-    }
-
-    /// A release inside the card after a press on it chooses the card; the second release of a double click opens it.
-    override package func mouseUp(with event: NSEvent) {
-        let acts = press.release(inside: contains(event))
-        updatePlateState()
-        if acts { clicked(event.clickCount) }
-    }
-
-    /// Whether `event` lies over the card.
-    private func contains(_ event: NSEvent) -> Bool {
-        bounds.contains(convert(event.locationInWindow, from: nil))
-    }
-
-    /// The pointing hand over the card.
-    override package func resetCursorRects() {
-        addCursorRect(bounds, cursor: .pointingHand)
-    }
-
-    /// VoiceOver's press chooses the card.
-    override package func accessibilityPerformPress() -> Bool {
-        clicked(1)
-        return true
     }
 }
 

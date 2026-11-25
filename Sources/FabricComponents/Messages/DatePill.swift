@@ -388,6 +388,21 @@ package final class DatePillView: NSView {
         needsDisplay = true
     }
 
+    /// Runs `draw` (a picture of the window drawn with `cacheDisplay`) with a floating glass pill painted as its opaque
+    /// capsule, the fill used where transparency is reduced: `cacheDisplay` does not draw the native glass, so the picture
+    /// showed the date without its capsule. The glass comes back before this returns, in the same turn.
+    package func paintingOpaque(_ draw: () -> Void) {
+        guard material == .glass, case .sticky = presentation else {
+            draw()
+            return
+        }
+        material = .opaque
+        refreshGlass()
+        draw()
+        material = .glass
+        refreshGlass()
+    }
+
     /// Gives the native control the exact rectangle and name used by the painted face.
     private func placeButton() {
         guard !isDeparting, menuSource != nil, let pill = presentation.pill else {
@@ -469,8 +484,12 @@ package final class DatePillView: NSView {
         DatePillGlassLabels { [weak self] in self?.drawGlassLabels() }
     }
 
-    /// The material hosts the same glyphs at the exact same points as its content counterpart.
+    /// The material hosts the same glyphs at the exact same points as its content counterpart, only while the glass shows:
+    /// a picture of the window drawn with `cacheDisplay` (the conversation pane's picture while it switches) drew the
+    /// hidden glass's labels at the pill's origin made zero, a second date at the pane's leading edge on every divider's
+    /// line (the owner's recording of 2026-11-24).
     private func drawGlassLabels() {
+        guard !glass.isHidden, material == .glass, case .sticky = presentation else { return }
         guard let pill = presentation.pill, let context = NSGraphicsContext.current?.cgContext else { return }
         let colours = palette(NSAppearance.currentDrawing())
         context.saveGState()

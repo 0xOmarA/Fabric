@@ -150,9 +150,13 @@ nonisolated package struct AgentActivityReader: Sendable {
             let name: UserText? = if let event = detail.event { await attachmentName(account, event) } else { nil }
             action = AgentActivityWords.mediaRead(name: name, bytes: detail.bytes)
         }
-        return AgentActivityEntry(
+        var entry = AgentActivityEntry(
             id: row.seq, at: row.at.map(AgentAppsReader.date), app: app, account: account, action: action, conversation: conversation,
             result: AgentActivityWords.result(row.outcome, count: row.count))
+        if let key = row.account, let room = detail?.room {
+            entry.place = AgentActivityPlace(account: key, room: room)
+        }
+        return entry
     }
 
     /// The conversation the row's sealed detail names, opened under `account`'s key for the row's own seq; `nil` when

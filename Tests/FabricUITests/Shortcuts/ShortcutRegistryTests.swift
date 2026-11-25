@@ -360,7 +360,8 @@ struct ShortcutRegistryTests {
         #expect(MenuKeyEquivalent(of: item) == command.defaultKeys.first)
     }
 
-    /// Each command's menu, Help row and Settings presentation follow assignment, clear and restore.
+    /// Each command's menu, Help row and Settings presentation follow assignment, clear and restore. The menu's keys are
+    /// the ones its items answer: a shown item's, and a hidden item's that carries a further key (A147).
     @Test func everyCommandProjectsItsCurrentBinding() {
         // Arrange
         let bindings = ShortcutBindings()
@@ -375,7 +376,7 @@ struct ShortcutRegistryTests {
         // Act
         for command in commands {
             let menuKeys = {
-                items[command.id, default: []].filter { !$0.isHidden }.compactMap(MenuKeyEquivalent.init(of:))
+                items[command.id, default: []].filter { !$0.isHidden || $0.allowsKeyEquivalentWhenHidden }.compactMap(MenuKeyEquivalent.init(of:))
             }
             let bound = bindings.set([key], for: command)
             let panel = ShortcutCatalog.panelRows(bindings: bindings, commands: [command])

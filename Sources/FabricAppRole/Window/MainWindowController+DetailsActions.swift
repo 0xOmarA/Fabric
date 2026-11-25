@@ -458,7 +458,7 @@ extension MainWindowController {
     }
 
     /// A person's name as the open details show it: the member row's, the panel's, else the user ID.
-    private func personName(of user: UserId) -> String {
+    func personName(of user: UserId) -> String {
         if let member = details.feed?.shown?.groups.flatMap(\.members).first(where: { $0.id == user }) {
             return member.name
         }
@@ -631,7 +631,7 @@ extension MainWindowController {
                 return found
             }.value
             return named.map { room, name in
-                DetailsConversationEntry(room: room, name: name.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? room.rawValue)
+                DetailsConversationEntry(room: room, name: name.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? L10n.roomTitleUnnamed())
             }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         } catch {
             Log.ui.error("a space's addable conversations could not be read: \(cases: error)")

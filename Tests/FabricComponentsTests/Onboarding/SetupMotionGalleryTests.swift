@@ -3,28 +3,10 @@ import FabricComponents
 import QuartzCore
 import Testing
 
-/// Checks the setup page transition used by sign-in and the registration host.
+/// Checks the refused field's shake used by sign-in and the registration host; a page change has no motion of its
+/// own (DECISIONS.md, Motion).
 @MainActor
 struct SetupMotionGalleryTests {
-    /// Forward and Back follow different directions at the standard time.
-    @Test(arguments: ComponentGalleryAppearance.allCases, [true, false])
-    func standardMotionFadesAndSlides(_ appearance: ComponentGalleryAppearance, forward: Bool) throws {
-        // Arrange
-        let page = ProbePage()
-        page.appearance = NSAppearance(named: appearance.appearance)
-        page.wantsLayer = true
-
-        // Act
-        SetupPageTransition.crossfade(on: page, direction: forward ? .forward : .backward, duration: 0.25, includeSlide: true)
-        let fade = try #require(page.transitions.animations[SetupPageTransition.opacityKey] as? CATransition)
-        let slide = try #require(page.transitions.animations[SetupPageTransition.positionKey] as? CABasicAnimation)
-
-        // Assert
-        #expect(fade.type == .fade && fade.duration == 0.25)
-        #expect(slide.fromValue as? CGFloat == (forward ? 8 : -8))
-        #expect(slide.toValue as? CGFloat == 0 && slide.isAdditive && slide.duration == fade.duration)
-    }
-
     /// AppKit receives three six-point oscillations in the measured refusal interval.
     @Test func refusalShakesAroundTheRestingFrame() throws {
         // Arrange
@@ -40,24 +22,6 @@ struct SetupMotionGalleryTests {
         #expect(shake.keyPath == "position" && shake.isAdditive)
         #expect(shake.duration == 0.3)
         #expect(points == [0, -6, 6, -6, 6, -6, 6, 0])
-    }
-
-    /// Reduced motion crossfades only, even if it replaces a slide already in progress.
-    @Test(arguments: ComponentGalleryAppearance.allCases)
-    func reducedMotionOnlyCrossfades(_ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
-        let page = ProbePage()
-        page.appearance = NSAppearance(named: appearance.appearance)
-        page.wantsLayer = true
-        SetupPageTransition.crossfade(on: page, direction: .forward, duration: 0.25, includeSlide: true)
-
-        // Act
-        SetupPageTransition.crossfade(on: page, direction: .backward, duration: 0.15, includeSlide: false)
-        let fade = try #require(page.transitions.animations[SetupPageTransition.opacityKey] as? CATransition)
-
-        // Assert
-        #expect(fade.type == .fade && fade.duration == 0.15)
-        #expect(page.transitions.animations[SetupPageTransition.positionKey] == nil)
     }
 
     /// An unmounted page whose backing layer records the real component's submitted transitions.

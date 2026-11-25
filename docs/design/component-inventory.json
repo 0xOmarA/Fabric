@@ -804,7 +804,7 @@
     "owners": [
       "Sources/FabricComponents/Onboarding/SetupPageTransition.swift"
     ],
-    "call": "\\bSetupPageTransition\\.(?:crossfade|slide)\\s*\\(",
+    "call": "\\bSetupPageTransition\\.shake\\s*\\(",
     "bypass": "\\b(?:class|struct|enum)\\s+SetupPageTransition\\s*[:{]"
   },
   {
@@ -1755,14 +1755,6 @@
     "bypass": "\\b(?:class|struct)\\s+(?:MessageExplanationView)\\s*[:{]"
   },
   {
-    "name": "RightCardTransition",
-    "owners": [
-      "Sources/FabricComponents/Shell/RightCardTransition.swift"
-    ],
-    "call": "\\bRightCardTransition\\s*\\(",
-    "bypass": "\\bclass\\s+\\w*RightCardTransition\\w*\\s*[:{]"
-  },
-  {
     "name": "ReactionPickerPlacement",
     "owners": [
       "Sources/FabricComponents/Messages/ReactionPickerPlacement.swift"
@@ -1974,6 +1966,14 @@
     ],
     "call": "\\b(?:SearchResultPlateView|searchResultPlate)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*SearchResultPlateView\\w*\\s*[:{]"
+  },
+  {
+    "name": "SearchResultCardView",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchResultCardView.swift"
+    ],
+    "call": "(?:\\bSearchResultCardView\\s*\\(|:\\s*SearchResultCardView\\b)",
+    "bypass": "\\bSearchCardExcerpt\\b|\\bExcerptTypography\\b|(?:class|struct)\\s+\\w*SearchResultCardView\\w*\\s*[:{]"
   },
   {
     "name": "SearchResultBadge",
@@ -2986,14 +2986,6 @@
     "bypass": "\\bclass\\s+TranscriptLoadStateView\\s*:"
   },
   {
-    "name": "MessageBodyExpandButton",
-    "owners": [
-      "Sources/FabricComponents/Messages/MessageBodyExpandButton.swift"
-    ],
-    "call": "\\bMessageBodyExpandButton\\s*\\(",
-    "bypass": "\\bclass\\s+MessageBodyExpandButton\\b"
-  },
-  {
     "name": "FormFileChoice",
     "owners": [
       "Sources/FabricComponents/Forms/FormFileChoice.swift"
@@ -3041,5 +3033,13 @@
     ],
     "call": "\\b(?:ControlClickReach|RailTabReach)\\s*\\(",
     "bypass": "\\b(?:class|struct)\\s+\\w*ControlClickReach\\w*\\s*[:{]"
+  },
+  {
+    "name": "FormRowPlaceholder",
+    "owners": [
+      "Sources/FabricComponents/Forms/FormRowPlaceholder.swift"
+    ],
+    "call": "\\bFormRowPlaceholder\\s*\\(",
+    "bypass": "\\bstruct\\s+\\w*FormRowPlaceholder\\b"
   }
 ]

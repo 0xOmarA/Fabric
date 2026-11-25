@@ -6,7 +6,7 @@ package import FabricPresentation
 internal import FabricProtocol
 internal import FabricStore
 internal import FabricStrings
-internal import FabricSync
+package import FabricSync
 
 /// One navigation row of the list pane ([C34 Sidebar row], DESIGN.md 3.4.4): reused, manually framed, one
 /// accessibility element reading "name, counts, state, preview".
@@ -463,13 +463,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             // their default avatar from their user ID until it arrives or when they have none, also after they left; the
             // neutral tile while the person is not known yet; a group its first member's (`ConversationFaces`). A room,
             // and a group with its own photo until the photo arrives, shows the room's monogram (C28 rules 3 and 4).
-            let monogram = AvatarContent.roomMonogram(roomID: item.id.rawValue, name: title)
-            let fallback: AvatarContent = switch item.face {
-            case .person(let user) where leading != .groupPhoto: .defaultAvatar(userID: user)
-            case .group(let lead, _) where leading != .groupPhoto: .defaultAvatar(userID: lead)
-            case .personNotKnown where leading != .groupPhoto: .personNotKnown
-            case .person, .group, .personNotKnown, .room: monogram
-            }
+            let fallback = leading == .groupPhoto
+                ? AvatarContent.roomMonogram(roomID: item.id.rawValue, name: title)
+                : AvatarContent.conversation(face: item.face, roomID: item.id.rawValue, title: title)
             let photo = photo(of: item)
             avatar.show(fallback, photo: photo?.inGroupGlyph == false ? photo?.uri : nil, from: avatars)
             let lead = item.groupLead.map { AvatarContent.defaultAvatar(userID: $0) } ?? .personNotKnown
@@ -654,9 +650,31 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         countTile?.avatar.releasePhoto()
     }
 
-    /// The selection changed: the name's weight and every colour follow.
+    /// While the window holds the list's selected look (a conversation switch whose pane does not show the next
+    /// conversation yet, DECISIONS "Motion" rule 4), whether this row looks selected; nil follows the table's selection.
+    package var heldSelected: Bool? {
+        didSet {
+            guard heldSelected != oldValue else {
+                return
+            }
+            restyle()
+            needsDisplay = true
+        }
+    }
+
+    /// Whether the row draws as selected: the held look while the window holds it, else the table's selection. The name's
+    /// weight and every colour follow a change.
     package override var isSelected: Bool {
-        didSet { if isSelected != oldValue { restyle() } }
+        get {
+            heldSelected ?? super.isSelected
+        }
+        set {
+            let before = isSelected
+            super.isSelected = newValue
+            if isSelected != before {
+                restyle()
+            }
+        }
     }
 
     /// The row draws its own selected plate and colours every part itself, so its parts keep the normal background
@@ -1409,6 +1427,21 @@ nonisolated package enum RoomListDensity: Sendable, Equatable {
         switch self {
         case .standard: StandardRowGeometry.height(previewLines: previewLines)
         case .compact: FabricMetric.listRowPitch(listSize)
+        }
+    }
+}
+
+extension AvatarContent {
+    /// The picture of a conversation the account is in, by who it is drawn as (C28; `ConversationFaces`): a person's
+    /// conversation its person's default avatar until their photo arrives, a group its first other member's, the neutral
+    /// tile while the person is not known yet, a room its monogram. The sidebar's rows and the space's conversation list
+    /// draw a conversation by this one rule (the owner's report of 2026-11-24).
+    package static func conversation(face: ConversationFace?, roomID: String, title: String) -> AvatarContent {
+        switch face {
+        case .person(let user): .defaultAvatar(userID: user)
+        case .group(let lead, _): .defaultAvatar(userID: lead)
+        case .personNotKnown: .personNotKnown
+        case .room, nil: .roomMonogram(roomID: roomID, name: title)
         }
     }
 }

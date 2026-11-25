@@ -59,28 +59,49 @@ nonisolated package enum FindMeSheetState: Sendable, Hashable {
 }
 
 /// One address of the email and phone card with its find-me box (3.24.2): the box, then the address, truncated in the
-/// middle with the whole address as its tooltip.
+/// middle with the whole address as its tooltip. A box whose state Fabric has not asked the identity server for shows
+/// the mixed state, never an unchecked box (C-285).
 struct FindMeAddressRow: View {
     /// The form.
     let model: AccountFormModel
     /// The address.
     let address: String
+    /// Whether it is an email address or a phone number, nil for a medium this build does not know.
+    let kind: ContactKind?
     /// The find-me facts, nil when the boxes are not drawn.
     let findMe: FindMeFacts?
 
-    /// The row.
+    /// The row: the kind's symbol before the address, and the kind read before it (C-284).
     var body: some View {
         if let findMe {
             let box = findMe.boxes[address] ?? .unknown
             PrefsChoiceLine(
-                kind: .checkbox, title: address, help: nil, isOn: box == .checked, titleColour: .fixed(.bodyText), helpColour: .fixed(.metaText)
+                kind: .checkbox, title: address, help: nil, isOn: box == .checked, isMixed: box == .unknown, titleSymbol: symbol,
+                titleColour: .fixed(.bodyText), helpColour: .fixed(.metaText)
             ) { model.perform(.findMe(address, box != .checked)) }
             .disabled(findMe.busy)
-            .accessibilityLabel(L10n.findMeBoxLabel(address: address))
+            .accessibilityLabel(spoken(L10n.findMeBoxLabel(address: address)))
             .accessibilityValue(box == .unknown ? L10n.findMeNotChecked() : "")
         } else {
-            PrefsText(address, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1).truncationMode(.middle).help(address)
+            HStack(spacing: SettingsRowGlyphMetrics.gap) {
+                if let symbol {
+                    PrefsKindSymbol(symbol, colour: .fixed(.metaText))
+                }
+                PrefsText(address, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1).truncationMode(.middle).help(address)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spoken(address))
         }
+    }
+
+    /// The symbol of the address's kind.
+    private var symbol: SymbolName? {
+        kind.map { $0 == .email ? .envelope : .phone }
+    }
+
+    /// `label` with the address's kind read first.
+    private func spoken(_ label: String) -> String {
+        kind.map { "\(AccountFormCopy.spokenKind($0)), \(label)" } ?? label
     }
 }
 
@@ -109,6 +130,11 @@ struct FindMeSheet: View {
     /// The typed code.
     @State private var code = ""
 
+    /// Whether the sheet may be closed in `state`, by Cancel or the header's Close alike: not while the bind runs.
+    static func closes(in state: FindMeSheetState) -> Bool {
+        if case .finishing = state { false } else { true }
+    }
+
     /// The sheet.
     var body: some View {
         let state = model.findMeSheet ?? .finishing(address: "")
@@ -117,10 +143,12 @@ struct FindMeSheet: View {
             switch state {
             case .confirming(let address, _, _), .finishing(let address): address
             }
+        // The header's Close follows Cancel: neither ends the sheet while the bind runs (C-289).
         let close = { model.perform(.closeFindMeSheet) }
         let submit = { model.perform(.submitFindMeCode(code)) }
-        FormSheet(L10n.findMeConfirmTitle(address: address), size: .compact, close: close, shortcuts: [
-            SheetShortcutAction(SearchCallFileShortcuts.cancelFindMe, enabled: !finishing, perform: close),
+        let closes = Self.closes(in: state)
+        FormSheet(L10n.findMeConfirmTitle(address: address), size: .compact, allowsClose: closes, close: close, shortcuts: [
+            SheetShortcutAction(SearchCallFileShortcuts.cancelFindMe, enabled: closes, perform: close),
             SheetShortcutAction(SearchCallFileShortcuts.submitFindMeCode, enabled: !finishing, perform: submit),
         ]) {
             if case .confirming(_, let server, let problem) = state {
@@ -135,7 +163,7 @@ struct FindMeSheet: View {
                 SlackSpinner()
             }
             Button(AccountFormCopy.cancel, action: close).buttonStyle(PrefsButtonStyle()).fixedSize()
-                .keyboardShortcut(.cancelAction).accessibilityLabel(AccountFormCopy.cancel).disabled(finishing)
+                .keyboardShortcut(.cancelAction).accessibilityLabel(AccountFormCopy.cancel).disabled(!closes)
             Button(AccountFormCopy.continueTitle, action: submit).buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
                 .keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.continueTitle).disabled(finishing)
         }

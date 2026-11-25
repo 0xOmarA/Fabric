@@ -132,6 +132,7 @@ package final class SettingsAccountModels {
         }
         let actions = session.settings.securityActions
         actions.copySecret = parts.copySecret
+        actions.saveSecret = { [parts] key, ended in RecoveryKeyFile.save(key, with: parts.chooser, on: parts.settingsWindow(), ended: ended) }
         let made = PrivacyPaneModel(
             facts: privacyFacts(), security: session.settings.security, securityActions: actions, capabilities: session.capabilities
         ) { [weak self] action in self?.perform(action) }
@@ -410,6 +411,17 @@ package final class SettingsAccountModels {
         return id.split(separator: ":", maxSplits: 1).last.map(String.init) ?? id
     }
 
+    /// Each listed address's kind, for the mediums this build knows.
+    private static func contactKinds(_ list: [AccountContact]) -> [String: ContactKind] {
+        list.reduce(into: [:]) { kinds, contact in
+            switch contact.medium {
+            case .email: kinds[contact.address] = .email
+            case .msisdn: kinds[contact.address] = .phone
+            case .unknown: break
+            }
+        }
+    }
+
     /// The form's facts from the account's settings.
     private func formFacts() -> AccountFormFacts {
         let settings = session.settings
@@ -437,7 +449,7 @@ package final class SettingsAccountModels {
             } else {
                 switch settings.contacts.contacts {
                 case .notLoaded: .loading
-                case .loaded(let list): .listed(list.map(\.address))
+                case .loaded(let list): .listed(list.map(\.address), kinds: Self.contactKinds(list))
                 case .failed: .failed
                 }
             }
@@ -450,12 +462,19 @@ package final class SettingsAccountModels {
             signOutAll: departures && actions.signOutEverywhere == .native,
             deactivate: departures && actions.deactivation != .unknown && Self.offered(actions.deactivation),
             status: guest || presenceOff ? nil : settings.presence.statusMessage, failures: formFailures,
-            addsContacts: !guest && Self.offered(settings.contacts.changes) && contacts != .loading, removalBlocked: guest && upgradeRunning,
+            addsContacts: !guest && Self.offered(settings.contacts.changes) && contacts != .loading && settings.contacts.contactsStale == nil,
+            removalBlocked: guest && upgradeRunning,
             asksCurrentPassword: session.signIn != .withoutPassword, photoEditable: photo.editable, photoManaged: photo.managed,
             hasPhoto: photo.removable, photo: guest ? nil : Self.ownPhoto(settings.profile.profile), photoUploading: photoUploading,
-            removesContacts: !guest && settings.contacts.changes == .native, presenceOff: presenceOff,
+            removesContacts: !guest && settings.contacts.changes == .native && settings.contacts.contactsStale == nil, presenceOff: presenceOff,
+            presenceUnreadable: settings.presence.showOnline == .unreadable,
             passwordLine: guest ? nil : passwordLine)
         facts.contactChanges = Self.contactChanges(settings.contacts.changes)
+        if !guest, let stale = settings.contacts.contactsStale, facts.failures[.contacts] == nil {
+            // The list read before stays, with why it may be out of date and a local Try Again (C-283).
+            facts.failures[.contacts] = AccountFormFailure(
+                row: .contacts, sentence: AuthCopy.connection(ConnectionNotice(stale)), retry: .readContacts, attempt: 0)
+        }
         facts.identityServer = guest ? nil : identityServer.facts
         facts.findMe = guest ? nil : findMe.facts
         return facts
@@ -779,6 +798,8 @@ package final class SettingsAccountModels {
             findMe.submit(code)
         case .closeFindMeSheet:
             findMe.cancel()
+        case .readPresence:
+            session.settings.presence.reread()
         case .readContacts:
             refreshForm()
             tasks.spawn { await settings.contacts.refresh() }
@@ -1324,6 +1345,8 @@ package struct SettingsWindowParts {
     package let settingsWindow: () -> NSWindow?
     /// Whether Messages & media offers the activity section (`InterfaceParts.activityLinesOffered`).
     package var activityLinesOffered = true
+    /// Opens an account's conversation in the main window, in front (Show in Conversation on an activity row, C-279).
+    package var showConversation: (AccountKey, RoomId) -> Void = { _, _ in }
     /// The open and save panels.
     package let chooser: any FileChoosing
     /// Opens a web page (an account-management link) in the default browser.

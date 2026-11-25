@@ -53,17 +53,17 @@ package struct SearchMoveState: Sendable, Equatable {
     /// Whether the move's first transaction ran on this file.
     package var begun: Bool { moved || !conversations.isEmpty }
 
-    /// How far the file is built ("Still preparing search: N% …", spec 4.2): the walk events moved over the walk
-    /// events to move, summed over the starting set; nil once moved or before the move began. A done row counts whole:
-    /// an event evicted or redacted since S0 is never handed over, so `moved` can stop short of `to_move`, and the
-    /// figure must neither stall below 100% nor pass it.
-    package var preparing: SearchPreparing? {
+    /// How far the file is built ("Still preparing search: N% …", spec 4.2): the `indexed` documents the file holds
+    /// now, over those and the walk events still to move; nil once moved or before the move began. Messages written
+    /// while the walk runs (live ones, and older ones history brings) are searchable and count, as the walk's do (A138:
+    /// counting only the walk said "0% searchable" over a thousand results); a done row has nothing left to move (an
+    /// event evicted or redacted since S0 is never handed over), and no row more than it counted.
+    package func preparing(indexed: Int) -> SearchPreparing? {
         guard begun, !moved else {
             return nil
         }
-        let rows = conversations.values
-        let searchable = rows.reduce(0) { $0 + ($1.done ? $1.toMove : min($1.moved, $1.toMove)) }
-        return SearchPreparing(searchable: searchable, total: rows.reduce(0) { $0 + $1.toMove })
+        let left = conversations.values.reduce(0) { $0 + ($1.done ? 0 : max(0, $1.toMove - $1.moved)) }
+        return SearchPreparing(searchable: indexed, total: indexed + left)
     }
 }
 

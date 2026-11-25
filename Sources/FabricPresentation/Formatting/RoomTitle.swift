@@ -31,8 +31,9 @@ nonisolated package enum RoomTitle: Sendable, Hashable {
             self = .sentence(.emptyRoom(formerMembers: former))
         case .invitedBy(let inviter):
             self = .sentence(.invitation(from: inviter))
-        case .roomId(let room):
-            self = .plain(UserText(room.rawValue))
+        case .roomId:
+            // Never a room ID where a person reads (the owner's report of 2026-11-24): "Unnamed conversation".
+            self = .sentence(.unnamed)
         }
     }
 }
@@ -45,4 +46,6 @@ nonisolated package enum RoomTitleSentence: Sendable, Hashable {
     case emptyRoom(formerMembers: [UserText])
     /// "Invitation from inviter".
     case invitation(from: UserText)
+    /// "Unnamed conversation": no name, address or people to name it by.
+    case unnamed
 }

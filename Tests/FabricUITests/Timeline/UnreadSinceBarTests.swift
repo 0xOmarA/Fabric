@@ -187,6 +187,43 @@ struct UnreadSinceBarTests {
         #expect(!covered.isEmpty && drawn.isEmpty)
     }
 
+    /// A conversation with unread messages opened at a search result rests on the result with its New line far above:
+    /// the lines under the bar and its gap are covered, so none prints through the glass, and the person's own scroll
+    /// lets them show again (A41, reopened 2026-11-23: "150 new messages" printed over "message 135").
+    @Test func aConversationOpenedAtASearchResultKeepsLinesOutOfTheBar() async throws {
+        // Arrange
+        let store = try await Self.storeReadUpTo("$m10")
+        let window = TimelineWindow(store: store)
+        window.window.setContentSize(CGSize(width: 456, height: 330))
+        let timeline = window.timeline
+        let model = window.model(of: Self.room, anchor: .around(try EventId("$m290")))
+
+        // Act
+        timeline.show(model, history: window.pagination)
+        _ = await window.settle(model)
+        window.layout()
+        let visible = timeline.scrollView.contentView.documentVisibleRect
+        let band = CGRect(x: visible.minX, y: visible.minY, width: visible.width, height: timeline.newLineRest)
+        let under = window.rowViews().filter { _, row in
+            row.textFrames.contains { timeline.table.convert($0, from: row).intersects(band) }
+        }
+        let drawn = under.keys.filter { !timeline.isCoveredByUnreadLanding($0) }
+        let barShown = !timeline.unreadBar.isHidden
+        let coversGlass = !timeline.unreadInkCover.isHidden && timeline.unreadInkCover.frame.contains(timeline.unreadBar.frame)
+        let lineOnScreen = timeline.index(of: .readMarker).map { visible.intersects(timeline.table.rect(ofRow: $0)) } ?? false
+        timeline.table.onReadingScroll()
+        timeline.scroll(toY: visible.minY - 40)
+        let releasedOnScroll = timeline.unreadInkCover.isHidden
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(barShown && !lineOnScreen, "bar shown \(barShown), New line on screen \(lineOnScreen)")
+        #expect(!under.isEmpty && drawn.isEmpty, "rows under the bar \(under.keys.sorted()), drawn through it \(drawn.sorted())")
+        #expect(coversGlass)
+        #expect(releasedOnScroll)
+    }
+
     /// While the person reads the window (key and visible), reading some of the unread messages (the receipt moves to
     /// `$m20`) moves neither the New line nor the bar's words; reading them all (the receipt at `$m300`) takes the line
     /// and the bar away in the same update.

@@ -36,7 +36,13 @@ package final class TimelineViewController: NSViewController, FrameClient {
         TileAnimationContext(time: time, options: environment.options, surroundings: .system)
     }
     /// The scroll view.
-    package let scrollView = NSScrollView()
+    package let scrollView: NSScrollView = TimelineScrollView()
+    /// The transcript's scroller, shown only while the person scrolls or rests the pointer on it (`TimelineScroller`).
+    package let scroller = TimelineScroller(frame: .zero)
+    /// Hides the scroller once the person stopped scrolling and the pointer left its strip.
+    var scrollerHide: ModelTask?
+    /// Whether the pointer rests on the scroller's strip.
+    var pointerOnScroller = false
     /// The observation of the clip view's scrolling, ended with the controller.
     private var scrollObservation: NotificationObservation?
     /// The cell that answers for a row when the reused cell AppKit hands back is still placed in a row view
@@ -70,6 +76,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
     let unreadInkCover = UnreadBannerCoverView(fill: FabricColor.color(.cardBackground))
     /// Whole preceding rows clipped within the settled unread landing.
     private var unreadLandingRows: Range<Int>?
+    /// The clip's top where the list last came to rest by the app's own placing (the conversation's opening, a jump to a
+    /// search result or a link, the newest end it follows), while the person has not scrolled since; nil once they do.
+    /// While the list stays there, the unread bar's band is kept clear of ink as at the landing at the New line (A41: a
+    /// conversation opened from a search result rested at its newest messages with a line printing through the bar).
+    var placedAt: CGFloat?
     /// Whether the New line is to be scrolled to as soon as an update shows it: the bar's words were clicked while the
     /// window did not hold it, and the window moves to the first unread message.
     var pendingNewLine = false
@@ -100,10 +111,6 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The sticky date pill over the top of the list (DESIGN C45): the topmost visible day's, once its divider scrolled
     /// above the top.
     package let stickyDate: DatePillView = TimelineDatePill.makeView()
-    /// The last clip origin used to place the date; another origin starts a new linger.
-    private var stickyDateScrollTop: CGFloat?
-    /// Prevents an unchanged resting layout from immediately resurrecting the faded pill.
-    private var stickyDateLingerExpired = false
     /// Applies an existing date jump in the window that owns this transcript.
     package var onDatePillJump: (DatePillJump, TimelineModel) -> Void = { _, _ in }
     /// The day dividers whose pills are replaced by the sticky pill or covered by the unread bar.
@@ -117,6 +124,27 @@ package final class TimelineViewController: NSViewController, FrameClient {
             }
         }
     }
+    /// What of `openThreadRoot`'s row the conversation keeps in place while the thread panel opens or closes beside it
+    /// and the row re-wraps: the thing the person acted on (DECISIONS, Motion rule 5; the owner's report of 2026-11-24).
+    /// The window sets it as it opens a thread, and closing uses the same.
+    package var openThreadAnchor = ThreadRootAnchor.top
+
+    /// Brings `root`'s row into view once, its top at a third of the visible height, when no part of it is visible, so
+    /// a thread opened by the keyboard or from elsewhere holds a message the person can see. Answers whether it moved.
+    @discardableResult
+    package func bringThreadRootIntoView(_ root: EventId) -> Bool {
+        guard let index = displayed.firstIndex(where: { $0.id == .item(.event(root)) }) else {
+            return false
+        }
+        let visible = scrollView.contentView.documentVisibleRect
+        let rect = table.rect(ofRow: index)
+        guard !rect.intersects(visible) else {
+            return false
+        }
+        scroll(toY: rect.minY - visible.height / 3)
+        return true
+    }
+
     /// What the account has that could bring an unreadable message's key (this Mac verified or not, key storage or not),
     /// which the window sets from the account's security overview: those rows name the remedy at once.
     package var undecryptableRemedies = UndecryptableRemedies.unknown {
@@ -447,7 +475,22 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         scrollView.contentView = clip
         scrollView.hasVerticalScroller = true
+        scrollView.verticalScroller = scroller
         scrollView.autohidesScrollers = true
+        if let personal = scrollView as? TimelineScrollView {
+            personal.personScrolled = { [weak self] in self?.showScrollerForPerson() }
+            personal.pointerOnStrip = { [weak self] inside in
+                guard let self else {
+                    return
+                }
+                self.pointerOnScroller = inside
+                if inside {
+                    self.showScrollerForPerson()
+                } else if self.scroller.showsForPerson {
+                    self.hideScrollerAfterRest()
+                }
+            }
+        }
         scrollView.drawsBackground = false
         scrollView.documentView = table
         scrollView.contentView.postsBoundsChangedNotifications = true
@@ -497,6 +540,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             self?.raise(.rowViewsKeepLeaving)
         }
         table.onReadingScroll = { [weak self] in
+            self?.placedAt = nil
             self?.model?.keepOpeningPosition()
         }
         table.onKeyboardFocus = { [weak self] focus in
@@ -536,9 +580,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     private func liveScrollChanged(scrolling: Bool) {
         isLiveScrolling = scrolling
         if scrolling {
+            placedAt = nil
             finishInlineEditHeight()
-            stickyDateLingerExpired = false
-            stickyDate.cancelLinger()
             model?.keepOpeningPosition()
             loopAlarm.personActed()
         }
@@ -639,6 +682,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             hideJumpPill(animated: false)
             jumpTracker = JumpPillTracker()
             pendingNewLine = false
+            placedAt = nil
             barSince = nil
             placeUnreadBar()
             showAbovePills(.none, animated: false)
@@ -742,9 +786,16 @@ package final class TimelineViewController: NSViewController, FrameClient {
         return try? LayoutWidth(points: Double(TimelineRowMetrics.textWidth(inTableOf: available)))
     }
 
-    /// Draws the opening root, or the restored reading place, before the thread card is presented.
+    /// Draws the thread card's rows before it is presented: the restored reading place; or, once the thread's first read
+    /// has answered, the root with every reply the store holds, the first screen typeset now on the main actor (one
+    /// screen of rows), so the card's first frame is whole (the owner's report of 2026-11-24: the replies arrived after
+    /// the card); or, while that read is still out, the root it was opened from alone.
     package func drawNow(restoring place: ReadingPlace? = nil) {
-        draw(openingRoot: place == nil ? threadRoot : nil, restoring: place)
+        if place == nil, let model, case .loading = model.content {
+            draw(openingRoot: threadRoot, restoring: nil)
+            return
+        }
+        draw(openingRoot: nil, restoring: place, firstScreenNow: true)
     }
 
     /// Measures the returning window and prepares the saved viewport while the old card still owns the timeline.
@@ -780,7 +831,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     }
 
     /// Draws the opening root immediately even if the live model already has replies, then schedules the live rows.
-    private func draw(openingRoot: TimelineItem? = nil, restoring place: ReadingPlace? = nil) {
+    private func draw(openingRoot: TimelineItem? = nil, restoring place: ReadingPlace? = nil, firstScreenNow: Bool = false) {
         frameRequest = .idle
         guard let model else {
             return
@@ -823,7 +874,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         renamedPending.formUnion(
             environment.textLayout.names.learn(people: Self.senderNames(in: target).merging(model.content.mentionedNames) { sender, _ in sender }))
         typesetAThreadsHeldRootNow(target, width: width, model: model)
-        if let place {
+        if place != nil || firstScreenNow {
             // The split may have resized since preparation. Finish at its actual width before a frame can show.
             let layout = environment.textLayout
             for row in layout.unmeasured(target, in: model.key, width: width) {
@@ -842,7 +893,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         // is never configured without its text. Only the rows on screen and near it, as after a restyle: a row further
         // away is typeset when it comes into view, and a first show typesets its first screen.
         let restyled = restyledVisibleRows(model: model) + arriving + renamedVisibleRows()
-        guard missing.isEmpty, place != nil || firstScreenIsPrepared(target, width: width, model: model),
+        guard missing.isEmpty, place != nil || firstScreenNow || firstScreenIsPrepared(target, width: width, model: model),
             environment.textLayout.unprepared(restyled, in: model.key, width: width).isEmpty
         else {
             startLayoutJob(target, width: width, model: model, restyled: restyled)
@@ -1179,24 +1230,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
         } else {
             text = 0
         }
-        let scale = previewScale
-        let fold: MessageBodyInk.Fold?
-        let canFold: Bool = switch item.content {
-        case .message: true
-        case .outgoing(let echo):
-            // A notice where an own message was (`SendingState.notice`) is short and never folds.
-            if case .notice = SendingState(echo) { false } else { echo.media == nil && echo.heldAct == nil }
-        default: false
-        }
-        if canFold, !layout.hasExpandedBody(item.id), let line = TextRole.messageBody.style.lineHeight(at: scale) {
-            fold = MessageBodyInk.Fold(fullHeight: CGFloat(text), lineHeight: line)
-        } else {
-            fold = nil
-        }
+        // A message is never folded where it is read (owner 2026-11-24, DECISIONS "Folding"): the row is as tall as the
+        // whole text in the first frame it is drawn.
         return TimelineRowMetrics.measure(
             of: item, textHeight: text, textWidth: CGFloat(width.points), intro: intro ?? rowContext.intro, locale: environment.locale,
             previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), historyKeys: (historyKeys ?? rowContext.historyKeys).flatMap { $0.row == item.id ? $0 : nil },
-            scale: scale, fold: fold)
+            scale: previewScale)
     }
 
     /// The height of the link preview cards `item`'s row shows under its text in a column `textWidth` wide: zero without
@@ -1463,6 +1502,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             unreadBar.isHidden = true
             unreadBar.removeFromSuperview()
             showAbovePills(abovePills)
+            placeUnreadLandingCover()
             return
         }
         unreadBar.show(since, formatter: model.formatter, today: barToday)
@@ -1474,6 +1514,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             view.addSubview(unreadBar)
         }
         showAbovePills(abovePills)
+        placeUnreadLandingCover()
     }
 
     /// Mark as Read on the bar: the conversation is marked read as Conversation › Mark as Read marks it, and the bar
@@ -1607,10 +1648,40 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
     }
 
+    /// The person scrolled, or the pointer entered or left the scroller's strip: the scroller shows, and hides again
+    /// `scrollerRest` after the last scroll once the pointer is off the strip, when AppKit's own overlay knob has faded.
+    func showScrollerForPerson() {
+        scroller.showsForPerson = true
+        scrollerHide?.cancel()
+        scrollerHide = nil
+        if !pointerOnScroller {
+            hideScrollerAfterRest()
+        }
+    }
+
+    /// Hides the scroller `scrollerRest` from now, unless the pointer rests on its strip then or the person scrolls again.
+    func hideScrollerAfterRest() {
+        scrollerHide?.cancel()
+        let clock = OpenedClock.continuous(of: environment.animationTime ?? .system)
+        scrollerHide = tasks.spawnCancellable { [weak self] in
+            do throws(CancellationError) {
+                try await clock.sleep(for: Self.scrollerRest)
+            } catch {
+                return
+            }
+            guard let self, !self.pointerOnScroller else {
+                return
+            }
+            self.scroller.showsForPerson = false
+            self.scrollerHide = nil
+        }
+    }
+
+    /// How long the scroller stays after the person's last scroll: past AppKit's overlay fade.
+    static let scrollerRest = Duration.milliseconds(1_500)
+
     /// A changed conversation releases the old pill, its action and its clock.
     private func resetStickyDate() {
-        stickyDateScrollTop = nil
-        stickyDateLingerExpired = false
         stickyDate.show(.hidden)
     }
 
@@ -1618,17 +1689,14 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// visible row to that day's divider and on to the next day's, so the work is the day's rows, never the list's. The
     /// divider's own row hides its pill while the sticky one shows its day. As Slack's, the pill floats over the rows
     /// while they scroll under it; at rest it never covers text: where it would lie over a visible row's words, it does
-    /// not show.
+    /// not show. Every change is whole in the frame in which it happens (DECISIONS "Motion": no fade, no linger that
+    /// takes the pill away later), and a divider's own pill that the list's top edge cuts does not show either, so the top
+    /// of the list never shows part of a date (the owner's report of 2026-11-24: "the dates just jump around").
     func placeStickyDate() {
         guard isViewLoaded else {
             return
         }
         let visible = scrollView.contentView.documentVisibleRect
-        if stickyDateScrollTop != visible.minY {
-            stickyDateScrollTop = visible.minY
-            stickyDateLingerExpired = false
-            stickyDate.cancelLinger()
-        }
         let first = table.rows(in: visible).location
         var placed: (separator: Int, top: CGFloat)?
         if displayed.indices.contains(first), let separator = displayed[...first].lastIndex(where: Self.isDaySeparator) {
@@ -1650,7 +1718,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             let pill = stickyDate.measure(label: label, top: placed.top)
             let pillInTable = table.convert(pill.frame, from: stickyDate)
             let shows = isLiveScrolling || !visibleTextFrames(near: pillInTable).contains { $0.intersects(pillInTable) }
-            if shows, !stickyDateLingerExpired {
+            if shows {
                 showStickyDate(pill)
             } else {
                 stickyDate.show(.hidden)
@@ -1662,6 +1730,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         if !stickyDate.isHidden, let stuck {
             hidden.insert(stuck)
         }
+        hidden.formUnion(dividersCutByTheTop(in: visible))
         let changed = hiddenDividerPills.symmetricDifference(hidden)
         hiddenDividerPills = hidden
         for id in changed {
@@ -1693,29 +1762,52 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
     }
 
+    /// How far below the bar's band a row under it may run and still be covered whole where the app placed the list: a
+    /// message line or two; a taller row (a picture) is left drawn.
+    static let placedCoverReach: CGFloat = 48
+
     /// Whether `row` lies behind the resting banner and is absent from the visible ink.
     func isCoveredByUnreadLanding(_ row: Int) -> Bool {
         unreadLandingRows?.contains(row) == true
     }
 
-    /// The native rows between the viewport top and its settled New line.
+    /// The native rows between the viewport top and its settled New line; where the list rests as the app placed it
+    /// (`placedAt`) without its New line at rest, the rows under the bar and its gap. A row that runs far below that band
+    /// (a picture) is left drawn rather than hidden whole.
     private func unreadLandingRange() -> Range<Int>? {
-        guard !unreadBar.isHidden, !isLiveScrolling,
-            let marker = index(of: .readMarker),
-            let cover = UnreadBannerClearance.coveredBand(
-                in: scrollView.contentView.documentVisibleRect, markerTop: table.rect(ofRow: marker).minY,
-                height: UnreadSinceBar.height, gap: NewMessagesCapsule.gapBelowHeader, atLiveEnd: isPinnedToLiveEdge)
-        else { return nil }
+        guard !unreadBar.isHidden, !isLiveScrolling else { return nil }
+        let visible = scrollView.contentView.documentVisibleRect
+        let marker = index(of: .readMarker)
+        let landing = marker.flatMap { marker in
+            UnreadBannerClearance.coveredBand(
+                in: visible, markerTop: table.rect(ofRow: marker).minY, height: UnreadSinceBar.height,
+                gap: NewMessagesCapsule.gapBelowHeader, atLiveEnd: isPinnedToLiveEdge)
+        }
+        let cover: CGRect
+        var end = marker ?? displayed.count
+        if let landing {
+            cover = landing
+        } else if let placedAt, abs(visible.minY - placedAt) <= 0.5 {
+            let band = UnreadBannerClearance.markerOffset(height: UnreadSinceBar.height, gap: NewMessagesCapsule.gapBelowHeader)
+            cover = CGRect(x: visible.minX, y: visible.minY, width: visible.width, height: min(band, visible.height))
+            let reach = cover.maxY + Self.placedCoverReach
+            let rows = table.rows(in: cover)
+            if rows.length > 0, table.rect(ofRow: NSMaxRange(rows) - 1).maxY > reach {
+                end = min(end, NSMaxRange(rows) - 1)
+            }
+        } else {
+            return nil
+        }
         let rows = table.rows(in: cover)
-        guard rows.length > 0, rows.location < marker else { return nil }
-        let covered = rows.location..<min(NSMaxRange(rows), marker)
+        guard rows.length > 0, rows.location < end else { return nil }
+        let covered = rows.location..<min(NSMaxRange(rows), end)
         if let focused = focus.row.flatMap(index(of:)), covered.contains(focused) {
             return nil
         }
         return covered
     }
 
-    /// Shares the measured date with the kit and follows its finite resting visibility.
+    /// Shows the measured date at once, whole (DECISIONS "Motion": no fade).
     private func showStickyDate(_ layout: DatePillLayout) {
         let display = environment.options.options
         let material: DatePillView.Material = if model.map(Self.offersDatePresets(in:)) != true {
@@ -1725,20 +1817,25 @@ package final class TimelineViewController: NSViewController, FrameClient {
         } else {
             .glass
         }
-        let seconds = display.motion == .reduced ? 0 : MotionToken.quick.seconds
-        stickyDate.showFloating(layout, material: material, fadeSeconds: seconds)
-        guard !isLiveScrolling else { return }
-        let clock = environment.clock
-        let lingerUntil = clock.now().advanced(by: MotionToken.datePillLinger.duration)
-        stickyDate.linger(
-            wait: { try await clock.sleep(until: lingerUntil) },
-            fade: { try await clock.sleep(until: clock.now().advanced(by: MotionToken.quick.duration)) },
-            fadeSeconds: seconds,
-            ended: { [weak self] in
-                guard let self else { return }
-                self.stickyDateLingerExpired = true
-                self.placeStickyDate()
-            })
+        stickyDate.showFloating(layout, material: material, fadeSeconds: 0)
+    }
+
+    /// The day dividers whose own pill the list's top edge cuts: the pill begins above the visible top and ends below it.
+    /// Their pills do not show, so no part of a date shows at the top (the sticky pill, where it shows, stands for the day).
+    private func dividersCutByTheTop(in visible: NSRect) -> Set<TimelineRowID> {
+        let metrics = stickyDate.metrics
+        let strip = NSRect(x: visible.minX, y: visible.minY, width: visible.width, height: metrics.dividerHeight)
+        let rows = table.rows(in: strip)
+        guard rows.length > 0 else {
+            return []
+        }
+        return Set((rows.location..<NSMaxRange(rows)).compactMap { row in
+            guard displayed.indices.contains(row), Self.isDaySeparator(displayed[row]) else {
+                return nil
+            }
+            let pillTop = table.rect(ofRow: row).minY + metrics.inlineTop
+            return pillTop < visible.minY - 0.5 && pillTop + metrics.pillHeight > visible.minY + 0.5 ? displayed[row].id : nil
+        })
     }
 
     /// The day dividers whose pills would show through or peek out above the unread bar.
@@ -2062,4 +2159,22 @@ nonisolated enum AskedAt: Equatable {
     /// At this revision of the shown rows and this read of the model's window (`TimelineModel.windowReads`): a window
     /// read again that draws the same rows (it grew through rows that draw nothing) may be asked beyond again.
     case update(rows: UInt64, window: UInt64)
+}
+
+/// What of a thread root's row the conversation keeps in place while the thread panel opens or closes beside it.
+package enum ThreadRootAnchor: Sendable {
+    /// The replies line under the message, which a click on it opened the thread from: the row's bottom, the message's
+    /// text re-wrapping above it.
+    case repliesLine
+    /// The message's top (and its top trailing corner, where the hover bar's Reply in Thread stands): the hover bar, the
+    /// message menu, the keyboard, and openings from elsewhere.
+    case top
+
+    /// The row edge a held anchor keeps.
+    var edge: RowEdge {
+        switch self {
+        case .repliesLine: .bottom
+        case .top: .top
+        }
+    }
 }

@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricAPI
 internal import FabricAccount
 internal import FabricCore
 internal import FabricPresentation
@@ -39,8 +40,9 @@ extension MainWindowController {
         let link = { (title: String) -> (String, Selector)? in editable ? (title, #selector(RoomAdminActions.fire(_:))) : nil }
         var rows: [SettingsRow] = []
         var handlers: [@MainActor () -> Void] = []
-        // A blocked server being unblocked leaves its row at once; a refusal brings it back (`unblock`).
-        let deny = (acl?.deny ?? []).filter { !details.unblocking.contains($0) }
+        // A blocked server being unblocked keeps its row, saying so with no Unblock, until the server answers; the empty
+        // line never claims a change still waiting (C-207). A refusal gives the row its Unblock back (`unblock`).
+        let deny = acl?.deny ?? []
         if deny.isEmpty {
             rows.append(
                 .label(
@@ -48,6 +50,13 @@ extension MainWindowController {
                     monospaced: false))
         }
         for pattern in deny {
+            if details.unblocking.contains(pattern) {
+                rows.append(
+                    .label(
+                        label: L10n.roomAdminBlockedServer(), value: pattern, placeholder: false, line: FormsCopy.unblockPending, glyph: nil, link: nil,
+                        monospaced: false))
+                continue
+            }
             rows.append(
                 .label(label: L10n.roomAdminBlockedServer(), value: pattern, placeholder: false, line: nil, glyph: nil, link: link(L10n.roomAdminUnblock()), monospaced: false))
             if editable {
@@ -155,13 +164,14 @@ extension MainWindowController {
     }
 
     /// Unblock on a blocked server: lifting a block asks nothing (DESIGN 3.18.1: a list's − writes at once). The row
-    /// leaves at once and the pattern's removal from `deny` queues; once the server answered the card is read again,
+    /// says Unblocking… at once and the pattern's removal from `deny` queues; once the server answered the card is read again,
     /// so a refusal, said in the window, brings the row back.
     private func unblock(_ text: String, tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
         guard let pattern = try? ACLPattern(text) else {
             return
         }
         details.unblocking.insert(text)
+        refreshACLCard(in: tab, room: room, session: session)
         loadRoomAdmin(into: tab, room: room, session: session)
         let admin = session.surface.admin.roomSettings
         runAdminEdit({ await admin.editServerACL(.remove(.deny, pattern), in: room) }, in: session) { [weak self, weak tab, weak session] in
@@ -314,11 +324,23 @@ extension MainWindowController {
             let present = try? await readers.read { snapshot throws(StoreFailure) in
                 try RoomPolicyServer.hasJoinedMember(on: server, in: room, facts: RoomFacts(account: user), in: snapshot)
             }.value
-            guard present == true else {
+            // A read that failed is not "no one joined" (C-206).
+            guard let present else {
+                return .membersUnread
+            }
+            guard present else {
                 return .needsMember(server: server.rawValue)
             }
-            guard case .success(let offer) = await admin.lookUpPolicyServer(server) else {
+            let offer: PolicyServerOffer
+            switch await admin.lookUpPolicyServer(server) {
+            case .success(let found):
+                offer = found
+            case .failure(.rejected), .failure(.protocolViolation):
+                // The server answered and named no key (404) or no readable one.
                 return .notOffered(server: server.rawValue)
+            case .failure:
+                // Out of reach is not "offers none" (C-206).
+                return .unreachable(server: server.rawValue)
             }
             offers.byServer[server.rawValue] = offer
             return .offered(server: server.rawValue, key: offer.ed25519Key)

@@ -227,9 +227,6 @@ extension MainWindowController: MenuBarFacts {
     /// account (3.6.1), unless the results are open (a chosen result shows beside them while the field keeps the
     /// conversation search started in); another account's search starts afresh (`configureSearch(for:)`).
     func followShownConversation() {
-        if shownFacts?.room != session?.shownRoom {
-            shell.cancelRightCardTransition()
-        }
         // The conversation shown before stays on screen, whole, until the next one can show its header over its rows.
         lowerPaneCurtain(switchingTo: session?.shownRoom)
         if search?.previewing != true {
@@ -1196,7 +1193,8 @@ extension MainWindowController: MenuBarFacts {
         if menu.delegate === menuBar {
             menuBar.menuNeedsUpdate(menu)
         }
-        if !item.isHidden, let target = keyTarget(of: item), Self.enables(target, item) {
+        // A hidden item that carries a command's further key (⌘= for Bigger, A147) answers its key as AppKit's menu does.
+        if !item.isHidden || item.allowsKeyEquivalentWhenHidden, let target = keyTarget(of: item), Self.enables(target, item) {
             return .notHandled
         }
         let rules = menuRules

@@ -1,6 +1,7 @@
 internal import AppKit
 internal import FabricComponents
 internal import FabricCore
+internal import FabricStrings
 internal import FabricNotify
 internal import FabricPresentation
 internal import FabricRuntime
@@ -90,20 +91,37 @@ struct NotificationSettingsView: View {
     private func onThisMac(_ snapshot: NotificationSettingsSnapshot) -> some View {
         PrefsSection(NotificationCopy.onThisMacSection) {
             PrefsCheckboxRow(
-                NotificationCopy.background, help: NotificationCopy.backgroundExplanation + " " + NotificationCopy.helper + ": " + NotificationCopy.agent(snapshot.agent),
+                NotificationCopy.background, help: Self.backgroundHelp(snapshot.agent),
                 isOn: Binding(get: { snapshot.background == .on }, set: { model.apply(.backgroundDelivery($0 ? .on : .off)) })).disabled(writing)
+            if let repair = Self.repair(of: snapshot.agent) {
+                PrefsStatusLine(BannerCopy.delivery(repair.problem), button: PrefsButton(BannerCopy.label(of: repair.fix) + "…") { actions.perform(repair.fix) })
+                    .padding(.bottom, 10)
+            }
             if snapshot.backgroundUnread {
                 PrefsText(NotificationCopy.backgroundUnread, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.bottom, 10)
             }
             errorLine(at: .backgroundDelivery)
-            if case .unavailable(let problem) = snapshot.agent, let fix = BannerContent.button(for: problem) {
-                PrefsStatusLine(BannerCopy.delivery(problem), button: PrefsButton(BannerCopy.label(of: fix) + "…") { actions.perform(fix) })
-                    .padding(.bottom, 10)
-            }
             PrefsStatusLine(NotificationCopy.soundsAndBanners, button: PrefsButton(NotificationCopy.openNotificationSettings) {
                 actions.perform(.openNotificationPermissionSettings)
             })
         }
+    }
+
+    /// The helper's problem and the fix the line under the checkbox offers for it, when it has one.
+    static func repair(of agent: AgentStatusLine) -> (problem: DeliveryProblem, fix: BannerButton)? {
+        guard case .unavailable(let problem) = agent, let fix = BannerContent.button(for: problem) else {
+            return nil
+        }
+        return (problem, fix)
+    }
+
+    /// Background delivery's help: what it does and the helper's state, which leaves out a problem the line under the
+    /// checkbox says with its fix, so the reason is never printed twice (C-75).
+    static func backgroundHelp(_ agent: AgentStatusLine) -> String {
+        guard repair(of: agent) == nil else {
+            return NotificationCopy.backgroundExplanation
+        }
+        return NotificationCopy.backgroundExplanation + " " + NotificationCopy.helper + ": " + NotificationCopy.agent(agent)
     }
 
     /// How to notify you: the effective state, Notifications on this Mac and the preview choice.
@@ -233,7 +251,7 @@ private struct ExceptionRow: View {
 
     /// The row.
     var body: some View {
-        let name = entry.name?.revealForDisplay() ?? entry.room.rawValue
+        let name = entry.name?.revealForDisplay() ?? L10n.roomTitleUnnamed()
         return FormLabelAccessoryRow(symbol: FabricSymbol.image(SymbolUse(.number, 13)), ink: Color(nsColor: FabricColor.color(.metaText))) {
             PrefsText(name, role: .prefsBody, colour: .fixed(.bodyText))
         } accessory: {
