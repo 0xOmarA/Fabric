@@ -67,12 +67,10 @@ struct MessageActionStripGalleryTests {
         // Act
         let picture = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in ground })
         let scale = CGFloat(picture.pixelsWide) / size.width
-        /// The bar's inside, 3 pt in from its edge, in the picture's pixels.
         let inside = (x: Int((10 + 3) * scale)..<Int((10 + bar.width - 3) * scale), y: Int((10 + 3) * scale)..<Int((50 - 3) * scale))
         var red = 0
         for x in inside.x {
             for y in inside.y {
-                /// The point's colour in sRGB.
                 guard let colour = picture.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
                 if colour.redComponent > 0.8 && colour.greenComponent < 0.3 && colour.blueComponent < 0.3 { red += 1 }
             }

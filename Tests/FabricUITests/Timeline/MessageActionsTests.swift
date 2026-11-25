@@ -250,7 +250,6 @@ struct MessageActionsTests {
         let scale = rep.pixelsHigh / Int(TimelineHoverBar.height)
         let edge = rep.colorAt(x: rep.pixelsWide / 2, y: 0)?.usingColorSpace(.sRGB)
         let inside = rep.colorAt(x: rep.pixelsWide / 2, y: 2 * scale)?.usingColorSpace(.sRGB)
-        /// The card's surface as the light appearance draws it.
         var surface: NSColor?
         NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance { surface = FabricColor.color(.cardBackground).usingColorSpace(.sRGB) }
 
