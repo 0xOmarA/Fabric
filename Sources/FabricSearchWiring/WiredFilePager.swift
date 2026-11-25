@@ -59,7 +59,9 @@ struct WiredFilePager: MessageSearchPaging {
                     return .failure(.reader(error))
                 }
                 let state = try WiredMoveState.read(salt: file.identity.salt, in: snapshot)
-                let coverage = try SearchCoverageReading.report(of: request.scope, visible: request.visible, preparing: state.preparing, in: snapshot)
+                let indexed = try snapshot.query(WiredRecordCountQuery.all, NoBindings()).first ?? 0
+                let coverage = try SearchCoverageReading.report(
+                    of: request.scope, visible: request.visible, preparing: state.preparing(indexed: Int(indexed)), in: snapshot)
                 return .success(WiredRead(page: page, coverage: coverage))
             }.value
         } catch {

@@ -62,6 +62,87 @@ struct TypecheckToolTests {
         #expect(lines.contains { $0.hasPrefix("typecheck-tests: FabricJSONTests: ") && $0.hasSuffix(", ok") }, "\(output.text)")
     }
 
+    /// A run removes its work folder and the wrapper's when it ends, here failing on the planted breaks after the
+    /// compiler read the file lists in it. (2026-11-23: the per-user temporary folder held 1,192 `typecheck-tests-*`
+    /// folders older than three hours, about 5 GB, one per run.)
+    @Test func aRunLeavesNoWorkFolderBehind() async throws {
+        // Arrange
+        let scratchPath = try Self.buildFolder()
+        let broken = try Self.copy(target: "FabricCoreTests")
+        _ = try Self.plant(in: broken)
+        let temporary = try Tooling.makeScratchDirectory()
+
+        // Act
+        let result = try await Tooling.run(
+            URL(filePath: "/bin/bash"),
+            arguments: [
+                Tooling.script("typecheck-tests.sh").path(percentEncoded: false), "--no-build", "--scratch-path", scratchPath, "--slots", "4",
+                "--sources", "FabricCoreTests=\(broken.path(percentEncoded: false))",
+            ],
+            environment: ["TMPDIR": temporary.path(percentEncoded: false)])
+        let left = try FileManager.default.contentsOfDirectory(atPath: temporary.path(percentEncoded: false))
+
+        // Assert
+        let output = result.standardOutput + result.standardError
+        #expect(result.status == 1, "\(output)")
+        #expect(output.contains("typecheck-tests: FabricCoreTests: ") && output.contains(", failed"), "\(output)")
+        #expect(left.filter { $0.hasPrefix("typecheck-tests") } == [], "\(left)")
+    }
+
+    /// A run stopped by SIGTERM while it holds its work folder removes it and exits 143; and a run's start removes the
+    /// `typecheck-tests-*` folders older than an hour whose owner is gone (an ended process, or none named), and keeps
+    /// one whose owner runs, a young one and any other folder.
+    @Test func aStoppedRunRemovesItsFolderAndAStartSweepsOnlyLeftoversWhoseOwnerIsGone() async throws {
+        // Arrange
+        let parent = try Tooling.makeScratchDirectory()
+        let child = #"""
+            import importlib.util, signal, sys
+            spec = importlib.util.spec_from_file_location("tool", sys.argv[1])
+            tool = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(tool)
+            with tool.work_folder() as work:
+                print(work, flush=True)
+                signal.pause()
+            """#
+        let program = """
+            import json, os, signal, subprocess, sys
+            tool_path, parent, child = sys.argv[1], sys.argv[2], sys.argv[3]
+            def folder(name, age):
+                path = os.path.join(parent, name)
+                os.mkdir(path)
+                open(os.path.join(path, "FabricCoreTests.SwiftFileList"), "w").close()
+                when = os.stat(path).st_mtime - age
+                os.utime(path, (when, when))
+                return name
+            ended = subprocess.Popen(["/usr/bin/true"])
+            ended.wait()
+            live = folder(f"typecheck-tests-{os.getpid()}-live", 7200)
+            folder("typecheck-tests-legacy1", 7200)
+            folder(f"typecheck-tests-{ended.pid}-ended", 7200)
+            folder("typecheck-tests-young1", 0)
+            folder("unrelated-old", 7200)
+            stopped = subprocess.Popen(
+                [sys.executable, "-I", "-c", child, tool_path], stdout=subprocess.PIPE, text=True, env=dict(os.environ, TMPDIR=parent))
+            held = stopped.stdout.readline().strip()
+            existed = os.path.isdir(held)
+            stopped.send_signal(signal.SIGTERM)
+            stopped.wait()
+            print(json.dumps({"live": live, "existed": existed, "status": stopped.returncode, "left": sorted(os.listdir(parent))}))
+            """
+
+        // Act
+        let result = try await Tooling.run(
+            URL(filePath: "/usr/bin/python3"),
+            arguments: ["-I", "-c", program, Tooling.script("lib/typecheck-tests.py").path(percentEncoded: false), parent.path(percentEncoded: false), child])
+        let report = try JSONSerialization.jsonObject(with: Data(result.standardOutput.utf8)) as? [String: Any]
+
+        // Assert
+        let live = try #require(report?["live"] as? String, "\(result.standardOutput)\(result.standardError)")
+        #expect(report?["existed"] as? Bool == true, "\(result.standardOutput)")
+        #expect(report?["status"] as? Int == 143, "\(result.standardOutput)\(result.standardError)")
+        #expect(report?["left"] as? [String] == [live, "typecheck-tests-young1", "unrelated-old"].sorted(), "\(result.standardOutput)")
+    }
+
     /// A target the caller compiled in full in the same round, named with `--except`, is left out with that reason
     /// though its copy holds both planted breaks; the other target is checked and passes, so the run passes.
     @Test func aTargetTheCallerCompiledIsLeftOutAndNamed() async throws {

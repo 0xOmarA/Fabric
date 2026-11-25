@@ -18,7 +18,7 @@ import Testing
 struct PinsTabCapabilityTests {
     /// Alice opens the Pins tab of Bob's room, which pins nothing: it says pinned messages appear here (she may not pin).
     /// Bob pins his two messages, then unpins the first: her tab lists both in the list's order, then only the second,
-    /// with the header's count following, and each card's menu offers Copy Link alone.
+    /// with the header's count following, and each card's menu offers the message menu's Copy text and Copy link, no Unpin.
     @Test(arguments: HomeserverKind.allCases)
     func pinsTabFollowsAnotherClientsPinsAndOffersNoUnpinWithoutThePower(_ homeserver: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: homeserver) { scenario in
@@ -49,8 +49,8 @@ struct PinsTabCapabilityTests {
             // Assert
             #expect(emptyBody == L10n.pinsTabEmptyBody())
             #expect(listed == [first, second])
-            #expect(menu == [L10n.actionCopyLink()])
-            #expect(actions == [L10n.actionCopyLink()])
+            #expect(menu == [L10n.messageMenuCopy(), L10n.messageMenuCopyLink()])
+            #expect(actions == [L10n.messageMenuCopy(), L10n.messageMenuCopyLink()])
             #expect(afterUnpin == [second])
             #expect(try await scenario.server.pinnedEvents(of: room, as: bob.account) == [second])
         }

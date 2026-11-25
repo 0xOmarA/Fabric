@@ -20,6 +20,9 @@ package enum AppKitSettingsPersonLayout {
         package var titleSize: CGFloat { 14 }
         /// The size of each detail line under a banned person.
         package var detailSize: CGFloat { 12.5 }
+        /// The most lines a detail line (a ban's reason) wraps over before it ends in an ellipsis: enough for a reason of a
+        /// few sentences to show whole (C-394).
+        package var detailLines: Int { 6 }
     }
 
     /// The role capsule's words, across read-only and actionable rows.
