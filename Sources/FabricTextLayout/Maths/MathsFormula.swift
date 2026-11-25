@@ -115,6 +115,18 @@ struct PlacedFormula {
         ink = LayoutResources.ink(of: formula.color, metrics: metrics)
     }
 
+    /// The same formula `distance` higher, for a text shown from a later line (`PreparedText.window`).
+    func moved(up distance: Double) -> PlacedFormula {
+        PlacedFormula(drawables: drawables, origin: LayoutPoint(x: origin.x, y: origin.y - distance), ink: ink)
+    }
+
+    /// A formula of these parts.
+    private init(drawables: [MathsDrawable], origin: LayoutPoint, ink: MathsInk) {
+        self.drawables = drawables
+        self.origin = origin
+        self.ink = ink
+    }
+
     /// Draws the formula into `context`, whose user space is the text's flipped space (y grows downwards).
     func draw(in context: CGContext) {
         context.saveGState()

@@ -1,0 +1,237 @@
+import AppKit
+import FabricComponents
+import FabricCore
+import FabricRichText
+import FabricSync
+import FabricTextLayout
+import FabricUI
+import Foundation
+import Testing
+
+@testable import FabricPresentation
+
+/// The owner's report of 2026-11-24: on the results page three cards showed a time and no day, and a fourth was drawn
+/// another way (the date at the card's right edge, a smaller folded excerpt, another name style and picture). Every
+/// result is now one card with its date beside the sender's name. Each test names the mistake it fails on.
+@MainActor
+@Suite
+struct SearchResultCardTests {
+    /// Mistake: any card of the page drawn by another design than the others (its picture, name or date in another
+    /// place or size, its text in another type), or any card's date without its day ("12:22 PM"), on a page of
+    /// results from today, yesterday, earlier this year and another year, a long one that folds, a reply in a thread, a
+    /// direct message, one with inline code and a link, and two this Mac does not hold.
+    @Test func everyResultIsOneCardWithItsDayAndTimeBesideTheName() async throws {
+        // Arrange
+        let page = try Self.page()
+        let watch = SearchPageRedrawTests.PassWatch()
+        page.textLaidOut = { watch.passed() }
+
+        // Act
+        page.model.search("pricing")
+        await SearchPageViewTests.until { page.model.items.count == Self.held.count && page.cards.count == Self.dates.count }
+        page.refresh()
+        let rested = await watch.restOrLoop(page, limit: 20)
+        page.view.layoutSubtreeIfNeeded()
+        page.cards.forEach { $0.layoutSubtreeIfNeeded() }
+        let heads = page.cards.map(Self.head(of:))
+        let first = try #require(heads.first)
+        let everyRow = page.cards.filter { !$0.drawsRow }.isEmpty
+
+        // Assert
+        #expect(rested)
+        #expect(page.cards.count == Self.dates.count)
+        #expect(everyRow, "every card draws its message with the one row")
+        for (card, head) in zip(page.cards, heads) {
+            let event = card.result.record.event.rawValue
+            #expect(head.avatar == first.avatar, "\(event): the picture's place and size")
+            #expect(head.name?.minX == first.name?.minX && head.name?.minY == first.name?.minY && head.name?.height == first.name?.height, "\(event)")
+            #expect(head.date?.minY == first.date?.minY && head.date?.height == first.date?.height, "\(event): the date's line")
+            #expect(head.date.map { date in head.name.map { date.minX > $0.maxX && date.minX - $0.maxX < 12 } ?? false } == true, "\(event): beside the name")
+            #expect(head.textFont == first.textFont, "\(event): the text's type")
+            #expect(head.messageTop == first.messageTop, "\(event): the message's place in the card")
+            #expect(Self.plain(head.dateText) == Self.dates[event], "\(event): \(head.dateText)")
+            #expect(head.help == card.fullDate && card.fullDate.contains(","), "\(event): the help tag gives the full date")
+            #expect(card.spoken.contains(card.fullDate), "\(event): VoiceOver reads the full date")
+        }
+    }
+
+    /// Mistake: a long result drawn whole or cut without Show More; its first lines shown when its match lies below
+    /// them; Show More taking more than the press's own frame or moving the card's head; or a short result offering
+    /// Show More.
+    @Test func aLongResultFoldsAroundItsMatchAndUnfoldsInPlace() async throws {
+        // Arrange
+        let page = try Self.page()
+        let watch = SearchPageRedrawTests.PassWatch()
+        page.textLaidOut = { watch.passed() }
+        page.model.search("pricing")
+        await SearchPageViewTests.until { page.model.items.count == Self.held.count && page.cards.count == Self.dates.count }
+        page.refresh()
+        _ = await watch.restOrLoop(page, limit: 20)
+        page.view.layoutSubtreeIfNeeded()
+        let long = try #require(page.cards.first { $0.result.record.event.rawValue == "$long" })
+        let short = try #require(page.cards.first { $0.result.record.event.rawValue == "$today" })
+        long.layoutSubtreeIfNeeded()
+        let before = Self.head(of: long)
+        let foldedHeight = long.frame.height
+        let shown = long.row.textView.text
+        let shownLines = shown?.lines.count ?? 0
+        let mark = shown.map { ($0.attributedString.string as NSString).range(of: "pricing", options: .backwards).location } ?? NSNotFound
+        let markShown = shown?.lines.contains { $0.range.utf16Range.contains(mark) } ?? false
+        let foldBelowText = long.foldFrame.map { $0.minY >= long.messageFrame.maxY } ?? false
+
+        // Act
+        long.showWhole()
+        long.layoutSubtreeIfNeeded()
+        let after = Self.head(of: long)
+
+        // Assert
+        #expect(long.whole && !long.folded && long.foldFrame == nil)
+        #expect(shownLines == SearchPageMetrics.bodyLines)
+        #expect(markShown, "the folded card shows the line its match is on")
+        #expect(foldBelowText)
+        #expect(long.frame.height > foldedHeight, "unfolded in the same layout pass")
+        #expect(after.avatar == before.avatar && after.name == before.name && after.date == before.date)
+        #expect((long.row.textView.text?.lines.count ?? 0) > SearchPageMetrics.bodyLines)
+        #expect(!short.folded && short.foldFrame == nil)
+    }
+
+    /// Mistake: a date without its day, the old excerpt's form for today (the time alone), or a time that ignores the
+    /// system's 24 hour setting.
+    @Test func theDateSaysTheDayAndFollowsTheHourSetting() throws {
+        // Arrange
+        let now = try #require(Self.calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
+        let english = TimeFormatter(calendar: Self.calendar, locale: Locale(identifier: "en_US"))
+        let hours24 = TimeFormatter(calendar: Self.calendar, locale: Locale(identifier: "en_US@hours=h23"))
+        let today = now.addingTimeInterval(-38 * 60)
+
+        // Act
+        let twelve = SearchPageWords.cardTime(today, now: now, style: RelativeTimeStyle(formatter: english), formatter: english)
+        let twentyFour = SearchPageWords.cardTime(today, now: now, style: RelativeTimeStyle(formatter: hours24), formatter: hours24)
+
+        // Assert
+        #expect(Self.plain(twelve) == "Today at 11:22\u{202F}AM")
+        #expect(Self.plain(twentyFour) == "Today at 11:22")
+    }
+
+    // MARK: Support
+
+    /// What a card's head shows, in the card's coordinates.
+    struct Head {
+        /// The sender's picture.
+        let avatar: NSRect?
+        /// The sender's name.
+        let name: NSRect?
+        /// The date beside it.
+        let date: NSRect?
+        /// The date's words.
+        let dateText: String
+        /// The date's help tag.
+        let help: String?
+        /// The text's first font.
+        let textFont: NSFont?
+        /// The message's top.
+        let messageTop: CGFloat
+    }
+
+    /// The head of `card`.
+    static func head(of card: SearchPageCardView) -> Head {
+        let row = card.row
+        let place = { (rect: NSRect?) in rect.map { row.convert($0, to: card) } }
+        let name = row.drawnLines.first { $0.style == .sender }
+        let tip = row.timeToolTip
+        let date = row.drawnLines.first { $0.frame == tip?.frame }
+        let text = row.textView.text?.attributedString
+        let font = text.flatMap { try? AttributedString($0, including: \.appKit).runs.first?.appKit.font }
+        return Head(
+            avatar: place(row.avatarFrame), name: place(name?.frame), date: place(date?.frame), dateText: date?.text ?? "", help: tip?.text,
+            textFont: font, messageTop: card.messageFrame.minY)
+    }
+
+    /// `text` without the isolation marks the strings put around inserted values.
+    static func plain(_ text: String) -> String {
+        text.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
+    }
+
+    /// UTC.
+    static var calendar: Calendar {
+        SearchPageViewTests.calendar
+    }
+
+    /// The date each result's card says, today being 16 November 2026 at noon, UTC.
+    static let dates: [String: String] = [
+        "$today": "Today at 11:22\u{202F}AM", "$yesterday": "Yesterday at 8:45\u{202F}AM", "$june": "Jun 15th at 5:51\u{202F}PM",
+        "$lastyear": "Jun 15th, 2025 at 5:51\u{202F}PM", "$long": "Nov 2nd at 9:00\u{202F}AM", "$reply": "Nov 10th at 3:05\u{202F}PM",
+        "$direct": "Nov 12th at 1:30\u{202F}PM", "$code": "Oct 1st at 10:00\u{202F}AM",
+    ]
+
+    /// The results this Mac holds; the others are drawn from their records alone.
+    nonisolated static let held: Set<String> = ["$today", "$june", "$long", "$reply", "$direct", "$code"]
+
+    /// A page over the seeded set, drawing with the window's text layout, laid out 1,000 by 4,000 so every card is laid
+    /// out at once.
+    static func page() throws -> SearchResultsPageController {
+        let calendar = Self.calendar
+        let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
+        let me = try UserId("@ava:example.org")
+        let ben = try UserId("@ben:example.org")
+        let rooms = try (0..<3).map { index in
+            SearchStandInRoom(
+                room: try RoomId("!room\(index):example.org"), name: "room-\(index)", alias: "room-\(index)", face: index == 2 ? .person(ben) : .room,
+                anyoneMayJoin: false, members: index == 2 ? 2 : 3, encrypted: false)
+        }
+        let at = { (year: Int, month: Int, day: Int, hour: Int, minute: Int) in
+            calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute)) ?? today
+        }
+        let filler = Array(repeating: "The quarterly review covers every region, the sales scripts and the support macros.", count: 8)
+            .joined(separator: " ")
+        let root = try EventId("$root")
+        let messages = try [
+            ("$today", 0, at(2026, 11, 16, 11, 22), "Quarterly pricing review is done.", ThreadSelection.main),
+            ("$yesterday", 0, at(2026, 11, 15, 8, 45), "pricing for the north region", .main),
+            ("$june", 1, at(2026, 6, 15, 17, 51), "The pricing deck is ready.", .main),
+            ("$lastyear", 1, at(2025, 6, 15, 17, 51), "Old pricing notes from the offsite.", .main),
+            ("$long", 0, at(2026, 11, 2, 9, 0), "\(filler) The new pricing starts in September.", .main),
+            ("$reply", 1, at(2026, 11, 10, 15, 5), "Agreed on the pricing for renewals.", .thread(root: root)),
+            ("$direct", 2, at(2026, 11, 12, 13, 30), "Can you check the pricing sheet?", .main),
+            ("$code", 0, at(2026, 10, 1, 10, 0), "Run make pricing and see the plan", .main),
+        ].map { event, room, sent, text, thread in
+            SearchStandInMessage(event: try EventId(event), room: rooms[room].room, sender: room == 2 ? ben : me, sent: sent, text: text, thread: thread)
+        }
+        let people = [SearchStandInPerson(user: me, name: "Ava Chen"), SearchStandInPerson(user: ben, name: "Ben Okafor")]
+        let corpus = SearchStandInCorpus(me: me, people: people, rooms: rooms, messages: messages, calendar: calendar)
+        let model = SearchPageModel(source: SearchStandInSource(corpus: corpus), today: { today }, calendar: calendar)
+        model.itemReader = HeldRows()
+        let page = SearchResultsPageController(model: model)
+        page.locale = Locale(identifier: "en_US")
+        let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), style: .transcript(textSize: .standard, appearance: .light))
+        page.messageRows = SearchPageRows(
+            account: try AccountKey(String(repeating: "a", count: 32)), textLayout: layout, media: TimelineMediaInterest(source: SearchPageRedrawTests.NoMedia()),
+            people: nil, locale: Locale(identifier: "en_US"))
+        page.view.frame = CGRect(x: 0, y: 0, width: 1_000, height: 4_000)
+        return page
+    }
+
+    /// Reads the held results as their conversations classify them: plain text, and the code result's formatted body
+    /// with its inline code and its link.
+    struct HeldRows: SearchMessageItemReading {
+        /// The held results' rows.
+        func items(of records: [SearchPageRecord]) async -> [EventId: SearchMessageItem] {
+            var items: [EventId: SearchMessageItem] = [:]
+            for record in records where SearchResultCardTests.held.contains(record.event.rawValue) {
+                let header = EventHeader(
+                    event: record.event, sender: record.sender, senderLabel: .named(UserText(record.event.rawValue == "$direct" ? "Ben Okafor" : "Ava Chen")),
+                    authorship: .others, timestamp: ServerInstant(milliseconds: Int64(record.sent.timeIntervalSince1970 * 1_000)), time: "9:00 AM",
+                    edit: .unedited, reactions: [], thread: .none, authenticity: .notEncrypted)
+                let document =
+                    record.event.rawValue == "$code"
+                    ? RichContent.document(html: #"Run <code>make pricing</code> and see <a href="https://example.com/plan">the plan</a>"#)
+                    : RichContent.document(plainBody: record.text)
+                let message = MessageItem(
+                    header: header, style: .text, document: document, mentions: DocumentMentions(users: [], room: .absent), reply: .none,
+                    mentionsOfYou: .unmentioned)
+                items[record.event] = SearchMessageItem(row: TimelineItem(id: .item(.event(record.event)), content: .message(message)), mentionedNames: [:])
+            }
+            return items
+        }
+    }
+}
