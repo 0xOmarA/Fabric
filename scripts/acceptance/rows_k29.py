@@ -14,14 +14,22 @@ animation runs on it, and whether the transcript's scroller is drawn; under the 
 while it switches, the rows of that picture). Every frame is judged from the press (`kit.one_change`): until the frame
 that changes, each is the frame before the press; from it on, each is the last frame, its rows, dates and scroller in
 points. It also fails when, in a frame, the list's selected row is not the conversation whose rows the pane shows, two
-date pills share a line, or a date pill is drawn under full opacity or animating. Read only; nothing comes to the front.
+date pills share a line, or a date pill is drawn under full opacity or animating. Then, the owner's conversations (his
+recording of build 69, a jump after the new conversation shows): "Dates long" is left far up, the copy closes, "History
+unread" (eighty read, alice's own, sixty unread: its New line lies outside the twenty messages the first sync brings) and
+"History long" are written, and the copy opens again with the background history sync on, each history page held 1.5 s
+by a proxy, for four more switches judged the same way; each notes how many history pages were asked for during it and
+where the pane rested before and after. Read only; nothing comes to the front.
 
     scripts/acceptance.sh --only K29 --instance <n>
 """
 
 from __future__ import annotations
 
+import re
 import time
+from http.server import BaseHTTPRequestHandler
+from types import SimpleNamespace
 from typing import Any, Dict, List, Tuple
 
 import kit
@@ -29,8 +37,30 @@ import rows_b30 as b30
 import rows_b7 as b7
 import steps
 from kit import Row, row
+from rows_d8 import Proxy
 
 LONG, UNREAD, MIDDLE, FEW = "Dates long", "Dates unread", "Dates middle", "Dates few unread"
+# The second part's conversations, written while the app is closed, so they arrive with history still to fetch.
+HISTORY_UNREAD, HISTORY_LONG = "History unread", "History long"
+# How long the proxy holds each history page in the second part, so the history sync is still running at the switches.
+PAGE_HOLD = 1.5
+
+
+class SlowPages(Proxy):
+    """Row D8's proxy between the app and its server; while `hold` is set it holds each `/messages` request that long
+    before passing it on, so history pages keep arriving through the second part's switches."""
+
+    hold = 0.0
+
+    def handle(self, h: BaseHTTPRequestHandler) -> None:
+        if self.hold and h.command == "GET" and "/messages" in h.path.split("?")[0]:
+            time.sleep(self.hold)
+        super().handle(h)
+
+    def pages(self) -> int:
+        """How many history pages the app has asked for so far."""
+        with self.lock:
+            return sum(1 for r in self.requests if r["method"] == "GET" and "/messages" in r["path"])
 WORDS = "the agenda for the spacing review covers the header the sidebar rows the composer and every card in the window".split()
 
 
@@ -100,6 +130,53 @@ def judge(ticks: List[Dict[str, Any]], new: str, what: str) -> Tuple[List[str], 
     return problems, f"{what}: {len(ticks)} frames, the change at {at} s, {len(pills(ticks[-1])) if ticks else 0} dates at the end"
 
 
+def place(app: Any) -> str:
+    """Where the pane rests, for the row's evidence: the first and last numbered message whose cell's middle lies in the
+    window, by conversation, and whether the New line shows."""
+    tree = app.tree()
+    window = next((n["frame"] for n in tree if n["role"] == "AXWindow" and n.get("frame")), None)
+    numbers: Dict[str, List[int]] = {}
+    new_line = False
+    for n in tree:
+        frame = n.get("frame")
+        if not frame or window is None or not window[1] < frame[1] + frame[3] / 2 < window[1] + window[3]:
+            continue
+        name = kit.name_of(n)
+        if n["role"] in ("AXStaticText", "AXCell", "AXRow") and name.strip() in ("New", "New messages"):
+            new_line = True
+        if n["role"] == "AXCell":
+            found = re.search(r"((?:Dates|History) [a-z ]+?) message (\d+)", name)
+            if found:
+                numbers.setdefault(found.group(1), []).append(int(found.group(2)))
+    shown = "; ".join(f"{room} {min(seen)} to {max(seen)}" for room, seen in sorted(numbers.items())) or "no numbered message"
+    return f"{shown}{', the New line shows' if new_line else ''}"
+
+
+def switches(t: Row, app: Any, rooms: Dict[str, str], walk: List[Tuple[str, str]], proxy: Any) -> List[str]:
+    """Each switch of `walk` (a conversation and how it is chosen: `select` as the keyboard does, `press`), recorded at
+    every tick and judged; with `proxy`, how many history pages the app asked for during each one is noted."""
+    problems: List[str] = []
+    for target, how in walk:
+        asked = proxy.pages() if proxy is not None else 0
+        before = place(app) if proxy is not None else ""
+        b30.record(app, "start")
+        time.sleep(0.2)
+        query = f"role=AXCell;label={target}"
+        if how == "select":
+            app.select(query)  # not a message: the conversation list's cell
+        else:
+            app.press(query)  # not a message: the conversation list's cell
+        time.sleep(1.2)
+        ticks = b30.record(app, "stop")
+        found, account = judge(ticks, rooms[target], f"to {target} by {how}")
+        pages = f", {proxy.pages() - asked} history pages asked for meanwhile" if proxy is not None else ""
+        after = f"; before: {before}; after: {place(app)}" if proxy is not None else ""
+        t.note(account + pages + after)
+        problems += found
+        time.sleep(0.5)
+    return problems
+
+
 @row("K29", "A conversation switch is whole at every frame", unlocked=True)
 def k29(t: Row) -> None:
     server = t.server()
@@ -111,8 +188,9 @@ def k29(t: Row) -> None:
         for index in range(count):
             bob.send_text(room, body(name, index + 1))
         rooms[name] = room
+    proxy = SlowPages(t, server.port, t.instance.port_base + 7)
     app = t.launch(agent=False)
-    steps.sign_in(t, app, server, alice)
+    steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
     steps.wait_shows_anywhere(t, app, MIDDLE, 60)
     t.note(app.resize(1200, 800))
     time.sleep(1.0)
@@ -139,19 +217,38 @@ def k29(t: Row) -> None:
     problems: List[str] = []
     walk = [(UNREAD, "select"), (MIDDLE, "press"), (FEW, "select"), (LONG, "select"), (MIDDLE, "select"), (UNREAD, "press"),
             (FEW, "press"), (LONG, "press")]
-    for target, how in walk:
-        b30.record(app, "start")
-        time.sleep(0.2)
-        query = f"role=AXCell;label={target}"
-        if how == "select":
-            app.select(query)  # not a message: the conversation list's cell
-        else:
-            app.press(query)  # not a message: the conversation list's cell
-        time.sleep(1.2)
-        ticks = b30.record(app, "stop")
-        found, account = judge(ticks, rooms[target], f"to {target} by {how}")
-        t.note(account)
-        problems += found
-        time.sleep(0.5)
+    problems += switches(t, app, rooms, walk, None)
+    # The second part, the owner's conversations (his recording of build 69): history still arriving in the background
+    # and an unread place. "Dates long" is left far up its history; the app closes; two conversations are written while
+    # it is closed ("History unread": eighty of bob's, alice's own, then sixty of bob's unread, so its New line lies in
+    # history the app has not fetched; "History long": three hundred); the app opens again with the history sync on, each
+    # page held PAGE_HOLD seconds, and the switches start at once, the first from "Dates long" far up.
+    app.quit()
+    for name, count in ((HISTORY_UNREAD, 0), (HISTORY_LONG, 300)):
+        room = alice.create_room(name, invite=[bob.user_id])
+        bob.join(room)
+        for index in range(count):
+            bob.send_text(room, body(name, index + 1))
+        rooms[name] = room
+    for index in range(80):
+        bob.send_text(rooms[HISTORY_UNREAD], body(HISTORY_UNREAD, index + 1))
+    alice.send_text(rooms[HISTORY_UNREAD], f"{HISTORY_UNREAD} message 81 from alice")
+    time.sleep(1.0)
+    for index in range(60):
+        bob.send_text(rooms[HISTORY_UNREAD], body(HISTORY_UNREAD, 82 + index))
+    proxy.hold = PAGE_HOLD
+    app = t.launch(agent=False, extra_env={"FABRIC_SUITE_HISTORY_FETCH": "on"})
+    steps.wait_shows_anywhere(t, app, HISTORY_UNREAD, 60)
+    t.note(app.resize(1200, 800))
+    t.note(f"the history sync: {'its share shows' if any('Syncing history' in w for w in app.texts()) else 'no share shows'}, "
+           f"{proxy.pages()} history pages asked for so far")
+    # The copy reopens "Dates long" at its newest: it is scrolled eight pages up again, so the first switch leaves a
+    # conversation far up its history.
+    app.select(f"role=AXCell;label={LONG}")  # not a message: the conversation list's cell
+    steps.wait_open(t, app, LONG, 30)
+    b7.page_up(app, 8)
+    time.sleep(1.0)
+    walk = [(HISTORY_UNREAD, "select"), (HISTORY_LONG, "press"), (UNREAD, "select"), (HISTORY_UNREAD, "press")]
+    problems += switches(t, app, rooms, walk, proxy)
     t.check(not problems, "every switch shows the conversation chosen in one frame, whole, and nothing moves after it"
             + ("" if not problems else ": " + "; ".join(problems[:12])))
