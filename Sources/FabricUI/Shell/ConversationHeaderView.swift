@@ -335,9 +335,22 @@ package final class ConversationHeaderView: NSView {
             guard pinCount != oldValue else {
                 return
             }
-            refreshColours()
-            needsLayout = true
+            showPinCountUnlessHovered()
         }
+    }
+    /// The count the Pins tab draws now. A count that would widen or narrow Pins while the pointer rests on a tab waits
+    /// until the pointer leaves the tabs, so Files never moves under a still pointer (B-21); the tabs stay evenly spaced
+    /// by what they show.
+    package private(set) var shownPinCount: Int?
+
+    /// Draws `pinCount` now, unless the pointer rests on a tab whose place it would move.
+    private func showPinCountUnlessHovered() {
+        guard shownPinCount != pinCount, !tabs.contains(where: { ($0 as? HeaderTabButton)?.isHovered == true }) else {
+            return
+        }
+        shownPinCount = pinCount
+        refreshColours()
+        needsLayout = true
     }
     /// The selected tab.
     package private(set) var selectedTab = HeaderTab.messages {
@@ -644,6 +657,7 @@ package final class ConversationHeaderView: NSView {
             button.setVoiceOverLabel(tab.label)
             button.target = self
             button.action = #selector(tabClicked(_:))
+            (button as? HeaderTabButton)?.onHoverChange = { [weak self] in self?.showPinCountUnlessHovered() }
             addSubview(button)
         }
         hairline.identifier = ShellIdentifier.headerHairline
@@ -721,6 +735,11 @@ package final class ConversationHeaderView: NSView {
     package func show(_ content: ConversationHeaderContent) {
         let previous = self.content
         self.content = content
+        if previous?.conversation != content.conversation, shownPinCount != pinCount {
+            // Another conversation's count is never held back: only a count arriving for the shown one waits.
+            shownPinCount = pinCount
+            refreshColours()
+        }
         if (previous?.conversation != content.conversation || content.tabs == .messagesOnly), selectedTab != .messages {
             selectedTab = .messages
             heldMark = nil
@@ -1240,7 +1259,7 @@ package final class ConversationHeaderView: NSView {
                 let colour = selected ? roleColour(.nameText) : roleColour(.headerGlyph)
                 let font = FabricFont.font(.headerTab)
                 button.contentTintColor = colour
-                let count = tab == .pins ? pinCount.flatMap { $0 > 0 ? $0 : nil } : nil
+                let count = tab == .pins ? shownPinCount.flatMap { $0 > 0 ? $0 : nil } : nil
                 let tally = count.map { $0.formatted(.number.locale(.autoupdatingCurrent)) }
                 button.attributedTitle = ConversationHeaderChrome.tabTitle(
                     tab.label, font: font, colour: colour, count: tally, countFont: FabricFont.font(.headerTabCount), countColour: roleColour(.metaText))
@@ -1535,9 +1554,17 @@ package final class HeaderTabButton: KeyStopButton, PointerHoverable {
         isHovered ? hoverInk ?? contentTintColor : contentTintColor
     }
 
+    /// Hears the tab's hover change, after `isHovered` changed (the header shows a waiting Pins count once no tab is
+    /// hovered).
+    package var onHoverChange: (() -> Void)?
+
     /// The pointer came over the tab where a click would reach it, or left it.
     package func pointerHoverChanged(_ hovered: Bool) {
+        let was = isHovered
         isHovered = hovered && isEnabled
+        if was != isHovered {
+            onHoverChange?()
+        }
     }
 
     /// Follows the pointer over the tab's bounds.

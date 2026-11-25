@@ -608,6 +608,31 @@ struct HeaderInkTests {
         #expect(header.underline.frame.maxX == tabs[0].maxX + 8.5)
     }
 
+    /// A pin that arrives while the pointer rests on Files does not move Files under it: the count waits until the
+    /// pointer leaves the tabs, and then Pins shows it with the tabs spaced as before (B-21: Files moved 9 pt).
+    @Test func aPinCountWaitsWhileThePointerRestsOnATab() throws {
+        // Arrange
+        let (header, _) = try Self.drawn(ConversationHeaderViewTests.room("!a"))
+        let files = try #require(header.tabs[3] as? HeaderTabButton)
+        let before = files.frame
+        files.pointerHoverChanged(true)
+
+        // Act
+        header.pinCount = 1
+        header.layoutSubtreeIfNeeded()
+        let hovered = (frame: files.frame, shown: header.shownPinCount)
+        files.pointerHoverChanged(false)
+        header.layoutSubtreeIfNeeded()
+        let left = (frame: files.frame, shown: header.shownPinCount, gap: files.frame.minX - header.tabs[2].frame.maxX)
+
+        // Assert
+        #expect(hovered.frame == before, "\(before) → \(hovered.frame)")
+        #expect(hovered.shown == nil)
+        #expect(left.shown == 1)
+        #expect(left.frame.minX > before.minX, "\(left)")
+        #expect(abs(left.gap - 22) <= 1, "\(left)")
+    }
+
     /// The selected tab's 2 pt underline lies over the hairline, as Slack's (owner/02, channel-header/001): their bottom
     /// edges meet at the header's foot, the hairline's row under the tab is the underline's colour with no grey of the
     /// hairline below it, and the underline's top is 12 pt under the labels' baseline (the ink foot of "Threads", which
