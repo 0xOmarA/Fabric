@@ -23,8 +23,13 @@ struct QuitPathGuiTests {
         ProcessInfo.processInfo.environment["FABRIC_OPT_IN_SUITE"] == "gui"
     }
 
+    /// The quit paths beyond the separately tested reassigned key.
+    static var scenarios: [QuitScenario] {
+        QuitScenario.allCases.filter { $0 != .assignedKey }
+    }
+
     /// What each case must show.
-    @Test(.enabled(if: QuitPathGuiTests.optedIn), arguments: QuitScenario.allCases)
+    @Test(.enabled(if: QuitPathGuiTests.optedIn), arguments: QuitPathGuiTests.scenarios)
     func quitAlwaysAnswers(scenario: QuitScenario) async throws {
         // Arrange
         let folder = try TestScratch.newFolder(named: "quit-path-\(scenario.rawValue)")
@@ -111,6 +116,8 @@ struct QuitOutcome: Codable, Equatable, Sendable, CustomStringConvertible {
 enum QuitScenario: String, CaseIterable, Sendable, Codable, CustomTestStringConvertible {
     /// No sheet: ⌘Q reaches the delegate.
     case noSheet
+    /// A reassigned Quit key reaches the native termination delegate.
+    case assignedKey
     /// A text field being edited, no sheet: ⌘Q, a menu key equivalent, reaches the delegate all the same.
     case textBeingEdited
     /// The first-run pages (a `SheetWindow`), which the interface takes down without loss: ⌘Q reaches the delegate.
@@ -133,7 +140,7 @@ enum QuitScenario: String, CaseIterable, Sendable, Codable, CustomTestStringConv
     /// The outcome the fixed app gives.
     var expected: QuitOutcome {
         switch self {
-        case .noSheet, .textBeingEdited, .firstRunPages:
+        case .noSheet, .assignedKey, .textBeingEdited, .firstRunPages:
             QuitOutcome(asked: ["quitFabric"], askedOverTheSheet: false, askedAfterAnswering: [], sheetsLeft: 0, beeps: 0)
         case .formWithWork, .settingsSheet, .alertSheet, .quitEventWithAForm:
             QuitOutcome(asked: [], askedOverTheSheet: true, askedAfterAnswering: ["quitFabric"], sheetsLeft: 0, beeps: 0)

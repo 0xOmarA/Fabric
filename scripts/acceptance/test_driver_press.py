@@ -1,4 +1,5 @@
-"""The outside driver refuses to press an element that is not enabled (`axdrive press`, exit status 6).
+"""The outside driver refuses to press an element that is not enabled (`axdrive press`, exit status 6), and a selection
+the table refused fails (`axdrive select`, exit status 4) instead of passing as done.
 
 AppKit answers a press on a disabled control with kAXErrorFailure, the answer it also gives a press whose control went
 away while it acted, which the driver reports as done; so a press on a disabled button read as done and acted on
@@ -87,6 +88,23 @@ class DriverPress(unittest.TestCase):
         self.assertEqual(later.returncode, 0, later.stderr)
         self.assertTrue(self.pressed("Enabled target"), self.lines)
         self.assertFalse(self.pressed("Disabled target"), self.lines)
+
+    def test_a_selection_the_table_refuses_fails_with_status_4_and_one_it_takes_passes(self) -> None:
+        # Act
+        taken = self.drive("select", "role=AXStaticText;label=Open row")
+        refused = self.drive("select", "role=AXStaticText;label=Refused row")
+        deadline = time.monotonic() + 10
+        while "selected Open row" not in self.lines and time.monotonic() < deadline:
+            time.sleep(0.1)
+
+        # Assert
+        self.assertEqual(taken.returncode, 0, taken.stdout + taken.stderr)
+        self.assertIn("the table holds places 0", taken.stdout)
+        self.assertIn("selected Open row", self.lines)
+        self.assertEqual(refused.returncode, 4, refused.stdout + refused.stderr)
+        self.assertIn("select did not take", refused.stderr)
+        self.assertIn("the row is place 1 of 2", refused.stderr)
+        self.assertNotIn("selected Refused row", self.lines)
 
 
 if __name__ == "__main__":

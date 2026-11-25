@@ -20,11 +20,14 @@ extension MainWindowController {
             return nil
         }
         let target = plan.proposedTarget
-        let offered = target != plan.advice.current && (try? plan.command(to: .serverDefault, creators: .carried)) != nil
+        // A confirmed upgrade waiting for the server says so and offers nothing more, so it is never asked again (C-208).
+        let waiting = details.upgrading.contains(room)
+        let offered = !waiting && target != plan.advice.current && (try? plan.command(to: .serverDefault, creators: .carried)) != nil
+        let line = waiting ? FormsCopy.upgradePending : offered ? L10n.roomUpgradeLine(version: target.rawValue) : nil
         var rows: [SettingsRow] = [
             .label(
                 label: L10n.roomUpgradeVersion(), value: L10n.roomUpgradeVersionValue(version: plan.advice.current.rawValue), placeholder: false,
-                line: offered ? L10n.roomUpgradeLine(version: target.rawValue) : nil, glyph: nil, link: nil, monospaced: false)
+                line: line, glyph: nil, link: nil, monospaced: false)
         ]
         var handlers: [@MainActor () -> Void] = []
         if offered {
@@ -39,6 +42,14 @@ extension MainWindowController {
         return adminCard(L10n.roomUpgradeTitle(), rows: rows, handlers: handlers, actions: actions)
     }
 
+    /// Draws Room Settings' administration cards of `room` again, while its Settings tab is shown.
+    private func reloadRoomAdmin(_ room: RoomId, session: AccountSession) {
+        guard details.room == room, let tab = details.sheet?.settings as? RoomSettingsTabController else {
+            return
+        }
+        loadRoomAdmin(into: tab, room: room, session: session)
+    }
+
     /// Asks before upgrading, then upgrades and opens the new room while the person is still at the old one.
     private func confirmUpgrade(_ plan: RoomUpgradePlan, to target: RoomVersion, in room: RoomId, session: AccountSession) {
         let question = Confirmation(
@@ -50,6 +61,8 @@ extension MainWindowController {
             guard case .confirmed = answer, let self, let session else {
                 return
             }
+            self.details.upgrading.insert(room)
+            self.reloadRoomAdmin(room, session: session)
             // The upgrade is recorded as a confirmed act, which the quit waits for and never cancels; following it to the
             // server's answer is ordinary work, which the quit cancels without a word.
             session.ui.record({ await upgrader.record(plan, to: .serverDefault, creators: .carried) }) { [weak self, weak session] ui, recorded in
@@ -61,6 +74,8 @@ extension MainWindowController {
                 guard !Task.isCancelled, let self, let session, self.session === session else {
                     return
                 }
+                self.details.upgrading.remove(room)
+                self.reloadRoomAdmin(room, session: session)
                 switch outcome {
                 case .upgraded(let successor):
                     // Only while the person is still at the old room: one who went on to another conversation, or to
