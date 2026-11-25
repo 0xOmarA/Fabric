@@ -197,7 +197,7 @@ extension MainWindowController {
         let name = spaceName(of: space, in: session) ?? facts.map { conversationName(of: space, facts: $0, in: session) } ?? ""
         let account = session.surface.key
         let controller = FormHosting.spaceExplorer(
-            model, spaceName: name, topic: facts?.header?.topic,
+            model, spaceName: name, topic: facts?.header?.topic, avatars: session.avatars,
             open: { [weak self] room in
                 self?.closeForm()
                 self?.navigate(to: .link(account, RoomLink(room: .room(room), event: nil, via: [], intent: .open)))

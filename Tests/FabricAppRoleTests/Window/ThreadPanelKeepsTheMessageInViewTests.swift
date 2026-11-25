@@ -99,7 +99,7 @@ struct ThreadPanelKeepsTheMessageInViewTests {
     }
 
     /// What is wrong with the conversation's list in the frame laid out now.
-    static func faults(_ open: OpenWindow, top: CGFloat, place: Place) -> [String] {
+    static func faults(_ open: OpenWindow, top: CGFloat, place: Place, foot: Bool = false) -> [String] {
         open.window.window?.contentView?.layoutSubtreeIfNeeded()
         let timeline = open.window.timeline
         let table = timeline.table
@@ -108,9 +108,9 @@ struct ThreadPanelKeepsTheMessageInViewTests {
         switch place {
         case .middle:
             if let index = timeline.displayed.firstIndex(where: { $0.id == .item(.event(root)) }) {
-                let now = table.rect(ofRow: index).minY - viewport.minY
+                let now = (foot ? table.rect(ofRow: index).maxY : table.rect(ofRow: index).minY) - viewport.minY
                 if abs(now - top) > 0.5 {
-                    faults.append("the message moved from \(top) to \(now) on screen")
+                    faults.append("the message's \(foot ? "replies line" : "top") moved from \(top) to \(now) on screen")
                 }
             } else {
                 faults.append("the message left the list")
@@ -328,7 +328,8 @@ struct ThreadPanelKeepsTheMessageInViewTests {
         #expect(tops.allSatisfy { $0.map { abs($0 - before) <= 1 } ?? false }, "the anchor began at \(before) and read \(tops)")
     }
 
-    /// Closing the thread keeps its message's top where it was while the thread was open, at every frame.
+    /// Closing the thread keeps what the opening kept, at every frame: it was opened by the message's replies line, so
+    /// that line (the row's foot) stays where it was while the thread was open (Motion rule 5).
     @Test(arguments: Place.allCases)
     func closingTheThreadKeepsTheMessageWhereItWas(_ place: Place) async throws {
         // Arrange
@@ -336,17 +337,17 @@ struct ThreadPanelKeepsTheMessageInViewTests {
         let opening = try await Self.open(open, top: top, place: place)
         let timeline = open.window.timeline
         let index = try #require(timeline.displayed.firstIndex { $0.id == .item(.event(Self.root)) })
-        let topOpen = timeline.table.rect(ofRow: index).minY - timeline.scrollView.contentView.documentVisibleRect.minY
+        let footOpen = timeline.table.rect(ofRow: index).maxY - timeline.scrollView.contentView.documentVisibleRect.minY
 
         // Act
         open.window.closeThread()
-        var closing = Self.faults(open, top: topOpen, place: place).map { "first frame: \($0)" }
+        var closing = Self.faults(open, top: footOpen, place: place, foot: true).map { "first frame: \($0)" }
         await open.scene.settle {
-            closing += Self.faults(open, top: topOpen, place: place).map { "\(Int(timeline.table.bounds.width)) pt: \($0)" }
+            closing += Self.faults(open, top: footOpen, place: place, foot: true).map { "\(Int(timeline.table.bounds.width)) pt: \($0)" }
             return !open.window.split.isRightCardShown
         }
         await open.scene.settle { true }
-        closing += Self.faults(open, top: topOpen, place: place).map { "settled: \($0)" }
+        closing += Self.faults(open, top: footOpen, place: place, foot: true).map { "settled: \($0)" }
         let widthClosed = timeline.table.bounds.width
         await open.close()
 

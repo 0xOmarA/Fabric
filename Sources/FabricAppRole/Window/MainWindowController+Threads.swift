@@ -64,7 +64,8 @@ extension MainWindowController {
         case .addReaction:
             react(to: event, in: timeline, anchor: anchor)
         case .openThread:
-            openThread(event, in: timeline)
+            // The replies line under the message was clicked: it keeps its place as the panel opens (Motion rule 5).
+            openThread(event, in: timeline, jump: nil, rootAnchor: anchor is RepliesBarView ? .repliesLine : .top)
         case .showOriginal(let original):
             showOriginal(original, of: item, in: timeline)
         case .openLinkPicture(let picture):
@@ -240,7 +241,7 @@ extension MainWindowController {
     /// Opens stored threads immediately and gives an unresolved root its own right-card state.
     private func openThread(
         _ root: EventId, in timeline: TimelineKey, jump: ThreadCardJump?, place: ReadingPlace? = nil, anchor: TimelineAnchor = .liveEnd,
-        navigation: Int? = nil
+        navigation: Int? = nil, rootAnchor: ThreadRootAnchor = .top
     ) {
         guard let session, session.surface.key == timeline.account, lockedSlots.state == .active else {
             return
@@ -260,28 +261,34 @@ extension MainWindowController {
         let thread = session.makeThread(root: root, in: timeline.room, anchor: anchor)
         let opening = ThreadCardOpening(
             root: root, conversation: timeline, model: thread.model, composer: thread.composer, jump: jump, place: place, navigation: navigation)
+        opening.rootAnchor = rootAnchor
         threadCardOpening = opening
         let heldRoot = self.timeline.model?.room == timeline.room ? TimelineItem.row(.item(.event(root)), in: self.timeline.displayed) : nil
         if let heldRoot, place == nil {
-            // The card shows once its thread's first read answers, so its first frame holds the root and every reply the
-            // store has, in one frame with the conversation's new width (the owner's report of 2026-11-24: the replies
-            // arrived after the card). A read slower than the clear 150 ms shows the root the conversation draws alone.
+            // The card shows once its thread holds the replies its root counts, from the store or the server, so its
+            // first frame has them, in one frame with the conversation's new width (the owner's report of 2026-11-24 and
+            // ledger B-11: the reply arrived 169 ms after the card). Past `threadRepliesWait` it shows what it has.
             opening.heldRoot = heldRoot
-            showHeldRootAfterTheLoadingDelay(opening)
+            showHeldRootAfterTheWait(opening)
         }
         waitForThreadRoot(thread.model)
     }
 
-    /// Shows the card with the root the conversation draws when the thread's first read has not answered after the clear
-    /// 150 ms, as it showed at once before the card waited for that read.
-    private func showHeldRootAfterTheLoadingDelay(_ opening: ThreadCardOpening) {
+    /// Shows the card with what the thread holds when its replies have not all come after `threadRepliesWait`: the root
+    /// the conversation draws, and the replies read so far.
+    private func showHeldRootAfterTheWait(_ opening: ThreadCardOpening) {
         let clock = OpenedClock.continuous(of: parts.time)
         tasks.spawn { [weak self, weak opening] in
-            guard (try? await clock.sleep(for: .seconds(MotionToken.loadingDelay.seconds))) != nil,
+            guard (try? await clock.sleep(for: .seconds(MotionToken.threadRepliesWait.seconds))) != nil,
                 let self, let opening, self.isCurrent(opening), let held = opening.heldRoot, let session = self.session
             else { return }
             self.showThread(opening, rootItem: held, session: session)
         }
+    }
+
+    /// How many replies of the thread of `root` the thread's model holds now.
+    private static func replies(in model: TimelineModel, root: EventId) -> Int {
+        model.rows.filter { $0.shownEvent != nil && $0.shownEvent != root }.count
     }
 
     /// Once the local read has no root, the requested thread's right card takes over while the event is fetched.
@@ -398,6 +405,13 @@ extension MainWindowController {
         if opening.heldRoot != nil, case .loading = content {
             return
         }
+        if let held = opening.heldRoot, case .loaded = content,
+            Self.replies(in: model, root: opening.root) < ThreadCardController.expectedReplies(in: held) || model.waitsForThreadStart
+        {
+            // The store holds fewer replies than the root counts, or the thread's first open still asks the server for
+            // them (DC 8.5): wait for them (`threadRepliesWait` at most).
+            return
+        }
         guard case .read(let item?) = model.threadRoot else {
             if let held = opening.heldRoot {
                 showThread(opening, rootItem: held, session: session)
@@ -474,8 +488,13 @@ extension MainWindowController {
         threadCard.show(content, root: rootItem, model: opening.model, history: session.surface.pagination, composer: opening.composer)
         inspector.show(.thread(timeline.room, root: root), controller: threadCard)
         sideCard.slots.fill(.header, with: threadCard.headerSlot)
-        // Named before the card takes its width, so the conversation, laid out again at once, keeps this message where
-        // it was.
+        // Named before the card takes its width, so the conversation, laid out again at once, keeps in place what of
+        // this message the person acted on: the replies line they clicked, else the message's top, brought into view
+        // first when none of it showed (Motion rule 5). Closing keeps the same.
+        self.timeline.openThreadAnchor = opening.rootAnchor
+        if opening.place == nil, case .top = opening.rootAnchor {
+            self.timeline.bringThreadRootIntoView(root)
+        }
         self.timeline.openThreadRoot = root
         if opening.place == nil || !split.isRightCardShown {
             split.showRightCard(true)
@@ -683,6 +702,8 @@ final class ThreadCardOpening {
     /// The root as the conversation draws it, when it does: the card shows it alone if the thread's first read is slower
     /// than the clear 150 ms.
     var heldRoot: TimelineItem?
+    /// What of the root's row the conversation keeps in place as the card opens and closes.
+    var rootAnchor = ThreadRootAnchor.top
 
     /// A thread to show once its destination is ready.
     init(

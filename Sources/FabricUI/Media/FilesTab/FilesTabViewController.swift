@@ -654,7 +654,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
                 FabricColor.resolved(SkeletonSurface.card.role, in: DesignAppearance(native)).color
             }
         case .empty:
-            shown =
+            let empty =
                 switch (segment, visualFilter) {
                 case (.photosAndVideos, .videos):
                     TextStateView(title: MediaStrings.noVideos, body: MediaStrings.noVideosBody, appearance: appearance)
@@ -664,16 +664,22 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
                     TextStateView(title: MediaStrings.noPhotosOrVideos, body: MediaStrings.noPhotosBody, appearance: appearance)
                 case (.documents, _): TextStateView(title: MediaStrings.noDocuments, body: MediaStrings.noDocumentsBody, appearance: appearance)
                 }
+            // As high on the tab as Pins' empty words, measured over the whole tab (the owner saw them at two heights).
+            empty.placement = .highOnTheField
+            shown = empty
         case .failed:
             let retry = StateAction(title: MediaStrings.tryAgain) { [weak self] in self?.model.refresh() }
             shown = TextStateView(title: MediaStrings.filesReadFailed, body: MediaStrings.filesReadFailedBody, actions: [retry], appearance: appearance)
         }
         scroll.isHidden = shown != nil
         gridArea.isHidden = shown != nil
+        let coversTheTab = if case .empty = state { true } else { false }
         if let shown {
-            view.addSubview(shown)
+            // Under the segments and the filter, which stay where they are and take their clicks over an empty tab.
+            view.addSubview(shown, positioned: coversTheTab ? .below : .above, relativeTo: nil)
             stateView = shown
         }
+        (view as? FilesTabSurface)?.stateCoversTheTab = coversTheTab
         (view as? FilesTabSurface)?.stateView = shown
         showsNothingYet =
             switch state {

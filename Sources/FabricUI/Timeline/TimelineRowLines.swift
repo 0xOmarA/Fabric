@@ -1274,6 +1274,7 @@ nonisolated package enum TimelineRowLines {
         case .sentence(.heroesAndOthers(let names, _)), .sentence(.emptyRoom(formerMembers: let names)):
             names.map { $0.revealForDisplay() }.formatted(.list(type: .and).locale(locale))
         case .sentence(.invitation(from: let inviter)): inviter.revealForDisplay()
+        case .sentence(.unnamed): L10n.roomTitleUnnamed()
         }
     }
 

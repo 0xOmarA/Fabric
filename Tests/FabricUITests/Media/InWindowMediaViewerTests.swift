@@ -664,12 +664,13 @@ struct InWindowMediaViewerTests {
         }
 
         // Assert
-        #expect(seen[false] == ["viewer", "picture", "viewer", "content"], "open, the original, the page, the close: \(String(describing: seen[false]))")
+        #expect(seen[false] == ["viewer", "picture", "viewer"], "open, the original, the page, and no fade on the close: \(String(describing: seen[false]))")
         #expect(seen[true] == [], "under Reduce Motion: \(String(describing: seen[true]))")
     }
 
-    /// A shell destination can replace the viewer without carrying the viewer's frozen image into the next surface.
-    @Test func aShellDestinationClosesTheViewerWithoutAFade() throws {
+    /// Closing puts the conversation back in one frame: no fade of the window's content, so no pale wash over it
+    /// (DECISIONS.md, Motion), and nothing of the viewer is left behind.
+    @Test func closingTheViewerFadesNothing() throws {
         // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
@@ -678,7 +679,7 @@ struct InWindowMediaViewerTests {
         let openingFades = fader.faded
 
         // Act
-        viewer.close(fades: false)
+        viewer.close()
 
         // Assert
         #expect(fader.faded == openingFades)
