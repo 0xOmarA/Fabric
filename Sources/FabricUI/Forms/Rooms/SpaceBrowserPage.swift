@@ -398,8 +398,8 @@ package final class SpaceBrowserPageController: NSViewController {
         return button
     }
 
-    /// The row of `child`: its join rule's glyph, and Join, Ask to Join, "Request sent" or the needs-an-invitation
-    /// caption as its rule gives.
+    /// The row of `child`: its join rule's glyph, and Join, Ask to Join, "Request sent", "Will be joined shortly" or the
+    /// needs-an-invitation caption as its rule and its join give.
     private func row(_ child: SpaceChild, state: SpaceExplorerState) -> RoomRowView {
         let joined = child.joined || state.joined.contains(child.id)
         var trailing: [NSView] = []
@@ -411,6 +411,9 @@ package final class SpaceBrowserPageController: NSViewController {
             trailing.append(spinner)
         } else if state.knocked.contains(child.id) || (child.knocked && !joined) {
             caption = FormsCopy.requestSent
+        } else if state.queued.contains(child.id), !joined {
+            // A join the server has not answered yet is never drawn as Joined (C-153).
+            caption = FormsCopy.joinQueued
         } else if !joined {
             switch child.offer(in: model.space) {
             case .join: lit.append(button(FormsCopy.join, for: child, action: #selector(joinPressed(_:))))

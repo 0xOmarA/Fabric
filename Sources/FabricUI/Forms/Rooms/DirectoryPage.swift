@@ -665,6 +665,11 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
     /// The picture the row shows.
     package private(set) var picture = AvatarContent.personNotKnown
 
+    /// The words of the line under the name, as drawn ("✓ Joined · 45 members · …").
+    package var metaText: String {
+        metaLabel.stringValue
+    }
+
     /// How the line under the name ends where it does not fit, as it is drawn: by the paragraph style of its text.
     package var metaLineEnding: NSLineBreakMode? {
         let text = try? AttributedString(metaLabel.attributedStringValue, including: \.appKit)
