@@ -26,13 +26,23 @@ struct QuitChildProcess {
         fabric.bringForward = {}
         let delegate = RecordingQuitDelegate()
         fabric.delegate = delegate
-        fabric.mainMenu = MainMenuBuilder.build().menu
+        let bindings = ShortcutBindings()
+        let rebound = MenuKeyEquivalent("j", [.command, .control, .option])
+        if scenario == .assignedKey {
+            try #require(bindings.set([rebound], for: WindowShortcuts.quit) == .available)
+        }
+        let menu = MainMenuBuilder.build(bindings: bindings)
+        fabric.mainMenu = menu.menu
         fabric.finishLaunching()
         let window = Self.offscreenWindow()
+        if scenario == .assignedKey {
+            try #require(!fabric.isActive && window.frame.origin == OffscreenWindow.origin, "window at \(window.frame), active \(fabric.isActive)")
+        }
         let preparation = StandInPreparation(questionShows: scenario == .quitQuestionShows)
         fabric.quitPreparation = preparation
         Self.attachSheet(for: scenario, to: window, preparation: preparation)
-        RunLoopPump.until { window.attachedSheet != nil || scenario == .noSheet || scenario == .textBeingEdited }
+        RunLoopPump.until { window.attachedSheet != nil || [.noSheet, .assignedKey, .textBeingEdited].contains(scenario) }
+        var staleKeyWasHandled = false
 
         // Act
         let beepsBefore = fabric_test_beeps_heard()
@@ -41,8 +51,11 @@ struct QuitChildProcess {
                 Self.sendQuitEvent(reason: OSType(kAELogOut))
             } else if scenario == .quitEventWithAForm {
                 Self.sendQuitEvent(reason: nil)
+            } else if scenario == .assignedKey {
+                staleKeyWasHandled = Self.press(MenuKeyEquivalent("q", [.command]), keyCode: 12, in: fabric)
+                Self.press(rebound, keyCode: 38, in: fabric)
             } else {
-                Self.pressCommandQ(in: fabric)
+                Self.press(MenuKeyEquivalent("q", [.command]), keyCode: 12, in: fabric)
             }
             RunLoopPump.until { !delegate.asked.isEmpty || QuitQuestionOverSheet.find(in: fabric.windows) != nil }
             RunLoopPump.settle()
@@ -63,14 +76,16 @@ struct QuitChildProcess {
         try JSONEncoder().encode(outcome).write(to: folder.appending(path: QuitChild.resultName))
 
         // Assert
+        #expect(!staleKeyWasHandled)
         #expect(outcome == scenario.expected)
     }
 
     /// A titled window placed far off every display and ordered in without activating the process.
     static func offscreenWindow() -> NSWindow {
-        let window = NSWindow(
+        let window = OffscreenWindow(
             contentRect: NSRect(x: -30_000, y: -30_000, width: 480, height: 360), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
+        window.setFrameOrigin(OffscreenWindow.origin)
         window.orderFrontRegardless()
         return window
     }
@@ -78,7 +93,7 @@ struct QuitChildProcess {
     /// Attaches the sheet `scenario` has to `window`, telling `preparation` which ones lose nothing.
     static func attachSheet(for scenario: QuitScenario, to window: NSWindow, preparation: StandInPreparation) {
         switch scenario {
-        case .noSheet:
+        case .noSheet, .assignedKey:
             break
         case .textBeingEdited:
             let field = NSTextField(string: "a message being typed")
@@ -108,16 +123,17 @@ struct QuitChildProcess {
         return sheet
     }
 
-    /// ⌘Q through the main menu's key equivalent, as AppKit delivers the key to the menu bar.
-    static func pressCommandQ(in application: NSApplication) {
+    /// Delivers Quit's current key directly to the isolated application's menu.
+    @discardableResult
+    static func press(_ key: MenuKeyEquivalent, keyCode: UInt16, in application: NSApplication) -> Bool {
         guard
             let event = NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil, characters: "q",
-                charactersIgnoringModifiers: "q", isARepeat: false, keyCode: 12)
+                with: .keyDown, location: .zero, modifierFlags: key.modifiers.mask, timestamp: 0, windowNumber: 0, context: nil, characters: key.key,
+                charactersIgnoringModifiers: key.key, isARepeat: false, keyCode: keyCode)
         else {
-            return
+            return false
         }
-        _ = application.mainMenu?.performKeyEquivalent(with: event)
+        return application.mainMenu?.performKeyEquivalent(with: event) == true
     }
 
     /// The quit Apple event sent to this process: with `reason` loginwindow's at a log out, without one the Dock's Quit's.
@@ -259,5 +275,16 @@ enum RunLoopPump {
         for _ in 0..<20 {
             RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.025))
         }
+    }
+}
+
+/// A window AppKit leaves where it was put: a titled window is otherwise moved onto a screen when it is made and
+/// when it is ordered in, so the child's window would show on the person's display.
+final class OffscreenWindow: NSWindow {
+    /// Where every child window sits: far beyond any display.
+    static let origin = NSPoint(x: -30_000, y: -30_000)
+
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        frameRect
     }
 }

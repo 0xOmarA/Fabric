@@ -95,8 +95,8 @@ package final class SettingsPersonRowView: NSView {
         }
         let name = FormKit.label(
             row.name.revealForDisplay(), font: FabricFont.font(size: variant.titleSize, weight: .semibold, design: .standard), ink: .bodyText)
-        let lines = row.lines.map {
-            FormKit.label($0, font: FabricFont.font(size: variant.detailSize, weight: .regular, design: .standard), ink: .metaText, lines: 2)
+        let lines = row.lines.map { line in
+            PersonDetailLine(line, font: FabricFont.font(size: variant.detailSize, weight: .regular, design: .standard), lines: variant.detailLines)
         }
         let text = FormKit.column([name] + lines, spacing: variant.detailGap)
         if let button, let action = row.button?.action {
@@ -1308,5 +1308,32 @@ extension RoomSettings {
     /// These settings with `guests`.
     package func with(guests: RoomGuests) -> RoomSettings {
         RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
+    }
+}
+
+/// A line under a person row's name (a ban's reason) in `metaText`, wrapping over at most a few lines and ending in an
+/// ellipsis past them; once cut it offers its whole text on hover, and a line shown whole offers none (C-394).
+private final class PersonDetailLine: NSTextField {
+    /// A line of `text` in `font`, over at most `lines` lines.
+    convenience init(_ text: String, font: NSFont, lines: Int) {
+        self.init(wrappingLabelWithString: text)
+        self.font = font
+        textColor = FabricColor.color(.metaText)
+        maximumNumberOfLines = lines
+        lineBreakMode = .byWordWrapping
+        cell?.truncatesLastVisibleLine = true
+        isSelectable = false
+        drawsBackground = false
+        translatesAutoresizingMaskIntoConstraints = false
+        setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    }
+
+    /// The new size, and the whole text on hover when the line no longer fits in it.
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        let whole = NSAttributedString(string: stringValue, attributes: [.font: font as Any]).boundingRect(
+            with: NSSize(width: newSize.width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading])
+        let cut = newSize.width > 0 && whole.height.rounded(.up) > newSize.height + 1
+        toolTip = cut ? stringValue : nil
     }
 }

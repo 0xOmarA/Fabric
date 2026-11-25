@@ -19,6 +19,23 @@ enum WiredMoveRowsQuery: StoreQuery {
     var module: SchemaModuleID { .searchFile }
 }
 
+/// The documents of the attached search file (`search_record`), read in the same snapshot as the move's rows: what a
+/// search reads now, for the share "Still preparing search" states.
+enum WiredRecordCountQuery: StoreQuery {
+    /// All of them.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT count(*) FROM search.search_record" }
+    /// The search file.
+    var module: SchemaModuleID { .searchFile }
+}
+
 /// One `move_conversation` row as the gate reads it.
 struct WiredMoveRow: SQLRowDecodable, Sendable {
     /// The conversation.

@@ -86,13 +86,16 @@ struct PopoverFormsGalleryTests {
         list.moveDown(nil)
         let pastEnd = clip.bounds.maxY
         list.cancelOperation(nil)
+        var closed = 0
+        list.escape = { closed += 1 }
+        list.cancelOperation(nil)
 
         // Assert
         #expect(tookKeyboard)
         #expect(afterTab === list && afterBacktab === list)
         #expect(afterDown == AppKitPopoverListView.rowHeight)
         #expect(atEnd == list.scroll.documentView?.frame.height && pastEnd == atEnd)
-        #expect(owner.escapes == 1)
+        #expect(owner.escapes == 1 && closed == 1)
         window.close()
     }
 

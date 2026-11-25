@@ -1101,8 +1101,32 @@ case "press", "action", "set", "set-date", "focus", "insert", "select":
             table = attribute(current, kAXParentAttribute).map { $0 as! AXUIElement }
         }
         guard let row, let table else { fail(3, "the match is in no table row") }
+        // A row's place: its AXIndex, else its place among the table's rows. A table may make its row elements again when
+        // a selection reloads it (the sidebar does as the conversation opens), so the chosen row is known by its place,
+        // read before the selection, not by the element.
+        func place(_ element: AXUIElement, among rows: [AXUIElement]) -> Int? {
+            (attribute(element, kAXIndexAttribute) as? NSNumber)?.intValue ?? rows.firstIndex { CFEqual($0, element) }
+        }
         AXUIElementSetMessagingTimeout(table, actionTimeout)
-        reportAction(AXUIElementSetAttributeValue(table, kAXSelectedRowsAttribute as CFString, [row] as CFArray), "select", arguments[2])
+        let chosen = place(row, among: (attribute(table, kAXRowsAttribute) as? [AXUIElement]) ?? [])
+        let result = AXUIElementSetAttributeValue(table, kAXSelectedRowsAttribute as CFString, [row] as CFArray)
+        if result == .cannotComplete {
+            fail(8, "the app did not answer the select of \(arguments[2]) within \(actionTimeout) s (AXError \(result.rawValue)); it may still act on it")
+        }
+        // What the table holds now. AppKit's answer says nothing about the outcome: kAXErrorFailure comes for a
+        // selection it made, and success for one the table refused (test_driver_press.py). So the select passes only
+        // when the table holds the chosen row; before, any answer passed and a refused selection read as done.
+        let rows = (attribute(table, kAXRowsAttribute) as? [AXUIElement]) ?? []
+        let selectedRows = (attribute(table, kAXSelectedRowsAttribute) as? [AXUIElement]) ?? []
+        let held = selectedRows.map { place($0, among: rows) }
+        let holds = selectedRows.contains { CFEqual($0, row) } || (chosen != nil && held.contains(chosen))
+        let state = "AXError \(result.rawValue); the row is place \(chosen.map(String.init) ?? "unknown") of \(rows.count); the "
+            + "table holds places " + (held.isEmpty ? "none" : held.map { $0.map(String.init) ?? "?" }.joined(separator: ", "))
+        guard [.success, .failure].contains(result), holds else {
+            fail(4, "select did not take: \(state)")
+        }
+        print("select: ok; \(state)")
+        exit(0)
     }
 case "click", "right-click", "drag", "hover":
     // A real click: mouse-down and mouse-up posted to the app's own process (CGEventPostToPid), never to the session, at

@@ -70,9 +70,10 @@ struct PinsTabCompositionTests {
         #expect(countAfter == 2)
     }
 
-    /// Where the account's power reaches the pinned list's level, a card's menu and VoiceOver actions are Unpin and Copy
-    /// Link, and Unpin sends one `PUT` of the list without the message; where it does not, they are Copy Link alone, the
-    /// empty-list wording says pinned messages appear here, and the message menu offers no Pin either.
+    /// Where the account's power reaches the pinned list's level, a card's menu and VoiceOver actions are the message
+    /// menu's Copy text and Copy link, then Unpin in a group of its own (C-403: one menu for the same message in every
+    /// tab), and Unpin sends one `PUT` of the list without the message; where it does not, they are Copy text and Copy link
+    /// alone, the empty-list wording says pinned messages appear here, and the message menu offers no Pin either.
     @Test func unpinInThePinnedListNeedsThePowerToPin() async throws {
         // Arrange
         let mighty = try await Self.launch(state: [Self.moderator, Self.pins(#"["$a:fabric.test"]"#)]) { scene, _ in
@@ -87,7 +88,7 @@ struct PinsTabCompositionTests {
 
         // Act
         await mighty.waitUntilOwned()
-        let unpin = try #require(mightyTab.card(of: a)?.target.accessibilityCustomActions()?.first { $0.name == L10n.pinsTabUnpin() })
+        let unpin = try #require(mightyTab.card(of: a)?.target.accessibilityCustomActions()?.first { $0.name == L10n.messageMenuUnpin() })
         _ = unpin.handler?()
         let write = await mighty.scene.transport.firstWrite(under: PinsCompositionTests.pinsPath)
         await mighty.close()
@@ -102,12 +103,12 @@ struct PinsTabCompositionTests {
         await weak.close()
 
         // Assert
-        #expect(mightyMenu == [L10n.pinsTabUnpin(), L10n.actionCopyLink()])
-        #expect(mightyActions == [L10n.pinsTabUnpin(), L10n.actionCopyLink()])
+        #expect(mightyMenu == [L10n.messageMenuCopy(), L10n.messageMenuCopyLink(), "", L10n.messageMenuUnpin()])
+        #expect(mightyActions == [L10n.messageMenuCopy(), L10n.messageMenuCopyLink(), L10n.messageMenuUnpin()])
         #expect(write?.path == PinsCompositionTests.pinsPath)
         #expect(try PinsCompositionTests.pinned(in: write) == [])
-        #expect(weakMenu == [L10n.actionCopyLink()])
-        #expect(weakActions == [L10n.actionCopyLink()])
+        #expect(weakMenu == [L10n.messageMenuCopy(), L10n.messageMenuCopyLink()])
+        #expect(weakActions == [L10n.messageMenuCopy(), L10n.messageMenuCopyLink()])
         #expect(messageMenu.isEmpty == false)
         #expect(!messageMenu.contains(L10n.messageMenuPin()) && !messageMenu.contains(L10n.messageMenuUnpin()), "\(messageMenu)")
     }
@@ -297,7 +298,7 @@ struct PinsTabCompositionTests {
         #expect(reads.first == transcriptRead)
         #expect(reads.last?.contains("second pinned") == true)
         #expect(roles == [.button, .button])
-        #expect(actions == [L10n.pinsTabUnpin(), L10n.actionCopyLink()])
+        #expect(actions == [L10n.messageMenuCopy(), L10n.messageMenuCopyLink(), L10n.messageMenuUnpin()])
         #expect(help == "2")
         #expect(sweep.findings.isEmpty, "\(sweep.findings.joined(separator: "\n"))")
     }
