@@ -9,9 +9,6 @@ package final class FilesCollectionView: NSCollectionView {
     /// Whether the grid is the keyboard's current responder.
     package private(set) var focused = false
 
-    /// A change in columns finishes its native transition before the next layout.
-    package private(set) var isReflowing = false
-
     /// A flow layout keeps the same gutters and row spacing for tiles and documents.
     package static func flowLayout(itemSize: CGSize? = nil) -> NSCollectionViewFlowLayout {
         let metrics = FileEntryMetrics.self
@@ -23,22 +20,17 @@ package final class FilesCollectionView: NSCollectionView {
         return layout
     }
 
-    /// Moves the existing items to the next layout without altering their selection or identity.
-    package func reflow(to layout: NSCollectionViewFlowLayout, duration: TimeInterval, restoreAnchor: () -> Void,
-                        completion: @escaping @MainActor () -> Void) {
-        isReflowing = true
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = duration
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            animator().collectionViewLayout = layout
-            restoreAnchor()
-        } completionHandler: { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.isReflowing = false
-                completion()
-            }
+    /// Moves the existing items to tiles of `size` without altering their selection or identity, in one frame: the
+    /// items take their new places in the next layout pass with no transition, and `restoreAnchor` puts the reading
+    /// position back before that frame is drawn (DECISIONS.md, Motion: a resize that adds a column is final at once).
+    package func reflow(itemSize size: CGSize, restoreAnchor: () -> Void) {
+        guard let layout = collectionViewLayout as? NSCollectionViewFlowLayout else { return }
+        if layout.itemSize != size {
+            layout.itemSize = size
+        } else {
+            layout.invalidateLayout()
         }
+        restoreAnchor()
     }
 
     /// The grid is a key-view stop.

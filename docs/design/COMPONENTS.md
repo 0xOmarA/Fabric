@@ -444,8 +444,9 @@ button tooltip and accessibility help follow the same original download.
 ## Files tab layout
 
 `FilesTabSurface` fits the gallery, waiting placeholders and content states under the same 44 pt navigation row.
-Document placeholders share the loaded rows' 64 pt pitch. `FilesCollectionView` keeps the leading visible tile
-anchored through a column change, and the current filter supplies the count and empty-state wording.
+Document placeholders share the loaded rows' 64 pt pitch. `FilesCollectionView` takes a column change in
+one frame, with no transition, and keeps the leading visible tile anchored through it; the current filter supplies
+the count and empty-state wording.
 
 ## Native media preview
 
