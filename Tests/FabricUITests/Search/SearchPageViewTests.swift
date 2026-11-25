@@ -851,6 +851,37 @@ struct SearchPageViewTests {
         }
     }
 
+    /// V3N-5 and V3N-8: the From picker stays above the results it filters. Checking a person in it searches again, and
+    /// the new cards were added to the page over the open picker, so its rows vanished under them, the chosen person
+    /// included, and the picker looked cut off flat at the cards' edge. Fails if a card or row added after the picker
+    /// opened lies above it, or if a click at its first row reaches anything but the picker.
+    @Test func thePickerStaysAboveTheResultsItFilters() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        await Self.shown(page)
+        let chip = try #require(page.chips.first { $0.role == .from })
+        page.openFacet(.people, under: chip)
+        await page.model.settled()
+        let picker = try #require(page.popover)
+        picker.layoutSubtreeIfNeeded()
+        let first = try #require(picker.rows.first)
+
+        // Act
+        picker.checked(first.value.value, true)
+        await page.model.settled()
+        await Self.shown(page)
+        page.view.layoutSubtreeIfNeeded()
+        let shownPicker = try #require(page.popover)
+        let row = try #require(shownPicker.rows.first)
+        let centre = row.convert(CGPoint(x: row.bounds.midX, y: row.bounds.midY), to: page.document)
+        let clip = try #require((page.view as? NSScrollView)?.contentView)
+        let hit = page.document.hitTest(page.document.convert(centre, to: clip))
+
+        // Assert
+        #expect(page.document.subviews.last === shownPicker, "\(page.document.subviews.suffix(3).map { type(of: $0) })")
+        #expect(hit.map { $0 === shownPicker || $0.isDescendant(of: shownPicker) } == true, "\(String(describing: hit))")
+    }
+
     /// Mistake: the popovers thinner than Slack's (`search/038`, at 0.9): 270 wide, 30 pt rows, the field 32 tall, the
     /// checkbox, picture and name at 24, 47 and 74.
     @Test func thePopoversAreAtSlacksMeasure() async throws {

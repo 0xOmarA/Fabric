@@ -459,7 +459,7 @@ package final class SearchResultsPageController: NSViewController {
                 chip.contrast = displayOptions.options.contrast
                 chip.target = self
                 chip.action = #selector(chipPressed(_:))
-                document.addSubview(chip)
+                addContent(chip)
                 return chip
             }
         } else {
@@ -608,7 +608,7 @@ package final class SearchResultsPageController: NSViewController {
                     FabricColor.resolved(.skeleton, in: DesignAppearance(appearance)).color
                 }
             } : []
-            skeletons.forEach(document.addSubview)
+            skeletons.forEach(addContent)
         }
         emptyTitle.isHidden = empty == nil
         emptyHint.isHidden = empty?.hint.isEmpty ?? true
@@ -669,7 +669,7 @@ package final class SearchResultsPageController: NSViewController {
                 }
                 card.chosen = result.record.event == chosen
                 kept[result.record.event] = card
-                document.addSubview(card)
+                addContent(card)
                 return card
             }
             built = kept
@@ -688,7 +688,7 @@ package final class SearchResultsPageController: NSViewController {
             return row
         }
         fileRows = files
-        rows.forEach(document.addSubview)
+        rows.forEach(addContent)
         showFilePictures()
         _ = kind
     }
@@ -1311,6 +1311,16 @@ package final class SearchResultsPageController: NSViewController {
         let y = min(max(desiredY, visible.minY), visible.maxY - height)
         let frame = CGRect(x: x, y: y, width: width, height: height)
         if picker.frame != frame { picker.frame = frame }
+    }
+
+    /// Adds `view` to the page under the open From or In picker, which stays above everything the page draws while it is
+    /// open (V3N-5, V3N-8: cards a checked person searched for were drawn over the picker's rows).
+    private func addContent(_ view: NSView) {
+        if let popover, popover.isDescendant(of: document) {
+            document.addSubview(view, positioned: .below, relativeTo: popover)
+        } else {
+            document.addSubview(view)
+        }
     }
 
     /// Closes the open popover.
