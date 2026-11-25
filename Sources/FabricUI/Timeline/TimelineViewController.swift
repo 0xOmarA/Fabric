@@ -118,6 +118,27 @@ package final class TimelineViewController: NSViewController, FrameClient {
             }
         }
     }
+    /// What of `openThreadRoot`'s row the conversation keeps in place while the thread panel opens or closes beside it
+    /// and the row re-wraps: the thing the person acted on (DECISIONS, Motion rule 5; the owner's report of 2026-11-24).
+    /// The window sets it as it opens a thread, and closing uses the same.
+    package var openThreadAnchor = ThreadRootAnchor.top
+
+    /// Brings `root`'s row into view once, its top at a third of the visible height, when no part of it is visible, so
+    /// a thread opened by the keyboard or from elsewhere holds a message the person can see. Answers whether it moved.
+    @discardableResult
+    package func bringThreadRootIntoView(_ root: EventId) -> Bool {
+        guard let index = displayed.firstIndex(where: { $0.id == .item(.event(root)) }) else {
+            return false
+        }
+        let visible = scrollView.contentView.documentVisibleRect
+        let rect = table.rect(ofRow: index)
+        guard !rect.intersects(visible) else {
+            return false
+        }
+        scroll(toY: rect.minY - visible.height / 3)
+        return true
+    }
+
     /// What the account has that could bring an unreadable message's key (this Mac verified or not, key storage or not),
     /// which the window sets from the account's security overview: those rows name the remedy at once.
     package var undecryptableRemedies = UndecryptableRemedies.unknown {
@@ -2085,4 +2106,22 @@ nonisolated enum AskedAt: Equatable {
     /// At this revision of the shown rows and this read of the model's window (`TimelineModel.windowReads`): a window
     /// read again that draws the same rows (it grew through rows that draw nothing) may be asked beyond again.
     case update(rows: UInt64, window: UInt64)
+}
+
+/// What of a thread root's row the conversation keeps in place while the thread panel opens or closes beside it.
+package enum ThreadRootAnchor: Sendable {
+    /// The replies line under the message, which a click on it opened the thread from: the row's bottom, the message's
+    /// text re-wrapping above it.
+    case repliesLine
+    /// The message's top (and its top trailing corner, where the hover bar's Reply in Thread stands): the hover bar, the
+    /// message menu, the keyboard, and openings from elsewhere.
+    case top
+
+    /// The row edge a held anchor keeps.
+    var edge: RowEdge {
+        switch self {
+        case .repliesLine: .bottom
+        case .top: .top
+        }
+    }
 }
