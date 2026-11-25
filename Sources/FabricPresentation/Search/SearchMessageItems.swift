@@ -2,6 +2,8 @@ package import FabricCore
 package import FabricE2EE
 package import FabricStore
 internal import FabricSync
+internal import FabricRichText
+internal import Foundation
 
 /// The shown message and the room's known names for the people it mentions.
 nonisolated package struct SearchMessageItem: Sendable {
@@ -74,5 +76,37 @@ nonisolated package struct StoreSearchMessageItems: SearchMessageItemReading {
             return items
         }
         return read?.value ?? [:]
+    }
+}
+
+nonisolated extension SearchMessageResult {
+    /// The result as the message row every result card draws (the owner's report of 2026-11-24: two cards on one page
+    /// drawn two ways), for a hit whose event this Mac does not hold (found on the server, or let go of): its sender,
+    /// time, authenticity, edit mark and thread replies from the record and its text as a plain body, `time` its date.
+    /// A held event is drawn from the event itself (`StoreSearchMessageItems`); this is only what the record knows.
+    package func recordRow(time: String, formatter: TimeFormatter) -> TimelineItem {
+        var header = EventHeader(
+            event: record.event, sender: record.sender, senderLabel: .named(UserText(senderName)), authorship: .others,
+            timestamp: Self.instant(of: record.sent), time: time, edit: edited ? .edited : .unedited, reactions: [],
+            thread: replies.map { .root(replies: .exact(Int64($0.count)), participation: .no) } ?? .none, authenticity: authenticity ?? .notEncrypted)
+        if let replies {
+            let latest = Self.instant(of: replies.last)
+            let moment = LastReplyText.moment(of: latest, formatter: formatter)
+            header.replies = RepliesSummary(
+                repliers: replies.repliers.compactMap { replier in
+                    replier.user.map { ThreadReplier(user: $0, name: UserText(replier.name), avatar: replier.photo) }
+                },
+                day: moment.day, time: moment.time, stamp: try? formatter.dayStamp(of: latest))
+        }
+        let document = RichContent.document(plainBody: record.text)
+        let message = MessageItem(
+            header: header, style: bodyStyle, document: document, mentions: MentionExtractor.mentions(in: document), reply: .none,
+            mentionsOfYou: .unmentioned)
+        return TimelineItem(id: .item(.event(record.event)), content: .message(message))
+    }
+
+    /// The server's instant of a date.
+    private static func instant(of date: Date) -> ServerInstant {
+        ServerInstant(milliseconds: Int64((date.timeIntervalSince1970 * 1_000).rounded()))
     }
 }
