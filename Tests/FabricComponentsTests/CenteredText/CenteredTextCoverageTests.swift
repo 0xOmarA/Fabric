@@ -40,7 +40,6 @@ struct CenteredTextCoverageTests {
 
     /// Components that show one line of text in a box and are not measured yet: the section's report lists them as left.
     static let pending: Set<String> = [
-        "MessageBodyExpandButton",
         "FormFileChoice",
         "HeaderFocusControl",
         "MessageReactionStripView",

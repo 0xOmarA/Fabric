@@ -1209,24 +1209,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
         } else {
             text = 0
         }
-        let scale = previewScale
-        let fold: MessageBodyInk.Fold?
-        let canFold: Bool = switch item.content {
-        case .message: true
-        case .outgoing(let echo):
-            // A notice where an own message was (`SendingState.notice`) is short and never folds.
-            if case .notice = SendingState(echo) { false } else { echo.media == nil && echo.heldAct == nil }
-        default: false
-        }
-        if canFold, !layout.hasExpandedBody(item.id), let line = TextRole.messageBody.style.lineHeight(at: scale) {
-            fold = MessageBodyInk.Fold(fullHeight: CGFloat(text), lineHeight: line)
-        } else {
-            fold = nil
-        }
+        // A message is never folded where it is read (owner 2026-11-24, DECISIONS "Folding"): the row is as tall as the
+        // whole text in the first frame it is drawn.
         return TimelineRowMetrics.measure(
             of: item, textHeight: text, textWidth: CGFloat(width.points), intro: intro ?? rowContext.intro, locale: environment.locale,
             previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), historyKeys: (historyKeys ?? rowContext.historyKeys).flatMap { $0.row == item.id ? $0 : nil },
-            scale: scale, fold: fold)
+            scale: previewScale)
     }
 
     /// The height of the link preview cards `item`'s row shows under its text in a column `textWidth` wide: zero without

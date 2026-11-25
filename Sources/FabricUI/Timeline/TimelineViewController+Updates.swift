@@ -303,14 +303,12 @@ extension TimelineViewController {
 
     /// Runs `change` as one anchored update of the shown model's rows. The live edge, reading anchor and focus stay
     /// with the same transcript. `held` takes precedence as the anchor when its row is visible.
-    package func keepingReadingPlace(
-        of model: TimelineModel?, holding held: TimelineRowID? = nil, followingHeldEnd: Bool = true, _ change: () -> Void
-    ) {
+    package func keepingReadingPlace(of model: TimelineModel?, holding held: TimelineRowID? = nil, _ change: () -> Void) {
         guard let model else {
             change()
             return
         }
-        let before = captureAnchor(model: model, holding: held, followingHeldEnd: followingHeldEnd)
+        let before = captureAnchor(model: model, holding: held)
         change()
         if self.model === model { restore(before) }
     }
@@ -735,9 +733,7 @@ extension TimelineViewController {
     func scroll(toY y: CGFloat) {
         let clip = scrollView.contentView
         let maximum = max(table.bounds.height - clip.bounds.height, 0)
-        // A short list that grew in place keeps its room above the rows while the reader stays (`heldTopSpace`).
-        let minimum = -((clip as? TimelineClipView)?.heldTopSpace ?? 0)
-        clip.scroll(to: NSPoint(x: 0, y: min(max(y, minimum), maximum)))
+        clip.scroll(to: NSPoint(x: 0, y: min(max(y, 0), maximum)))
         scrollView.reflectScrolledClipView(clip)
     }
 

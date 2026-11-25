@@ -4694,8 +4694,8 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   24 pt plain cell with a
   hover fill, tooltip "Copy Code") sits in the top trailing corner, 4 pt in;
   it copies the block's plain text and shows the "Copied" toast [C70]. A
-  block longer than 15 lines shows the first 15 and "Show More" in `link`
-  under them; "Show Less" collapses it. When the block names a language
+  block shows all its lines, however many: a message is never folded where
+  it is read (DECISIONS "Folding", the owner 2026-11-24). When the block names a language
   (`class="language-…"` on `code`, `instant_messaging.md`) that Fabric's
   highlighter knows, keywords, types, numbers and comments take the
   `syntax*` roles (Xcode's defaults); otherwise every character is
@@ -13852,7 +13852,7 @@ The header's Pins tab (3.7.3) replaces the message list with the room's pinned m
 - The tab lies on `tabField`, the header tabs' grey field (`states/071`), as Threads and Files do.
 - Each pin is a card in the card's readable column (at most 820 pt wide, 20 pt side insets, 8 pt apart): radius 10, a
   1 pt `resultCardEdge` on `resultCard` (white on the field, as Threads' cards), 12 pt padding, holding the message drawn by the row renderer [C40] (36 pt
-  avatar, name, time, one to three lines of the body), in the order of the room's `m.room.pinned_events` list.
+  avatar, name, time, the whole body however long: a message is never folded where it is read, DECISIONS "Folding"), in the order of the room's `m.room.pinned_events` list.
 - Only displayable pins are listed and counted: an event the account can fetch (a 403 or 404 leaves it out) that is
   neither redacted nor a state event. A pin that cannot be decrypted yet shows the transcript's decryption placeholder
   [S8.3]. Pins still being fetched are skeleton cards ([C38 Empty, loading and locked states]) after 150 ms; the count follows
