@@ -89,7 +89,7 @@ struct MessagesAreNeverFoldedCompositionTests {
             return !card.row.frame.isEmpty
         }
         let card = try #require(page.cards.first)
-        let offersShowMore = !card.rowShowMore.isHidden
+        let offersShowMore = card.folded && card.foldFrame != nil
         let whole = card.whole
         await open.close()
 

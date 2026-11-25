@@ -275,6 +275,7 @@ struct CenteredTextCoverageTests {
         "SecurityDeviceLabel",
         "DeviceRequestLayout",
         "SearchResultPlateView",
+        "SearchResultCardView",
         "SearchLinkTextView",
         "TimelineHoverBar",
         "SenderTarget",
