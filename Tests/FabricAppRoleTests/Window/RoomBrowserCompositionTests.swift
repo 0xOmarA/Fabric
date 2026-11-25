@@ -193,6 +193,37 @@ struct RoomBrowserCompositionTests {
         #expect(joins == 1)
     }
 
+    /// In a 760 × 480 pt window the preview fits the window: its Join is drawn whole inside the window, never below its
+    /// bottom edge (V1N-8; on develop a 640 × 560 pt sheet hung 120 pt below the window).
+    @Test func aPreviewInASmallWindowKeepsJoinInside() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let window = try #require(open.window.window)
+        window.setContentSize(NSSize(width: 760, height: 480))
+        open.window.perform(.joinRoom)
+        let directory = try #require(open.window.directoryPage)
+        let row = try await Self.firstResult(in: directory, open: open)
+        #expect(row.accessibilityPerformPress())
+        let preview = try #require(open.window.roomPreviewPage)
+        await Self.waitForOffer(in: preview, open: open)
+
+        // Act
+        window.contentView?.layoutSubtreeIfNeeded()
+        let content = window.contentView?.bounds ?? .zero
+        let join = preview.actionButton
+        let frame = join.convert(join.bounds, to: nil)
+        let visible = join.visibleRect
+        let size = window.contentView?.frame.size ?? .zero
+        let sheets = window.sheets.count
+        await open.close()
+
+        // Assert
+        #expect(size == NSSize(width: 760, height: 480), "\(size)")
+        #expect(sheets == 0)
+        #expect(content.contains(frame), "Join at \(frame) in \(content)")
+        #expect(visible.size == join.bounds.size, "Join shows \(visible) of \(join.bounds)")
+    }
+
     /// While the room's summary is read the preview draws the directory's skeleton row in the card's place at once,
     /// read by VoiceOver as loading, and no lone spinner (C-18).
     @Test func aPreviewBeingReadDrawsItsSkeleton() async throws {
