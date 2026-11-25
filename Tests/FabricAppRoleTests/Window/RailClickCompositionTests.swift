@@ -58,6 +58,44 @@ struct RailClickCompositionTests {
         #expect(homePalettes.0 == .workspace && homePalettes.1 == .workspace)
     }
 
+    /// Each tab's whole item is one target in the window (the owner's report 15, B-113): its word, the gap between
+    /// icon and word, and the item's leading end beside the word all reach the tab's tile and hover it, for Home, DMs and
+    /// Mentions alike (on develop df0911286f a click on the Home and Mentions words, and on any word's left end, did
+    /// nothing, and the word gave no hover).
+    @Test func everyTabsWordGapAndEndsAreItsTilesTarget() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        let rail = open.window.shell.rail
+        let window = try #require(open.window.window)
+        window.contentView?.layoutSubtreeIfNeeded()
+        let labels = rail.subviews.compactMap { $0 as? NSTextField }
+
+        // Act
+        var misses: [String] = []
+        for (tab, tile) in zip(RailTab.allCases, rail.tabTiles) {
+            let label = try #require(labels.first { $0.stringValue == tab.label })
+            let gapY = (min(tile.frame.maxY, label.frame.maxY) + max(tile.frame.minY, label.frame.minY)) / 2
+            let points = [
+                ("word", CGPoint(x: label.frame.midX, y: label.frame.midY)),
+                ("gap", CGPoint(x: tile.frame.midX, y: gapY)),
+                ("leading end", CGPoint(x: rail.bounds.minX + 3, y: label.frame.midY)),
+                ("trailing end", CGPoint(x: rail.bounds.maxX - 3, y: label.frame.midY)),
+            ]
+            for (name, point) in points {
+                let inWindow = rail.convert(point, to: nil)
+                let hit = window.contentView?.hitTest(inWindow)
+                let reaches = hit.map { $0 === tile || $0.isDescendant(of: tile) } ?? false
+                if !reaches || !tile.receivesClick(at: inWindow) {
+                    misses.append("\(tab.label) \(name) at \(point): hit \(hit.map { String(describing: type(of: $0)) } ?? "nothing")")
+                }
+            }
+        }
+        await open.close()
+
+        // Assert
+        #expect(misses.isEmpty, "\(misses)")
+    }
+
     /// An explicit rail switch gives the mounted list the keyboard and preserves the Home selection.
     @Test func switchingRailTabsGivesTheirListTheKeyboard() async throws {
         // Arrange
