@@ -685,7 +685,7 @@ package final class FormWeatherLine: NSStackView {
 /// A sheet in Slack's modal anatomy ([C67], `channel-management/005`, `006`): 24 pt padding, the title in 22 pt Bold
 /// (`sheetTitle`) with the close × at the top trailing corner, an optional subtitle line under it, the body, then a
 /// footer holding the step ("Step 1 of 3", 14 pt `metaText`) at the leading end and the buttons at the trailing end.
-/// Its height follows the body; its width is fixed.
+/// Its height follows the title and the body; its width is fixed.
 package final class FormSheetView: FormSurfaceView {
     /// Gives the current form controls a chance to handle assigned keys.
     package var shortcut: (NSEvent) -> Bool = { _ in false }
@@ -716,7 +716,8 @@ package final class FormSheetView: FormSurfaceView {
         buttons: [FormButton], notice: NSView? = nil, closeLabel: String = FormsCopy.close, titleGap: CGFloat = FormKit.titleGap,
         height: CGFloat? = nil
     ) {
-        titleLabel = FormKit.label(title, font: FabricFont.font(.sheetTitle), ink: .nameText, lines: 2)
+        // The whole title, on as many lines as it needs: a question is never cut mid-sentence (V1N-11, V1N-15).
+        titleLabel = FormKit.label(title, font: FabricFont.font(.sheetTitle), ink: .nameText, lines: 0)
         titleLabel.setVoiceOverHeading()
         close = FormButton(symbol: SymbolUse(.xmark, 15, .medium), label: closeLabel, ink: .metaText)
         close.action = #selector(NSResponder.cancelOperation(_:))
