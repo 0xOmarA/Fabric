@@ -267,7 +267,7 @@ package final class ThreadCardController: NSViewController {
     }
 
     /// Counts the first screen's known or server-advertised replies without parsing the visible count label.
-    private static func expectedReplies(in root: TimelineItem?) -> Int {
+    package static func expectedReplies(in root: TimelineItem?) -> Int {
         guard let root, let header = TimelineRowHeader.header(of: root.content), case .root(let count, _) = header.thread else {
             return 0
         }

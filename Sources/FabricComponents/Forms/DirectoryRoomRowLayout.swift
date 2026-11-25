@@ -19,6 +19,8 @@ package enum DirectoryRoomRowLayout {
     package static let actionGap: CGFloat = 8
     /// An ordinary row's height.
     private static let regularHeight: CGFloat = 64
+    /// The height of a row without a caption, for the lists that size themselves to their rows.
+    package static var regularRowHeight: CGFloat { regularHeight }
     /// A row with a third line, including a join refusal.
     private static let captionHeight: CGFloat = 82
     /// Left and right insets of the row.

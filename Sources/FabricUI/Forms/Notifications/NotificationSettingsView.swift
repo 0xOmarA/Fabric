@@ -1,6 +1,7 @@
 internal import AppKit
 internal import FabricComponents
 internal import FabricCore
+internal import FabricStrings
 internal import FabricNotify
 internal import FabricPresentation
 internal import FabricRuntime
@@ -250,7 +251,7 @@ private struct ExceptionRow: View {
 
     /// The row.
     var body: some View {
-        let name = entry.name?.revealForDisplay() ?? entry.room.rawValue
+        let name = entry.name?.revealForDisplay() ?? L10n.roomTitleUnnamed()
         return FormLabelAccessoryRow(symbol: FabricSymbol.image(SymbolUse(.number, 13)), ink: Color(nsColor: FabricColor.color(.metaText))) {
             PrefsText(name, role: .prefsBody, colour: .fixed(.bodyText))
         } accessory: {
