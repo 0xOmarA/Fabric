@@ -79,6 +79,6 @@ def ordered_results(app: kit.App, messages: dict[str, str]) -> list[str] | None:
 
 
 def selected_results(app: kit.App, messages: dict[str, str]) -> list[str]:
-    """Read the chosen result from selection in the in-app accessibility tree."""
-    selected = [find.label(node) for node in app.tree() if node["role"] == "AXCell" and node.get("selected")]
-    return [name for name, words in messages.items() if any(words in label for label in selected)]
+    """Read the chosen result from the cells' AXSelected, as H22 reads it (`axdrive audit`): the tree lines `app.tree()`
+    returns carry no selection from the outside driver, so a read from them never saw the result Command-G chose."""
+    return find.selected_cards(app, messages)

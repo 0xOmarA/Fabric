@@ -35,6 +35,7 @@ struct CenteredTextCoverageTests {
         "ToolbarSearchField": "everySearchFieldCentresItsLineAndItsInsertionPoint",
         "SearchResultBadge": "everyOneLineComponentCentresItsText",
         "ReactionSearchField": "everySearchFieldCentresItsLineAndItsInsertionPoint",
+        "AppKitFormSurface": "everySearchFieldCentresItsLineAndItsInsertionPoint",
     ]
 
     /// Components that show one line of text in a box and are not measured yet: the section's report lists them as left.
@@ -211,7 +212,6 @@ struct CenteredTextCoverageTests {
         "ThreadReplyPlacement",
         "DetailsDisclosureMark",
         "HealthDetail",
-        "AppKitFormSurface",
         "UnreadBannerClearance",
         "MessageRowMark",
         "AttachmentRemoveControl",

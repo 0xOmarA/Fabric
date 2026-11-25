@@ -19,6 +19,12 @@ start of each recording. One recording can miss a short dropout between two time
 A row whose words change with the letter (the query row, "Pl, Search messages, conversations and files") is a new row
 to the judgement, and the old one may go. What it cannot see: anything between two ticks; a tick reads the views as
 they are for the next frame, not the screen.
+
+Then one click outside the open suggestions closes them (the owner's report of 2026-11-24: a click in the gap between
+the message box and the list pane, and in most places, left them open). With “Planning” typed and the suggestions
+shown, a real click posted to the copy's own process in the gap between the list pane's row and the message box, at the
+box's height, closes them, keeps “Planning” in the field and leaves “Planning <tag>” open; typed again, a real click
+on the conversation “Budget <tag>” in the list closes them and opens that conversation with the same one click.
 """
 
 from __future__ import annotations
@@ -30,6 +36,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import backends
 import kit
 import rows_h as h
+import steps
 from kit import Fail, Row, row
 from search_rows import setup
 
@@ -110,6 +117,49 @@ def type_on_ticks(app: kit.App, text: str) -> List[Dict[str, Any]]:
     return ticks
 
 
+def type_into_open_suggestions(t: Row, app: kit.App, text: str) -> None:
+    """Gives the toolbar's search field the keyboard, sets `text` through Accessibility and waits for the suggestions."""
+    app.ax("focus", h.SEARCH_FIELD, check=False)
+    app.set(h.SEARCH_FIELD, text)
+    t.wait(f"the suggestions under the search field for “{text}”", lambda: h.suggestion_rows(app), 10)
+
+
+def search_text(app: kit.App) -> str:
+    """What the toolbar's search field holds."""
+    field = app.find(role="AXTextField", label="fabric.toolbar.search")
+    return str((field or {}).get("value") or "")
+
+
+def closes_on_a_click_outside(t: Row, app: kit.App, alice: Any, bob: Any, tag: str) -> None:
+    """One real click outside the open suggestions closes them, keeps the typed text, and does its own work."""
+    shown_name, other_name = f"Planning {tag}", f"Budget {tag}"
+    other = bob.create_room(other_name, invite=[alice.user_id])
+    alice.join(other)
+    app.wait_for(f"the conversation list to hold “{other_name}”", 60, role="AXCell", label=other_name)
+    window = t.wait("the copy's window", lambda: next(
+        (n for n in app.tree(1) if n.get("role") == "AXWindow" and n.get("frame")), None), 10)
+    wx, wy = window["frame"][0], window["frame"][1]
+    type_into_open_suggestions(t, app, "Planning")
+    cell = app.wait_for(f"the list's row of “{shown_name}”", 10, role="AXCell", label=shown_name)
+    box = app.wait_for("the message box", 10, role="AXTextArea", label=f"Message {shown_name}")
+    cx, _, cw, _ = cell["frame"]
+    bx, by, _, bh = box["frame"]
+    gap = ((cx + cw + bx) / 2 - wx, by + bh / 2 - wy)
+    t.note(f"the gap's point {gap} from the window's top-left: between the list's row (right edge {cx + cw:.0f}) and the "
+           f"message box's text (left edge {bx:.0f}), at the box's height")
+    app.click(f"path={window['path']}", at=gap)
+    t.wait("the suggestions to close after one click in the gap", lambda: not h.suggestion_rows(app), 5)
+    kept = search_text(app)
+    t.check(kept == "Planning", f"the field keeps the typed text after the click in the gap: “{kept}”")
+    steps.wait_open(t, app, shown_name, 5)
+    type_into_open_suggestions(t, app, "Planning")
+    app.click(f"role=AXCell;label={other_name}")
+    t.wait("the suggestions to close after one click on a conversation in the list", lambda: not h.suggestion_rows(app), 5)
+    steps.wait_open(t, app, other_name, 10)
+    kept = search_text(app)
+    t.check(kept == "Planning", f"the field keeps the typed text after the click on “{other_name}”: “{kept}”")
+
+
 @row("H21", "Typing in the search field never makes the suggestions panel flicker", unlocked=True)
 def h21(t: Row) -> None:
     app, alice, bob, room, tag, extra = setup(t)
@@ -140,3 +190,4 @@ def h21(t: Row) -> None:
            f"ticks kept in {t.folder / 'ticks.jsonl'}")
     if problems:
         raise Fail(" | ".join(problems))
+    closes_on_a_click_outside(t, app, alice, bob, tag)

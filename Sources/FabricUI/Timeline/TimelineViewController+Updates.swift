@@ -156,6 +156,11 @@ extension TimelineViewController {
             jumpTracker.reachNewLine()
             scroll(toY: table.rect(ofRow: marker).minY - newLineRest)
         }
+        if wasEmpty || placedAt != nil || before.edge.placesFromTheApp {
+            // The app put the list here (an opening, a jump, the newest end it follows): the bar's band is kept clear.
+            placedAt = scrollView.contentView.bounds.minY
+            placeUnreadLandingCover()
+        }
         refreshHoverBar()
         statistics.applications += 1
         if !arrivals.isEmpty, case .unpinned = before.edge, !isPinnedToLiveEdge {
@@ -820,6 +825,14 @@ nonisolated private enum LiveEdgePin {
     /// A first display from the read position (R10): the New line at the viewport's top, so the first unread message is
     /// the first one read; the newest rows, as at the live end, when the window holds no New line.
     case newLine
+
+    /// Whether the app chose this place itself (a jump around an event, a landing at the New line), not the reader.
+    var placesFromTheApp: Bool {
+        switch self {
+        case .centering, .newLine: true
+        case .pinned, .unpinned: false
+        }
+    }
 }
 
 /// Where the user read a timeline before it was shown again from nothing (`keepReadingPlace(of:)`).

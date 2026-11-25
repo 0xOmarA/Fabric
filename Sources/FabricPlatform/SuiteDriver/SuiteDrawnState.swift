@@ -26,7 +26,28 @@ package enum SuiteDrawnState {
         }
         line["sublayers"] = (view.layer?.sublayers ?? []).map(Self.describe)
         line["views"] = descendants(of: view).map { describeView($0, in: windows) }
+        // A table row draws its own look (a message's fill, selection bar and ring) on the row view around the element,
+        // which the element's own views never hold: row K14 read only those and missed a chosen message's look.
+        if let row = rowView(holding: view, in: windows), row !== view {
+            line["row"] = [
+                "class": String(describing: type(of: row)), "background": colour(row.layer?.backgroundColor),
+                "views": descendants(of: row).map { describeView($0, in: windows) },
+            ] as [String: Any]
+        }
         return line
+    }
+
+    /// The table row view `view` lies in, searched from the content views of `windows` down through the views that hold
+    /// it (a view's own `superview` is an unowned reference the strict memory checks refuse); nil outside any row.
+    static func rowView(holding view: NSView, in windows: [NSWindow]) -> NSTableRowView? {
+        var pending: [NSView] = windows.compactMap(\.contentView).filter { view.isDescendant(of: $0) }
+        while let next = pending.popLast() {
+            if let row = next as? NSTableRowView {
+                return row
+            }
+            pending.append(contentsOf: next.subviews.filter { view.isDescendant(of: $0) })
+        }
+        return nil
     }
 
     /// The text of every text field among `object`'s view and its descendants, each with the runs drawn with a

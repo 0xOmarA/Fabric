@@ -244,6 +244,15 @@ package final class SearchResultsPageController: NSViewController {
         ] as [NSView] {
             document.addSubview(view)
         }
+        categoryPicker.chipLook = SearchCategoryChipLook(
+            face: SearchFilterChip.face, height: SearchPageMetrics.chipHeight,
+            colours: { native in
+                let appearance = DesignAppearance(native)
+                return SearchCategoryChipColours(
+                    ink: FabricColor.resolved(.bodyText, in: appearance).color, fill: FabricColor.resolved(.cardBackground, in: appearance).color,
+                    edge: FabricColor.resolved(.controlEdge, in: appearance).color)
+            },
+            chevron: { ink in FabricSymbol.image(SymbolUse(.chevronDown, SearchPageMetrics.chipTrailingSide, .semibold), hierarchicalColour: ink) })
         categoryPicker.chosen = { [weak self] index in
             guard let self, SearchResultKind.allCases.indices.contains(index) else { return }
             closePopover()

@@ -37,6 +37,40 @@ struct SearchCategoryPickerGalleryTests {
         #expect(!picker.acceptsFirstMouse(for: nil))
     }
 
+    /// A123: with the filter chips' look the closed control is a chip of the shown category: as wide as the chip of its
+    /// words with a chevron, whatever the longest menu entry, its chevron 5 pt after the words as on From and In.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func theChipLookDrawsTheShownCategoryAsAFilterChip(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        let face = SearchFilterChipFace(
+            metrics: .init(inset: 10, symbol: 16, symbolGap: 6, mark: 9, disclosureGap: 5, removalGap: 6, radius: 6, stroke: 1), font: font)
+        let look = SearchCategoryChipLook(
+            face: face, height: 28, colours: { _ in SearchCategoryChipColours(ink: .labelColor, fill: .controlBackgroundColor, edge: .separatorColor) },
+            chevron: { _ in NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil) })
+        let symbol = NSImage(systemSymbolName: "text.bubble", accessibilityDescription: nil)
+        let long = SearchCategoryChoice(name: "Conversations", menuTitle: "Conversations 1,000,000+ and more")
+        let picker = SearchCategoryPicker(accessibilityName: "Result categories")
+        let longMenu = SearchCategoryPicker(accessibilityName: "Result categories")
+        picker.chipLook = look
+        longMenu.chipLook = look
+
+        // Act
+        picker.show(Self.choices, selected: 0, symbol: symbol)
+        longMenu.show([Self.choices[0], Self.choices[1], long, Self.choices[3]], selected: 0, symbol: symbol)
+        let size = picker.intrinsicContentSize
+        let slots = face.slots(words: "Messages", end: .disclosure, in: CGRect(origin: .zero, size: size), rightToLeft: false)
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in picker })
+        try FrameGalleryPicture.write(bitmap, named: "search-category-chip-\(appearance)")
+
+        // Assert
+        #expect(size == CGSize(width: ceil(face.width(words: "Messages", end: .disclosure)), height: 28))
+        #expect(longMenu.intrinsicContentSize == size)
+        #expect(abs((slots.mark?.minX ?? 0) - slots.words.maxX - 5) < 0.5)
+        #expect(!picker.isBordered)
+        #expect(picker.cell?.accessibilityValue() as? String == "Messages")
+    }
+
     /// A hidden category, lost native action, duplicated checkmark, or stale count fails.
     @Test func theMenuKeepsFourReachableCountsAndAppliesItsNativeAction() throws {
         // Arrange

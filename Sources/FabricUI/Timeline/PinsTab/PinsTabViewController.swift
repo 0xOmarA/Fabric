@@ -44,6 +44,8 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
     private let unpin: (EventId) -> Void
     /// Copies a message's link.
     private let copyLink: (EventId) -> Void
+    /// Copies a pinned message's text, as the message menu's Copy text does in the transcript.
+    private let copyText: (TimelineItem) -> Void
     /// The loading wait and the text layout jobs.
     private let tasks = ModelTasks()
     /// The shared field, scroller and state overlay.
@@ -74,11 +76,12 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
     private var layoutRunning = false
 
     /// A tab over `model`, drawing its rows with `rows`, applying at `scheduler`'s frames, timing the loading wait on
-    /// `clock`; `open` goes to a pin, `unpin` unpins it and `copyLink` copies its link.
+    /// `clock`; `open` goes to a pin, `unpin` unpins it, `copyLink` copies its link and `copyText` its text.
     package init(
         model: PinnedListModel, rows: PinsTabRows, scheduler: any FrameScheduling, clock: any Clock<Duration>, open: @escaping (EventId) -> Void,
-        unpin: @escaping (EventId) -> Void, copyLink: @escaping (EventId) -> Void
+        unpin: @escaping (EventId) -> Void, copyLink: @escaping (EventId) -> Void, copyText: @escaping (TimelineItem) -> Void = { _ in }
     ) {
+        self.copyText = copyText
         self.model = model
         self.rows = rows
         self.scheduler = scheduler
@@ -433,11 +436,20 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
         shownPins.compactMap { cards[$0.event] }.filter { !$0.isHidden }
     }
 
-    /// The menu of `event`'s card: Unpin where the account may change the list, then Copy Link.
+    /// The menu of `event`'s card, drawn as the message menu of the transcript and Threads is (C-403: the same message
+    /// gave two different menus one tab apart): its entries, words and symbols, Copy text and Copy link, then Unpin
+    /// where the account may change the list, in a group of its own as Pin is in the message menu.
     package func menu(of event: EventId) -> NSMenu {
         let menu = NSMenu()
+        var group: Int?
         for action in actions(of: event) {
-            let item = NSMenuItem(title: action.title, action: #selector(PinMenuTarget.choose(_:)), keyEquivalent: "")
+            let entry = MessageMenu.entry(action.action)
+            let groupOfAction = action.action == .unpin ? 1 : 0
+            if let group, group != groupOfAction {
+                menu.addItem(.separator())
+            }
+            group = groupOfAction
+            let item = MessageMenu.styledItem(title: entry.title, symbol: entry.symbol, action: #selector(PinMenuTarget.choose(_:)))
             let target = PinMenuTarget(action.perform)
             item.target = target
             item.representedObject = target
@@ -446,15 +458,25 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
         return menu
     }
 
-    /// The actions of `event`'s card, in the menu's order.
-    func actions(of event: EventId) -> [(title: String, perform: () -> Void)] {
-        var actions: [(title: String, perform: () -> Void)] = []
-        if offersUnpin {
-            actions.append((L10n.pinsTabUnpin(), { [weak self] in self?.unpin(event) }))
+    /// Opens `event`'s card menu as the message menu opens on a secondary click: the menu card with its corner at `point`
+    /// of the window. False when there is nothing to offer or `card` has no window.
+    @discardableResult
+    package func openMenu(of event: EventId, from card: NSView, at point: NSPoint) -> Bool {
+        MenuCard.show(menu(of: event), from: card, placement: .at(point)) != nil
+    }
+
+    /// The actions of `event`'s card, in the menu's order, each with its message-menu action, its title and what it does.
+    func actions(of event: EventId) -> [(action: TimelineRowAction, title: String, perform: () -> Void)] {
+        var actions: [(action: TimelineRowAction, title: String, perform: () -> Void)] = []
+        if let item = shownPins.first(where: { $0.event == event }).flatMap(Self.item(of:)), case .message = item.content {
+            actions.append((.copy, MessageMenu.entry(.copy).title, { [weak self] in self?.copyText(item) }))
         }
-        // A pin whose event ID is outside the identifier grammar has no link (`LinkableIdentifier`), so no Copy Link.
+        // A pin whose event ID is outside the identifier grammar has no link (`LinkableIdentifier`), so no Copy link.
         if LinkableIdentifier.accepts(event) {
-            actions.append((L10n.actionCopyLink(), { [weak self] in self?.copyLink(event) }))
+            actions.append((.copyLink, MessageMenu.entry(.copyLink).title, { [weak self] in self?.copyLink(event) }))
+        }
+        if offersUnpin {
+            actions.append((.unpin, MessageMenu.entry(.unpin).title, { [weak self] in self?.unpin(event) }))
         }
         return actions
     }
@@ -631,12 +653,13 @@ package final class PinCardView: KeyViewLeaf {
         owner?.openPin(pin.event)
     }
 
-    /// The card's menu: Unpin where offered, and Copy Link.
+    /// A secondary click (or a Control-click) opens the card's menu as the message menu: the menu card at the click.
     override package func menu(for event: NSEvent) -> NSMenu? {
-        guard let pin, case .shown = pin else {
+        guard let pin, case .shown = pin, let owner else {
             return nil
         }
-        return owner?.menu(of: pin.event)
+        owner.openMenu(of: pin.event, from: self, at: event.locationInWindow)
+        return nil
     }
 
     /// The card takes the keyboard focus, so Return goes to the message.
