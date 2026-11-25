@@ -36,7 +36,13 @@ package final class TimelineViewController: NSViewController, FrameClient {
         TileAnimationContext(time: time, options: environment.options, surroundings: .system)
     }
     /// The scroll view.
-    package let scrollView = NSScrollView()
+    package let scrollView: NSScrollView = TimelineScrollView()
+    /// The transcript's scroller, shown only while the person scrolls or rests the pointer on it (`TimelineScroller`).
+    package let scroller = TimelineScroller(frame: .zero)
+    /// Hides the scroller once the person stopped scrolling and the pointer left its strip.
+    var scrollerHide: ModelTask?
+    /// Whether the pointer rests on the scroller's strip.
+    var pointerOnScroller = false
     /// The observation of the clip view's scrolling, ended with the controller.
     private var scrollObservation: NotificationObservation?
     /// The cell that answers for a row when the reused cell AppKit hands back is still placed in a row view
@@ -448,7 +454,22 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         scrollView.contentView = clip
         scrollView.hasVerticalScroller = true
+        scrollView.verticalScroller = scroller
         scrollView.autohidesScrollers = true
+        if let personal = scrollView as? TimelineScrollView {
+            personal.personScrolled = { [weak self] in self?.showScrollerForPerson() }
+            personal.pointerOnStrip = { [weak self] inside in
+                guard let self else {
+                    return
+                }
+                self.pointerOnScroller = inside
+                if inside {
+                    self.showScrollerForPerson()
+                } else if self.scroller.showsForPerson {
+                    self.hideScrollerAfterRest()
+                }
+            }
+        }
         scrollView.drawsBackground = false
         scrollView.documentView = table
         scrollView.contentView.postsBoundsChangedNotifications = true
@@ -1617,6 +1638,38 @@ package final class TimelineViewController: NSViewController, FrameClient {
             }
         }
     }
+
+    /// The person scrolled, or the pointer entered or left the scroller's strip: the scroller shows, and hides again
+    /// `scrollerRest` after the last scroll once the pointer is off the strip, when AppKit's own overlay knob has faded.
+    func showScrollerForPerson() {
+        scroller.showsForPerson = true
+        scrollerHide?.cancel()
+        scrollerHide = nil
+        if !pointerOnScroller {
+            hideScrollerAfterRest()
+        }
+    }
+
+    /// Hides the scroller `scrollerRest` from now, unless the pointer rests on its strip then or the person scrolls again.
+    func hideScrollerAfterRest() {
+        scrollerHide?.cancel()
+        let clock = OpenedClock.continuous(of: environment.animationTime ?? .system)
+        scrollerHide = tasks.spawnCancellable { [weak self] in
+            do throws(CancellationError) {
+                try await clock.sleep(for: Self.scrollerRest)
+            } catch {
+                return
+            }
+            guard let self, !self.pointerOnScroller else {
+                return
+            }
+            self.scroller.showsForPerson = false
+            self.scrollerHide = nil
+        }
+    }
+
+    /// How long the scroller stays after the person's last scroll: past AppKit's overlay fade.
+    static let scrollerRest = Duration.milliseconds(1_500)
 
     /// A changed conversation releases the old pill, its action and its clock.
     private func resetStickyDate() {
