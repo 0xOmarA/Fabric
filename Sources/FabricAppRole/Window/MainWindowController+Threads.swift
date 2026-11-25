@@ -265,25 +265,30 @@ extension MainWindowController {
         threadCardOpening = opening
         let heldRoot = self.timeline.model?.room == timeline.room ? TimelineItem.row(.item(.event(root)), in: self.timeline.displayed) : nil
         if let heldRoot, place == nil {
-            // The card shows once its thread's first read answers, so its first frame holds the root and every reply the
-            // store has, in one frame with the conversation's new width (the owner's report of 2026-11-24: the replies
-            // arrived after the card). A read slower than the clear 150 ms shows the root the conversation draws alone.
+            // The card shows once its thread holds the replies its root counts, from the store or the server, so its
+            // first frame has them, in one frame with the conversation's new width (the owner's report of 2026-11-24 and
+            // ledger B-11: the reply arrived 169 ms after the card). Past `threadRepliesWait` it shows what it has.
             opening.heldRoot = heldRoot
-            showHeldRootAfterTheLoadingDelay(opening)
+            showHeldRootAfterTheWait(opening)
         }
         waitForThreadRoot(thread.model)
     }
 
-    /// Shows the card with the root the conversation draws when the thread's first read has not answered after the clear
-    /// 150 ms, as it showed at once before the card waited for that read.
-    private func showHeldRootAfterTheLoadingDelay(_ opening: ThreadCardOpening) {
+    /// Shows the card with what the thread holds when its replies have not all come after `threadRepliesWait`: the root
+    /// the conversation draws, and the replies read so far.
+    private func showHeldRootAfterTheWait(_ opening: ThreadCardOpening) {
         let clock = OpenedClock.continuous(of: parts.time)
         tasks.spawn { [weak self, weak opening] in
-            guard (try? await clock.sleep(for: .seconds(MotionToken.loadingDelay.seconds))) != nil,
+            guard (try? await clock.sleep(for: .seconds(MotionToken.threadRepliesWait.seconds))) != nil,
                 let self, let opening, self.isCurrent(opening), let held = opening.heldRoot, let session = self.session
             else { return }
             self.showThread(opening, rootItem: held, session: session)
         }
+    }
+
+    /// How many replies of the thread of `root` the thread's model holds now.
+    private static func replies(in model: TimelineModel, root: EventId) -> Int {
+        model.rows.filter { $0.shownEvent != nil && $0.shownEvent != root }.count
     }
 
     /// Once the local read has no root, the requested thread's right card takes over while the event is fetched.
@@ -398,6 +403,13 @@ extension MainWindowController {
             }
         }
         if opening.heldRoot != nil, case .loading = content {
+            return
+        }
+        if let held = opening.heldRoot, case .loaded = content,
+            Self.replies(in: model, root: opening.root) < ThreadCardController.expectedReplies(in: held) || model.canLoadOlder
+        {
+            // The store holds fewer replies than the root counts, or the thread's window does not reach its root yet
+            // (its first open still asks the server, DC 8.5): wait for them (`threadRepliesWait` at most).
             return
         }
         guard case .read(let item?) = model.threadRoot else {

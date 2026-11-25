@@ -1,9 +1,11 @@
 import AppKit
+import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Testing
 
@@ -99,6 +101,48 @@ struct ThreadPanelOpensInOneFrameTests {
         scroll.contentView.scroll(to: NSPoint(x: 0, y: max(timeline.table.rect(ofRow: index).minY - offset, 0)))
         scroll.reflectScrolledClipView(scroll.contentView)
     }
+
+    /// Ledger B-11: a thread whose reply the store does not hold yet (it comes through `/relations`) opens with that
+    /// reply in the panel's first frame: the panel waits for the reply its root counts, within `threadRepliesWait`,
+    /// rather than showing the root alone and the reply a moment later.
+    @Test func aReplyFromTheServerIsInThePanelsFirstFrame() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let rootID = ThreadCardCompositionTests.root
+        var root = SceneMessage.text(rootID.rawValue, in: room, body: "where should we meet?", at: 1_700_000_100_000)
+        root.unsigned = #"{"m.relations":{"m.thread":{"count":1,"current_user_participated":false,"latest_event":\#(Self.serverReply)}}}"#
+        let open = try await OpenWindow.launch(rooms: 2, extra: [root]) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.ignored_user_list", content: #"{"ignored_users":{}}"#, in: account.key)
+        }
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(room)
+        let relations = "/_matrix/client/v1/rooms/\(room.rawValue)/relations/\(rootID.rawValue)"
+        let card = open.window.threadCard.timeline
+
+        // Act
+        open.window.openThread(rootID, in: TimelineKey(account: open.account.key, room: room, thread: .main))
+        await open.scene.settle { !open.scene.transport.requests(.get, relations).isEmpty }
+        await open.scene.time.advance(by: .milliseconds(200))
+        let shownBeforeTheReply = open.window.split.isRightCardShown
+        let counted = ThreadCardController.expectedReplies(in: open.window.timeline.displayed.first { $0.id == .item(.event(rootID)) })
+        open.scene.transport.answer(.get, relations, status: 200, body: #"{"chunk":[\#(Self.serverReply)]}"#)
+        var firstRows: [String]?
+        await open.scene.settle {
+            if firstRows == nil, open.window.split.isRightCardShown {
+                firstRows = card.displayed.map { "\($0.id)" }
+            }
+            return firstRows != nil
+        }
+        await open.close()
+
+        // Assert
+        #expect(!shownBeforeTheReply, "the panel showed before its reply came; the root counts \(counted) replies")
+        let rows = try #require(firstRows)
+        #expect(rows.contains { $0.contains("$reply:fabric.test") }, "the panel's first rows: \(rows)")
+    }
+
+    /// The thread's reply as the server sends it.
+    static let serverReply = #"{"event_id":"$reply:fabric.test","room_id":"!room0:fabric.test","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":1700000200000,"content":{"msgtype":"m.text","body":"reply 0","m.relates_to":{"rel_type":"m.thread","event_id":"$root:fabric.test","is_falling_back":true,"m.in_reply_to":{"event_id":"$root:fabric.test"}}}}"#
 
     /// A long root, so the transcript's rows rewrap when it narrows.
     static let long =
