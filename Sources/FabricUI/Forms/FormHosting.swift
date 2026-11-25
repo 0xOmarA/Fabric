@@ -126,9 +126,11 @@ package enum FormHosting {
     /// The space browser of the space named `spaceName` with `topic`, in a sheet of its own; Return on a joined child's
     /// row hands it to `open`, and its close button and Escape call `close`.
     package static func spaceExplorer(
-        _ model: SpaceExplorerModel, spaceName: String = "", topic: String? = nil, open: ((RoomId) -> Void)? = nil, close: @escaping () -> Void
+        _ model: SpaceExplorerModel, spaceName: String = "", topic: String? = nil, avatars: (any RoomAvatarImages)? = nil, open: ((RoomId) -> Void)? = nil,
+        close: @escaping () -> Void
     ) -> NSViewController {
         let page = SpaceBrowserPageController(model: model, spaceName: spaceName, topic: topic, placement: .window(CGSize(width: 820, height: 640)))
+        page.avatars = avatars
         page.openJoined = open
         page.close = close
         return page

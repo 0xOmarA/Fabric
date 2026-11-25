@@ -331,7 +331,7 @@ package final class MentionsListViewController: NSViewController, FrameClient {
 
     /// The mention's identity, shown text and pictures already decoded by the account.
     package func words(of row: MentionRow) -> ActivityMentionCard.Content {
-        let room = row.roomName.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? row.room.rawValue
+        let room = row.roomName.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? L10n.roomTitleUnnamed()
         let context = L10n.mentionsContext(room: room, time: row.time)
         let symbol: SymbolName? = switch row.roomMark {
         case .person: .personFill
