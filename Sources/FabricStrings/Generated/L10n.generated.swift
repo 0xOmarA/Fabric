@@ -4971,6 +4971,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Coverage note while the index is being prepared; the share is written with its percent sign ("62%").
     case searchPageCoverageIndexing
 
+    /// Coverage note while the public conversations of the account's server that it has not joined are still being read, so this answer may miss some of their messages.
+    case searchPageCoveragePublicReading
+
     /// Coverage note while the server is searched for older unencrypted messages.
     case searchPageCoverageServerSearching
 
@@ -15223,6 +15226,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("Still preparing search: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" of messages are searchable so far."),
+            ])
+        case .searchPageCoveragePublicReading:
+            return L10nTemplate(segments: [
+                .literal("Public conversations you haven't joined are still being read, so some of their messages may be missing."),
             ])
         case .searchPageCoverageServerSearching:
             return L10nTemplate(segments: [
@@ -33754,6 +33761,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchPageCoverageIndexing(share: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.searchPageCoverageIndexing, arguments: [.plain(share)])
+    }
+
+    /// Coverage note while the public conversations of the account's server that it has not joined are still being read, so this answer may miss some of their messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageCoveragePublicReading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageCoveragePublicReading, arguments: [])
     }
 
     /// Coverage note while the server is searched for older unencrypted messages.
