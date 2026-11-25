@@ -70,6 +70,35 @@ struct SearchFileEnginesTests {
         #expect([beforeMove, doneOne, walkingOne, account, seenDoneOnly, withoutFile] == [false, true, false, false, true, false])
     }
 
+    /// A138: while the file is still being built, "Still preparing search: N%" counts every message the file holds,
+    /// those the live path wrote as well as the walk's, out of those and the walk still to move. Here the walk has only
+    /// begun (1,000 to move, none moved) and the live path has written 300 messages: the page says 300 of 1,300. Fails
+    /// if the share counts only the walk's own events (0 of 1,000 on develop 898f831fb6, "0%" over a page of results).
+    @Test func thePreparingShareCountsEveryMessageTheFileHolds() async throws {
+        // Arrange
+        let file = try await OpenedSearchFile.make()
+        let walking = TestIDs.room("walking")
+        let pager = SearchFileEngines(now: { 1_735_689_600_000 }).account(file.parts).pager()
+        try file.execute("INSERT INTO search.move_conversation (room_id, below_event, to_move, moved, done) VALUES ('\(walking.rawValue)', 900, 1000, 0, 0)")
+        let records = (0..<300).map { index in
+            "(\(index + 1), '$live-\(index):example.org', '\(walking.rawValue)', '@bob:example.org', NULL, 0, x'00', 'live message \(index)', 0)"
+        }
+        try file.execute(
+            "INSERT INTO search.search_record (doc_id, event_id, room_id, sender_id, thread_root_id, kinds, content_version, text, analysis) VALUES "
+                + records.joined(separator: ", "))
+
+        // Act
+        let outcome = try await pager.page(Self.request("pricing", sort: .newest))
+        await file.close()
+
+        // Assert
+        guard case .page(let answer) = outcome else {
+            Issue.record("the page was superseded")
+            return
+        }
+        #expect(answer.coverage.preparing == SearchPreparing(searchable: 300, total: 1_300))
+    }
+
     /// A page of an empty file is the file's answer, in the order asked, with no hits and no next page; a page asked
     /// with no file in this process is a failure to answer, and a next page of another file's cursor is expired.
     @Test func aPageIsTheFilesAnswerAndAForeignCursorExpires() async throws {

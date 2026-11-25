@@ -43,6 +43,9 @@ package final class ContactSettings {
     let parts: ContactParts
     /// The account's addresses as last read.
     package private(set) var contacts = ContactList.notLoaded
+    /// Why the last read did not answer while the list above is the one read before: the list stays, its changes are
+    /// off and this is said under it with Try Again (C-283); nil once a read answered.
+    package private(set) var contactsStale: NetworkFailure?
     /// The order of the reads of the list: Settings opening and each change read it, and a read that lands after a later
     /// one landed is dropped, so an address just added or removed never comes back as it was. A read that lands first is
     /// shown, so a caller that awaited a refresh reads its answer.
@@ -270,8 +273,22 @@ package final class ContactSettings {
         guard contactsReads.admits(reading) else {
             return
         }
-        contacts = read
+        if case .failed(.failed(let failure)) = read, Self.isPassing(failure), case .loaded = contacts {
+            contactsStale = failure
+        } else {
+            contacts = read
+            contactsStale = nil
+        }
         changed()
+    }
+
+    /// Whether `failure` says nothing about the list (no connection, no answer, a busy server), so the list read before
+    /// stays shown rather than being replaced by the failure.
+    static func isPassing(_ failure: NetworkFailure) -> Bool {
+        switch failure {
+        case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable: true
+        default: false
+        }
     }
 
     /// The account's chosen identity server, when one is chosen.

@@ -35,6 +35,7 @@ struct CenteredTextCoverageTests {
         "ToolbarSearchField": "everySearchFieldCentresItsLineAndItsInsertionPoint",
         "SearchResultBadge": "everyOneLineComponentCentresItsText",
         "ReactionSearchField": "everySearchFieldCentresItsLineAndItsInsertionPoint",
+        "AppKitFormSurface": "everySearchFieldCentresItsLineAndItsInsertionPoint",
     ]
 
     /// Components that show one line of text in a box and are not measured yet: the section's report lists them as left.
@@ -212,7 +213,6 @@ struct CenteredTextCoverageTests {
         "ThreadReplyPlacement",
         "DetailsDisclosureMark",
         "HealthDetail",
-        "AppKitFormSurface",
         "UnreadBannerClearance",
         "MessageRowMark",
         "AttachmentRemoveControl",
@@ -258,7 +258,6 @@ struct CenteredTextCoverageTests {
         "MessageReplyInk",
         "TimelineClipView",
         "MessageExplanation",
-        "RightCardTransition",
         "ReactionPickerPlacement",
         "ListWidthTransition",
         "FileEntryCard",
@@ -374,6 +373,7 @@ struct CenteredTextCoverageTests {
         "FormActivityViewport",
         "ControlClickReach",
         "SplitDividerFocusStop",
+        "FormRowPlaceholder",
     ]
 
     /// Every catalogued component has exactly one place here, and every name here is in the catalogue.

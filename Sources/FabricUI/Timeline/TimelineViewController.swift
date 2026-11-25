@@ -70,6 +70,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
     let unreadInkCover = UnreadBannerCoverView(fill: FabricColor.color(.cardBackground))
     /// Whole preceding rows clipped within the settled unread landing.
     private var unreadLandingRows: Range<Int>?
+    /// The clip's top where the list last came to rest by the app's own placing (the conversation's opening, a jump to a
+    /// search result or a link, the newest end it follows), while the person has not scrolled since; nil once they do.
+    /// While the list stays there, the unread bar's band is kept clear of ink as at the landing at the New line (A41: a
+    /// conversation opened from a search result rested at its newest messages with a line printing through the bar).
+    var placedAt: CGFloat?
     /// Whether the New line is to be scrolled to as soon as an update shows it: the bar's words were clicked while the
     /// window did not hold it, and the window moves to the first unread message.
     var pendingNewLine = false
@@ -493,6 +498,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             self?.raise(.rowViewsKeepLeaving)
         }
         table.onReadingScroll = { [weak self] in
+            self?.placedAt = nil
             self?.model?.keepOpeningPosition()
         }
         table.onKeyboardFocus = { [weak self] focus in
@@ -532,6 +538,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     private func liveScrollChanged(scrolling: Bool) {
         isLiveScrolling = scrolling
         if scrolling {
+            placedAt = nil
             finishInlineEditHeight()
             model?.keepOpeningPosition()
             loopAlarm.personActed()
@@ -633,6 +640,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             hideJumpPill(animated: false)
             jumpTracker = JumpPillTracker()
             pendingNewLine = false
+            placedAt = nil
             barSince = nil
             placeUnreadBar()
             showAbovePills(.none, animated: false)
@@ -736,9 +744,16 @@ package final class TimelineViewController: NSViewController, FrameClient {
         return try? LayoutWidth(points: Double(TimelineRowMetrics.textWidth(inTableOf: available)))
     }
 
-    /// Draws the opening root, or the restored reading place, before the thread card is presented.
+    /// Draws the thread card's rows before it is presented: the restored reading place; or, once the thread's first read
+    /// has answered, the root with every reply the store holds, the first screen typeset now on the main actor (one
+    /// screen of rows), so the card's first frame is whole (the owner's report of 2026-11-24: the replies arrived after
+    /// the card); or, while that read is still out, the root it was opened from alone.
     package func drawNow(restoring place: ReadingPlace? = nil) {
-        draw(openingRoot: place == nil ? threadRoot : nil, restoring: place)
+        if place == nil, let model, case .loading = model.content {
+            draw(openingRoot: threadRoot, restoring: nil)
+            return
+        }
+        draw(openingRoot: nil, restoring: place, firstScreenNow: true)
     }
 
     /// Measures the returning window and prepares the saved viewport while the old card still owns the timeline.
@@ -774,7 +789,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     }
 
     /// Draws the opening root immediately even if the live model already has replies, then schedules the live rows.
-    private func draw(openingRoot: TimelineItem? = nil, restoring place: ReadingPlace? = nil) {
+    private func draw(openingRoot: TimelineItem? = nil, restoring place: ReadingPlace? = nil, firstScreenNow: Bool = false) {
         frameRequest = .idle
         guard let model else {
             return
@@ -817,7 +832,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         renamedPending.formUnion(
             environment.textLayout.names.learn(people: Self.senderNames(in: target).merging(model.content.mentionedNames) { sender, _ in sender }))
         typesetAThreadsHeldRootNow(target, width: width, model: model)
-        if let place {
+        if place != nil || firstScreenNow {
             // The split may have resized since preparation. Finish at its actual width before a frame can show.
             let layout = environment.textLayout
             for row in layout.unmeasured(target, in: model.key, width: width) {
@@ -836,7 +851,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         // is never configured without its text. Only the rows on screen and near it, as after a restyle: a row further
         // away is typeset when it comes into view, and a first show typesets its first screen.
         let restyled = restyledVisibleRows(model: model) + arriving + renamedVisibleRows()
-        guard missing.isEmpty, place != nil || firstScreenIsPrepared(target, width: width, model: model),
+        guard missing.isEmpty, place != nil || firstScreenNow || firstScreenIsPrepared(target, width: width, model: model),
             environment.textLayout.unprepared(restyled, in: model.key, width: width).isEmpty
         else {
             startLayoutJob(target, width: width, model: model, restyled: restyled)
@@ -1457,6 +1472,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             unreadBar.isHidden = true
             unreadBar.removeFromSuperview()
             showAbovePills(abovePills)
+            placeUnreadLandingCover()
             return
         }
         unreadBar.show(since, formatter: model.formatter, today: barToday)
@@ -1468,6 +1484,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             view.addSubview(unreadBar)
         }
         showAbovePills(abovePills)
+        placeUnreadLandingCover()
     }
 
     /// Mark as Read on the bar: the conversation is marked read as Conversation › Mark as Read marks it, and the bar
@@ -1683,22 +1700,45 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
     }
 
+    /// How far below the bar's band a row under it may run and still be covered whole where the app placed the list: a
+    /// message line or two; a taller row (a picture) is left drawn.
+    static let placedCoverReach: CGFloat = 48
+
     /// Whether `row` lies behind the resting banner and is absent from the visible ink.
     func isCoveredByUnreadLanding(_ row: Int) -> Bool {
         unreadLandingRows?.contains(row) == true
     }
 
-    /// The native rows between the viewport top and its settled New line.
+    /// The native rows between the viewport top and its settled New line; where the list rests as the app placed it
+    /// (`placedAt`) without its New line at rest, the rows under the bar and its gap. A row that runs far below that band
+    /// (a picture) is left drawn rather than hidden whole.
     private func unreadLandingRange() -> Range<Int>? {
-        guard !unreadBar.isHidden, !isLiveScrolling,
-            let marker = index(of: .readMarker),
-            let cover = UnreadBannerClearance.coveredBand(
-                in: scrollView.contentView.documentVisibleRect, markerTop: table.rect(ofRow: marker).minY,
-                height: UnreadSinceBar.height, gap: NewMessagesCapsule.gapBelowHeader, atLiveEnd: isPinnedToLiveEdge)
-        else { return nil }
+        guard !unreadBar.isHidden, !isLiveScrolling else { return nil }
+        let visible = scrollView.contentView.documentVisibleRect
+        let marker = index(of: .readMarker)
+        let landing = marker.flatMap { marker in
+            UnreadBannerClearance.coveredBand(
+                in: visible, markerTop: table.rect(ofRow: marker).minY, height: UnreadSinceBar.height,
+                gap: NewMessagesCapsule.gapBelowHeader, atLiveEnd: isPinnedToLiveEdge)
+        }
+        let cover: CGRect
+        var end = marker ?? displayed.count
+        if let landing {
+            cover = landing
+        } else if let placedAt, abs(visible.minY - placedAt) <= 0.5 {
+            let band = UnreadBannerClearance.markerOffset(height: UnreadSinceBar.height, gap: NewMessagesCapsule.gapBelowHeader)
+            cover = CGRect(x: visible.minX, y: visible.minY, width: visible.width, height: min(band, visible.height))
+            let reach = cover.maxY + Self.placedCoverReach
+            let rows = table.rows(in: cover)
+            if rows.length > 0, table.rect(ofRow: NSMaxRange(rows) - 1).maxY > reach {
+                end = min(end, NSMaxRange(rows) - 1)
+            }
+        } else {
+            return nil
+        }
         let rows = table.rows(in: cover)
-        guard rows.length > 0, rows.location < marker else { return nil }
-        let covered = rows.location..<min(NSMaxRange(rows), marker)
+        guard rows.length > 0, rows.location < end else { return nil }
+        let covered = rows.location..<min(NSMaxRange(rows), end)
         if let focused = focus.row.flatMap(index(of:)), covered.contains(focused) {
             return nil
         }

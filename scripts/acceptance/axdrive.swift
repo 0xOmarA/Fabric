@@ -123,7 +123,8 @@
 // element that is not enabled is refused before anything is sent: AppKit would answer it with the same kAXErrorFailure
 // and do nothing, and the row would read a press that never acted as done. Exit status: 0 done, 2 no windows, 3 no
 // match, 4 the action failed, 5 the app did not answer Accessibility in time (busy), 6 the element to press is not
-// enabled, 64 bad arguments.
+// enabled, 8 the app did not answer a press or a select within AXDRIVE_ACTION_TIMEOUT (it may still act on it, so it is
+// never sent again), 64 bad arguments.
 import AppKit
 import ApplicationServices
 import CoreAudio
@@ -805,6 +806,19 @@ func fail(_ status: Int32, _ message: String) -> Never {
 /// call, and every call to it would otherwise wait the whole timeout, three times over.
 var messagingTimeout: Float { max(0.1, Float(setting("AXDRIVE_TIMEOUT") ?? "") ?? 5) }
 var patient: Bool { messagingTimeout >= 5 }
+/// How long a press or a select may take to be answered (AXDRIVE_ACTION_TIMEOUT, seconds, default 10; the runner passes
+/// its TARGET_WAIT). A busy app acts on the call when its main thread gets to it, so the call waits for that answer:
+/// sent again, it could act twice.
+var actionTimeout: Float { max(0.1, Float(setting("AXDRIVE_ACTION_TIMEOUT") ?? "") ?? 10) }
+
+/// Ends as `report` does, except that a press or a select the app did not answer within `actionTimeout` ends with
+/// status 8, saying what was sent and how long the driver waited.
+func reportAction(_ result: AXError, _ what: String, _ query: String) -> Never {
+    if result == .cannotComplete {
+        fail(8, "the app did not answer the \(what) of \(query) within \(actionTimeout) s (AXError \(result.rawValue)); it may still act on it")
+    }
+    report(result, what)
+}
 
 func windows(of pid: pid_t) -> (AXUIElement, [AXUIElement]) {
     let application = AXUIElementCreateApplication(pid)
@@ -1148,7 +1162,8 @@ case "press", "action", "set", "set-date", "focus", "insert", "select":
     switch command {
     case "press":
         refuseUnlessEnabled(element, arguments[2])
-        report(AXUIElementPerformAction(element, kAXPressAction as CFString), "press")
+        AXUIElementSetMessagingTimeout(element, actionTimeout)
+        reportAction(AXUIElementPerformAction(element, kAXPressAction as CFString), "press", arguments[2])
     case "action":
         guard arguments.count >= 4 else { fail(64, "usage: axdrive action <pid> <query> <action>") }
         report(AXUIElementPerformAction(element, arguments[3] as CFString), arguments[3])
@@ -1179,7 +1194,32 @@ case "press", "action", "set", "set-date", "focus", "insert", "select":
             table = attribute(current, kAXParentAttribute).map { $0 as! AXUIElement }
         }
         guard let row, let table else { fail(3, "the match is in no table row") }
-        report(AXUIElementSetAttributeValue(table, kAXSelectedRowsAttribute as CFString, [row] as CFArray), "select")
+        // A row's place: its AXIndex, else its place among the table's rows. A table may make its row elements again when
+        // a selection reloads it (the sidebar does as the conversation opens), so the chosen row is known by its place,
+        // read before the selection, not by the element.
+        func place(_ element: AXUIElement, among rows: [AXUIElement]) -> Int? {
+            (attribute(element, kAXIndexAttribute) as? NSNumber)?.intValue ?? rows.firstIndex { CFEqual($0, element) }
+        }
+        AXUIElementSetMessagingTimeout(table, actionTimeout)
+        let chosen = place(row, among: (attribute(table, kAXRowsAttribute) as? [AXUIElement]) ?? [])
+        let result = AXUIElementSetAttributeValue(table, kAXSelectedRowsAttribute as CFString, [row] as CFArray)
+        if result == .cannotComplete {
+            fail(8, "the app did not answer the select of \(arguments[2]) within \(actionTimeout) s (AXError \(result.rawValue)); it may still act on it")
+        }
+        // What the table holds now. AppKit's answer says nothing about the outcome: kAXErrorFailure comes for a
+        // selection it made, and success for one the table refused (test_driver_press.py). So the select passes only
+        // when the table holds the chosen row; before, any answer passed and a refused selection read as done.
+        let rows = (attribute(table, kAXRowsAttribute) as? [AXUIElement]) ?? []
+        let selectedRows = (attribute(table, kAXSelectedRowsAttribute) as? [AXUIElement]) ?? []
+        let held = selectedRows.map { place($0, among: rows) }
+        let holds = selectedRows.contains { CFEqual($0, row) } || (chosen != nil && held.contains(chosen))
+        let state = "AXError \(result.rawValue); the row is place \(chosen.map(String.init) ?? "unknown") of \(rows.count); the "
+            + "table holds places " + (held.isEmpty ? "none" : held.map { $0.map(String.init) ?? "?" }.joined(separator: ", "))
+        guard [.success, .failure].contains(result), holds else {
+            fail(4, "select did not take: \(state)")
+        }
+        print("select: ok; \(state)")
+        exit(0)
     }
 case "click", "right-click", "drag", "hover":
     // A real click: mouse-down and mouse-up posted to the app's own process (CGEventPostToPid), never to the session, at

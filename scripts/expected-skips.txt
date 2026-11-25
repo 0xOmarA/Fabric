@@ -3,8 +3,11 @@
 # test, when it skips a test this file does not name, so a test that switches itself off never passes silently.
 # A test named here is reported as "not run" with this reason, never as passed.
 
+FabricAppRoleTests.NativeShortcutWindowGuiTests/assignedWindowKeyChangesTheOffscreenChild(_:)	runs in the opt-in gui suite on the offscreen child application's actual windows
+FabricAppRoleTests.NativeShortcutWindowGuiTests/ownWindowActionChild()	the entry point of a child process its parent test starts, with no automatic run in another process
 FabricAppRoleTests.QuitChildProcess/childQuits()	the entry point of a child process its parent test starts; it runs inside that test, never on its own
 FabricAppRoleTests.QuitPathGuiTests/quitAlwaysAnswers(scenario:)	runs in the gui step (`scripts/test.sh gui --opt-in`), which every check runs; the other steps skip it (`GuiSuite.isOptedIn`, `QuitPathGuiTests.optedIn`)
+FabricAppRoleTests.ShortcutQuitWindowGuiTests/assignedQuitKeyReachesTheTerminationDelegate()	runs in the opt-in gui suite, where the child can use AppKit's native termination action
 FabricCallMediaTests.CallSetupReportTests/callSetupFromInviteToFirstRemoteFrameReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricCapabilityTests.KeyCancellationReportTests/lateKeysForSixtySentRequestsAreCancelledAtABoundedPace()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricCapabilityTests.LargeRoomSendReportTests/messagesIntoACompanyRoomOnSynapse()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check

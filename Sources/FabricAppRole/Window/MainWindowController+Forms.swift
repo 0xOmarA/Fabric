@@ -3,6 +3,7 @@ internal import FabricAccount
 internal import FabricAPI
 internal import FabricCore
 internal import FabricPresentation
+internal import FabricStrings
 internal import FabricSync
 internal import FabricUI
 
@@ -125,7 +126,9 @@ extension MainWindowController {
         let subject = reportSubject(target, in: session)
         present(
             .report(model), titled: subject.title, in: session.ui,
-            controller: FormHosting.report(model, subject: subject, avatars: session.avatars) { [weak self] in self?.closeForm() })
+            controller: FormHosting.report(model, subject: subject, avatars: session.avatars, block: reportBlock(target, in: session)) { [weak self] in
+                self?.closeForm()
+            })
         // The report belongs to its conversation or to the details from which it was opened.
         switch target {
         case .event(let room, _):
@@ -137,6 +140,21 @@ extension MainWindowController {
                 keepForm(about: room, of: session.surface.key, details: true)
             }
         }
+    }
+
+    /// A sent person report's Block: where the account may block that person (not itself, not already blocked), "Block
+    /// <name>…", which closes the report and asks the details' Block question (C-162); nil for any other report.
+    private func reportBlock(_ target: ReportTarget, in session: AccountSession) -> (title: String, run: () -> Void)? {
+        guard case .user(let user) = target, session.capabilities.current.availability(of: .ignoreUser) == .offered,
+            user != session.surface.account.userId, details.facts?.ignored.contains(user) != true
+        else {
+            return nil
+        }
+        let name = personName(of: user)
+        return (L10n.detailsBlockPerson(name: UserText(name)), { [weak self] in
+            self?.closeForm()
+            self?.confirmBlock(user, name: name)
+        })
     }
 
     /// Names the target from the window that offered the report and the account that will submit it.

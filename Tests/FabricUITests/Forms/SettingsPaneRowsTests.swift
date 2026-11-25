@@ -39,9 +39,10 @@ struct SettingsPaneRowsTests {
         #expect(empty.contains("0"), "\(empty)")
     }
 
-    /// An unverified Mac is offered Verify This Mac… only while another device can verify it; with recovery set up and no
-    /// other device it is offered the recovery key instead, and with neither only Reset Identity…, so no button starts a
-    /// verification nothing can answer.
+    /// An unverified Mac is offered Verify This Mac… only while another device can verify it, and it opens the sheet that
+    /// asks how (C-231), never a request to the other devices at once; with recovery set up and no other device it is
+    /// offered the recovery key instead, and with neither only Reset Identity…, so no button starts a verification nothing
+    /// can answer.
     @Test func thisMacOffersOnlyWhatCanVerifyIt() throws {
         // Arrange
         let other = try DeviceId("PIXEL8")
@@ -55,11 +56,29 @@ struct SettingsPaneRowsTests {
         let reset = EncryptionRows.thisMac(nothing)
 
         // Assert
-        #expect(verify.button == .action(PrivacyCopy.verifyMac, .startVerification(.ownDevices)))
+        #expect(verify.button == .sheet(PrivacyCopy.verifyMac, .verifyThisMac(VerifyThisMacChoices(anotherDevice: true, recoveryKey: true))))
         #expect(recover.button == .sheet(SecurityCopy.enterRecovery, .enterRecovery))
         #expect(recover.line == PrivacyCopy.macUnverifiedUseRecovery)
         #expect(reset.button == nil)
         #expect(reset.link == .action(SecurityCopy.resetIdentity, .resetIdentity))
+    }
+
+    /// One state that could offer Enter Recovery Key… on This Mac, Recovery and Key backup at once offers it once, on the
+    /// first of them, and the later rows keep their other controls (C-233).
+    @Test func enterRecoveryKeyIsOfferedOnce() {
+        // Arrange
+        let unverified = Self.overview(
+            .thisDeviceUnverified(VerificationOptions(verifiers: [], recovery: .configured)), keyStorage: .backupKeyNotHeld)
+
+        // Act
+        let rows = EncryptionRows.all(unverified)
+
+        // Assert
+        let offering = rows.filter { $0.offers(.enterRecovery) }
+        #expect(offering.count == 1, "\(rows)")
+        #expect(rows.first?.offers(.enterRecovery) == true, "\(rows)")
+        #expect(rows.last?.link == EncryptionRows.backup(unverified).link, "\(rows)")
+        #expect(EncryptionRows.backup(unverified).offers(.enterRecovery))
     }
 
     /// While this Mac publishes its first identity (row K11), This Mac says it is being set up, with the progress mark and

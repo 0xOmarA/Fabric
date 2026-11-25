@@ -270,7 +270,7 @@ struct ContactSettingsCompositionTests {
         let panes = try #require(open.window.settings?.panes)
         _ = panes.view(for: pane)
         let form = try #require(panes.accountModels(key)?.form)
-        await open.scene.settle { form.facts.removesContacts && form.facts.contacts == .listed(["ada@example.org"]) }
+        await open.scene.settle { form.facts.removesContacts && form.facts.contacts == .listed(["ada@example.org"], kinds: ["ada@example.org": .email]) }
         let offered = form.facts.removesContacts
         open.scene.prompts.confirmation = .confirmed
 
@@ -306,12 +306,12 @@ struct ContactSettingsCompositionTests {
         let panes = try #require(open.window.settings?.panes)
         _ = panes.view(for: pane)
         let form = try #require(panes.accountModels(key)?.form)
-        await open.scene.settle { form.facts.contacts == .listed(["ada@example.org"]) }
+        await open.scene.settle { form.facts.contacts == .listed(["ada@example.org"], kinds: ["ada@example.org": .email]) }
         let facts = form.facts
         await open.close()
 
         // Assert
-        #expect(facts.contacts == .listed(["ada@example.org"]))
+        #expect(facts.contacts == .listed(["ada@example.org"], kinds: ["ada@example.org": .email]))
         #expect(!facts.removesContacts)
     }
 

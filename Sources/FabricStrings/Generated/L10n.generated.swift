@@ -267,6 +267,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Settings › Agents: the activity sheet's button that reads older activity.
     case agentsShowMore
 
+    /// An activity row's action that opens the conversation it names (Settings › Agents › Activity).
+    case agentsShowInConversation
+
     /// Settings › Agents: the activity sheet's button that closes it.
     case agentsDone
 
@@ -1588,14 +1591,20 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Sidebar section header menu item that marks every unread conversation of the section read.
     case sidebarMarkAllAsRead
 
-    /// Title of the question that asks for a new tag's name.
-    case sidebarNewTagQuestion
+    /// Title of the sheet that asks for a new tag's name.
+    case sidebarNewTagTitle
 
-    /// What adding a new tag does.
-    case sidebarNewTagDetail
+    /// Label of the New Tag sheet's field.
+    case sidebarNewTagName
+
+    /// The New Tag sheet's line while the name is longer than a tag may be.
+    case sidebarNewTagTooLong
+
+    /// The button that closes the New Tag sheet without adding a tag.
+    case sidebarNewTagCancel
 
     /// The button that adds the new tag.
-    case sidebarNewTagConfirm
+    case sidebarNewTagAdd
 
     /// Placeholder of the new tag's name field.
     case sidebarNewTagPlaceholder
@@ -1650,6 +1659,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The button that withdraws a person's invitation.
     case moderationCancelInvitationConfirm
+
+    /// A refused withdrawal of a person's invitation, before the reason it was refused.
+    case moderationRefusedCancelInvitation
+
+    /// A refused removal of a person from the conversation, before the reason it was refused.
+    case moderationRefusedRemove
+
+    /// A refused ban of a person, before the reason it was refused.
+    case moderationRefusedBan
+
+    /// A refused lifting of a person's ban, before the reason it was refused.
+    case moderationRefusedUnban
+
+    /// The button that leaves a person's invitation as it is, in the question before withdrawing it (DESIGN 3.13.3).
+    case moderationKeepInvitation
 
     /// The question before removing a person from the conversation.
     case moderationRemoveQuestion
@@ -2343,9 +2367,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Body of the Pins tab's empty state when the user may not pin messages.
     case pinsTabEmptyBody
-
-    /// A pinned message's menu item and VoiceOver action in the Pins tab that unpins it.
-    case pinsTabUnpin
 
     /// Title of the Pins tab when its pinned messages could not be read.
     case pinsTabReadFailed
@@ -6174,9 +6195,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Settings sidebar and title.
     case settingsPaneAccessibility
 
-    /// Accessibility preferences.
-    case settingsAccessibilityDisplayOptions
-
     /// Label of the animation choice in Accessibility settings.
     case settingsAllowAnimatedImages
 
@@ -8363,6 +8381,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Show More"),
             ])
+        case .agentsShowInConversation:
+            return L10nTemplate(segments: [
+                .literal("Show in Conversation"),
+            ])
         case .agentsDone:
             return L10nTemplate(segments: [
                 .literal("Done"),
@@ -10181,17 +10203,25 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Mark All as Read"),
             ])
-        case .sidebarNewTagQuestion:
+        case .sidebarNewTagTitle:
             return L10nTemplate(segments: [
-                .literal("New tag"),
+                .literal("New Tag"),
             ])
-        case .sidebarNewTagDetail:
+        case .sidebarNewTagName:
             return L10nTemplate(segments: [
-                .literal("The conversation is tagged with it, and the tag shows as a section of the sidebar."),
+                .literal("Name"),
             ])
-        case .sidebarNewTagConfirm:
+        case .sidebarNewTagTooLong:
             return L10nTemplate(segments: [
-                .literal("Add Tag"),
+                .literal("This name is too long."),
+            ])
+        case .sidebarNewTagCancel:
+            return L10nTemplate(segments: [
+                .literal("Cancel"),
+            ])
+        case .sidebarNewTagAdd:
+            return L10nTemplate(segments: [
+                .literal("Add"),
             ])
         case .sidebarNewTagPlaceholder:
             return L10nTemplate(segments: [
@@ -10268,6 +10298,34 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .moderationCancelInvitationConfirm:
             return L10nTemplate(segments: [
                 .literal("Cancel Invitation"),
+            ])
+        case .moderationRefusedCancelInvitation:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't cancel "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s invitation."),
+            ])
+        case .moderationRefusedRemove:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't remove "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
+            ])
+        case .moderationRefusedBan:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't ban "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
+            ])
+        case .moderationRefusedUnban:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't lift "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s ban."),
+            ])
+        case .moderationKeepInvitation:
+            return L10nTemplate(segments: [
+                .literal("Keep Invitation"),
             ])
         case .moderationRemoveQuestion:
             return L10nTemplate(segments: [
@@ -11283,10 +11341,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .pinsTabEmptyBody:
             return L10nTemplate(segments: [
                 .literal("Pinned messages appear here."),
-            ])
-        case .pinsTabUnpin:
-            return L10nTemplate(segments: [
-                .literal("Unpin"),
             ])
         case .pinsTabReadFailed:
             return L10nTemplate(segments: [
@@ -16987,10 +17041,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Accessibility"),
             ])
-        case .settingsAccessibilityDisplayOptions:
-            return L10nTemplate(segments: [
-                .literal("Other display options"),
-            ])
         case .settingsAllowAnimatedImages:
             return L10nTemplate(segments: [
                 .literal("Allow animated images and emoji"),
@@ -20736,6 +20786,14 @@ package enum L10n {
         resolver.render(.agentsShowMore, arguments: [])
     }
 
+    /// An activity row's action that opens the conversation it names (Settings › Agents › Activity).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsShowInConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsShowInConversation, arguments: [])
+    }
+
     /// Settings › Agents: the activity sheet's button that closes it.
     ///
     /// - Parameters:
@@ -24303,28 +24361,44 @@ package enum L10n {
         resolver.render(.sidebarMarkAllAsRead, arguments: [])
     }
 
-    /// Title of the question that asks for a new tag's name.
+    /// Title of the sheet that asks for a new tag's name.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func sidebarNewTagQuestion(resolver: L10nResolver = .main) -> String {
-        resolver.render(.sidebarNewTagQuestion, arguments: [])
+    package static func sidebarNewTagTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarNewTagTitle, arguments: [])
     }
 
-    /// What adding a new tag does.
+    /// Label of the New Tag sheet's field.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func sidebarNewTagDetail(resolver: L10nResolver = .main) -> String {
-        resolver.render(.sidebarNewTagDetail, arguments: [])
+    package static func sidebarNewTagName(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarNewTagName, arguments: [])
+    }
+
+    /// The New Tag sheet's line while the name is longer than a tag may be.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarNewTagTooLong(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarNewTagTooLong, arguments: [])
+    }
+
+    /// The button that closes the New Tag sheet without adding a tag.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarNewTagCancel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarNewTagCancel, arguments: [])
     }
 
     /// The button that adds the new tag.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func sidebarNewTagConfirm(resolver: L10nResolver = .main) -> String {
-        resolver.render(.sidebarNewTagConfirm, arguments: [])
+    package static func sidebarNewTagAdd(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarNewTagAdd, arguments: [])
     }
 
     /// Placeholder of the new tag's name field.
@@ -24471,6 +24545,50 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func moderationCancelInvitationConfirm(resolver: L10nResolver = .main) -> String {
         resolver.render(.moderationCancelInvitationConfirm, arguments: [])
+    }
+
+    /// A refused withdrawal of a person's invitation, before the reason it was refused.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationRefusedCancelInvitation(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationRefusedCancelInvitation, arguments: [.user(name)])
+    }
+
+    /// A refused removal of a person from the conversation, before the reason it was refused.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationRefusedRemove(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationRefusedRemove, arguments: [.user(name)])
+    }
+
+    /// A refused ban of a person, before the reason it was refused.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationRefusedBan(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationRefusedBan, arguments: [.user(name)])
+    }
+
+    /// A refused lifting of a person's ban, before the reason it was refused.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationRefusedUnban(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationRefusedUnban, arguments: [.user(name)])
+    }
+
+    /// The button that leaves a person's invitation as it is, in the question before withdrawing it (DESIGN 3.13.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationKeepInvitation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationKeepInvitation, arguments: [])
     }
 
     /// The question before removing a person from the conversation.
@@ -26374,14 +26492,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func pinsTabEmptyBody(resolver: L10nResolver = .main) -> String {
         resolver.render(.pinsTabEmptyBody, arguments: [])
-    }
-
-    /// A pinned message's menu item and VoiceOver action in the Pins tab that unpins it.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func pinsTabUnpin(resolver: L10nResolver = .main) -> String {
-        resolver.render(.pinsTabUnpin, arguments: [])
     }
 
     /// Title of the Pins tab when its pinned messages could not be read.
@@ -37026,14 +37136,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func settingsPaneAccessibility(resolver: L10nResolver = .main) -> String {
         resolver.render(.settingsPaneAccessibility, arguments: [])
-    }
-
-    /// Accessibility preferences.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func settingsAccessibilityDisplayOptions(resolver: L10nResolver = .main) -> String {
-        resolver.render(.settingsAccessibilityDisplayOptions, arguments: [])
     }
 
     /// Label of the animation choice in Accessibility settings.
