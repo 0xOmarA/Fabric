@@ -194,7 +194,7 @@ extension MainWindowController {
         guard let session, offered(.browseSpace, in: session), session.drawsInWindow else {
             return
         }
-        let model = SpaceExplorerModel(space: space, browser: session.surface.admin.spaces, time: parts.time)
+        let model = SpaceExplorerModel(space: space, browser: session.surface.admin.spaces(access: session.capabilities.current.tokenAccess), time: parts.time)
         let facts = shownFacts?.room == space ? shownFacts : nil
         let name = spaceName(of: space, in: session) ?? facts.map { conversationName(of: space, facts: $0, in: session) } ?? ""
         let account = session.surface.key
