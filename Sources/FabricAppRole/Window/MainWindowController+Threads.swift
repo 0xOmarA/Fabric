@@ -406,10 +406,10 @@ extension MainWindowController {
             return
         }
         if let held = opening.heldRoot, case .loaded = content,
-            Self.replies(in: model, root: opening.root) < ThreadCardController.expectedReplies(in: held) || model.canLoadOlder
+            Self.replies(in: model, root: opening.root) < ThreadCardController.expectedReplies(in: held) || model.waitsForThreadStart
         {
-            // The store holds fewer replies than the root counts, or the thread's window does not reach its root yet
-            // (its first open still asks the server, DC 8.5): wait for them (`threadRepliesWait` at most).
+            // The store holds fewer replies than the root counts, or the thread's first open still asks the server for
+            // them (DC 8.5): wait for them (`threadRepliesWait` at most).
             return
         }
         guard case .read(let item?) = model.threadRoot else {
