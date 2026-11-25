@@ -69,7 +69,7 @@ extension MainWindowController {
 
     /// The name of `room` as the Location sheet says where the position goes: the shown conversation's name.
     private func locationTarget(_ room: RoomId, in session: AccountSession) -> String {
-        shownFacts.flatMap { $0.room == room ? conversationName(of: room, facts: $0, in: session) : nil } ?? room.rawValue
+        shownFacts.flatMap { $0.room == room ? conversationName(of: room, facts: $0, in: session) : nil } ?? L10n.roomTitleUnnamed()
     }
 
     /// Whether a position placed at `placement` goes into a thread: a new message of a thread, or an answer inside one.
