@@ -882,6 +882,41 @@ struct SearchPageViewTests {
         #expect(hit.map { $0 === shownPicker || $0.isDescendant(of: shownPicker) } == true, "\(String(describing: hit))")
     }
 
+    /// C-195: Tab and Shift-Tab in the From picker's field keep the keyboard in the picker, which stays open; they never
+    /// hand it to the next view of the window (the toolbar's search field, whose focus closed the picker and opened its
+    /// suggestions). Fails if either key moves the keyboard outside the picker or closes it.
+    @Test func tabInThePickerKeepsTheKeyboardThere() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 700), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = page.view
+        let other = NSTextField(frame: NSRect(x: 0, y: 0, width: 10, height: 10))
+        window.contentView?.addSubview(other)
+        defer { window.close() }
+        await Self.shown(page)
+        let chip = try #require(page.chips.first { $0.role == .from })
+        page.openFacet(.people, under: chip)
+        await page.model.settled()
+        let picker = try #require(page.popover)
+        window.autorecalculatesKeyViewLoop = true
+        window.recalculateKeyViewLoop()
+
+        // Act
+        window.makeFirstResponder(picker.field)
+        let editor = try #require(picker.field.currentEditor() as? NSTextView)
+        editor.doCommand(by: #selector(NSResponder.insertTab(_:)))
+        let afterTab = (window.firstResponder as? NSView).map { $0 === picker || $0.isDescendant(of: picker) } ?? false
+        window.makeFirstResponder(picker.field)
+        (picker.field.currentEditor() as? NSTextView)?.doCommand(by: #selector(NSResponder.insertBacktab(_:)))
+        let afterBacktab = (window.firstResponder as? NSView).map { $0 === picker || $0.isDescendant(of: picker) } ?? false
+
+        // Assert
+        #expect(afterTab, "Tab moved the keyboard to \(String(describing: window.firstResponder))")
+        #expect(afterBacktab, "Shift-Tab moved the keyboard to \(String(describing: window.firstResponder))")
+        #expect(page.popover === picker)
+    }
+
     /// Mistake: the popovers thinner than Slack's (`search/038`, at 0.9): 270 wide, 30 pt rows, the field 32 tall, the
     /// checkbox, picture and name at 24, 47 and 74.
     @Test func thePopoversAreAtSlacksMeasure() async throws {
