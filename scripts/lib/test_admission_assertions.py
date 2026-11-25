@@ -19,10 +19,12 @@ CANDIDATE = "c" * 40
 # directory open when the suite ends, so anything recorded under a run directory here is the stage being ended.
 TOUCHED = []
 LISTENING = []
+# The audit events that open a file or list a folder; each carries the path as its first argument.
+WATCHED_EVENTS = frozenset(("os.scandir", "os.listdir", "open"))
 
 
 def audit(event, arguments):
-    if LISTENING and event in ("open", "os.scandir", "os.listdir") and arguments and isinstance(arguments[0], (str, bytes)):
+    if LISTENING and event in WATCHED_EVENTS and arguments and isinstance(arguments[0], (str, bytes)):
         TOUCHED.append(os.fsdecode(arguments[0]))
 
 
