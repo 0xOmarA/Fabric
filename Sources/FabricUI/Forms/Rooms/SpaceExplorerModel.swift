@@ -1,5 +1,6 @@
 package import FabricPresentation
 package import FabricCore
+internal import FabricStrings
 package import FabricProtocol
 package import FabricSync
 internal import Foundation
@@ -33,11 +34,19 @@ nonisolated package struct SpaceChild: Sendable, Equatable {
     /// opened (or from another device), which the row shows as sent.
     package let knocked: Bool
 
+    /// Who a joined child is drawn as, as the sidebar draws it (`ConversationLook`); nil for a child the account is not in.
+    package let face: ConversationFace?
+    /// The photo that face shows, when there is one.
+    package let photo: MxcUri?
+
     /// A child of its parts.
     package init(
         id: RoomId, name: UserText?, topic: UserText?, memberCount: Int, isSpace: Bool, joined: Bool, via: [ServerName] = [], joinRule: JoinRule? = nil,
-        allowedRooms: [RoomId] = [], inAllowedRoom: Bool = false, allowedName: UserText? = nil, knocked: Bool = false
+        allowedRooms: [RoomId] = [], inAllowedRoom: Bool = false, allowedName: UserText? = nil, knocked: Bool = false, face: ConversationFace? = nil,
+        photo: MxcUri? = nil
     ) {
+        self.face = face
+        self.photo = photo
         self.id = id
         self.name = name
         self.topic = topic
@@ -413,7 +422,7 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
 
     /// What a room is called in Join All's question and report: its name, else its ID.
     package static func name(of child: SpaceChild) -> String {
-        child.name?.revealForDisplay() ?? child.id.rawValue
+        child.name?.revealForDisplay() ?? L10n.roomTitleUnnamed()
     }
 
     /// Requests a page and appends it to `earlier`; `activity` says whether Join All's question waits for it.

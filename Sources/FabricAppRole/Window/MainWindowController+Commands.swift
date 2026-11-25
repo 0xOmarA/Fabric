@@ -618,7 +618,7 @@ extension MainWindowController: MenuCommandHandling {
             return
         }
         let tile = session.rail.displayed.first { $0.id == space }
-        let name = tile.map { RoomListText.title($0.title, locale: parts.locale) } ?? space.rawValue
+        let name = tile.map { RoomListText.title($0.title, locale: parts.locale) } ?? L10n.roomTitleUnnamed()
         tasks.spawn { [weak self, weak session] in
             guard let session else { return }
             let mayAddRooms = await session.surface.forms.mayAddRooms(to: space)
