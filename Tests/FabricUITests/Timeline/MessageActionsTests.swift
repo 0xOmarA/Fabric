@@ -234,7 +234,7 @@ struct MessageActionsTests {
 
     /// The bar's 1 pt `hairline` edge (Slack's #DDDDDD bar border, `message-actions/001`) is drawn by the glass's own
     /// content, as the cells are, so it lies over the glass: the content's top row holds the edge and the row 2 pt below
-    /// it, above the cells, holds nothing.
+    /// it, above the cells, holds the card's surface, solid (V2N-21: nothing under the bar shows through).
     @Test func hoverBarEdgeIsTheGlassContentsHairline() throws {
         // Arrange
         let bar = TimelineHoverBar()
@@ -248,12 +248,17 @@ struct MessageActionsTests {
         let rep = try #require(content.bitmapImageRepForCachingDisplay(in: content.bounds))
         content.cacheDisplay(in: content.bounds, to: rep)
         let scale = rep.pixelsHigh / Int(TimelineHoverBar.height)
-        let edge = rep.colorAt(x: rep.pixelsWide / 2, y: 0)?.alphaComponent ?? 0
-        let inside = rep.colorAt(x: rep.pixelsWide / 2, y: 2 * scale)?.alphaComponent ?? 0
+        let edge = rep.colorAt(x: rep.pixelsWide / 2, y: 0)?.usingColorSpace(.sRGB)
+        let inside = rep.colorAt(x: rep.pixelsWide / 2, y: 2 * scale)?.usingColorSpace(.sRGB)
+        /// The card's surface as the light appearance draws it.
+        var surface: NSColor?
+        NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance { surface = FabricColor.color(.cardBackground).usingColorSpace(.sRGB) }
 
         // Assert
-        #expect(edge > 0.1, "\(edge)")
-        #expect(inside == 0, "\(inside)")
+        #expect((edge?.alphaComponent ?? 0) > 0.1, "\(String(describing: edge))")
+        #expect(inside?.alphaComponent == 1, "the inside is solid: \(String(describing: inside))")
+        #expect(abs((inside?.redComponent ?? 0) - (surface?.redComponent ?? 1)) < 0.02, "the inside is the card's surface: \(String(describing: inside)), \(String(describing: surface))")
+        #expect(abs((edge?.redComponent ?? 0) - (inside?.redComponent ?? 0)) > 0.03, "the edge stands out from the inside: \(String(describing: edge)), \(String(describing: inside))")
     }
 
     /// Pills follow each other 4 pt apart and wrap when the next does not fit; the Add Reaction slot is reserved at the
