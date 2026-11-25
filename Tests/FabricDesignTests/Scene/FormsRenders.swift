@@ -541,7 +541,9 @@ enum FormsRenderFixtures {
     static func unnamedSpaceChildren() -> [SpaceChild] {
         let topic = "Agenda and notes for every week\nhttps://docs.example.net/planning/2026/agenda-and-minutes-for-the-whole-team\nThird line"
         return [
-            SpaceChild(id: room("!dm:example.org"), name: UserText("Alice Liddell"), topic: nil, memberCount: 2, isSpace: false, joined: true),
+            SpaceChild(
+                id: room("!dm:example.org"), name: UserText("Alice Liddell"), topic: nil, memberCount: 2, isSpace: false, joined: true,
+                face: .person(try! UserId("@alice:example.org"))),
             SpaceChild(id: room("!long:example.org"), name: UserText("Planning"), topic: UserText(topic), memberCount: 45, isSpace: false, joined: true),
             SpaceChild(id: room("!aliased:example.org"), name: UserText("lobby"), topic: nil, memberCount: 3, isSpace: false, joined: false),
             SpaceChild(id: room("!bare:example.org"), name: nil, topic: nil, memberCount: 1, isSpace: false, joined: false),

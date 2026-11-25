@@ -88,7 +88,7 @@ struct SpaceListNamesAndRowsTests {
     }
 
     /// Every row is as tall as the others with its name at the same inset, and the line under the name is one line,
-    /// cut at the row's end: the long description's lines and link never wrap.
+    /// cut at the row's end with an ellipsis: the long description's lines and link never wrap or end mid-letter.
     @Test func everyRowIsOneHeightWithOneLineUnderTheName() async throws {
         // Arrange
         let (open, page) = try await Self.openList()
@@ -97,6 +97,7 @@ struct SpaceListNamesAndRowsTests {
         let heights = Set(page.roomRows.map { $0.frame.height })
         let insets = Set(page.roomRows.map { $0.titleInset })
         let lines = page.roomRows.map { $0.metaLineCount }
+        let endings = page.roomRows.map { $0.metaLineEnding }
         let long = page.roomRows.first { $0.room == "!long:fabric.test" }
         await open.close()
 
@@ -104,11 +105,12 @@ struct SpaceListNamesAndRowsTests {
         #expect(heights.count == 1, "\(heights)")
         #expect(insets.count == 1, "\(insets)")
         #expect(lines.allSatisfy { $0 == 1 }, "\(lines)")
+        #expect(endings.allSatisfy { $0 == .byTruncatingTail }, "\(endings)")
         #expect(long?.toolTip?.contains("https://docs.example.org/a/very/long/path") == true)
     }
 
     /// The direct messages and the empty room are pictured as the sidebar pictures them: a person's conversation by its
-    /// person, never by a letter tile made from the room ID.
+    /// person with no join-rule glyph, never by a letter tile made from the room ID or under a "#".
     @Test func everyJoinedRowIsPicturedAsTheSidebarPicturesIt() async throws {
         // Arrange
         let (open, page) = try await Self.openList()
@@ -119,6 +121,8 @@ struct SpaceListNamesAndRowsTests {
         // Act
         let rooms = [1, 2, 3].map { open.rooms[$0] }
         let inTheList = rooms.map { room in page.roomRows.first { $0.room == room.rawValue }?.picture }
+        let glyphs = rooms.map { room in page.roomRows.first { $0.room == room.rawValue }?.showsGlyph }
+        let longGlyph = page.roomRows.first { $0.room == "!long:fabric.test" }?.showsGlyph
         let inTheSidebar = rooms.map { room in
             list.row(of: room).flatMap { (list.table.rowView(atRow: $0, makeIfNecessary: true) as? RoomListRowView)?.avatarContent }
         }
@@ -127,5 +131,7 @@ struct SpaceListNamesAndRowsTests {
         // Assert
         #expect(inTheList == inTheSidebar, "\(inTheList) against \(inTheSidebar)")
         #expect(inTheList.first == .defaultAvatar(userID: AppScene.alice))
+        #expect(glyphs.first == false && glyphs[1] == false, "\(glyphs)")
+        #expect(longGlyph == true)
     }
 }

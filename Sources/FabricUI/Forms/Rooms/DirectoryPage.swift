@@ -663,6 +663,36 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
     /// The picture the row shows.
     package private(set) var picture = AvatarContent.personNotKnown
 
+    /// How the line under the name ends where it does not fit, as it is drawn: by the paragraph style of its text.
+    package var metaLineEnding: NSLineBreakMode? {
+        let text = metaLabel.attributedStringValue
+        guard text.length > 0 else {
+            return nil
+        }
+        return (text.attribute(.paragraphStyle, at: text.length - 1, effectiveRange: nil) as? NSParagraphStyle)?.lineBreakMode
+    }
+
+    /// Whether the row draws its join-rule glyph; a direct conversation's row does not.
+    package private(set) var showsGlyph = true
+
+    /// Whether `picture` shows a person, as a direct conversation's does.
+    static func isDirect(_ picture: AvatarContent?) -> Bool {
+        switch picture {
+        case .defaultAvatar, .personNotKnown: true
+        case .photo, .roomMonogram, nil: false
+        }
+    }
+
+    /// `text` cut at the end with an ellipsis where it does not fit: an attributed string's own paragraph style decides
+    /// how its line ends, so the field's line-break mode alone leaves it clipped mid-letter.
+    static func cutAtTheEnd(_ text: NSAttributedString) -> NSAttributedString {
+        let cut = NSMutableAttributedString(attributedString: text)
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingTail
+        cut.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: cut.length))
+        return cut
+    }
+
     /// `text` on one line: its line breaks and runs of white space each one space.
     static func oneLine(_ text: String) -> String {
         text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ")
@@ -688,6 +718,11 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
         super.init(fill: nil, edge: nil, radius: 0)
         let glyph = FormKit.symbol(content.glyph, size: DirectoryRoomRowLayout.joinGlyphSize, weight: .semibold, ink: .metaText)
         glyph.hideFromVoiceOver()
+        // A conversation pictured by a person is a direct one: the sidebar draws it with no join-rule glyph, and so does
+        // this row (the owner's report of 2026-11-24).
+        let direct = Self.isDirect(content.picture)
+        glyph.isHidden = direct
+        showsGlyph = !direct
         let title = FormKit.label(content.name, font: FabricFont.font(size: DirectoryRoomRowLayout.titleSize, weight: .bold, design: .standard), ink: .bodyText)
         self.title = content.name
         room = content.id
@@ -712,6 +747,7 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
         line2.cell?.wraps = false
         line2.lineBreakMode = .byTruncatingTail
         line2.maximumNumberOfLines = 1
+        line2.attributedStringValue = Self.cutAtTheEnd(line2.attributedStringValue)
         line2.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         metaLabel = line2
         toolTip = content.topic.flatMap { $0.isEmpty ? nil : $0 }
@@ -737,8 +773,8 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
         DirectoryRoomRowLayout.install(in: self, portrait: avatar, text: text, actions: end, hasCaption: content.caption != nil)
         setAccessibilityElement(true)
         setAccessibilityRole(.row)
-        let kind = content.glyph == .number ? "public room" : "private room"
-        setAccessibilityLabel(([content.name, kind, FormsCopy.members(content.memberCount)] + [content.topic, content.caption].compactMap { $0 }).joined(separator: ", "))
+        let kind = direct ? nil : content.glyph == .number ? "public room" : "private room"
+        setAccessibilityLabel(([content.name, kind, FormsCopy.members(content.memberCount)].compactMap { $0 } + [content.topic, content.caption].compactMap { $0 }).joined(separator: ", "))
         addSubview(focusRing)
     }
 
