@@ -11,7 +11,7 @@ package import Foundation
 nonisolated package struct PublicRoomRow: Sendable, Equatable {
     /// The room.
     package let id: RoomId
-    /// Its title: the name, else the canonical address, else the room ID.
+    /// Its title: the name, else the canonical address, else "Unnamed conversation" (never the room ID).
     package let title: RoomTitle
     /// Its topic, when it has one.
     package let topic: UserText?

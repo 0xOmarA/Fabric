@@ -36,18 +36,22 @@ def navigation_shortcuts(t: kit.Row) -> None:
     focused = press_keys(app, message_box(second), "cmd+k", "text:orchard")
     t.check("keyboard: SearchTokenFieldEditor" in focused, "Command-K gave keyboard focus to the switcher")
     t.wait("the switcher received the next typed characters", lambda: search_value(app) == "orchard", 10)
-
-    press_keys(app, message_box(second), "cmd+[")
+    # B-132: the matching conversation is the switcher's first, highlighted row, so Return opens it (not a search).
+    press_keys(app, "role=AXTextField;label=fabric.toolbar.search", "return")
     steps.wait_open(t, app, first)
-    t.note("Command-Left Bracket opened the previous conversation")
-    press_keys(app, message_box(first), "cmd+]")
+    t.note("Return in the switcher opened the matching conversation “Navigation Orchard”")
+
+    press_keys(app, message_box(first), "cmd+[")
     steps.wait_open(t, app, second)
+    t.note("Command-Left Bracket opened the previous conversation")
+    press_keys(app, message_box(second), "cmd+]")
+    steps.wait_open(t, app, first)
     t.note("Command-Right Bracket returned to the next conversation")
 
-    press_keys(app, message_box(second), "cmd+shift+k")
+    press_keys(app, message_box(first), "cmd+shift+k")
     app.wait_for("the DMs view", role="AXStaticText", label="Direct messages")
     t.note("Command-Shift-K opened DMs")
-    press_keys(app, message_box(second), "cmd+shift+m")
+    press_keys(app, message_box(first), "cmd+shift+m")
     app.wait_for("the account's empty Mentions view", role="AXStaticText", label="No Mentions")
     t.note("Command-Shift-M opened Mentions")
 

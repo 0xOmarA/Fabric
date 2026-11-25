@@ -52,7 +52,10 @@ extension MainWindowController {
         guard pane.bounds.width > 0, pane.bounds.height > 0, let picture = pane.bitmapImageRepForCachingDisplay(in: pane.bounds) else {
             return
         }
-        pane.cacheDisplay(in: pane.bounds, to: picture)
+        // The pinned date's glass is not drawn by cacheDisplay: it is painted as its opaque capsule for the picture.
+        timeline.stickyDate.paintingOpaque {
+            pane.cacheDisplay(in: pane.bounds, to: picture)
+        }
         let image = NSImage(size: pane.bounds.size)
         image.addRepresentation(picture)
         let appearance = DesignAppearance(pane.effectiveAppearance, contrast: shell.options.options.contrast)

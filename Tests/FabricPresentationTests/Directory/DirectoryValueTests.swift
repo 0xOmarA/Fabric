@@ -21,9 +21,9 @@ struct DirectoryValueTests {
             worldReadable: worldReadable, guestsCanJoin: false, avatar: nil, joinRule: .public, roomType: type)
     }
 
-    /// A row is titled by the name, else the address, else the room ID; an empty name or topic counts as none; a space
-    /// is a space and a world-readable room can be previewed.
-    @Test func rowsTitleByNameThenAddressThenIdAndMarkSpacesAndPreviews() throws {
+    /// A row is titled by the name, else the address, else "Unnamed conversation", never the room ID; an empty name or
+    /// topic counts as none; a space is a space and a world-readable room can be previewed.
+    @Test func rowsTitleByNameThenAddressThenUnnamedAndMarkSpacesAndPreviews() throws {
         // Arrange
         let rooms = [
             try Self.room("!a:example.org", name: "Swift", alias: "#swift:example.org", topic: "Talk"),
@@ -37,7 +37,7 @@ struct DirectoryValueTests {
         let rows = rooms.map { PublicRoomRow($0, locale: Locale(identifier: "en_US")) }
 
         // Assert
-        #expect(rows.map(\.title) == [.plain(UserText("Swift")), .plain(UserText("#bee:example.org")), .plain(UserText("!c:example.org")), .plain(UserText("Hub")), .plain(UserText("Odd"))])
+        #expect(rows.map(\.title) == [.plain(UserText("Swift")), .plain(UserText("#bee:example.org")), .sentence(.unnamed), .plain(UserText("Hub")), .plain(UserText("Odd"))])
         #expect(rows.map(\.topic) == [UserText("Talk"), nil, nil, nil, nil])
         #expect(rows.map(\.kind) == [.room, .room, .room, .space, .other("org.example.odd")])
         #expect(rows.map(\.previewable) == [false, false, false, true, false])
