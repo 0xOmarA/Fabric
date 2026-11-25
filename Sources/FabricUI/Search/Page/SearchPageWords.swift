@@ -131,6 +131,9 @@ nonisolated package enum SearchPageWords {
                 SearchCoverageSentence(
                     text: L10n.searchPageCoverageNeverReadable(messages: messages(never.messages), conversations: conversations(never.conversations)), link: nil))
         }
+        if facts.publicStillReading {
+            sentences.append(SearchCoverageSentence(text: L10n.searchPageCoveragePublicReading(), link: nil))
+        }
         if let percent = facts.indexingPercent {
             let share = (Double(percent) / 100).formatted(.percent.precision(.fractionLength(0)).locale(locale))
             sentences.append(SearchCoverageSentence(text: L10n.searchPageCoverageIndexing(share: share), link: nil))

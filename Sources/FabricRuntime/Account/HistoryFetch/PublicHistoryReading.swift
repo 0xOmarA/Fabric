@@ -3,6 +3,7 @@ package import FabricStore
 package import FabricSync
 package import FabricAPI
 internal import os
+internal import Synchronization
 
 /// The public rooms of the account's server that it reads without joining (owner 2026-11-22, question 5), so search
 /// covers them too.
@@ -13,10 +14,11 @@ internal import os
 ///
 /// | Step | How |
 /// |------|-----|
-/// | Waits for the joined conversations | It pages nothing until the history sync of the joined conversations is complete (`HistorySyncState.complete`: each one done or failed), so the conversations the person is in always come first. |
+/// | Waits for the joined conversations | It pages nothing until the history sync of the joined conversations is complete (`HistorySyncState.complete`: each one done or failed), so the conversations the person is in always come first; a pass a search asked for (`PublicReadingBoard`) does not wait. |
 /// | Lists | The whole directory of the account's own server, keeping the rooms whose history anyone may read, spaces left out, at most `roomLimit`. |
 /// | Opens | A listed room the store does not know: its state and the token above its newest event are read, and it is stored as `outsider` (`OutsiderRooms.open`); an encrypted one is left out. A room the account joined, left or was invited to is never touched. |
 /// | Refreshes | A stored outsider room gets a gap above its newest stored event, once per pass, so new messages come down with the next page. |
+/// | First round | Each outsider room gets its newest page, then the board hears the round ended, so a search waiting for it finds what the rooms hold now (OWNER-5). |
 /// | Pages | Each outsider room is paged to its beginning through the lease's `PaginationController` (`historyFetch`), one page at a time, each after the app's own requests are done. |
 ///
 /// Nothing another person can see happens: every request is a GET, and the rooms send nothing (`OutsiderRooms`).
@@ -35,16 +37,36 @@ package final class PublicHistoryReading: Sendable {
 
     /// What the reading works with.
     private let parts: PublicHistoryParts
+    /// Where searches ask for a pass and wait for its first round.
+    package let board: PublicReadingBoard
+    /// The clock refreshes are timed on.
+    private let clock: OpenedClock?
+    /// When each room was last refreshed, on `clock`.
+    private let refreshed = Mutex<[RoomId: Duration]>([:])
 
-    /// A reading over `parts`.
-    package init(parts: PublicHistoryParts) {
+    /// A reading over `parts`, asked through `board`, timing refreshes on `clock`.
+    package init(parts: PublicHistoryParts, board: PublicReadingBoard = PublicReadingBoard(running: false), clock: OpenedClock? = nil) {
         self.parts = parts
+        self.board = board
+        self.clock = clock
     }
 
-    /// One pass: list, open, refresh and page, unless joined conversations still wait for their history.
+    /// One pass: list, open, refresh, give every room its newest page (the first round), then page to the beginning;
+    /// unless joined conversations still wait for their history and no search asked for it.
     package func pass() async -> PublicHistoryPass {
-        guard await joinedHistoryDone() else {
-            return .deferred
+        let asked = board.passStarts()
+        let board = board
+        let result = await read(asked: asked) { board.roundEnded() }
+        board.roundEnded()
+        return result
+    }
+
+    /// The pass; `roundEnded` once every room got its newest page.
+    private func read(asked: Bool, roundEnded: () -> Void) async -> PublicHistoryPass {
+        if !asked {
+            guard await joinedHistoryDone() else {
+                return .deferred
+            }
         }
         var listed: [RoomId] = []
         do {
@@ -65,7 +87,7 @@ package final class PublicHistoryReading: Sendable {
             }
             await open(room)
         }
-        for room in stored {
+        for room in stored where !asked || !isFresh(room) {
             guard await parts.quiet() else {
                 return .cancelled
             }
@@ -78,11 +100,33 @@ package final class PublicHistoryReading: Sendable {
             return .done
         }
         for room in rooms {
+            guard await pageOnce(room) != nil else {
+                return .cancelled
+            }
+        }
+        roundEnded()
+        for room in rooms {
             guard await page(room) else {
                 return .cancelled
             }
         }
         return .done
+    }
+
+    /// Whether `room` was refreshed within `PublicReadingBoard.freshFor`.
+    private func isFresh(_ room: RoomId) -> Bool {
+        guard let clock, let last = refreshed.withLock({ $0[room] }) else {
+            return false
+        }
+        return clock.elapsed() - last < PublicReadingBoard.freshFor
+    }
+
+    /// One page of `room`, when its stored history has a gap to fill; nil when cancelled.
+    private func pageOnce(_ room: RoomId) async -> PaginationResult? {
+        guard await parts.quiet() else {
+            return nil
+        }
+        return await parts.paging(.historyFetch(room))
     }
 
     /// Whether the history sync of the joined conversations is complete (each one done or failed).
@@ -121,6 +165,9 @@ package final class PublicHistoryReading: Sendable {
             _ = try await parts.write(.pagination(trace, .searchBackfill)) { txn throws(StoreFailure) in
                 try OutsiderRooms.refresh(room, newest: newest, in: &txn)
                 return nil
+            }
+            if let clock {
+                refreshed.withLock { $0[room] = clock.elapsed() }
             }
         } catch let failure as NetworkFailure {
             Log.search.notice("public rooms: a room could not be refreshed: \(cases: failure)")
@@ -219,22 +266,46 @@ package struct PublicHistoryLoop: SupervisedLoop {
         self.time = time
     }
 
-    /// Passes until cancelled.
+    /// Passes until cancelled: at once, after each wait, and whenever a search asks (`PublicReadingBoard`).
     package func run(liveness: LivenessReporter) async throws(LoopExit) {
         let clock = OpenedClock.continuous(of: time)
-        while !Task.isCancelled {
-            let wait: Duration
-            switch await reading.pass() {
-            case .done: wait = PublicHistoryReading.refreshInterval
-            case .deferred: wait = PublicHistoryReading.retryInterval
-            case .cancelled: return
+        let asks = reading.board.wakeups()
+        let triggers = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let sink = triggers.continuation
+        let reading = reading
+        _ = sink.yield(())
+        await withTrackedDiscardingTaskGroup(in: time.activity) { group in
+            group.addTask("publicHistory.asks") {
+                for await _ in asks {
+                    _ = sink.yield(())
+                }
             }
-            liveness.progressed()
-            do {
-                try await clock.sleep(for: wait)
-            } catch {
-                return
+            var due: Duration?
+            for await _ in triggers.stream {
+                let wait: Duration
+                switch await reading.pass() {
+                case .done: wait = PublicHistoryReading.refreshInterval
+                case .deferred: wait = PublicHistoryReading.retryInterval
+                case .cancelled:
+                    group.cancelAll()
+                    return
+                }
+                liveness.progressed()
+                let next = clock.elapsed() + wait
+                guard due.map({ next < $0 || clock.elapsed() >= $0 }) ?? true else {
+                    continue
+                }
+                due = next
+                group.addTask("publicHistory.wait") {
+                    do {
+                        try await clock.sleep(for: wait)
+                    } catch {
+                        return
+                    }
+                    _ = sink.yield(())
+                }
             }
+            group.cancelAll()
         }
     }
 }

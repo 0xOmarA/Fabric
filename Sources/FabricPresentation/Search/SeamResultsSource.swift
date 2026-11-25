@@ -1,5 +1,6 @@
 package import FabricCore
 package import FabricE2EE
+package import FabricRuntime
 package import FabricSearch
 package import FabricStore
 package import Foundation
@@ -20,6 +21,10 @@ internal import Synchronization
 /// - Corrections are the seam's.
 /// - Each first page carries its coverage as the answering engine states it (`SearchResultsPage.coverage`), so the
 ///   coverage note is true for the engine that answered.
+/// - Before a first page of messages or files, the public rooms of the account's server that anyone may read are read
+///   again (`publicRooms`, OWNER-5): a room made public a moment ago, or a new message in one, is found by this search,
+///   marked Not joined; when the reading does not finish within a moment, the note says public conversations are still
+///   being read.
 ///
 /// A cursor is the seam's own, written with the kind, the order and the text it was made for, so a cursor of another
 /// request is expired, never continued.
@@ -61,12 +66,16 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
     let dates: @Sendable () -> QueryDateContext
     /// The sequences given to requests.
     private let sequence: SeamSequence
+    /// Asks the reading of public rooms not joined for a pass and waits a moment for it; nil where none runs.
+    let publicRooms: @Sendable () async -> PublicReadingWait?
 
     /// A source over the account's `search`, its directories and its store.
     package init(
         search: any AccountMessageSearch, resolver: DirectoryValueResolver, directory: DirectorySearch, readers: ReaderPool, own: OwnDevice,
-        locale: Locale, title: @escaping @Sendable (RoomTitle) -> String, dates: @escaping @Sendable () -> QueryDateContext
+        locale: Locale, title: @escaping @Sendable (RoomTitle) -> String, dates: @escaping @Sendable () -> QueryDateContext,
+        publicRooms: @escaping @Sendable () async -> PublicReadingWait? = { nil }
     ) {
+        self.publicRooms = publicRooms
         self.search = search
         messagePages = search.pager()
         filePages = search.pager()
@@ -268,6 +277,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
             seam = seam.continuing(after: after)
         }
         let pages = request.kind == .files ? filePages : messagePages
+        let publicReading = request.cursor == nil ? await publicRooms() : nil
         let outcome: MessagePageOutcome
         do throws(SearchFailure) {
             outcome = try await pages.page(seam)
@@ -283,7 +293,10 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
             return SearchResultsPage(items: [])
         }
         let described = await described(answer.hits, kind: request.kind, keepsFiles: ready.keepsFiles, query: seam.typed.revealForDisplay())
-        let facts = request.cursor == nil ? await facts(of: answer.coverage) : nil
+        var facts = request.cursor == nil ? await facts(of: answer.coverage) : nil
+        if publicReading == .stillReading {
+            facts?.publicStillReading = true
+        }
         let next = answer.next.map { SeamPageCursor.encode($0, for: request) }
         let older = Set(answer.hits.lazy.filter(\.olderMention).map(\.event))
         let showsOlder = described.contains { item in

@@ -5342,6 +5342,9 @@
 /* @args share:text */
 "searchPageCoverageIndexing" = "Still preparing search: %1$@ of messages are searchable so far.";
 
+/* Coverage note while the public conversations of the account's server that it has not joined are still being read, so this answer may miss some of their messages. */
+"searchPageCoveragePublicReading" = "Public conversations you haven't joined are still being read, so some of their messages may be missing.";
+
 /* Coverage note while the server is searched for older unencrypted messages. */
 /* @args server:text */
 "searchPageCoverageServerSearching" = "Searching older messages on %1$@…";

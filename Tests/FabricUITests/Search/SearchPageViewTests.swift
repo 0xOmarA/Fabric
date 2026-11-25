@@ -183,6 +183,9 @@ struct SearchPageViewTests {
         let waiting = say(SearchCoverageFacts(waitingForKeys: SearchUnreadMessages(messages: 12, conversations: 2)))
         let never = say(SearchCoverageFacts(neverReadable: SearchUnreadMessages(messages: 40, conversations: 1)))
         let indexing = say(SearchCoverageFacts(indexingPercent: 62))
+        var publicFacts = SearchCoverageFacts()
+        publicFacts.publicStillReading = true
+        let publicReading = say(publicFacts)
         let searching = say(SearchCoverageFacts(server: .searching(server: "example.org")))
         let failed = say(SearchCoverageFacts(server: .failed(server: "example.org")))
         let offline = say(SearchCoverageFacts(server: .offline(server: "example.org")))
@@ -198,6 +201,7 @@ struct SearchPageViewTests {
         #expect(never.map(\.text) == ["40 messages in 1 conversation can't be decrypted, so they weren't searched."])
         #expect(never.map(\.link) == [nil])
         #expect(indexing.map(\.text) == ["Still preparing search: 62% of messages are searchable so far."])
+        #expect(publicReading.map(\.text) == ["Public conversations you haven't joined are still being read, so some of their messages may be missing."])
         #expect(searching.map(\.text) == ["Searching older messages on example.org…"])
         #expect(searching.map(\.spinner) == [true])
         #expect(failed.map(\.text) == ["Couldn't search older messages on example.org."])
