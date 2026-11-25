@@ -313,6 +313,8 @@
 
 /* Settings › Agents: the activity sheet's button that reads older activity. */
 "agentsShowMore" = "Show More";
+/* An activity row's action that opens the conversation it names (Settings › Agents › Activity). */
+"agentsShowInConversation" = "Show in Conversation";
 
 /* Settings › Agents: the activity sheet's button that closes it. */
 "agentsDone" = "Done";
@@ -1531,6 +1533,13 @@
 
 /* View menu item that shows every conversation's unread messages. */
 "menuAllUnreads" = "All Unreads";
+/* The empty conversation pane while one conversation has unread messages and none is open: the way to them, opening nothing by itself (A61). */
+"emptyPaneUnreadOne" = "One conversation has unread messages.";
+/* The empty conversation pane while several conversations have unread messages and none is open (A61). */
+/* @args count:int */
+"emptyPaneUnreadMany" = "%1$d conversations have unread messages.";
+/* The empty conversation pane's button that shows every unread message, grouped by conversation, without opening one (A61). */
+"emptyPaneViewUnreads" = "View Unreads";
 
 /* The Mentions view's empty state title (DESIGN.md 3.5.6). */
 "mentionsEmptyTitle" = "No Mentions";
@@ -1663,14 +1672,20 @@
 /* Sidebar section header menu item that marks every unread conversation of the section read. */
 "sidebarMarkAllAsRead" = "Mark All as Read";
 
-/* Title of the question that asks for a new tag's name. */
-"sidebarNewTagQuestion" = "New tag";
+/* Title of the sheet that asks for a new tag's name. */
+"sidebarNewTagTitle" = "New Tag";
 
-/* What adding a new tag does. */
-"sidebarNewTagDetail" = "The conversation is tagged with it, and the tag shows as a section of the sidebar.";
+/* Label of the New Tag sheet's field. */
+"sidebarNewTagName" = "Name";
+
+/* The New Tag sheet's line while the name is longer than a tag may be. */
+"sidebarNewTagTooLong" = "This name is too long.";
+
+/* The button that closes the New Tag sheet without adding a tag. */
+"sidebarNewTagCancel" = "Cancel";
 
 /* The button that adds the new tag. */
-"sidebarNewTagConfirm" = "Add Tag";
+"sidebarNewTagAdd" = "Add";
 
 /* Placeholder of the new tag's name field. */
 "sidebarNewTagPlaceholder" = "Tag name";
@@ -1726,6 +1741,25 @@
 
 /* The button that withdraws a person's invitation. */
 "moderationCancelInvitationConfirm" = "Cancel Invitation";
+
+/* A refused withdrawal of a person's invitation, before the reason it was refused. */
+/* @args name:user */
+"moderationRefusedCancelInvitation" = "Fabric couldn't cancel %1$@'s invitation.";
+
+/* A refused removal of a person from the conversation, before the reason it was refused. */
+/* @args name:user */
+"moderationRefusedRemove" = "Fabric couldn't remove %1$@.";
+
+/* A refused ban of a person, before the reason it was refused. */
+/* @args name:user */
+"moderationRefusedBan" = "Fabric couldn't ban %1$@.";
+
+/* A refused lifting of a person's ban, before the reason it was refused. */
+/* @args name:user */
+"moderationRefusedUnban" = "Fabric couldn't lift %1$@'s ban.";
+
+/* The button that leaves a person's invitation as it is, in the question before withdrawing it (DESIGN 3.13.3). */
+"moderationKeepInvitation" = "Keep Invitation";
 
 /* The question before removing a person from the conversation. */
 /* @args name:user, room:user */
@@ -2016,6 +2050,20 @@
 /* What is said when the typed server publishes no policy server key. */
 /* @args server:text */
 "roomAdminPolicyNotOffered" = "%1$@ doesn't offer a policy server.";
+
+/* What is said under the policy server field while the typed server is checked (C-206). */
+/* @args server:text */
+"roomAdminPolicyChecking" = "Checking %1$@…";
+
+/* What is said when the policy server field holds text that is not a server name (C-206). */
+"roomAdminPolicyNotAServer" = "Type a server name, like example.org.";
+
+/* What is said when Fabric could not read who has joined the conversation to check the policy server (C-206). */
+"roomAdminPolicyMembersUnread" = "Fabric couldn't read who has joined this conversation. Type the name again to try again.";
+
+/* What is said when the typed policy server could not be reached (C-206). */
+/* @args server:text */
+"roomAdminPolicyUnreachable" = "Fabric couldn't reach %1$@. Type the name again to try again.";
 
 /* The button that names the policy server. */
 "roomAdminPolicyUse" = "Use Server";
@@ -2448,9 +2496,6 @@
 
 /* Body of the Pins tab's empty state when the user may not pin messages. */
 "pinsTabEmptyBody" = "Pinned messages appear here.";
-
-/* A pinned message's menu item and VoiceOver action in the Pins tab that unpins it. */
-"pinsTabUnpin" = "Unpin";
 
 /* Title of the Pins tab when its pinned messages could not be read. */
 "pinsTabReadFailed" = "Couldn't Load Pinned Messages";
@@ -3143,6 +3188,9 @@
 /* The window's foot banner while the Mac the user signed in on is not verified: it cannot read earlier encrypted messages, and clients that hide messages from unverified devices hide what is sent from it. */
 "bannerThisMacUnverified" = "This Mac isn't verified, so it can't read your earlier encrypted messages, and some people won't see what you send from it.";
 
+/* The window's foot banner of an unverified Mac when its full sentence does not fit a narrow window: the half that says others may not see what is sent, whole. */
+"bannerThisMacUnverifiedShort" = "This Mac isn't verified, so some people won't see what you send.";
+
 /* The link of the foot banner of an unverified Mac, which starts verifying it. */
 "bannerVerifyThisMac" = "Verify…";
 
@@ -3771,7 +3819,7 @@
 "composerTrustUnreadDevicesMany" = "Fabric couldn't get the devices of %1$d people here from their servers, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their servers answer.";
 
 /* The composer's trust row in an encrypted conversation while this Mac is not verified by the account's identity: clients that follow the specification do not show messages from an unverified device, so people here may not see what is sent. Its button is Verify This Mac…. */
-"composerTrustThisMacUnverified" = "This Mac isn't verified, so people whose apps hide messages from unverified devices won't see what you send here.";
+"composerTrustThisMacUnverified" = "This Mac isn't verified, so some people may not see what you send from it.";
 
 /* The help of the composer's trust row about this Mac not being verified. */
 "composerTrustThisMacUnverifiedHelp" = "Verify this Mac with another device you're signed in on, or enter your recovery key. Until then, apps that follow the Matrix rules for unverified devices hide what you send from it.";
@@ -3890,10 +3938,10 @@
 "actionsMenuUnreadablePendingFix" = "Fabric sends the key as soon as their devices arrive.";
 
 /* A sent message's menu row, first, when the message was sent from this Mac and this Mac is not verified: apps that follow the specification hide messages from unverified devices. */
-"actionsMenuUnreadableThisMacUnverified" = "Some people may not see this: it was sent from this Mac, which isn't verified";
+"actionsMenuUnreadableThisMacUnverified" = "Some people may not see this message";
 
 /* What the user can do, under the menu row about a message sent from this unverified Mac. */
-"actionsMenuUnreadableThisMacUnverifiedFix" = "Verify this Mac in Settings › Privacy & security, and their apps show it.";
+"actionsMenuUnreadableThisMacUnverifiedFix" = "This Mac isn't verified. Choose to verify it.";
 
 /* A sent message's menu row naming a person one of whose devices failed the check of its keys, which Fabric sends no key. */
 /* @args person:user */
@@ -5320,6 +5368,12 @@
 /* What VoiceOver reads after a result from a conversation the person has left. */
 "searchPageLeftSpoken" = "you left this conversation";
 
+/* Chip after a result's conversation when the person never joined it: a public conversation anyone may read. */
+"searchPageNotJoinedChip" = "Not joined";
+
+/* What VoiceOver reads after a result from a public conversation the person never joined. */
+"searchPageNotJoinedSpoken" = "a public conversation you haven't joined";
+
 /* Second line of a file under a result: who shared it and when ("Shared by Sara Chen on Aug 21st"). */
 /* @args person:user, date:text */
 "searchPageSharedBy" = "Shared by %1$@ on %2$@";
@@ -6152,6 +6206,10 @@
 /* Person profile: secondary identity line when the person's server did not answer. */
 "detailsProfileServerUnavailable" = "Their server isn’t responding.";
 
+/* Person profile: a line under the identity for a person from another server whose name looks like the name of someone the account shares a conversation with. */
+/* @args server:text, name:user */
+"detailsProfileLookAlike" = "This account is from %1$@ and has the same name as %2$@.";
+
 /* Person profile: static row where the verification action is unavailable after a profile read failure. */
 "detailsProfileVerifyUnavailable" = "Verification is unavailable.";
 
@@ -6615,8 +6673,6 @@
 /* Settings sidebar and title. */
 "settingsPaneAccessibility" = "Accessibility";
 
-/* Accessibility preferences. */
-"settingsAccessibilityDisplayOptions" = "Other display options";
 /* Label of the animation choice in Accessibility settings. */
 "settingsAllowAnimatedImages" = "Allow animated images and emoji";
 /* Animation choice that follows the Mac accessibility setting. */
@@ -7547,6 +7603,9 @@
 /* @args count:int */
 "shortcutsRestoreMessage" = "%1$d customized commands will return to their defaults.";
 
+/* Keyboard shortcut settings. The restore operation affects exactly one command. */
+"shortcutsRestoreOneMessage" = "1 customized command will return to its defaults.";
+
 /* Keyboard shortcut settings and help. */
 "shortcutsUnbound" = "Unassigned";
 
@@ -7567,6 +7626,18 @@
 /* Keyboard shortcut settings and help. */
 "shortcutsCancel" = "Cancel";
 
+/* The command that dismisses a shortcut confirmation. */
+"shortcutsCancelChange" = "Cancel Shortcut Change";
+
+/* Keyboard shortcut for the focused row of the shortcuts editor. */
+"shortcutsRecordFocused" = "Record Shortcut for Focused Command";
+
+/* Keyboard shortcut for the focused row of the shortcuts editor. */
+"shortcutsClearFocused" = "Clear Shortcut for Focused Command";
+
+/* Keyboard shortcut for the focused row of the shortcuts editor. */
+"shortcutsResetFocused" = "Reset Shortcut for Focused Command";
+
 /* Keyboard shortcut settings and help. */
 "shortcutsMove" = "Move Shortcut";
 
@@ -7579,6 +7650,12 @@
 
 /* Keyboard shortcut settings and help. */
 "shortcutsReserved" = "macOS reserves this key combination.";
+
+/* Keyboard shortcut settings. Explains why a protected text-editing key cannot be reassigned. */
+"shortcutsReservedTextEditing" = "This key combination is used for standard text editing.";
+
+/* Keyboard shortcut settings. Explains why a Slack default for a missing feature cannot be reassigned. */
+"shortcutsReservedSnippet" = "This key combination is kept for creating a snippet, which Fabric doesn’t support yet.";
 
 /* Keyboard shortcut settings and help. */
 "shortcutsModifierRequired" = "Add a modifier key for this command.";
@@ -8055,8 +8132,6 @@
 /* Keyboard command for retrying the selected account's storage measurement. */
 "shortcutRemeasureStorage" = "Retry Measuring Account Storage";
 
-/* Keyboard command for the selected account's encrypted history setting. */
-"shortcutKeepEncryptedHistory" = "Toggle Keeping Encrypted History";
 
 /* Keyboard command for the existing drafts recovery action. */
 "shortcutRecoverKeptDrafts" = "Recover Drafts from Damaged File";
@@ -8399,3 +8474,6 @@
 
 /* Name of a message list command in keyboard shortcut settings. */
 "shortcutMessageFocusPoll" = "Focus Poll Options";
+
+/* Keyboard Shortcuts Settings group for commands available across the app. */
+"shortcutScopeApplication" = "Application";

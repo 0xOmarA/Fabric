@@ -3,6 +3,9 @@
 Sources/FabricTestScratchTesting/ReportRun.swift:ReportFigure  # opt-in report suite: the .reportRun trait runs *ReportTests only under scripts/test.sh report
 Tests/FabricAppRoleTests/Quit/QuitChildProcess.swift:childQuits  # child-process entry: runs only inside the child its parent test starts
 Tests/FabricAppRoleTests/Quit/QuitPathTests.swift:quitAlwaysAnswers  # opt-in gui suite: AppKit attaches a sheet only through the window server
+Tests/FabricAppRoleTests/Window/NativeShortcutWindowGuiTests.swift:ownWindowActionChild  # child-process entry: runs only inside the child its parent test starts
+Tests/FabricAppRoleTests/Quit/ShortcutQuitWindowGuiTests.swift:assignedQuitKeyReachesTheTerminationDelegate  # opt-in gui suite: AppKit's real terminate: runs in a child process with the window server
+Tests/FabricAppRoleTests/Window/NativeShortcutWindowGuiTests.swift:assignedWindowKeyChangesTheOffscreenChild  # opt-in gui suite: AppKit minimizes a real window only through the window server
 Tests/FabricDesignTests/Scene/LocaleRenders.swift:childRendersItsLocale  # child-process entry: runs only inside the child its parent test starts
 Tests/FabricDesignTests/Scene/ShellRightToLeftRenders.swift:childPlacesTheRingMirrorOverTheListPane  # child-process entry: runs only inside the child its parent test starts
 Tests/FabricDesignTests/Scene/ShellRightToLeftRenders.swift:childRendersTheShellRightToLeft  # child-process entry: runs only inside the child its parent test starts

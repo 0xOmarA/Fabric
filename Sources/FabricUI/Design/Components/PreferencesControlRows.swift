@@ -222,8 +222,8 @@ package struct PrefsFieldRow: View {
     @State private var draft: PrefsFieldDraft
     /// Whether the question before saving an empty text shows.
     @State private var asking = false
-    /// Whether the field has focus.
-    @FocusState private var focused: Bool
+    /// Whether the field has focus, as the field says.
+    @State private var focused = false
     /// The display options' contrast, for the error's glyph.
     @Environment(\.fabricContrast) private var contrast
 

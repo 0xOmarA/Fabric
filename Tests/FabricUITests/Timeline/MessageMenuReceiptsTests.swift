@@ -81,6 +81,32 @@ struct MessageMenuReceiptsTests {
         #expect(echoLater == "Delivered " + moment)
     }
 
+    /// The Seen by list reads newest first by the minute it shows, and people who read in the same minute in name order,
+    /// whatever their receipts' milliseconds (the owner's report of 2026-11-23: 25, 21, 22, 23, 24, 18, 19, 20 for one
+    /// minute); a reader whose receipt carried no time comes last.
+    @Test func readersOfOneMinuteAreInNameOrder() throws {
+        // Arrange
+        let minute: Int64 = 1_700_000_040_000
+        func reader(_ number: Int, at milliseconds: Int64?) throws -> NamedReader {
+            NamedReader(
+                reader: MessageReader(user: try UserId("@reader\(number):example.org"), readAt: milliseconds.map(ServerInstant.init(milliseconds:))),
+                name: .named(UserText("Reader \(number)")))
+        }
+        let read = [
+            try reader(25, at: minute + 59_000), try reader(21, at: minute + 58_000), try reader(22, at: minute + 57_000),
+            try reader(3, at: minute - 60_000), try reader(18, at: minute + 10_000), try reader(9, at: nil), try reader(2, at: minute + 1_000),
+        ]
+
+        // Act
+        let ordered = NamedReader.seenByOrder(read).map { $0.reader.user.rawValue }
+
+        // Assert
+        #expect(ordered == [
+            "@reader2:example.org", "@reader18:example.org", "@reader21:example.org", "@reader22:example.org", "@reader25:example.org",
+            "@reader3:example.org", "@reader9:example.org",
+        ])
+    }
+
     /// Over a real store, the menu of the account's message ends, after a separator, with "Delivered" and its time, not
     /// clickable, and "Seen by 2", whose list names Alice then Bob, newest receipt first, each with an avatar and their
     /// time, never the account; Alice's message has no delivery row and its "Seen by 1" names Bob alone, leaving her out

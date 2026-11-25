@@ -337,7 +337,8 @@ struct MemberMenuCompositionTests {
     }
 
     /// An invitation in one room does not turn the same person's joined row into an invitation in another room.
-    /// Each destructive question names the room of the menu the user chose it from.
+    /// Each destructive question names the room of the menu the user chose it from. Cancel Invitation's question carries
+    /// the Reason field's line as Remove's does, and dismisses with Keep Invitation, never a second Cancel (C-324).
     @Test func moderationUsesTheMembershipAndNameOfTheMenusRoom() async throws {
         // Arrange
         let invited = SceneState(type: "m.room.member", content: #"{"membership":"invite"}"#, sender: AppScene.me, stateKey: Self.carol.rawValue)
@@ -357,7 +358,8 @@ struct MemberMenuCompositionTests {
             try Self.choose(L10n.detailsRemovePerson(), in: joinedMenu)
         }
         try Self.choose(L10n.detailsBanPerson(), in: joinedMenu)
-        let questions = open.scene.prompts.confirmations.map(\.message)
+        let asked = open.scene.prompts.confirmations
+        let questions = asked.map(\.message)
         await open.close()
 
         // Assert
@@ -365,6 +367,25 @@ struct MemberMenuCompositionTests {
         #expect(questions.count == 3)
         #expect(questions.first?.contains("Room 0") == true)
         #expect(questions.dropFirst().count == 2 && questions.dropFirst().allSatisfy { $0.contains("Room 1") })
+        #expect(asked.first?.cancelTitle == L10n.moderationKeepInvitation())
+        #expect(asked.dropFirst().allSatisfy { $0.cancelTitle == nil })
+    }
+
+    /// In a conversation that may be encrypted, Cancel Invitation's Reason field says the reason is not encrypted, as
+    /// Remove's and Ban's do (C-324).
+    @Test func cancelInvitationSaysTheReasonIsNotEncrypted() {
+        // Arrange
+        let line = MainWindowController.reasonLine(nil)
+
+        // Act
+        let invitation = MainWindowController.question(.kick, name: UserText("Carol"), room: UserText("Room 0"), invitation: true, reasonLine: line)
+        let removal = MainWindowController.question(.kick, name: UserText("Carol"), room: UserText("Room 0"), invitation: false, reasonLine: line)
+
+        // Assert
+        #expect(!line.isEmpty)
+        #expect(invitation.fieldLine == line && removal.fieldLine == line)
+        #expect(invitation.cancelTitle == L10n.moderationKeepInvitation())
+        #expect(invitation.confirmTitle == L10n.moderationCancelInvitationConfirm())
     }
 
     /// A held Ban removes moderation commands until the server answers. Refusal restores the joined row's actions.

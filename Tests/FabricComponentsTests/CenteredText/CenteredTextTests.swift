@@ -12,39 +12,13 @@ struct CenteredTextTests {
     /// The most the text's or the insertion point's middle may lie from the box's middle.
     static let tolerance: CGFloat = 0.5
 
-    /// What is still off, or not yet readable, as of 2026-11-22 (`.build/reviews/owner-1122-U.md`, "Left"): each case
-    /// is checked as a known issue, so it is reported the moment it is fixed (the known issue no longer occurs) and
-    /// everything else stays held to the half point.
-    static func knownOff(_ name: String, state: FieldState, appearance: ComponentGalleryAppearance) -> String? {
-        let dark = appearance == .dark || appearance == .increasedDark
-        switch (name, state) {
-        case (_, .filledFocused) where dark && name != "signin-secure":
-            return "the probe does not yet read text the field editor draws in a dark appearance"
-        case ("signin-secure", .filledFocused):
-            return "a secure field's bullets sit 0.73 pt above the box's middle while it is edited"
-        case ("member-lookup", .placeholderFocused):
-            return "the lookup's placeholder sits 2 pt above the middle while the field is edited"
-        case ("toolbar-search", _) where dark:
-            return "the toolbar search's text sits 0.74 pt below the middle in a dark appearance"
-        default:
-            return nil
+    /// Checks `reading` against the half point: the text's middle and, with `cursor`, the insertion point's.
+    static func expectCentred(_ reading: CenteredTextProbe.Reading, text: Bool = true, cursor: Bool, _ context: String) {
+        if text {
+            #expect(abs(reading.textOffset ?? .infinity) <= Self.tolerance, "\(context): \(reading)")
         }
-    }
-
-    /// Checks `reading` against the half point, as a known issue where `knownOff` names one.
-    static func expectCentred(_ reading: CenteredTextProbe.Reading, text: Bool = true, cursor: Bool, known: String?, _ context: String) {
-        let check = {
-            if text {
-                #expect(abs(reading.textOffset ?? .infinity) <= Self.tolerance, "\(context): \(reading)")
-            }
-            if cursor {
-                #expect(abs(reading.cursorOffset ?? .infinity) <= Self.tolerance, "\(context): \(reading)")
-            }
-        }
-        if let known {
-            withKnownIssue(Comment(rawValue: known), isIntermittent: false) { check() }
-        } else {
-            check()
+        if cursor {
+            #expect(abs(reading.cursorOffset ?? .infinity) <= Self.tolerance, "\(context): \(reading)")
         }
     }
 
@@ -86,7 +60,7 @@ struct CenteredTextTests {
 
                 // Assert
                 Self.expectCentred(
-                    reading, cursor: true, known: Self.knownOff(secure ? "signin-secure" : "signin-text", state: state, appearance: appearance),
+                    reading, cursor: true,
                     "\(appearance) \(look)")
             }
         }
@@ -125,7 +99,7 @@ struct CenteredTextTests {
                 hiddenField: blankField, name: "\(specimen.name)-\(state)-\(appearance)")
 
             // Assert
-            Self.expectCentred(reading, cursor: true, known: Self.knownOff(specimen.name, state: state, appearance: appearance), "\(specimen.name) \(appearance)")
+            Self.expectCentred(reading, cursor: true, "\(specimen.name) \(appearance)")
         }
     }
 
@@ -148,8 +122,8 @@ struct CenteredTextTests {
             let label = try CenteredTextProbe.read(labelled, size: labelled.frame.size, appearance: appearance, hidden: unlabelled)
 
             // Assert
-            Self.expectCentred(reading, cursor: true, known: Self.knownOff("recipient", state: state, appearance: appearance), "\(appearance)")
-            Self.expectCentred(label, cursor: false, known: nil, "\(appearance) the To label")
+            Self.expectCentred(reading, cursor: true, "\(appearance)")
+            Self.expectCentred(label, cursor: false, "\(appearance) the To label")
         }
     }
 
@@ -235,12 +209,7 @@ struct CenteredTextTests {
         let spread = (middles.values.max() ?? .infinity) - (middles.values.min() ?? 0)
 
         // Assert
-        let check = { #expect(middles.count >= 6 && spread <= Self.tolerance, "\(family.name) \(appearance): \(middles.sorted { $0.key < $1.key })") }
-        if let known = family.knownSpread(appearance) {
-            withKnownIssue(Comment(rawValue: known), isIntermittent: false) { check() }
-        } else {
-            check()
-        }
+        #expect(middles.count >= 6 && spread <= Self.tolerance, "\(family.name) \(appearance): \(middles.sorted { $0.key < $1.key })")
     }
 
     /// A sidebar row's swipe actions (report 6), at their natural width with icons, at the equal width without, and on a
@@ -296,7 +265,7 @@ struct Specimen: CustomTestStringConvertible, Sendable {
 
     /// Every specimen.
     static var all: [Specimen] {
-        badges + pills + tabs + buttons
+        badges + pills + tabs + buttons + batchOne + batchTwo
     }
 
     /// Search results' badge.
@@ -377,21 +346,6 @@ struct FieldFamily: CustomTestStringConvertible, Sendable {
     /// The name in the test's arguments.
     var testDescription: String { name }
 
-    /// Why this field's lines still differ in `appearance`, if they do (`CenteredTextTests.knownOff`).
-    func knownSpread(_ appearance: ComponentGalleryAppearance) -> String? {
-        let dark = appearance == .dark
-        switch name {
-        case "signin-text" where dark, "recipient" where dark:
-            return "the probe does not yet read text the field editor draws in a dark appearance"
-        case "reaction-search":
-            return "Lato 15's line puts the caret 0.43 pt above the capitals' middle; on the half-point grid they lie 0.54 pt apart"
-        case "signin-secure": return "a secure field's bullets sit 0.73 pt above the box's middle while it is edited"
-        case "member-lookup": return "the lookup's placeholder sits 2 pt above the middle while the field is edited"
-        case "toolbar-search" where dark: return "the toolbar search's text sits 0.74 pt below the middle in a dark appearance"
-        default: return nil
-        }
-    }
-
     /// Every field kind.
     static var all: [FieldFamily] {
         [
@@ -428,6 +382,10 @@ struct FieldSpecimen: CustomTestStringConvertible, Sendable {
     /// The name in the test's arguments.
     var testDescription: String { name }
 
+    /// A sheet's one-line field (the ban question's Reason, C-436) with room around it for its focus halo: the field's
+    /// 45.5 pt (`AppKitFormLayout.sheetFieldHeight`) and 8 pt above and below.
+    static let sheetFieldSize = CGSize(width: 376, height: 61.5)
+
     /// Every field specimen.
     static var all: [FieldSpecimen] {
         [
@@ -440,7 +398,7 @@ struct FieldSpecimen: CustomTestStringConvertible, Sendable {
             FieldSpecimen(name: "toolbar-search", size: CGSize(width: 400, height: 28)) { ink in
                 let style = ToolbarSearchStyle(
                     font: CenteredTextProbe.lato(ToolbarSearchMetrics.font), expandedFont: CenteredTextProbe.lato(ToolbarSearchMetrics.expandedFont),
-                    glyph: NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil),
+                    glyph: nil,
                     clearGlyph: NSImage(systemSymbolName: "xmark", accessibilityDescription: nil)
                 ) { _ in
                     ToolbarSearchPalette(
@@ -458,6 +416,26 @@ struct FieldSpecimen: CustomTestStringConvertible, Sendable {
                 let root = FlippedProbeView(frame: CGRect(origin: .zero, size: ReactionPickerChromeLayout.size))
                 root.addSubview(field)
                 (field as? ReactionSearchField)?.place(in: layout.search, box: layout.searchBox)
+                return root
+            },
+            FieldSpecimen(name: "sheet-field", size: sheetFieldSize, box: { root in root.subviews.first?.frame ?? root.bounds }) { ink in
+                let surface = AppKitFormSurface(radius: 6) { _ in (nil, nil, nil) }
+                let field = SetupProbeTextField(string: "")
+                AppKitFormLayout.installField(
+                    in: surface, field: field, placeholder: CenteredTextProbe.sample, font: CenteredTextProbe.lato(18), textColour: ink,
+                    placeholderColour: ink, icon: nil, lines: 1, height: AppKitFormLayout.sheetFieldHeight)
+                let root = FlippedProbeView(frame: CGRect(origin: .zero, size: sheetFieldSize))
+                root.addSubview(surface)
+                NSLayoutConstraint.activate([
+                    surface.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 8),
+                    surface.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -8),
+                    surface.topAnchor.constraint(equalTo: root.topAnchor, constant: 8),
+                ])
+                SheetFieldRoots.roots[ObjectIdentifier(field)] = root
+                return field
+            } host: { field in
+                let root = SheetFieldRoots.roots[ObjectIdentifier(field)] ?? FlippedProbeView(frame: CGRect(origin: .zero, size: sheetFieldSize))
+                root.layoutSubtreeIfNeeded()
                 return root
             },
         ]
@@ -540,4 +518,11 @@ final class SetupProbeSecureField: AccessibleSecureFieldView {
         get { SetupLineSecureCell.self }
         set {}
     }
+}
+
+/// The view each sheet-field specimen's field was installed in, by field: the specimen's host draws it.
+@MainActor
+enum SheetFieldRoots {
+    /// The roots, by the field each holds.
+    static var roots: [ObjectIdentifier: NSView] = [:]
 }

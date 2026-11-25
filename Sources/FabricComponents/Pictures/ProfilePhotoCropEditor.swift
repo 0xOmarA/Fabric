@@ -87,8 +87,11 @@ package struct ProfilePhotoCropEditor: View {
             .frame(width: Self.viewportSide, height: Self.viewportSide)
             .clipShape(Circle())
             .contentShape(Circle())
+            // The open hand shows the picture can be dragged (B-99).
+            .overlay(CropDragCursorArea().allowsHitTesting(false))
             .gesture(
-                DragGesture()
+                // The picture follows from the first point the pointer moves, never after a 10 pt dead zone (B-99).
+                DragGesture(minimumDistance: 0)
                     .onChanged { drag in
                         move(CGSize(width: drag.translation.width - dragged.width, height: drag.translation.height - dragged.height))
                         dragged = drag.translation
@@ -120,5 +123,36 @@ package struct ProfilePhotoCropEditor: View {
                 @unknown default: break
                 }
             }
+    }
+}
+
+/// The crop's drag surface for the pointer: the open hand over the picture (B-99). It takes no clicks; the drag is the
+/// picture's own gesture.
+package struct CropDragCursorArea: NSViewRepresentable {
+    /// The area.
+    package init() {}
+
+    /// A view that sets the open hand over its bounds.
+    package func makeNSView(context: Context) -> CropDragCursorView {
+        CropDragCursorView()
+    }
+
+    /// Nothing to update.
+    package func updateNSView(_ view: CropDragCursorView, context: Context) {}
+}
+
+/// The view under `CropDragCursorArea`.
+package final class CropDragCursorView: NSView {
+    /// The pointer over the picture.
+    package let cursor = NSCursor.openHand
+
+    /// The open hand over the whole area.
+    override package func resetCursorRects() {
+        addCursorRect(bounds, cursor: cursor)
+    }
+
+    /// Clicks pass to the picture.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        nil
     }
 }

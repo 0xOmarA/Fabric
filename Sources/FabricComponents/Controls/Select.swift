@@ -180,7 +180,7 @@ open class MenuPickerView: NSPopUpButton {
         guard let glyph else {
             return
         }
-        let tinted = NSImage(size: glyph.size, flipped: false) { rect in
+        let tinted = NSImage(size: glyph.size, flipped: false) { @Sendable rect in
             glyph.draw(in: rect)
             ink.set()
             rect.fill(using: .sourceAtop)

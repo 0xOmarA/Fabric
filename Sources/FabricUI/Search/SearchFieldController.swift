@@ -100,6 +100,13 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     private let tasks: ModelTasks
     /// Counts `forgetAccount()`: a read started before the latest one hands back nothing.
     private var generation: UInt64 = 0
+    /// The app's one watcher of mouse-downs, installed exactly while the suggestions show (`watchClicksOutside(_:)`).
+    private var outsideClicks: Any?
+
+    /// Whether a mouse-down outside the field and the panel is being watched: exactly while the suggestions show.
+    package var watchesClicksOutside: Bool {
+        outsideClicks != nil
+    }
 
     /// A controller of `field`.
     package init(field: BandSearchField, census: ResourceCensus = .standalone()) {
@@ -394,9 +401,55 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         }
     }
 
+    /// Installs or removes the one watcher of the app's mouse-downs: while the suggestions show, a mouse-down anywhere
+    /// outside the field and the panel, in this window or another of the app's, closes them (`pointerWentDown(_:)`), and
+    /// the event goes on to what it landed on, so the same click opens the row, places the caret or presses the button.
+    private func watchClicksOutside(_ watching: Bool) {
+        if watching, outsideClicks == nil {
+            outsideClicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+                MainActor.assumeIsolated {
+                    self?.pointerWentDown(event)
+                }
+                return event
+            }
+        } else if !watching, let monitor = outsideClicks {
+            NSEvent.removeMonitor(monitor)
+            outsideClicks = nil
+        }
+    }
+
+    /// A mouse-down reached the app while the suggestions show. One outside the field and the panel closes them as
+    /// Slack's do, in one frame: the typed text stays, nothing is searched, and the keyboard goes back to where it was
+    /// before the field took it, from where a view the click lands on that takes the keyboard takes it (the owner's
+    /// report of 2026-11-24: only the few views that take the keyboard closed them). A mouse-down in the field or the
+    /// panel changes nothing.
+    package func pointerWentDown(_ event: NSEvent) {
+        guard !driver.panel.isHidden, let window else {
+            return
+        }
+        if event.windowNumber == window.windowNumber, Self.lands(event, in: field) || Self.lands(event, in: driver.panel) {
+            return
+        }
+        if isField(window.firstResponder) {
+            let back = (returnResponder as? NSView).flatMap { view in
+                window.contentView.flatMap { content in view.isDescendant(of: content) ? view : nil }
+            }
+            if !(back.map { window.makeFirstResponder($0) } ?? false) {
+                window.makeFirstResponder(nil)
+            }
+        }
+        driver.hide()
+    }
+
+    /// Whether `event`, a mouse-down in the window holding `view`, landed inside `view`.
+    private static func lands(_ event: NSEvent, in view: NSView) -> Bool {
+        !view.isHiddenOrHasHiddenAncestor && view.bounds.contains(view.convert(event.locationInWindow, from: nil))
+    }
+
     /// Places the panel around the toolbar field while the native text editor remains in the band.
     /// Closing the panel restores the band's idle field width.
     private func placeDriverPanel() {
+        watchClicksOutside(!driver.panel.isHidden)
         placingPanel = true
         defer { placingPanel = false }
         let panel = driver.panel
@@ -426,11 +479,22 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         let grown = field.convert(field.bounds, to: host)
         // The band stops the grown field before Help, which the toolbar draws over the content: the panel ends 12 pt
         // after the field, so Help never sits on the panel's first row in a narrow window.
-        let width = min(grown.width + fieldInsets, available)
+        var width = min(grown.width + fieldInsets, available)
         if !Self.standsFrontmost(panel, in: host) {
             host.addSubview(panel, positioned: .above, relativeTo: nil)
         }
-        let x = rtl ? min(grown.maxX + inset, boundary.maxX) - width : max(grown.minX - inset, boundary.minX)
+        var x = rtl ? min(grown.maxX + inset, boundary.maxX) - width : max(grown.minX - inset, boundary.minX)
+        if let band {
+            // Never over back, forward or Help: the panel keeps a gap to the band's controls on either side, even where
+            // the band leaves the field less room than the panel's 12 pt margin (the owner's report of 2026-11-23).
+            let span = band.clearSpan
+            let lower = band.convert(CGPoint(x: span.lowerBound, y: 0), to: host).x + SearchPanelMetrics.controlGap
+            let upper = band.convert(CGPoint(x: span.upperBound, y: 0), to: host).x - SearchPanelMetrics.controlGap
+            let (low, high) = lower <= upper ? (lower, upper) : (upper, lower)
+            let right = min(x + width, high)
+            x = max(x, low)
+            width = max(right - x, 0)
+        }
         let editorPadding = max((SearchSuggestionsSurface.queryHeight - grown.height) / 2, 0)
         let top = host.isFlipped ? max(grown.minY - editorPadding, host.bounds.minY) : min(grown.maxY + editorPadding, host.bounds.maxY)
         let roomBelow = host.isFlipped ? host.bounds.maxY - top : top - host.bounds.minY

@@ -149,7 +149,8 @@ struct SidebarMenuCapabilityTests {
         }
     }
 
-    /// Tags › New Tag… on a room row tags the room "u.Work" at tuwunel; Conversation › Tags › and the header's ⋯ copy
+    /// Tags › New Tag… on a room row opens its own sheet, whose Name typed and confirmed tags the room "u.Work" at
+    /// tuwunel (C-270); Conversation › Tags › and the header's ⋯ copy
     /// then list Work checked for the shown room; choosing it in Conversation › Tags › takes the tag off at tuwunel, and
     /// the row's Tags › lists it unchecked after the next sync.
     @Test func tagsFromTheRowMenuBarAndHeaderReachTuwunel() async throws {
@@ -162,12 +163,17 @@ struct SidebarMenuCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
             let window = try app.window
-            app.prompts.textAnswers = [.confirmed(reason: "Work")]
 
             // Act
             let menu = try await app.contextMenu(ofRoom: room)
             let tags = try #require(menu.items.first { $0.title == "Tags" }?.submenu)
             try await app.choose("New Tag…", in: tags)
+            try await app.settle("the New Tag sheet") { if let form = window.form, case .newTag = form.kind { true } else { false } }
+            let sheet = try #require(window.form?.window)
+            sheet.contentView?.layoutSubtreeIfNeeded()
+            let name = try #require(firstEditableField(in: sheet.contentView))
+            await app.act { name.setAccessibilityValue("Work") }
+            await app.act { _ = name.accessibilityPerformConfirm() }
             try await app.settle("u.Work at tuwunel", untilAsync: { (try? await Self.tags(of: room, alice, app))?.contains("u.Work") == true })
             try await app.settle("Work in Conversation › Tags") { Self.barTags(window).contains { $0.title == "Work" && $0.state == .on } }
             let headerTags = window.headerMenu()?.items.first { $0.title == "Tags" }?.submenu?.items.map { ($0.title, $0.state) } ?? []
@@ -454,3 +460,14 @@ extension CapabilityApp {
     }
 }
 
+/// The first editable text field under `view`: the New Tag sheet's Name.
+@MainActor
+private func firstEditableField(in view: NSView?) -> NSTextField? {
+    guard let view else {
+        return nil
+    }
+    if let field = view as? NSTextField, field.isEditable {
+        return field
+    }
+    return view.subviews.lazy.compactMap { firstEditableField(in: $0) }.first
+}

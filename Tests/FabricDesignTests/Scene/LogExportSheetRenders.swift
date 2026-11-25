@@ -57,7 +57,8 @@ struct LogExportSheetRenders {
         }
     }
 
-    /// The sheet host uses its fitted width and the supplied native title surface with either close state.
+    /// The sheet host uses its fitted width and the supplied native title surface with either close state; a step that
+    /// cannot be left draws no close control, in the same size (C-168).
     @Test func dialogRendersWithReachableAndDisabledClose() throws {
         // Arrange
         DrawnTextReader.enable()
@@ -84,7 +85,8 @@ struct LogExportSheetRenders {
         #expect(renders.count == 2)
         #expect(renders.allSatisfy { $0.0.sidecar.render.size.width == 520 })
         #expect(renders.allSatisfy { RenderedText.contains("Review changes", in: $0.1) })
-        #expect(renders.allSatisfy { RenderedText.contains("Close review", in: $0.1) })
+        #expect(RenderedText.contains("Close review", in: renders[0].1))
+        #expect(!RenderedText.contains("Close review", in: renders[1].1))
         #expect(renders[0].0.sidecar.render.size == renders[1].0.sidecar.render.size)
     }
 

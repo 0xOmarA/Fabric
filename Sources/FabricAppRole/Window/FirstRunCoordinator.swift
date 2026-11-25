@@ -221,7 +221,7 @@ package final class FirstRunCoordinator: FirstRunHandling {
             }
             controller = made
             self.presentation = presentation
-            inline.show(made, back: nil, advances: true, motion: window.parts.displayOptions.options.motion)
+            inline.show(made, back: nil)
             return
         }
         let holder = SheetWindow(contentViewController: made)
@@ -319,18 +319,8 @@ package final class FirstRunCoordinator: FirstRunHandling {
         guard let window else {
             return
         }
-        window.parts.chooser.chooseExportDestination(suggestedName: "Fabric Recovery Key.txt", on: sheet ?? window.window) { [weak self] url in
-            guard let url else {
-                self?.controller?.recoveryKeySaveEnded(.cancelled)
-                return
-            }
-            do throws(RecoveryKeyFileFailure) {
-                try RecoveryKeyFile.write(key, to: url)
-                self?.controller?.recoveryKeySaveEnded(.saved(url.lastPathComponent))
-            } catch {
-                Log.ui.error("the recovery key file could not be saved: \(cases: error)")
-                self?.controller?.recoveryKeySaveEnded(.failed(url.lastPathComponent))
-            }
+        RecoveryKeyFile.save(key, with: window.parts.chooser, on: sheet ?? window.window) { [weak self] outcome in
+            self?.controller?.recoveryKeySaveEnded(outcome)
         }
     }
 

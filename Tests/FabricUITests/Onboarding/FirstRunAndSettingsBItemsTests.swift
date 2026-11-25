@@ -117,7 +117,8 @@ struct FirstRunAndSettingsBItemsTests {
         #expect(drawn.contains { $0.contains("Encryption keys that only those devices hold") }, "\(drawn)")
     }
 
-    /// S10: Block is on only for a text that parses as a user ID; text with "@" and ":" that is not one says so.
+    /// S10: Block is on only for a text that parses as a user ID; text that cannot become one (a server named already, no
+    /// leading @, a space, as a name has: A95) says so.
     @Test func blockSomeoneTakesOnlyAUserID() {
         // Arrange
         let typed = ["  @sam:example.org ", "@sam:"]
@@ -132,6 +133,8 @@ struct FirstRunAndSettingsBItemsTests {
         #expect(BlockEntry.problem(in: "@sam:") == PrivacyCopy.blockNotAUserID)
         #expect(BlockEntry.problem(in: "") == nil)
         #expect(BlockEntry.problem(in: "@sa") == nil)
+        #expect(BlockEntry.problem(in: "paper scraps") == PrivacyCopy.blockNotAUserID)
+        #expect(BlockEntry.problem(in: "sam") == PrivacyCopy.blockNotAUserID)
         #expect(BlockEntry.problem(in: "@sam:example.org") == nil)
     }
 

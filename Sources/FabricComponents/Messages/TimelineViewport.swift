@@ -9,6 +9,15 @@ open class TimelineTableSurface: NSTableView {
     /// Tells the host if row views keep moving after an update.
     package var onRepeatedPlacement: () -> Void = {}
 
+    /// A changed row height applies in the frame it is noted in. NSTableView animates it by default: after the thread
+    /// panel opened, the conversation's rows measured at the new width slid to their places over a fifth of a second
+    /// (the owner's report of 2026-11-24; Slack's Mac app moves nothing that way).
+    override open func noteHeightOfRows(withIndexesChanged indexSet: IndexSet) {
+        RowHeightChange.commit {
+            super.noteHeightOfRows(withIndexesChanged: indexSet)
+        }
+    }
+
     /// A configured, empty table.
     package init() {
         super.init(frame: .zero)

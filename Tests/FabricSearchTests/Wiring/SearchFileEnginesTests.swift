@@ -70,6 +70,35 @@ struct SearchFileEnginesTests {
         #expect([beforeMove, doneOne, walkingOne, account, seenDoneOnly, withoutFile] == [false, true, false, false, true, false])
     }
 
+    /// A138: while the file is still being built, "Still preparing search: N%" counts every message the file holds,
+    /// those the live path wrote as well as the walk's, out of those and the walk still to move. Here the walk has only
+    /// begun (1,000 to move, none moved) and the live path has written 300 messages: the page says 300 of 1,300. Fails
+    /// if the share counts only the walk's own events (0 of 1,000 on develop 898f831fb6, "0%" over a page of results).
+    @Test func thePreparingShareCountsEveryMessageTheFileHolds() async throws {
+        // Arrange
+        let file = try await OpenedSearchFile.make()
+        let walking = TestIDs.room("walking")
+        let pager = SearchFileEngines(now: { 1_735_689_600_000 }).account(file.parts).pager()
+        try file.execute("INSERT INTO search.move_conversation (room_id, below_event, to_move, moved, done) VALUES ('\(walking.rawValue)', 900, 1000, 0, 0)")
+        let records = (0..<300).map { index in
+            "(\(index + 1), '$live-\(index):example.org', '\(walking.rawValue)', '@bob:example.org', NULL, 0, x'00', 'live message \(index)', 0)"
+        }
+        try file.execute(
+            "INSERT INTO search.search_record (doc_id, event_id, room_id, sender_id, thread_root_id, kinds, content_version, text, analysis) VALUES "
+                + records.joined(separator: ", "))
+
+        // Act
+        let outcome = try await pager.page(Self.request("pricing", sort: .newest))
+        await file.close()
+
+        // Assert
+        guard case .page(let answer) = outcome else {
+            Issue.record("the page was superseded")
+            return
+        }
+        #expect(answer.coverage.preparing == SearchPreparing(searchable: 300, total: 1_300))
+    }
+
     /// A page of an empty file is the file's answer, in the order asked, with no hits and no next page; a page asked
     /// with no file in this process is a failure to answer, and a next page of another file's cursor is expired.
     @Test func aPageIsTheFilesAnswerAndAForeignCursorExpires() async throws {
@@ -167,6 +196,41 @@ struct SearchFileEnginesTests {
         #expect(junk.allSatisfy { $0 == nil })
     }
 
+    /// Mistake: a search answered from a search file that is behind what the store already holds (the lead's decision
+    /// of 2026-11-23 09:32; row H24 on build 58 searched 190 ms after the sync that carried the message, before the
+    /// file had written it, and the open page never showed it). The real owner runs with its drain held back (it hears
+    /// of no store commit), a message is stored, and a search through the seam finds it at once.
+    @Test func aSearchWaitsForTheWritesTheStoreAlreadyHolds() async throws {
+        // Arrange
+        let engines = SearchFileEngines(now: { 1_735_689_600_000 })
+        let owner = WiredFileOwner(user: SearchStore.alice, engines: engines)
+        let file = try await OpenedSearchFile.make(stages: [owner.stage])
+        let room = TestIDs.room("arriving")
+        try await file.store.setRoom(room, own: .joined)
+        let work = SearchFileOwnerWork(
+            handle: file.handle, readers: file.store.readers, storeState: SearchStoreState(file.store), plaintext: file.store.plaintext,
+            clock: FixedSearchReceiveClock(SearchStore.receiveLimit), commits: ChangeFeed().subscribeToEveryCommit(), world: HeldMoveWorld(),
+            activity: .untracked)
+        let running = Task { await owner.run(work) }
+        await file.handle.untilCatchesUp()
+        try await file.store.store([TestEvent.text("arrived", "the lapwing nests by the pond", at: 2_000)], in: room)
+        let pending = try await file.store.read { txn throws(StoreFailure) in try txn.query(OutboxProbe.rows, NoBindings()) }
+
+        // Act
+        let outcome = try await engines.account(file.parts).pager().page(Self.request("lapwing", sort: .newest))
+        running.cancel()
+        await running.value
+        await file.close()
+
+        // Assert
+        #expect(pending == [TestIDs.event("arrived").rawValue])
+        guard case .page(let answer) = outcome else {
+            Issue.record("the page was superseded")
+            return
+        }
+        #expect(answer.hits.map(\.event) == [TestIDs.event("arrived")])
+    }
+
     /// A first page of `text` under `sort`, or the page after `after`.
     static func request(_ text: String, sort: SearchSort, after: MessagePageCursor? = nil) -> MessagePageRequest {
         let parsed = SearchQueryParser.parse(text, dates: QueryDateContext(now: Date(timeIntervalSince1970: 1_735_689_600), timeZone: .gmt))
@@ -183,6 +247,28 @@ struct SearchFileEnginesTests {
             return error
         }
     }
+}
+
+/// A move world whose conditions hold the move until the task is cancelled: the search file is written by the live path
+/// alone.
+struct HeldMoveWorld: SearchMoveWorld {
+    /// A serious thermal state, which holds the move.
+    func conditions() async -> SearchMoveConditions {
+        SearchMoveConditions(power: .thermallyLimited, sinceInput: nil, searching: false)
+    }
+
+    /// Returns only when the task is cancelled.
+    func conditionsChange() async {
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        for await _ in stream {}
+        continuation.finish()
+    }
+
+    /// Returns at once.
+    func sleep(for duration: Duration) async {}
+
+    /// None.
+    func openConversations() async -> [RoomId] { [] }
 }
 
 /// A search store with its search file opened and attached to readers, and the handle the owner would hold.
@@ -203,9 +289,21 @@ struct OpenedSearchFile {
         return { attachment throws(StoreFailure) in try SearchFileScratch.writer(main, search: attachment) }
     }
 
+    /// A fresh store with its file created, its commits run through `stages` alone.
+    static func make(stages: [any Projection]) async throws -> OpenedSearchFile {
+        let created = try await SearchStore.make()
+        let root = created.root
+        await created.close()
+        return try await make(store: try await SearchStore.open(root: root, stages: stages))
+    }
+
     /// A fresh store with its file created.
     static func make(extra: [any SchemaModule.Type] = []) async throws -> OpenedSearchFile {
-        let store = try await SearchStore.make(extra: extra)
+        try await make(store: try await SearchStore.make(extra: extra))
+    }
+
+    /// `store` with its file created.
+    static func make(store: SearchStore) async throws -> OpenedSearchFile {
         let connect = Self.connect(store.location.paths)
         let opened = try await SearchFileOpening.open(paths: store.location.paths, state: SearchStoreState(store), connect: connect)
         let readers = try ReaderPool(

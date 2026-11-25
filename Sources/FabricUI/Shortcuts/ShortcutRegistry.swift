@@ -2,6 +2,8 @@ package import FabricStrings
 
 /// The focus regions a shortcut can own.
 nonisolated package enum ShortcutScope: String, CaseIterable, Hashable, Sendable {
+    /// Available across the app's windows, including Settings and sheets.
+    case application
     /// Anywhere in the main window.
     case window
     /// Anywhere in the main window except an active composer.
@@ -43,7 +45,7 @@ nonisolated package enum ShortcutScope: String, CaseIterable, Hashable, Sendable
 
     /// Whether the same focus can satisfy both scopes.
     package func overlaps(_ other: Self) -> Bool {
-        if self == other { return true }
+        if self == other || self == .application || other == .application { return true }
         if self == .sheet || other == .sheet || self == .settings || other == .settings { return false }
         if self == .window || other == .window { return true }
         if self == .callWindow || other == .callWindow { return self == .call || other == .call }
@@ -126,7 +128,7 @@ nonisolated package struct ShortcutCommand: Sendable {
     package var resolvedMenu: MenuRole {
         if let menu { return menu }
         switch scope {
-        case .window, .windowOutsideComposer, .windowOutsideSearchResults, .windowOutsideConversationTabs, .conversationTabs, .sidebar, .sidebarDivider, .viewer, .files, .settings: return .view
+        case .application, .window, .windowOutsideComposer, .windowOutsideSearchResults, .windowOutsideConversationTabs, .conversationTabs, .sidebar, .sidebarDivider, .viewer, .files, .settings: return .view
         case .message, .thread: return .conversation
         case .composer: return .format
         case .search, .searchResults: return .find

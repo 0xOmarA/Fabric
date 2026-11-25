@@ -147,7 +147,7 @@ def r7(t: Row) -> None:
     t.check(not asking_anywhere(second), f"no text in the window says keys are being asked for: {asking_anywhere(second)}")
     window = main_window(second) or ""
     fix = t.wait(f"“{RESTORE}” beside the line", lambda: named_within(second, RESTORE, "AXButton", window), 30)
-    second.press(f"path={fix['path']}")
+    d5.press_path(t, second, fix["path"], RESTORE)
     t.wait("the Enter recovery key sheet over the main window", lambda: d5.secure_field_in_sheet(second), 30)
     t.check(d5.settings_window(second) is None,
             f"“{RESTORE}” under the old messages opened the recovery key's sheet over the window, and Settings stayed closed")
@@ -161,11 +161,11 @@ def r7(t: Row) -> None:
     t.wait(f"the later message to read “{NOT_RECEIVED}”", lambda: any(NOT_RECEIVED in w for w in cell_words(second)), 120)
     t.check(not asking_anywhere(second), f"still no text says keys are being asked for: {asking_anywhere(second)}")
     why = t.wait("Why? on the later message", lambda: named_within(second, "Why?", "AXButton", main_window(second) or ""), 30)
-    second.press(f"path={why['path']}")
+    d5.press_path(t, second, why["path"], "Why?")
     popover = t.wait("the Why? popover", lambda: window_holding(second, WHY_SENTENCE), 30)
     popover_fix = named_within(second, RESTORE, "AXButton", popover)
     t.check(popover_fix is not None, f"the popover holds “{WHY_SENTENCE}…” and one fix, “{RESTORE}”")
-    second.press(f"path={popover_fix['path']}")
+    d5.press_path(t, second, popover_fix["path"], RESTORE)
 
     # The fix works: Why?'s Restore from Recovery Key… opens the same sheet over the window, the recovery key restores the
     # old messages, Privacy & Security opens to show the result, and the line under them goes.

@@ -123,6 +123,18 @@ extension MainWindowController {
         _ = applyDirectoryCard(in: tab, room: room, session: session)
     }
 
+    /// Redraws the server ACL cards at once from the ACL last shown, retaining the other cards, so a change that has just
+    /// started shows before the reads come back.
+    func refreshACLCard(in tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
+        guard let presentation = tab.adminActions as? RoomAdminCardsPresentation, let acl = details.shownACL else {
+            return
+        }
+        let actions = RoomAdminActions()
+        let cards = adminSectionCards(.acl(.read(.known(acl))), section: .acl, actions: actions, tab: tab, room: room, session: session)
+        presentation.show(.acl, cards: cards, actions: actions)
+        tab.appendix = presentation.cards
+    }
+
     /// Installs the current directory card in the shared appendix.
     private func applyDirectoryCard(in tab: RoomSettingsTabController, room: RoomId, session: AccountSession) -> RoomAdminCardsPresentation {
         let presentation = (tab.adminActions as? RoomAdminCardsPresentation) ?? RoomAdminCardsPresentation()
@@ -429,7 +441,7 @@ extension MainWindowController {
                 let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 let typed = trimmed.hasPrefix("@") ? String(trimmed.dropFirst()) : trimmed
                 let parameters = MemberListParameters(room: room, rows: PageRows(clamping: Int.max), filter: MemberFilter(typed))
-                let people = try MemberListDefinition().read(parameters, in: snapshot).members
+                let people = try MemberListDefinition(own: account).read(parameters, in: snapshot).members
                 let eligible = people.lazy.filter { person in
                     guard person.membership == .join, person.id != account, (permissions.explicitUsers[person.id] ?? baseline) <= baseline,
                         case .edit = permissions.setting(.user(person.id), to: grant)
@@ -647,7 +659,9 @@ extension MainWindowController {
             let presentation = tab.adminActions as? RoomAdminCardsPresentation,
             presentation.bans?.members.contains(where: { $0.user == user }) == true
         else { return }
-        moderate(user, .unban, reason: UserText(""), in: room, started: {
+        let banned = presentation.bans?.members.first { $0.user == user }
+        let name: UserText? = if case .known(let known)? = banned?.name { known } else { nil }
+        moderate(user, .unban, reason: UserText(""), in: room, name: name, started: {
             self.showBannedPeople(presentation, in: tab, room: room, session: session)
         }) { [weak self, weak session] accepted in
             guard let self else { return }

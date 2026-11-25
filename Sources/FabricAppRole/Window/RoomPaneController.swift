@@ -61,6 +61,14 @@ package final class RoomPaneController: NSViewController {
     private var tabShows: Bool {
         tabContent != nil && !tabWaits
     }
+    /// Whether the chosen tab's content shows now: false while the messages still show, on the Messages tab or while a
+    /// chosen tab's content shows nothing yet.
+    package var showsTabContent: Bool {
+        tabShows
+    }
+    /// Called when a chosen tab's content that showed nothing yet takes the messages' place: the header's mark moves to
+    /// its tab in the same turn, so both change in one frame.
+    var tabContentShown: () -> Void = {}
     /// The window the pane is in, set by the window controller (a view's own `window` is an unowned reference).
     package weak var hostWindow: NSWindow?
     /// The scope of the account the window shows, whose composers' questions go through it.
@@ -390,6 +398,11 @@ package final class RoomPaneController: NSViewController {
         guard controller !== tabContent else {
             return
         }
+        // Messages again after a tab that had the keyboard: the message box takes it, as it has it on opening a
+        // conversation (DECISIONS rule 5).
+        let keyboardInTab = tabContent.map { shown in
+            (hostWindow?.firstResponder as? NSView)?.isDescendant(of: shown.view) == true || hostWindow?.firstResponder === hostWindow
+        } ?? false
         if let shown = tabContent {
             (shown as? any TabContentWait)?.mayShowSomething = nil
             shown.view.isHidden = false
@@ -412,11 +425,15 @@ package final class RoomPaneController: NSViewController {
                     self.tabWaits = false
                     self.tabContent?.view.isHidden = false
                     self.showTabOrMessages()
+                    self.tabContentShown()
                 }
             }
         }
         updateTimelineAttention()
         showTabOrMessages()
+        if controller == nil, keyboardInTab, case .room = content {
+            focusComposer()
+        }
     }
 
     /// Shows the tab's content, or the message list and the composer, as `tabShows` says.
@@ -777,7 +794,7 @@ extension RoomPaneController: TimelineActionHandling {
 
     /// Copy: the message's text as plain text (pills by their text, links by their address), or the text of a message
     /// still being sent.
-    private func copyText(of item: TimelineItem) {
+    func copyText(of item: TimelineItem) {
         MessagePasteboard.copyText(of: item, to: pasteboard)
     }
 

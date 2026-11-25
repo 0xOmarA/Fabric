@@ -218,6 +218,34 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
         #expect(question == L10n.roomUpgradeQuestion())
     }
 
+    /// A confirmed upgrade the server has not answered yet says so in Upgrade Conversation, with no Upgrade to press again
+    /// (C-208).
+    @Test func aConfirmedUpgradeSaysItWaitsAndOffersNothingMore() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [RoomAdminCardsReleaseCompositionTests.admin]]) { scene, account in
+            try await scene.recordFacts(versions: ["v1.15"], capabilities: RoomAdminCardsReleaseCompositionTests.capabilities, of: account.key)
+        }
+        let tab = try await ServerACLCardsCompositionTests.openSettings(of: open, until: L10n.roomUpgradeTitle())
+        await open.scene.settle {
+            ServerACLCardsCompositionTests.card(L10n.roomUpgradeTitle(), in: tab).flatMap { ServerACLCardsCompositionTests.button(L10n.roomUpgradeAction(), in: $0) } != nil
+        }
+        open.scene.prompts.confirmation = .confirmed
+
+        // Act
+        try Self.press(L10n.roomUpgradeAction(), in: L10n.roomUpgradeTitle(), of: tab)
+        await open.scene.settle {
+            ServerACLCardsCompositionTests.card(L10n.roomUpgradeTitle(), in: tab).map { ServerACLCardsCompositionTests.words(in: $0).contains(FormsCopy.upgradePending) } == true
+        }
+        let card = ServerACLCardsCompositionTests.card(L10n.roomUpgradeTitle(), in: tab)
+        let words = card.map { ServerACLCardsCompositionTests.words(in: $0) } ?? []
+        let again = card.flatMap { ServerACLCardsCompositionTests.button(L10n.roomUpgradeAction(), in: $0) }
+        await open.close()
+
+        // Assert
+        #expect(words.contains(FormsCopy.upgradePending), "\(words)")
+        #expect(again == nil)
+    }
+
     /// The member menu's Remove and Ban, chosen in the details' Members tab, ask on the details sheet while it is open.
     @Test func theMemberMenusRemoveAndBanAskOnTheDetails() async throws {
         // Arrange

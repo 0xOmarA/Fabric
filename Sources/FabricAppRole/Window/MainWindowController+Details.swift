@@ -124,8 +124,10 @@ package final class WindowDetails {
     var images: [DetailsPhotoKey: CGImage] = [:]
     /// The server ACL Room Settings' Blocked Servers last showed, which an edit is judged against before it is asked.
     var shownACL: ServerACLDisplay?
-    /// The blocked servers being unblocked, whose rows Blocked Servers leaves out until the server answered.
+    /// The blocked servers being unblocked, whose rows Blocked Servers marks as such until the server answered.
     var unblocking: Set<String> = []
+    /// The rooms whose upgrade was confirmed and waits for the server: Upgrade Conversation says so, offering nothing.
+    var upgrading: Set<RoomId> = []
     /// The Set Policy Server sheet shown, if any.
     package internal(set) var policySheet: PolicyServerSheet?
     /// Follows the room's members while the Set Policy Server sheet shows.
@@ -457,7 +459,7 @@ extension MainWindowController {
     /// so its first read is already the page the tab shows.
     private func memberList(of room: RoomId, facts: DetailsRoomFacts, in session: AccountSession) -> MemberListModel {
         let model = MemberListModel(
-            room: room, reader: session.surface.readers, feed: session.surface.feed, scheduler: scheduler, loading: session.surface.memberLoading)
+            room: room, own: session.surface.account.userId, reader: session.surface.readers, feed: session.surface.feed, scheduler: scheduler, loading: session.surface.memberLoading)
         model.lead(DetailsMembersFeed.privileged(memberFacts(facts, in: session)))
         return model
     }
@@ -567,7 +569,7 @@ extension MainWindowController {
         releaseThreadForOtherContent()
         inspector.show(.profile(peer), controller: panel)
         sideCard.slots.fill(.header, with: panel.headerController)
-        split.showRightCard(true, animated: true)
+        split.showRightCard(true)
         followPanelPresence(of: peer, in: session)
         readServerAdministration(in: session)
         readTimeZone(of: peer, in: session)
@@ -753,7 +755,7 @@ extension MainWindowController {
     /// Closes the open sheet or panel, and gives up an open still reading; their account's scope forgets them. A sheet still
     /// queued behind another of the window's sheets (an alert that was up when it began) ends too, so it never shows
     /// later with no details behind it.
-    func closeDetails(animated: Bool = false) {
+    func closeDetails() {
         details.ticket &+= 1
         endOpening()
         details.presentation?.end()
@@ -767,7 +769,7 @@ extension MainWindowController {
         details.feed = nil
         details.membersFilter = nil
         if details.panel != nil {
-            split.showRightCard(false, animated: animated)
+            split.showRightCard(false)
             details.panel = nil
             sideCard.slots.clear(.header)
             inspector.clear()
@@ -1625,11 +1627,12 @@ package enum DetailsPlan {
 
     /// The person page of `user` (3.13.3), pushed from the Members tab or shown in the profile panel: the presence line
     /// and status message under the name, as Slack's profile shows them; no conversation rows; Message first where
-    /// `offersMessage`; the user's own page holds the identity alone.
+    /// `offersMessage`; the user's own page holds the identity alone. A person from another server named like someone the
+    /// account shares a conversation with (`lookAlike`) has the sentence that says so under the identity.
     package static func personPage(
         of user: UserId, name: String, own: UserId, account: AccountCapabilities, photo: CGImage? = nil, offersMessage: Bool = true,
         presence: DetailsPresence? = nil, status: String? = nil, localTime: ProfileLocalTime? = nil, trust: PersonTrust = .unverified,
-        serverUnavailable: Bool = false
+        serverUnavailable: Bool = false, lookAlike: LookAlike? = nil
     ) -> ProfileContent {
         let isOwn = user == own
         return ProfileContent(
@@ -1637,7 +1640,8 @@ package enum DetailsPlan {
             isVerified: !isOwn && trust.isVerified, presence: presence, status: status, localTime: localTime,
             buttons: isOwn ? [] : (offersMessage ? [.message] : []) + [.overflow],
             cards: isOwn ? [] : personCards(name: name, account: account, trust: trust, serverUnavailable: serverUnavailable),
-            serverUnavailable: !isOwn && serverUnavailable)
+            serverUnavailable: !isOwn && serverUnavailable,
+            lookAlike: isOwn ? nil : lookAlike.map { L10n.detailsProfileLookAlike(server: $0.server.rawValue, name: $0.name) })
     }
 
     /// The Encryption page (3.13.15) of an encrypted conversation: the row again with what it means, then, while the

@@ -1,5 +1,6 @@
-"""Two steps of the runner that met a passing moment as a failure: an action that met no window while a page of the
-window gave way to the next (`App.ax`, ACTION_WINDOW_WAIT), and a derived copy of the app that bundle.sh refused to sign,
+"""Steps of the runner that met a passing moment as a failure: an action that met no window while a page of the
+window gave way to the next (`App.ax`, ACTION_WINDOW_WAIT), a press or a select whose target was not there yet or
+whose call the busy app did not answer in time (`App.act_waiting`, TARGET_WAIT), and a derived copy of the app that bundle.sh refused to sign,
 which a later run took for a copy of the same build (`derive_identity`); and the commit a row quotes for its copy
 (`built_from`), taken only from the record of the copy's own build. The driver and bundle.sh are stand-ins here:
 `kit.drive` (the outside driver) and `kit.run` (bundle.sh) answer with the statuses a check gives them.
@@ -31,6 +32,7 @@ class ActionWaits(unittest.TestCase):
 
     def setUp(self) -> None:
         self.calls: list = []
+        self.settings: list = []
         self.answers: list = []
         self.locked = False
         row = types.SimpleNamespace(driver=backends.OUTSIDE, id="R1", measures=False, driver_check=None, comparison=None)
@@ -43,8 +45,12 @@ class ActionWaits(unittest.TestCase):
     def driver(self, argv: list, overrides: object = None, timeout: float = 60, check: bool = False) -> subprocess.CompletedProcess:
         command = argv
         self.calls.append(argv[0])
+        self.settings.append(dict(overrides or {}))
         status = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
-        return subprocess.CompletedProcess(command, status, "", "no windows" if status == 2 else "")
+        said = {2: "no windows", 3: f"no element matches {argv[2] if len(argv) > 2 else ''}",
+                5: "the app did not answer Accessibility within 5 s", 6: "press refused: not enabled",
+                8: "the app did not answer the press of role=AXButton;exact=Continue within 10 s"}.get(status, "")
+        return subprocess.CompletedProcess(command, status, "", said)
 
     def test_an_action_that_meets_no_window_waits_for_the_next_one(self) -> None:
         self.answers = [2, 2, 0]
@@ -65,6 +71,49 @@ class ActionWaits(unittest.TestCase):
         with self.assertRaises(kit.Fail):
             self.app.press("role=AXButton;exact=Continue")
         self.assertEqual(self.calls, ["press"])
+
+    def test_a_select_whose_cell_is_redrawn_asks_again_until_it_is_there(self) -> None:
+        self.answers = [3, 3, 0]
+        self.app.select("role=AXCell;label=Other room 3468")
+        self.assertEqual(self.calls, ["select", "select", "select"])
+
+    def test_a_select_whose_cell_never_comes_fails_naming_the_cell_and_the_wait(self) -> None:
+        self.answers = [3]
+        with mock.patch.object(kit, "TARGET_WAIT", 0.3):
+            with self.assertRaises(kit.Fail) as failure:
+                self.app.select("role=AXCell;label=Other room 3468")
+        self.assertGreater(len(self.calls), 1)
+        self.assertRegex(str(failure.exception), r"waited \d+\.\d s for the list to show Other room 3468 \(TARGET_WAIT 0\.3 s\)")
+        self.assertIn("no element matches", str(failure.exception))
+
+    def test_a_select_that_failed_another_way_is_not_asked_again(self) -> None:
+        self.answers = [4, 0]
+        with self.assertRaises(kit.Fail):
+            self.app.select("role=AXCell;label=Other room 3468")
+        self.assertEqual(self.calls, ["select"])
+
+    def test_a_press_the_busy_app_did_not_answer_is_not_sent_again(self) -> None:
+        self.answers = [8, 0]
+        with self.assertRaises(kit.Fail) as failure:
+            self.app.press("role=AXButton;exact=Continue")
+        self.assertEqual(self.calls, ["press"])
+        self.assertIn("did not answer the press of role=AXButton;exact=Continue", str(failure.exception))
+
+    def test_a_press_the_app_refuses_fails_at_once(self) -> None:
+        self.answers = [6, 0]
+        with self.assertRaises(kit.Fail):
+            self.app.press("role=AXButton;exact=Continue")
+        self.assertEqual(self.calls, ["press"])
+
+    def test_a_press_whose_target_reads_go_unanswered_asks_until_the_wait_not_a_count(self) -> None:
+        self.answers = [5, 5, 5, 5, 5, 0]
+        self.app.press("role=AXButton;exact=Continue")
+        self.assertEqual(self.calls, ["press"] * 6)
+
+    def test_a_press_gives_the_app_the_stated_wait_to_answer(self) -> None:
+        self.answers = [0]
+        self.app.press("role=AXButton;exact=Continue")
+        self.assertEqual(self.settings[0].get("AXDRIVE_ACTION_TIMEOUT"), f"{kit.TARGET_WAIT:g}")
 
     def test_a_read_that_meets_no_window_is_not_asked_again(self) -> None:
         self.answers = [2, 0]

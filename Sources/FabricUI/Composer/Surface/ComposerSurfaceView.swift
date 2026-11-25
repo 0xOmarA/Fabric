@@ -432,7 +432,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
                 copy.offersReview
                 ? L10n.timelineFixReviewDevices()
                 : copy.offersVerifyThisMac ? L10n.timelineVerifyThisMac() : copy.showsPeople.isEmpty ? nil : L10n.composerTrustShowPeople()
-            trustRow.show(copy.sentence, help: copy.help, actionTitle: action, dismissible: copy.closable)
+            trustRow.show(copy.sentence, help: copy.help, actionTitle: action, dismissible: copy.closable, wraps: copy.wraps)
         }
         refresh()
     }
@@ -519,7 +519,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             let collapsed = rows + [.poll(fields: fields, viewport: 0)]
             let fixed = ComposerLayout.glassHeightWithoutText(fillRows: collapsed, chipRows: chipRows) + ComposerLayout.lineHeight
             let viewport = ComposerPollChoiceList.viewportHeight(
-                target: cardHeight * ComposerLayout.capShare - fixed, available: cardHeight - ComposerLayout.bottomInset - fixed)
+                target: cardHeight * ComposerLayout.capShare - fixed, available: cardHeight - ComposerLayout.bottomInset - fixed, fields: fields)
             rows.append(.poll(fields: fields, viewport: viewport))
         } else if formattingShown {
             // The poll editor hides the tools, Aa's bar with them (C44).
@@ -1021,7 +1021,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
                 if let focused { self?.removeChip(focused) }
             }
         case .reviewDevices:
-            guard trustCopy != nil, trustCopy?.showsPeople.isEmpty != false, reviewDevices != nil else { return nil }
+            guard trustCopy?.offersReview == true, reviewDevices != nil else { return nil }
             return { [weak self] in self?.reviewTrust(nil) }
         case .showPeople:
             guard trustCopy?.showsPeople.isEmpty == false, showPeople != nil else { return nil }
@@ -1352,8 +1352,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             NotificationObservation(center: .default, names: [NSWindow.didBecomeKeyNotification], object: window, delivery: .duringPost) { [weak self] in
                 self?.keyState = .key
             },
-            NotificationObservation(center: .default, names: [NSWindow.didResignKeyNotification], object: window, delivery: .duringPost) { [weak self] in
-                self?.keyState = .notKey
+            NotificationObservation(center: .default, names: [NSWindow.didResignKeyNotification], object: window, delivery: .duringPost) {
+                [weak self, weak window] in
+                // Read where the window stands, as on screen changes: a suite copy that never becomes active reads as
+                // key, so a sheet that took the key status while another app had the front cannot leave Send refused.
+                guard let self else { return }
+                self.keyState = window.flatMap { self.readKeyState($0) } ?? .notKey
             },
         ]
     }

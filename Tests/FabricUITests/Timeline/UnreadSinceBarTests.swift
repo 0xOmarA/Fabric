@@ -53,6 +53,49 @@ struct UnreadSinceBarTests {
         #expect(updates.allSatisfy { !$0.unreadPill }, "\(updates)")
     }
 
+    /// B46: the opening's choice of its first unread message arrives after the window's rows already showed, the rows
+    /// unchanged (a short conversation's newest page is its unread page); the list stood at its end with the New line far
+    /// above. The next frame places the New line at its rest under the bar, and the opening's placement is spent. The
+    /// conversation is short, all of it in one window as B46's, so its end asks for no newer rows; the choice arrives not
+    /// yet placed before the list stands at its end, as in the failing run.
+    @Test func aLateUnreadChoiceOnUnchangedRowsPlacesTheNewLine() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Bar", members: [ListsStore.alice])
+        _ = try await store.sync(Array(Self.messages.prefix(80)))
+        try await store.receipt(Self.room, from: StartCase.me, at: "$m10")
+        let window = TimelineWindow(store: store)
+        let model = window.model(of: Self.room, anchor: .readPosition)
+        window.timeline.show(model, history: window.pagination)
+        _ = await window.settle(model)
+        let timeline = window.timeline
+        let marker = try #require(timeline.displayed.firstIndex { $0.content == .readMarker })
+        let rows = timeline.displayed.map(\.id)
+        model.receiveLateUnreadChoice()
+        let stagedState = model.openingStateForTests
+        timeline.scrollToLiveEdge()
+        let atEnd = timeline.table.rect(ofRow: marker).minY - timeline.scrollView.contentView.bounds.minY
+        let pending = model.needsOpeningUnreadPlacement
+        let atEndState = model.openingStateForTests
+
+        // Act
+        timeline.requestFrame()
+        _ = await window.settle(model)
+        let offset = timeline.table.rect(ofRow: marker).minY - timeline.scrollView.contentView.bounds.minY
+        let rest = timeline.newLineRest
+        let sameRows = timeline.displayed.map(\.id) == rows
+        let placed = !model.needsOpeningUnreadPlacement
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(pending, "the opening's unread choice waits to be placed: staged \(stagedState); at the end \(atEndState)")
+        #expect(sameRows, "the rows are unchanged")
+        #expect(atEnd < -100, "the list stood at its end with the New line above: \(atEnd)")
+        #expect(abs(offset - rest) < 1, "the New line rests at \(rest), not \(offset)")
+        #expect(placed)
+    }
+
     /// A41 covers a preceding wrapped message as a unit and releases it as soon as the reader scrolls.
     @Test func theNarrowUnreadLandingKeepsPrecedingWordsClearOfTheBar() async throws {
         // Arrange
@@ -142,6 +185,43 @@ struct UnreadSinceBarTests {
         #expect(atLiveEnd && bannerShown && markerOffset > 64)
         #expect(!markerCovered && coversGlass)
         #expect(!covered.isEmpty && drawn.isEmpty)
+    }
+
+    /// A conversation with unread messages opened at a search result rests on the result with its New line far above:
+    /// the lines under the bar and its gap are covered, so none prints through the glass, and the person's own scroll
+    /// lets them show again (A41, reopened 2026-11-23: "150 new messages" printed over "message 135").
+    @Test func aConversationOpenedAtASearchResultKeepsLinesOutOfTheBar() async throws {
+        // Arrange
+        let store = try await Self.storeReadUpTo("$m10")
+        let window = TimelineWindow(store: store)
+        window.window.setContentSize(CGSize(width: 456, height: 330))
+        let timeline = window.timeline
+        let model = window.model(of: Self.room, anchor: .around(try EventId("$m290")))
+
+        // Act
+        timeline.show(model, history: window.pagination)
+        _ = await window.settle(model)
+        window.layout()
+        let visible = timeline.scrollView.contentView.documentVisibleRect
+        let band = CGRect(x: visible.minX, y: visible.minY, width: visible.width, height: timeline.newLineRest)
+        let under = window.rowViews().filter { _, row in
+            row.textFrames.contains { timeline.table.convert($0, from: row).intersects(band) }
+        }
+        let drawn = under.keys.filter { !timeline.isCoveredByUnreadLanding($0) }
+        let barShown = !timeline.unreadBar.isHidden
+        let coversGlass = !timeline.unreadInkCover.isHidden && timeline.unreadInkCover.frame.contains(timeline.unreadBar.frame)
+        let lineOnScreen = timeline.index(of: .readMarker).map { visible.intersects(timeline.table.rect(ofRow: $0)) } ?? false
+        timeline.table.onReadingScroll()
+        timeline.scroll(toY: visible.minY - 40)
+        let releasedOnScroll = timeline.unreadInkCover.isHidden
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(barShown && !lineOnScreen, "bar shown \(barShown), New line on screen \(lineOnScreen)")
+        #expect(!under.isEmpty && drawn.isEmpty, "rows under the bar \(under.keys.sorted()), drawn through it \(drawn.sorted())")
+        #expect(coversGlass)
+        #expect(releasedOnScroll)
     }
 
     /// While the person reads the window (key and visible), reading some of the unread messages (the receipt moves to

@@ -53,6 +53,10 @@ struct PrefsChoiceLine: View {
     private let help: String?
     /// The native mark's value.
     private let isOn: Bool
+    /// Whether the value is not known: the checkbox shows the mixed state.
+    private let isMixed: Bool
+    /// The symbol drawn before the title, in the help line's colour, when the title needs its kind shown.
+    private let titleSymbol: SymbolName?
     /// The title's colour.
     private let titleColour: PaintRole
     /// The help line's colour.
@@ -64,13 +68,15 @@ struct PrefsChoiceLine: View {
 
     /// A choice rendered with the app's mark and typography.
     init(
-        kind: PrefsChoiceKind, title: String, help: String?, isOn: Bool, titleColour: PaintRole, helpColour: PaintRole,
-        placement: PrefsCheckboxPlacement = .inline, press: @escaping () -> Void
+        kind: PrefsChoiceKind, title: String, help: String?, isOn: Bool, isMixed: Bool = false, titleSymbol: SymbolName? = nil,
+        titleColour: PaintRole, helpColour: PaintRole, placement: PrefsCheckboxPlacement = .inline, press: @escaping () -> Void
     ) {
+        self.titleSymbol = titleSymbol
         self.kind = kind
         self.title = title
         self.help = help
         self.isOn = isOn
+        self.isMixed = isMixed
         self.titleColour = titleColour
         self.helpColour = helpColour
         self.placement = placement
@@ -83,9 +89,9 @@ struct PrefsChoiceLine: View {
             markSide: PrefsChoiceMark.side, markGap: PrefsChoiceMark.gap, markTop: PrefsChoiceMark.top, placement: placement,
             help: help.map { PrefsText($0, role: .prefsDescription, colour: helpColour) }
         ) {
-            PrefsChoiceButton(kind: kind, title: title, isOn: isOn, press: press)
+            PrefsChoiceButton(kind: kind, title: title, isOn: isOn, isMixed: isMixed, press: press)
         } label: {
-            PrefsChoiceTitle(title: title, colour: titleColour, press: press)
+            PrefsChoiceTitle(title: title, colour: titleColour, symbol: titleSymbol.map { ($0, helpColour) }, press: press)
         }
     }
 }
@@ -96,12 +102,19 @@ private struct PrefsChoiceTitle: View {
     let title: String
     /// The label's paint.
     let colour: PaintRole
+    /// The symbol before the label and its paint, if any.
+    let symbol: (name: SymbolName, colour: PaintRole)?
     /// Activates the native choice.
     let press: () -> Void
     /// Forwards the available native mark's action from the label.
     var body: some View {
         ChoiceRowTitle(press: press) {
-            PrefsText(title, role: .prefsBody, colour: colour)
+            HStack(spacing: SettingsRowGlyphMetrics.gap) {
+                if let symbol {
+                    PrefsKindSymbol(symbol.name, colour: symbol.colour)
+                }
+                PrefsText(title, role: .prefsBody, colour: colour)
+            }
         }
         .prefsPointer()
     }
@@ -488,5 +501,32 @@ package struct PrefsEmptyWell: View {
         ) {
             PrefsText(sentence, role: .prefsBody, colour: .fixed(.bodyText))
         }
+    }
+}
+
+/// A 13 pt symbol that names what a row holds (an email address's envelope, a phone number's phone), in `colour`.
+/// VoiceOver skips it: the row says the kind in its label.
+struct PrefsKindSymbol: View {
+    /// The symbol's point size, the size of the row's 15 pt text's capitals.
+    static let size = SettingsRowGlyphMetrics.size
+    /// The symbol.
+    let name: SymbolName
+    /// Its paint.
+    let colour: PaintRole
+    /// The display options' contrast.
+    @Environment(\.fabricContrast) private var contrast
+
+    /// The symbol `name` in `colour`.
+    init(_ name: SymbolName, colour: PaintRole) {
+        self.name = name
+        self.colour = colour
+    }
+
+    /// The template symbol in the resolved paint.
+    var body: some View {
+        Image(nsImage: FabricSymbol.image(SymbolUse(name, Self.size)) ?? NSImage())
+            .renderingMode(.template)
+            .foregroundStyle(Color(nsColor: FabricColor.color(colour, contrast: contrast)))
+            .accessibilityHidden(true)
     }
 }

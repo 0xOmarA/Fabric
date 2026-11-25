@@ -189,6 +189,31 @@ struct ComposerCommandKeysTests {
         #expect(tookSend && keyboard.actions.sends == ["draft\n"])
     }
 
+    /// Send with Command-Return follows a user's assignment and recovers its original chord on reset.
+    @Test func assignedCommandReturnSendsThroughTheComposer() {
+        // Arrange
+        let bindings = ShortcutBindings()
+        let keyboard = ComposerKeyboard(returnSetting: .returnInsertsNewline, bindings: bindings)
+        defer { keyboard.close() }
+        keyboard.type("draft")
+        let key = MenuKeyEquivalent("d", [.control, .option, .command])
+
+        // Act
+        let assigned = bindings.set([key], for: ComposerShortcuts.sendWithCommand)
+        _ = keyboard.shortcut("\r", keyCode: 36, [.command])
+        let sentByOldKey = keyboard.actions.sends
+        let tookAssigned = keyboard.shortcut("d", keyCode: 2, key.modifiers.mask)
+        let cleared = bindings.set([], for: ComposerShortcuts.sendWithCommand)
+        let tookCleared = keyboard.shortcut("d", keyCode: 2, key.modifiers.mask)
+        bindings.restoreDefaults()
+        let tookDefault = keyboard.shortcut("\r", keyCode: 36, [.command])
+
+        // Assert
+        #expect(assigned == .available && cleared == .available)
+        #expect(sentByOldKey.isEmpty && tookAssigned && !tookCleared && tookDefault)
+        #expect(keyboard.actions.sends == ["draft", "draft"])
+    }
+
     /// Composer assignments leave typing and native editing strokes to AppKit.
     @Test func bindingRejectsTypingAndNativeEditingKeys() {
         // Arrange

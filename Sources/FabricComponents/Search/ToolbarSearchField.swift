@@ -173,7 +173,7 @@ open class ToolbarSearchField: NSSearchField {
 
     /// `image` drawn in `colour` wherever it has ink: a template image, symbol or not, in one colour.
     package static func tinted(_ image: NSImage, _ colour: NSColor) -> NSImage {
-        let tinted = NSImage(size: image.size, flipped: false) { rect in
+        let tinted = NSImage(size: image.size, flipped: false) { @Sendable rect in
             image.draw(in: rect)
             colour.set()
             rect.fill(using: .sourceAtop)
@@ -190,7 +190,7 @@ open class ToolbarSearchField: NSSearchField {
     package static func translucentTinted(_ image: NSImage, _ colour: NSColor) -> NSImage {
         let opaque = tinted(image, colour.withAlphaComponent(ToolbarSearchMetrics.opaqueInkOpacity))
         let alpha = colour.alphaComponent
-        let shown = NSImage(size: image.size, flipped: false) { rect in
+        let shown = NSImage(size: image.size, flipped: false) { @Sendable rect in
             opaque.draw(in: rect, from: .zero, operation: .sourceOver, fraction: alpha)
             return true
         }

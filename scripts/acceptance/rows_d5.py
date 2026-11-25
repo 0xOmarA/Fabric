@@ -211,8 +211,31 @@ def press_titled(t: Row, app: kit.App, title: str, timeout: float = 60, role: Op
     found = node_titled(app, title, role, within)
     if found is None:
         raise Fail(f"“{title}” went away before it could be pressed")
-    app.press(f"path={found['path']}")
+    press_path(t, app, found["path"], title)
     return found
+
+
+# What Accessibility may answer to a press whose action replaced the pressed element at once (a sheet that opens, a
+# card that closes): the press can have happened, so the step after it, which waits for what the press shows, decides.
+AMBIGUOUS_PRESS = {
+    "press failed: AXError -25204",  # kAXErrorCannotComplete
+    "press failed: AXError -25205",  # observed on the rebuilt Settings' Export Keys… and the transcript's Restore… (11-23)
+}
+
+
+def press_path(t: Row, app: kit.App, path: str, title: str) -> None:
+    """Presses the element at `path` through Accessibility; an answer that leaves open whether the press happened
+    (`AMBIGUOUS_PRESS`) is noted and left to the next step's wait, any other failure fails the row."""
+    selector = f"path={path}"
+    app.compare_query("press", selector)
+    result = app.ax("press", selector, check=False, quick=True)
+    if result.returncode == 0:
+        return
+    detail = result.stderr.strip()
+    if result.returncode == 4 and detail in AMBIGUOUS_PRESS:
+        t.note(f"pressing “{title}” answered {detail}; the next step shows whether it was pressed")
+        return
+    raise Fail(f"pressing “{title}”: {detail}")
 
 
 def secure_fields_in_sheet(app: kit.App) -> List[Dict[str, Any]]:
@@ -256,27 +279,10 @@ def open_encryption(t: Row, app: kit.App) -> str:
     name = kit.plist_value(app.row.bundle, "CFBundleName")
     app.menu(f"{name}/Settings…")
 
-    def pane_row() -> Optional[Dict[str, Any]]:
-        tree = app.tree()
-        labelled = next((n for n in tree if n["role"] == "AXRow"
-                         and "Privacy & security" in (n.get("title", "") + " " + n.get("description", ""))), None)
-        if labelled:
-            return labelled
-        # The section rows expose no label (d5.md D1): the nine panes are the list's last nine rows, in
-        # SettingsPaneKind's order, and Privacy & security is the sixth of them.
-        listing = next((n for n in tree if n["role"] in ("AXList", "AXTable", "AXOutline")
-                        and n.get("description") == "Settings sections"), None)
-        if listing is None:
-            return None
-        rows = [n for n in tree if n["role"] == "AXRow" and n["path"].rsplit("/", 1)[0] == listing["path"]]
-        return rows[-4] if len(rows) >= 10 else None
-
-    found = t.wait("Settings to list its sections", pane_row, 60)
-    app.select(f"path={found['path']}")
+    # The row is chosen by what it reads, never by its place: the list gains panes (Sync, 11-22, moved Privacy & security
+    # off the place this row used to count to), and its AXRow carries no name of its own; the name is on its cell.
+    steps.select_settings_row(t, app, "Privacy & security", 60)
     t.wait("the Privacy & security pane", lambda: steps.shows_anywhere(app, "Encryption") and steps.shows_anywhere(app, "Key backup"), 60)
-    if not found.get("description") and not found.get("title"):
-        t.note("Settings' section rows expose no label through Accessibility; Privacy & security was chosen as the "
-               "fifth of the last nine rows")
     window = t.wait("the Encryption section with its Message keys buttons", lambda: settings_window(app), 90)
     t.wait("the Recovery group to finish loading",
            lambda: not steps.shows_anywhere(app, "Loading your recovery settings") and not steps.shows_anywhere(app, "Checking your"), 120)
@@ -302,10 +308,12 @@ def answer_password_if_asked(t: Row, app: kit.App, user: matrix.User) -> bool:
 
 
 def shown_recovery_key(app: kit.App) -> Optional[str]:
-    """The recovery key the status strip shows once: a static text in the key's base58 groups of four."""
+    """The recovery key Settings shows once: its base58 groups of four, each attribute read on its own with its line
+    breaks taken as spaces, since the rebuilt key card (RecoveryKeyCard) draws the key in three lines of four groups
+    where the earlier status strip drew one line."""
     for node in app.tree():
         for key in ("value", "title", "description"):
-            text = (node.get(key) or "").strip()
+            text = " ".join(str(node.get(key) or "").split())
             if RECOVERY_KEY.match(text):
                 return text
     return None

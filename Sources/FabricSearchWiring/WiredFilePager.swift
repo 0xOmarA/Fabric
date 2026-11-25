@@ -21,6 +21,10 @@ struct WiredFilePager: MessageSearchPaging {
         guard let handle = await parts.searchFile() else {
             throw request.after == nil ? SearchFailure.indexDamaged : SearchFailure.cursorExpired
         }
+        if request.after == nil {
+            // A first page is answered from a file holding everything the store holds now; its later pages keep its moment.
+            await handle.catchUp()
+        }
         let file = handle.file
         let cursor: EngineCursor?
         if let after = request.after {
@@ -55,7 +59,9 @@ struct WiredFilePager: MessageSearchPaging {
                     return .failure(.reader(error))
                 }
                 let state = try WiredMoveState.read(salt: file.identity.salt, in: snapshot)
-                let coverage = try SearchCoverageReading.report(of: request.scope, visible: request.visible, preparing: state.preparing, in: snapshot)
+                let indexed = try snapshot.query(WiredRecordCountQuery.all, NoBindings()).first ?? 0
+                let coverage = try SearchCoverageReading.report(
+                    of: request.scope, visible: request.visible, preparing: state.preparing(indexed: Int(indexed)), in: snapshot)
                 return .success(WiredRead(page: page, coverage: coverage))
             }.value
         } catch {
@@ -89,6 +95,7 @@ struct WiredFilePager: MessageSearchPaging {
         guard let handle = await parts.searchFile() else {
             return nil
         }
+        await handle.catchUp()
         let file = handle.file
         let now = engines.now()
         let me = parts.user

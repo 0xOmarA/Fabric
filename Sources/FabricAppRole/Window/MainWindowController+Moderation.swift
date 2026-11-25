@@ -1,6 +1,6 @@
 internal import AppKit
 internal import FabricAccount
-internal import FabricCore
+package import FabricCore
 internal import FabricPresentation
 internal import FabricRichText
 internal import FabricStore
@@ -110,32 +110,14 @@ extension MainWindowController {
         // exception): in a conversation that is or may be encrypted, the field says so.
         let reasonLine = Self.reasonLine(details.facts?.encryption)
         let roomName = UserText(detailsName(of: room, facts: details.facts, in: session))
-        let question: Confirmation =
-            switch moderation {
-            case .kick where invitation:
-                Confirmation(
-                    message: L10n.moderationCancelInvitationQuestion(name: UserText(name), room: roomName), detail: L10n.moderationCancelInvitationDetail(),
-                    confirmTitle: L10n.moderationCancelInvitationConfirm(), destructive: true)
-            case .kick:
-                Confirmation(
-                    message: L10n.moderationRemoveQuestion(name: UserText(name), room: roomName), detail: L10n.moderationRemoveDetail(),
-                    confirmTitle: L10n.moderationRemoveConfirm(), destructive: true, fieldLine: reasonLine)
-            case .ban:
-                Confirmation(
-                    message: L10n.moderationBanQuestion(name: UserText(name), room: roomName), detail: L10n.moderationBanDetail(),
-                    confirmTitle: L10n.moderationBanConfirm(), destructive: true, fieldLine: reasonLine)
-            case .unban:
-                Confirmation(
-                    message: L10n.moderationUnbanQuestion(name: UserText(name)), detail: L10n.moderationUnbanDetail(),
-                    confirmTitle: L10n.moderationUnbanConfirm())
-            }
+        let question = Self.question(moderation, name: UserText(name), room: roomName, invitation: invitation, reasonLine: reasonLine)
         let surface = session.surface
         let ui = session.ui
         ask(about: room, of: surface.key, details: true) { ui.askWithReason(question, on: detailsQuestionWindow, answer: $0) } answer: { [weak self] answer in
             guard case .confirmed(let reason) = answer, let self else {
                 return
             }
-            self.moderate(user, moderation, reason: UserText(reason), in: room)
+            self.moderate(user, moderation, reason: UserText(reason), in: room, name: UserText(name), invitation: invitation)
         }
     }
 
@@ -146,9 +128,10 @@ extension MainWindowController {
     /// change the server refused is then taken off the room's lane (`FailedIntentDismissal`). A Settings row can hear
     /// whether the server took the change or the attempt ended without applying it.
     func moderate(
-        _ user: UserId, _ moderation: Moderation, reason: UserText, in room: RoomId,
+        _ user: UserId, _ moderation: Moderation, reason: UserText, in room: RoomId, name: UserText? = nil, invitation: Bool = false,
         started: (@MainActor () -> Void)? = nil, completed: (@MainActor (Bool) -> Void)? = nil
     ) {
+        let person = name ?? UserText(user.rawValue)
         guard let session else {
             completed?(false)
             return
@@ -181,7 +164,7 @@ extension MainWindowController {
                         self?.readMembership(of: user, in: room, session: session)
                     }
                     if case .failed(let failure) = result {
-                        ui.inform(RoomAdminCopy.failure(failure), on: self?.detailsQuestionWindow)
+                        ui.inform(Self.refusal(moderation, of: person, invitation: invitation, because: RoomAdminCopy.failure(failure)), on: self?.detailsQuestionWindow)
                         // Said once: the failed change leaves the room's lane, so it holds no later change of the room.
                         await dismissal.dismiss(intent)
                     }
@@ -191,7 +174,11 @@ extension MainWindowController {
                 self?.details.pendingModerations.remove(subject)
                 switch error {
                 case .notPermitted(let refused, let denial):
-                    ui.inform(SlashRefusal(command: refused.command, denial: denial, target: .user(user), names: NoMentionNames()).sentence, on: self?.detailsQuestionWindow)
+                    ui.inform(
+                        Self.refusal(
+                            moderation, of: person, invitation: invitation,
+                            because: SlashRefusal(command: refused.command, denial: denial, target: .user(user), names: NoMentionNames()).sentence),
+                        on: self?.detailsQuestionWindow)
                 case .notRecorded(let failure):
                     Log.ui.error("a moderation could not be recorded: \(cases: failure)")
                     ui.inform(RoomAdminCopy.failure(.storage), on: self?.detailsQuestionWindow)
@@ -199,6 +186,43 @@ extension MainWindowController {
                 completed?(false)
             }
         }
+    }
+
+    /// The question asked before `moderation` of `name` in `room` (an `invitation` withdrawn by a kick), with the Reason
+    /// field's `reasonLine` under the field of every question that takes a reason (DESIGN 3.13.3).
+    package static func question(_ moderation: Moderation, name: UserText, room: UserText, invitation: Bool, reasonLine: String) -> Confirmation {
+        switch moderation {
+        case .kick where invitation:
+            Confirmation(
+                message: L10n.moderationCancelInvitationQuestion(name: name, room: room), detail: L10n.moderationCancelInvitationDetail(),
+                confirmTitle: L10n.moderationCancelInvitationConfirm(), destructive: true, fieldLine: reasonLine,
+                cancelTitle: L10n.moderationKeepInvitation())
+        case .kick:
+            Confirmation(
+                message: L10n.moderationRemoveQuestion(name: name, room: room), detail: L10n.moderationRemoveDetail(),
+                confirmTitle: L10n.moderationRemoveConfirm(), destructive: true, fieldLine: reasonLine)
+        case .ban:
+            Confirmation(
+                message: L10n.moderationBanQuestion(name: name, room: room), detail: L10n.moderationBanDetail(),
+                confirmTitle: L10n.moderationBanConfirm(), destructive: true, fieldLine: reasonLine)
+        case .unban:
+            Confirmation(
+                message: L10n.moderationUnbanQuestion(name: name), detail: L10n.moderationUnbanDetail(),
+                confirmTitle: L10n.moderationUnbanConfirm())
+        }
+    }
+
+    /// What a refused `moderation` of `person` says: the action and the person first, then `reason`, the server's or the
+    /// rules' sentence, so the alert never shows a reason alone with nothing naming what was refused (C-425).
+    package static func refusal(_ moderation: Moderation, of person: UserText, invitation: Bool, because reason: String) -> String {
+        let refused =
+            switch moderation {
+            case .kick where invitation: L10n.moderationRefusedCancelInvitation(name: person)
+            case .kick: L10n.moderationRefusedRemove(name: person)
+            case .ban: L10n.moderationRefusedBan(name: person)
+            case .unban: L10n.moderationRefusedUnban(name: person)
+            }
+        return refused + " " + reason
     }
 
     /// The line under the reason field of Remove and Ban: "The reason is not encrypted." unless the conversation is known

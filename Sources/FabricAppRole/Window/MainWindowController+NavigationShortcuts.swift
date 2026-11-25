@@ -142,7 +142,7 @@ extension MainWindowController {
     }
 
     /// Shows the grouped Unreads view and keeps it open on repeated presses.
-    private func openAllUnreads() {
+    func openAllUnreads() {
         guard let session, !session.listView.showsUnreads else { return }
         closeSearch()
         if split.listItem.isCollapsed {
