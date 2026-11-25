@@ -3146,7 +3146,7 @@ For readers of citations to revision 2's 2.9:
 | Token | Value | Use |
 |-------|-------|-----|
 | `quick` | 0.15 s ease out | crossfades, status text changes, hover fills, the hover bar's materialise, the sticky date pill's detach, jump pills in and out, marks appearing, chevrons turning |
-| `standard` | 0.25 s ease out | the right card sliding in from the trailing edge while the conversation card narrows (the gutter stays 8), the composer's growth morph, the composer becoming the inline editor, the list pane collapsing and returning, the icon-only snap, sections collapsing, row inserts |
+| `standard` | 0.25 s ease out | the composer's growth morph, the composer becoming the inline editor, the list pane collapsing and returning, the icon-only snap, sections collapsing, row inserts |
 | `reactionAdd` | 0.15 s ease out, from scale 0.9 | a new reaction pill, or a pill that becomes the user's; its count rolls 4 pt vertically |
 | `typingCycle` | 1.2 s; three dots at phase 0, 0.2 and 0.4 s; opacity 0.35 to 1 | typing dots in the typing line and in a list row's trailing slot |
 | `jumpFlash` | 1 s | a message reached from search, a link (in a message or from another app), a thread reply, Mentions, Pins or a quote shows the jump flash tint and bar for 1 s, then nothing of it: no tint stays (owner, 2026-11-17) |
@@ -3155,6 +3155,7 @@ For readers of citations to revision 2's 2.9:
 | `hoverBarLinger` | 0.1 s | the hover bar goes this long after the pointer leaves both the row and the bar |
 | `tooltipDelay` | 0.5 s | hover bar and rail tooltips ("Reply in Thread ⇧⌘R"); elsewhere the system's delay |
 | `loadingDelay` | 0.15 s | nothing is drawn, then skeletons (3.0) |
+| `threadRepliesWait` | 0.5 s | a thread opened beside the conversation waits at most this long for the replies its root counts (from the store or the server), so the panel's first frame holds them; then it shows what it has |
 | `pendingDelay` | 2 s | a send waits this long before its row shows "Sending…" [S12] |
 | `offlineDelay` | 3 s | the offline health line appears this long after the condition starts; every other line at once |
 | `controlsHide` | 3 s pointer idle, then fade `standard` | call controls |
