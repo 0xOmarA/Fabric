@@ -41,15 +41,6 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     }
     /// The lines drawn, once prepared.
     private var prepared: PreparedText?
-    /// The row's measured clip for a long body, when it offers Show More.
-    var bodyFold: MessageBodyInk.Fold? {
-        didSet {
-            if bodyFold != oldValue {
-                regions = nil
-                needsDisplay = true
-            }
-        }
-    }
     /// The accessibility elements of the shown text's links and pills, kept while it shows (`regionElements`).
     private var regions: (text: PreparedText, revealed: Set<SpoilerID>, elements: [(InteractiveRegion, TextRegionElement)])?
     /// The selected text.
@@ -537,13 +528,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         guard let prepared, let context = NSGraphicsContext.current?.cgContext else {
             return
         }
-        if let bodyFold {
-            MessageBodyInk.drawFolded(in: bounds, layout: bodyFold, context: context) {
-                draw(prepared, in: dirtyRect, context: context)
-            }
-        } else {
-            draw(prepared, in: dirtyRect, context: context)
-        }
+        draw(prepared, in: dirtyRect, context: context)
     }
 
     /// Paints exactly the lines passed by the layout engine, in the component's current clip.
@@ -842,9 +827,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
                     guard !Self.isCovered(region, in: prepared, revealed: shown) else {
                         return nil
                     }
-                    let regionFrame = region.rects.reduce(NSRect.null) { $0.union($1.cgRect) }
-                    let rect = bodyFold == nil ? regionFrame : regionFrame.intersection(bounds)
-                    guard !rect.isEmpty else { return nil }
+                    let rect = region.rects.reduce(NSRect.null) { $0.union($1.cgRect) }
                     return (region, TextRegionElement(label: prepared.text(in: region.range), target: region.target, rect: rect, view: self))
                 case .spoiler, .disclosure:
                     return nil
