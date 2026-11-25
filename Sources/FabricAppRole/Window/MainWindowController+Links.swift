@@ -70,7 +70,8 @@ extension MainWindowController {
         }
     }
 
-    /// What the delete modal shows of `event`: its row's sender, time and words, read from the card that shows it.
+    /// What a sheet about `event` shows of it (the delete modal, Forward…): its row's sender, time and words, read from the
+    /// card that shows it.
     func deletePreview(of event: EventId) -> MessagePreview {
         [messageTimeline, timeline, threadCard.timeline].lazy.compactMap { $0.messagePreview(of: event) }.first
             ?? MessagePreview(sender: "", senderID: "", time: "", text: "")
