@@ -266,7 +266,6 @@ struct ConversationSwitchEveryFrameCompositionTests {
         try await open.showRoomWithRows(open.rooms[0])
         var frames = [Self.frame(open, underPicture: nil, before: nil)]
         let before = frames[0]
-        /// Reads the window and keeps the frame when it differs from the last.
         func record() {
             let now = Self.frame(open, underPicture: open.window.paneCurtainShows ? "Room 0" : nil, before: before)
             if frames.last != now { frames.append(now) }
