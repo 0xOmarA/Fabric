@@ -355,7 +355,8 @@ package final class InlineEditorButton: ContentButtonView {
             return ContentButtonColours(
                 fill: FabricColor.resolved(fill, in: design).color,
                 ink: FabricColor.resolved(ink, in: design).color,
-                edge: outlined ? FabricColor.resolved(.composerEditButtonEdge, in: design).color : nil)
+                edge: outlined ? FabricColor.resolved(.composerEditButtonEdge, in: design).color : nil,
+                keepsInkWhenDisabled: true)
         }
         super.init(
             .title(title, font), metrics: metrics, edgeLayer: edge,

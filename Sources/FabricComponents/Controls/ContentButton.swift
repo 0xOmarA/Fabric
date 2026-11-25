@@ -149,14 +149,21 @@ package struct ContentButtonColours {
     package let focus: NSColor?
     /// The opacity for this availability and role.
     package let opacity: CGFloat?
+    /// Whether `ink` is already the title's colour while the button is disabled (a role such as `primaryDisabledText`,
+    /// measured for contrast on its disabled fill), so the title is drawn in it as given and AppKit's own dimming of a
+    /// disabled title (half its alpha) is not laid on top.
+    package let keepsInkWhenDisabled: Bool
 
     /// Resolves one reachable drawing state in the current appearance.
-    package init(fill: NSColor?, ink: NSColor, edge: NSColor? = nil, focus: NSColor? = nil, opacity: CGFloat? = nil) {
+    package init(
+        fill: NSColor?, ink: NSColor, edge: NSColor? = nil, focus: NSColor? = nil, opacity: CGFloat? = nil, keepsInkWhenDisabled: Bool = false
+    ) {
         self.fill = fill
         self.ink = ink
         self.edge = edge
         self.focus = focus
         self.opacity = opacity
+        self.keepsInkWhenDisabled = keepsInkWhenDisabled
     }
 }
 
@@ -174,6 +181,14 @@ package final class ContentButtonPalette {
 /// The native C67 button. The button measures its face, configures its target, and paints the same face for text and icons.
 /// The existing inside-edge helper is supplied as a layer so it can be shared by sheets and other controls.
 open class ContentButtonView: ActionButtonView {
+    /// The cell that draws a disabled title in its palette's ink when the palette asks for it.
+    override open class var cellClass: AnyClass? {
+        get { ContentButtonCell.self }
+        set {}
+    }
+
+    /// Whether the current palette gives the disabled title its final ink (`ContentButtonColours.keepsInkWhenDisabled`).
+    package private(set) var keepsInkWhenDisabled = false
     /// The measured placement.
     package let metrics: ContentButtonMetrics
     /// The current typography or icon.
@@ -407,6 +422,7 @@ open class ContentButtonView: ActionButtonView {
     private func applyLook() {
         let colours = palette.resolve(effectiveAppearance, faceState, isEnabled)
         placeDecoration(colours)
+        keepsInkWhenDisabled = colours.keepsInkWhenDisabled
         if let opacity = colours.opacity { alphaValue = opacity }
         contentTintColor = colours.ink
         if case .title(_, let font) = content {
@@ -423,5 +439,18 @@ open class ContentButtonView: ActionButtonView {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
         return paragraph
+    }
+}
+
+/// A content button's cell: like AppKit's, but a disabled title whose palette already gives it its disabled ink is drawn
+/// in that ink, not dimmed again (DESIGN C67: a disabled primary title keeps 4.5:1 on its disabled fill).
+final class ContentButtonCell: NSButtonCell {
+    /// Draws `title` as given when the button keeps its ink while disabled; otherwise as AppKit does.
+    override func drawTitle(_ title: NSAttributedString, withFrame frame: NSRect, in controlView: NSView) -> NSRect {
+        guard !isEnabled, let button = controlView as? ContentButtonView, button.keepsInkWhenDisabled else {
+            return super.drawTitle(title, withFrame: frame, in: controlView)
+        }
+        title.draw(with: frame, options: [.usesLineFragmentOrigin, .usesFontLeading])
+        return frame
     }
 }
