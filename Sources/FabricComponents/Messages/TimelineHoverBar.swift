@@ -1,7 +1,8 @@
 package import AppKit
 
 /// The hover bar of a conversation card (DESIGN.md C51, message actions, `message-actions/001`, `006`,
-/// `messages/003`): one 40 pt Liquid Glass bar, a rectangle with 6 pt corners and a 1 pt `hairline` edge, holding
+/// `messages/003`): one 40 pt Liquid Glass bar filled with the card's surface (solid, as Slack's: V2N-21), a rectangle
+/// with 6 pt corners and a 1 pt `hairline` edge, holding
 /// 32 pt cells with 15 pt symbols, floating over the hovered or keyboard-selected message: the recent emoji, a
 /// separator, then cells in reading order, Add Reaction, Reply in Thread and Forward, then Reply (Matrix's
 /// rich reply, in the place of Slack's Save, which Matrix has no counterpart of) and More, Slack's upright ⋮ with no
@@ -113,7 +114,7 @@ package final class TimelineHoverBar: NSView {
 
     /// An empty bar.
     package init(
-        title: String, ink: NSColor, hoverInk: NSColor, edgeInk: NSColor, emojiFont: NSFont,
+        title: String, ink: NSColor, hoverInk: NSColor, edgeInk: NSColor, surface: NSColor, emojiFont: NSFont,
         cellContent: @escaping (Cell) -> CellContent
     ) {
         labelInk = ink
@@ -121,7 +122,7 @@ package final class TimelineHoverBar: NSView {
         self.edgeInk = edgeInk
         self.emojiFont = emojiFont
         self.cellContent = cellContent
-        content = HoverBarContent(edgeInk: edgeInk)
+        content = HoverBarContent(edgeInk: edgeInk, surface: surface)
         super.init(frame: .zero)
         identifier = Self.identifier
         glass.cornerRadius = Self.cornerRadius
@@ -284,24 +285,31 @@ final class HoverBarContent: NSView {
 
     /// The native ink used on the glass edge and separators.
     private let edgeInk: NSColor
+    /// The card's surface, filling the bar inside its edge so nothing under it shows through (V2N-21).
+    private let surface: NSColor
 
-    /// The glass content and its border colour.
-    init(edgeInk: NSColor) {
+    /// The glass content, its border colour and its fill.
+    init(edgeInk: NSColor, surface: NSColor) {
         self.edgeInk = edgeInk
+        self.surface = surface
         super.init(frame: .zero)
     }
 
     /// The glass content is built in code.
     required init?(coder: NSCoder) { nil }
 
-    /// The separators and the edge.
+    /// The fill, the separators and the edge. The bar fills its shape with the card's surface, as Slack's bar is solid:
+    /// over a narrow window it lies on the words of the message above, which showed between its cells through the glass
+    /// alone and left two rows unreadable (V2N-21).
     override func draw(_ dirtyRect: NSRect) {
+        let radius = TimelineHoverBar.cornerRadius
+        surface.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
         edgeInk.setFill()
         let height = TimelineHoverBar.separatorHeight
         for x in separators {
             CGRect(x: x, y: (bounds.height - height) / 2, width: HoverBarMetrics.stroke, height: height).fill()
         }
-        let radius = TimelineHoverBar.cornerRadius
         let halfStroke = HoverBarMetrics.stroke / 2
         let edge = NSBezierPath(roundedRect: bounds.insetBy(dx: halfStroke, dy: halfStroke), xRadius: radius - halfStroke, yRadius: radius - halfStroke)
         edge.lineWidth = HoverBarMetrics.stroke
