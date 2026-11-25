@@ -20,13 +20,13 @@ package enum SpaceBrowserLayout {
     /// The title font's point size.
     package static let groupTitleSize: CGFloat = 13
     /// Inset between the list column and the top or bottom of the document.
-    private static let listInset: CGFloat = 16
+    package static let listInset: CGFloat = 16
     /// Maximum measure of the grouped list.
     private static let listMeasure: CGFloat = 760
     /// The listing's horizontal margin and title inset.
     private static let pageInset: CGFloat = 20
     /// The Join All band's reserved height.
-    private static let bandHeight: CGFloat = 56
+    package static let bandHeight: CGFloat = 56
     /// Full height of the header with a secondary line.
     private static let headerHeight: CGFloat = 78
     /// Offset to the title's baseline centre.
