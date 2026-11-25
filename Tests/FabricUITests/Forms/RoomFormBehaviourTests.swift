@@ -289,6 +289,53 @@ struct RoomFormBehaviourTests {
         #expect(model.state == .finished([InviteResult(user: Self.ava, outcome: .invited), InviteResult(user: Self.carol, outcome: .invited)]))
     }
 
+    /// Two invitations fail; the Try Again on Carol's row invites Carol alone: Bob's row still says it failed and keeps
+    /// its own Try Again, and the rows keep the order the people were typed in (C-83).
+    @Test func tryAgainOnOneRowInvitesOnlyThatPerson() async throws {
+        // Arrange
+        let tries = Captured<UserId>()
+        var script = ScriptedRoomGateways.Script()
+        script.invite = { user in
+            guard user != Self.ava else {
+                return .invited
+            }
+            tries.append(user)
+            return tries.values.filter { $0 == user }.count == 1 ? .failed(.storage) : .invited
+        }
+        let gateways = ScriptedRoomGateways(script)
+        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
+        let sheet = InviteSheetController(model: model, title: InviteTitle(name: "lobby", glyph: .number)) {}
+        _ = NSWindow(contentViewController: sheet)
+        sheet.prefill([PersonToken(user: Self.ava, name: "Ava"), PersonToken(user: Self.bob, name: "Bob"), PersonToken(user: Self.carol, name: "Carol")])
+        sheet.add()
+        await model.settled()
+        Self.apply(sheet)
+        let carolRow = try #require(sheet.resultRows.first { $0.accessibilityLabel()?.hasPrefix("Carol") == true })
+        let carolRetry = try #require(Self.buttons(in: carolRow).first { $0.title == FormsCopy.tryAgain })
+
+        // Act
+        carolRetry.performClick(nil)
+        await model.settled()
+        Self.apply(sheet)
+        let order = sheet.resultRows.map { String(($0.accessibilityLabel() ?? "").prefix(while: { $0 != "," })) }
+        let bobRow = sheet.resultRows.first { $0.accessibilityLabel()?.hasPrefix("Bob") == true }
+        let bobRetries = bobRow.map { Self.buttons(in: $0).filter { $0.title == FormsCopy.tryAgain }.count } ?? 0
+
+        // Assert
+        #expect(gateways.asked == ["invite @ava:example.org", "invite @bob:example.org", "invite @carol:example.org", "invite @carol:example.org"])
+        #expect(order == ["Ava", "Bob", "Carol"], "\(order)")
+        #expect(bobRetries == 1, "Bob's failed row lost its Try Again")
+        #expect(model.state == .finished([
+            InviteResult(user: Self.ava, outcome: .invited), InviteResult(user: Self.bob, outcome: .failed(.storage)),
+            InviteResult(user: Self.carol, outcome: .invited),
+        ]))
+    }
+
+    /// Every button under `root`.
+    private static func buttons(in root: NSView) -> [NSButton] {
+        root.subviews.flatMap { child in [child as? NSButton].compactMap { $0 } + buttons(in: child) }
+    }
+
     /// First focus keeps a wrapped saved topic visible and leaves room to type on the third line.
     @Test func aSelectedTopicKeepsThreeLinesInsideItsFieldEditor() throws {
         // Arrange

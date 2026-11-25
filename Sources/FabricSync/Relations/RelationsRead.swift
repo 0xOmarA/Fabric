@@ -257,7 +257,7 @@ package struct ThreadSummary: Sendable, Equatable {
     package let latest: EventId
     /// Whether the user sent the root or a reply.
     package let participation: Participation
-    /// The commit that first stored the latest reply; the thread list's order.
+    /// The commit that first stored the latest reply; the thread list's order among equal reply times.
     package let activityCommit: Int64
 }
 

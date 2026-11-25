@@ -519,7 +519,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             let collapsed = rows + [.poll(fields: fields, viewport: 0)]
             let fixed = ComposerLayout.glassHeightWithoutText(fillRows: collapsed, chipRows: chipRows) + ComposerLayout.lineHeight
             let viewport = ComposerPollChoiceList.viewportHeight(
-                target: cardHeight * ComposerLayout.capShare - fixed, available: cardHeight - ComposerLayout.bottomInset - fixed)
+                target: cardHeight * ComposerLayout.capShare - fixed, available: cardHeight - ComposerLayout.bottomInset - fixed, fields: fields)
             rows.append(.poll(fields: fields, viewport: viewport))
         } else if formattingShown {
             // The poll editor hides the tools, Aa's bar with them (C44).
@@ -1021,7 +1021,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
                 if let focused { self?.removeChip(focused) }
             }
         case .reviewDevices:
-            guard trustCopy != nil, trustCopy?.showsPeople.isEmpty != false, reviewDevices != nil else { return nil }
+            guard trustCopy?.offersReview == true, reviewDevices != nil else { return nil }
             return { [weak self] in self?.reviewTrust(nil) }
         case .showPeople:
             guard trustCopy?.showsPeople.isEmpty == false, showPeople != nil else { return nil }

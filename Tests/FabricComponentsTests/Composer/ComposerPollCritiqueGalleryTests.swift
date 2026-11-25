@@ -14,17 +14,37 @@ struct ComposerPollCritiqueGalleryTests {
         host.addSubview(list)
 
         // Act
-        let viewport = ComposerPollChoiceList.viewportHeight(target: 16, available: 200)
-        let standardViewport = ComposerPollChoiceList.viewportHeight(target: 164.8, available: 400)
+        let viewport = ComposerPollChoiceList.viewportHeight(target: 16, available: 200, fields: 20)
+        let standardViewport = ComposerPollChoiceList.viewportHeight(target: 164.8, available: 400, fields: 20)
         list.place(width: 320, bandHeight: 43 + viewport, fields: 20)
         let bitmap = try #require(ComponentGallery.bitmap(size: host.frame.size, appearance: appearance) { _ in host })
 
         // Assert
         #expect(bitmap.pixelsHigh == 330)
-        #expect(list.frame == CGRect(x: 0, y: 36, width: 320, height: 32))
+        #expect(list.frame == CGRect(x: 0, y: 36, width: 320, height: viewport))
+        #expect(viewport == ComposerPollChoiceList.contentHeight(fields: 2) + ComposerPollChoiceList.fieldGap + ComposerPollChoiceList.fieldHeight / 2)
         #expect(list.choices.frame.height == 754)
         #expect(standardViewport == 146)
         #expect(list.hasVerticalScroller)
+    }
+
+    /// In a short composer (a 760 × 480 window) the choices still show at least two whole fields, and half of a third
+    /// where the poll has more, so a person sees that the choices go on; a two-choice poll shows exactly its two (A134).
+    @Test func aShortComposerShowsTwoChoicesAndACutThird() {
+        // Arrange
+        let two = ComposerPollChoiceList.contentHeight(fields: 2)
+        let cut = two + ComposerPollChoiceList.fieldGap + ComposerPollChoiceList.fieldHeight / 2
+
+        // Act
+        let twoChoices = ComposerPollChoiceList.viewportHeight(target: 16, available: 300, fields: 2)
+        let threeChoices = ComposerPollChoiceList.viewportHeight(target: 16, available: 300, fields: 3)
+        let twentyChoices = ComposerPollChoiceList.viewportHeight(target: 16, available: 300, fields: 20)
+        let noRoom = ComposerPollChoiceList.viewportHeight(target: 16, available: 40, fields: 20)
+
+        // Assert
+        #expect(twoChoices == two)
+        #expect(threeChoices == cut && twentyChoices == cut)
+        #expect(noRoom == 40)
     }
 
     /// B-100: a new choice fills the reserved space without moving or narrowing the choice being edited.

@@ -65,7 +65,7 @@ struct ThreadSummaryValue: Sendable, Equatable {
     let latest: EventNid
     /// Whether the user sent the root or a reply.
     let participation: Participation
-    /// The commit that first stored the latest reply; the thread list orders by it, never by timestamps.
+    /// The commit that first stored the latest reply; the thread list orders by it among equal reply times.
     let activityCommit: Int64
 }
 

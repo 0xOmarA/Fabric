@@ -35,11 +35,11 @@ struct CenteredTextCoverageTests {
         "ToolbarSearchField": "everySearchFieldCentresItsLineAndItsInsertionPoint",
         "SearchResultBadge": "everyOneLineComponentCentresItsText",
         "ReactionSearchField": "everySearchFieldCentresItsLineAndItsInsertionPoint",
+        "AppKitFormSurface": "everySearchFieldCentresItsLineAndItsInsertionPoint",
     ]
 
     /// Components that show one line of text in a box and are not measured yet: the section's report lists them as left.
     static let pending: Set<String> = [
-        "MessageBodyExpandButton",
         "FormFileChoice",
         "HeaderFocusControl",
         "MessageReactionStripView",
@@ -212,7 +212,6 @@ struct CenteredTextCoverageTests {
         "ThreadReplyPlacement",
         "DetailsDisclosureMark",
         "HealthDetail",
-        "AppKitFormSurface",
         "UnreadBannerClearance",
         "MessageRowMark",
         "AttachmentRemoveControl",
