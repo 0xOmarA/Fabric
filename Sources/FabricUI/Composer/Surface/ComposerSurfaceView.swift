@@ -201,6 +201,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package private(set) var replacement: (any ComposerReplacementBar)?
     /// The card's height the composer was last sized for, which caps its growth.
     private var cardHeight = ComposerFieldMetrics.defaultCardHeight
+    /// The scrolling text field's height at the last layout, so a box that grew or shrank shows its caret's line again.
+    private var laidOutTextHeight: CGFloat = 0
     /// The window's key notifications.
     private var keyObservers: [NotificationObservation] = []
     /// The reads of video chips' first frames.
@@ -890,6 +892,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             if view.frame.height < textFrame.height {
                 view.frame.size.height = textFrame.height
             }
+            if textFrame.height < laidOutTextHeight {
+                // The box shrank: its caret's line stays in view (a box that grows only shows more).
+                view.caretToReveal = true
+            }
+            laidOutTextHeight = textFrame.height
+            view.revealCaretIfNeeded()
         }
         layoutPlaceholder(in: textFrame)
         chipScroll.place(
