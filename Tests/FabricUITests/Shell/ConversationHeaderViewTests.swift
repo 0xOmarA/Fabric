@@ -608,6 +608,28 @@ struct HeaderInkTests {
         #expect(header.underline.frame.maxX == tabs[0].maxX + 8.5)
     }
 
+    /// Each tab takes a click over the tab row's height, not only on its ink: 12 pt above and below the label's centre
+    /// the header's hit test finds the tab (B-29, B-115: clicks 6 pt above and below Threads chose nothing).
+    @Test func eachTabTakesClicksOverTheRowsHeight() throws {
+        // Arrange
+        let (header, _) = try Self.drawn(ConversationHeaderViewTests.room("!a"))
+        let centre = ConversationHeaderView.height - 1 - ConversationHeaderView.tabCentreAboveHairline
+
+        // Act
+        var misses: [String] = []
+        for tab in header.tabs where !tab.isHidden {
+            for dy in [-12.0, 0, 12] {
+                let point = CGPoint(x: tab.frame.midX, y: centre + dy)
+                if header.hitTest(header.convert(point, to: header.superview)) !== tab {
+                    misses.append("\(tab.title) at \(dy)")
+                }
+            }
+        }
+
+        // Assert
+        #expect(misses.isEmpty, "\(misses)")
+    }
+
     /// A pin that arrives while the pointer rests on Files does not move Files under it: the count waits until the
     /// pointer leaves the tabs, and then Pins shows it with the tabs spaced as before (B-21: Files moved 9 pt).
     @Test func aPinCountWaitsWhileThePointerRestsOnATab() throws {

@@ -1186,7 +1186,10 @@ package final class ConversationHeaderView: NSView {
             (button.cell as? HeaderTabCell)?.symbolOnly = compact
             button.toolTip = compact ? tab.label : nil
             button.sizeToFit()
-            button.frame = CGRect(x: x, y: (labelCentre - button.frame.height / 2).rounded(), width: button.frame.width, height: button.frame.height)
+            // The tab takes clicks over the row's whole height, its ink centred where it was (B-29, B-115: a click 6 pt
+            // above or below the label chose nothing, the target being the ink's 16 to 18 pt).
+            let tall = 2 * Self.tabCentreAboveHairline
+            button.frame = CGRect(x: x, y: (labelCentre - tall / 2).rounded(), width: button.frame.width, height: tall)
             button.setVoiceOverValue(selected)
             if selected {
                 underlined = true
