@@ -437,7 +437,16 @@ package final class ConversationHeaderView: NSView {
     /// Shows a menu a header button opens, under the button: AppKit's pop-up in the app; a test replaces it to read the
     /// menu a press routes to without popping it.
     package var presentMenu: @MainActor (NSMenu, NSView) -> Void = { menu, button in
-        menu.popUp(positioning: nil, at: CGPoint(x: 0, y: button.bounds.maxY + 4), in: button)
+        menu.popUp(positioning: nil, at: ConversationHeaderView.menuOrigin(menuWidth: menu.size.width, under: button), in: button)
+    }
+
+    /// Where a header button's menu opens, in the button's coordinates: under it, its trailing edge on the button's
+    /// trailing edge, so a menu of the header's trailing controls opens into the window and never hangs past its edge
+    /// (A98: the bell's 225 pt menu opened from the bell's leading edge and hung 125 pt over the desktop).
+    package static func menuOrigin(menuWidth: CGFloat, under button: NSView) -> CGPoint {
+        // A right-to-left menu already opens from the point towards the leading side, into the window.
+        let x = button.userInterfaceLayoutDirection == .rightToLeft ? 0 : button.bounds.maxX - menuWidth
+        return CGPoint(x: x, y: button.bounds.maxY + 4)
     }
     /// Opens the conversation's details (the title button).
     package var onDetails: () -> Void = {}

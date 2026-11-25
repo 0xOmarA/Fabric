@@ -630,6 +630,23 @@ struct HeaderInkTests {
         #expect(misses.isEmpty, "\(misses)")
     }
 
+    /// The bell's menu opens with its trailing edge on the bell's, into the window (A98: a 225 pt menu opened from the
+    /// bell's leading edge hung 125 pt past the window's edge).
+    @Test func theBellsMenuOpensIntoTheWindow() throws {
+        // Arrange
+        let (header, _) = try Self.drawn(ConversationHeaderViewTests.room("!a"))
+        let bell = header.bell
+
+        // Act
+        let origin = ConversationHeaderView.menuOrigin(menuWidth: 225, under: bell)
+        let menuMaxX = bell.convert(CGPoint(x: origin.x + 225, y: 0), to: header).x
+        let bellMaxX = bell.convert(CGPoint(x: bell.bounds.maxX, y: 0), to: header).x
+
+        // Assert
+        #expect(abs(menuMaxX - bellMaxX) <= 0.5, "\(menuMaxX) vs \(bellMaxX)")
+        #expect(menuMaxX <= header.bounds.maxX)
+    }
+
     /// A pin that arrives while the pointer rests on Files does not move Files under it: the count waits until the
     /// pointer leaves the tabs, and then Pins shows it with the tabs spaced as before (B-21: Files moved 9 pt).
     @Test func aPinCountWaitsWhileThePointerRestsOnATab() throws {
