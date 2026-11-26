@@ -84,9 +84,20 @@ package final class PopoverListController: NSViewController {
         return window.firstResponder === list
     }
 
-    /// Places the current state in the retained popover root.
+    /// The opaque card fill under the list: the popover's own material is translucent, and the conversation behind it
+    /// showed through the voters' rows (V1N-16).
+    package let fill: FormSurfaceView = {
+        let fill = FormSurfaceView(fill: .cardBackground, edge: nil, radius: 0)
+        fill.translatesAutoresizingMaskIntoConstraints = true
+        fill.autoresizingMask = [.width, .height]
+        return fill
+    }()
+
+    /// Places the current state in the retained popover root, over its opaque fill.
     override package func loadView() {
         let root = NSView(frame: NSRect(origin: .zero, size: presentationSize))
+        fill.frame = root.bounds
+        root.addSubview(fill)
         render(in: root)
         view = root
     }

@@ -169,6 +169,31 @@ struct PollDetailsTests {
         #expect(closed == 1)
     }
 
+    /// Ledger V1N-16: the popover's own material is translucent, and the conversation behind it showed through the
+    /// voters' rows. Every pixel of the list, its rows and the gaps between them, is opaque, in light and dark.
+    @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
+    func theListIsOpaque(_ appearance: NSAppearance.Name) throws {
+        // Arrange
+        let content = PopoverListContent(
+            title: "Poll Details",
+            groups: [PopoverListGroup(title: "Tuesday", count: 2, rows: [PopoverListRow(user: "@a:x", name: "Ava"), PopoverListRow(user: "@b:x", name: "Ben")]),
+                     PopoverListGroup(title: "No Votes", count: 0, rows: [])])
+        let list = PopoverListController(content: content)
+        list.loadView()
+        list.view.appearance = NSAppearance(named: appearance)
+        list.view.layoutSubtreeIfNeeded()
+
+        // Act
+        let bitmap = try #require(list.view.bitmapImageRepForCachingDisplay(in: list.view.bounds))
+        list.view.cacheDisplay(in: list.view.bounds, to: bitmap)
+        let clear = (0..<bitmap.pixelsHigh).flatMap { y in (0..<bitmap.pixelsWide).map { x in (x, y) } }
+            .filter { (bitmap.colorAt(x: $0.0, y: $0.1)?.alphaComponent ?? 0) < 1 }
+
+        // Assert
+        #expect(bitmap.pixelsWide > 0 && bitmap.pixelsHigh > 0)
+        #expect(clear.isEmpty, "\(clear.count) of \(bitmap.pixelsWide * bitmap.pixelsHigh) pixels see through, the first at \(clear.prefix(3))")
+    }
+
     /// The opened list takes the keyboard from the field that had it and keeps it when its content is replaced (B-109:
     /// the composer kept it, so the first Tab opened Search under the popover).
     @Test func openedListTakesTheKeyboardAndKeepsItAcrossContent() throws {
