@@ -398,11 +398,13 @@ package final class AccountUIScope {
         }
     }
 
-    /// Offers the conversations of `choices` on `window` for the account (Forward…); as `confirm`.
+    /// Offers the conversations of `choices` on `window` for the account (Forward…) under `message`; as `confirm`.
     @discardableResult
-    package func chooseConversation(from choices: [ConversationChoice], on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void) -> ShownPrompt? {
+    package func chooseConversation(
+        from choices: [ConversationChoice], about message: ForwardSubject?, on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
+    ) -> ShownPrompt? {
         return ask(.question) { [prompts] answered in
-            prompts.chooseConversation(from: choices, on: window) { choice in
+            prompts.chooseConversation(from: choices, about: message, on: window) { choice in
                 answered { answer(choice) }
             }
         }
