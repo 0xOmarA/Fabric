@@ -32,6 +32,31 @@ struct ProfileCardTests {
         #expect(message.isPrimary && !profile.isPrimary)
     }
 
+    /// C-431: a card opened from a conversation where the person is an admin says so on a line of its own after Local
+    /// Time, in the lines' type, and the card grows by that line; a person with no role gets no such line.
+    @Test func theCardSaysThePersonsRoleInTheConversation() throws {
+        // Arrange
+        let plain = Self.card()
+        let admin = ProfileCardController(content: ProfileCardContent(
+            name: "Zoe Maxwell", userID: "@zoe:example.org", avatar: .person("@zoe:example.org"), isVerified: false, presence: .online,
+            status: "In a meeting", localTime: "11:23 PM", offersMessage: true, role: "Admin")) { _ in }
+
+        // Act
+        for card in [plain, admin] {
+            card.view.layoutSubtreeIfNeeded()
+        }
+        let line = (admin.view as? ProfileCardView)?.roleLine
+        let local = admin.view.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue.contains("11:23 PM") }
+
+        // Assert
+        let role = try #require(line, "the admin's card has no role line")
+        let time = try #require(local)
+        #expect(role.stringValue == "Admin" && !role.isHidden && role.font?.pointSize == time.font?.pointSize)
+        #expect(role.frame.minY >= time.frame.maxY, "the role \(role.frame) is not after Local Time \(time.frame)")
+        #expect(admin.view.frame.height > plain.view.frame.height)
+        #expect((plain.view as? ProfileCardView)?.roleLine == nil)
+    }
+
     /// 340 pt wide; the 72 pt photo 16 pt in; the name in 15 pt and the user ID in 12 pt beside it; two 28 pt buttons
     /// 148 pt wide, 18 pt in and 8 pt apart, titled in 13 pt; 16 pt under them.
     @Test func cardTakesSlacksCurrentSizes() throws {
