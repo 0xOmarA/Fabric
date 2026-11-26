@@ -107,6 +107,33 @@ struct SearchPageViewTests {
         }
     }
 
+    /// V3N-7: the lines under the filters read from the layout's leading edge as the filters do: right to left, "Sorted
+    /// by", its sort, the count and the coverage note with its shield take the mirrored places of the left-to-right
+    /// page. Fails if one keeps its left-to-right place (the shield stood at the left, 1,200 pt from its sentence).
+    @Test func theLinesUnderTheFiltersMirrorRightToLeft() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        page.view.frame.size = CGSize(width: 900, height: 600)
+        await Self.shown(page)
+        let lines: [NSView] = [page.sortedBy, page.sortButton, page.countLine, page.noteGlyph, page.note].filter { !$0.isHidden }
+        page.document.userInterfaceLayoutDirection = .leftToRight
+        page.refresh()
+        let left = lines.map(\.frame)
+
+        // Act
+        page.document.userInterfaceLayoutDirection = .rightToLeft
+        page.refresh()
+        let right = lines.map(\.frame)
+        let width = page.document.bounds.width
+
+        // Assert
+        #expect(lines.count >= 3, "\(lines.map { type(of: $0) })")
+        for (view, (one, other)) in zip(lines, zip(left, right)) {
+            #expect(one.minY == other.minY && one.size == other.size, "\(type(of: view))")
+            #expect(abs(one.minX + other.maxX - width) <= 1, "\(type(of: view)) at \(one.minX) left to right and \(other.minX) right to left")
+        }
+    }
+
     /// The title and the reused In chip share the current query's subscription, including after it is cleared.
     @Test func inChipAndTitleShareTheCurrentConversationPhoto() throws {
         // Arrange
