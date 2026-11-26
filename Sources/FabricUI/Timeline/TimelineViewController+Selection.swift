@@ -1,4 +1,4 @@
-internal import AppKit
+package import AppKit
 internal import FabricPresentation
 
 /// A drag selection that leaves the message it started in goes on through the messages it reaches, as a transcript in
