@@ -55,9 +55,10 @@ struct CorpusRowRenders {
     /// messages, that room's own words among them (the list pane and the shell alone pass the other checks, so only
     /// these fail when the room is not shown). Every media read was answered 200, each medium the row's room shows was
     /// read by its own ID, and the row's own content is drawn: what only that row seeds, so a case passes only on its
-    /// own row's data. Row 14's directory form is read from its sidecar: the room's name is drawn outside the search field,
-    /// and one button titled Ask to Join (Knock Club's topic is "Ask to join" too, so the button is told apart as a
-    /// control), each with ink in its frame, so a form drawn empty, stale or offering Join fails. Each render's audits are written to
+    /// own row's data. Row 14's directory page is read from its sidecar: the room's name is drawn outside the search field,
+    /// and its row offers one View, which opens the preview that asks to join (B-88), and no Ask to Join or Join of its own
+    /// (Knock Club's topic is "Ask to join" too, so the buttons are told apart as controls), each with ink in its frame,
+    /// so a page drawn empty, stale or offering Join fails. Each render's audits are written to
     /// `findings/<surface>-<state>.json`.
     @Test(arguments: CorpusRowRenders.rows)
     func corpusRowRendersInBothAppearances(_ render: CorpusRowRender) async throws {
@@ -119,8 +120,10 @@ struct CorpusRowRenders {
                 let name = CorpusRoomText.name(of: render.room)
                 let listed = RenderedText.frames(of: name, in: output.sidecar).filter { !Self.isSearchField($0, in: output.sidecar) }
                 #expect(!listed.isEmpty, "\(output.sidecar.render): \(name) not drawn in \(RenderedText.texts(in: output.sidecar))")
-                let buttons = RenderedText.buttons(titled: RoomCopy.askToJoinButton, in: output.sidecar)
-                #expect(buttons.count == 1, "\(output.sidecar.render): no Ask to Join button in \(RenderedText.texts(in: output.sidecar))")
+                let buttons = RenderedText.buttons(titled: FormsCopy.view, in: output.sidecar)
+                let asks = RenderedText.buttons(titled: RoomCopy.askToJoinButton, in: output.sidecar) + RenderedText.buttons(titled: FormsCopy.join, in: output.sidecar)
+                #expect(buttons.count == 1, "\(output.sidecar.render): no one View button in \(RenderedText.texts(in: output.sidecar))")
+                #expect(asks.isEmpty, "\(output.sidecar.render): the row offers its own join: \(asks)")
                 for frame in listed + buttons {
                     #expect(InkMeasure.colours(in: frame, of: output.criticPixels) > 2, "\(output.sidecar.render): the text at \(frame) is blank")
                 }

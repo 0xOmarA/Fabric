@@ -6832,8 +6832,20 @@
 /* The room preview sheet: the line when the server refuses to show the room. */
 "roomPreviewNotAllowed" = "You can't preview this conversation";
 
+/* The room preview: the line when the server could not be reached to look the conversation up (C-299). */
+"roomPreviewLookupUnreachable" = "Fabric couldn't reach the server to look up this conversation";
+
+/* The room preview: the line when the server answered the conversation's lookup with a refusal (C-299). */
+"roomPreviewLookupRefused" = "The server didn't answer the lookup of this conversation";
+
 /* The room preview sheet: VoiceOver's name for the list of recent messages shown before joining. */
 "roomPreviewRecentMessages" = "Recent messages";
+
+/* The room preview: the quiet line when the room's history was read and holds no messages yet. */
+"roomPreviewNoMessages" = "No messages yet";
+
+/* The room preview: what VoiceOver reads for the placeholder drawn while the conversation or its messages are read (C-18). */
+"roomPreviewLoading" = "Loading the conversation";
 
 /* The space browser: a row's context menu item that takes the conversation out of the space. */
 "spaceRemoveFromSpace" = "Remove from Space";
