@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricStrings
 import Testing
@@ -39,9 +40,11 @@ struct DetailsMembersPointerTests {
     }
 
     /// The tab showing `members` members in a flipped, light window `height` tall, with the hand it shows recorded.
-    static func shown(members: Int, height: CGFloat = 600) throws -> (window: NSWindow, view: DetailsMembersView, record: ShapeRecord) {
+    static func shown(
+        members: Int, height: CGFloat = 600, command: @escaping @MainActor (DetailsCommand) -> Void = { _ in }
+    ) throws -> (window: NSWindow, view: DetailsMembersView, record: ShapeRecord) {
         let record = ShapeRecord()
-        let view = DetailsMembersView { _ in }
+        let view = DetailsMembersView(command: command)
         view.cursor.show = { record.shown.append($0) }
         view.show(try Self.content(members: members))
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: height), styleMask: [.borderless], backing: .buffered, defer: true)
@@ -82,6 +85,63 @@ struct DetailsMembersPointerTests {
         // The row is clear at rest: the plate is the only ink there.
         return drawn.alphaComponent > 0.5 / 255 && abs(drawn.alphaComponent - plate.alphaComponent) <= 2 / 255
             && [drawn.redComponent, drawn.greenComponent, drawn.blueComponent].allSatisfy { $0 < 0.3 }
+    }
+
+    /// The opacity of row `row`'s plate where `lit(_:in:)` reads it, nil for a row not made.
+    static func plateOpacity(_ row: Int, in view: DetailsMembersView) throws -> CGFloat? {
+        guard let rowView = view.table.rowView(atRow: row, makeIfNecessary: false) else {
+            return nil
+        }
+        let bitmap = try #require(rowView.bitmapImageRepForCachingDisplay(in: rowView.bounds))
+        rowView.cacheDisplay(in: rowView.bounds, to: bitmap)
+        let scale = CGFloat(bitmap.pixelsWide) / rowView.bounds.width
+        return bitmap.colorAt(x: Int(16 * scale), y: Int(rowView.bounds.midY * scale))?.usingColorSpace(.sRGB)?.alphaComponent
+    }
+
+    /// Ledger B-83: a press on a member's picture or name, delivered to the view the window's hit test finds there as a
+    /// real click is, holds the row in the pressed fill, darker than the hover's, and that view takes an inactive
+    /// window's first click; the release over the row opens that member, once per press.
+    @Test func aPressOnAMembersPictureOrNameHoldsTheRowAndOpensIt() throws {
+        // Arrange
+        var sent: [DetailsCommand] = []
+        let shown = try Self.shown(members: 6) { sent.append($0) }
+        let view = shown.view
+        let path = PointerPath(window: shown.window)
+        let content = try #require(shown.window.contentView)
+        let rect = view.table.rect(ofRow: 3)
+        let picture = CGPoint(x: rect.minX + DetailsMetrics.sideInset + DetailsMemberRowMetrics.picture / 2, y: rect.midY)
+        let name = CGPoint(x: picture.x + DetailsMemberRowMetrics.picture / 2 + DetailsMemberRowMetrics.gutter + 12, y: rect.midY)
+        let appearance = DesignAppearance(shown.window.effectiveAppearance)
+        let pressedOpacity = try #require(FabricColor.resolved(.rowPressed, in: appearance).color.usingColorSpace(.sRGB)).alphaComponent
+        var readings: [(takesFirstClick: Bool, held: CGFloat?, hovered: CGFloat?)] = []
+
+        // Act
+        for spot in [picture, name] {
+            let point = view.table.convert(spot, to: nil)
+            path.move(to: point)
+            let hovered = try Self.plateOpacity(3, in: view)
+            let hit = try #require(content.hitTest(content.convert(point, from: nil)))
+            let down = try #require(NSEvent.mouseEvent(
+                with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: shown.window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: 1))
+            let up = try #require(NSEvent.mouseEvent(
+                with: .leftMouseUp, location: point, modifierFlags: [], timestamp: 0, windowNumber: shown.window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: 0))
+            let takes = hit.acceptsFirstMouse(for: down)
+            hit.mouseDown(with: down)
+            let held = try Self.plateOpacity(3, in: view)
+            hit.mouseUp(with: up)
+            readings.append((takes, held, hovered))
+        }
+        shown.window.close()
+
+        // Assert
+        for reading in readings {
+            #expect(reading.takesFirstClick, "the view under the pointer refuses the first click")
+            let held = try #require(reading.held)
+            #expect(abs(held - pressedOpacity) <= 2 / 255, "the held row's fill \(held), the pressed fill \(pressedOpacity), hover \(String(describing: reading.hovered))")
+        }
+        #expect(sent == [.member(try UserId("@m1:example.org")), .member(try UserId("@m1:example.org"))], "\(sent)")
     }
 
     /// The rows of `view` that draw the plate.

@@ -832,6 +832,21 @@ final class DetailsMemberCell: NSView {
     /// Uses the member face's top-down coordinates.
     override var isFlipped: Bool { true }
 
+    /// A click anywhere on the member but its ⋯ and its request's Approve and Decline is the row's (B-83): the press
+    /// travels to the Members table, which holds the row's pressed face until the release opens the person, rather than
+    /// stopping at a label or the picture, which took no first click.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else {
+            return nil
+        }
+        return hit.isDescendant(of: more) || hit.isDescendant(of: requestButtons) ? hit : self
+    }
+
+    /// The row takes the first click: holding a member and opening their profile happen only on this Mac.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+
     /// Resolves the native identity colours again when the card's appearance changes.
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
