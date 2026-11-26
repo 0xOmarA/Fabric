@@ -281,11 +281,24 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
         cancelled()
     }
 
-    /// The field editor hands Escape back to its own picker.
+    /// The field editor hands Escape back to its own picker, and keeps Tab and Shift-Tab in it: they reach its first or
+    /// last choice where Keyboard Navigation lets a checkbox take the keyboard, and otherwise leave it in the field, never
+    /// handing it to the window's next view (C-195: Tab left for the toolbar's search field, which closed the picker).
     package func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
-        guard command == #selector(NSResponder.cancelOperation(_:)) else { return false }
-        cancelled()
-        return true
+        switch command {
+        case #selector(NSResponder.cancelOperation(_:)):
+            cancelled()
+            return true
+        case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:)):
+            let reachable = rows.map(\.checkbox).filter(\.canBecomeKeyView)
+            let target = command == #selector(NSResponder.insertTab(_:)) ? reachable.first : reachable.last
+            if let target, let window = FormKit.window(of: self) {
+                window.makeFirstResponder(target)
+            }
+            return true
+        default:
+            return false
+        }
     }
 
     /// The click that only brings Fabric forward does nothing.
