@@ -235,7 +235,7 @@ nonisolated package struct ConversationChoice: Sendable, Equatable {
     }
 
     /// The longest topic shown to tell two conversations apart, in characters.
-    static let topicLimit = 40
+    static let summaryCharacters = 40
     /// How many of a room ID's last characters tell two conversations apart when nothing a person reads does.
     static let idTail = 6
 
@@ -268,15 +268,15 @@ nonisolated package struct ConversationChoice: Sendable, Equatable {
         return local.count <= idTail ? String(local) : "…" + local.suffix(idTail)
     }
 
-    /// The topic's first line, cut at a word to `topicLimit` characters with an ellipsis; nil when empty.
+    /// The topic's first line, cut at a word to `summaryCharacters` characters with an ellipsis; nil when empty.
     static func shortTopic(_ topic: String?) -> String? {
         guard let line = topic?.split(whereSeparator: \.isNewline).first?.trimmingCharacters(in: .whitespaces), !line.isEmpty else {
             return nil
         }
-        guard line.count > topicLimit else {
+        guard line.count > summaryCharacters else {
             return line
         }
-        let cut = line.prefix(topicLimit)
+        let cut = line.prefix(summaryCharacters)
         let word = cut.lastIndex(of: " ").map { cut[..<$0] } ?? cut
         return word.trimmingCharacters(in: .whitespaces) + "…"
     }
