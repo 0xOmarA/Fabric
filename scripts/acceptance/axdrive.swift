@@ -297,6 +297,99 @@ func labels(_ element: AXUIElement) -> [String] {
         .map { text(element, $0) }.filter { !$0.isEmpty }
 }
 
+/// A gesture of the real pointer: a move onto the point from `from`, a left click there (`count` times, holding
+/// `flags`), or wheel events there.
+enum RealGesture {
+    case hover(from: CGPoint)
+    case click(count: Int, flags: CGEventFlags)
+    case scroll(by: Int32, lines: Bool, times: Int)
+}
+
+/// The one place in the tree that moves the real pointer and posts input to the session: lint rule L45's single
+/// exception (the owner's rule of 2026-11-09 forbids both everywhere else; his lift of 2026-11-21 allows this path while
+/// he travels). It acts only when all three hold, checked here at the moment of the act, and otherwise fails with a
+/// sentence and moves nothing: the row's runner was started with --may-come-forward (the kit passes `mayComeForward`
+/// only then); the lead's marker that the owner is away (`awayMarker`, .build/owner-away) exists; and the window in front
+/// under `point` is the app's own (`pid`), so the pointer never rests on or clicks another application's window. Keys are
+/// never posted here: they go to the copy's own process only.
+func realPointerAct(
+    _ gesture: RealGesture, pid: pid_t, point: CGPoint, window number: Int, mayComeForward: Bool, awayMarker: String,
+    listed: [[String: Any]], source: CGEventSource?
+) -> Never {
+    guard mayComeForward else {
+        fail(6, "the real pointer moves only for a row whose runner was started with --may-come-forward; nothing moved")
+    }
+    guard awayMarker.hasSuffix("/.build/owner-away"), FileManager.default.fileExists(atPath: awayMarker) else {
+        fail(6, "the real pointer moves only while the marker that the owner is away (.build/owner-away) exists; nothing moved")
+    }
+    let topmost = listed.first { entry in
+        guard (entry[kCGWindowLayer as String] as? Int) == 0, let bounds = entry[kCGWindowBounds as String] as? [String: Double] else {
+            return false
+        }
+        return CGRect(x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0, width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0).contains(point)
+    }
+    guard let topmost, (topmost[kCGWindowOwnerPID as String] as? Int).map(pid_t.init) == pid else {
+        fail(2, "the window in front at \(Int(point.x)),\(Int(point.y)) is not the app's; the real pointer did not move")
+    }
+    switch gesture {
+    case .hover(let start):
+        // Tracking areas' entered and exited events, and the transcript's own reading of the cursor, follow the real
+        // cursor only: it moves onto the point in six steps.
+        let steps = 6
+        for step in 1...steps {
+            let fraction = CGFloat(step) / CGFloat(steps)
+            let at = CGPoint(x: start.x + (point.x - start.x) * fraction, y: start.y + (point.y - start.y) * fraction)
+            CGWarpMouseCursorPosition(at)
+            guard let event = CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: at, mouseButton: .left) else {
+                fail(4, "the event could not be made")
+            }
+            event.post(tap: .cghidEventTap)
+            usleep(30_000)
+        }
+        print("hover: the real pointer moved to \(Int(point.x)),\(Int(point.y)) over window \(number)")
+    case .click(let count, let flags):
+        // A button tracks its click against the real cursor: the cursor goes to the point, the click to the session there.
+        CGWarpMouseCursorPosition(point)
+        usleep(30_000)
+        for click in 1...count {
+            for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+                guard let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .left) else {
+                    fail(4, "the event could not be made")
+                }
+                event.flags = flags
+                event.setIntegerValueField(.mouseEventClickState, value: Int64(click))
+                event.post(tap: .cghidEventTap)
+                usleep(20_000)
+            }
+        }
+        print("click: the real pointer clicked at \(Int(point.x)),\(Int(point.y)) over window \(number)")
+    case .scroll(let by, let lines, let times):
+        CGWarpMouseCursorPosition(point)
+        usleep(30_000)
+        for _ in 1...times {
+            guard let event = CGEvent(scrollWheelEvent2Source: source, units: lines ? .line : .pixel, wheelCount: 1, wheel1: -by, wheel2: 0, wheel3: 0) else {
+                fail(4, "the event could not be made")
+            }
+            event.location = point
+            event.post(tap: .cghidEventTap)
+            usleep(40_000)
+        }
+        print("scroll: the real pointer at \(Int(point.x)),\(Int(point.y)) scrolled \(times) event(s) of \(by) points over window \(number)")
+    }
+    exit(0)
+}
+
+/// The on-screen windows of the process `pid`, as the window server lists them, in the top-left global coordinates that
+/// Accessibility frames use.
+func onScreenWindows(of pid: pid_t) -> [CGRect] {
+    let listed = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
+    return listed.compactMap { entry in
+        guard (entry[kCGWindowOwnerPID as String] as? Int).map(pid_t.init) == pid,
+              let bounds = entry[kCGWindowBounds as String] as? [String: Double] else { return nil }
+        return CGRect(x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0, width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0)
+    }
+}
+
 /// The element's frame in screen points (top-left origin) as [x, y, width, height], or nil when it reports none.
 func frame(_ element: AXUIElement) -> [Double]? {
     guard let position = attribute(element, kAXPositionAttribute), let size = attribute(element, kAXSizeAttribute),
@@ -1140,6 +1233,9 @@ case "click", "right-click", "drag", "hover":
     var dragTo: CGPoint?
     var flags: CGEventFlags = []
     var count = 1
+    var realPointer = false
+    var mayComeForward = false
+    var awayMarker = ""
     var options = Array(arguments.dropFirst(3))
     while !options.isEmpty {
         let option = options.removeFirst()
@@ -1167,6 +1263,15 @@ case "click", "right-click", "drag", "hover":
         case "--count":
             guard let number = Int(value), (1...3).contains(number) else { fail(64, "--count takes 1, 2 or 3") }
             count = number
+        case "--pointer":
+            guard command == "hover" || command == "click", value == "real" else {
+                fail(64, "--pointer real is the hover's and the click's, for a copy in front")
+            }
+            realPointer = true
+        case "--may-come-forward":
+            mayComeForward = value == "yes"
+        case "--away-marker":
+            awayMarker = value
         default:
             fail(64, "unknown option \(option)")
         }
@@ -1175,8 +1280,19 @@ case "click", "right-click", "drag", "hover":
         fail(6, "this driver may not post events (CGPreflightPostEventAccess); nothing was posted and nothing was asked")
     }
     let element = find(pid, arguments[2])
-    guard let box = frame(element), box[2] > 0, box[3] > 0 else {
+    guard var box = frame(element), box[2] > 0, box[3] > 0 else {
         fail(3, "the match has no frame on screen")
+    }
+    // A row of a list scrolled out of view keeps a frame outside its window (a message above the visible part of the
+    // transcript reports a y above the screen): the pointer would be sent where no window of the app is. As VoiceOver
+    // does before it acts on such an element, the element is asked to scroll itself into view, and its frame is read
+    // again (rows K23 and K27, 2026-11-24: a hover sent 429 pt above the screen).
+    if !onScreenWindows(of: pid).contains(where: { $0.contains(CGPoint(x: box[0] + box[2] / 2, y: box[1] + box[3] / 2)) }) {
+        _ = AXUIElementPerformAction(element, "AXScrollToVisible" as CFString)
+        usleep(400_000)
+        if let moved = frame(element), moved[2] > 0, moved[3] > 0 {
+            box = moved
+        }
     }
     let inside = offset ?? CGPoint(x: box[2] / 2, y: box[3] / 2)
     guard command != "drag" || (offset != nil && dragTo != nil) else {
@@ -1233,6 +1349,10 @@ case "click", "right-click", "drag", "hover":
         }
         print("drag: posted from \(Int(point.x)),\(Int(point.y)) to \(Int(end.x)),\(Int(end.y)) in window \(number)")
         exit(0)
+    }
+    if realPointer {
+        let gesture: RealGesture = command == "click" ? .click(count: count, flags: flags) : .hover(from: CGPoint(x: max(point.x - 80, windowOrigin.x + 2), y: point.y))
+        realPointerAct(gesture, pid: pid, point: point, window: number, mayComeForward: mayComeForward, awayMarker: awayMarker, listed: listed, source: source)
     }
     if command == "hover" {
         // A pointer move, as the copy sees one: mouse-moved events (no button) posted to its own process along a path
@@ -1746,6 +1866,9 @@ case "scroll":
     var by: Int32?
     var lines = false
     var times = 1
+    var realPointer = false
+    var mayComeForward = false
+    var awayMarker = ""
     var options = Array(arguments.dropFirst(3))
     while !options.isEmpty {
         let option = options.removeFirst()
@@ -1762,6 +1885,13 @@ case "scroll":
         case "--lines":
             guard value == "yes" else { fail(64, "--lines takes yes") }
             lines = true
+        case "--pointer":
+            guard value == "real" else { fail(64, "--pointer takes real") }
+            realPointer = true
+        case "--may-come-forward":
+            mayComeForward = value == "yes"
+        case "--away-marker":
+            awayMarker = value
         case "--times":
             guard let number = Int(value), (1...200).contains(number) else { fail(64, "--times takes 1 to 200") }
             times = number
@@ -1798,6 +1928,10 @@ case "scroll":
         fail(4, "CGEventSetWindowLocation is not available; nothing was posted")
     }
     let source = CGEventSource(stateID: .privateState)
+    if realPointer {
+        realPointerAct(.scroll(by: by, lines: lines, times: times), pid: pid, point: point, window: number, mayComeForward: mayComeForward,
+                       awayMarker: awayMarker, listed: listed, source: source)
+    }
     for _ in 1...times {
         // A wheel delta of -by moves the content up, as a person's scroll towards the end of a list does.
         guard let event = CGEvent(scrollWheelEvent2Source: source, units: lines ? .line : .pixel, wheelCount: 1, wheel1: -by, wheel2: 0, wheel3: 0) else {

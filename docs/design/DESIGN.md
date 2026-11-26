@@ -1204,6 +1204,7 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `composerText` | 15 regular, line height 22 | yes | `glassLabel`; placeholder `placeholder` | [C55] |
 | `composerFillRow` ("Replying to Ava Chen", notices, "Uploading …") | 12.5 regular, one line; names 12.5 semibold | yes | `glassLabel` | [C56] |
 | `composerFillQuote` | 13 regular, one line | yes | `glassSecondary` | [C56] |
+| `composerReplyQuote` | 14 regular, one line | yes | `metaText` | [C56] the quoted message under "Replying to" in the reply row, larger than that line and 4.5:1 on the glass |
 | `typingLine` | 12 regular, one line; names 12 semibold | yes | `metaText`; names `bodyText` | [C59]; [SM48] |
 | `returnHint` ("Shift + Return to add a new line") | 10.5 regular, one line; the key names 10.5 bold (Slack's hint, 144.5 pt long in `composer/022` and `composer/034`) | yes | `composerGlyph` | [C55] |
 | `barText` (join and replacement bars) | 13 regular, two lines | yes | `metaText` | [C60] |
@@ -17985,24 +17986,27 @@ In the sign-in window after the account exists, one page each, in this order, ea
    Buttons: Continue (the primary), which follows 3.14's rule for when the key counts as saved, then Later.
 3. Get Notified. Body "Fabric can notify you about new messages, even when it's closed." Buttons: Turn On
    Notifications (the primary), which brings up the system permission prompt
-   (`UNUserNotificationCenter`), then Not Now. Then the same page explains the Login Items step before macOS asks: body
+   (`UNUserNotificationCenter`), then Not Now.
+4. Run in the Background, a page and a step of its own, which explains the Login Items step before macOS asks and
+   says first what the person answered on Get Notified ("Notifications are on." or "Notifications are off."): body
    "To get new messages while it's closed, Fabric runs a background item. macOS asks you to allow it in Login Items.",
-   buttons Continue, which registers the background item (`SMAppService`) and opens the approval where macOS needs it,
-   then Not Now. Each system prompt is explained first, never shown cold.
-4. Done. Title "You're signed in". Body "**@you:example.org** is ready on this Mac." Button: Done (the primary), which
+   buttons Allow Background Activity, which registers the background item (`SMAppService`) and opens the approval where
+   macOS needs it, then Not Now. Each system prompt is explained first, never shown cold.
+5. Done. Title "You're signed in". Body "**@you:example.org** is ready on this Mac." Button: Done (the primary), which
    closes the sign-in window and brings the main window forward.
 
 Layout: 3.22.1's window with each page drawn as Slack's onboarding step (`states/012` at 1x, gallery
 `02-desktop-onboarding/05` at its 1.39 px per pt, `06-guided-tutorial/01`): no header mark; a 660 pt column 77 pt in
 from the window's leading edge, everything in it at its leading edge and left-aligned. The title's line starts 120 pt
 down (its capitals 125 pt down). Over it, its capitals 46 pt over the title's, a kicker in 13 pt Regular `metaText`,
-"Step 1 of 3", counting the pages 1 to 3 this account gets; it is drawn only when that count is two or more, and never
-on Done (Slack's "Step 2 of 4"). The title is `setupTitle`; the lead is 15 pt on 22 in `signInSecondaryText`, its
-capitals 29 pt under the title's baseline. The parts follow 30 pt under the lead's baseline, then one row of buttons
-32 pt under them at the leading edge: the primary (Slack's step "Next": `signInPrimary`, 44 pt, radius 8, at least
-200 pt and 30 pt beside a longer title), the method buttons as Slack's outlined step buttons (1 pt `controlEdge`,
-radius 8, as wide as their content and 16 pt beside it) 20 pt apart, then the skip as Slack's quiet "Skip this step",
-its title 55 pt after the button before it. Escape presses the skip and Return the primary.
+"Step 1 of 4", counting the pages 1 to 4 this account gets, Done not counted, so no two pages read the same step; it
+is drawn only when that count is two or more, and never on Done (Slack's "Step 2 of 4"). The title is `setupTitle`;
+the lead is 15 pt on 22 in `signInSecondaryText`, its capitals 29 pt under the title's baseline. The parts follow 30
+pt under the lead's baseline, then one row of buttons 32 pt under them at the leading edge: the primary (Slack's step
+"Next": `signInPrimary`, 44 pt, radius 8, at least 200 pt and 30 pt beside a longer title), the method buttons as
+Slack's outlined step buttons (1 pt `controlEdge`, radius 8, as wide as their content and 16 pt beside it) 20 pt
+apart, then the skip as Slack's quiet "Skip this step", its title 55 pt after the button before it. Escape presses the
+skip and Return the primary.
 
 - Every page can be skipped. A skipped step becomes a tier-2 footer line [C36] (MAP §20) or a Settings badge, never a
   nag sheet: Verify This Mac skipped leaves "This Mac isn't verified" with Verify… (dismissible, 3.14.15) and the
@@ -18010,13 +18014,13 @@ its title 55 pt after the button before it. Escape presses the skip and Return t
   row, and skipped once the key was made (Later on the key, or while it was being made) leaves the key kept and the
   "haven't confirmed you saved your recovery key" line of 3.14 until it is confirmed; Get Notified skipped, or the system prompt answered no, leaves the `notificationsNotAuthorized` line with Turn
   On Notifications…; the Login Items step skipped leaves the `loginItemNeedsApproval` line with Open Login Items….
-- A guest's first run shows only Get Notified (and Done).
+- A guest's first run shows only Get Notified and Run in the Background (and Done).
 - The main window opens behind the sign-in window as soon as the account exists, in its first-sync state (3.3.5:
   skeleton rows, "Loading conversations…" in the footer), never a blocking progress screen (ES 1.4.3 segments). The
   sign-in window stays in front until Done or until the user closes it; closing it counts as skipping the remaining
   pages.
 - VoiceOver: the kicker is read after the title, as the title's heading and in the page's announcement ("Get notified,
-  Step 3 of 3"); the kicker itself is not read on its own.
+  Step 3 of 4"); the kicker itself is not read on its own.
 Check: `firstRunStepsAreSkippableAndLeaveFooterLines` (each page skipped leaves its line or badge; with every gate
 off, only Get Notified and Done show); `guestSignInPagesFollowTheOptionsAndFirstRunShowsOnlyNotifications`;
 `firstRunKickerCountsOnlyItsPages` (new; accounts with and without other devices and recovery: the kicker reads the

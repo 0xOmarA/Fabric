@@ -1762,8 +1762,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
     }
 
-    /// How far below the bar's band a row under it may run and still be covered whole where the app placed the list: a
-    /// message line or two; a taller row (a picture) is left drawn.
+    /// How far below the bar's band a row under it may run and still be covered whole: a message line or two; a taller
+    /// row (a picture, a poll's card, a long message) is left drawn.
     static let placedCoverReach: CGFloat = 48
 
     /// Whether `row` lies behind the resting banner and is absent from the visible ink.
@@ -1772,8 +1772,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     }
 
     /// The native rows between the viewport top and its settled New line; where the list rests as the app placed it
-    /// (`placedAt`) without its New line at rest, the rows under the bar and its gap. A row that runs far below that band
-    /// (a picture) is left drawn rather than hidden whole.
+    /// (`placedAt`) without its New line at rest, the rows under the bar and its gap. In both, a row that runs far below
+    /// that band (a picture, a poll's card, a long message) is left drawn rather than hidden whole.
     private func unreadLandingRange() -> Range<Int>? {
         guard !unreadBar.isHidden, !isLiveScrolling else { return nil }
         let visible = scrollView.contentView.documentVisibleRect
@@ -1790,15 +1790,16 @@ package final class TimelineViewController: NSViewController, FrameClient {
         } else if let placedAt, abs(visible.minY - placedAt) <= 0.5 {
             let band = UnreadBannerClearance.markerOffset(height: UnreadSinceBar.height, gap: NewMessagesCapsule.gapBelowHeader)
             cover = CGRect(x: visible.minX, y: visible.minY, width: visible.width, height: min(band, visible.height))
-            let reach = cover.maxY + Self.placedCoverReach
-            let rows = table.rows(in: cover)
-            if rows.length > 0, table.rect(ofRow: NSMaxRange(rows) - 1).maxY > reach {
-                end = min(end, NSMaxRange(rows) - 1)
-            }
         } else {
             return nil
         }
+        // A row that runs far below the band (a picture, a poll's card, a long message) is left drawn, whichever way the
+        // list came to rest: covered whole, it left an empty band down to the New line (V2N-8, an ended poll's card).
+        let reach = cover.maxY + Self.placedCoverReach
         let rows = table.rows(in: cover)
+        if rows.length > 0, table.rect(ofRow: NSMaxRange(rows) - 1).maxY > reach {
+            end = min(end, NSMaxRange(rows) - 1)
+        }
         guard rows.length > 0, rows.location < end else { return nil }
         let covered = rows.location..<min(NSMaxRange(rows), end)
         if let focused = focus.row.flatMap(index(of:)), covered.contains(focused) {
