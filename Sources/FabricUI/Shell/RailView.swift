@@ -984,7 +984,11 @@ package final class RailView: NSView {
             in: bounds, account: accountTile, tabs: tabTiles, captions: tabLabels,
             create: createTile, avatar: profileTile, rule: spaceHairline, spaces: spaceRegion)
         for (reach, (tile, label)) in zip(tabReaches, zip(tabTiles, tabLabels)) {
-            reach.frame = tile.frame.union(label.frame)
+            // The whole item, the rail's full width from the tile's top to the label's foot: the word, the gap between
+            // icon and word and the space beside the word are one target with one hover (the owner's report 15; the
+            // word's own frame left the item's ends dead).
+            let item = tile.frame.union(label.frame)
+            reach.frame = CGRect(x: bounds.minX, y: item.minY, width: bounds.width, height: item.height)
             tile.labelReach = tile.convert(reach.frame, from: self)
             tile.hover.extend(over: reach.bounds, in: reach)
         }

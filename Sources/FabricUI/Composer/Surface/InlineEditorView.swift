@@ -320,6 +320,12 @@ package final class InlineEditorView: ComposerFlippedView {
 
 /// Save and Cancel retain their measured C61 faces on the kit's native text button.
 package final class InlineEditorButton: ContentButtonView {
+    /// Draws a disabled Save's title in `primaryDisabledText` as given (ledger A53), not dimmed again by AppKit.
+    override package class var cellClass: AnyClass? {
+        get { ContentButtonCell.self }
+        set {}
+    }
+
     /// The two C61 roles.
     package enum Style: Sendable {
         /// Cancel leaves the message as it was.
@@ -355,7 +361,8 @@ package final class InlineEditorButton: ContentButtonView {
             return ContentButtonColours(
                 fill: FabricColor.resolved(fill, in: design).color,
                 ink: FabricColor.resolved(ink, in: design).color,
-                edge: outlined ? FabricColor.resolved(.composerEditButtonEdge, in: design).color : nil)
+                edge: outlined ? FabricColor.resolved(.composerEditButtonEdge, in: design).color : nil,
+                keepsInkWhenDisabled: true)
         }
         super.init(
             .title(title, font), metrics: metrics, edgeLayer: edge,
