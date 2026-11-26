@@ -1757,6 +1757,9 @@
 /* @args name:user */
 "moderationRefusedBan" = "Fabric couldn't ban %1$@.";
 
+/* What to do after a moderation the server or the conversation's rules refused for permission. */
+"moderationRefusedNextStep" = "Ask someone who moderates this conversation to do it.";
+
 /* A refused lifting of a person's ban, before the reason it was refused. */
 /* @args name:user */
 "moderationRefusedUnban" = "Fabric couldn't lift %1$@'s ban.";

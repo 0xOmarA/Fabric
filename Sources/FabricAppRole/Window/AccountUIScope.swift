@@ -347,6 +347,14 @@ package final class AccountUIScope {
         }
     }
 
+    /// Tells the user `title` with `detail` under it on `window` for the account; as `inform`.
+    @discardableResult
+    package func inform(_ title: String, detail: String, on window: NSWindow?) -> ShownPrompt? {
+        return ask(.message) { [prompts] _ in
+            prompts.inform(title, detail: detail, on: window)
+        }
+    }
+
     /// Tells the user `message` on `window` with Try Again for the account and calls `answer` with the button pressed,
     /// while the account is signed in.
     package func informRetrying(_ message: String, on window: NSWindow?, answer: @escaping @MainActor (RetryAnswer) -> Void) {
