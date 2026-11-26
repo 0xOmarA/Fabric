@@ -600,12 +600,16 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
 
     /// Called when the panel opens or closes.
     package var onShownChange: ((Bool) -> Void)?
+    /// Called after the panel opens, closes or changes its rows, so a host whose scrolling body is sized by hand
+    /// (Add People) measures it again: a change inside a scroll view never reaches the host's layout by itself.
+    package var onContentChange: (() -> Void)?
 
     /// Reports the panel opening or closing.
     override package var isHidden: Bool {
         didSet {
             if isHidden != oldValue {
                 onShownChange?(!isHidden)
+                onContentChange?()
             }
         }
     }
@@ -689,6 +693,7 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
             }
             appendStatus(parts, loading: false)
         }
+        onContentChange?()
     }
 
     /// Repeats the available directory request, preserving the native recipient field.
