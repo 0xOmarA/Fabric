@@ -1601,6 +1601,15 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
             page.note.frame = CGRect(x: left + inset + 19, y: y, width: noteWidth, height: max(height, 16))
             y = page.note.frame.maxY
         }
+        // The lines under the filters read from the layout's leading edge: right to left, the shield and the spinner
+        // stand at the right beside the words they lead, as the filters do (V3N-7: the shield stood 1,200 pt from its
+        // sentence).
+        if mirrorsFilters {
+            for view in [page.olderMentionNote, page.sortedBy, page.sortButton, page.spinner, page.countLine, page.noteGlyph, page.noteSpinner, page.note]
+            where !view.isHidden {
+                view.frame.origin.x = lineStart + lineEnd - view.frame.maxX
+            }
+        }
         if !page.correctionAction.isHidden {
             y += SearchPageMetrics.firstResultTop
             if !page.correction.isHidden {
@@ -1611,6 +1620,11 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
             let size = page.correctionAction.intrinsicContentSize
             page.correctionAction.frame = CGRect(x: left + inset, y: y, width: min(size.width, lineWidth), height: size.height)
             y += size.height
+            if mirrorsFilters {
+                for view in [page.correction, page.correctionAction] where !view.isHidden {
+                    view.frame.origin.x = lineStart + lineEnd - view.frame.maxX
+                }
+            }
         }
         y += SearchPageMetrics.firstResultTop
         let cardX = left
