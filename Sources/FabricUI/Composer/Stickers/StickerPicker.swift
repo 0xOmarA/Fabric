@@ -937,16 +937,32 @@ package final class StickerGridView: ComposerFlippedView {
         }
     }
 
-    /// Updates only the old and new pointer targets. The keyboard choice remains the Return target.
+    /// Updates only the old and new pointer targets; while the preview follows the pointer, the sticker under it becomes
+    /// the choice.
     private func showHover(previous: Int?, current: Int?) {
         if let previous, cells.indices.contains(previous) { cells[previous].showHover(false) }
         if let current, cells.indices.contains(current) { cells[current].showHover(true) }
         if previewFollowsPointer { previewHover(current) }
     }
 
-    /// Preview follows the hovered sticker until the keyboard moves to another choice.
+    /// The pointer moved onto the sticker at `index`: it becomes the choice, so the outline, the footer and what Return
+    /// sends name one sticker, as in Slack's picker (ledger B-45: the footer named the hovered sticker while the outline
+    /// and Return kept the keyboard's). Off every sticker the choice and the footer stay.
     private func previewHover(_ index: Int?) {
-        onPreview(index.flatMap { stickers.indices.contains($0) ? stickers[$0] : nil } ?? selectedSticker)
+        guard let index, stickers.indices.contains(index) else {
+            onPreview(selectedSticker)
+            return
+        }
+        select(index)
+        onPreview(stickers[index])
+    }
+
+    /// Makes the sticker at `index` the choice and outlines it alone.
+    private func select(_ index: Int) {
+        selected = index
+        for (position, cell) in cells.enumerated() {
+            cell.isSelected = position == index
+        }
     }
 
     /// A cell was clicked: its sticker is chosen.
@@ -964,10 +980,7 @@ package final class StickerGridView: ComposerFlippedView {
         }
         let next = selected.map { min(max($0 + offset, 0), stickers.count - 1) } ?? 0
         previewFollowsPointer = false
-        selected = next
-        for (index, cell) in cells.enumerated() {
-            cell.isSelected = index == next
-        }
+        select(next)
         cells[next].scrollToVisible(cells[next].bounds)
         onPreview(stickers[next])
         AccessibilityNotificationIsland.post(.focusedUIElementChanged, for: cells[next])
