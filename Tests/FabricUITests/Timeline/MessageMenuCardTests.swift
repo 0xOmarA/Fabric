@@ -35,8 +35,10 @@ struct MessageMenuCardTests {
         #expect(capitalised.isEmpty, "\(capitalised)")
     }
 
-    /// The hover bar's More opens the message menu as a card in the window, beside the ⋮ as Slack's opens, its trailing
-    /// edge at the ⋮'s leading edge and over the rest of the bar: 300 pt wide, 28 pt rows, Slack's words. While it shows, the pointer leaving the row keeps the row's
+    /// The hover bar's More opens the message menu as a card in the window, clear of the bar as Slack's opens (the owner's
+    /// decision of 2026-11-24): its trailing edge at the ⋮'s trailing edge, the usual 4 pt gap from the bar, the bar whole
+    /// beside it; 300 pt wide, 28 pt rows, Slack's words. VoiceOver names the bar Message Actions and its ⋮ More Actions,
+    /// not both More Actions. While it shows, the pointer leaving the row keeps the row's
     /// hover fill and the bar with More pressed (Slack keeps both, `message-actions/015`); once Escape closes the card,
     /// with the pointer gone, both go. Today is the message's day, so its delivery row reads the time alone and no title
     /// widens the card.
@@ -67,6 +69,9 @@ struct MessageMenuCardTests {
         let inWindow = card.view.isDescendant(of: try #require(window.window.contentView))
         let moreFrame = more.convert(more.bounds, to: nil)
         let cardFrame = card.view.convert(card.view.bounds, to: nil)
+        let bar = window.timeline.hoverBar
+        let barFrame = bar.convert(bar.bounds, to: nil)
+        let names = (bar: bar.accessibilityLabel(), more: more.accessibilityLabel())
         _ = card.view.key(try Self.key(53, "\u{1b}", in: window.window))
         await window.timeline.tasks.untilRunning(atMost: 0)
 
@@ -75,7 +80,10 @@ struct MessageMenuCardTests {
         #expect(card.view.frame.width == 300, "\(card.view.frame.width)")
         #expect(card.view.rows.filter { if case .item = $0.kind { true } else { false } }.allSatisfy { $0.frame.height == 28 })
         #expect(titles.first == "Edit message")
-        #expect(abs(cardFrame.maxX - moreFrame.minX) < 0.5)
+        #expect(abs(cardFrame.maxX - moreFrame.maxX) < 0.5, "card \(cardFrame), ⋮ \(moreFrame)")
+        #expect(!cardFrame.intersects(barFrame), "card \(cardFrame), bar \(barFrame)")
+        #expect(abs(barFrame.minY - cardFrame.maxY - 4) < 0.5 || abs(cardFrame.minY - barFrame.maxY - 4) < 0.5, "card \(cardFrame), bar \(barFrame)")
+        #expect(names.bar == "Message Actions" && names.more == "More Actions", "\(names)")
         #expect(heldRow && heldBar)
         #expect(!card.isShown && MenuCard.showing(in: window.window) == nil)
         #expect(!row.hovering && window.timeline.hoverBar.isHidden && !window.timeline.hoverBar.isMorePressed)
