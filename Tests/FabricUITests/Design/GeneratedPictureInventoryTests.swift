@@ -177,7 +177,6 @@ struct GeneratedPictureInventoryTests {
         "FabricUI/RoomList/RoomListRowView.swift": [2, 0, 7, 0, 0],
         "FabricUI/Search/Page/SearchFacetPopover.swift": [1, 0, 0, 1, 0],
         "FabricUI/Search/Page/SearchFilterChip.swift": [1, 0, 1, 0, 0],
-        "FabricUI/Search/Page/SearchPageCardView.swift": [2, 0, 0, 2, 0],
         "FabricUI/Search/SearchConversationQuery.swift": [0, 0, 1, 0, 0],
         "FabricUI/Search/SearchPanelView.swift": [1, 0, 0, 4, 0],
         "FabricUI/Shell/ConversationHeaderView.swift": [2, 0, 1, 0, 0],

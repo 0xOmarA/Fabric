@@ -76,8 +76,14 @@ nonisolated package struct RelativeTimeStyle: Sendable, KeyedEquatable {
     /// date in words, "Oct 28th" within this year and "Oct 28th, 2025" before it, never a numeric date. English with the
     /// Gregorian calendar takes Slack's ordinal day; another language or calendar its own abbreviated month and day.
     package func resultTime(of date: Date, now: Date) -> String {
+        day(of: date, now: now) == .today ? time(of: date) : resultDay(of: date, now: now)
+    }
+
+    /// A search result card's day (the owner's report of 2026-11-24: a card must say which day, not only the time):
+    /// the locale's "Today" and "Yesterday", then the date in `resultTime`'s words ("Jun 15th", "Jun 15th, 2025").
+    package func resultDay(of date: Date, now: Date) -> String {
         switch day(of: date, now: now) {
-        case .today: return time(of: date)
+        case .today: return relativeDayName(daysAgo: 0)
         case .yesterday: return relativeDayName(daysAgo: 1)
         case .thisWeek, .thisYear, .earlier: break
         }

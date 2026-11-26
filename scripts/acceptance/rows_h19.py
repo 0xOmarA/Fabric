@@ -3,6 +3,8 @@ develop 7edf042769 (18:23) the results offer no sort at all."""
 
 from __future__ import annotations
 
+import datetime
+import re
 import secrets
 import time
 from typing import Any, Dict, List, Optional
@@ -12,7 +14,7 @@ import matrix
 import rows_h as h
 import steps
 from kit import Fail, Row, row
-from search_rows import RESULTS, SORTS, label, message_cards, plain, results_table, setup
+from search_rows import RESULTS, SORTS, label, message_cards, plain, results_in, results_table, setup
 
 def sort_controls(tree: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """The results page's elements that name a way to sort (Most relevant, Newest, Oldest, or Sort)."""
@@ -35,6 +37,7 @@ def h19(t: Row) -> None:
     steps.wait_shows_anywhere(t, app, sent[-1], 30)
     h.open_results(t, app, word)
     t.wait("the three messages in the results", lambda: len(message_cards(app.tree(), sent)) == 3, 30)
+    check_dates(t, app, sent)
     controls = sort_controls(app.tree())
     t.note(f"the results list them {message_cards(app.tree(), sent)}; sort controls: {[(n['role'], label(n)) for n in controls]}")
     if not controls:
@@ -52,6 +55,28 @@ def h19(t: Row) -> None:
             problems.append(f"{choice} lists {message_cards(app.tree(), sent)}, not {order}")
     if problems:
         raise Fail(" | ".join(problems))
+
+
+def card_dates(tree: List[Dict[str, Any]], words: List[str]) -> Dict[str, str]:
+    """Each result card holding one of `words`, read as the card says it: its sender, its date and its text."""
+    table = (results_in(tree) or {}).get("path")
+    return {w: label(n) for n in tree if table and n["path"].startswith(table + "/") and n["role"] == "AXCell"
+            for w in words if w in label(n)}
+
+
+def check_dates(t: Row, app: kit.App, sent: List[str]) -> None:
+    """The owner's report of 2026-11-24: three result cards said "12:22 PM" and nothing said which day. Every visible
+    card must say its day with its time: the messages were sent today, so its words hold today's day of the month and
+    year (VoiceOver reads the full date, "Tuesday, November 24, 2026 at 11:22:05 AM"); a card that says only the time
+    fails."""
+    today = datetime.date.today()
+    cards = card_dates(app.tree(), sent)
+    t.note(f"the cards read: {cards}")
+    lacking = [text for text in cards.values()
+               if str(today.year) not in text or not re.search(rf"(?<!\d){today.day}(?!\d)", text.split(str(today.year))[0])]
+    if len(cards) != len(sent) or lacking:
+        raise Fail(f"a result card says no day with its time: {lacking or cards}")
+    t.check(True, f"every one of the {len(cards)} visible result cards says its day and time")
 
 
 def choose_sort(t: Row, app: kit.App, choice: str) -> bool:
