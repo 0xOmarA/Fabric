@@ -7,7 +7,8 @@ extension TimelineHoverBar {
     /// Creates the message action strip with the application's design and native window policies.
     package convenience init() {
         self.init(
-            title: L10n.actionsMoreActions(), ink: FabricColor.color(.glassLabel), hoverInk: FabricColor.color(.rowHover),
+            // The bar is named for what it is; its ⋯ is the cell named More Actions.
+            title: L10n.shortcutMessageMore(), ink: FabricColor.color(.glassLabel), hoverInk: FabricColor.color(.rowHover),
             edgeInk: FabricColor.color(.hairline), emojiFont: FabricFont.font(size: HoverBarMetrics.emoji, weight: .regular, design: .standard),
             cellContent: Self.content(for:))
         installOnButton = { button in

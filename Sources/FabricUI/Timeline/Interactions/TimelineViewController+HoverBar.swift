@@ -420,7 +420,8 @@ extension TimelineViewController {
         case .replyInThread: perform(.replyInThread, on: item)
         case .forward: perform(.forward, on: item)
         case .more:
-            openMessageMenu(of: row, from: anchor, placement: .besideLeading)
+            // Clear of the bar, which stays whole while its menu shows (the owner's decision of 2026-11-24).
+            openMessageMenu(of: row, from: anchor, placement: .belowBar(hoverBar.convert(hoverBar.bounds, to: nil)))
         }
     }
 
