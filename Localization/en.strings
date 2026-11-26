@@ -585,6 +585,9 @@
 /* @args names:user, others:int */
 "roomTitleNamesAndOthers" = "%1$@ and %2$d others";
 
+/* A conversation's title when it has no name, address or people to name it by; never its room ID (the owner's report of 2026-11-24). */
+"roomTitleUnnamed" = "Unnamed conversation";
+
 /* Title of a room that has no other members. */
 "roomTitleEmpty" = "Empty room";
 
@@ -5341,6 +5344,9 @@
 /* Coverage note while the index is being prepared; the share is written with its percent sign ("62%"). */
 /* @args share:text */
 "searchPageCoverageIndexing" = "Still preparing search: %1$@ of messages are searchable so far.";
+
+/* Coverage note while the public conversations of the account's server that it has not joined are still being read, so this answer may miss some of their messages. */
+"searchPageCoveragePublicReading" = "Public conversations you haven't joined are still being read, so some of their messages may be missing.";
 
 /* Coverage note while the server is searched for older unencrypted messages. */
 /* @args server:text */

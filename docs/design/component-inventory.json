@@ -1968,6 +1968,14 @@
     "bypass": "\\b(?:class|struct)\\s+\\w*SearchResultPlateView\\w*\\s*[:{]"
   },
   {
+    "name": "SearchResultCardView",
+    "owners": [
+      "Sources/FabricComponents/Search/SearchResultCardView.swift"
+    ],
+    "call": "(?:\\bSearchResultCardView\\s*\\(|:\\s*SearchResultCardView\\b)",
+    "bypass": "\\bSearchCardExcerpt\\b|\\bExcerptTypography\\b|(?:class|struct)\\s+\\w*SearchResultCardView\\w*\\s*[:{]"
+  },
+  {
     "name": "SearchResultBadge",
     "owners": [
       "Sources/FabricComponents/Search/SearchResultBadge.swift"
@@ -2976,14 +2984,6 @@
     ],
     "call": "\\bTranscriptLoadStateView\\s*\\(",
     "bypass": "\\bclass\\s+TranscriptLoadStateView\\s*:"
-  },
-  {
-    "name": "MessageBodyExpandButton",
-    "owners": [
-      "Sources/FabricComponents/Messages/MessageBodyExpandButton.swift"
-    ],
-    "call": "\\bMessageBodyExpandButton\\s*\\(",
-    "bypass": "\\bclass\\s+MessageBodyExpandButton\\b"
   },
   {
     "name": "FormFileChoice",

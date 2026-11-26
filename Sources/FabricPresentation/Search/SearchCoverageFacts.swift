@@ -17,6 +17,8 @@ nonisolated package struct SearchCoverageFacts: Sendable, Hashable {
     package var server: SearchServerCoverage
     /// Every incomplete conversation of the scope, complete (C4).
     package var incomplete: [SearchIncompleteConversation]
+    /// The public conversations not joined were still being read when the page was answered (OWNER-5).
+    package var publicStillReading = false
 
     /// Everything in scope searched.
     package static let complete = SearchCoverageFacts()

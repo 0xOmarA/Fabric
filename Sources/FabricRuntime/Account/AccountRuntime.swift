@@ -74,6 +74,8 @@ package actor AccountRuntime {
     /// The history sync's progress for the Settings page and the window's status; `.off` where no sync runs (the agent,
     /// a test that did not turn it on).
     package nonisolated let historySync: HistorySyncBoard
+    /// Where searches ask the reading of public rooms not joined for a pass (OWNER-5).
+    package nonisolated let publicReading: PublicReadingBoard
 
     /// Builds the owner components over a granted lease (PN 1.3.2 `acquiring → owning`).
     package static func start(
@@ -128,6 +130,7 @@ package actor AccountRuntime {
             case (.app, .off), (.agent, _): false
             }
         historySync = HistorySyncBoard(readers: owner.readers, running: syncs)
+        publicReading = PublicReadingBoard(running: syncs)
     }
 
     /// The lease's writer (tests and the coordinator's diagnostics read through it).

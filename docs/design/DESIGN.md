@@ -3146,7 +3146,7 @@ For readers of citations to revision 2's 2.9:
 | Token | Value | Use |
 |-------|-------|-----|
 | `quick` | 0.15 s ease out | crossfades, status text changes, hover fills, the hover bar's materialise, the sticky date pill's detach, jump pills in and out, marks appearing, chevrons turning |
-| `standard` | 0.25 s ease out | the right card sliding in from the trailing edge while the conversation card narrows (the gutter stays 8), the composer's growth morph, the composer becoming the inline editor, the list pane collapsing and returning, the icon-only snap, sections collapsing, row inserts |
+| `standard` | 0.25 s ease out | the composer's growth morph, the composer becoming the inline editor, the list pane collapsing and returning, the icon-only snap, sections collapsing, row inserts |
 | `reactionAdd` | 0.15 s ease out, from scale 0.9 | a new reaction pill, or a pill that becomes the user's; its count rolls 4 pt vertically |
 | `typingCycle` | 1.2 s; three dots at phase 0, 0.2 and 0.4 s; opacity 0.35 to 1 | typing dots in the typing line and in a list row's trailing slot |
 | `jumpFlash` | 1 s | a message reached from search, a link (in a message or from another app), a thread reply, Mentions, Pins or a quote shows the jump flash tint and bar for 1 s, then nothing of it: no tint stays (owner, 2026-11-17) |
@@ -3155,6 +3155,7 @@ For readers of citations to revision 2's 2.9:
 | `hoverBarLinger` | 0.1 s | the hover bar goes this long after the pointer leaves both the row and the bar |
 | `tooltipDelay` | 0.5 s | hover bar and rail tooltips ("Reply in Thread ⇧⌘R"); elsewhere the system's delay |
 | `loadingDelay` | 0.15 s | nothing is drawn, then skeletons (3.0) |
+| `threadRepliesWait` | 0.5 s | a thread opened beside the conversation waits at most this long for the replies its root counts (from the store or the server), so the panel's first frame holds them; then it shows what it has |
 | `pendingDelay` | 2 s | a send waits this long before its row shows "Sending…" [S12] |
 | `offlineDelay` | 3 s | the offline health line appears this long after the condition starts; every other line at once |
 | `controlsHide` | 3 s pointer idle, then fade `standard` | call controls |
@@ -4693,8 +4694,8 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   24 pt plain cell with a
   hover fill, tooltip "Copy Code") sits in the top trailing corner, 4 pt in;
   it copies the block's plain text and shows the "Copied" toast [C70]. A
-  block longer than 15 lines shows the first 15 and "Show More" in `link`
-  under them; "Show Less" collapses it. When the block names a language
+  block shows all its lines, however many: a message is never folded where
+  it is read (DECISIONS "Folding", the owner 2026-11-24). When the block names a language
   (`class="language-…"` on `code`, `instant_messaging.md`) that Fabric's
   highlighter knows, keywords, types, numbers and comments take the
   `syntax*` roles (Xcode's defaults); otherwise every character is
@@ -13851,7 +13852,7 @@ The header's Pins tab (3.7.3) replaces the message list with the room's pinned m
 - The tab lies on `tabField`, the header tabs' grey field (`states/071`), as Threads and Files do.
 - Each pin is a card in the card's readable column (at most 820 pt wide, 20 pt side insets, 8 pt apart): radius 10, a
   1 pt `resultCardEdge` on `resultCard` (white on the field, as Threads' cards), 12 pt padding, holding the message drawn by the row renderer [C40] (36 pt
-  avatar, name, time, one to three lines of the body), in the order of the room's `m.room.pinned_events` list.
+  avatar, name, time, the whole body however long: a message is never folded where it is read, DECISIONS "Folding"), in the order of the room's `m.room.pinned_events` list.
 - Only displayable pins are listed and counted: an event the account can fetch (a 403 or 404 leaves it out) that is
   neither redacted nor a state event. A pin that cannot be decrypted yet shows the transcript's decryption placeholder
   [S8.3]. Pins still being fetched are skeleton cards ([C38 Empty, loading and locked states]) after 150 ms; the count follows
@@ -17984,24 +17985,27 @@ In the sign-in window after the account exists, one page each, in this order, ea
    Buttons: Continue (the primary), which follows 3.14's rule for when the key counts as saved, then Later.
 3. Get Notified. Body "Fabric can notify you about new messages, even when it's closed." Buttons: Turn On
    Notifications (the primary), which brings up the system permission prompt
-   (`UNUserNotificationCenter`), then Not Now. Then the same page explains the Login Items step before macOS asks: body
+   (`UNUserNotificationCenter`), then Not Now.
+4. Run in the Background, a page and a step of its own, which explains the Login Items step before macOS asks and
+   says first what the person answered on Get Notified ("Notifications are on." or "Notifications are off."): body
    "To get new messages while it's closed, Fabric runs a background item. macOS asks you to allow it in Login Items.",
-   buttons Continue, which registers the background item (`SMAppService`) and opens the approval where macOS needs it,
-   then Not Now. Each system prompt is explained first, never shown cold.
-4. Done. Title "You're signed in". Body "**@you:example.org** is ready on this Mac." Button: Done (the primary), which
+   buttons Allow Background Activity, which registers the background item (`SMAppService`) and opens the approval where
+   macOS needs it, then Not Now. Each system prompt is explained first, never shown cold.
+5. Done. Title "You're signed in". Body "**@you:example.org** is ready on this Mac." Button: Done (the primary), which
    closes the sign-in window and brings the main window forward.
 
 Layout: 3.22.1's window with each page drawn as Slack's onboarding step (`states/012` at 1x, gallery
 `02-desktop-onboarding/05` at its 1.39 px per pt, `06-guided-tutorial/01`): no header mark; a 660 pt column 77 pt in
 from the window's leading edge, everything in it at its leading edge and left-aligned. The title's line starts 120 pt
 down (its capitals 125 pt down). Over it, its capitals 46 pt over the title's, a kicker in 13 pt Regular `metaText`,
-"Step 1 of 3", counting the pages 1 to 3 this account gets; it is drawn only when that count is two or more, and never
-on Done (Slack's "Step 2 of 4"). The title is `setupTitle`; the lead is 15 pt on 22 in `signInSecondaryText`, its
-capitals 29 pt under the title's baseline. The parts follow 30 pt under the lead's baseline, then one row of buttons
-32 pt under them at the leading edge: the primary (Slack's step "Next": `signInPrimary`, 44 pt, radius 8, at least
-200 pt and 30 pt beside a longer title), the method buttons as Slack's outlined step buttons (1 pt `controlEdge`,
-radius 8, as wide as their content and 16 pt beside it) 20 pt apart, then the skip as Slack's quiet "Skip this step",
-its title 55 pt after the button before it. Escape presses the skip and Return the primary.
+"Step 1 of 4", counting the pages 1 to 4 this account gets, Done not counted, so no two pages read the same step; it
+is drawn only when that count is two or more, and never on Done (Slack's "Step 2 of 4"). The title is `setupTitle`;
+the lead is 15 pt on 22 in `signInSecondaryText`, its capitals 29 pt under the title's baseline. The parts follow 30
+pt under the lead's baseline, then one row of buttons 32 pt under them at the leading edge: the primary (Slack's step
+"Next": `signInPrimary`, 44 pt, radius 8, at least 200 pt and 30 pt beside a longer title), the method buttons as
+Slack's outlined step buttons (1 pt `controlEdge`, radius 8, as wide as their content and 16 pt beside it) 20 pt
+apart, then the skip as Slack's quiet "Skip this step", its title 55 pt after the button before it. Escape presses the
+skip and Return the primary.
 
 - Every page can be skipped. A skipped step becomes a tier-2 footer line [C36] (MAP §20) or a Settings badge, never a
   nag sheet: Verify This Mac skipped leaves "This Mac isn't verified" with Verify… (dismissible, 3.14.15) and the
@@ -18009,13 +18013,13 @@ its title 55 pt after the button before it. Escape presses the skip and Return t
   row, and skipped once the key was made (Later on the key, or while it was being made) leaves the key kept and the
   "haven't confirmed you saved your recovery key" line of 3.14 until it is confirmed; Get Notified skipped, or the system prompt answered no, leaves the `notificationsNotAuthorized` line with Turn
   On Notifications…; the Login Items step skipped leaves the `loginItemNeedsApproval` line with Open Login Items….
-- A guest's first run shows only Get Notified (and Done).
+- A guest's first run shows only Get Notified and Run in the Background (and Done).
 - The main window opens behind the sign-in window as soon as the account exists, in its first-sync state (3.3.5:
   skeleton rows, "Loading conversations…" in the footer), never a blocking progress screen (ES 1.4.3 segments). The
   sign-in window stays in front until Done or until the user closes it; closing it counts as skipping the remaining
   pages.
 - VoiceOver: the kicker is read after the title, as the title's heading and in the page's announcement ("Get notified,
-  Step 3 of 3"); the kicker itself is not read on its own.
+  Step 3 of 4"); the kicker itself is not read on its own.
 Check: `firstRunStepsAreSkippableAndLeaveFooterLines` (each page skipped leaves its line or badge; with every gate
 off, only Get Notified and Done show); `guestSignInPagesFollowTheOptionsAndFirstRunShowsOnlyNotifications`;
 `firstRunKickerCountsOnlyItsPages` (new; accounts with and without other devices and recovery: the kicker reads the

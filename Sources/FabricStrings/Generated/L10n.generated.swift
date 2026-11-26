@@ -529,6 +529,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Title of a room named after its members when more members exist than the names shown: the joined names, then the count of the others.
     case roomTitleNamesAndOthers
 
+    /// A conversation's title when it has no name, address or people to name it by; never its room ID (the owner's report of 2026-11-24).
+    case roomTitleUnnamed
+
     /// Title of a room that has no other members.
     case roomTitleEmpty
 
@@ -4968,6 +4971,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Coverage note while the index is being prepared; the share is written with its percent sign ("62%").
     case searchPageCoverageIndexing
 
+    /// Coverage note while the public conversations of the account's server that it has not joined are still being read, so this answer may miss some of their messages.
+    case searchPageCoveragePublicReading
+
     /// Coverage note while the server is searched for older unencrypted messages.
     case searchPageCoverageServerSearching
 
@@ -8747,6 +8753,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(" and "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                 .literal(" others"),
+            ])
+        case .roomTitleUnnamed:
+            return L10nTemplate(segments: [
+                .literal("Unnamed conversation"),
             ])
         case .roomTitleEmpty:
             return L10nTemplate(segments: [
@@ -15217,6 +15227,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" of messages are searchable so far."),
             ])
+        case .searchPageCoveragePublicReading:
+            return L10nTemplate(segments: [
+                .literal("Public conversations you haven't joined are still being read, so some of their messages may be missing."),
+            ])
         case .searchPageCoverageServerSearching:
             return L10nTemplate(segments: [
                 .literal("Searching older messages on "),
@@ -21494,6 +21508,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomTitleNamesAndOthers(names: UserText, others: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(.roomTitleNamesAndOthers, arguments: [.user(names), .integer(others)])
+    }
+
+    /// A conversation's title when it has no name, address or people to name it by; never its room ID (the owner's report of 2026-11-24).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomTitleUnnamed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomTitleUnnamed, arguments: [])
     }
 
     /// Title of a room that has no other members.
@@ -33739,6 +33761,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchPageCoverageIndexing(share: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.searchPageCoverageIndexing, arguments: [.plain(share)])
+    }
+
+    /// Coverage note while the public conversations of the account's server that it has not joined are still being read, so this answer may miss some of their messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageCoveragePublicReading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageCoveragePublicReading, arguments: [])
     }
 
     /// Coverage note while the server is searched for older unencrypted messages.

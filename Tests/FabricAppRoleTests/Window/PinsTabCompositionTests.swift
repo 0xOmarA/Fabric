@@ -348,9 +348,9 @@ struct PinsTabCompositionTests {
         #expect(jumped == b)
     }
 
-    /// A pinned message of six lines shows its first three in its card, whose row is laid out for those three lines
-    /// only (the three left out add no height); the transcript's row of the same message still draws all six.
-    @Test func pinnedCardShowsAtMostThreeLinesOfText() async throws {
+    /// A pinned message of six lines shows all six in its card, as the transcript's row of the same message does, and its
+    /// row is laid out for all of them: a message is never folded where it is read (DECISIONS "Folding").
+    @Test func pinnedCardShowsTheWholeMessage() async throws {
         // Arrange
         let long = SceneMessage.text("$long:fabric.test", in: Self.room, body: #"one\ntwo\nthree\nfour\nfive\nsix"#, at: 1_700_000_300_000)
         let open = try await Self.launch(state: [Self.moderator, Self.pins(#"["$long:fabric.test","$a:fabric.test"]"#)], extra: [long])
@@ -382,13 +382,11 @@ struct PinsTabCompositionTests {
         await open.close()
 
         // Assert
-        #expect(shownLines.count == PinsTabViewController.lineLimit)
+        #expect(shownLines.count == 6)
         #expect(shownLines.last.map { abs($0.bottom - shownHeight) < 0.5 } == true)
         #expect(rowHeight == laidOutFor)
         #expect(cardHeight == rowHeight + 2 * PinsTabViewController.padding)
-        let leftOut: Double = transcriptText - shownHeight
-        let threeLines: Double = shownHeight
-        #expect(leftOut > 0.8 * threeLines, "card text \(shownHeight), transcript text \(transcriptText)")
+        #expect(abs(transcriptText - shownHeight) < 0.5, "card text \(shownHeight), transcript text \(transcriptText)")
         #expect(transcriptLines == 6)
     }
 

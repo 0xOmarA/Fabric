@@ -64,6 +64,6 @@ extension AccountRuntime {
             },
             quiet: { await control.untilForegroundQuiet(of: account) },
             joinedDone: { [historySync] in (try? await historySync.progress().state) == .complete })
-        return PublicHistoryLoop(reading: PublicHistoryReading(parts: parts), time: time)
+        return PublicHistoryLoop(reading: PublicHistoryReading(parts: parts, board: publicReading, clock: OpenedClock.continuous(of: time)), time: time)
     }
 }

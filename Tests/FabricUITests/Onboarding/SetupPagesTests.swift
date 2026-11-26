@@ -131,9 +131,9 @@ struct SetupPagesTests {
         let guestSteps = guest.steps
 
         // Assert
-        #expect(fullKickers == ["Step 1 of 3", "Step 2 of 3", "Step 3 of 3", "Step 3 of 3", nil])
-        #expect(recoveredKickers == ["Step 1 of 2", "Step 2 of 2", "Step 2 of 2", nil])
-        #expect(singleKickers == [nil, nil, nil])
+        #expect(fullKickers == ["Step 1 of 4", "Step 2 of 4", "Step 3 of 4", "Step 4 of 4", nil])
+        #expect(recoveredKickers == ["Step 1 of 3", "Step 2 of 3", "Step 3 of 3", nil])
+        #expect(singleKickers == ["Step 1 of 2", "Step 2 of 2", nil])
         #expect(guestSteps == [.notify, .loginItems, .done])
         #expect(full.page(.verify).methods.map(\.title) == ["Use Another Device"])
         #expect(recovered.page(.verify).methods.map(\.title) == ["Use Another Device", "Use Recovery Key"])
