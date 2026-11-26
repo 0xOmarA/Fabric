@@ -231,9 +231,12 @@ open class SearchResultCardView: NSView {
         return self
     }
 
-    /// The plate shows the chosen outline over the hover.
+    /// The pointer's press: a click acts on its release inside the card, never on the press (B-124).
+    private var press = ClickRelease()
+
+    /// The plate shows a held press over the chosen outline, and the chosen outline over the hover.
     private func updatePlate() {
-        parts.plate.state = chosen ? .selected : hovered ? .hovered : .resting
+        parts.plate.state = press.pressed ? .pressed : chosen ? .selected : hovered ? .hovered : .resting
     }
 
     /// What VoiceOver reads.
@@ -258,9 +261,30 @@ open class SearchResultCardView: NSView {
         false
     }
 
-    /// A click chooses the card; a double click opens it.
+    /// A press shows the pressed face and does nothing else yet: the release acts (B-124).
     override public func mouseDown(with event: NSEvent) {
-        clicked(event.clickCount)
+        press.press(inside: contains(event))
+        updatePlate()
+    }
+
+    /// Dragging out of the card cancels the press, even if the pointer comes back before the release.
+    override public func mouseDragged(with event: NSEvent) {
+        guard press.pressed, !contains(event) else { return }
+        press.press(inside: false)
+        updatePlate()
+    }
+
+    /// A release inside the card after a press on it chooses the card, however long the press was held; the second
+    /// release of a double click opens it.
+    override public func mouseUp(with event: NSEvent) {
+        let acts = press.release(inside: contains(event))
+        updatePlate()
+        if acts { clicked(event.clickCount) }
+    }
+
+    /// Whether `event` lies over the card.
+    private func contains(_ event: NSEvent) -> Bool {
+        bounds.contains(convert(event.locationInWindow, from: nil))
     }
 
     /// The pointing hand over the card.
