@@ -42,13 +42,15 @@ nonisolated package struct ComposerCompletionPlacement: Sendable, Equatable {
         return composer.map { min(wanted, $0.width) } ?? wanted
     }
 
-    /// The placement for `rows` results with the caret at `caret` over a composer at `composer` (screen coordinates,
-    /// y up), ending with an encryption line `footerHeight` tall, measured at the panel's width.
-    package init(caret: CGRect?, composer: CGRect?, rows: Int, commands: Bool, footerHeight: CGFloat = 0) {
+    /// The placement for `rows` results under `sections` section labels (C-424) with the caret at `caret` over a
+    /// composer at `composer` (screen coordinates, y up), ending with an encryption line `footerHeight` tall, measured at
+    /// the panel's width. The list is never taller than eight rows; what does not fit scrolls.
+    package init(caret: CGRect?, composer: CGRect?, rows: Int, sections: Int = 0, commands: Bool, footerHeight: CGFloat = 0) {
         let panelWidth = Self.panelWidth(commands: commands, composer: composer)
         let wanted = commands ? Self.commandWidth : Self.width
         self.footerHeight = footerHeight
-        let height = CGFloat(min(max(rows, 1), Self.visibleRows)) * Self.rowHeight + 2 * Self.padding + footerHeight
+        let content = CGFloat(max(rows, 1)) * Self.rowHeight + CGFloat(max(sections, 0)) * ComposerCompletionSectionHeader.height
+        let height = min(content, CGFloat(Self.visibleRows) * Self.rowHeight) + 2 * Self.padding + footerHeight
         if let composer {
             let width = panelWidth
             let leading = (caret?.minX ?? composer.minX + Self.caretInset) - Self.caretInset

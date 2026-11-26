@@ -55,9 +55,25 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
     /// The footer's height, its text wrapped at the panel's width.
     package private(set) var footerHeight: CGFloat = 0
 
+    /// The list's lines in order: a section's label before its first suggestion (C-424), then the suggestions.
+    package private(set) var lines: [AutocompleteLine] = []
+    /// Covers the lower half of the list's last visible row with the panel's fill fading in while more of the list lies
+    /// below it (C-424), so a list longer than its eight rows says so without a scroll bar.
+    package let moreBelow = WindowFieldSurface.EdgeFade(edge: .bottom)
+
     /// The titles shown.
     package var titles: [String] {
         suggestions.map(\.title)
+    }
+
+    /// The section labels shown, in order.
+    package var sectionTitles: [String] {
+        lines.compactMap { if case .section(let title) = $0 { title } else { nil } }
+    }
+
+    /// The table row that shows the suggestion at `index`, nil when it is not listed.
+    package func row(ofSuggestion index: Int) -> Int? {
+        lines.firstIndex(of: .suggestion(index))
     }
 
     /// A hidden popup, shown as `presentation` says, hidden while the app is inactive unless `hidesWhileInactive` is
@@ -90,6 +106,14 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
         surface.addSubview(list)
         footer.isHidden = true
         surface.addSubview(footer)
+        moreBelow.isHidden = true
+        moreBelow.useField(surface) { context, rect in
+            context.setFillColor(FabricColor.color(.suggestionFill).cgColor)
+            context.fill(rect)
+        }
+        surface.addSubview(moreBelow)
+        list.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(listScrolled(_:)), name: NSView.boundsDidChangeNotification, object: list.contentView)
         panel.contentView = surface
         layOutList()
         panel.isOpaque = false
@@ -114,6 +138,7 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
         }
         footerHeight = footer.map { placement.footerHeight > 0 ? placement.footerHeight : SuggestionFooter.height(of: $0, width: panel.frame.width) } ?? 0
         self.suggestions = suggestions
+        lines = Self.lines(for: suggestions)
         self.typed = typed
         footerText = footer
         self.footer.show(footer)
@@ -122,13 +147,16 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
         }
         layOutList()
         if sameRows {
-            for row in suggestions.indices {
+            for row in lines.indices {
                 (table.view(atColumn: 0, row: row, makeIfNecessary: false) as? SuggestionCell)?.showMatch(typed)
             }
         } else {
             table.reloadData()
+            table.tile()
+            table.scrollRowToVisible(0)
         }
         select(selected)
+        showMoreBelow()
         switch presentation {
         case .onScreen:
             panel.orderFront(nil)
@@ -143,6 +171,44 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
         list.frame = CGRect(x: 0, y: 0, width: surface.bounds.width, height: max(surface.bounds.height - footerHeight, 0))
         footer.frame = CGRect(x: 0, y: surface.bounds.height - footerHeight, width: surface.bounds.width, height: footerHeight)
         table.sizeLastColumnToFit()
+        let fade = min(SuggestionPlacement.rowHeight / 2, list.frame.height)
+        moreBelow.frame = CGRect(x: 0, y: list.frame.maxY - fade, width: list.frame.width, height: fade)
+        showMoreBelow()
+    }
+
+    /// The list's lines for `suggestions`: a section's label before the first suggestion of each section.
+    package static func lines(for suggestions: [AutocompleteSuggestion]) -> [AutocompleteLine] {
+        var lines: [AutocompleteLine] = []
+        var current: String?
+        for (index, suggestion) in suggestions.enumerated() {
+            if let section = suggestion.section, section != current {
+                lines.append(.section(section))
+            }
+            current = suggestion.section
+            lines.append(.suggestion(index))
+        }
+        return lines
+    }
+
+    /// The number of section labels `suggestions` are listed under.
+    package static func sectionCount(in suggestions: [AutocompleteSuggestion]) -> Int {
+        lines(for: suggestions).count(where: { if case .section = $0 { true } else { false } })
+    }
+
+    /// Whether some of the list lies below its visible part.
+    package var listsMoreBelow: Bool {
+        let visible = list.contentView.documentVisibleRect
+        return table.frame.height - visible.maxY > 0.5
+    }
+
+    /// Shows the fade over the list's foot while more of the list lies below.
+    private func showMoreBelow() {
+        moreBelow.isHidden = !listsMoreBelow
+    }
+
+    /// The list scrolled: the fade follows whether more lies below.
+    @objc private func listScrolled(_ note: Notification) {
+        showMoreBelow()
     }
 
     /// Ends the pack-image subscriptions of the rows shown.
@@ -157,16 +223,23 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
 
     /// Chooses the row at `index`: its row draws the bar, the one chosen before draws plain again.
     package func select(_ index: Int) {
-        guard suggestions.indices.contains(index) else {
+        guard suggestions.indices.contains(index), let chosenRow = row(ofSuggestion: index) else {
             return
         }
-        let previous = selected
+        let previous = row(ofSuggestion: selected)
         selected = index
-        for row in [previous, index] where row < table.numberOfRows {
-            (table.rowView(atRow: row, makeIfNecessary: false) as? AutocompleteRowView)?.chosen = row == index
-            (table.view(atColumn: 0, row: row, makeIfNecessary: false) as? SuggestionCell)?.chosen = row == index
+        for row in [previous, chosenRow].compactMap(\.self) where row < table.numberOfRows {
+            (table.rowView(atRow: row, makeIfNecessary: false) as? AutocompleteRowView)?.chosen = row == chosenRow
+            (table.view(atColumn: 0, row: row, makeIfNecessary: false) as? SuggestionCell)?.chosen = row == chosenRow
         }
-        table.scrollRowToVisible(index)
+        // The first command of a section brings its label into view with it, and the chosen row never sits under the
+        // fade at the list's foot: the list scrolls on by the fade's height while more lies below.
+        var wanted = table.rect(ofRow: chosenRow)
+        if chosenRow > 0, case .section = lines[chosenRow - 1] {
+            wanted = wanted.union(table.rect(ofRow: chosenRow - 1))
+        }
+        wanted.size.height = min(wanted.height + moreBelow.frame.height, table.frame.height - wanted.minY)
+        table.scrollToVisible(wanted)
     }
 
     /// Hides the popup.
@@ -183,33 +256,53 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
         }
     }
 
-    /// The number of suggestions.
+    /// The number of lines: the suggestions and their section labels.
     package func numberOfRows(in tableView: NSTableView) -> Int {
-        suggestions.count
+        lines.count
+    }
+
+    /// A suggestion's row is Slack's 32 pt; a section's label is 24 pt.
+    package func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+        if lines.indices.contains(row), case .section = lines[row] {
+            return ComposerCompletionSectionHeader.height
+        }
+        return SuggestionPlacement.rowHeight
     }
 
     /// A row's view, which draws Slack's bar while the row is chosen.
     package func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         let view = AutocompleteRowView()
-        view.chosen = row == selected
+        view.chosen = lines.indices.contains(row) && lines[row] == .suggestion(selected)
         return view
     }
 
-    /// A suggestion's cell.
+    /// A suggestion's cell, or a section's label.
     package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        guard suggestions.indices.contains(row) else {
+        guard lines.indices.contains(row) else {
             return nil
         }
-        let cell = SuggestionCell(suggestion: suggestions[row], typed: typed, avatars: avatars, room: room)
-        cell.chosen = row == selected
-        if case .packImage(let source) = suggestions[row].leading, let images, let picture = cell.packImage {
+        let index: Int
+        switch lines[row] {
+        case .section(let title):
+            return ComposerCompletionSectionHeader(
+                title: title, font: FabricFont.font(size: ComposerCompletionSectionHeader.fontSize, weight: .semibold, design: .standard),
+                ink: FabricColor.color(.metaText))
+        case .suggestion(let listed):
+            index = listed
+        }
+        guard suggestions.indices.contains(index) else {
+            return nil
+        }
+        let cell = SuggestionCell(suggestion: suggestions[index], typed: typed, avatars: avatars, room: room)
+        cell.chosen = index == selected
+        if case .packImage(let source) = suggestions[index].leading, let images, let picture = cell.packImage {
             let binding: SuggestionPackBinding
             if let kept = packImages[source] {
                 binding = kept
             } else {
                 binding = SuggestionPackBinding()
                 packImages[source] = binding
-                let image = InlineImage(source: source, alt: UserText(suggestions[row].title), kind: .customEmote(title: nil))
+                let image = InlineImage(source: source, alt: UserText(suggestions[index].title), kind: .customEmote(title: nil))
                 binding.token = images.subscribe(image, pixels: Int(SuggestionCell.picture * 2)) { [weak binding] loaded in
                     binding?.show(loaded)
                 }
@@ -217,13 +310,21 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
             binding.attach(picture)
         }
         cell.onPress = { [weak self, weak cell] in
-            guard let self, let cell, suggestions.indices.contains(row), table.view(atColumn: 0, row: row, makeIfNecessary: false) === cell else {
+            guard let self, let cell, suggestions.indices.contains(index), table.view(atColumn: 0, row: row, makeIfNecessary: false) === cell else {
                 return
             }
-            onChoose(row)
+            onChoose(index)
         }
         return cell
     }
+}
+
+/// One line of the completion list (C-424).
+nonisolated package enum AutocompleteLine: Sendable, Equatable {
+    /// A section's label, before the section's first suggestion.
+    case section(String)
+    /// The suggestion at this index of the list's suggestions.
+    case suggestion(Int)
 }
 
 /// One subscription follows the source while any current suggestion might display it.
