@@ -52,7 +52,7 @@ struct ToolbarSearchRightToLeftTests {
                 band: .systemPurple, query: .white, hint: .white, body: .labelColor, meta: .secondaryLabelColor, clearInk: .white,
                 tokenFill: .systemBlue, tokenInk: .white)
         }
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 440, height: 40), styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 440, height: 40), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         defer { window.close() }
         let container = NSView(frame: CGRect(x: 0, y: 0, width: 440, height: 40))
@@ -130,7 +130,7 @@ struct ToolbarSearchRightToLeftTests {
                 band: .systemPurple, query: .white, hint: .white, body: .labelColor, meta: .secondaryLabelColor, clearInk: .white,
                 tokenFill: .systemBlue, tokenInk: .white)
         }
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 720, height: 40), styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 720, height: 40), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         defer { window.close() }
         let container = NSView(frame: CGRect(x: 0, y: 0, width: 720, height: 40))
