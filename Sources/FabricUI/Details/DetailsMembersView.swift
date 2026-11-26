@@ -52,6 +52,8 @@ package final class DetailsMembersView: DetailsMembersSurface {
     private var revokingInvitations: Set<String> = []
     /// The row with an active pointer press.
     private var pressedRow: Int?
+    /// A member cell never shown, which measures request rows (`requestHeight(of:)`).
+    private var measuringCell: DetailsMemberCell?
     /// Asks for the next page of members.
     package var onNearEnd: (@MainActor () -> Void)?
     /// Where members' photos come from; none draws monograms only.
@@ -401,11 +403,27 @@ package final class DetailsMembersView: DetailsMembersSurface {
     }
 
     /// The find field at the top, as Slack's: 17 pt under the tabs' edge, 36 pt tall, 28 pt from either side; the table
-    /// fills the rest from 8 pt under it.
+    /// fills the rest from 8 pt under it. A new width measures the requests' wrapped reasons again, in the same frame.
     override package func layout() {
         super.layout()
         fitMembers(find: findField, results: scrollView, feedbackBottom: layoutFeedback(in:top:))
-        table.tableColumns.first?.width = bounds.width
+        let width = bounds.width
+        guard table.tableColumns.first?.width != width else {
+            return
+        }
+        table.tableColumns.first?.width = width
+        let requests = IndexSet(rows.indices.filter { if case .member(let member) = rows[$0] { member.request?.reason != nil } else { false } })
+        if !requests.isEmpty {
+            RowHeightChange.commit { table.noteHeightOfRows(withIndexesChanged: requests) }
+        }
+    }
+
+    /// The height of `member`'s request row at the table's width, measured on a cell kept for measuring.
+    private func requestHeight(of member: DetailsMember) -> CGFloat {
+        let cell = measuringCell ?? DetailsMemberCell(member: member, menu: {})
+        measuringCell = cell
+        cell.update(member)
+        return cell.fittingHeight(width: table.tableColumns.first?.width ?? bounds.width)
     }
 
     /// A click on a member row sends `.member`; Add People sends `.invitePeople`.
@@ -527,9 +545,15 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
         rows.count
     }
 
-    /// Each row's height from its kind.
+    /// Each row's height from its kind; a request with a reason as tall as its wrapped reason needs (C-110).
     package func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        rows.indices.contains(row) ? rows[row].height : DetailsMetrics.memberRow
+        guard rows.indices.contains(row) else {
+            return DetailsMetrics.memberRow
+        }
+        if case .member(let member) = rows[row], member.request?.reason != nil {
+            return requestHeight(of: member)
+        }
+        return rows[row].height
     }
 
     /// Only member rows and Add People can be selected.
@@ -806,6 +830,8 @@ final class DetailsMemberCell: NSView {
         toolTip = member.detail
         role.stringValue = member.role ?? ""
         face.memberDetail.stringValue = member.request?.reason ?? ""
+        // A request's reason wraps to three lines and its row grows to hold them (C-110).
+        face.detailLines = member.request?.reason == nil ? 1 : 3
         face.memberTime?.stringValue = member.request?.time ?? ""
         if let request = member.request {
             toolTip = request.line
@@ -831,6 +857,11 @@ final class DetailsMemberCell: NSView {
 
     /// Uses the member face's top-down coordinates.
     override var isFlipped: Bool { true }
+
+    /// The row's height at `width`, its reason wrapped.
+    func fittingHeight(width: CGFloat) -> CGFloat {
+        face.fittingHeight(width: width)
+    }
 
     /// A click anywhere on the member but its ⋯ and its request's Approve and Decline is the row's (B-83): the press
     /// travels to the Members table, which holds the row's pressed face until the release opens the person, rather than

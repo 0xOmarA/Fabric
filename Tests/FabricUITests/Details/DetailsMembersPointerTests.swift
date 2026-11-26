@@ -144,6 +144,46 @@ struct DetailsMembersPointerTests {
         #expect(sent == [.member(try UserId("@m1:example.org")), .member(try UserId("@m1:example.org"))], "\(sent)")
     }
 
+    /// Ledger C-110: a request's reason was cut after about 150 pt beside Approve and Decline. The row grows to hold the
+    /// reason wrapped, up to three lines, every word of a two-line reason inside the label's frame, and a
+    /// request with no reason keeps the standard 60 pt.
+    @Test func aRequestsReasonShowsWholeOnLinesOfItsOwn() throws {
+        // Arrange
+        let reason = "I run the quarterly review and need the notes. Thank you."
+        let asking = [
+            DetailsMember(
+                id: try UserId("@river:example.org"), name: "River Stone", avatar: .person("@river:example.org"),
+                answers: DetailsRequestAnswers(approve: true, decline: true), request: .init(reason: reason, time: "9:41 AM")),
+            DetailsMember(
+                id: try UserId("@sam:example.org"), name: "Sam Lake", avatar: .person("@sam:example.org"),
+                answers: DetailsRequestAnswers(approve: true, decline: true), request: .init(reason: nil, time: "9:42 AM")),
+        ]
+        let view = DetailsMembersView { _ in }
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: 600), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let content = Flipped(frame: CGRect(x: 0, y: 0, width: 560, height: 600))
+        window.contentView = content
+        view.frame = content.bounds
+        content.addSubview(view)
+
+        // Act
+        view.show(DetailsMembersContent(addPeople: false, partial: false, groups: [DetailsMemberGroup(kind: .askedToJoin, members: asking)]))
+        window.layoutIfNeeded()
+        view.layoutSubtreeIfNeeded()
+        let rows = view.rows.indices.filter { if case .member = view.rows[$0] { true } else { false } }
+        let heights = rows.map { view.table.rect(ofRow: $0).height }
+        let cell = try #require(rows.first.flatMap { view.table.view(atColumn: 0, row: $0, makeIfNecessary: true) })
+        cell.layoutSubtreeIfNeeded()
+        let label = try #require(Self.descendants(of: cell).compactMap { $0 as? NSTextField }.first { $0.stringValue == reason })
+        let needed = try #require(label.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: label.frame.width, height: .greatestFiniteMagnitude)))
+        window.close()
+
+        // Assert
+        #expect(heights.count == 2 && heights[0] > DetailsMetrics.memberRow && heights[1] == DetailsMetrics.memberRow, "\(heights)")
+        #expect(needed.height <= label.frame.height + 0.5, "the reason needs \(needed.height) pt at \(label.frame.width) pt, its label is \(label.frame.height) pt")
+        #expect(label.frame.width > 150 && label.frame.maxY <= cell.bounds.height, "\(label.frame) in \(cell.bounds)")
+    }
+
     /// The rows of `view` that draw the plate.
     static func litRows(_ view: DetailsMembersView) throws -> [Int] {
         try view.rows.indices.filter { try lit($0, in: view) }
