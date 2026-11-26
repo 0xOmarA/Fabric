@@ -1,4 +1,5 @@
 import AppKit
+import FabricAPI
 import FabricAppRole
 import FabricComponents
 import FabricCore
@@ -234,6 +235,61 @@ struct ConversationSwitchEveryFrameCompositionTests {
             faults += Self.faults(of: result.frames, from: "Room \(from)", to: "Room \(to)").map { "Room \(from) to Room \(to): \($0)" }
             faults += result.picture.map { "Room \(from) to Room \(to), the picture: \($0)" }
         }
+        await open.close()
+
+        // Assert
+        #expect(faults.isEmpty, "\(faults.joined(separator: "\n"))")
+    }
+    /// V3N-3: a conversation not opened before, shorter than the list, whose older history is a gap the list fills itself:
+    /// switched to while that history is still on its way, it shows in one frame whole, with its intro at the top, never
+    /// "Loading messages…" first and the intro a moment later. The server answers the history 80 ms after it is asked,
+    /// under the picture's bound.
+    @Test func aConversationNotOpenedBeforeShowsItsIntroInItsFirstFrame() async throws {
+        // Arrange
+        let room1 = try RoomId("!room1:fabric.test")
+        let messagesPath = "/_matrix/client/v3/rooms/!room1:fabric.test/messages"
+        let live = (0..<3).map { index in
+            SceneMessage.text("$m1-\(index):fabric.test", in: room1, body: "live message \(index)", at: 1_700_000_200_000 + Int64(index) * 60_000)
+        }
+        let older = (0..<3).map { offset in
+            #"{"event_id":"$m1-older\#(offset):fabric.test","room_id":"!room1:fabric.test","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":\#(1_700_000_100_000 - Int64(offset) * 60_000),"content":{"msgtype":"m.text","body":"older \#(offset)"}}"#
+        }
+        let page = #"{"start":"p0","chunk":[\#(older.joined(separator: ","))]}"#
+        let room0 = (0..<3).map { index in
+            SceneMessage.text("$m0-\(index):fabric.test", in: try! RoomId("!room0:fabric.test"), body: "message \(index)", at: 1_700_000_100_000 + Int64(index) * 1_000)
+        }
+        let open = try await OpenWindow.launch(rooms: 2, extra: room0) { scene, account in
+            try await scene.sync(live, in: account.key, history: .gapAbove("p0"))
+            scene.transport.answer(.get, "/_matrix/client/v3/sync", status: 200, body: #"{"next_batch":"s-cold"}"#)
+        }
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(open.rooms[0])
+        var frames = [Self.frame(open, underPicture: nil, before: nil)]
+        let before = frames[0]
+        func record() {
+            let now = Self.frame(open, underPicture: open.window.paneCurtainShows ? "Room 0" : nil, before: before)
+            if frames.last != now { frames.append(now) }
+        }
+
+        // Act
+        open.session.open(room1, origin: .pointer)
+        record()
+        await open.scene.transport.waitForRequests(1, .get, prefix: messagesPath)
+        record()
+        for _ in 0..<5 {
+            await open.scene.time.advance(by: .milliseconds(16))
+            record()
+        }
+        open.scene.transport.answerOnce(.get, messagesPath, status: 200, body: page)
+        await open.scene.settle {
+            record()
+            return !open.window.paneCurtainShows && open.window.timeline.displayed.contains { $0.id == .item(.event(try! EventId("$m1-older0:fabric.test"))) }
+        }
+        for _ in 0..<10 {
+            await open.scene.time.advance(by: .milliseconds(50))
+            record()
+        }
+        let faults = Self.faults(of: frames, from: "Room 0", to: "Room 1")
         await open.close()
 
         // Assert
