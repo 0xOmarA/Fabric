@@ -39,6 +39,40 @@ struct SyncPaneTests {
         #expect(failureInk)
     }
 
+    /// The page draws one bar, the overall line's, and no conversation in progress draws its own (A126: each of 43 rows
+    /// carried a bar). Fails if a row draws a bar again or the page's bar goes.
+    @Test func thePageDrawsOneBarAndNoRowItsOwn() throws {
+        // Arrange
+        let overview = try Self.overview(activity: .running)
+        let inProgress = overview.conversations.filter { SyncPageGroup($0.state) == .inProgress }.count
+        let rows = SyncOverviewRows(overview: overview) { _ in }.frame(width: 496, alignment: .leading)
+            .environment(\.fabricContrast, ContrastSetting(.light))
+        let host = NSHostingView(rootView: rows)
+        let size = CGSize(width: 496, height: host.fittingSize.height)
+        let probe = LabelProbe(appearance: .light, size: size)
+        defer { probe.close() }
+        host.frame = probe.sheet.bounds
+        probe.sheet.addSubview(host)
+
+        // Act
+        let grid = try PixelGrid(try GalleryRenderer.bitmap(of: probe.laidOut()))
+        let accent = FabricColor.resolved(.fixed(.accent), in: .light)
+        let filled = (0..<grid.height).map { y in
+            var run = 0
+            var longest = 0
+            for x in 0..<grid.width {
+                run = grid[x: x, y: y].deltaE(to: accent) < 12 ? run + 1 : 0
+                longest = max(longest, run)
+            }
+            return longest >= 40
+        }
+        let bars = zip(filled, [false] + filled).filter { $0 && !$1 }.count
+
+        // Assert
+        #expect(inProgress >= 1)
+        #expect(bars == 1)
+    }
+
     /// The words: the overall line counts the conversations and the share, a paused sync says why, an in-progress row
     /// says what is on this Mac and about what is left, a failed one why it failed.
     @Test func theWordsSayWhatIsLeftAndWhy() throws {
@@ -52,8 +86,10 @@ struct SyncPaneTests {
         let pausedLine = SyncPageCopy.overall(paused)
 
         // Assert
-        #expect(overall == "Downloading message history: 28% · 1 of 5 conversations complete.")
-        #expect(pausedLine == "Paused: no connection to the server. 28% downloaded · 1 of 5 conversations complete. Fabric continues when the connection is back.")
+        #expect(overall == "Downloading message history. 28% of your messages are on this Mac. 1 of 5 conversations are complete.")
+        #expect(
+            pausedLine
+                == "Paused: no connection to the server. 28% of your messages are on this Mac. 1 of 5 conversations are complete. Fabric continues when the connection is back.")
         #expect(SyncPageCopy.status(row) == "42%")
         #expect(SyncPageCopy.detail(row) == "1,200 messages on this Mac, about 1,650 left.")
         #expect(SyncPageCopy.failure(.connection) == "Fabric couldn't reach the server.")
