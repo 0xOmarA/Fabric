@@ -184,7 +184,9 @@ struct RoomAdminCompositionTests {
     /// The explorer lists the space's rooms depth-first in the spec's order (a valid `order` first, then timestamps,
     /// then room IDs; an order over 50 characters counts as none), a room the server repeats as a grandchild once, and a
     /// join carries the `via` of the edge that listed the room; a room the response lists without an edge joins through
-    /// the space's stored edge.
+    /// the space's stored edge. Each join is followed until the store shows the membership or the server refuses it, else
+    /// until its wait passed on the scene's clock: the first is never answered and ends queued, the last is a room the
+    /// account is already in and ends joined (C-153).
     @Test func spaceExplorerOrdersByTheSpecListsEachRoomOnceAndJoinsThroughTheEdgesVia() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, space: "Team", spaceChildren: [0])
@@ -217,8 +219,6 @@ struct RoomAdminCompositionTests {
             await open.close()
             return
         }
-        // Each join is followed until the store shows the membership or the server refuses it, else until the follow's
-        // wait has passed on the scene's clock.
         let first = try checked(0, of: page.children, "the space's rooms")
         let last = try #require(page.children.last, "the space lists no rooms")
         let following = Task { [await spaces.join(first), await spaces.join(last)] }
@@ -237,8 +237,6 @@ struct RoomAdminCompositionTests {
                 "!first:fabric.test", "!sub:fabric.test", "!grand:fabric.test", "!late:fabric.test", "!long:fabric.test", "!room0:fabric.test",
             ])
         #expect(page.children.map { $0.via.map(\.rawValue) } == [["one.org", "two.org"], ["sub.org"], ["grand.org"], ["grand.org"], ["long.org"], ["fabric.test"]])
-        // The first join is never answered, so it ends queued; the last child is a room the account is already in, whose
-        // membership the store holds, so its join ends joined.
         #expect(joins == [.queued, .joined])
         #expect(memberships.map(\.action) == [.join(via: [try ServerName("one.org"), try ServerName("two.org")]), .join(via: [try ServerName("fabric.test")])])
     }
