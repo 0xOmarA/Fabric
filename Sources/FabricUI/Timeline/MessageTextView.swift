@@ -752,11 +752,6 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         needsDisplay = true
     }
 
-    /// The selected range, if any (tests and the transcript's span).
-    package var selectedRange: FabricTextLayout.TextRange? {
-        if case .range(let range) = selection { range } else { nil }
-    }
-
     /// The selected text, as Copy writes it.
     package var selectedText: String? {
         guard let prepared, case .range(let range) = selection else {
