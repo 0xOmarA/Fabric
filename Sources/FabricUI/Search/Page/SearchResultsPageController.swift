@@ -36,9 +36,10 @@ package final class SearchResultsPageController: NSViewController {
     package var escaped: () -> Void = {}
     /// Opens a conversation chosen in the menu of Show Conversations.
     package var openedConversation: (RoomId) -> Void = { _ in }
-    /// Pops a menu up under a view: AppKit's pop-up by default, replaced by tests, which cannot run its loop.
-    package var popsMenu: (NSMenu, NSView) -> Void = { menu, view in
-        menu.popUp(positioning: nil, at: CGPoint(x: 0, y: view.bounds.height + 4), in: view)
+    /// Pops a menu up in a view, its top-leading corner at a point of the view: AppKit's pop-up by default, replaced by
+    /// tests, which cannot run its loop.
+    package var popsMenu: (NSMenu, NSView, CGPoint) -> Void = { menu, view, point in
+        menu.popUp(positioning: nil, at: point, in: view)
     }
     /// Told each time a pass of the cards' text layout ended and the page was laid out again (tests count them).
     package var textLaidOut: () -> Void = {}
@@ -76,6 +77,9 @@ package final class SearchResultsPageController: NSViewController {
     package var locale = Locale.autoupdatingCurrent
     /// The scroll view.
     package let scroll = NSScrollView()
+    /// The cards' hover: the one card under the pointer draws `rowHover` (B-125), decided from where the pointer is on
+    /// every move, scroll and layout, none under the facet popover or another view over the page.
+    package let hover = HoverTracker<EventId>(container: .searchResults, clock: TimeSourceInstantClock(.system))
     /// The page's content.
     package let document = SearchPageDocumentView()
     /// The title.
@@ -206,6 +210,9 @@ package final class SearchResultsPageController: NSViewController {
         ) { [weak self] in
             self?.scrolled()
         }
+        hover.element = { [weak self] point in self?.hoveredCard(at: point) }
+        hover.elementKind = { $0 == nil ? .none : .row }
+        hover.changed = { [weak self] _, event in self?.showHover(on: event) }
         document.page = self
         titleLabel.textColor = FabricColor.color(.bodyText)
         titleLabel.setVoiceOverHeading()
@@ -267,6 +274,7 @@ package final class SearchResultsPageController: NSViewController {
         super.viewDidLayout()
         followIfStale()
         relayout()
+        hover.install(on: scroll)
     }
 
     /// Reacquires the query's photos when a previously hidden results page is shown again.
@@ -291,6 +299,30 @@ package final class SearchResultsPageController: NSViewController {
         }
         positionFacet()
         startTextLayout()
+        hover.recompute(.layout)
+    }
+
+    /// The card under `point` (window coordinates), when the window's hit there lands in the page and not on a view over
+    /// it.
+    private func hoveredCard(at point: CGPoint) -> EventId? {
+        switch scroll.windowHit(at: point) {
+        case .view(let hit):
+            guard hit.isDescendant(of: scroll) else {
+                return nil
+            }
+        case .nothing:
+            return nil
+        case .outsideWindow:
+            break
+        }
+        return cards.first { !$0.isHidden && $0.bounds.contains($0.convert(point, from: nil)) }?.result.record.event
+    }
+
+    /// Shows the hover on the card of `event` and on no other.
+    private func showHover(on event: EventId?) {
+        for card in cards {
+            card.hovered = card.result.record.event == event
+        }
     }
 
     // MARK: Following the model
@@ -459,7 +491,7 @@ package final class SearchResultsPageController: NSViewController {
                 chip.contrast = displayOptions.options.contrast
                 chip.target = self
                 chip.action = #selector(chipPressed(_:))
-                document.addSubview(chip)
+                addContent(chip)
                 return chip
             }
         } else {
@@ -608,7 +640,7 @@ package final class SearchResultsPageController: NSViewController {
                     FabricColor.resolved(.skeleton, in: DesignAppearance(appearance)).color
                 }
             } : []
-            skeletons.forEach(document.addSubview)
+            skeletons.forEach(addContent)
         }
         emptyTitle.isHidden = empty == nil
         emptyHint.isHidden = empty?.hint.isEmpty ?? true
@@ -656,7 +688,6 @@ package final class SearchResultsPageController: NSViewController {
             cards = results.map { result in
                 let card = built[result.record.event].flatMap { $0.result == result ? $0 : nil }
                     ?? SearchPageCardView(result: result, now: now, style: style, formatter: formatter, locale: locale)
-                card.showPeople(from: avatars)
                 card.grew = { [weak self] in self?.relayout() }
                 card.clicked = { [weak self, weak card] clicks in
                     guard let self, let card else {
@@ -668,8 +699,9 @@ package final class SearchResultsPageController: NSViewController {
                     }
                 }
                 card.chosen = result.record.event == chosen
+                card.hovered = result.record.event == hover.current
                 kept[result.record.event] = card
-                document.addSubview(card)
+                addContent(card)
                 return card
             }
             built = kept
@@ -688,7 +720,7 @@ package final class SearchResultsPageController: NSViewController {
             return row
         }
         fileRows = files
-        rows.forEach(document.addSubview)
+        rows.forEach(addContent)
         showFilePictures()
         _ = kind
     }
@@ -712,17 +744,14 @@ package final class SearchResultsPageController: NSViewController {
         guard let messageRows, !items.isEmpty else {
             return
         }
-        let shown = cards.compactMap { items[$0.result.record.event] }
+        let shown = cards.map(rowItem(of:))
         // A pill names the person as the conversation does: the senders' member names are learned before the text is
         // laid out, as a shown conversation teaches them (`TimelineViewController.senderNames(in:)`).
         messageRows.textLayout.names.learn(people: TimelineViewController.senderNames(in: shown))
         let context = messageRows.context
         for card in cards {
-            let event = card.result.record.event
-            if let item = items[event] {
-                card.describe(item, in: context)
-            }
-            messageRows.textLayout.names.learn(people: model.mentionedNames(of: event))
+            card.describe(rowItem(of: card), in: context)
+            messageRows.textLayout.names.learn(people: model.mentionedNames(of: card.result.record.event))
         }
         messageRows.people?.want(TimelinePeoplePhotos.wanted(by: shown, intro: .unknown))
     }
@@ -747,14 +776,12 @@ package final class SearchResultsPageController: NSViewController {
         guard let messageRows, !textLayoutRunning, let width = rowLayoutWidth else {
             return
         }
-        let items = model.items
         var byTimeline: [TimelineKey: [TimelineItem]] = [:]
         var wordsByRow: [TimelineRowID: [String]] = [:]
         for card in cards {
-            if let item = items[card.result.record.event] {
-                byTimeline[messageRows.layoutTimeline(of: card.result.record.room), default: []].append(item)
-                wordsByRow[item.id] = Self.markedWords(of: card.result)
-            }
+            let item = rowItem(of: card)
+            byTimeline[messageRows.layoutTimeline(of: card.result.record.room), default: []].append(item)
+            wordsByRow[item.id] = Self.markedWords(of: card.result)
         }
         let layout = messageRows.textLayout
         let highlighting: (TimelineItem) -> [String] = { wordsByRow[$0.id] ?? [] }
@@ -782,36 +809,38 @@ package final class SearchResultsPageController: NSViewController {
         }
     }
 
-    /// Measures a result's transcript before its first visible frame. Offscreen text takes the existing background batch.
-    func cardHeight(_ card: SearchPageCardView, width: CGFloat, preparingVisibleText: Bool) -> CGFloat {
+    /// The message a card draws, its time the card's date: the event as its conversation classifies it, or for a hit
+    /// this Mac does not hold (found on the server, or let go of), the row the record makes. Every card is drawn from
+    /// one of these by the same row (the owner's report of 2026-11-24).
+    func rowItem(of card: SearchPageCardView) -> TimelineItem {
+        let item = model.items[card.result.record.event] ?? card.result.recordRow(time: card.date, formatter: TimeFormatter(calendar: model.calendar, locale: locale))
+        return item.withHeader { $0.time = card.date }
+    }
+
+    /// Measures a result's message and gives its card the row before the card is placed.
+    func cardHeight(_ card: SearchPageCardView, width: CGFloat) -> CGFloat {
         cardWidth = width
-        let event = card.result.record.event
-        guard let messageRows, let item = model.items[event], let layoutWidth = rowLayoutWidth else {
+        guard let messageRows, let layoutWidth = rowLayoutWidth else {
             card.showRow(nil, height: 0, cut: false, marks: [])
-            return card.height(forWidth: width)
+            return card.height
         }
+        let event = card.result.record.event
+        let item = rowItem(of: card)
         let key = messageRows.layoutTimeline(of: card.result.record.room)
         let layout = messageRows.textLayout
         let words = Self.markedWords(of: card.result)
         var full = layout.preparedText(of: item, in: key, width: layoutWidth, highlighting: words)
-        if full == nil, preparingVisibleText, let row = layout.textRow(for: item, width: layoutWidth, highlighting: words) {
+        // Every card is typeset before it is placed, on screen or not: a card placed at a guessed height jumped to its
+        // real one when it was scrolled to (Find Previous wrapping to the last result).
+        if full == nil, let row = layout.textRow(for: item, width: layoutWidth, highlighting: words) {
             _ = layout.prepareNow(row, in: key)
             full = layout.preparedText(of: item, in: key, width: layoutWidth, highlighting: words)
         }
         // A picture or file without a caption has no text to measure: its row is the media alone, as in Pins.
         let textless = full == nil && layout.textRow(for: item, width: layoutWidth, highlighting: words) == nil
-        guard let measured = full?.size.height ?? layout.textHeight(of: item, in: key, width: layoutWidth, highlighting: words) ?? (textless ? 0 : nil) else {
-            card.showRow(nil, height: 0, cut: false, marks: [])
-            return card.height(forWidth: width)
-        }
-        let shown = card.whole ? full : full?.limited(toLines: SearchPageMetrics.bodyLines)
-        if let full, let shown, Self.firstMarkFolded(in: full, shown: shown, marks: words) {
-            // The match lies past the lines a folded card shows: the card's own excerpt shows the lines around it, as
-            // Slack's result does, until Show More opens the whole message (the owner's report 10 of 2026-11-22).
-            card.showRow(nil, height: 0, cut: false, marks: [])
-            return card.height(forWidth: width)
-        }
-        let textHeight = shown?.size.height ?? measured
+        let measured = full?.size.height ?? layout.textHeight(of: item, in: key, width: layoutWidth, highlighting: words) ?? (textless ? 0 : nil)
+        let shown = full.map { card.whole ? $0 : Self.folded($0, marks: words) }
+        let textHeight = shown?.size.height ?? measured ?? 0
         let cut = (full?.size.height ?? 0) > textHeight + 0.5
         let handler = rowHandlers[event] ?? SearchPageRowHandler(
             timeline: messageRows.timeline(of: card.result.record.room), opens: { [weak self] target, timeline in self?.opensRegion(target, timeline) },
@@ -822,20 +851,27 @@ package final class SearchResultsPageController: NSViewController {
             item: item, prepared: shown, textHeight: textHeight, image: messageRows.media.image(for: item.id), context: messageRows.context, handler: handler,
             photos: messageRows.people?.images ?? [:])
         card.showRow(configuration, height: rowHeight, cut: cut, marks: words)
-        return card.height(forWidth: width)
+        return card.height
     }
 
-    /// Whether the first of `marks` in `full` starts past the lines `shown` keeps: a folded card would show none of them.
-    static func firstMarkFolded(in full: PreparedText, shown: PreparedText, marks: [String]) -> Bool {
-        let string = full.attributedString.string
-        guard shown.lines.count < full.lines.count, let shownEnd = shown.lines.last?.range.upperBound.utf16Offset else {
-            return false
+    /// What a folded card shows of `full`: its first lines, or, when the first of `marks` lies below them, the lines
+    /// around it, as Slack's result does (the owner's report 10 of 2026-11-22: a folded match showed an empty mark).
+    static func folded(_ full: PreparedText, marks: [String]) -> PreparedText {
+        let count = SearchPageMetrics.bodyLines
+        guard full.lines.count > count, let line = firstMarkLine(in: full, marks: marks), line >= count else {
+            return full.limited(toLines: count)
         }
+        return full.window(fromLine: min(line - 1, full.lines.count - count), count: count)
+    }
+
+    /// The index of the line of `full` where the first of `marks` starts; nil when none is in it.
+    static func firstMarkLine(in full: PreparedText, marks: [String]) -> Int? {
+        let string = full.attributedString.string
         let starts = SearchSuggestionRules.matchedRanges(in: string, query: marks.joined(separator: " ")).map { NSRange($0, in: string).location }
         guard let first = starts.min() else {
-            return false
+            return nil
         }
-        return first >= shownEnd
+        return full.lines.firstIndex { $0.range.utf16Range.contains(first) }
     }
 
     /// The words a result's row marks: its matched spans as the message has them.
@@ -1012,8 +1048,8 @@ package final class SearchResultsPageController: NSViewController {
             return shown.page.next != nil && !shown.loadingMore
         }, perform: { [weak self] in self?.model.loadMore() })
         dispatcher.register(SearchCallFileShortcuts.expandSearchResult, isInScope: isCurrent,
-                            isEnabled: { [weak self] in self?.selectedExcerptButton != nil },
-                            perform: { [weak self] in self?.selectedExcerptButton?.performClick(nil) })
+                            isEnabled: { [weak self] in self?.selectedFoldedCard != nil },
+                            perform: { [weak self] in self?.selectedFoldedCard?.showWhole() })
         dispatcher.register(SearchCallFileShortcuts.removeFocusedFilter, isInScope: isCurrent,
                             isEnabled: { [weak self] in self?.focusedRemovableFilter != nil }, perform: { [weak self] in
             guard let self, let chip = focusedRemovableFilter else { return }
@@ -1023,11 +1059,12 @@ package final class SearchResultsPageController: NSViewController {
                             isEnabled: { [weak self] in self?.popover != nil }, perform: { [weak self] in self?.closePopover() })
     }
 
-    /// The selected card's existing Show More button, if shown.
-    private var selectedExcerptButton: SearchPageLink? {
-        guard let chosen, let link = cards.first(where: { $0.result.record.event == chosen })?.rowShowMore,
-              !link.isHiddenOrHasHiddenAncestor, link.isEnabled else { return nil }
-        return link
+    /// The selected card while it shows Show More.
+    private var selectedFoldedCard: SearchPageCardView? {
+        guard let chosen, let card = cards.first(where: { $0.result.record.event == chosen }), card.folded, !card.isHiddenOrHasHiddenAncestor else {
+            return nil
+        }
+        return card
     }
 
     /// The chosen filter chip the user has focused.
@@ -1129,6 +1166,8 @@ package final class SearchResultsPageController: NSViewController {
     /// The page scrolled: near the end, the next page is asked for.
     private func scrolled() {
         positionFacet()
+        hover.recompute(.scroll)
+        document.noteFocusRingMaskChanged()
         let visible = scroll.contentView.bounds
         if visible.maxY > document.frame.height - 400 {
             model.loadMore()
@@ -1241,7 +1280,7 @@ package final class SearchResultsPageController: NSViewController {
 
     /// Pops `menu` up under `chip`.
     private func pop(_ menu: NSMenu, under view: NSView) {
-        popsMenu(menu, view)
+        popsMenu(menu, view, CGPoint(x: 0, y: view.bounds.height + 4))
     }
 
     /// Opens the people or conversations popover under `chip` (S13), writing `modifier` (From's `from:` and In's `in:`
@@ -1311,6 +1350,16 @@ package final class SearchResultsPageController: NSViewController {
         let y = min(max(desiredY, visible.minY), visible.maxY - height)
         let frame = CGRect(x: x, y: y, width: width, height: height)
         if picker.frame != frame { picker.frame = frame }
+    }
+
+    /// Adds `view` to the page under the open From or In picker, which stays above everything the page draws while it is
+    /// open (V3N-5, V3N-8: cards a checked person searched for were drawn over the picker's rows).
+    private func addContent(_ view: NSView) {
+        if let popover, popover.isDescendant(of: document) {
+            document.addSubview(view, positioned: .below, relativeTo: popover)
+        } else {
+            document.addSubview(view)
+        }
     }
 
     /// Closes the open popover.
@@ -1400,12 +1449,22 @@ package final class SearchResultsPageController: NSViewController {
         }
     }
 
+    /// Pops `menu` up under the note's link `link`, its leading edge at the link's and 4 pt below its last line, as a
+    /// pop-up button's menu opens under its button (B-127); under the whole note when the link is not laid out.
+    private func popUnderNoteLink(_ menu: NSMenu, link: String) {
+        guard let range = note.links.first(where: { $0.link == link })?.range, let line = note.rects(of: range).last else {
+            pop(menu, under: note)
+            return
+        }
+        popsMenu(menu, note, CGPoint(x: line.minX, y: line.maxY + 4))
+    }
+
     /// A link of the coverage note.
     private func followNote(_ link: String) {
         if link == Self.noteLink(.tryAgain) {
             model.retry()
         } else if link == Self.noteLink(.showConversations) {
-            pop(incompleteMenu(), under: note)
+            popUnderNoteLink(incompleteMenu(), link: link)
         }
     }
 
@@ -1597,6 +1656,15 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
             page.note.frame = CGRect(x: left + inset + 19, y: y, width: noteWidth, height: max(height, 16))
             y = page.note.frame.maxY
         }
+        // The lines under the filters read from the layout's leading edge: right to left, the shield and the spinner
+        // stand at the right beside the words they lead, as the filters do (V3N-7: the shield stood 1,200 pt from its
+        // sentence).
+        if mirrorsFilters {
+            for view in [page.olderMentionNote, page.sortedBy, page.sortButton, page.spinner, page.countLine, page.noteGlyph, page.noteSpinner, page.note]
+            where !view.isHidden {
+                view.frame.origin.x = lineStart + lineEnd - view.frame.maxX
+            }
+        }
         if !page.correctionAction.isHidden {
             y += SearchPageMetrics.firstResultTop
             if !page.correction.isHidden {
@@ -1607,6 +1675,11 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
             let size = page.correctionAction.intrinsicContentSize
             page.correctionAction.frame = CGRect(x: left + inset, y: y, width: min(size.width, lineWidth), height: size.height)
             y += size.height
+            if mirrorsFilters {
+                for view in [page.correction, page.correctionAction] where !view.isHidden {
+                    view.frame.origin.x = lineStart + lineEnd - view.frame.maxX
+                }
+            }
         }
         y += SearchPageMetrics.firstResultTop
         let cardX = left
@@ -1616,9 +1689,8 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
             skeleton.frame = CGRect(x: cardX, y: y, width: cardWidth, height: loadingHeight)
             y += loadingHeight + SearchPageMetrics.cardGap
         }
-        let visibleEnd = page.scrollOffset.y + visibleHeight
         for card in page.cards {
-            let height = page.cardHeight(card, width: cardWidth, preparingVisibleText: y < visibleEnd)
+            let height = page.cardHeight(card, width: cardWidth)
             card.frame = CGRect(x: cardX, y: y, width: cardWidth, height: height)
             card.needsLayout = true
             y += height + SearchPageMetrics.cardGap

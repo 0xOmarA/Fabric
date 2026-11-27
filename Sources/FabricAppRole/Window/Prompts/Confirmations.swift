@@ -46,14 +46,19 @@ package protocol WindowPrompting: AnyObject {
     /// Asks on `window` for a link to open (File › Open Link…) and calls `answer` once.
     @discardableResult
     func askForLinkToOpen(on window: NSWindow?, answer: @escaping @MainActor (OpenLinkAnswer) -> Void) -> ShownPrompt
-    /// Offers the conversations of `choices` on `window` (Forward…'s chooser, DESIGN.md 3.8.5) and calls `answer` once with
-    /// the one chosen.
+    /// Offers the conversations of `choices` on `window` (Forward…'s chooser, DESIGN.md 3.8.5) under the message it is
+    /// about, when given, and calls `answer` once with the one chosen.
     @discardableResult
-    func chooseConversation(from choices: [ConversationChoice], on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void)
-        -> ShownPrompt
+    func chooseConversation(
+        from choices: [ConversationChoice], about message: ForwardSubject?, on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
+    ) -> ShownPrompt
     /// Tells the user `message` on `window` (a link that leads nowhere), with one button that closes it.
     @discardableResult
     func inform(_ message: String, on window: NSWindow?) -> ShownPrompt
+    /// Tells the user `title`, what did not happen, with `detail`, why and what to do, under it, and one button that
+    /// closes it (a refused moderation, C-425).
+    @discardableResult
+    func inform(_ title: String, detail: String, on window: NSWindow?) -> ShownPrompt
     /// Tells the user `message` on `window` with Try Again beside Cancel (a download that failed for a reason that may
     /// pass) and calls `answer` once with the button pressed; Escape and dismissal answer Cancel.
     @discardableResult
@@ -239,10 +244,18 @@ extension WindowPrompting {
     /// Chooses no conversation (askers that draw no chooser).
     @discardableResult
     package func chooseConversation(
-        from choices: [ConversationChoice], on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
+        from choices: [ConversationChoice], about message: ForwardSubject?, on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
     ) -> ShownPrompt {
         answer(.cancelled)
         return .gone
+    }
+
+    /// Offers `choices` with no message shown above them.
+    @discardableResult
+    package func chooseConversation(
+        from choices: [ConversationChoice], on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
+    ) -> ShownPrompt {
+        chooseConversation(from: choices, about: nil, on: window, answer: answer)
     }
 }
 
@@ -349,6 +362,12 @@ nonisolated package enum RetryAnswer: Sendable, Equatable {
 
 /// A prompting that has no failure sheet of its own says the failure with OK alone, and nothing is asked again.
 extension WindowPrompting {
+    /// `inform` of the title and its detail as one message.
+    @discardableResult
+    package func inform(_ title: String, detail: String, on window: NSWindow?) -> ShownPrompt {
+        inform(detail.isEmpty ? title : title + " " + detail, on: window)
+    }
+
     /// `inform`, answering Cancel.
     @discardableResult
     package func informRetrying(_ message: String, on window: NSWindow?, answer: @escaping @MainActor (RetryAnswer) -> Void) -> ShownPrompt {
@@ -573,11 +592,11 @@ package final class SheetPrompts: WindowPrompting {
         return shown
     }
 
-    /// A sheet asking which conversation the copy goes to, the conversations in a menu under the question, then Cancel
-    /// and Forward; without a window or a conversation nothing is chosen.
+    /// A sheet asking which conversation the copy goes to: the message forwarded (its sender, time and words, B-80), the
+    /// conversations in a menu under it, then Cancel and Forward; without a window or a conversation nothing is chosen.
     @discardableResult
     package func chooseConversation(
-        from choices: [ConversationChoice], on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
+        from choices: [ConversationChoice], about message: ForwardSubject?, on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
     ) -> ShownPrompt {
         guard let window, !choices.isEmpty else {
             answer(.cancelled)
@@ -587,9 +606,10 @@ package final class SheetPrompts: WindowPrompting {
         let picker = AppKitPromptPicker(
             ConversationChoice.display(choices), placeholder: AppCopy.forwardChoose, label: AppCopy.forwardQuestion, font: FormKit.bodyFont,
             caption: FormKit.label("", font: FormKit.metaFont, ink: .metaText, lines: 0))
+        let control: NSView = message.map { FormKit.column([MessagePreviewCard.make($0), picker], spacing: FormKit.titleGap) } ?? picker
         let sheet = PromptSheet(
             question: PromptQuestion(title: AppCopy.forwardQuestion, detail: AppCopy.forwardDetail, confirm: AppCopy.forwardConfirm, cancel: AppCopy.cancel),
-            control: picker, focus: picker.popUp)
+            control: control, focus: picker.popUp)
         _ = sheet.view
         sheet.confirmButton?.isEnabled = false
         picker.onSelection = { [weak sheet] index in sheet?.confirmButton?.isEnabled = choices.indices.contains(index) }
@@ -625,6 +645,18 @@ package final class SheetPrompts: WindowPrompting {
             return .gone
         }
         let sheet = PromptSheet(message: message, ok: AppCopy.ok)
+        _ = sheet.view
+        return begin(sheet, on: window) { _ in }
+    }
+
+    /// Slack's one-button alert: the title in the sheet's title, the detail under it and OK; without a window there is
+    /// nobody to tell.
+    @discardableResult
+    package func inform(_ title: String, detail: String, on window: NSWindow?) -> ShownPrompt {
+        guard let window else {
+            return .gone
+        }
+        let sheet = PromptSheet(alert: title, detail: detail, ok: AppCopy.ok, other: nil)
         _ = sheet.view
         return begin(sheet, on: window) { _ in }
     }

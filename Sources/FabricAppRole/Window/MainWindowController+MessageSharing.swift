@@ -55,7 +55,8 @@ extension MainWindowController {
                 return
             }
             guard self.session === session else { return }
-            ui.chooseConversation(from: destinations, on: self.window) { [weak self, weak session] choice in
+            let message = ForwardSubject(preview: self.deletePreview(of: event), room: timeline.room, avatars: session.avatars)
+            ui.chooseConversation(from: destinations, about: message, on: self.window) { [weak self, weak session] choice in
                 guard let self, let session, case .chosen(let destination) = choice,
                     let index = destinations.firstIndex(where: { $0.room == destination })
                 else {

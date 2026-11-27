@@ -1084,6 +1084,8 @@ final class ScriptedPrompts: WindowPrompting {
     private(set) var reactionChoices: [[String]] = []
     /// The messages the window told the user, in order.
     private(set) var informations: [String] = []
+    /// The titled messages (`inform(_:detail:on:)`), each its title and the detail under it.
+    private(set) var titledInformations: [[String]] = []
     /// The window each of `informations` was told on, in the same order (nil without one).
     private(set) var informedWindows: [ObjectIdentifier?] = []
     /// The restriction alerts the window showed, in order.
@@ -1217,14 +1219,17 @@ final class ScriptedPrompts: WindowPrompting {
     var conversation: RoomId?
     /// The conversations Forward…'s chooser offered, in order.
     private(set) var conversationChoices: [[ConversationChoice]] = []
+    /// The message each chooser was about, in order.
+    private(set) var forwardedMessages: [FabricUI.MessagePreview?] = []
     /// Lets a fixture change the source card before the chooser confirms the destination.
     var beforeConversationAnswer: () -> Void = {}
 
     /// Records the offer and answers with `conversation`.
-    func chooseConversation(from choices: [ConversationChoice], on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void)
-        -> ShownPrompt
-    {
+    func chooseConversation(
+        from choices: [ConversationChoice], about message: ForwardSubject?, on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
+    ) -> ShownPrompt {
         conversationChoices.append(choices)
+        forwardedMessages.append(message?.preview)
         beforeConversationAnswer()
         answer(conversation.map(ConversationAnswer.chosen) ?? .cancelled)
         return .gone
@@ -1235,6 +1240,12 @@ final class ScriptedPrompts: WindowPrompting {
         alerts.append(alert)
         answer(alertAnswer)
         return .gone
+    }
+
+    /// Records the title and its detail, and the two as one message as `inform` records it.
+    func inform(_ title: String, detail: String, on window: NSWindow?) -> ShownPrompt {
+        titledInformations.append([title, detail])
+        return inform(title + " " + detail, on: window)
     }
 
     /// Records the message, held open while `holds`.

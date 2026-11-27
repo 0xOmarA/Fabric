@@ -283,8 +283,7 @@ struct SearchPageWindowTests {
         let first = try #require(page.cards.first)
         let firstFrames = page.cards.map(\.frame)
         let prepared = page.cards.allSatisfy { $0.drawsRow && $0.row.textView.text != nil }
-        let formatter = TimeFormatter(calendar: calendar, locale: page.locale)
-        let date = SearchPageWords.cardTime(first.result.record.sent, now: now, style: RelativeTimeStyle(formatter: formatter), formatter: formatter)
+        let date = first.fullDate
         let announceFrom = open.scene.announcements.spoken.count
         page.step(1, wrapping: true)
         let spoken = Array(open.scene.announcements.spoken.dropFirst(announceFrom))
@@ -476,7 +475,7 @@ struct SearchPageWindowTests {
             text.activate(link.target)
         }
         let shownRoom = open.session.shownRoom
-        let showsOneTime = !card.row.timeLink.isHidden && card.time.isHidden
+        let showsOneTime = !card.row.timeLink.isHidden && card.row.drawnLines.filter { $0.frame == card.row.timeToolTip?.frame }.count == 1
         await open.close()
 
         // Assert

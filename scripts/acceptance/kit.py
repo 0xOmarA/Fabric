@@ -271,6 +271,18 @@ STALE_HINT = ("a stale file from an older checkout of this folder: take the fold
 LOCKED_SKIP = "skipped: the screen is locked, and macOS shows no windows to an outside process while it is"
 
 
+class ClickNotDelivered(SetupError):
+    """A click the driver sent whose press or release never reached the copy, by the copy's own count of what it took
+    off its event queue (`App.received_clicks`): the system lost it on its way, with the copy in front and its window
+    key (DECISIONS.md, "Clicks in window checks", 2026-11-26). The row ends as SETUP FAILED: nothing it judged after
+    such a click is about the app."""
+
+
+# How long the driver waits for the copy to count a click it sent, and how often it reads the count meanwhile.
+CLICK_ARRIVAL_BOUND = 2.0
+CLICK_ARRIVAL_STEP = 0.1
+
+
 class WindowsUnreachable(Exception):
     """The row needs a window the driver cannot reach (`windows_unreachable`): it ends as skipped, never as failed."""
 
@@ -1860,6 +1872,37 @@ def named(node: Dict[str, Any], name: str) -> bool:
 Node = Dict[str, Any]
 
 
+def one_change(ticks: List[Dict[str, Any]], shape: Callable[[Dict[str, Any]], Any], what: str) -> Tuple[List[str], Optional[int]]:
+    """The rule every row that reads the frames of a person's act judges by (DECISIONS "Motion" rules 2, 3 and 7): the
+    first tick is the frame before the press; every tick up to the first that differs from it is that frame, and every
+    tick from that one on is the last frame: one change, whole, in one frame, nothing after it. `shape(tick)` is what the
+    row compares (rows and dates in points, the scroller), leaving out what may change (the pressed look of the control
+    under the pointer, the caret). Returns the problems and the index of the changed tick (None when nothing changed)."""
+    if len(ticks) < 2:
+        return [f"{what}: only {len(ticks)} frame(s) recorded"], None
+    before, last = shape(ticks[0]), shape(ticks[-1])
+    first = next((index for index, tick in enumerate(ticks) if shape(tick) != before), None)
+    if first is None:
+        return [], None
+    problems = []
+    for tick in ticks[first:]:
+        now = shape(tick)
+        if now != last:
+            problems.append(f"{what}: at {tick.get('at')} s a frame between the change and the end differs from the last one: "
+                            f"{_shape_difference(now, last)}")
+            break
+    return problems, first
+
+
+def _shape_difference(now: Any, last: Any) -> str:
+    """A short account of how two shapes differ: the parts of each not in the other, when they are collections."""
+    try:
+        extra, missing = sorted(set(now) - set(last)), sorted(set(last) - set(now))
+        return f"has {extra[:3]}, lacks {missing[:3]}"
+    except TypeError:
+        return f"{str(now)[:160]} against {str(last)[:160]}"
+
+
 def act_on_message(app: Any, what: str, find: Callable[[], Optional[Node]], act: Callable[[str, Node], Any], *,
                    part: Optional[Callable[[Node], Optional[Node]]] = None, last_seen: Optional[str] = None,
                    read_back: bool = False, gone: Optional[str] = None) -> Any:
@@ -2386,20 +2429,26 @@ class App:
     # driver: on the in-app one (a locked screen) the row is skipped.
 
     def click(self, query: str, at: Optional[Tuple[float, float]] = None, modifiers: Sequence[str] = (),
-              count: int = 1) -> None:
+              count: int = 1, real_pointer: bool = False) -> None:
         """A real left click on the element `query` finds: at its middle, or at `at` (x, y points from its top-left),
-        holding `modifiers` (any of CLICK_MODIFIERS), `count` times in a row (2: a double click)."""
+        holding `modifiers` (any of CLICK_MODIFIERS), `count` times in a row (2: a double click). With `real_pointer`,
+        for a copy a row brought in front, the real pointer goes there and the click goes to the session, after a check
+        that the window in front under the point is the app's (a button tracks its click against the real cursor)."""
         if count not in (1, 2, 3):
             raise SetupError(f"a click's count is 1, 2 or 3, not {count!r}")
-        self.post_click("click", query, at, modifiers, ["--count", str(count)] if count != 1 else [])
+        self.post_click("click", query, at, modifiers, (["--count", str(count)] if count != 1 else [])
+                        + self.real_pointer_options(real_pointer))
 
-    def hover(self, query: str, at: Optional[Tuple[float, float]] = None) -> None:
+    def hover(self, query: str, at: Optional[Tuple[float, float]] = None, real_pointer: bool = False) -> None:
         """Moves the pointer, as this app sees it, onto the element `query` finds (its middle, or `at` from its top
-        left): mouse-moved events posted to the app's own process, naming its window as a real click's do, so its hover
-        tracking sees them; the real pointer does not move, nothing is clicked. The outside driver's."""
+        left): mouse-moved events posted to the app's own process, naming its window as a real click's do, so its
+        mouse-moved handlers see them; the real pointer does not move, nothing is clicked. With `real_pointer`, for a copy
+        a row brought in front (`notify.raise_app`), the real pointer moves there, after a check that the window in front
+        under the point is the app's: tracking areas' entered and exited events (a message's hover bar) follow the real
+        cursor only. The outside driver's."""
         if self.row.driver == backends.IN_APP:
             raise WindowsUnreachable()
-        self.ax("hover", query, *(["--at", self.point(at)] if at is not None else []))
+        self.ax("hover", query, *(["--at", self.point(at)] if at is not None else []), *self.real_pointer_options(real_pointer))
 
     def right_click(self, query: str, at: Optional[Tuple[float, float]] = None, modifiers: Sequence[str] = ()) -> None:
         """A real right click on the element `query` finds, at its middle or at `at`, holding `modifiers`."""
@@ -2419,21 +2468,87 @@ class App:
             raise SetupError(f"unknown modifiers {unknown}; any of {', '.join(CLICK_MODIFIERS)}")
         options = ([("--from" if command == "drag" else "--at"), self.point(at)] if at is not None else [])
         options += ["--modifiers", ",".join(modifiers)] if modifiers else []
+        before = self.received_clicks()
         self.ax(command, query, *options, *rest)
+        if before is not None:
+            self.check_arrival(command, query, [*options, *rest], before)
+
+    def received_clicks(self) -> Optional[Dict[str, int]]:
+        """The presses and releases of the left and right buttons the copy has taken off its event queue so far
+        (`axdrive clicks`, `SuiteClicks`: "left-down", "left-up", "right-down", "right-up"), or None where it cannot be
+        read in the app: no socket, a row that measures the app (an in-app request changes it), or a copy built before
+        the count existed. An in-app read that reads no window and changes nothing in the app."""
+        if self.socket is None or getattr(self.row, "measures", False) is True:
+            return None
+        result = self.ax("clicks", check=False, backend=backends.IN_APP)
+        words = result.stdout.split() if result.returncode == 0 else []
+        try:
+            counts = {words[i]: int(words[i + 1]) for i in range(0, len(words) - 1, 2)}
+        except ValueError:
+            return None
+        return counts if {"left-down", "left-up", "right-down", "right-up"} <= counts.keys() else None
+
+    def check_arrival(self, command: str, query: str, arguments: List[str], before: Dict[str, int]) -> None:
+        """Waits up to `CLICK_ARRIVAL_BOUND` for the copy to count every press and release of the click `command` sent
+        (`count` of them for a click with --count, one for a right click or a drag). A press that never arrived is sent
+        once more, and the row's note says so; a press still missing, or a release missing after its press arrived
+        (sending again would press twice), raises `ClickNotDelivered`, so the row never judges the app on a click the
+        app never got."""
+        button = "right" if command == "right-click" else "left"
+        wanted = int(arguments[arguments.index("--count") + 1]) if "--count" in arguments else 1
+        what = f"{command} on {query}"
+        for attempt in (1, 2):
+            presses = releases = 0
+            deadline = time.monotonic() + CLICK_ARRIVAL_BOUND
+            while True:
+                after = self.received_clicks()
+                if after is None:
+                    return
+                presses = after[f"{button}-down"] - before[f"{button}-down"]
+                releases = after[f"{button}-up"] - before[f"{button}-up"]
+                if (presses >= wanted and releases >= wanted) or time.monotonic() >= deadline:
+                    break
+                time.sleep(CLICK_ARRIVAL_STEP)
+            if presses >= wanted and releases >= wanted:
+                if attempt == 2:
+                    self.row.note(f"the press of the {what} did not reach the app; sent once more, and it arrived")
+                return
+            received = f"the app received {presses} of {wanted} presses and {releases} of {wanted} releases"
+            if presses >= wanted:
+                raise ClickNotDelivered(f"the release did not reach the app: {what}, {received}")
+            if attempt == 2:
+                raise ClickNotDelivered(f"the press did not reach the app: {what}, sent twice, {received} the second time")
+            before = after
+            self.ax(command, query, *arguments)
 
     def scroll(self, query: str, by: int, times: int = 1, at: Optional[Tuple[float, float]] = None,
-               lines: bool = False) -> None:
+               lines: bool = False, real_pointer: bool = False) -> None:
         """Real scrolling over the element `query` finds: `times` scroll-wheel events of `by` points each (positive
         moves the content up, towards the end of a transcript), posted to this app's own process at the element's middle
         or at `at`, as a real click is; the pointer does not move. With `lines`, `by` counts a mouse wheel's notches in
-        lines, and 0 is a notch that moves nothing up or down. The outside driver's (a locked screen skips the row)."""
+        lines, and 0 is a notch that moves nothing up or down. With `real_pointer`, for a copy a row brought in front, the
+        real pointer goes to the point and the wheel events go to the session there, after a check that the window in
+        front under the point is the app's. The outside driver's (a locked screen skips the row)."""
         if self.row.driver == backends.IN_APP:
             raise WindowsUnreachable()
         if not isinstance(by, int) or (by == 0 and not lines) or abs(by) > 2000 or not 1 <= times <= 200:
             raise SetupError(f"scroll takes a distance of 1 to 2000 points and 1 to 200 events, not {by!r} x {times!r}")
         options = (["--by", str(by), "--times", str(times)] + (["--lines", "yes"] if lines else [])
-                   + (["--at", self.point(at)] if at is not None else []))
+                   + (["--at", self.point(at)] if at is not None else []) + self.real_pointer_options(real_pointer))
         self.ax("scroll", query, *options)
+
+    def real_pointer_options(self, real_pointer: bool) -> List[str]:
+        """The driver's options for a gesture of the real pointer, the one exception to lint rule L45 (the owner's lift of
+        2026-11-21 while he travels): refused here, and again in the driver at the act (`realPointerAct`), unless the runner
+        was started with --may-come-forward and the lead's marker that the owner is away exists; the driver also checks
+        that the window in front under the point is the copy's. None for a gesture posted to the copy's process."""
+        if not real_pointer:
+            return []
+        if not MAY_COME_FORWARD:
+            raise Fail("the real pointer moves only for a row whose runner was started with --may-come-forward")
+        if not OWNER_AWAY.exists():
+            raise Fail(f"the real pointer moves only while the marker that the owner is away ({OWNER_AWAY}) exists")
+        return ["--pointer", "real", "--may-come-forward", "yes", "--away-marker", str(OWNER_AWAY)]
 
     def resize(self, width: int, height: int) -> str:
         """Sets the app's standard window to `width` by `height` points through Accessibility, inside the built-in

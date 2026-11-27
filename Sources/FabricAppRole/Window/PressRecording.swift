@@ -71,6 +71,14 @@ enum PressRecording {
         inform(refusal)
     }
 
+    /// A notification change the bell, a menu or the details reported as not made: logged as `press`'s and said in the
+    /// server's words when the server refused it or the request failed, as a refused write on the Mac otherwise
+    /// (`NotificationCopy.conversationChangeFailed`).
+    static func refused(_ press: RecordedPress, _ failure: NotificationSettingsFailure, inform: (String) -> Void) {
+        Log.ui.error("a press's notification change was not made: \(cases: press), \(cases: failure)")
+        inform(NotificationCopy.conversationChangeFailed(failure, storage: refusal))
+    }
+
     /// A press whose write reported only that it was not recorded: logged as `press`'s and said.
     static func refused(_ press: RecordedPress, inform: (String) -> Void) {
         Log.ui.error("a press's command could not be recorded: \(cases: press)")

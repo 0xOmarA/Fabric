@@ -168,6 +168,7 @@ struct FirstClickInventoryTests {
         "ThreadReplyRestButton": "a Threads card's reply box at rest, putting the thread's composer there (sends nothing)",
         "ThreadCardsTable": "the card field for a native Threads table",
         "ThreadsTabTable": "the Threads tab's cards, selecting a row (opens nothing)",
+        "TimelineScroller": "the transcript's scroller: the click scrolls the transcript on this Mac (sends nothing)",
         "TimelineTableSurface": "the native transcript viewport",
         "TimelineTableView": "the conversation's messages",
         "TintedPushButton": "a state's action button",

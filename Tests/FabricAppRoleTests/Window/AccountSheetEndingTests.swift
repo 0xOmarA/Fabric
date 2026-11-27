@@ -1,5 +1,6 @@
 import AppKit
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricUI
@@ -166,6 +167,32 @@ struct AccountSheetEndingTests {
         #expect(shown)
     }
 
+    /// A refused moderation's alert titles what did not happen and puts the reason under it, as Slack's one-button alert
+    /// does, never one bold title holding both (C-425).
+    @Test func aTitledMessageShowsItsDetailUnderTheTitle() throws {
+        // Arrange
+        let window = WindowScreenShowTests.recorder()
+        let sheets = QueuedSheets()
+        let screens = [WindowScreenShowTests.farExternal, WindowScreenShowTests.farBuiltin]
+        let prompts = SheetPrompts(sheets: sheets, windows: PromptWindows(screen: WindowScreenPlacement(environment: [:], screens: { screens })))
+
+        // Act
+        prompts.inform("Fabric couldn't ban Field Reviewer.", detail: "You are not allowed to do that here.", on: window)
+        let sheet = try #require(sheets.sheets.first?.contentViewController as? PromptSheet)
+        let form = try #require(sheet.sheet)
+        let texts = Self.views(of: NSTextField.self, in: form.body).map(\.stringValue)
+
+        // Assert
+        #expect(form.titleLabel.stringValue == "Fabric couldn't ban Field Reviewer.")
+        #expect(texts.contains("You are not allowed to do that here."), "\(texts)")
+        #expect(sheet.buttons.map(\.title) == ["OK"])
+    }
+
+    /// The views of `type` under `root`, depth first.
+    static func views<View: NSView>(of type: View.Type, in root: NSView) -> [View] {
+        root.subviews.flatMap { ([$0 as? View].compactMap { $0 }) + views(of: type, in: $0) }
+    }
+
     /// Forward… opens with no conversation chosen, so Forward stays off until the user picks one (B-76).
     @Test func forwardWaitsForAChosenConversation() throws {
         // Arrange
@@ -182,6 +209,28 @@ struct AccountSheetEndingTests {
         let sheet = try #require(shown)
 
         // Assert
+        #expect(sheet.confirmButton?.isEnabled == false)
+    }
+
+    /// Forward… shows the message it forwards above the conversations, its sender, time and words, so the person sees
+    /// what goes where without remembering the row (B-80).
+    @Test func forwardShowsTheMessageItForwards() throws {
+        // Arrange
+        let window = WindowScreenShowTests.recorder()
+        let sheets = QueuedSheets()
+        let screens = [WindowScreenShowTests.farExternal, WindowScreenShowTests.farBuiltin]
+        let prompts = SheetPrompts(sheets: sheets, windows: PromptWindows(screen: WindowScreenPlacement(environment: [:], screens: { screens })))
+        let choices = [ConversationChoice(room: try RoomId("!plans:fabric.test"), name: "Plans")]
+        let preview = MessagePreview(sender: "Noor Haddad", senderID: "@noor:fabric.test", time: "9:23 AM", text: "Travel plans for Tuesday")
+
+        // Act
+        prompts.chooseConversation(from: choices, about: ForwardSubject(preview: preview, room: nil, avatars: nil), on: window) { _ in }
+        let sheet = try #require(sheets.sheets.first?.contentViewController as? PromptSheet)
+        let shown = Self.views(of: MessageTargetPreviewView.self, in: sheet.view)
+
+        // Assert
+        #expect(shown.count == 1)
+        #expect(shown.first?.accessibilityLabel() == "Noor Haddad, 9:23 AM, Travel plans for Tuesday")
         #expect(sheet.confirmButton?.isEnabled == false)
     }
 
