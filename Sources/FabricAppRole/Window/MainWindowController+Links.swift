@@ -454,7 +454,7 @@ extension MainWindowController {
     }
 
     /// The server a question about `link` names: its alias's, else the first it routes through, else its room ID's.
-    static func server(of link: RoomLink) -> String {
+    static func server(of link: RoomLink) -> String? {
         switch link.room {
         case .alias(let alias):
             return alias.server.rawValue
@@ -463,7 +463,7 @@ extension MainWindowController {
                 return via.rawValue
             }
             guard let colon = room.rawValue.firstIndex(of: ":") else {
-                return AppCopy.anotherServer
+                return nil
             }
             return String(room.rawValue[room.rawValue.index(after: colon)...])
         }
