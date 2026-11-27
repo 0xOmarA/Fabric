@@ -523,16 +523,22 @@ package final class SheetPrompts: WindowPrompting {
         windows.bringForward(toAskOn: window)
         let holder = sheets.holder(of: window)
         let sheetWindow = sheet.window
-        sheet.onEnd = { [weak holder, weak sheetWindow] response in
-            guard let holder, let sheetWindow else {
-                return
-            }
-            holder.endSheet(sheetWindow, returnCode: response)
-        }
         let shown = self.shown(sheetWindow, on: window)
-        sheets.begin(sheetWindow, on: window) { response in
+        let answer = PromptAnswerOnce { response in
             shown.answered()
             ended(response)
+        }
+        // The answer goes as the prompt's own button ends it, once the sheet is taken away: over the details sheet AppKit
+        // took the prompt away but called its completion only when the details closed, which dropped the first answer
+        // of every two-step question (B11, 2026-11-28). A later completion, or one for a prompt dismissed, answers once.
+        sheet.onEnd = { [weak holder, weak sheetWindow] response in
+            if let holder, let sheetWindow {
+                holder.endSheet(sheetWindow, returnCode: response)
+            }
+            answer.give(response)
+        }
+        sheets.begin(sheetWindow, on: window) { response in
+            answer.give(response)
         }
         return shown
     }
@@ -833,4 +839,23 @@ nonisolated package enum LocationAnswer: Sendable, Equatable {
 private final class PromptSlot {
     /// The prompt.
     var shown: ShownPrompt?
+}
+
+/// A prompt's answer, given once: by its own button or by the sheets ending it, whichever comes first.
+@MainActor
+final class PromptAnswerOnce {
+    /// Hears the answer, until it is given.
+    private var answer: (@MainActor (NSApplication.ModalResponse) -> Void)?
+
+    /// An answer `answer` hears once.
+    init(_ answer: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
+        self.answer = answer
+    }
+
+    /// Gives `response`, the first time only.
+    func give(_ response: NSApplication.ModalResponse) {
+        let listener = answer
+        answer = nil
+        listener?(response)
+    }
 }
