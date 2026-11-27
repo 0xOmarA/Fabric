@@ -193,7 +193,7 @@ struct TranscriptSendingTests {
     }
 
     /// In a 320 pt thread a refused reply's failure line shows the server's whole reason, each of its lines drawn whole,
-    /// with Delete clear of the words and inside the row (C-113: the line read "Not delivered · You are not allow…" beside
+    /// with Delete on the line below the words and inside the row (C-113: the line read "Not delivered · You are not allow…" beside
     /// Delete).
     @Test func aNarrowThreadShowsTheWholeReasonWithDelete() throws {
         // Arrange
@@ -208,7 +208,7 @@ struct TranscriptSendingTests {
         // Assert
         #expect(lines.map(\.text).joined(separator: " ") == "Not delivered · You are not allowed to do that here.")
         #expect(cut.isEmpty, "\(cut.map(\.text))")
-        #expect(!lines.contains { $0.frame.intersects(delete.frame) }, "\(lines.map(\.frame)) \(delete.frame)")
+        #expect(delete.frame.minY > (lines.last?.frame.midY ?? .infinity), "\(lines.map(\.frame)) \(delete.frame)")
         #expect(view.bounds.contains(delete.frame), "\(view.bounds) \(delete.frame)")
     }
 
