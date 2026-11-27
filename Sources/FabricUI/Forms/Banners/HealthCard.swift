@@ -210,6 +210,14 @@ nonisolated package struct HealthLine: Sendable, Equatable {
     /// Whether the footer never folds the line into "N more…": it needs the person now (this Mac unverified) or is a
     /// running sync's share (`footerRows(_:limit:)`).
     package let pinned: Bool
+    /// Whether `other` is this line with other words only: the same glyph, action, dismissal, pinning and way of
+    /// drawing, so its row stays the same element and only its words change (the history sync's share, LEAD-3).
+    package func isSameFact(as other: HealthLine) -> Bool {
+        glyph == other.glyph && button?.action == other.button?.action && (button == nil) == (other.button == nil) && dismissal == other.dismissal
+            && pinned == other.pinned && wrapsFullText == other.wrapsFullText && linkOnly == other.linkOnly
+            && (progress == nil) == (other.progress == nil)
+    }
+
     /// Whether the line is its button alone, one line whose words are the link (`StatusLineView.Placement.link`).
     package var linkOnly: Bool {
         guard let button else {

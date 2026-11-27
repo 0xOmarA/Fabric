@@ -355,6 +355,7 @@ package final class HealthLineRowView: StatusLineView, PointerHoverable {
         }
         return line == fact || (line.progress != nil && fact.progress != nil && line.glyph == fact.glyph
             && line.button == nil && fact.button == nil && line.dismissal == nil && fact.dismissal == nil)
+            || (line.progress == nil && fact.progress == nil && line.isSameFact(as: fact))
     }
 
     /// Keeps each row where its fact or progress operation still exists.
@@ -370,6 +371,10 @@ package final class HealthLineRowView: StatusLineView, PointerHoverable {
             if let fraction = fact.progress, row.line != fact {
                 row.line = fact
                 row.updateProgress(fraction, text: fact.text)
+            } else if row.line != fact {
+                // The same fact in other words (the history sync's share): the row stays the element VoiceOver rests on.
+                row.line = fact
+                row.updateWords(text: fact.text, buttonTitle: fact.button?.title)
             }
             return row
         }
