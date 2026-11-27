@@ -763,7 +763,9 @@ nonisolated package enum TimelineRowLines {
             x: TimelineRowMetrics.leadingInset, y: top, width: TimelineRowMetrics.avatarSide, height: DeliveryFeedbackLayout.lineHeight))
         drawing.marks.append(RowMark(
             frame: glyph, shape: .symbol(.exclamationmarkCircleFill, size: DeliveryFeedbackLayout.glyphSize, weight: .regular, colour: .destructive)))
-        drawing.lines.append(RowLine(text: text, frame: layout.words.offsetBy(dx: leading, dy: top), style: .failure))
+        for line in layout.lines {
+            drawing.lines.append(RowLine(text: line.text, frame: line.frame.offsetBy(dx: leading, dy: top), style: .failure))
+        }
         if let dot = layout.dot {
             drawing.lines.append(RowLine(text: DeliveryFeedbackLayout.divider, frame: dot.offsetBy(dx: leading, dy: top), style: .secondary))
         }
@@ -779,10 +781,17 @@ nonisolated package enum TimelineRowLines {
 
     /// A held or delayed action uses the same geometry with the secondary ink and no controls.
     private static func quietLine(_ text: String, rowHeight: CGFloat, textWidth: CGFloat, into drawing: inout RowDrawing) {
-        let font = RowLineStyle.secondary.font
-        let layout = DeliveryFeedbackLayout(text: text, font: font, dividerFont: font, width: textWidth)
+        let layout = quietLayout(text, width: textWidth)
         let top = rowHeight - TimelineRowMetrics.runBottom - layout.height
-        drawing.lines.append(RowLine(text: text, frame: layout.words.offsetBy(dx: TimelineRowMetrics.textLeading, dy: top), style: .secondary))
+        for line in layout.lines {
+            drawing.lines.append(RowLine(text: line.text, frame: line.frame.offsetBy(dx: TimelineRowMetrics.textLeading, dy: top), style: .secondary))
+        }
+    }
+
+    /// The toolkit measures a held or delayed action's line for row height and drawing alike.
+    static func quietLayout(_ text: String, width: CGFloat) -> DeliveryFeedbackLayout {
+        let font = RowLineStyle.secondary.font
+        return DeliveryFeedbackLayout(text: text, font: font, dividerFont: font, width: width)
     }
 
     /// The title line of a cancelled upload's notice.

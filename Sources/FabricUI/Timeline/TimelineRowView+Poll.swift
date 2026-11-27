@@ -21,6 +21,7 @@ extension TimelineRowView {
     func layoutPollOptions(_ controls: [PollOptionControl]) {
         while pollButtons.count < controls.count {
             let button = PollOptionButton(frame: .zero)
+            button.faceInk = FabricColor.color(.bodyText)
             button.windowResolver = FormKit.window(of:)
             button.target = self
             button.action = #selector(choosePollOption(_:))

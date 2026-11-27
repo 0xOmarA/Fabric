@@ -17,7 +17,27 @@ open class TypingStatusLineView: NSView {
     /// The width the full named line needs, including the mark.
     package var preferredWidth: CGFloat {
         guard let named else { return 0 }
-        return indicatorWidth + ceil(named.size().width) + TranscriptOverlayMetrics.labelInset
+        return indicatorWidth + ceil(Self.fieldWidth(of: named, like: words)) + TranscriptOverlayMetrics.labelInset
+    }
+
+    /// The width `field` needs to draw `text` on one line, its cell's own padding included: the string's bare width
+    /// left the field a few points short, and the words wrapped out of sight (C-120: "Several people are").
+    private static func fieldWidth(of text: NSAttributedString, like field: NSTextField) -> CGFloat {
+        guard let cell = field.cell?.copy() as? NSCell else {
+            return text.size().width
+        }
+        cell.attributedStringValue = oneLine(text)
+        return cell.cellSize.width
+    }
+
+    /// `text` set on one line, cut at its tail when it must be: a paragraph style that wraps overrides the field's own
+    /// truncation.
+    private static func oneLine(_ text: NSAttributedString) -> NSAttributedString {
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingTail
+        let line = NSMutableAttributedString(attributedString: text)
+        line.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: line.length))
+        return line
     }
     /// The width before the words.
     private var indicatorWidth: CGFloat { indicator.frame.width + TranscriptOverlayMetrics.typingGap }
@@ -63,7 +83,7 @@ open class TypingStatusLineView: NSView {
         super.layout()
         indicator.frame.origin = CGPoint(x: 0, y: ((bounds.height - indicator.frame.height) / 2).rounded())
         if let named, bounds.width >= preferredWidth || compact == nil {
-            words.attributedStringValue = named
+            words.attributedStringValue = Self.oneLine(named)
         } else {
             words.stringValue = compact ?? ""
         }

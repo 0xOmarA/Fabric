@@ -394,6 +394,20 @@ open class StatusLineView: NSView {
         needsLayout = true
     }
 
+    /// Changes the row's words and its button's title in place, keeping its view, its button and the element
+    /// Accessibility reads, so a line whose words follow a count (the history sync's share) never leaves the tree.
+    package func updateWords(text: String, buttonTitle: String?) {
+        if label.stringValue != text {
+            label.attributedStringValue = Self.replacingText(of: label.attributedStringValue, with: text)
+            label.toolTip = text
+            setAccessibilityLabel(text)
+        }
+        if let buttonTitle, let button, button.title != buttonTitle {
+            button.title = buttonTitle
+        }
+        needsLayout = true
+    }
+
     /// Updates the disclosure's count without replacing its keyboard target.
     package func updateOverflow(text: String, spoken: String) {
         guard placement == .overflow, let button, button.title != text else {

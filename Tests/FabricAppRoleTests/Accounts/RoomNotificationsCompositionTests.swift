@@ -153,8 +153,9 @@ struct RoomNotificationsCompositionTests {
     }
 
     /// The header's bell opens the notification level menu (3.7.2, 3.13.4), never Hide Alerts' toggle: pressed in the
-    /// window, it routes to the menu, which reads the default level checked, Notify for all new posts only over a
-    /// mentions-only default, and Hide alerts last, each with its subtitle. Choosing Hide alerts there writes the room's
+    /// window, it routes to the menu, which reads the default level checked, Notify for all new posts over a
+    /// mentions-only default or Mentions and keywords over an every-message one (C-423), and Hide alerts last, each with
+    /// its subtitle. Choosing Hide alerts there writes the room's
     /// override as the details sheet's menu does; once the echo arrives the bell shows `bell.slash` and its menu checks
     /// Hide alerts. The menu is read where the press routes it, without popping it.
     @Test func theBellOpensTheNotificationLevelMenuAndItsChoiceWritesTheRule() async throws {
@@ -189,7 +190,7 @@ struct RoomNotificationsCompositionTests {
 
         // Assert
         let defaultTitle = before.defaultLevel == .everyMessage ? "Use default (All new posts)" : "Use default (Mentions and keywords)"
-        let expected = [defaultTitle] + (before.defaultLevel == .everyMessage ? [] : ["Notify for all new posts"]) + ["Hide alerts"]
+        let expected = [defaultTitle, before.defaultLevel == .everyMessage ? "Mentions and keywords" : "Notify for all new posts", "Hide alerts"]
         #expect(titles == expected)
         #expect(subtitles.allSatisfy { !($0 ?? "").isEmpty })
         #expect(checked == [defaultTitle])
@@ -245,6 +246,38 @@ struct RoomNotificationsCompositionTests {
         #expect(row?.alerts == .shown, "\(String(describing: row?.alerts))")
         #expect(informed.count == 1, "\(informed)")
         #expect(informed.allSatisfy { $0.contains("server") && $0.contains("notification") && !$0.contains("on your Mac") }, "\(informed)")
+    }
+
+    /// While the server holds a choice from the bell's menu, the menu opened again checks the choice and says under it
+    /// that it is being saved, so the first press shows it registered (C-392: the check stayed on Use default, with no
+    /// mark of the press).
+    @Test func aBellChoiceTheServerHoldsShowsCheckedAndSaving() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.sync("s1", global: Self.ruleset()))
+            scene.transport.answer(.get, Self.rulesPath, status: 200, body: Self.ruleset())
+            scene.transport.hold(.put, Self.overridePath)
+        }
+        await open.waitUntilOwned()
+        await open.openRoom(Self.room)
+        let header = open.window.header
+        await open.scene.settle { open.window.notificationLevelMenu() != nil }
+        var shown: [NSMenu] = []
+        header.presentMenu = { menu, _ in shown.append(menu) }
+
+        // Act
+        header.bell.performClick(nil)
+        let menu = try #require(shown.first)
+        let hide = try #require(menu.items.firstIndex { $0.title == "Hide alerts" })
+        menu.performActionForItem(at: hide)
+        await open.scene.transport.waitForRequests(1, .put, prefix: Self.overridePath)
+        await open.scene.settle { true }
+        let again = open.window.notificationLevelMenu()
+        let checked = again?.items.filter { $0.state == .on }.map { [$0.title, $0.subtitle ?? ""] }
+        await open.close()
+
+        // Assert
+        #expect(checked == [["Hide alerts", "Saving…"]], "\(String(describing: checked))")
     }
 
     /// Scripts the server before and after the write `PUT put`: `/sync` and the ruleset answer `before` until the

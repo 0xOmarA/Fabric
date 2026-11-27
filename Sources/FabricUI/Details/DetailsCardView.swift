@@ -876,6 +876,7 @@ package enum DetailsNotificationMenuBuilder {
         case .defaultLevel(.everyMessage): L10n.detailsUseDefaultEvery()
         case .defaultLevel(.mentionsAndKeywords): L10n.detailsUseDefaultMentions()
         case .everyMessage: L10n.detailsNotifyEvery()
+        case .mentionsAndKeywords: L10n.detailsLevelMentions()
         case .hidden: L10n.detailsHideAlerts()
         }
     }
@@ -885,15 +886,17 @@ package enum DetailsNotificationMenuBuilder {
         switch level {
         case .defaultLevel: L10n.detailsUseDefaultSubtitle()
         case .everyMessage: L10n.detailsNotifyEverySubtitle()
+        case .mentionsAndKeywords: L10n.detailsMentionsSubtitle()
         case .hidden: menu.hideKeepsMentions ? L10n.detailsHideAlertsMentionsSubtitle() : L10n.detailsHideAlertsNothingSubtitle()
         }
     }
 
-    /// The item's symbol: `bell`, `bell.badge` or `bell.slash`.
+    /// The item's symbol: `bell`, `bell.badge`, `at` or `bell.slash`.
     static func symbol(of level: DetailsNotificationLevel) -> SymbolName {
         switch level {
         case .defaultLevel: .bell
         case .everyMessage: .bellBadge
+        case .mentionsAndKeywords: .at
         case .hidden: .bellSlash
         }
     }

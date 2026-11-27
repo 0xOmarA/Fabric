@@ -318,8 +318,9 @@ def b4(t: Row) -> None:
                 return next((n for n in nodes if n["path"].split("/")[0] in panels and n["path"] not in panels
                              and "AXPress" in (n.get("actions") or [])
                              and display.lower() in (n.get("description", "") + n.get("title", "")).lower()), None)
-            suggestion = t.wait(f"the suggestion list to offer “{display}”", offered, 15)
-            app.press(f"path={suggestion['path']}")
+            t.wait(f"the suggestion list to offer “{display}”", offered, 15)
+            # Found again at the press: the windows may be listed anew between a read and the press (gate 87).
+            suggestion = app.press_found(f"the suggestion “{display}”", offered)
             t.wait("a pill in the composer", lambda: composer_value(app) not in ("@", None), 10)
             press_send(t, app)
             found = wait_sent(t, bob, alice.user_id, "m.room.message", f"the message mentioning {display}",
@@ -455,16 +456,17 @@ def b5(t: Row) -> None:
         perform(t, app, theirs, "React")
         t.wait("the emoji picker", lambda: app.find(label="Search all emoji"), 15)
         app.set("role=AXTextField;label=Search all emoji", "thumbs up")
+        def thumbs_up() -> Optional[Dict[str, Any]]:
+            return next((n for n in app.tree() if "AXPress" in n.get("actions", []) and
+                         ("👍" in (n.get("description", "") + n.get("title", "")) or "thumbs up" in n.get("description", "").lower())), None)
         try:
-            choice = t.wait("a thumbs-up in the picker that Accessibility can press", lambda: next(
-                (n for n in app.tree() if "AXPress" in n.get("actions", []) and
-                 ("👍" in (n.get("description", "") + n.get("title", "")) or "thumbs up" in n.get("description", "").lower())), None), 15)
+            t.wait("a thumbs-up in the picker that Accessibility can press", thumbs_up, 15)
         except Fail:
             cells = [n for n in app.tree() if n["path"].startswith(
                 (app.find(label="Emoji picker") or {"path": "-"})["path"] + "/") and n["role"] in ("", "AXButton")]
             raise Fail(f"the picker's search for “thumbs up” leaves {len(cells)} element(s), roles {sorted({c['role'] for c in cells})}, "
                        f"labels {sorted({c.get('description', '') for c in cells})[:3]}: no emoji to press") from None
-        app.press(f"path={choice['path']}")
+        choice = app.press_found("the picker's thumbs-up", thumbs_up)
         found = t.wait("alice's 👍 on bob's message on the server",
                        lambda: own_reaction(bob, t.room, alice.user_id, bob_event, "👍"), 30)[0]
         return f"React, then “{choice.get('description') or choice.get('title')}”: the server holds {found['event_id']}, " \

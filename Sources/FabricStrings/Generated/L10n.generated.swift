@@ -5559,6 +5559,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Subtitle of Notify for Every Message in the notification level menu.
     case detailsNotifyEverySubtitle
 
+    /// Subtitle of the notification level menu's item the user chose while the server has not answered the change yet.
+    case detailsLevelSaving
+
+    /// Subtitle of Mentions and keywords in the notification level menu of a room whose default notifies for every message.
+    case detailsMentionsSubtitle
+
     /// The notification level menu's item that hides the conversation's alerts.
     case detailsHideAlerts
 
@@ -16126,6 +16132,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsNotifyEverySubtitle:
             return L10nTemplate(segments: [
                 .literal("Notify for every new message"),
+            ])
+        case .detailsLevelSaving:
+            return L10nTemplate(segments: [
+                .literal("Saving…"),
+            ])
+        case .detailsMentionsSubtitle:
+            return L10nTemplate(segments: [
+                .literal("Only your name and your keywords notify"),
             ])
         case .detailsHideAlerts:
             return L10nTemplate(segments: [
@@ -35472,6 +35486,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsNotifyEverySubtitle(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsNotifyEverySubtitle, arguments: [])
+    }
+
+    /// Subtitle of the notification level menu's item the user chose while the server has not answered the change yet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsLevelSaving(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsLevelSaving, arguments: [])
+    }
+
+    /// Subtitle of Mentions and keywords in the notification level menu of a room whose default notifies for every message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsMentionsSubtitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsMentionsSubtitle, arguments: [])
     }
 
     /// The notification level menu's item that hides the conversation's alerts.

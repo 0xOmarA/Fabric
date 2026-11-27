@@ -261,8 +261,14 @@ package final class DetailsMembersFeed: FrameClient {
         let invited = zip(items, members).filter { $0.0.membership == .invite }.map(\.1)
         let knocking = output.knocking.filter { $0.membership == .knock && keeps($0) }.map { item in
             let request = DetailsMember.Request(reason: item.requestReason?.revealForDisplay(), time: item.requestedAt.map(requestTime))
-            return member(of: item, facts: facts, presence: presence, verified: verified, withoutKeys: withoutKeys, listsDevices: only != nil, request: request)
+            var asking = member(of: item, facts: facts, presence: presence, verified: verified, withoutKeys: withoutKeys, listsDevices: only != nil, request: request)
                 .answering(DetailsRequestAnswers.of(item.id, capabilities: facts.capabilities))
+            // A request whose member event carries no display name keeps the short name the app gives such a person, and
+            // says whose request it is with the full user ID beside it (C-112: the row read only "sam").
+            if case .userId(let user) = item.label, asking.aside == nil {
+                asking.aside = user.rawValue
+            }
+            return asking
         }
         let ranked = joined.enumerated().sorted { left, right in
             let leftRank = rank(of: left.element.id, facts: facts)

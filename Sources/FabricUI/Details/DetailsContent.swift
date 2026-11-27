@@ -125,6 +125,8 @@ nonisolated package enum DetailsNotificationLevel: Sendable, Hashable {
     case defaultLevel(DetailsDefaultLevel)
     /// Notify for Every Message in a mentions-only room.
     case everyMessage
+    /// Mentions and keywords in a room whose default is every message: the room rule that does not notify (C-423).
+    case mentionsAndKeywords
     /// Hide Alerts.
     case hidden
 
@@ -132,7 +134,7 @@ nonisolated package enum DetailsNotificationLevel: Sendable, Hashable {
     package var title: String {
         switch self {
         case .defaultLevel(.everyMessage), .everyMessage: L10n.detailsLevelEveryMessage()
-        case .defaultLevel(.mentionsAndKeywords): L10n.detailsLevelMentions()
+        case .defaultLevel(.mentionsAndKeywords), .mentionsAndKeywords: L10n.detailsLevelMentions()
         case .hidden: L10n.detailsLevelHidden()
         }
     }
@@ -143,7 +145,7 @@ nonisolated package enum DetailsNotificationLevel: Sendable, Hashable {
     var symbol: SymbolName {
         switch self {
         case .defaultLevel(.everyMessage), .everyMessage: .bellAndWavesLeftAndRight
-        case .defaultLevel(.mentionsAndKeywords): .bell
+        case .defaultLevel(.mentionsAndKeywords), .mentionsAndKeywords: .bell
         case .hidden: .bellSlash
         }
     }
@@ -152,7 +154,7 @@ nonisolated package enum DetailsNotificationLevel: Sendable, Hashable {
     var ringsBell: Bool {
         switch self {
         case .defaultLevel(.everyMessage), .everyMessage: true
-        case .defaultLevel(.mentionsAndKeywords), .hidden: false
+        case .defaultLevel(.mentionsAndKeywords), .mentionsAndKeywords, .hidden: false
         }
     }
 }
@@ -431,13 +433,15 @@ nonisolated package struct DetailsNotificationMenu: Sendable, Hashable {
         switch level {
         case .defaultLevel(let base): defaultLevel = base
         case .everyMessage, .hidden: defaultLevel = .mentionsAndKeywords
+        case .mentionsAndKeywords: defaultLevel = .everyMessage
         }
         hideKeepsMentions = false
     }
 
-    /// The items in order: the default, Notify for Every Message where the default is mentions-only, Hide Alerts.
+    /// The items in order: the default, Notify for Every Message where the default is mentions-only or Mentions and
+    /// keywords where it is every message, Hide Alerts.
     package var levels: [DetailsNotificationLevel] {
-        [.defaultLevel(defaultLevel)] + (defaultLevel == .mentionsAndKeywords ? [.everyMessage] : []) + [.hidden]
+        [.defaultLevel(defaultLevel), defaultLevel == .mentionsAndKeywords ? .everyMessage : .mentionsAndKeywords, .hidden]
     }
 }
 

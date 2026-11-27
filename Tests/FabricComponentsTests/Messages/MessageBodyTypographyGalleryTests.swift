@@ -83,6 +83,45 @@ struct MessageBodyTypographyGalleryTests {
         #expect(emoji.lines.count == 1 && emoji.lines.first.flatMap(Self.firstFont)?.pointSize == 28)
     }
 
+    /// C-411: a list hangs 22 pt per level and a quote's words start 10 pt after its 4 pt bar, at the standard size.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func listsAndQuotesUseTheSpecifiedIndents(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let words = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron"
+        let list = try Self.prepare(RichContent.document(html: "<ul><li>\(words)<ul><li>\(words)</li></ul></li></ul>"))
+        let quote = try Self.prepare(RichContent.document(html: "<blockquote>\(words)</blockquote>"))
+        let view = Sample(rows: [list, quote])
+
+        // Act
+        let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 320, height: 230), appearance: appearance) { _ in view })
+        let starts = Set(list.lines.map(\.origin.x))
+        let bars = quote.decorations.filter { if case .quoteBar = $0.kind { true } else { false } }.flatMap(\.rects)
+
+        // Assert
+        try MessageGalleryPictures.save(bitmap, as: "message-list-quote-\(appearance)")
+        #expect(starts.contains(22) && starts.contains(44))
+        #expect(bars.first?.width == 4)
+        #expect(quote.lines.allSatisfy { $0.origin.x == 14 })
+    }
+
+    /// A119: list items and a nested pair follow each other at the body's 22 pt line pitch, with no gap between items.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func listItemsKeepTheBodysLinePitch(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let list = try Self.prepare(RichContent.document(html: "<ul><li>Margins</li><li>Icons<ul><li>Outlined</li><li>Filled</li></ul></li><li>Tabs</li></ul>"))
+        let view = Sample(rows: [list])
+
+        // Act
+        let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 320, height: 130), appearance: appearance) { _ in view })
+        let baselines = list.lines.map(\.origin.y)
+        let pitches = zip(baselines.dropFirst(), baselines).map { $0 - $1 }
+
+        // Assert
+        try MessageGalleryPictures.save(bitmap, as: "message-list-pitch-\(appearance)")
+        #expect(list.lines.count == 5)
+        #expect(pitches.allSatisfy { abs($0 - 22) < 0.5 }, "pitches \(pitches)")
+    }
+
     /// The typographic width of a measured line.
     private static func width(_ line: PreparedLine) -> Double {
         CTLineGetBoundsWithOptions(line.line, []).width

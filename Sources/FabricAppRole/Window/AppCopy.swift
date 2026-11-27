@@ -277,6 +277,13 @@ nonisolated package enum AppCopy {
         "unban": "@person \u{00B7} Let a banned person join again",
         "kick": "@person reason \u{00B7} Remove someone from this conversation",
     ]
+    /// The label each command is listed under in the composer's command list, in the list's order (C-424): what changes
+    /// the message, what acts on a conversation, and what acts on a person in it.
+    package static let slashCommandSections: [String: String] = [
+        "me": "Message", "shrug": "Message", "plain": "Message", "spoiler": "Message",
+        "myroomnick": "Conversation", "topic": "Conversation", "invite": "Conversation", "join": "Conversation", "leave": "Conversation",
+        "ban": "Moderation", "unban": "Moderation", "kick": "Moderation",
+    ]
     /// `/invite` names someone already in the room or already invited.
     package static let alreadyInRoom = "That person is already in the room or invited."
     /// `/myroomnick` in a room the account is not joined to.

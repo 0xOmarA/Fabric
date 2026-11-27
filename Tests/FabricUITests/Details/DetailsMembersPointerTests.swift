@@ -184,6 +184,47 @@ struct DetailsMembersPointerTests {
         #expect(label.frame.height > 20 && label.frame.maxY <= cell.bounds.height, "the reason \(label.frame) wraps inside its row \(cell.bounds)")
     }
 
+    /// C-112: a request shown before the room's rules are known has no Approve or Decline and its reason fits one line;
+    /// when the answers arrive the row takes them in place, its reason now wraps beside them, and the row grows to hold
+    /// every word (the design render showed "I'm taking over the heade…" in a 60 pt row).
+    @Test func aRequestRowGrowsWhenItsAnswersArriveInPlace() throws {
+        // Arrange
+        let reason = "I'm taking over the header capsules from Ben."
+        let sam = try UserId("@sam:example.org")
+        func content(_ answers: DetailsRequestAnswers) -> DetailsMembersContent {
+            let asking = DetailsMember(id: sam, name: "Sam Lake", avatar: .person(sam.rawValue), answers: answers, request: .init(reason: reason, time: "10:00 AM"))
+            return DetailsMembersContent(addPeople: false, partial: false, groups: [DetailsMemberGroup(kind: .askedToJoin, members: [asking])])
+        }
+        let view = DetailsMembersView { _ in }
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 580, height: 600), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let content0 = Flipped(frame: CGRect(x: 0, y: 0, width: 580, height: 600))
+        window.contentView = content0
+        view.frame = content0.bounds
+        content0.addSubview(view)
+        view.show(content(.none))
+        window.layoutIfNeeded()
+        view.layoutSubtreeIfNeeded()
+        let row = try #require(view.rows.indices.first { if case .member = view.rows[$0] { true } else { false } })
+        let before = view.table.rect(ofRow: row).height
+
+        // Act
+        view.show(content(DetailsRequestAnswers(approve: true, decline: true)))
+        window.layoutIfNeeded()
+        view.layoutSubtreeIfNeeded()
+        let after = view.table.rect(ofRow: row).height
+        let cell = try #require(view.table.view(atColumn: 0, row: row, makeIfNecessary: true))
+        cell.layoutSubtreeIfNeeded()
+        let label = try #require(Self.descendants(of: cell).compactMap { $0 as? NSTextField }.first { $0.stringValue == reason })
+        let needed = try #require(label.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: label.frame.width, height: .greatestFiniteMagnitude)))
+        window.close()
+
+        // Assert
+        #expect(before == DetailsMetrics.memberRow, "\(before)")
+        #expect(after > before, "the row stayed \(after) pt once Approve and Decline took their room")
+        #expect(needed.height <= label.frame.height + 0.5, "the reason needs \(needed.height) pt at \(label.frame.width) pt, its label is \(label.frame.height) pt")
+    }
+
     /// The rows of `view` that draw the plate.
     static func litRows(_ view: DetailsMembersView) throws -> [Int] {
         try view.rows.indices.filter { try lit($0, in: view) }

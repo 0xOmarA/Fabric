@@ -17,12 +17,14 @@ struct DeliveryFeedbackGalleryTests {
         case olderVersion
         /// A short thread column where the full status and actions need separate lines.
         case narrow
+        /// A refused reply in a 320 pt thread: the whole reason over the column, Delete under it (C-113).
+        case threadRefusal
 
         /// The status supplied by the sending model.
         var text: String {
             switch self {
             case .quiet: "Waiting behind a message that was not sent"
-            case .refusal: "Not delivered · You are not allowed to do that here."
+            case .refusal, .threadRefusal: "Not delivered · You are not allowed to do that here."
             case .conversation: "Not delivered · The server didn’t answer."
             case .olderVersion: "Reaction not sent: it was written in an older version of Fabric."
             case .narrow: "Your message couldn’t be updated: the server did not answer."
@@ -30,12 +32,12 @@ struct DeliveryFeedbackGalleryTests {
         }
 
         /// The column after the avatar and outside margins.
-        var width: CGFloat { self == .olderVersion || self == .narrow ? 236 : 440 }
+        var width: CGFloat { self == .olderVersion || self == .narrow || self == .threadRefusal ? 236 : 440 }
 
         /// The action title, if the row can perform it.
         var remedy: String? {
             switch self {
-            case .quiet, .refusal: nil
+            case .quiet, .refusal, .threadRefusal: nil
             case .olderVersion: "Send Now"
             case .conversation, .narrow: "Try Again"
             }
@@ -62,7 +64,7 @@ struct DeliveryFeedbackGalleryTests {
             }
             let ink = TranscriptInkView<Line, TranscriptRowInkGalleryTests.Mark>(frame: CGRect(origin: .zero, size: size))
             let colour: NSColor = example == .quiet ? .secondaryLabelColor : .systemRed
-            var lines = [Line(text: example.text, frame: layout.words.offsetBy(dx: 0, dy: 4), font: font, ink: colour)]
+            var lines = layout.lines.map { Line(text: $0.text, frame: $0.frame.offsetBy(dx: 0, dy: 4), font: font, ink: colour) }
             if let dot = layout.dot {
                 lines.append(Line(text: DeliveryFeedbackLayout.divider, frame: dot.offsetBy(dx: 0, dy: 4), font: font, ink: .secondaryLabelColor))
             }
@@ -82,9 +84,15 @@ struct DeliveryFeedbackGalleryTests {
 
         // Assert
         #expect(bitmap.pixelsHigh == Int(height * 2) && bitmap.pixelsWide == Int(example.width * 2))
-        #expect(layout.words.maxX <= example.width)
+        #expect(layout.lines.allSatisfy { $0.frame.maxX <= example.width })
+        #expect(layout.lines.map(\.text).joined(separator: " ") == example.text)
+        #expect(layout.lines.allSatisfy { $0.frame.width >= ceil(($0.text as NSString).size(withAttributes: [.font: font]).width) })
         #expect([layout.remedy, layout.delete].compactMap { $0 }.allSatisfy { $0.maxX <= example.width })
-        if example == .refusal {
+        if example == .threadRefusal {
+            let discard = try #require(layout.delete)
+            let lowest = try #require(layout.lines.last).frame
+            #expect(layout.lines.count == 2 && discard.minX == 0 && discard.minY > lowest.minY && layout.height == 48, "\(layout.lines) \(discard)")
+        } else if example == .refusal {
             #expect(layout.remedy == nil && layout.delete != nil && layout.dot == nil && layout.height == 16)
             #expect(layout.words.width >= (example.text as NSString).size(withAttributes: [.font: font]).width)
         } else if example.remedy == nil {
@@ -94,7 +102,7 @@ struct DeliveryFeedbackGalleryTests {
             let discard = try #require(layout.delete)
             #expect(remedy.maxX < discard.minX && discard.minY == remedy.minY)
             if example == .narrow {
-                #expect(remedy.minX == 0 && remedy.minY > layout.words.minY && layout.height == 32)
+                #expect(remedy.minX == 0 && remedy.minY > (layout.lines.last?.frame.minY ?? 0) && layout.height == CGFloat(layout.lines.count + 1) * 16)
             }
             if example == .conversation {
                 #expect(remedy.minX == layout.words.maxX + 8 && layout.height == 16)

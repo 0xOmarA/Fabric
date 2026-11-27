@@ -221,12 +221,13 @@ struct DocumentWriter {
     }
 
     /// Writes a list: each item's first paragraph starts with its marker and a tab, and everything else of the
-    /// item is indented to the text after the marker.
+    /// item is indented to the text after the marker. Items follow each other at the body's line pitch and a nested list
+    /// follows its item directly, as Slack's compact lists do (A119); other blocks inside an item keep the block spacing.
     private mutating func list(_ style: ListStyle, items: [[RichBlock]], in context: BlockContext) {
         let nested = context.listed(metrics)
         for (offset, item) in items.enumerated() {
             textWidth = nested.textWidth(within: width)
-            let itemContext = offset == 0 ? context : context.spaced(metrics.itemSpacing)
+            let itemContext = offset == 0 ? context : context.spaced(0)
             let marker: String =
                 switch style {
                 case .bulleted: metrics.bullet(depth: nested.listDepth)
@@ -238,7 +239,12 @@ struct DocumentWriter {
             case .paragraph(let content):
                 inlines(content, bodyAttributes)
                 close(format)
-                blocks(Array(item.dropFirst()), in: nested.spaced(metrics.blockSpacing))
+                let rest = Array(item.dropFirst())
+                if case .list? = rest.first {
+                    blocks(rest, in: nested.spaced(0))
+                } else {
+                    blocks(rest, in: nested.spaced(metrics.blockSpacing))
+                }
             case .some, .none:
                 close(format)
                 blocks(item, in: nested.spaced(metrics.blockSpacing))
