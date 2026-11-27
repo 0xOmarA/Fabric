@@ -530,6 +530,56 @@ struct SearchPageViewTests {
         #expect(written == .with)
     }
 
+    /// C-197, More › Date › Custom Range…. Mistake: Custom Range… offered where no sheet can ask (an item that does
+    /// nothing), missing under Date where the window's sheet asks, the sheet starting anywhere but the last seven days
+    /// at first and the range searched after, or the days chosen not searched (Custom Range… left unchecked).
+    @Test func customRangeAsksTheWindowsSheetAndSearchesTheDaysChosen() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        await Self.shown(page)
+        let without = page.moreMenu().items.first?.submenu?.items.map(\.title)
+        let day = { (day: Int) in Self.calendar.date(from: DateComponents(year: 2026, month: 11, day: day)) ?? .distantPast }
+        let sheet = RangeSheet(answer: day(2)...day(5))
+        page.chooseDateRange = { initial, chosen in sheet.ask(initial, chosen) }
+
+        // Act
+        let dates = try #require(page.moreMenu().items.first?.submenu)
+        let custom = try #require(dates.items.last)
+        page.customRangeChosen(custom)
+        let written = page.model.text.text
+        let checked = page.moreMenu().items.first?.submenu?.items.last?.state
+        page.customRangeChosen(nil)
+
+        // Assert
+        #expect(without == ["Any Time", "Today", "Yesterday", "Last 30 Days", "This Year"])
+        #expect(dates.items.map(\.title) == ["Any Time", "Today", "Yesterday", "Last 30 Days", "This Year", "", "Custom Range…"])
+        #expect(dates.items[5].isSeparatorItem)
+        #expect(sheet.asked.first == day(10)...day(16))
+        #expect(written == "pricing after:2026-11-01 before:2026-11-06")
+        #expect(checked == .on)
+        #expect(sheet.asked.last == day(2)...day(5))
+    }
+
+    /// The window's Custom Range… sheet, answering at once with the days it was given.
+    final class RangeSheet {
+        /// The days answered.
+        let answer: ClosedRange<Date>
+        /// The days each ask started on, in order.
+        private(set) var asked: [ClosedRange<Date>] = []
+
+        /// A sheet answering `answer`.
+        init(answer: ClosedRange<Date>) {
+            self.answer = answer
+        }
+
+        /// Records the days the sheet starts on and answers.
+        @MainActor
+        func ask(_ initial: ClosedRange<Date>, _ chosen: @MainActor (ClosedRange<Date>) -> Void) {
+            asked.append(initial)
+            chosen(answer)
+        }
+    }
+
     /// C-62: the Files kind lists each file as a file row (its 36 pt lead, its name and "sender · conversation · date")
     /// and reads each file's message from the store, so a row's lead shows the picture its conversation has. Mistake:
     /// the bare name labels, or no read of the files' messages, so no row could ever show a picture.

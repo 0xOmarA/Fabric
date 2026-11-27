@@ -22,8 +22,8 @@ internal import Observation
 package final class SearchPageModel: Observable {
     /// Where the pages come from.
     package let source: any SearchResultsSource
-    /// Today's date, for "Last 7 Days".
-    private let today: () -> Date
+    /// Today's date, for "Last 7 Days" and the days Custom Range… starts on.
+    package let today: () -> Date
     /// The calendar dates are counted in (this Mac's time zone, Q12).
     package let calendar: Calendar
     /// Observation bookkeeping.
@@ -231,6 +231,58 @@ package final class SearchPageModel: Observable {
             edited = edited.adding(clause.modifier, clause.value)
         }
         edit(edited)
+    }
+
+    /// Searches the days from `first` through `last` (Custom Range…, C-197), in place of any dates: `on:` the day when
+    /// both are the same day, else `after:` the day before the first and `before:` the day after the last (O2: both
+    /// leave out the day they name), so both days are in. Days given the wrong way round are swapped.
+    package func choose(from first: Date, through last: Date) {
+        var edited = storedText
+        for modifier in Self.dateModifiers {
+            edited = edited.removingAll(modifier)
+        }
+        let start = calendar.startOfDay(for: min(first, last))
+        let end = calendar.startOfDay(for: max(first, last))
+        if start == end {
+            edited = edited.adding(.on, Self.day(start, calendar: calendar))
+        } else {
+            let before = calendar.date(byAdding: .day, value: -1, to: start) ?? start
+            let after = calendar.date(byAdding: .day, value: 1, to: end) ?? end
+            edited = edited.adding(.after, Self.day(before, calendar: calendar)).adding(.before, Self.day(after, calendar: calendar))
+        }
+        edit(edited)
+    }
+
+    /// The days the search's dates cover when they are a range Custom Range… writes (an `after:` day with a `before:` day
+    /// after it, or `on:` a day), from the first day searched to the last; nil for any other dates and for none.
+    package var customRange: ClosedRange<Date>? {
+        let current = text
+        let dates = Self.dateModifiers.flatMap { modifier in current.values(of: modifier).map { (modifier, $0) } }
+        if dates.count == 1, dates[0].0 == .on, let day = Self.date(of: dates[0].1, calendar: calendar) {
+            return day...day
+        }
+        guard dates.count == 2, let after = dates.first(where: { $0.0 == .after }).flatMap({ Self.date(of: $0.1, calendar: calendar) }),
+            let before = dates.first(where: { $0.0 == .before }).flatMap({ Self.date(of: $0.1, calendar: calendar) }),
+            let first = calendar.date(byAdding: .day, value: 1, to: after), let last = calendar.date(byAdding: .day, value: -1, to: before), first <= last
+        else {
+            return nil
+        }
+        return first...last
+    }
+
+    /// The start of the day a clause writes as `2026-11-09`; nil for any other value.
+    static func date(of value: String, calendar: Calendar) -> Date? {
+        let parts = value.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
+            let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2])
+        else {
+            return nil
+        }
+        let components = DateComponents(year: year, month: month, day: day)
+        guard let date = calendar.date(from: components), Self.day(date, calendar: calendar) == value else {
+            return nil
+        }
+        return date
     }
 
     /// The Date preset the search's dates are: Any Time with none, nil for dates no preset writes (typed ones).

@@ -36,6 +36,9 @@ package final class SearchResultsPageController: NSViewController {
     package var escaped: () -> Void = {}
     /// Opens a conversation chosen in the menu of Show Conversations.
     package var openedConversation: (RoomId) -> Void = { _ in }
+    /// Asks the window's sheet for the first and the last day to search, starting on the days given, and hands on the
+    /// days chosen (Date › Custom Range…, C-197); nil where no sheet can ask, and then More offers no Custom Range….
+    package var chooseDateRange: ((_ initial: ClosedRange<Date>, _ chosen: @escaping @MainActor (ClosedRange<Date>) -> Void) -> Void)?
     /// Pops a menu up in a view, its top-leading corner at a point of the view: AppKit's pop-up by default, replaced by
     /// tests, which cannot run its loop.
     package var popsMenu: (NSMenu, NSView, CGPoint) -> Void = { menu, view, point in
@@ -1011,6 +1014,9 @@ package final class SearchResultsPageController: NSViewController {
             dispatcher.register(command, isInScope: isCurrent, isEnabled: moreIsShown,
                                 perform: { [weak self] in self?.model.choose(preset) })
         }
+        dispatcher.register(SearchCallFileShortcuts.searchResultCustomRange, isInScope: isCurrent, isEnabled: { [weak self] in
+            moreIsShown() && self?.chooseDateRange != nil
+        }, perform: { [weak self] in self?.chooseCustomRange() })
         for (command, modifier, value) in SearchCallFileShortcuts.searchResultMoreChoices {
             dispatcher.register(command, isInScope: isCurrent, isEnabled: { [weak self] in
                 guard let self, moreIsShown() else { return false }
@@ -1219,6 +1225,15 @@ package final class SearchResultsPageController: NSViewController {
             item.state = preset == choice ? .on : .off
             dates.addItem(item)
         }
+        if chooseDateRange != nil {
+            let command = SearchCallFileShortcuts.searchResultCustomRange
+            let item = NSMenuItem(title: ShortcutCatalog.title(command), action: #selector(customRangeChosen(_:)), keyEquivalent: "")
+            ShortcutBindings.shared.showKey(for: command, in: item)
+            item.target = self
+            item.state = preset == nil && model.customRange != nil ? .on : .off
+            dates.addItem(.separator())
+            dates.addItem(item)
+        }
         menu.addItem(Self.submenu(L10n.searchPageMoreDate(), dates))
         let holds = NSMenu()
         let link = moreItem(L10n.searchPageMoreHasLink(), MoreChoice(modifier: .has, value: "link"), on: text.holds(.has, "link"))
@@ -1401,6 +1416,25 @@ package final class SearchResultsPageController: NSViewController {
             return
         }
         model.choose(preset)
+    }
+
+    /// Date › Custom Range… was chosen: the window's sheet asks for the first and the last day, starting on the range
+    /// searched now or else the last seven days, and the days chosen are searched.
+    @objc package func customRangeChosen(_ sender: NSMenuItem?) {
+        chooseCustomRange()
+    }
+
+    /// Asks the window's sheet for the days to search (Custom Range…); nothing without the sheet.
+    private func chooseCustomRange() {
+        guard let chooseDateRange else {
+            return
+        }
+        let calendar = model.calendar
+        let today = calendar.startOfDay(for: model.today())
+        let initial = model.customRange ?? ((calendar.date(byAdding: .day, value: -6, to: today) ?? today)...today)
+        chooseDateRange(initial) { [weak self] days in
+            self?.model.choose(from: days.lowerBound, through: days.upperBound)
+        }
     }
 
     /// With… or Mentions… was chosen: the people popover opens under More, writing its modifier.

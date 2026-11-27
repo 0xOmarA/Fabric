@@ -496,6 +496,18 @@ package final class AccountUIScope {
         }
     }
 
+    /// Asks on `window` for the days the results page searches for the account (Custom Range…); as `confirm`.
+    @discardableResult
+    package func chooseDateRange(
+        initial: ClosedRange<Date>, latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateRangeAnswer) -> Void
+    ) -> ShownPrompt? {
+        return ask(.question) { [prompts] answered in
+            prompts.chooseDateRange(initial: initial, latest: latest, calendar: calendar, on: window) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
     /// Shows on `window` the position Location would send, for the account; as `confirm`.
     @discardableResult
     package func confirmLocation(_ position: LocationPreview, on window: NSWindow?, answer: @escaping @MainActor (LocationAnswer) -> Void) -> ShownPrompt? {

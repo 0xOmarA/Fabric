@@ -401,6 +401,9 @@ nonisolated package enum SearchCallFileShortcuts {
         (ShortcutCommand("search.date.thisYear", title: .searchPageMoreThisYear, keys: [], scope: .searchResults, menu: .find), .thisYear),
     ]
 
+    /// Date › Custom Range… of the results More menu: the sheet choosing the first and the last day searched (C-197).
+    static let searchResultCustomRange = ShortcutCommand("search.date.customRange", title: .searchPageMoreCustomRange, keys: [], scope: .searchResults, menu: .find)
+
     /// Checkboxes of the results More menu and their stored filter values.
     static let searchResultMoreChoices: [(ShortcutCommand, SearchModifier, String)] = [
         (ShortcutCommand("search.has.file", title: .searchPageMoreHasFile, keys: [], scope: .searchResults, menu: .find), .has, "file"),
@@ -776,7 +779,7 @@ nonisolated package enum SearchCallFileShortcuts {
         fileSegments.map(\.0), fileFilters.map(\.0), fileActions.map(\.0), settingsPanes.map(\.0), accountSettingsTabs.map(\.0),
         accountSettingsActions.map(\.0), localSettings.map(\.0), notificationSettingsActions.map(\.0), privacySettingsActions.map(\.0), setupCommands,
         searchFieldCommands.map(\.0), searchChips.map(\.0), searchSorts.map(\.0), searchCategories.map(\.0), searchResultChips.map(\.0),
-        viewerControls.map(\.0), viewerArrows.map(\.0), callTones.map(\.0), searchResultDates.map(\.0),
+        viewerControls.map(\.0), viewerArrows.map(\.0), callTones.map(\.0), searchResultDates.map(\.0), [searchResultCustomRange],
         searchResultMoreChoices.map(\.0), searchResultPeopleFilters.map(\.0), settingsUtilities.map(\.0), callDeviceChoices.map(\.0),
         sessionSettings.map(\.0),
     ].flatMap { $0 }
