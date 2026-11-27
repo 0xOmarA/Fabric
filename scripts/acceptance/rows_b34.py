@@ -176,10 +176,12 @@ def react(t: Row, app: kit.App, text: str) -> str:
     b5.perform(t, app, text, "React")
     t.wait("the emoji picker", lambda: app.find(label="Search all emoji"), 15)
     app.set("role=AXTextField;label=Search all emoji", REACTION_NAME)
-    choice = t.wait("a thumbs-up in the picker that Accessibility can press", lambda: next(
-        (n for n in app.tree() if "AXPress" in n.get("actions", []) and
-         ("👍" in label(n) or REACTION_NAME in label(n).lower())), None), 15)
-    app.press(f"path={choice['path']}")
+    def thumbs_up() -> Optional[Dict[str, Any]]:
+        return next((n for n in app.tree() if "AXPress" in n.get("actions", []) and
+                     ("👍" in label(n) or REACTION_NAME in label(n).lower())), None)
+    t.wait("a thumbs-up in the picker that Accessibility can press", thumbs_up, 15)
+    # Found again at the press: the picker's window may be listed anew between a read and the press (gate 87).
+    choice = app.press_found("the picker's thumbs-up", thumbs_up)
     return label(choice)
 
 
