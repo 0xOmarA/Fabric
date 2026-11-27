@@ -36,14 +36,14 @@ open class MediaViewerPlayButton: ActionButtonView {
         didSet { needsDisplay = true }
     }
 
-    /// Follows the visible circle, also while the button is held.
+    /// Follows the visible circle, also while the button is held, in any window, as the transcript's hover does.
     override open func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let hoverArea {
             removeTrackingArea(hoverArea)
         }
         let area = NSTrackingArea(
-            rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect, .enabledDuringMouseDrag], owner: self)
+            rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect, .enabledDuringMouseDrag], owner: self)
         addTrackingArea(area)
         hoverArea = area
     }
