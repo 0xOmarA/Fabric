@@ -1,4 +1,6 @@
 import AppKit
+import FabricAPI
+import FabricJSON
 import FabricComponents
 import FabricAppRole
 import FabricCore
@@ -13,9 +15,10 @@ import Testing
 
 /// Message actions, reactions, replies and threads (DESIGN.md 3.9, C49 to C54) rendered over the design corpus through
 /// `DesignScene`: design-review around its thread root with the reaction pills and the replies bar; the hover bar over a
-/// hovered message, its emoji the account's recent emoji (row 11's `m.recent_emoji`); the thread card open beside the
-/// conversation, its root tinted with its bar; and the live end with the rich reply's context and quote; each in light
-/// and dark.
+/// hovered message, its emoji the account's recent emoji (row 11's `m.recent_emoji`); the reactions list View Reactions
+/// opens on that message, everyone who reacted under each emoji (C-50); the thread card open beside the
+/// conversation, its root tinted with its bar; and the live end with the rich reply's context and quote, then with Ben
+/// typing and then three people typing over the message box (C-120); each in light and dark.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ActionsRenders {
@@ -62,6 +65,25 @@ struct ActionsRenders {
             await scene.operate("scene.unhover") {
                 Self.row(of: reacted, in: window.timeline)?.setHovering(false)
             }
+            var shownList: ReactionsListController?
+            window.timeline.presentReactions = { list, _ in shownList = list }
+            let reactedItem = try #require(TimelineItem.row(.item(.event(reacted)), in: window.timeline.displayed))
+            await scene.operate("scene.viewReactions") { window.timeline.perform(.viewReactions, on: reactedItem) }
+            try await scene.settle("the reactions list read") { (shownList?.rows.count ?? 0) >= 2 }
+            let list = try #require(shownList)
+            let listSize = list.preferredContentSize
+            let host = NSWindow(contentRect: NSRect(origin: .zero, size: listSize), styleMask: [.borderless], backing: .buffered, defer: true)
+            host.isReleasedWhenClosed = false
+            host.contentViewController = list
+            for appearance in RenderSet.a.appearances {
+                try await ShellRenders.appear(appearance, in: scene)
+                let key = try RenderKey(
+                    surface: "s8", state: "reactions-list", appearance: appearance,
+                    size: DesignSize(width: Int(listSize.width.rounded()), height: Int(listSize.height.rounded())))
+                outputs.append(try await scene.render(RenderRequest(key: key), of: host, into: folder))
+            }
+            host.close()
+            window.timeline.presentReactions = nil
             let timelineKey = try #require(window.timeline.model?.key)
             await scene.operate("scene.openThread") {
                 window.openThread(root, in: timelineKey)
@@ -84,12 +106,29 @@ struct ActionsRenders {
                 let key = try RenderKey(surface: "s8", state: "rich-reply", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
+            let typingLine = window.pane.composerSurface.typingLine
+            for (people, state) in [([CorpusPerson.ben], "typing-one"), ([.ben, .maya, .priya], "typing-several")] {
+                for person in people {
+                    try await corpus.call(
+                        person, .put, "rooms/\(DesignCorpus.segment(room.rawValue))/typing/\(DesignCorpus.segment(person.userID))",
+                        body: ["typing": true, "timeout": 60000])
+                }
+                try await scene.settle("\(people.count) people typing") {
+                    guard !typingLine.isHidden, let words = typingLine.text else { return false }
+                    return people.count == 1 ? words.contains(CorpusPerson.ben.displayName) : !words.contains(" is typing")
+                }
+                for appearance in RenderSet.a.appearances {
+                    try await ShellRenders.appear(appearance, in: scene)
+                    let key = try RenderKey(surface: "s8", state: state, appearance: appearance)
+                    outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                }
+            }
             _ = try DesignAudits.write(outputs, surface: "s9-actions", context: .other, into: folder)
             return ActionsRun(outputs: outputs, threadRows: threadRows, storedRecentEmoji: stored)
         }
 
         // Assert
-        #expect(run.value.outputs.count == 8)
+        #expect(run.value.outputs.count == 14)
         #expect(run.value.threadRows >= 5)
         let stored = run.value.storedRecentEmoji
         #expect(stored.count >= 3, "row 11 stores \(stored)")
