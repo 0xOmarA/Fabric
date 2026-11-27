@@ -94,9 +94,15 @@ nonisolated package struct FirstRunPlan: Sendable, Equatable {
         case .keepSafe:
             let lastGroup = recoveryKey.split(separator: " ").last.map(String.init) ?? ""
             let typed = values[.lastGroup] ?? ""
+            var parts: [SetupPart] = [.recoveryKey(recoveryKey), .field(SetupField(.lastGroup, placeholder: SetupCopy.lastGroupPlaceholder, kind: .code))]
+            // A whole group that is not the key's last says so under the field, as Settings does (C-236), so a wrong
+            // group is not met with a grey Continue alone.
+            if !lastGroup.isEmpty, typed.count >= lastGroup.count, typed != lastGroup {
+                parts.append(.notice(.refusal(SecurityCopy.recoveryKeyGroupWrong)))
+            }
             return SetupPage(
                 layout: .step, header: .none, kicker: kicker, title: SetupCopy.keepSafeTitle, body: .plain(SetupCopy.keepSafeBody),
-                parts: [.recoveryKey(recoveryKey), .field(SetupField(.lastGroup, placeholder: SetupCopy.lastGroupPlaceholder, kind: .code))],
+                parts: parts,
                 footer: SetupFooter(
                     leading: SetupFooterButton(SetupCopy.later, action: .skipStep),
                     trailing: SetupFooterButton(SetupCopy.continueButton, action: .keyWasSaved, isEnabled: !lastGroup.isEmpty && typed == lastGroup)),
