@@ -59,6 +59,32 @@ BAR_SUBROLES = ("AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScre
 ROOM = "Card room"
 
 
+def hover_state(app: Any) -> str:
+    """The transcript's hover as the app holds it (`TranscriptHoverProbe`, read in-app, as K27 reads it): the hovered row,
+    the pointer's place, the bar, the key window and the screen's cursor and height; why not, when it cannot be read."""
+    import rows_b30 as b30
+    try:
+        probes = [entry for entry in b30.record_now(app) if entry.get("kind") == "hover"]
+    except Fail as failure:
+        return f"not read: {str(failure)[:80]}"
+    return "; ".join(str(part.get("name")) for probe in probes for part in probe.get("parts", [])) or "no probe"
+
+
+def move_arrival(app: Any, before: Optional[int], target: Frame) -> str:
+    """Whether a real pointer move to `target` (screen points from the top left) reached the app: "reached ...", "NOT
+    reached ..." when the copy took no move since `before` or its last move lies outside `target`, or "not counted ..."
+    when the copy cannot say (no in-app socket, or a copy built before the count)."""
+    counts = app.received_clicks() or {}
+    if before is None or "moved" not in counts:
+        return "not counted (the copy does not count moves)"
+    state = hover_state(app)
+    height = next((int(part.split()[1]) for part in state.split("; ") if part.startswith("screen-height ")), 0)
+    last = (counts.get("moved-x", 0), height - counts.get("moved-y", 0))
+    inside = target[0] <= last[0] <= target[0] + target[2] and target[1] <= last[1] <= target[1] + target[3]
+    words = f"{counts['moved'] - before} move(s) since the step began, the last at {last} (top-left points), the message at {target}"
+    return ("reached: " if counts["moved"] > before and inside else "NOT reached: ") + words
+
+
 def frame_of(node: Dict[str, Any]) -> Frame:
     x, y, w, h = node["frame"]
     return float(x), float(y), float(w), float(h)
@@ -553,6 +579,9 @@ def cards_at(t: Row, app: kit.App, size: str, not_run: List[str]) -> List[str]:
         def find_cell() -> Optional[Dict[str, Any]]:
             shown = shown_messages()
             return (shown[0] if which == "top" else shown[-1]) if shown else None
+        # The moves the copy has taken off its queue so far (`SuiteClicks`), so the step can tell a move that never reached
+        # the app from a message that showed no bar (the owner's report: some messages get no bar; lead 11-27 18:39).
+        moves_before = (app.received_clicks() or {}).get("moved")
         # Found again before each try: a tooltip window that comes or goes between the read and the move renumbers the
         # windows, so the path just read names no element (1125-191659-73a2: w1/… after the top message's tooltip left).
         for attempt in range(3):
@@ -576,14 +605,19 @@ def cards_at(t: Row, app: kit.App, size: str, not_run: List[str]) -> List[str]:
             time.sleep(0.5)
             button = more_button()
         if button is None:
+            arrival = move_arrival(app, moves_before, frame_of(cell))
+            if arrival.startswith("NOT reached"):
+                raise kit.SetupError(f"{what}: the real pointer's move to the message did not reach the app as sent: {arrival}")
             tree = app.tree()
             named = sorted({kit.name_of(n) for n in tree if n["role"] in ("AXButton", "AXCell", "AXRadioButton")})[:40]
             # What lies across the message's middle, so a run without the bar says where the pointer rested and what is there.
             across = [(n["role"], kit.name_of(n)[:40], [round(v) for v in n["frame"]]) for n in tree if n.get("frame")
                       and n["frame"][1] <= middle <= n["frame"][1] + n["frame"][3] and n["frame"][2] < 900][:12]
             problems.append(f"{what}: hovering the message shows no More actions button; the message {frame_of(cell)}, the "
-                            f"window {frame_of(window_node(tree))}, across its middle {across} (buttons: {named})")
+                            f"window {frame_of(window_node(tree))}, across its middle {across} (buttons: {named}); the move {arrival}; "
+                            f"the app's hover: {hover_state(app)}")
             return
+        t.note(f"{what}: the bar's More actions at {frame_of(button)}; the move {move_arrival(app, moves_before, frame_of(cell))}")
         # The button is found again just before each try: a tooltip window that comes or goes renumbers the windows.
         for attempt in range(3):
             try:
