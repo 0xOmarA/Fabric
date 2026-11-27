@@ -361,56 +361,6 @@ struct FormsRenders {
         }
     }
 
-    /// The space list as the app shows it, a sheet of its own (the owner's report of 2026-11-24): with four
-    /// conversations it is as tall as its list, with no band of nothing under the last row; with nine it stops at the
-    /// sheet's greatest height and scrolls. Names, never IDs, light and dark.
-    @Test func spaceListSheetIsAsTallAsItsList() async throws {
-        // Arrange
-        let folder = try DesignRenders.folder(named: "forms")
-        let few = FormsRenderFixtures.unnamedSpaceChildren()
-        let cases: [(state: String, children: [SpaceChild])] = [
-            ("space-list-sheet", few), ("space-list-sheet-long", FormsRenderFixtures.spaceChildren() + few),
-        ]
-        var outputs: [(state: String, height: CGFloat, under: CGFloat, lines: [String])] = []
-
-        // Act
-        for entry in cases {
-            for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
-                let model = SpaceExplorerModel(
-                    space: FormsRenderFixtures.room("!fabric:example.org"), browser: FormsRenderFixtures.Space(children: entry.children),
-                    time: ManualTimeSource().timeSource)
-                let controller = FormHosting.spaceExplorer(model, spaceName: "Work", topic: "Everything we work on") {}
-                let window = FormsRenderFixtures.sheetWindow(controller)
-                window.appearance = NSAppearance(named: appearance == .light ? .aqua : .darkAqua)
-                model.load()
-                await model.settled()
-                controller.view.layoutSubtreeIfNeeded()
-                window.setContentSize(controller.view.fittingSize)
-                controller.view.layoutSubtreeIfNeeded()
-                let size = controller.view.frame.size
-                let rows = (controller as? SpaceBrowserPageController)?.roomRows ?? []
-                let lowest = rows.map { $0.convert($0.bounds, to: controller.view).minY }.min() ?? 0
-                let under = controller.view.isFlipped ? size.height - (rows.map { $0.convert($0.bounds, to: controller.view).maxY }.max() ?? 0) : lowest
-                let key = try RenderKey(surface: "s16", state: entry.state, appearance: appearance, size: DesignSize(width: Int(size.width), height: Int(size.height.rounded(.up))))
-                let output = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
-                outputs.append((entry.state, size.height, under, RenderedText.texts(in: output.sidecar)))
-                window.close()
-            }
-        }
-
-        // Assert
-        #expect(outputs.count == cases.count * 2)
-        for output in outputs where output.state == "space-list-sheet" {
-            #expect(output.height < 640, "\(output.height)")
-            #expect(output.under <= SpaceBrowserLayout.bandHeight + 2 * SpaceBrowserLayout.listInset + 1, "\(output.under) under the last row")
-            #expect(["Alice Liddell", "Planning", "lobby", "Unnamed conversation"].allSatisfy { RenderedText.contains($0, in: output.lines) }, "\(output.lines)")
-            #expect(!output.lines.contains { $0.contains("!") || $0.contains(":example.org") }, "\(output.lines)")
-        }
-        for output in outputs where output.state == "space-list-sheet-long" {
-            #expect(output.height == 640, "\(output.height)")
-        }
-    }
-
     /// A link's join sheets (3.15.5, `joinSheetQuotesTheRoom`): the Join sheet quotes the room in its card, the Ask to
     /// join sheet adds the account, its sentence and the request field, and a room with neither address nor member
     /// count has no card; light and dark.

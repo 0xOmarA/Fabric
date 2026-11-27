@@ -103,9 +103,11 @@ nonisolated package struct RoomAdminBackends: Sendable {
         RoomUpgrader(user: user, readers: readers, feed: feed, commands: commands)
     }
 
-    /// The space explorer.
-    package var spaces: any SpaceBrowsing {
-        HierarchyBrowser(account: account, user: user, commands: commands, readers: readers, sender: sender, owner: owner, time: time)
+    /// The space explorer for an account whose token is of `access`.
+    package func spaces(access: TokenAccess) -> any SpaceBrowsing {
+        HierarchyBrowser(
+            account: account, user: user, commands: commands, readers: readers, sender: sender, owner: owner, time: time,
+            joins: JoinWatch(readers: readers, feed: feed, own: user, access: access))
     }
 
     /// Room Settings' Permissions, addresses, directory listing, server ACL and policy server (W14.10).
@@ -350,6 +352,8 @@ nonisolated private struct HierarchyBrowser: SpaceBrowsing {
     let owner: OwnerAccess
     /// The process's clocks.
     let time: TimeSource
+    /// Follows a join until the store shows the membership or the server refuses it.
+    let joins: JoinWatch
 
     /// The first page of `space` (the cached pages, refetched when stale), or the page after `after`.
     func children(of space: RoomId, after: String?) async -> SpaceChildrenAnswer {
@@ -441,8 +445,42 @@ nonisolated private struct HierarchyBrowser: SpaceBrowsing {
 
     /// Queues the join of `child` through the servers its edge names (`appendices.md`: via values "are intended to be
     /// passed along on the ... /join/{roomIdOrAlias} API").
+    /// How long a join is followed before it is reported queued: File › Join Room's wait.
+    static let outcomeWait = Duration.seconds(10)
+
+    /// Queues the join of `child` and follows it for `outcomeWait`, as File › Join Room does: joined once
+    /// the store shows the membership, refused when the server refuses it, queued only when the wait passed first, so a
+    /// row says Joined only after the server answered (C-153).
     func join(_ child: SpaceChild) async -> JoinAnswer {
-        await submit(MembershipCommand(room: child.id, action: .join(via: child.via)), of: child)
+        let receipt: CommandReceipt
+        do {
+            receipt = try await commands.submit(
+                try RoomCommands.command(MembershipCommand(room: child.id, action: .join(via: child.via)), lane: .serial(.room(child.id))))
+        } catch {
+            Log.ui.error("a join could not be recorded: \(cases: error)")
+            return .failed(.storage)
+        }
+        let intent = IntentID(receipt.id)
+        let joins = joins
+        let room = child.id
+        let activity = Activity.current
+        let clock = OpenedClock(time.continuous, activity: activity)
+        return await withTrackedTaskGroup(in: activity, of: JoinAnswer.self) { group in
+            group.addTask("spaces.joinOutcome") {
+                switch await joins.end(of: intent, in: room, known: .otherOrUnknown) {
+                case .joined: .joined
+                case .refused(let refusal): .refused(refusal)
+                case .stoppedWaiting: .queued
+                }
+            }
+            group.addTask("spaces.joinWait") {
+                try? await clock.sleep(for: Self.outcomeWait)
+                return .queued
+            }
+            let first = await group.next() ?? .queued
+            group.cancelAll()
+            return first
+        }
     }
 
     /// Queues the knock on `child` through the servers its edge names, with the person's message as its `reason`.

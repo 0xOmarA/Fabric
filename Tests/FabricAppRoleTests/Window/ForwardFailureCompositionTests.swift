@@ -50,6 +50,7 @@ struct ForwardFailureCompositionTests {
 
         // Assert
         #expect(open.scene.prompts.conversationChoices.map { $0.map(\.room) } == [[open.rooms[0], open.rooms[1]]])
+        #expect(open.scene.prompts.forwardedMessages.map { $0?.senderID } == [AppScene.alice.rawValue], "the chooser showed no message (B-80)")
         #expect(notice == .forwardFailed(.diskFull))
         #expect(notice?.text == "The message wasn't forwarded because the disk is full.")
         #expect(open.scene.prompts.informations.isEmpty)

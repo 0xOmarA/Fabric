@@ -19,9 +19,11 @@ package enum ComposerPackManagement {
     /// Leaves room for headings, local failure copy and Done in a short modal window.
     private static let sheetChromeHeight: CGFloat = 206
 
-    /// The rows may grow below the viewport while Done stays in the sheet's fixed footer.
+    /// The rows may grow below the viewport while Done stays in the sheet's fixed footer. The viewport holds whole rows,
+    /// so no row is cut at its edge (ledger V2N-9).
     package static func viewportHeight(documentHeight: CGFloat, availableHeight: CGFloat) -> CGFloat {
-        min(documentHeight, max(availableHeight - sheetChromeHeight, rowHeight))
+        let wholeRows = ((availableHeight - sheetChromeHeight) / rowHeight).rounded(.down) * rowHeight
+        return min(documentHeight, max(wholeRows, rowHeight))
     }
 
     /// The native row action stays distinct from the modal's primary action.
@@ -81,5 +83,10 @@ package final class ComposerPackList: NSScrollView {
         viewport.constant = ComposerPackManagement.viewportHeight(documentHeight: height, availableHeight: availableHeight)
         rows.frame.size = CGSize(width: rowWidth, height: height)
         isHidden = count == 0
+        // The list opens at its first row. Its stack of rows is not flipped, so the clip's origin is the list's foot:
+        // left alone it opened at the last rows with a row cut under the sentence (ledger V2N-9).
+        let top = rows.isFlipped ? 0 : max(height - viewport.constant, 0)
+        contentView.scroll(to: NSPoint(x: 0, y: top))
+        reflectScrolledClipView(contentView)
     }
 }

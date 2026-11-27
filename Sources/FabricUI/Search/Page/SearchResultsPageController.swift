@@ -36,9 +36,10 @@ package final class SearchResultsPageController: NSViewController {
     package var escaped: () -> Void = {}
     /// Opens a conversation chosen in the menu of Show Conversations.
     package var openedConversation: (RoomId) -> Void = { _ in }
-    /// Pops a menu up under a view: AppKit's pop-up by default, replaced by tests, which cannot run its loop.
-    package var popsMenu: (NSMenu, NSView) -> Void = { menu, view in
-        menu.popUp(positioning: nil, at: CGPoint(x: 0, y: view.bounds.height + 4), in: view)
+    /// Pops a menu up in a view, its top-leading corner at a point of the view: AppKit's pop-up by default, replaced by
+    /// tests, which cannot run its loop.
+    package var popsMenu: (NSMenu, NSView, CGPoint) -> Void = { menu, view, point in
+        menu.popUp(positioning: nil, at: point, in: view)
     }
     /// Told each time a pass of the cards' text layout ended and the page was laid out again (tests count them).
     package var textLaidOut: () -> Void = {}
@@ -76,6 +77,9 @@ package final class SearchResultsPageController: NSViewController {
     package var locale = Locale.autoupdatingCurrent
     /// The scroll view.
     package let scroll = NSScrollView()
+    /// The cards' hover: the one card under the pointer draws `rowHover` (B-125), decided from where the pointer is on
+    /// every move, scroll and layout, none under the facet popover or another view over the page.
+    package let hover = HoverTracker<EventId>(container: .searchResults, clock: TimeSourceInstantClock(.system))
     /// The page's content.
     package let document = SearchPageDocumentView()
     /// The title.
@@ -206,6 +210,9 @@ package final class SearchResultsPageController: NSViewController {
         ) { [weak self] in
             self?.scrolled()
         }
+        hover.element = { [weak self] point in self?.hoveredCard(at: point) }
+        hover.elementKind = { $0 == nil ? .none : .row }
+        hover.changed = { [weak self] _, event in self?.showHover(on: event) }
         document.page = self
         titleLabel.textColor = FabricColor.color(.bodyText)
         titleLabel.setVoiceOverHeading()
@@ -267,6 +274,7 @@ package final class SearchResultsPageController: NSViewController {
         super.viewDidLayout()
         followIfStale()
         relayout()
+        hover.install(on: scroll)
     }
 
     /// Reacquires the query's photos when a previously hidden results page is shown again.
@@ -291,6 +299,30 @@ package final class SearchResultsPageController: NSViewController {
         }
         positionFacet()
         startTextLayout()
+        hover.recompute(.layout)
+    }
+
+    /// The card under `point` (window coordinates), when the window's hit there lands in the page and not on a view over
+    /// it.
+    private func hoveredCard(at point: CGPoint) -> EventId? {
+        switch scroll.windowHit(at: point) {
+        case .view(let hit):
+            guard hit.isDescendant(of: scroll) else {
+                return nil
+            }
+        case .nothing:
+            return nil
+        case .outsideWindow:
+            break
+        }
+        return cards.first { !$0.isHidden && $0.bounds.contains($0.convert(point, from: nil)) }?.result.record.event
+    }
+
+    /// Shows the hover on the card of `event` and on no other.
+    private func showHover(on event: EventId?) {
+        for card in cards {
+            card.hovered = card.result.record.event == event
+        }
     }
 
     // MARK: Following the model
@@ -667,6 +699,7 @@ package final class SearchResultsPageController: NSViewController {
                     }
                 }
                 card.chosen = result.record.event == chosen
+                card.hovered = result.record.event == hover.current
                 kept[result.record.event] = card
                 addContent(card)
                 return card
@@ -1133,6 +1166,8 @@ package final class SearchResultsPageController: NSViewController {
     /// The page scrolled: near the end, the next page is asked for.
     private func scrolled() {
         positionFacet()
+        hover.recompute(.scroll)
+        document.noteFocusRingMaskChanged()
         let visible = scroll.contentView.bounds
         if visible.maxY > document.frame.height - 400 {
             model.loadMore()
@@ -1245,7 +1280,7 @@ package final class SearchResultsPageController: NSViewController {
 
     /// Pops `menu` up under `chip`.
     private func pop(_ menu: NSMenu, under view: NSView) {
-        popsMenu(menu, view)
+        popsMenu(menu, view, CGPoint(x: 0, y: view.bounds.height + 4))
     }
 
     /// Opens the people or conversations popover under `chip` (S13), writing `modifier` (From's `from:` and In's `in:`
@@ -1414,12 +1449,22 @@ package final class SearchResultsPageController: NSViewController {
         }
     }
 
+    /// Pops `menu` up under the note's link `link`, its leading edge at the link's and 4 pt below its last line, as a
+    /// pop-up button's menu opens under its button (B-127); under the whole note when the link is not laid out.
+    private func popUnderNoteLink(_ menu: NSMenu, link: String) {
+        guard let range = note.links.first(where: { $0.link == link })?.range, let line = note.rects(of: range).last else {
+            pop(menu, under: note)
+            return
+        }
+        popsMenu(menu, note, CGPoint(x: line.minX, y: line.maxY + 4))
+    }
+
     /// A link of the coverage note.
     private func followNote(_ link: String) {
         if link == Self.noteLink(.tryAgain) {
             model.retry()
         } else if link == Self.noteLink(.showConversations) {
-            pop(incompleteMenu(), under: note)
+            popUnderNoteLink(incompleteMenu(), link: link)
         }
     }
 
@@ -1611,6 +1656,15 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
             page.note.frame = CGRect(x: left + inset + 19, y: y, width: noteWidth, height: max(height, 16))
             y = page.note.frame.maxY
         }
+        // The lines under the filters read from the layout's leading edge: right to left, the shield and the spinner
+        // stand at the right beside the words they lead, as the filters do (V3N-7: the shield stood 1,200 pt from its
+        // sentence).
+        if mirrorsFilters {
+            for view in [page.olderMentionNote, page.sortedBy, page.sortButton, page.spinner, page.countLine, page.noteGlyph, page.noteSpinner, page.note]
+            where !view.isHidden {
+                view.frame.origin.x = lineStart + lineEnd - view.frame.maxX
+            }
+        }
         if !page.correctionAction.isHidden {
             y += SearchPageMetrics.firstResultTop
             if !page.correction.isHidden {
@@ -1621,6 +1675,11 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
             let size = page.correctionAction.intrinsicContentSize
             page.correctionAction.frame = CGRect(x: left + inset, y: y, width: min(size.width, lineWidth), height: size.height)
             y += size.height
+            if mirrorsFilters {
+                for view in [page.correction, page.correctionAction] where !view.isHidden {
+                    view.frame.origin.x = lineStart + lineEnd - view.frame.maxX
+                }
+            }
         }
         y += SearchPageMetrics.firstResultTop
         let cardX = left
