@@ -599,8 +599,9 @@ package final class ListScopeButton: NSView, PointerHoverable {
         guard menu.items.contains(where: { !$0.isHidden && !$0.isSeparatorItem }) else {
             return false
         }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.height + 2), in: self)
-        return true
+        // Slack's opaque menu card under the name, leading edges aligned (A67: the system's glass menu showed the list's
+        // names through its rows).
+        return MenuCard.show(menu, from: self, placement: .belowLeading) != nil
     }
 
     /// Tracks the pointer for the hover fill.
