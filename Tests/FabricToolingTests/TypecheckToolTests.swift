@@ -91,18 +91,21 @@ struct TypecheckToolTests {
 
     /// A run stopped by SIGTERM while it holds its work folder removes it and exits 143; and a run's start removes the
     /// `typecheck-tests-*` folders older than an hour whose owner is gone (an ended process, or none named), and keeps
-    /// one whose owner runs, a young one and any other folder.
+    /// one whose owner runs, a young one and any other folder. The stopped child waits in short sleeps, never in
+    /// `signal.pause()`: a SIGTERM landing between its print and the pause would be handled after the pause began, and
+    /// the child would wait forever (the hang of the merge check of 2026-11-27 09:08).
     @Test func aStoppedRunRemovesItsFolderAndAStartSweepsOnlyLeftoversWhoseOwnerIsGone() async throws {
         // Arrange
         let parent = try Tooling.makeScratchDirectory()
         let child = #"""
-            import importlib.util, signal, sys
+            import importlib.util, sys, time
             spec = importlib.util.spec_from_file_location("tool", sys.argv[1])
             tool = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(tool)
             with tool.work_folder() as work:
                 print(work, flush=True)
-                signal.pause()
+                while True:
+                    time.sleep(0.05)
             """#
         let program = """
             import json, os, signal, subprocess, sys
