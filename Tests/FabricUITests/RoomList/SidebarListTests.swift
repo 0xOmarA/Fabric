@@ -935,6 +935,30 @@ struct SidebarListTests {
         #expect(compact.spokenLabel.map(isolates)?.contains("@sam:example.org") == true)
     }
 
+    /// Two invitations from one inviter stay told apart in the narrowest list (C-140): a compact invitation row that
+    /// must shorten its room name keeps the name's start and its end, and an inviter ID with no room beyond its ellipsis
+    /// leaves the lane to the name; both rows read "Invitation t…" and a bare "…" before.
+    @Test func twoInvitationsFromOneInviterDrawDifferentRowsInTheNarrowestList() throws {
+        // Arrange
+        let inviter = InviterName(user: try UserId("@alexandra.konstantinopoulou:community.example.org"), name: UserText("Alexandra"))
+        let names = ["Invitation to the table", "Invitation to the quarterly planning review"]
+        let items = try names.map { try Self.item($0, section: .invites, preview: .invitation(from: inviter)) }
+
+        // Act
+        let drawn = try items.map { item in
+            let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 200, height: 28))
+            row.appearance = NSAppearance(named: .aqua)
+            row.configure(item, density: .compact, locale: Locale(identifier: "en_US_POSIX"), avatars: RecordingRoomAvatars())
+            row.layoutSubtreeIfNeeded()
+            let rep = try #require(row.bitmapImageRepForCachingDisplay(in: row.bounds))
+            row.cacheDisplay(in: row.bounds, to: rep)
+            return rep.tiffRepresentation
+        }
+
+        // Assert
+        #expect(drawn[0] != nil && drawn[0] != drawn[1], "both invitation rows draw the same pixels")
+    }
+
     /// The compact row's leading slot follows the conversation's kind (C34): a room its join rule's glyph; a one-to-one
     /// direct conversation the person's avatar; an unnamed direct conversation with two or more others Slack's group
     /// mark (shell/020): its first other member's 14 pt default avatar at the slot's top leading corner and a 13 pt chip
