@@ -260,6 +260,26 @@ open class ToolbarSearchField: NSSearchField {
     /// through as Slack's does (the system's cross follows the window's light appearance and drew dark on the band).
     package private(set) var clearInk: NSColor = .clear
 
+    /// A new width while the field is edited: its editor and the clip AppKit holds it in keep to the text area of the
+    /// field's own width. The field widens for its suggestions as it takes the keyboard and narrows after Return while it
+    /// keeps it, and the editor stayed as wide as the wide field: a right-to-left window's query, aligned to the editor's
+    /// far end, then lay past the field's edge and the field looked empty (V3N-6).
+    override public func setFrameSize(_ newSize: NSSize) {
+        let changed = newSize.width != frame.width
+        super.setFrameSize(newSize)
+        guard changed, currentEditor() === editor, let cell = cell as? SearchTokenFieldCell else {
+            return
+        }
+        let area = cell.searchTextRect(forBounds: bounds)
+        editor.leastWidth = area.width
+        // AppKit holds the editor in a clip view of the field; the property itself is unowned, so it is read by key.
+        if let clip = editor.value(forKey: "superview") as? NSView, clip !== self, clip.isDescendant(of: self) {
+            clip.frame = area
+        }
+        editor.setFrameSize(NSSize(width: area.width, height: editor.frame.height))
+        editor.sizeToFit()
+    }
+
     /// The direction changed: the magnifier, the text and the clear button take the mirrored places.
     override public var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
         didSet {

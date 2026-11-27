@@ -285,14 +285,14 @@ extension CapabilityApp {
 
     // MARK: Directory
 
-    /// Opens File › Join Room, the directory in its own window, once it listed the server's rooms.
+    /// Opens File › Join Room, the directory in the conversation card (A91), once it listed the server's rooms.
     func openDirectory() async throws -> DirectoryPageController {
         let window = try window
         await act { window.perform(.joinRoom) }
         try await settle("the directory listing") {
-            window.shownForm(DirectoryPageController.self).map { $0.model.state.query != nil && $0.model.state.activity == .idle } == true
+            window.directoryPage.map { $0.model.state.query != nil && $0.model.state.activity == .idle } == true
         }
-        guard let page = window.shownForm(DirectoryPageController.self) else {
+        guard let page = window.directoryPage else {
             throw CapabilityFailure.noForm("the directory")
         }
         return page
@@ -328,6 +328,23 @@ extension CapabilityApp {
         await act { Self.press(button) }
     }
 
+    /// Presses View on the row of the room named `name` and returns its preview, in the conversation card, once it
+    /// offers its action (B-88: an unjoined row previews; Join and Ask to Join are the preview's).
+    func preview(ofRoomNamed name: String, in page: NSViewController) async throws -> RoomPreviewPageController {
+        try await pressRowButton(FormsCopy.view, ofRoomNamed: name, in: page)
+        let window = try window
+        try await settle("the preview of \(name) with its action") {
+            window.roomPreviewPage.map { preview in
+                preview.view.layoutSubtreeIfNeeded()
+                return !preview.actionButton.isHidden
+            } == true
+        }
+        guard let preview = window.roomPreviewPage else {
+            throw CapabilityFailure.noForm("the preview of \(name)")
+        }
+        return preview
+    }
+
     // MARK: Spaces
 
     /// Chooses `space`'s tile in the spaces rail, once the rail shows it; the list then shows the space's rooms.
@@ -349,9 +366,9 @@ extension CapabilityApp {
         }
         await act { details.handle(.browseConversations) }
         try await settle("the space browser's rooms") {
-            window.shownForm(SpaceBrowserPageController.self).map { !$0.model.state.children.isEmpty && $0.model.state.activity == .idle } == true
+            window.spaceBrowserPage.map { !$0.model.state.children.isEmpty && $0.model.state.activity == .idle } == true
         }
-        guard let page = window.shownForm(SpaceBrowserPageController.self) else {
+        guard let page = window.spaceBrowserPage else {
             throw CapabilityFailure.noForm("the space browser")
         }
         return page

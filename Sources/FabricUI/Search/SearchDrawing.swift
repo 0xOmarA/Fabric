@@ -65,6 +65,7 @@ func searchResultPlate(attachment: Bool = false, onDraw: @escaping () -> Void = 
         case .resting: nil
         case .hovered: .rowHover
         case .selected: .selectedCardTint
+        case .pressed: .rowPressed
         }
         return SearchResultPlateView.Look(
             fill: FabricColor.resolved(attachment ? .tileFill : .resultCard, in: look).color,

@@ -80,10 +80,17 @@ struct SearchPreviewCapabilityTests {
             let results = try Self.results(of: app)
             let card = try #require(results.cards.first { $0.result.record.event == event })
             let window = try app.window
+            let frame = card.convert(card.bounds, to: nil)
             let doubleClick = try #require(NSEvent.mouseEvent(
-                with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.window?.windowNumber ?? 0,
-                context: nil, eventNumber: 0, clickCount: 2, pressure: 1))
-            await app.act { card.mouseDown(with: doubleClick) }
+                with: .leftMouseDown, location: CGPoint(x: frame.midX, y: frame.midY), modifierFlags: [], timestamp: 0,
+                windowNumber: window.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 2, pressure: 1))
+            let doubleRelease = try #require(NSEvent.mouseEvent(
+                with: .leftMouseUp, location: CGPoint(x: frame.midX, y: frame.midY), modifierFlags: [], timestamp: 0,
+                windowNumber: window.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 2, pressure: 1))
+            await app.act {
+                card.mouseDown(with: doubleClick)
+                card.mouseUp(with: doubleRelease)
+            }
             try await scenario.server.timeline.advance(by: AttentionFacts.seenDwell * 3)
             try await app.settle("Alice's receipt in the conversation she opened", untilAsync: {
                 (try? await scenario.server.served(chosen, as: three.bob.account).receipts.contains { $0.user == three.alice.userID }) == true

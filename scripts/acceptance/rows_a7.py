@@ -310,20 +310,22 @@ def guest_row(t: Row) -> None:
     sent = t.wait("the guest's message on the server", lambda: [m for m in alice.texts(room) if m["body"] == text], 20)
     t.check(sent[0]["sender"] == guest, f"alice reads “{text}” from {guest}; the guest read alice's message in the window")
 
-    # 3. What a guest may not do. A public room that does not allow guests: its join is refused and said so.
+    # 3. What a guest may not do. A public room that does not allow guests: the preview says so in place of Join (the
+    #    conversation pane's preview), or a Join it offers is refused and said so.
     refusal = "This room doesn't allow guests."
+    caption = "This conversation doesn't allow guests"
     open_by_address(t, app, f"#{closed_alias}:localhost")
-    seen = findings.within(f"the preview of “{closed_name}”: its Join or “{refusal}”",
-                           lambda: app.find(role="AXButton", exact="Join") or shows(app, refusal), 30)
+    seen = findings.within(f"the preview of “{closed_name}”: its Join, “{caption}” or “{refusal}”",
+                           lambda: app.find(role="AXButton", exact="Join") or shows(app, caption) or shows(app, refusal), 30)
     offered_join = bool(app.find(role="AXButton", exact="Join"))
     if seen and offered_join:
         app.press("role=AXButton;exact=Join")
-    said = findings.within(f"the window to say “{refusal}”", lambda: shows(app, refusal), 30)
+    said = findings.within(f"the window to say “{caption}” or “{refusal}”", lambda: shows(app, caption) or shows(app, refusal), 30)
     membership = alice.membership(closed, guest)
     findings.check(said and membership in (None, "leave"),
                    f"a guest's join of “{closed_name}”, a public room without guest access: "
                    f"{'the preview offered Join, and after it ' if offered_join else 'the preview offered no Join; '}"
-                   f"the window {'says' if said else 'never says'} “{refusal}”; the server shows the guest's membership "
+                   f"the window {'says' if said else 'never says'} it doesn't allow guests; the server shows the guest's membership "
                    f"as {membership or 'none'}")
     #    New Group or Room… explains instead of creating. The refusal above is an alert on the window, which stays
     #    until it is answered; a second explanation would wait behind it, unseen, so it is answered first.

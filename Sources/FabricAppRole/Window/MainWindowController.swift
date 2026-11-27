@@ -199,12 +199,14 @@ package final class MainWindowController: NSWindowController {
             }
         }
     }
-    /// The form sheet shown (New Room, Join Room), if any.
+    /// The form sheet shown, if any.
     package internal(set) var form: PresentedForm?
     /// An operation's password sheet waiting for the form shown, which holds what the person typed, to close (S-B1).
     package internal(set) var heldStage: HeldStage?
     /// The New Message pane over the conversation card, while it shows (3.17.1).
     package internal(set) var newMessage: NewMessagePresence?
+    /// The room directory or preview mounted in the conversation card.
+    var roomBrowser: RoomBrowserPresence?
     /// The Help window, once opened.
     package internal(set) var help: HelpWindowController?
     /// The View Source windows opened.
@@ -505,6 +507,9 @@ package final class MainWindowController: NSWindowController {
         timeline.firstRowsShown = { [weak self] in
             self?.liftPaneCurtainIfReady()
         }
+        timeline.firstScreenChanged = { [weak self] in
+            self?.liftPaneCurtainIfReady()
+        }
         let recording = parts.recording
         timeline.messageRowsChanged = { room, messages in
             recording.record(.transcriptRows(room: room, messages: messages, .now()))
@@ -517,6 +522,7 @@ package final class MainWindowController: NSWindowController {
         router.register(responder, for: MenuCommandResponder.answered)
         window.delegate = router
         router.closing = { [weak self] in
+            self?.closeRoomBrowser()
             self?.firstRun?.finished()
             self?.releaseTyping()
             // The ring mirrors leave the closing window for the screen's corner (3.25.3).
@@ -554,8 +560,9 @@ package final class MainWindowController: NSWindowController {
             self?.search?.presenter.followLayout()
         }
         let typingFocus = focus
-        window.typing = { event in
-            typingFocus.forwardTyping(event) == .forwarded ? .handled : .notHandled
+        window.typing = { [weak self] event in
+            guard self?.roomBrowser == nil else { return .notHandled }
+            return typingFocus.forwardTyping(event) == .forwarded ? .handled : .notHandled
         }
         registerComposerShortcuts(in: window)
         window.keyEquivalents = { [weak self] event in
@@ -565,6 +572,7 @@ package final class MainWindowController: NSWindowController {
             if self.answerUndoSend(event) == .handled { return .handled }
             return self.answerHiddenKey(event)
         }
+        window.paneEscape = { [weak self] in self?.leaveRoomBrowserPage() ?? false }
         installNavigationShortcuts(on: window)
         window.keyViewRegions = { [weak self] in
             self?.keyViewRegions() ?? []
@@ -923,7 +931,7 @@ package final class MainWindowController: NSWindowController {
             guard let self, let session, self.session === session else {
                 return false
             }
-            return self.publisher.showsSearchPreview
+            return self.publisher.showsSearchPreview || self.roomBrowser != nil
         }
         session.calls.changed = { [weak self] in
             self?.refreshShell()
@@ -997,6 +1005,7 @@ package final class MainWindowController: NSWindowController {
         if case .addAccount? = form?.kind {
             closeForm(presentingHeld: false)
         }
+        closeRoomBrowser()
         if firstRun?.account == leaving.surface.key {
             firstRun?.finished()
         }
@@ -1545,7 +1554,8 @@ extension MainWindowController: DestinationNavigating {
     /// landed yet lands nowhere (`isLatestNavigation(_:)`). A conversation chosen in the list and a view or space chosen
     /// in the rail or the View and Go menus start one too (`AccountSession.personNavigated`). Open search results give
     /// way to it first (`searchGivesWay()`): every way of going somewhere leaves them, and Back shows them again.
-    package func startNavigation() -> Int {
+    package func startNavigation(keepingRoomBrowser: Bool = false) -> Int {
+        if !keepingRoomBrowser { closeRoomBrowser() }
         searchGivesWay()
         searchField.giveWay()
         if threadCard.awaitsRoot {
@@ -1598,6 +1608,7 @@ extension MainWindowController: DestinationNavigating {
         navigation: Int? = nil, then: @escaping (AccountSession) -> Void = { _ in }
     ) {
         let ticket = navigation ?? startNavigation()
+        closeRoomBrowser()
         if let session, session.surface.key == account {
             guard isSignedIn(account) else {
                 refuseSignedOut(account)

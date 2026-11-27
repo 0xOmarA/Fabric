@@ -19,7 +19,7 @@ package final class ComposerReplyRow: ComposerBandView {
     /// An empty reply row.
     package init() {
         content = ComposerReplyContent(
-            close: close, quoteFont: FabricFont.font(.composerFillQuote), quoteInk: FabricColor.color(.glassSecondary),
+            close: close, quoteFont: FabricFont.font(.composerReplyQuote), quoteInk: FabricColor.color(.metaText),
             glyphInk: FabricColor.color(.composerGlyph))
         super.init(ruled: true)
         addSubview(content)

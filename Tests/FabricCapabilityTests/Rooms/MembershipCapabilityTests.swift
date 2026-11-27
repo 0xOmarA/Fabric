@@ -1,3 +1,4 @@
+import AppKit
 import FabricAppRole
 import FabricCore
 import FabricPresentation
@@ -192,7 +193,9 @@ struct MembershipCapabilityTests {
             try await app.search(name, in: page)
 
             // Act
-            try await app.pressRowButton(FormsCopy.askToJoin, ofRoomNamed: name, in: page)
+            let preview = try await app.preview(ofRoomNamed: name, in: page)
+            let offered = preview.actionButton.title
+            await app.act { CapabilityApp.press(preview.actionButton) }
             let shown = app.surfaces.isVisible(.askToJoinPopover)
             guard let popover = app.surfaces.askToJoin else {
                 Issue.record("Ask to Join opened no popover")
@@ -203,12 +206,13 @@ struct MembershipCapabilityTests {
                 popover.sendRequest()
             }
             try await app.settle("the request sent") {
-                page.model.state.rooms.first { $0.id == room }.map { page.model.offer(for: $0) } == .requestSent
+                preview.requestSent || page.model.state.rooms.first { $0.id == room }.map { page.model.offer(for: $0) } == .requestSent
             }
 
             // Assert
             let member = try await scenario.server.membership(of: alice.userID, in: room, as: bob.account)
             let history = try await bob.stateHistory(in: room).all("m.room.member", stateKey: alice.userID.rawValue)
+            #expect(offered == FormsCopy.askToJoin)
             #expect(shown)
             #expect(!app.surfaces.isVisible(.askToJoinPopover))
             #expect(member?.string("membership") == "knock")

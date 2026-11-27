@@ -210,10 +210,10 @@ struct SlackWindowKeysTests {
         return chain.first { $0.responds(to: action) }
     }
 
-    /// Runs `body` with Join Room's sheet open on the main window, then closes it.
+    /// Runs `body` with New Group or Room's sheet open on the main window, then closes it (Browse Public Rooms is a page
+    /// of the conversation card, A91, not a sheet).
     static func underSheet(of open: OpenWindow, _ body: (NSWindow) throws -> Bool) async throws -> Bool {
-        open.scene.transport.answer(.get, "/_matrix/client/v3/publicRooms", status: 200, body: #"{"chunk":[]}"#)
-        _ = await RoomFormsCompositionTests.form(in: open) { $0.perform(.joinRoom) }
+        _ = await RoomFormsCompositionTests.form(in: open) { $0.perform(.newRoom) }
         let sheet = try #require(open.window.form?.window)
         let taken = try body(sheet)
         open.window.closeForm()

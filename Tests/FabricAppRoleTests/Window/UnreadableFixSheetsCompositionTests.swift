@@ -77,7 +77,7 @@ struct UnreadableFixSheetsCompositionTests {
         #expect(settings == nil)
     }
 
-    /// With Join Room's form up, Import Keys… opens nothing over it, which would replace it, and the window says so.
+    /// With New Group or Room's form up, Import Keys… opens nothing over it, which would replace it, and the window says so.
     @Test func aFixWithAnotherFormUpSaysSoInTheWindow() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
@@ -85,8 +85,8 @@ struct UnreadableFixSheetsCompositionTests {
         try await open.showRoomWithRows(open.rooms[0])
         let key = TimelineKey(account: open.account.key, room: open.rooms[0], thread: .main)
         let item = try #require(open.window.timeline.displayed.first)
-        open.window.perform(.joinRoom)
-        await open.scene.settle { if case .directory? = open.window.form?.kind { true } else { false } }
+        open.window.perform(.newRoom)
+        await open.scene.settle { if case .createRoom? = open.window.form?.kind { true } else { false } }
 
         // Act
         open.window.pane.perform(.importKeys, on: item, in: key)
@@ -97,7 +97,7 @@ struct UnreadableFixSheetsCompositionTests {
 
         // Assert
         #expect(said == ["Finish or close the window that is open, then try again."])
-        guard case .directory? = kept else {
+        guard case .createRoom? = kept else {
             Issue.record("the open form was replaced: \(String(describing: kept))")
             return
         }
