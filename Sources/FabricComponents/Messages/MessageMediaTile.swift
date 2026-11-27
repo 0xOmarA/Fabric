@@ -189,40 +189,28 @@ package enum MessageMediaTile {
     }
 }
 
-/// The native action that plays a still animated picture once, separate from the video tile's passive mark.
-open class MessagePicturePlayButton: ActionButtonView {
+/// The native action that plays a still animated picture once, separate from the video tile's passive mark: the viewer's
+/// Play circle, so it shows the pointer resting on it and a press as the viewer's does (B-94: the transcript's circle had
+/// no hover face of its own).
+open class MessagePicturePlayButton: MediaViewerPlayButton {
     /// The C42 circle's side.
-    package static let side: CGFloat = 24
+    package static let side = MediaViewerMetrics.playSide
     /// Its play symbol's size.
     package static let glyph: CGFloat = 11
-    /// The circle's colour, resolved in the view's current appearance.
-    private let fill: () -> NSColor
 
-    /// Installs the visual action with the host's native image, colour roles and tooltip.
+    /// Installs the visual action with the host's native image, colour roles and tooltip; `fill` is the circle's rest
+    /// colour, made denser on hover and press by the viewer's steps.
     package init(image: NSImage?, ink: NSColor, tooltip: String, fill: @escaping () -> NSColor) {
-        self.fill = fill
-        super.init(frame: CGRect(x: 0, y: 0, width: Self.side, height: Self.side))
-        isBordered = false
-        wantsLayer = true
-        layer?.cornerRadius = Self.side / 2
+        super.init()
         self.image = image
-        imagePosition = .imageOnly
-        title = ""
         contentTintColor = ink
         toolTip = tooltip
+        plateColour = { plate in
+            let rest = fill()
+            return MediaViewerPlayButton.fill(rest.usingColorSpace(.sRGB) ?? rest, for: plate)
+        }
     }
 
     /// Picture actions are created with their name and asset in code.
     public required init?(coder: NSCoder) { nil }
-
-    /// The circle's backing colour follows the effective appearance.
-    override public var wantsUpdateLayer: Bool { true }
-
-    /// Paints the circle without moving the native hit area.
-    override public func updateLayer() {
-        super.updateLayer()
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = fill().cgColor
-        }
-    }
 }
