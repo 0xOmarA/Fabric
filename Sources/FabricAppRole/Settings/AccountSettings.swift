@@ -259,8 +259,14 @@ package final class AccountSettings {
             open: { [weak self] url in self?.openPage(url) },
             currentAccess: { [capabilities] in capabilities.current.tokenAccess == .member ? .member : .guest })
         contactsModel = model
+        let subscription = surface.feed.subscribe([.accountData])
         tasks.spawn { [weak model] in
             await model?.refresh()
+            // "Let people find me" follows the identity server choice as it changes (V1N-7).
+            for await _ in subscription.wakeups {
+                _ = subscription.drain()
+                await model?.accountDataChanged()
+            }
         }
         return model
     }
