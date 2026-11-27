@@ -960,10 +960,16 @@ package final class ConversationHeaderView: NSView {
         }
         let titleStart = kindView.frame.minX
         x = kindView.frame.maxX + nameGap
-        let trailingStart = layoutTrailing(width: width, centre: centre)
         let offersDetails = content.details == .offered
         name.sizeToFit()
         let chevronRoom = offersDetails ? Self.nameToChevron + chevronInk.width : 0
+        // The name keeps its whole width or the floor before the trailing controls do (A148): each level drops one
+        // more control that has another place, the first level that leaves the name its room is the one drawn.
+        let wanted = min(name.frame.width, ConversationHeaderChrome.nameFloor)
+        var trailingStart = layoutTrailing(width: width, centre: centre, dropping: 0)
+        for level in 1...Self.droppingLevels where trailingStart - x - chevronRoom - ConversationHeaderChrome.titleGap < wanted {
+            trailingStart = layoutTrailing(width: width, centre: centre, dropping: level)
+        }
         let room = trailingStart - x - chevronRoom - ConversationHeaderChrome.titleGap
         let badgeWidth = badge.fittingWidth + FabricMetric[.headerBadgeGap]
         // The seal never hides while it applies (3.14.5): the name gives up its room first.
@@ -1066,20 +1072,25 @@ package final class ConversationHeaderView: NSView {
     /// Lays the trailing buttons out from the trailing edge: More's glyph centred 25 pt from it, Find 9 pt before More,
     /// then the bell, the call split button and the facepile 9 pt apart, each centred on the title row; returns the
     /// leading edge of the first one. Every button is a whole number of points wide at a whole point.
-    private func layoutTrailing(width: CGFloat, centre: CGFloat) -> CGFloat {
+    /// How many trailing controls can step aside for the name: the people capsule's portraits, then the find button.
+    static let droppingLevels = 2
+
+    /// Lays the trailing controls out from the header's end, `dropping` of them stepped aside (1: the people capsule
+    /// shows just its count; 2: the find button leaves too), and returns where they start.
+    private func layoutTrailing(width: CGFloat, centre: CGFloat, dropping: Int) -> CGFloat {
         let side = Self.buttonSide
         let gap = FabricMetric[.headerCapsuleGap]
         let top = (centre - side / 2).rounded()
         more.frame = CGRect(x: width - FabricMetric[.headerTrailing] - trailingReserve - side, y: top, width: side, height: side)
         bell.isHidden = bell.image == nil
-        find.isHidden = !(content?.find ?? true)
+        find.isHidden = !(content?.find ?? true) || dropping >= 2
         let call = content?.call ?? .hidden
         callBox.isHidden = call == .hidden
         facepileBox.isHidden = facepile == nil
         var buttons: [(NSView, CGFloat, CGFloat)] = []
         if let facepile {
             memberCount.sizeToFit()
-            facepile.isHidden = width < ConversationHeaderChrome.peopleCountOnlyWidth
+            facepile.isHidden = width < ConversationHeaderChrome.peopleCountOnlyWidth || dropping >= 1
             let pile = facepile.isHidden ? CGSize.zero : facepileSize
             let pileGap = facepile.isHidden ? 0 : ConversationHeaderChrome.peopleGap
             let countWidth = memberCount.frame.width.rounded(.up)
