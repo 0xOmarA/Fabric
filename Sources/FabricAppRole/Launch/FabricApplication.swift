@@ -31,6 +31,17 @@ internal import FabricUI
 /// (application as? FabricApplication)?.quitPreparation = composition
 /// ```
 package final class FabricApplication: NSApplication {
+    /// The app's Accessibility children without a sheet shown at once over the main window, which is read as that
+    /// window's sheet (`ShellWindow.accessibilityChildren()`), as AppKit's sheets are.
+    override package func accessibilityChildren() -> [Any]? {
+        super.accessibilityChildren()?.filter { !SheetWindow.isPresentedSheet($0) }
+    }
+
+    /// The app's windows for Accessibility, without a sheet shown at once over the main window.
+    override package func accessibilityWindows() -> [Any]? {
+        super.accessibilityWindows()?.filter { !SheetWindow.isPresentedSheet($0) }
+    }
+
     /// What the interface takes down or brings forward for a quit; set once the interface runs.
     package weak var quitPreparation: (any QuitPreparing)?
     /// Brings Fabric to the front for its question about an open sheet (the running app activates itself; a test

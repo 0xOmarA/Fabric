@@ -140,6 +140,16 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
         listener?(response)
     }
 
+    /// A sheet shown at once belongs to its main window for Accessibility, as AppKit's sheets do.
+    override package func accessibilityParent() -> Any? {
+        presentedOver ?? super.accessibilityParent()
+    }
+
+    /// Whether `element` is a sheet shown at once, which the application does not list as a window of its own.
+    package static func isPresentedSheet(_ element: Any) -> Bool {
+        (element as? SheetWindow)?.presentedOver != nil
+    }
+
     /// A sheet shown at once reads as the sheet it is.
     override package func accessibilityRole() -> NSAccessibility.Role? {
         presentedOver == nil ? super.accessibilityRole() : .sheet

@@ -96,6 +96,12 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
         super.sheets + (presentedSheet.map { [$0] } ?? [])
     }
 
+    /// The window's Accessibility children: a sheet shown at once first, where AppKit lists its own sheet, so assistive
+    /// applications and window checks find the details panel as the window's sheet whichever way it was shown.
+    override package func accessibilityChildren() -> [Any]? {
+        (presentedSheet.map { [$0] } ?? []) + (super.accessibilityChildren() ?? [])
+    }
+
     /// Ends `sheet` with AppKit's default response.
     override package func endSheet(_ sheet: NSWindow) {
         endSheet(sheet, returnCode: .stop)
