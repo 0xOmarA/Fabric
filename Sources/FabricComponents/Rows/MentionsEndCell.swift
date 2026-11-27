@@ -22,8 +22,9 @@ package final class MentionsEndCell: NSTableCellView {
     /// A separate native action which the caller connects to the current history request.
     package let retry: NSButton
 
-    /// A passive status or a failure with a native retry button.
-    package init(line text: String, font: NSFont, ink: NSColor, retryTitle: String?) {
+    /// A passive status or a failure with a native retry button drawn as a link in `retryInk` on no plate, as the
+    /// transcript's inline fixes are (V2N-22: AppKit's grey inline pill read as a disabled control).
+    package init(line text: String, font: NSFont, ink: NSColor, retryTitle: String?, retryInk: NSColor = .linkColor) {
         retry = NSButton(title: retryTitle ?? "", target: nil, action: nil)
         super.init(frame: .zero)
         line.stringValue = text
@@ -32,7 +33,8 @@ package final class MentionsEndCell: NSTableCellView {
         line.alignment = .center
         line.maximumNumberOfLines = 0
         line.lineBreakMode = .byWordWrapping
-        retry.bezelStyle = .inline
+        retry.isBordered = false
+        LinkButtonPresentation.setTitle(retryTitle ?? "", on: retry, font: font, ink: retryInk, alignment: .center)
         retry.isHidden = retryTitle == nil
         addSubview(line)
         addSubview(retry)
