@@ -69,6 +69,33 @@ struct TranscriptOverlayGalleryTests {
         #expect(red == 0, "\(red) points inside the banner show the red under it")
     }
 
+    /// The typing line given the width it asks for draws its whole words on one line (C-120's picture: "Several people
+    /// are typing…" showed as "Several people are", the words wrapped inside a field a few points too narrow).
+    @Test(arguments: ["Ben Ortiz is typing…", "Ava Chen and Ben Ortiz are typing…", "Several people are typing…"])
+    func theTypingLineAtItsOwnWidthShowsItsWholeWords(_ words: String) throws {
+        // Arrange
+        let motion = TypingDotMotion(duration: 1.2, phases: [0, 0.2, 0.4], opacity: 0.35...1, stillOpacity: 0.6)
+        let indicator = TypingIndicatorView(diameter: 4, timing: motion, isMotionReduced: true) { _ in .labelColor }
+        let line = TypingStatusLineView(frame: .zero, indicator: indicator, font: .systemFont(ofSize: 12), ink: .secondaryLabelColor)
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byWordWrapping
+        let named = NSAttributedString(string: words, attributes: [.font: NSFont.systemFont(ofSize: 12), .paragraphStyle: style])
+
+        // Act
+        line.show(named: named, compact: "Several people are typing…", spoken: words)
+        line.frame = NSRect(x: 0, y: 0, width: line.preferredWidth, height: 16)
+        line.layoutSubtreeIfNeeded()
+        let field = line.words
+        let cell = try #require(field.cell)
+        let needed = cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: field.frame.width, height: 1000))
+        let wanted = cell.cellSize.width
+
+        // Assert
+        #expect(field.stringValue == words)
+        #expect(needed.height <= field.frame.height + 0.5, "the words wrap: \(needed) in \(field.frame)")
+        #expect(wanted <= field.frame.width + 0.5, "the words need \(wanted) of \(field.frame.width)")
+    }
+
     /// B-105: Mark as Read shows a face under the pointer, around words that stay where they rest.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func markAsReadShowsAHoverFace(_ appearance: ComponentGalleryAppearance) throws {
