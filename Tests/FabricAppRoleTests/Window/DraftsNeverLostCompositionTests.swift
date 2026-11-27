@@ -54,7 +54,8 @@ struct DraftsNeverLostCompositionTests {
 
     /// The file refuses every write: the 2 s save fails and the box says so; Room 1 shown and Room 0 again, the text is
     /// back with the same notice; once the file takes writes again, the next try saves it, the notice goes and the file
-    /// holds the text.
+    /// holds the text. The clock moves only once the composer's 2 s pause is asleep: moved before, the pause began after
+    /// the move and the save never came (a whole run of 2026-11-27 read no notice).
     @Test func aDraftTheFileRefusesIsKeptSaidAndSavedLater() async throws {
         // Arrange
         var top: SQLiteTestWorld?
@@ -69,6 +70,7 @@ struct DraftsNeverLostCompositionTests {
         files.arm([SQLiteFaultRule(at: try #require(SQLiteIOOrdinal((files.ledger.lastOrdinal?.value ?? 0) + 1)), .fullUntilReleased)])
         let composer = try #require(window.pane.composer)
         composer.textView.insertText("kept while the disk is full", replacementRange: NSRange(location: NSNotFound, length: 0))
+        await open.scene.waitForSleeper(ahead: .seconds(2))
 
         // Act
         await open.scene.time.advance(by: .seconds(2))
