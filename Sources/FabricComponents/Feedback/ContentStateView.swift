@@ -159,7 +159,7 @@ open class ContentStateView: NSView {
         let paragraph = (styled[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
         paragraph.alignment = alignment
         styled[.paragraphStyle] = paragraph
-        return NSAttributedString(string: Self.keepingLastWordsTogether(text), attributes: styled)
+        return NSAttributedString(string: text, attributes: styled)
     }
 
     /// `text` with its last two words joined by a no-break space, so a wrapped sentence never leaves one word alone on
