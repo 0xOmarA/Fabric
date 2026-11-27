@@ -13,7 +13,9 @@ import Testing
 @Suite
 struct SearchPageFoldedMatchTests {
     /// Mistake: a folded card showing its first three lines when its only match lies past them, marking a match it
-    /// folds away (a mark with no word in it), or drawn by another design than the card whose match is in its opening.
+    /// folds away (a mark with no word in it), or drawn by another design than the card whose match is in its opening;
+    /// or the lines around the match starting mid-message with nothing saying text above was left out (LEAD-1: Slack
+    /// starts such an excerpt with "…"), or a card that starts at its message's start saying so.
     @Test func aFoldedCardShowsItsMatchAndNeverAMarkWithoutItsWord() async throws {
         // Arrange
         let filler = Array(repeating: "The quarterly review covers every region, the sales scripts and the support macros.", count: 8)
@@ -40,6 +42,7 @@ struct SearchPageFoldedMatchTests {
         let string = (shown?.attributedString.string ?? "") as NSString
         let shownLines = shown?.lines ?? []
         let markShown = marked.allSatisfy { range in shownLines.contains { $0.range.utf16Range.contains(range.lowerBound.utf16Offset) } }
+        let earlyString = early.row.textView.text?.attributedString.string ?? ""
 
         // Assert
         #expect(rested)
@@ -49,5 +52,7 @@ struct SearchPageFoldedMatchTests {
         #expect(markShown, "the mark is on a line the folded card shows")
         #expect(shownLines.count == SearchPageMetrics.bodyLines)
         #expect(early.row.textView.matchedRanges.count == 1)
+        #expect(string.hasPrefix("\u{2026}"), "the excerpt says text above it was left out: \(string.substring(to: min(40, string.length)))")
+        #expect(earlyString.hasPrefix("The pricing deck"), "\(earlyString.prefix(40))")
     }
 }
