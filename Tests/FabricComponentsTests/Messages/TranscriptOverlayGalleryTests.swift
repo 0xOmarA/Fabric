@@ -9,7 +9,7 @@ struct TranscriptOverlayGalleryTests {
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func compactBannerAndTypingUseAvailableWidth(_ appearance: ComponentGalleryAppearance) throws {
         // Arrange
-        let unread = UnreadSinceBar(markReadTitle: "Mark as Read", font: .systemFont(ofSize: 13), ink: .labelColor)
+        let unread = UnreadSinceBar(markReadTitle: "Mark as Read", font: .systemFont(ofSize: 13), ink: .labelColor, surface: .textBackgroundColor, edge: .separatorColor)
         let motion = TypingDotMotion(duration: 1.2, phases: [0, 0.2, 0.4], opacity: 0.35...1, stillOpacity: 0.6)
         let indicator = TypingIndicatorView(diameter: 4, timing: motion, isMotionReduced: true) { _ in .labelColor }
         let typing = TypingStatusLineView(frame: .zero, indicator: indicator, font: .systemFont(ofSize: 12), ink: .secondaryLabelColor)
@@ -35,11 +35,45 @@ struct TranscriptOverlayGalleryTests {
         try Self.write(wide, name: "typing", appearance: appearance)
     }
 
+    /// The unread banner is solid inside its edge (V2N-21: it lay across the sender line of the row under it, which
+    /// printed through the glass): drawn over a red ground, no point inside its capsule is the ground's red.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func nothingUnderTheUnreadBannerShowsThrough(_ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let unread = UnreadSinceBar(markReadTitle: "Mark as Read", font: .systemFont(ofSize: 13), ink: .labelColor, surface: .textBackgroundColor, edge: .separatorColor)
+        unread.show(text: "15 new messages since 1:56 PM")
+        let size = CGSize(width: 370, height: 48)
+        let ground = NSView(frame: NSRect(origin: .zero, size: size))
+        ground.wantsLayer = true
+        ground.layer?.backgroundColor = NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1).cgColor
+        unread.frame = NSRect(x: 10, y: 10, width: 350, height: UnreadSinceBar.height)
+        ground.addSubview(unread)
+
+        // Act
+        let picture = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in ground })
+        let scale = CGFloat(picture.pixelsWide) / size.width
+        let radius = UnreadSinceBar.height / 2
+        let inside = (x: Int((10 + radius) * scale)..<Int((360 - radius) * scale),
+                      y: Int((10 + 3) * scale)..<Int((10 + UnreadSinceBar.height - 3) * scale))
+        var red = 0
+        for x in inside.x {
+            for y in inside.y {
+                guard let colour = picture.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                if colour.redComponent > 0.8 && colour.greenComponent < 0.3 && colour.blueComponent < 0.3 { red += 1 }
+            }
+        }
+        let corner = picture.colorAt(x: Int(3 * scale), y: Int(3 * scale))?.usingColorSpace(.sRGB)
+
+        // Assert
+        #expect((corner?.redComponent ?? 0) > 0.8, "the ground is red outside the banner")
+        #expect(red == 0, "\(red) points inside the banner show the red under it")
+    }
+
     /// B-105: Mark as Read shows a face under the pointer, around words that stay where they rest.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func markAsReadShowsAHoverFace(_ appearance: ComponentGalleryAppearance) throws {
         // Arrange
-        let unread = UnreadSinceBar(markReadTitle: "Mark as Read", font: .systemFont(ofSize: 13), ink: .labelColor)
+        let unread = UnreadSinceBar(markReadTitle: "Mark as Read", font: .systemFont(ofSize: 13), ink: .labelColor, surface: .textBackgroundColor, edge: .separatorColor)
         unread.show(text: "12 new messages since 9:14 AM")
         let size = CGSize(width: 350, height: 28)
 
