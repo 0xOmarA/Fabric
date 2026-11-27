@@ -2,6 +2,7 @@ package import FabricMedia
 package import FabricPresentation
 internal import FabricProtocol
 internal import FabricStore
+internal import FabricStrings
 internal import FabricSync
 package import AppKit
 package import FabricComponents
@@ -317,11 +318,21 @@ nonisolated package enum TimelineRowMetrics {
     private static func failureBlock(of item: TimelineItem, textWidth: CGFloat) -> CGFloat {
         guard failed(item) else { return 0 }
         var failure = SendingFixes.heldWords(of: item)
-        if case .outgoing(let echo) = item.content, case .failure(let words) = SendingState(echo) {
-            failure = words
+        var quiet: String?
+        if case .outgoing(let echo) = item.content {
+            if case .failure(let words) = SendingState(echo) {
+                failure = words
+            } else if case .tooLate = echo.deleteRefused {
+                quiet = L10n.timelineDeleteRefused()
+            } else {
+                quiet = SendingState.transcriptWait(for: echo)
+            }
         }
-        let height = failure.map { TimelineRowLines.deliveryLayout($0, fixes: SendingFixes.of(item), width: textWidth).height } ?? failureHeight
-        return failureAbove + height
+        if let failure {
+            return failureAbove + TimelineRowLines.deliveryLayout(failure, fixes: SendingFixes.of(item), width: textWidth).height
+        }
+        // A held or delayed action's line wraps as the failure line does, and the row is as tall as its lines.
+        return failureAbove + (quiet.map { TimelineRowLines.quietLayout($0, width: textWidth).height } ?? failureHeight)
     }
 
     /// Where a one-line row's line ends, under which its reactions and replies bar go: a removed message's under its 36 pt
