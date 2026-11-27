@@ -4,7 +4,8 @@ package import Foundation
 nonisolated package struct SidebarInvitationText {
     /// The name has first claim on the lane.
     package let nameWidth: CGFloat
-    /// The inviter goes after the name, with tail truncation when needed.
+    /// The inviter goes after the name, with tail truncation when needed; 0 when it would show no more than its
+    /// ellipsis.
     package let inviterWidth: CGFloat
     /// At least one string needs its full text on the detail surface.
     package let isTruncated: Bool
@@ -16,8 +17,13 @@ nonisolated package struct SidebarInvitationText {
         let withFullInviter = available - gap - inviter
         let shortInviterWidth = min(inviter, 18)
         let keepsWholeName = name + gap + shortInviterWidth <= available
-        nameWidth = keepsWholeName ? name : min(name, max(roomShare, withFullInviter))
-        inviterWidth = min(inviter, max(available - nameWidth - gap, 0))
+        let sharedName = keepsWholeName ? name : min(name, max(roomShare, withFullInviter))
+        let leftover = min(inviter, max(available - sharedName - gap, 0))
+        // An address with less than its short width would draw its ellipsis alone, which tells nobody anything: the
+        // name takes the lane instead (C-140: two invitations from one inviter read "Invitation t…" and a bare "…").
+        let keepsInviter = leftover >= shortInviterWidth
+        nameWidth = keepsInviter ? sharedName : min(name, available)
+        inviterWidth = keepsInviter ? leftover : 0
         isTruncated = nameWidth < name || inviterWidth < inviter
     }
 }

@@ -347,6 +347,14 @@ package final class AccountUIScope {
         }
     }
 
+    /// Tells the user `title` with `detail` under it on `window` for the account; as `inform`.
+    @discardableResult
+    package func inform(_ title: String, detail: String, on window: NSWindow?) -> ShownPrompt? {
+        return ask(.message) { [prompts] _ in
+            prompts.inform(title, detail: detail, on: window)
+        }
+    }
+
     /// Tells the user `message` on `window` with Try Again for the account and calls `answer` with the button pressed,
     /// while the account is signed in.
     package func informRetrying(_ message: String, on window: NSWindow?, answer: @escaping @MainActor (RetryAnswer) -> Void) {
@@ -483,6 +491,18 @@ package final class AccountUIScope {
     package func chooseDate(latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateAnswer) -> Void) -> ShownPrompt? {
         return ask(.question) { [prompts] answered in
             prompts.chooseDate(latest: latest, calendar: calendar, on: window) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
+    /// Asks on `window` for the days the results page searches for the account (Custom Range…); as `confirm`.
+    @discardableResult
+    package func chooseDateRange(
+        initial: ClosedRange<Date>, latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateRangeAnswer) -> Void
+    ) -> ShownPrompt? {
+        return ask(.question) { [prompts] answered in
+            prompts.chooseDateRange(initial: initial, latest: latest, calendar: calendar, on: window) { choice in
                 answered { answer(choice) }
             }
         }

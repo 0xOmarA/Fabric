@@ -9,7 +9,7 @@ extension TimelineHoverBar {
         self.init(
             // The bar is named for what it is; its ⋯ is the cell named More Actions.
             title: L10n.shortcutMessageMore(), ink: FabricColor.color(.glassLabel), hoverInk: FabricColor.color(.rowHover),
-            edgeInk: FabricColor.color(.hairline), emojiFont: FabricFont.font(size: HoverBarMetrics.emoji, weight: .regular, design: .standard),
+            edgeInk: FabricColor.color(.hairline), surface: FabricColor.color(.cardBackground), emojiFont: FabricFont.font(size: HoverBarMetrics.emoji, weight: .regular, design: .standard),
             cellContent: Self.content(for:))
         installOnButton = { button in
             (button as? ActionButtonView)?.keyboardNavigation = { [weak button] in
@@ -18,6 +18,10 @@ extension TimelineHoverBar {
             let hand = PointerHand()
             hand.install(on: button)
             return hand
+        }
+        pointerInWindow = { [weak self] in
+            guard let self, let window = FormKit.window(of: self) else { return nil }
+            return window.mouseLocationOutsideOfEventStream
         }
         hitAt = { [weak self] point in
             if case .view(let hit)? = self?.windowHit(at: point) { return hit }

@@ -10,7 +10,10 @@ lines and the list's rows with their frames: the top of the foot is the top of t
 ("Syncing history", its "Open Settings…", "N more…", the unverified Mac's line, offline); no row's visible part (its
 frame within its scroll area) and no list scroll area may reach below it, nor end more than 16 pt above it plus the
 band of the list's capsule when one shows ("Unread mentions below" or "Unread messages below", 3.4.8): a wider band
-is empty space between the list and the notices. Accessibility reports a list's scroll area cut at the foot's top whatever is drawn under the
+is empty space between the list and the notices. A wider band counts when it is still there in each of three further
+reads a second apart: the foot's line with the sync's share is rebuilt as the share changes, and a read of the tree at
+that moment lacks it, so the foot's top reads one line too low (2026-11-27: one read of Mentions had no "Syncing
+history" and a 34 pt band; the list had not moved and the next read had the line). Accessibility reports a list's scroll area cut at the foot's top whatever is drawn under the
 foot (it read so on copies where critic A photographed Mentions cards under the notice), so the row cannot see a list
 drawn under the foot by its frame alone: FootNoticeClearanceCompositionTests is that proof. Then the list is scrolled to its end with
 wheel events posted to the copy's own process, and the last drawn row must show whole above the foot. What it cannot
@@ -116,6 +119,24 @@ def visible(row_frame: Tuple[float, ...], area: Tuple[float, ...]) -> Optional[T
     return (top, bottom) if bottom - top > 0.5 else None
 
 
+def band_that_stays(app: Any, path: str, allowed: float, reads: int = 3, pause: float = 1.0) -> Optional[float]:
+    """The empty band between the list `path` and the foot's top, if every one of `reads` further reads of the window,
+    `pause` seconds apart, still shows it wider than `allowed`; None once a read shows the list reaching the foot. A read
+    in which the foot or the list cannot be found counts as showing the band."""
+    gap: Optional[float] = None
+    for _ in range(reads):
+        time.sleep(pause)
+        tree = app.tree()
+        seen = foot(tree)
+        af = next((frame(n) for n in tree if n.get("path") == path), None)
+        if seen is None or af is None:
+            continue
+        gap = seen[0] - (af[1] + af[3])
+        if gap <= allowed:
+            return None
+    return gap if gap is not None else allowed + 1
+
+
 def measure(t: Row, app: kit.App, where: str, problems: List[str]) -> int:
     """Checks the drawn rows against the foot, scrolls each list to its end and checks its last row; returns the rows read."""
     tree = app.tree()
@@ -145,9 +166,15 @@ def measure(t: Row, app: kit.App, where: str, problems: List[str]) -> int:
         if af[1] + af[3] > top + 0.5:
             problems.append(f"{where}: the list {area['path']} ends at {af[1] + af[3]:.0f}, under the foot's top {top:.0f} ({words})")
         elif top - (af[1] + af[3]) > allowed:
-            problems.append(f"{where}: the list {area['path']} ends at {af[1] + af[3]:.0f}, leaving an empty band of "
-                            f"{top - (af[1] + af[3]):.0f} pt above the foot's top {top:.0f} ({words}; "
-                            f"{'a capsule shows' if capsules else 'no capsule shows'}, {allowed:.0f} pt allowed)")
+            stays = band_that_stays(app, area["path"], allowed)
+            if stays is None:
+                t.note(f"{where}: one read showed a band of {top - (af[1] + af[3]):.0f} pt above the foot's top {top:.0f} "
+                       f"({words}); a read within three seconds showed the list reaching the foot, so a line of the foot "
+                       f"was missing from that one read")
+            else:
+                problems.append(f"{where}: the list {area['path']} ends at {af[1] + af[3]:.0f}, leaving an empty band of "
+                                f"{stays:.0f} pt above the foot's top in four reads over three seconds ({words}; "
+                                f"{'a capsule shows' if capsules else 'no capsule shows'}, {allowed:.0f} pt allowed)")
         for r in rows:
             span = visible(frame(r) or (0, 0, 0, 0), af)
             if span is None:

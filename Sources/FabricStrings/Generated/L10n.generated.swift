@@ -1672,6 +1672,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// A refused ban of a person, before the reason it was refused.
     case moderationRefusedBan
 
+    /// What to do after a moderation the server or the conversation's rules refused for permission.
+    case moderationRefusedNextStep
+
     /// A refused lifting of a person's ban, before the reason it was refused.
     case moderationRefusedUnban
 
@@ -4847,6 +4850,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Date choice of More: messages sent this year.
     case searchPageMoreThisYear
+
+    /// Date choice of More: opens a sheet choosing the first and the last day searched.
+    case searchPageMoreCustomRange
+
+    /// Title of the sheet Custom Range… opens, over two calendars.
+    case searchRangeTitle
+
+    /// What the Custom Range… sheet searches.
+    case searchRangeDetail
+
+    /// The button of the Custom Range… sheet that searches the chosen days.
+    case searchRangeConfirm
+
+    /// Caption over the Custom Range… sheet's first calendar.
+    case searchRangeFrom
+
+    /// Caption over the Custom Range… sheet's second calendar.
+    case searchRangeTo
+
+    /// Accessibility label of the Custom Range… sheet's first calendar.
+    case searchRangeFromCalendar
+
+    /// Accessibility label of the Custom Range… sheet's second calendar.
+    case searchRangeToCalendar
 
     /// Submenu of More: what a message holds (each chosen one is required).
     case searchPageMoreHas
@@ -10339,6 +10366,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("."),
             ])
+        case .moderationRefusedNextStep:
+            return L10nTemplate(segments: [
+                .literal("Ask someone who moderates this conversation to do it."),
+            ])
         case .moderationRefusedUnban:
             return L10nTemplate(segments: [
                 .literal("Fabric couldn't lift "),
@@ -15058,6 +15089,38 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .searchPageMoreThisYear:
             return L10nTemplate(segments: [
                 .literal("This Year"),
+            ])
+        case .searchPageMoreCustomRange:
+            return L10nTemplate(segments: [
+                .literal("Custom Range…"),
+            ])
+        case .searchRangeTitle:
+            return L10nTemplate(segments: [
+                .literal("Search a date range"),
+            ])
+        case .searchRangeDetail:
+            return L10nTemplate(segments: [
+                .literal("Shows messages sent on the first day, the last day and every day between."),
+            ])
+        case .searchRangeConfirm:
+            return L10nTemplate(segments: [
+                .literal("Search"),
+            ])
+        case .searchRangeFrom:
+            return L10nTemplate(segments: [
+                .literal("From"),
+            ])
+        case .searchRangeTo:
+            return L10nTemplate(segments: [
+                .literal("To"),
+            ])
+        case .searchRangeFromCalendar:
+            return L10nTemplate(segments: [
+                .literal("First day searched"),
+            ])
+        case .searchRangeToCalendar:
+            return L10nTemplate(segments: [
+                .literal("Last day searched"),
             ])
         case .searchPageMoreHas:
             return L10nTemplate(segments: [
@@ -24624,6 +24687,14 @@ package enum L10n {
         resolver.render(.moderationRefusedBan, arguments: [.user(name)])
     }
 
+    /// What to do after a moderation the server or the conversation's rules refused for permission.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationRefusedNextStep(resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationRefusedNextStep, arguments: [])
+    }
+
     /// A refused lifting of a person's ban, before the reason it was refused.
     ///
     /// - Parameters:
@@ -33450,6 +33521,70 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchPageMoreThisYear(resolver: L10nResolver = .main) -> String {
         resolver.render(.searchPageMoreThisYear, arguments: [])
+    }
+
+    /// Date choice of More: opens a sheet choosing the first and the last day searched.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreCustomRange(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreCustomRange, arguments: [])
+    }
+
+    /// Title of the sheet Custom Range… opens, over two calendars.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchRangeTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchRangeTitle, arguments: [])
+    }
+
+    /// What the Custom Range… sheet searches.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchRangeDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchRangeDetail, arguments: [])
+    }
+
+    /// The button of the Custom Range… sheet that searches the chosen days.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchRangeConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchRangeConfirm, arguments: [])
+    }
+
+    /// Caption over the Custom Range… sheet's first calendar.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchRangeFrom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchRangeFrom, arguments: [])
+    }
+
+    /// Caption over the Custom Range… sheet's second calendar.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchRangeTo(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchRangeTo, arguments: [])
+    }
+
+    /// Accessibility label of the Custom Range… sheet's first calendar.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchRangeFromCalendar(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchRangeFromCalendar, arguments: [])
+    }
+
+    /// Accessibility label of the Custom Range… sheet's second calendar.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchRangeToCalendar(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchRangeToCalendar, arguments: [])
     }
 
     /// Submenu of More: what a message holds (each chosen one is required).

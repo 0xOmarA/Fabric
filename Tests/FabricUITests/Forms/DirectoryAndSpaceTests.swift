@@ -71,6 +71,42 @@ struct DirectoryAndSpaceTests {
         #expect(model.runningTasks == 0)
     }
 
+    /// Typing searches once typing rests, with no Return (C-8): nothing is asked while the person types, then the typed
+    /// text is searched, and a refused search leaves no unfiltered list behind but says why and offers Try Again.
+    @Test func typedTextIsSearchedWhenTypingRestsAndARefusalIsSaid() async {
+        // Arrange
+        let time = ManualTimeSource()
+        var script = ScriptedRoomGateways.Script()
+        script.search = { query, _ in
+            query.text.isEmpty
+                ? .page(DirectoryPage(rooms: [Self.summary(1), Self.summary(2)], nextBatch: nil))
+                : .failed(.connection(.refused(.forbidden)))
+        }
+        let gateways = ScriptedRoomGateways(script)
+        let model = DirectoryModel(directory: gateways, time: time.timeSource)
+        model.search(text: "", server: nil)
+        await model.settled()
+
+        // Act
+        model.typed("lib")
+        model.typed("library")
+        await time.advance(by: .milliseconds(200))
+        let askedWhileTyping = gateways.asked
+        await time.advance(by: DirectoryModel.typingPause)
+        await model.settled()
+        await time.settle()
+        let state = model.state
+
+        // Assert
+        #expect(askedWhileTyping == ["search  since -"], "\(askedWhileTyping)")
+        #expect(gateways.asked == ["search  since -", "search library since -"], "\(gateways.asked)")
+        #expect(state.query == DirectoryQuery(text: "library", server: nil))
+        #expect(state.rooms.isEmpty, "\(state.rooms.map(\.memberCount))")
+        #expect(state.notice == .failed(.connection(.refused(.forbidden))), "\(String(describing: state.notice))")
+        #expect(state.listingRetry != nil)
+        #expect(model.runningTasks == 0)
+    }
+
     /// A newer search makes the older one stale: the older page, answered after the newer one was shown, is discarded
     /// and never appears under the newer query.
     @Test func olderDirectorySearchIsDiscardedOnManualClock() async {

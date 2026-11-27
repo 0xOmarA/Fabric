@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricComponents
+internal import FabricCore
 internal import FabricStrings
 
 /// The details sheet of a room, group or space (DESIGN.md 3.13.2, C39): a window-modal sheet 560 pt wide and
@@ -99,6 +100,29 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
         return false
     }
 
+    /// The window `makeWindow` made, which follows its parent's height (`follow(parent:)`).
+    private weak var sheetWindow: SheetWindow?
+    /// The parent's resizes the sheet follows.
+    private var parentResize: NotificationObservation?
+
+    /// Keeps the sheet's height DESIGN's for `parent`'s height while it shows: a window shrunk to 480 pt gets the
+    /// 400 pt sheet and the tab's list scrolls inside it, never a sheet hanging below the window (C-393).
+    package func follow(parent: NSWindow) {
+        parentResize = NotificationObservation(center: .default, names: [NSWindow.didResizeNotification], object: parent, delivery: .duringPost) {
+            [weak self, weak parent] in
+            guard let self, let parent else { return }
+            self.fit(toParentHeight: parent.frame.height)
+        }
+        fit(toParentHeight: parent.frame.height)
+    }
+
+    /// Gives the sheet's window the height DESIGN sets for a parent `height` tall.
+    private func fit(toParentHeight height: CGFloat) {
+        let size = NSSize(width: DetailsMetrics.sheetWidth, height: DetailsMetrics.sheetHeight(windowHeight: height))
+        guard let sheetWindow, sheetWindow.contentView?.frame.size != size else { return }
+        sheetWindow.setContentSize(size)
+    }
+
     /// The sheet's window, sized for a window `windowHeight` tall: what `beginSheet` attaches, and what renders draw.
     package func makeWindow(windowHeight: CGFloat) -> SheetWindow {
         let window = SheetWindow(
@@ -112,6 +136,7 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
         }
         window.contentViewController = self
         window.setContentSize(NSSize(width: DetailsMetrics.sheetWidth, height: DetailsMetrics.sheetHeight(windowHeight: windowHeight)))
+        sheetWindow = window
         return window
     }
 

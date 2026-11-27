@@ -55,6 +55,10 @@ package protocol WindowPrompting: AnyObject {
     /// Tells the user `message` on `window` (a link that leads nowhere), with one button that closes it.
     @discardableResult
     func inform(_ message: String, on window: NSWindow?) -> ShownPrompt
+    /// Tells the user `title`, what did not happen, with `detail`, why and what to do, under it, and one button that
+    /// closes it (a refused moderation, C-425).
+    @discardableResult
+    func inform(_ title: String, detail: String, on window: NSWindow?) -> ShownPrompt
     /// Tells the user `message` on `window` with Try Again beside Cancel (a download that failed for a reason that may
     /// pass) and calls `answer` once with the button pressed; Escape and dismissal answer Cancel.
     @discardableResult
@@ -66,6 +70,12 @@ package protocol WindowPrompting: AnyObject {
     /// Asks on `window` for a day of `calendar` no later than `latest` (Jump to Date…) and calls `answer` once.
     @discardableResult
     func chooseDate(latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateAnswer) -> Void) -> ShownPrompt
+    /// Asks on `window` for the first and the last day of `calendar` to search, no later than `latest`, starting on
+    /// `initial` (the results page's Custom Range…), and calls `answer` once.
+    @discardableResult
+    func chooseDateRange(
+        initial: ClosedRange<Date>, latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateRangeAnswer) -> Void
+    ) -> ShownPrompt
     /// Asks `question` on `window` with a field for an optional reason (Remove…, Ban…, Report…) and calls `answer` once
     /// with the reason typed, empty for none.
     @discardableResult
@@ -237,6 +247,15 @@ extension WindowPrompting {
         return .gone
     }
 
+    /// Chooses no days (askers that draw no calendar).
+    @discardableResult
+    package func chooseDateRange(
+        initial: ClosedRange<Date>, latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateRangeAnswer) -> Void
+    ) -> ShownPrompt {
+        answer(.cancelled)
+        return .gone
+    }
+
     /// Chooses no conversation (askers that draw no chooser).
     @discardableResult
     package func chooseConversation(
@@ -358,6 +377,12 @@ nonisolated package enum RetryAnswer: Sendable, Equatable {
 
 /// A prompting that has no failure sheet of its own says the failure with OK alone, and nothing is asked again.
 extension WindowPrompting {
+    /// `inform` of the title and its detail as one message.
+    @discardableResult
+    package func inform(_ title: String, detail: String, on window: NSWindow?) -> ShownPrompt {
+        inform(detail.isEmpty ? title : title + " " + detail, on: window)
+    }
+
     /// `inform`, answering Cancel.
     @discardableResult
     package func informRetrying(_ message: String, on window: NSWindow?, answer: @escaping @MainActor (RetryAnswer) -> Void) -> ShownPrompt {
@@ -403,6 +428,14 @@ nonisolated package enum OptionAnswer: Sendable, Equatable {
 nonisolated package enum DateAnswer: Sendable, Equatable {
     /// A moment of this day.
     case chosen(Date)
+    /// The user chose none.
+    case cancelled
+}
+
+/// The answer to the results page's Custom Range….
+nonisolated package enum DateRangeAnswer: Sendable, Equatable {
+    /// The first and the last day to search, both in.
+    case chosen(ClosedRange<Date>)
     /// The user chose none.
     case cancelled
 }
@@ -635,6 +668,18 @@ package final class SheetPrompts: WindowPrompting {
             return .gone
         }
         let sheet = PromptSheet(message: message, ok: AppCopy.ok)
+        _ = sheet.view
+        return begin(sheet, on: window) { _ in }
+    }
+
+    /// Slack's one-button alert: the title in the sheet's title, the detail under it and OK; without a window there is
+    /// nobody to tell.
+    @discardableResult
+    package func inform(_ title: String, detail: String, on window: NSWindow?) -> ShownPrompt {
+        guard let window else {
+            return .gone
+        }
+        let sheet = PromptSheet(alert: title, detail: detail, ok: AppCopy.ok, other: nil)
         _ = sheet.view
         return begin(sheet, on: window) { _ in }
     }

@@ -1070,28 +1070,29 @@ package final class RailView: NSView {
 
     /// Opens the account menu under the account tile, leading edges aligned.
     @objc private func accountClicked(_ sender: RailTileButton) {
-        Self.open(accountMenu(), from: sender, at: CGPoint(x: 0, y: sender.bounds.maxY + 4))
+        Self.open(accountMenu(), from: sender, placement: .belowLeading)
     }
 
     /// Opens the create menu beside the + circle, top edges aligned.
     @objc private func createClicked(_ sender: RailTileButton) {
-        Self.open(createMenu(), from: sender, at: CGPoint(x: sender.bounds.maxX + 4, y: 0))
+        Self.open(createMenu(), from: sender, placement: .besideTrailing)
     }
 
-    /// Opens the profile menu beside the own avatar, bottom edges aligned.
+    /// Opens the profile menu beside the own avatar, bottom edges aligned where it does not fit below its top.
     @objc private func profileClicked(_ sender: RailTileButton) {
-        Self.open(profileMenu(), from: sender, at: CGPoint(x: sender.bounds.maxX + 4, y: sender.bounds.maxY))
+        Self.open(profileMenu(), from: sender, placement: .besideTrailing)
     }
 
-    /// Pops `menu` up at `point` in `tile`, the tile showing its open menu while it does: `popUp` returns once the menu
-    /// closed.
-    static func open(_ menu: NSMenu?, from tile: RailTileButton, at point: CGPoint) {
+    /// Shows `menu` as Slack's opaque menu card from `tile`, the tile showing its open menu until the card closes (A67:
+    /// the system's glass menu let the sidebar's names and banners show through its rows).
+    static func open(_ menu: NSMenu?, from tile: RailTileButton, placement: MenuCard.Placement) {
         guard let menu else {
             return
         }
-        tile.isMenuOpen = true
-        menu.popUp(positioning: nil, at: point, in: tile)
-        tile.isMenuOpen = false
+        let card = MenuCard.show(menu, from: tile, placement: placement) { [weak tile] _ in
+            tile?.isMenuOpen = false
+        }
+        tile.isMenuOpen = card != nil
     }
 }
 

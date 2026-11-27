@@ -1084,6 +1084,8 @@ final class ScriptedPrompts: WindowPrompting {
     private(set) var reactionChoices: [[String]] = []
     /// The messages the window told the user, in order.
     private(set) var informations: [String] = []
+    /// The titled messages (`inform(_:detail:on:)`), each its title and the detail under it.
+    private(set) var titledInformations: [[String]] = []
     /// The window each of `informations` was told on, in the same order (nil without one).
     private(set) var informedWindows: [ObjectIdentifier?] = []
     /// The restriction alerts the window showed, in order.
@@ -1096,6 +1098,20 @@ final class ScriptedPrompts: WindowPrompting {
     var linkToOpen = OpenLinkAnswer.cancelled
     /// How often Open Link…'s sheet was asked for.
     private(set) var linkSheets = 0
+
+    /// What Custom Range…'s sheet answers.
+    var dateRange = DateRangeAnswer.cancelled
+    /// The days each Custom Range… sheet started on, in order.
+    private(set) var dateRangeStarts: [ClosedRange<Date>] = []
+
+    /// Records the days Custom Range…'s sheet starts on and answers `dateRange`.
+    func chooseDateRange(
+        initial: ClosedRange<Date>, latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateRangeAnswer) -> Void
+    ) -> ShownPrompt {
+        dateRangeStarts.append(initial)
+        answer(dateRange)
+        return .gone
+    }
 
     /// Answers Open Link…'s sheet with `linkToOpen`.
     func askForLinkToOpen(on window: NSWindow?, answer: @escaping @MainActor (OpenLinkAnswer) -> Void) -> ShownPrompt {
@@ -1238,6 +1254,12 @@ final class ScriptedPrompts: WindowPrompting {
         alerts.append(alert)
         answer(alertAnswer)
         return .gone
+    }
+
+    /// Records the title and its detail, and the two as one message as `inform` records it.
+    func inform(_ title: String, detail: String, on window: NSWindow?) -> ShownPrompt {
+        titledInformations.append([title, detail])
+        return inform(title + " " + detail, on: window)
     }
 
     /// Records the message, held open while `holds`.

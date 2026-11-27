@@ -34,9 +34,16 @@ def menu_items(app: kit.App) -> List[Dict]:
     return [n for n in app.tree() if n["role"] == "AXMenuItem"]
 
 
+def label(item: Dict) -> str:
+    """What an assistive client reads as a menu item's name: its title, else its description (a row of Slack's menu
+    card, which the account menu is since A67, names itself by its description)."""
+    return (item.get("title") or item.get("description") or "").strip()
+
+
 def names(item: Dict) -> List[str]:
-    """What an account menu item reads as: Accessibility joins its title and subtitle ("alice, @alice:localhost")."""
-    return [item["title"]] + item["title"].split(", ")
+    """What an account menu item reads as: Accessibility joins its title, its unread count and its subtitle ("alice,
+    @alice:localhost")."""
+    return [label(item)] + label(item).split(", ")
 
 
 def account_menu(t: Row, app: kit.App, shown: matrix.User, pick: str) -> List[str]:
@@ -53,9 +60,9 @@ def account_menu(t: Row, app: kit.App, shown: matrix.User, pick: str) -> List[st
         press = subprocess.Popen([str(kit.AXDRIVE), "press", str(app.pid), f"path={tile['path']}"],
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
         try:
-            items = t.wait("the account menu to open", lambda: [n for n in menu_items(app) if n.get("title")], 15,
+            items = t.wait("the account menu to open", lambda: [n for n in menu_items(app) if label(n)], 15,
                            interval=0.05)
-            titles = [n["title"] for n in items]
+            titles = [label(n) for n in items]
             target = next((n for n in items if pick in names(n)), None)
             if target is None:
                 raise Fail(f"the account menu has no item “{pick}”; it offered {titles}")

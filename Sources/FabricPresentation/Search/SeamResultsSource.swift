@@ -359,12 +359,14 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
                             continue
                         }
                         let bodyStyle: MessageStyle = classifier.showsNotice(event) ? .notice : .text
+                        let photo = try RoomSummaryRead.memberAvatar(of: event.sender, in: hit.room, snapshot: snapshot)
                         items.append(Self.item(
                             of: hit, kind: kind, query: query, sender: event.sender, name: name, room: room, threadRoot: root, authenticity: event.authenticity,
-                            bodyStyle: bodyStyle))
+                            bodyStyle: bodyStyle, photo: photo))
                     } else if !keepsFiles, let sender = hit.sender {
                         let name = try Self.name(of: sender, in: hit.room, snapshot: snapshot)
-                        items.append(Self.item(of: hit, kind: kind, query: query, sender: sender, name: name, room: room, threadRoot: hit.threadRoot))
+                        let photo = try RoomSummaryRead.memberAvatar(of: sender, in: hit.room, snapshot: snapshot)
+                        items.append(Self.item(of: hit, kind: kind, query: query, sender: sender, name: name, room: room, threadRoot: hit.threadRoot, photo: photo))
                     }
                 }
                 return items
@@ -393,9 +395,9 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
     /// One hit of `sender`, named `name` in its conversation and in the thread of `threadRoot`, as `kind` lists it.
     static func item(
         of hit: MessagePageHit, kind: SearchResultKind, query: String, sender user: UserId, name: String, room: SearchConversation, threadRoot: EventId?,
-        authenticity: AuthenticityMark? = nil, bodyStyle: MessageStyle = .text
+        authenticity: AuthenticityMark? = nil, bodyStyle: MessageStyle = .text, photo: MxcUri? = nil
     ) -> SearchResultItem {
-        let sender = SearchSender(user: user, name: name)
+        let sender = SearchSender(user: user, name: name, photo: photo)
         let record = SearchPageRecord(
             event: hit.event, room: hit.room, sender: user, threadRoot: threadRoot,
             kinds: hit.kinds, text: hit.text.revealForDisplay(), sent: Date(timeIntervalSince1970: Double(hit.key.milliseconds) / 1_000))
@@ -411,7 +413,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
             return .message(
                 SearchMessageResult(
                     record: record, score: hit.score ?? 0, matches: matches, senderName: sender.name, context: context,
-                    found: .thisMac, standing: standing, authenticity: authenticity, bodyStyle: bodyStyle))
+                    found: .thisMac, standing: standing, authenticity: authenticity, bodyStyle: bodyStyle, senderPhoto: photo))
         }
     }
 
@@ -501,15 +503,17 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
 
     /// What keeps one conversation's search short, if anything the note can say.
     static func limit(of conversation: SearchConversationCoverage) -> SearchCoverageLimit? {
+        // Messages waiting for their keys name the nearer limit, before how far back the history reaches: they appear once
+        // the keys arrive, and the person can bring them, so a conversation that also has history to fetch reads as waiting
+        // until none is left (the owner's report 12 of 2026-11-22; the lead's rule of 2026-11-27: waiting wins). The note's
+        // "Searched back to …" still counts such a conversation: it reads the report's dates, not this limit.
+        let waiting = conversation.waitingForKeys + conversation.queued
+        if waiting > 0 { return .waitingForKeys(messages: waiting) }
         switch conversation.searchedBack {
         case .back(let instant)?: return .searchedBack(to: TimeFormatter.date(of: instant))
         case .notDownloaded?, .nothing?: return .notDownloaded
         case .all?, nil: break
         }
-        // Messages waiting for their keys name the nearer limit: they appear once the keys arrive, so a conversation that
-        // also has history to fetch reads as waiting until none is left (the owner's report 12 of 2026-11-22).
-        let waiting = conversation.waitingForKeys + conversation.queued
-        if waiting > 0 { return .waitingForKeys(messages: waiting) }
         return conversation.history == .gapsRemain ? .notDownloaded : nil
     }
 

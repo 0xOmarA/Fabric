@@ -271,6 +271,18 @@ STALE_HINT = ("a stale file from an older checkout of this folder: take the fold
 LOCKED_SKIP = "skipped: the screen is locked, and macOS shows no windows to an outside process while it is"
 
 
+class ClickNotDelivered(SetupError):
+    """A click the driver sent whose press or release never reached the copy, by the copy's own count of what it took
+    off its event queue (`App.received_clicks`): the system lost it on its way, with the copy in front and its window
+    key (DECISIONS.md, "Clicks in window checks", 2026-11-26). The row ends as SETUP FAILED: nothing it judged after
+    such a click is about the app."""
+
+
+# How long the driver waits for the copy to count a click it sent, and how often it reads the count meanwhile.
+CLICK_ARRIVAL_BOUND = 2.0
+CLICK_ARRIVAL_STEP = 0.1
+
+
 class WindowsUnreachable(Exception):
     """The row needs a window the driver cannot reach (`windows_unreachable`): it ends as skipped, never as failed."""
 
@@ -2456,7 +2468,58 @@ class App:
             raise SetupError(f"unknown modifiers {unknown}; any of {', '.join(CLICK_MODIFIERS)}")
         options = ([("--from" if command == "drag" else "--at"), self.point(at)] if at is not None else [])
         options += ["--modifiers", ",".join(modifiers)] if modifiers else []
+        before = self.received_clicks()
         self.ax(command, query, *options, *rest)
+        if before is not None:
+            self.check_arrival(command, query, [*options, *rest], before)
+
+    def received_clicks(self) -> Optional[Dict[str, int]]:
+        """The presses and releases of the left and right buttons the copy has taken off its event queue so far
+        (`axdrive clicks`, `SuiteClicks`: "left-down", "left-up", "right-down", "right-up"), or None where it cannot be
+        read in the app: no socket, a row that measures the app (an in-app request changes it), or a copy built before
+        the count existed. An in-app read that reads no window and changes nothing in the app."""
+        if self.socket is None or getattr(self.row, "measures", False) is True:
+            return None
+        result = self.ax("clicks", check=False, backend=backends.IN_APP)
+        words = result.stdout.split() if result.returncode == 0 else []
+        try:
+            counts = {words[i]: int(words[i + 1]) for i in range(0, len(words) - 1, 2)}
+        except ValueError:
+            return None
+        return counts if {"left-down", "left-up", "right-down", "right-up"} <= counts.keys() else None
+
+    def check_arrival(self, command: str, query: str, arguments: List[str], before: Dict[str, int]) -> None:
+        """Waits up to `CLICK_ARRIVAL_BOUND` for the copy to count every press and release of the click `command` sent
+        (`count` of them for a click with --count, one for a right click or a drag). A press that never arrived is sent
+        once more, and the row's note says so; a press still missing, or a release missing after its press arrived
+        (sending again would press twice), raises `ClickNotDelivered`, so the row never judges the app on a click the
+        app never got."""
+        button = "right" if command == "right-click" else "left"
+        wanted = int(arguments[arguments.index("--count") + 1]) if "--count" in arguments else 1
+        what = f"{command} on {query}"
+        for attempt in (1, 2):
+            presses = releases = 0
+            deadline = time.monotonic() + CLICK_ARRIVAL_BOUND
+            while True:
+                after = self.received_clicks()
+                if after is None:
+                    return
+                presses = after[f"{button}-down"] - before[f"{button}-down"]
+                releases = after[f"{button}-up"] - before[f"{button}-up"]
+                if (presses >= wanted and releases >= wanted) or time.monotonic() >= deadline:
+                    break
+                time.sleep(CLICK_ARRIVAL_STEP)
+            if presses >= wanted and releases >= wanted:
+                if attempt == 2:
+                    self.row.note(f"the press of the {what} did not reach the app; sent once more, and it arrived")
+                return
+            received = f"the app received {presses} of {wanted} presses and {releases} of {wanted} releases"
+            if presses >= wanted:
+                raise ClickNotDelivered(f"the release did not reach the app: {what}, {received}")
+            if attempt == 2:
+                raise ClickNotDelivered(f"the press did not reach the app: {what}, sent twice, {received} the second time")
+            before = after
+            self.ax(command, query, *arguments)
 
     def scroll(self, query: str, by: int, times: int = 1, at: Optional[Tuple[float, float]] = None,
                lines: bool = False, real_pointer: bool = False) -> None:

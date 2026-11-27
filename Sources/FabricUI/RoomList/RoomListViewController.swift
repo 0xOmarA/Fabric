@@ -983,7 +983,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// Replaces the body state and tells the card when the account's Home changed.
     private func showEmptyView(_ next: NSView?, as state: EmptyListState?) {
-        guard state != emptyState else { return }
+        // A palette change clears the record to rebuild the state in its new colours; a view still drawn with no record
+        // goes too, or the DMs' empty state stayed over the Home rows after the rail switch (V2N-17).
+        guard state != emptyState || (state == nil && emptyView != nil) else { return }
         let hadNewAccount = emptyAccountView != nil
         emptyView?.removeFromSuperview()
         emptyView = next

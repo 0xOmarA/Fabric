@@ -60,13 +60,21 @@ nonisolated package struct MessageForwarding: Sendable {
                 let facts = RoomFacts(account: user)
                 var destinations: [ConversationChoice] = []
                 for choice in choices {
-                    if (groups[choice.name]?.count ?? 0) > 1,
-                        case .content(let view) = try facts.state("m.room.canonical_alias", of: choice.room, in: snapshot),
-                        let alias = try? view.decode(RoomAlias.self, at: JSONKey("alias")) {
-                        destinations.append(ConversationChoice(room: choice.room, name: choice.name, alias: alias))
-                    } else {
+                    guard (groups[choice.name]?.count ?? 0) > 1 else {
                         destinations.append(choice)
+                        continue
                     }
+                    // Another conversation shares the name: what can tell them apart is read (`ConversationChoice.display`).
+                    var alias: RoomAlias?
+                    if case .content(let view) = try facts.state("m.room.canonical_alias", of: choice.room, in: snapshot) {
+                        alias = try? view.decode(RoomAlias.self, at: JSONKey("alias"))
+                    }
+                    var topic: String?
+                    if case .content(let view) = try facts.state("m.room.topic", of: choice.room, in: snapshot) {
+                        topic = try? view.decode(String.self, at: JSONKey("topic"))
+                    }
+                    let members = try facts.members(of: choice.room, in: snapshot).members.filter { $0.membership == .join }.count
+                    destinations.append(ConversationChoice(room: choice.room, name: choice.name, alias: alias, topic: topic, members: members))
                 }
                 return destinations.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
             }.value
@@ -212,24 +220,65 @@ nonisolated package struct ConversationChoice: Sendable, Equatable {
 
     /// The current locally stored canonical address, when one distinguishes the room.
     package let alias: RoomAlias?
+    /// The conversation's topic, read when another conversation shares its name.
+    package let topic: String?
+    /// How many people have joined it, read when another conversation shares its name.
+    package let members: Int?
 
     /// A choice from its parts.
-    package init(room: RoomId, name: String, alias: RoomAlias? = nil) {
+    package init(room: RoomId, name: String, alias: RoomAlias? = nil, topic: String? = nil, members: Int? = nil) {
         self.room = room
         self.name = name
         self.alias = alias
+        self.topic = topic
+        self.members = members
     }
 
-    /// Duplicate names use a distinct canonical address, or the room ID when the alias is absent or shared.
+    /// The longest topic shown to tell two conversations apart, in characters.
+    static let summaryCharacters = 40
+    /// How many of a room ID's last characters tell two conversations apart when nothing a person reads does.
+    static let idTail = 6
+
+    /// Conversations that share a name are told apart by what a person can read (V1N-3: two rooms showed 44-character
+    /// room IDs, which made the menu wider than its sheet): a canonical address no other of them has, else the opening
+    /// words of a topic no other of them has, else a member count no other of them has, else the last characters of the
+    /// room ID after an ellipsis. A name no other conversation has shows alone.
     package static func display(_ choices: [Self]) -> [AppKitPromptChoice] {
         let names = Dictionary(grouping: choices, by: \.name)
         return choices.map { choice in
             guard let group = names[choice.name], group.count > 1 else {
                 return AppKitPromptChoice(title: choice.name)
             }
-            let uniqueAlias = choice.alias.flatMap { alias in group.filter { $0.alias == alias }.count == 1 ? alias : nil }
-            return AppKitPromptChoice(title: choice.name, identity: uniqueAlias?.rawValue ?? choice.room.rawValue)
+            return AppKitPromptChoice(title: choice.name, identity: identity(of: choice, among: group))
         }
+    }
+
+    /// What tells `choice` apart from the others of `group`, which share its name.
+    static func identity(of choice: Self, among group: [Self]) -> String {
+        if let alias = choice.alias, group.filter({ $0.alias == alias }).count == 1 {
+            return alias.rawValue
+        }
+        if let topic = shortTopic(choice.topic), group.filter({ shortTopic($0.topic) == topic }).count == 1 {
+            return topic
+        }
+        if let members = choice.members, group.filter({ $0.members == members }).count == 1 {
+            return L10n.headerMemberCount(count: members)
+        }
+        let local = choice.room.rawValue.dropFirst().prefix { $0 != ":" }
+        return local.count <= idTail ? String(local) : "…" + local.suffix(idTail)
+    }
+
+    /// The topic's first line, cut at a word to `summaryCharacters` characters with an ellipsis; nil when empty.
+    static func shortTopic(_ topic: String?) -> String? {
+        guard let line = topic?.split(whereSeparator: \.isNewline).first?.trimmingCharacters(in: .whitespaces), !line.isEmpty else {
+            return nil
+        }
+        guard line.count > summaryCharacters else {
+            return line
+        }
+        let cut = line.prefix(summaryCharacters)
+        let word = cut.lastIndex(of: " ").map { cut[..<$0] } ?? cut
+        return word.trimmingCharacters(in: .whitespaces) + "…"
     }
 }
 

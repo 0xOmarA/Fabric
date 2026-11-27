@@ -36,6 +36,9 @@ package final class SearchResultsPageController: NSViewController {
     package var escaped: () -> Void = {}
     /// Opens a conversation chosen in the menu of Show Conversations.
     package var openedConversation: (RoomId) -> Void = { _ in }
+    /// Asks the window's sheet for the first and the last day to search, starting on the days given, and hands on the
+    /// days chosen (Date › Custom Range…, C-197); nil where no sheet can ask, and then More offers no Custom Range….
+    package var chooseDateRange: ((_ initial: ClosedRange<Date>, _ chosen: @escaping @MainActor (ClosedRange<Date>) -> Void) -> Void)?
     /// Pops a menu up in a view, its top-leading corner at a point of the view: AppKit's pop-up by default, replaced by
     /// tests, which cannot run its loop.
     package var popsMenu: (NSMenu, NSView, CGPoint) -> Void = { menu, view, point in
@@ -741,7 +744,9 @@ package final class SearchResultsPageController: NSViewController {
 
     /// The read items: their cards can describe them immediately, then their text and pictures are prepared for display.
     private func followItems(_ items: [EventId: TimelineItem]) {
-        guard let messageRows, !items.isEmpty else {
+        // Cards drawn from their records alone want their senders' photos too (LEAD-2), so cards, not stored items,
+        // decide whether there is anything to follow.
+        guard let messageRows, !cards.isEmpty else {
             return
         }
         let shown = cards.map(rowItem(of:))
@@ -839,7 +844,19 @@ package final class SearchResultsPageController: NSViewController {
         // A picture or file without a caption has no text to measure: its row is the media alone, as in Pins.
         let textless = full == nil && layout.textRow(for: item, width: layoutWidth, highlighting: words) == nil
         let measured = full?.size.height ?? layout.textHeight(of: item, in: key, width: layoutWidth, highlighting: words) ?? (textless ? 0 : nil)
-        let shown = full.map { card.whole ? $0 : Self.folded($0, marks: words) }
+        let shown = full.map { full -> PreparedText in
+            guard !card.whole else {
+                return full
+            }
+            // Folded around a match below the first lines, the excerpt starts at its first shown line with "…" in
+            // front, as Slack's results do (LEAD-1).
+            if let first = Self.foldStart(full, marks: words),
+                let excerpt = layout.excerpt(of: item, width: layoutWidth, highlighting: words, from: full.lines[first].range.utf16Range.lowerBound)
+            {
+                return excerpt.limited(toLines: SearchPageMetrics.bodyLines)
+            }
+            return Self.folded(full, marks: words)
+        }
         let textHeight = shown?.size.height ?? measured ?? 0
         let cut = (full?.size.height ?? 0) > textHeight + 0.5
         let handler = rowHandlers[event] ?? SearchPageRowHandler(
@@ -862,6 +879,17 @@ package final class SearchResultsPageController: NSViewController {
             return full.limited(toLines: count)
         }
         return full.window(fromLine: min(line - 1, full.lines.count - count), count: count)
+    }
+
+    /// The first line a folded card shows of `full` when it starts below the message's first line (the lines around
+    /// the first of `marks`, which lies below the first lines); nil when the card shows the first lines.
+    static func foldStart(_ full: PreparedText, marks: [String]) -> Int? {
+        let count = SearchPageMetrics.bodyLines
+        guard full.lines.count > count, let line = firstMarkLine(in: full, marks: marks), line >= count else {
+            return nil
+        }
+        let first = min(line - 1, full.lines.count - count)
+        return first > 0 ? first : nil
     }
 
     /// The index of the line of `full` where the first of `marks` starts; nil when none is in it.
@@ -1011,6 +1039,9 @@ package final class SearchResultsPageController: NSViewController {
             dispatcher.register(command, isInScope: isCurrent, isEnabled: moreIsShown,
                                 perform: { [weak self] in self?.model.choose(preset) })
         }
+        dispatcher.register(SearchCallFileShortcuts.searchResultCustomRange, isInScope: isCurrent, isEnabled: { [weak self] in
+            moreIsShown() && self?.chooseDateRange != nil
+        }, perform: { [weak self] in self?.chooseCustomRange() })
         for (command, modifier, value) in SearchCallFileShortcuts.searchResultMoreChoices {
             dispatcher.register(command, isInScope: isCurrent, isEnabled: { [weak self] in
                 guard let self, moreIsShown() else { return false }
@@ -1219,6 +1250,15 @@ package final class SearchResultsPageController: NSViewController {
             item.state = preset == choice ? .on : .off
             dates.addItem(item)
         }
+        if chooseDateRange != nil {
+            let command = SearchCallFileShortcuts.searchResultCustomRange
+            let item = NSMenuItem(title: ShortcutCatalog.title(command), action: #selector(customRangeChosen(_:)), keyEquivalent: "")
+            ShortcutBindings.shared.showKey(for: command, in: item)
+            item.target = self
+            item.state = preset == nil && model.customRange != nil ? .on : .off
+            dates.addItem(.separator())
+            dates.addItem(item)
+        }
         menu.addItem(Self.submenu(L10n.searchPageMoreDate(), dates))
         let holds = NSMenu()
         let link = moreItem(L10n.searchPageMoreHasLink(), MoreChoice(modifier: .has, value: "link"), on: text.holds(.has, "link"))
@@ -1401,6 +1441,25 @@ package final class SearchResultsPageController: NSViewController {
             return
         }
         model.choose(preset)
+    }
+
+    /// Date › Custom Range… was chosen: the window's sheet asks for the first and the last day, starting on the range
+    /// searched now or else the last seven days, and the days chosen are searched.
+    @objc package func customRangeChosen(_ sender: NSMenuItem?) {
+        chooseCustomRange()
+    }
+
+    /// Asks the window's sheet for the days to search (Custom Range…); nothing without the sheet.
+    private func chooseCustomRange() {
+        guard let chooseDateRange else {
+            return
+        }
+        let calendar = model.calendar
+        let today = calendar.startOfDay(for: model.today())
+        let initial = model.customRange ?? ((calendar.date(byAdding: .day, value: -6, to: today) ?? today)...today)
+        chooseDateRange(initial) { [weak self] days in
+            self?.model.choose(from: days.lowerBound, through: days.upperBound)
+        }
     }
 
     /// With… or Mentions… was chosen: the people popover opens under More, writing its modifier.

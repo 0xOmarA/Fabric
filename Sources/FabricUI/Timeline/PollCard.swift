@@ -209,7 +209,9 @@ nonisolated package struct PollCard: Equatable {
         }
     }
 
-    /// Measures an answer using the same choice, winner, and results slots for height and drawing.
+    /// Measures an answer using the same choice, winner, and results slots for height and drawing. An answer that does not
+    /// fit beside its mark, faces and count wraps above them, open or ended (A49: in a narrow conversation two answers
+    /// that start alike were cut to the same words while the poll was open).
     private func resultRow(_ id: String, text: String, inner: CGFloat) -> (
         layout: PollResultLayout, style: RowLineStyle, chosen: Bool, countWidth: CGFloat, facesWidth: CGFloat
     ) {
@@ -222,7 +224,7 @@ nonisolated package struct PollCard: Equatable {
         return (
             PollResultLayout(
                 text: text, font: style.font, width: inner, ornaments: countWidth + facesWidth,
-                showsChoice: item.hasEnded || chosen || voting != .denied, winner: winner, preservesLabel: item.hasEnded),
+                showsChoice: item.hasEnded || chosen || voting != .denied, winner: winner, preservesLabel: true),
             style, chosen, countWidth, facesWidth)
     }
 
