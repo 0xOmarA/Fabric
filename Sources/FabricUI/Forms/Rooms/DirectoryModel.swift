@@ -270,6 +270,10 @@ package final class DirectoryModel: StateModel<DirectoryState> {
     private let joins: AttemptRunner<DirectoryJoinAnswer>
     /// Bounds the reads of the account's standing in listed rooms.
     private let standings: AttemptRunner<[RoomId: DirectoryStanding]>
+    /// Waits for a pause in typing before the typed text is searched; newer typing makes the earlier wait stale.
+    private let pauses: AttemptRunner<Bool>
+    /// The clocks the pause is measured on.
+    private let time: TimeSource
     /// The token of the next page.
     private var nextBatch: String?
 
@@ -282,10 +286,13 @@ package final class DirectoryModel: StateModel<DirectoryState> {
         searches = AttemptRunner(time: time)
         joins = AttemptRunner(time: time)
         standings = AttemptRunner(time: time)
+        pauses = AttemptRunner(time: time)
+        self.time = time
         super.init(DirectoryState(query: nil, rooms: [], hasMore: false, joined: [], knocked: [], activity: .idle, notice: nil))
         settles(on: searches)
         settles(on: joins)
         settles(on: standings)
+        settles(on: pauses)
     }
 
     /// The number of tasks still running (tests and diagnostics).
@@ -307,6 +314,7 @@ package final class DirectoryModel: StateModel<DirectoryState> {
     /// Starts a search; whatever ran before is stale. Search terms an account is not offered (a guest's) ask
     /// nothing and say so; an empty text lists the directory for every account.
     package func search(text: String, server: ServerName?) {
+        pauses.cancel()
         let query = DirectoryQuery(text: text.trimmingCharacters(in: .whitespacesAndNewlines), server: server)
         let retained = state.query == query ? state.rooms : []
         nextBatch = nil
@@ -319,6 +327,33 @@ package final class DirectoryModel: StateModel<DirectoryState> {
         }
         move(to: DirectoryState(query: query, rooms: retained, hasMore: false, joined: state.joined, knocked: state.knocked, standing: state.standing, activity: .searching, notice: nil))
         fetch(query, since: nil, appending: [], retaining: retained)
+    }
+
+    /// How long typing rests before the typed text is searched, as Slack's browser filters while the person types (C-8).
+    package static let typingPause = Duration.milliseconds(400)
+
+    /// The person typed `text` in the search field: once typing rests for `typingPause` it is searched on the account's
+    /// server, so the list, or a refusal with Try Again, follows what is typed without Return (C-8). Return searches at
+    /// once (`search`).
+    package func typed(_ text: String) {
+        let clock = OpenedClock.continuous(of: time)
+        pauses.start(limit: Self.limit, operation: {
+            do throws(CancellationError) {
+                try await clock.sleep(for: Self.typingPause)
+                return true
+            } catch {
+                return false
+            }
+        }) { [weak self] end in
+            guard case .finished(true) = end, let self else {
+                return
+            }
+            let query = DirectoryQuery(text: text.trimmingCharacters(in: .whitespacesAndNewlines), server: state.query?.server)
+            guard query != state.query else {
+                return
+            }
+            search(text: text, server: state.query?.server)
+        }
     }
 
     /// Loads the next page of the current search.
