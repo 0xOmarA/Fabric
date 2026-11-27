@@ -42,8 +42,11 @@ private enum SuggestionRowMetrics {
     static let removeSide: CGFloat = 14
     /// Gap between text or control slots.
     static let textGap: CGFloat = 8
-    /// Pointer padding around the remove symbol.
-    static let removeHitPadding: CGFloat = 4
+    /// The cross's round target around the remove symbol: the symbol's side and 4 pt on each side, all of it drawn
+    /// while the pointer is over it (B-14).
+    static let removeTarget: CGFloat = 22
+    /// The cross's fill while the pointer is over its target: the selected row's ink at this opacity.
+    static let removeHoverOpacity: CGFloat = 0.22
 }
 
 /// One selectable row of the new panel: a symbol, a 20 pt avatar or a glyph on a 20 pt tile, the words, and what trails
@@ -211,10 +214,12 @@ open class SearchSuggestionRow: NSView {
         let x = lead.maxX + metrics.titleGap
         let right = bounds.maxX - metrics.cardInset
         let removeSide = metrics.removeSide
-        remove.frame = CGRect(x: right - removeSide, y: centre - removeSide / 2, width: removeSide, height: removeSide)
+        let target = SuggestionRowMetrics.removeTarget
+        let mark = CGRect(x: right - removeSide, y: centre - removeSide / 2, width: removeSide, height: removeSide)
+        remove.frame = CGRect(x: mark.midX - target / 2, y: mark.midY - target / 2, width: target, height: target)
         trailing.sizeToFit()
         let trailingWidth = min(ceil(trailing.frame.width), bounds.width / 3)
-        let end = remove.isHidden ? right : remove.frame.minX - metrics.textGap
+        let end = remove.isHidden ? right : mark.minX - metrics.textGap
         words.sizeToFit()
         let reserved = trailingWidth > 0 ? trailingWidth + metrics.textGap : 0
         let wordsWidth = min(ceil(words.frame.width), max(end - x - reserved, 0))
@@ -247,6 +252,7 @@ open class SearchSuggestionRow: NSView {
             let meta = selected ? colors.selectedInk : colors.meta
             glyph.contentTintColor = ink
             remove.contentTintColor = ink
+            remove.hoverFill = colors.selectedInk.withAlphaComponent(SuggestionRowMetrics.removeHoverOpacity)
             words.attributedStringValue = Self.inked(text, ink, selected: selected)
             body.attributedStringValue = Self.inked(bodyText, ink, selected: selected)
             trailing.textColor = meta
@@ -279,14 +285,9 @@ open class SearchSuggestionRow: NSView {
         return hit === remove && !remove.isHidden ? remove : self
     }
 
-    /// A click on the cross removes the recent search; anywhere else acts on the row.
+    /// A click acts on the row; the cross takes its own presses (`hitTest(_:)`) and removes on their release.
     override public func mouseDown(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
-        if !remove.isHidden, remove.frame.insetBy(dx: -SuggestionRowMetrics.removeHitPadding, dy: -SuggestionRowMetrics.removeHitPadding).contains(point) {
-            removePressed()
-        } else {
-            pressed()
-        }
+        pressed()
     }
 
     /// An Accessibility press acts on the row as a click does.
