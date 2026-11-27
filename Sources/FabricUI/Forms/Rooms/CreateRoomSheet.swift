@@ -598,7 +598,7 @@ package final class CreateRoomSheetController: FormSheetController {
 
     /// The weather line for a refusal or a timeout, nil otherwise. An address the server refused (taken or not valid) or
     /// the model found wrong offers Change Address, which returns to the address field, since sending it again would be
-    /// refused again.
+    /// refused again; any other refusal is said alone, Create being the way to try again.
     private func notice(for state: CreateRoomState) -> NSView? {
         switch state {
         case .editing(let problems, let failure):
@@ -606,7 +606,8 @@ package final class CreateRoomSheetController: FormSheetController {
                 if Self.refusesAddress(failure) {
                     return FormWeatherLine(RoomAdminCopy.failure(failure), buttonTitle: FormsCopy.changeAddress, target: self, action: #selector(changeAddressPressed))
                 }
-                return FormWeatherLine(RoomAdminCopy.failure(failure), buttonTitle: FormsCopy.tryAgain, target: self, action: #selector(createPressedButton), reach: .others)
+                // Create, under the line, is the one way to send it again: no second, smaller Try Again (V1N-13).
+                return FormWeatherLine(RoomAdminCopy.failure(failure))
             }
             guard let problem = problems.first else {
                 return nil
