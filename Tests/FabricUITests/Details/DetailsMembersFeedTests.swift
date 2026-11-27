@@ -118,6 +118,24 @@ struct DetailsMembersFeedTests {
         #expect(rows.requests == 1)
     }
 
+    /// C-112: a request whose member event carries no display name keeps the short name every row of the app gives such a
+    /// person, and says whose request it is with the full user ID beside it; a named request carries no ID.
+    @Test func aRequestWithoutADisplayNameShowsItsUserID() throws {
+        // Arrange
+        let facts = DetailsMemberFacts(own: Self.me, canInvite: true, capabilities: try Self.capabilities(users: [:]))
+        let sam = try UserId("@sam:example.org")
+        let unnamed = MemberListItem(id: sam, membership: .knock, label: .userId(sam), avatar: .none, requestedAt: nil, requestReason: UserText("Taking over."))
+        let kim = MemberListItem(id: try UserId("@kim:example.org"), membership: .knock, label: .named(UserText("Kim")), avatar: .none, requestedAt: nil, requestReason: nil)
+        let content = Self.output([try Self.item("Me", .join)], knocking: [unnamed, kim])
+
+        // Act
+        let rows = DetailsMembersFeed.rows(of: content, facts: facts, requestTime: { _ in "" })
+        let asked = rows.groups.first { $0.kind == .askedToJoin }?.members ?? []
+
+        // Assert
+        #expect(asked.map(\.aside) == ["@sam:example.org", nil], "\(asked.map(\.name)) \(asked.map(\.aside))")
+    }
+
     /// Show Devices… and the Encryption page's count (DESIGN 3.11.8): with `only` set, the tab lists just those people
     /// under the filter line, counts each group by the people it shows, offers no Add People and asks for no more pages;
     /// each row names the person's devices they have not verified where the role words would be; once everyone is
