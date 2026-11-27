@@ -46,6 +46,12 @@ enum SetupText {
     /// 2.2 and 2.55; Fabric's render gives 3.1 for both, because CoreText's font smoothing thickens every stem by about
     /// 0.45 pt in all of Fabric's text, where the Chromium capture draws without it. Size, weight, colour and place match.
     static let fieldLineFont = FabricFont.font(size: SetupTextMetrics.captionPointSize, weight: .regular, design: .standard)
+    /// A sheet page's body and buttons (V1N-2): 13 pt, as every Settings sheet's (`sheetBody`).
+    static let sheetBodyFont = FabricFont.font(size: 13, weight: .regular, design: .standard)
+    /// A sheet page's button titles: 13 pt Bold.
+    static let sheetButtonFont = FabricFont.font(size: 13, weight: .bold, design: .standard)
+    /// A sheet page's body line height.
+    static let sheetBodyLineHeight: CGFloat = 18
     /// An onboarding step's lead: 15 pt Regular on 22, Slack's step lead (`states/012` at 1x: 15 pt, 22 pt lines; gallery
     /// `06-guided-tutorial/01`).
     static let stepBodyFont = FabricFont.font(size: SetupTextMetrics.helpPointSize, weight: .regular, design: .standard)
@@ -82,6 +88,23 @@ enum SetupText {
         paragraph.lineBreakMode = .byWordWrapping
         attributes[.paragraphStyle] = paragraph
         return attributes
+    }
+
+    /// A sheet page's title (V1N-2): `sheetTitle`, the 22 pt Bold title of every Settings sheet, in `nameText` at the
+    /// leading edge, wrapping at word boundaries onto as many lines as it needs.
+    static func sheetTitle(_ text: String) -> NSAttributedString {
+        var attributes = FabricFont.attributes(.sheetTitle)
+        attributes[.foregroundColor] = FabricColor.color(.nameText)
+        let paragraph = (attributes[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
+        paragraph.alignment = .left
+        paragraph.lineBreakMode = .byWordWrapping
+        attributes[.paragraphStyle] = paragraph
+        return NSAttributedString(string: text, attributes: attributes)
+    }
+
+    /// A sheet page's body: 13 pt on 18 in `signInSecondaryText` at the leading edge, emphasised runs in Bold.
+    static func sheetBody(_ body: SetupBody) -> NSAttributedString {
+        self.body(body, font: sheetBodyFont, lineHeight: sheetBodyLineHeight, alignment: .left)
     }
 
     /// Chooses the largest kit title that fits the column and its measured line limit.
@@ -835,6 +858,8 @@ package final class SetupPrimaryButton: SetupPointerButton {
     static let radius = SetupButtonMetrics.corner
     /// The wider step primary's geometry.
     static let step = (width: SetupButtonMetrics.stepPrimaryWidth, padding: SetupButtonMetrics.stepPrimaryPadding, radius: SetupButtonMetrics.stepCorner)
+    /// A sheet page's primary (V1N-2): as tall, as round and as padded as the Settings sheets' default button.
+    static let sheet = (height: CGFloat(28), minimumWidth: CGFloat(80), padding: CGFloat(14), radius: CGFloat(6))
     /// The standard primary's hover and press shade.
     static let shade = SetupButtonMetrics.shade
 
@@ -848,8 +873,12 @@ package final class SetupPrimaryButton: SetupPointerButton {
     private(set) var contrast: ContrastSetting
     /// The display options' motion, which the spinner follows.
     private(set) var motion: MotionSetting
-    /// The corner radius drawn: 12 pt, or a step's 8 pt.
+    /// The corner radius drawn: 12 pt, a step's 8 pt, or a sheet's 6 pt.
     var cornerRadius: CGFloat = SetupPrimaryButton.radius {
+        didSet { applyLook() }
+    }
+    /// Whether the button is a sheet page's compact primary, titled in 13 pt Bold.
+    private(set) var isCompact = false {
         didSet { applyLook() }
     }
     /// What the button does while a request of the page runs.
@@ -863,6 +892,12 @@ package final class SetupPrimaryButton: SetupPointerButton {
     var stepWidth: CGFloat {
         let titleWidth = (actionTitle as NSString).size(withAttributes: [.font: SetupText.buttonFont]).width
         return max(Self.step.width, (titleWidth + 2 * Self.step.padding).rounded(.up))
+    }
+
+    /// The width the button takes on a sheet page: its title and padding, at least the sheets' default button's.
+    var sheetWidth: CGFloat {
+        let titleWidth = (actionTitle as NSString).size(withAttributes: [.font: SetupText.sheetButtonFont]).width
+        return max(Self.sheet.minimumWidth, (titleWidth + 2 * Self.sheet.padding).rounded(.up))
     }
 
     /// A primary titled `title`.
@@ -881,9 +916,14 @@ package final class SetupPrimaryButton: SetupPointerButton {
         applyLook()
     }
 
-    /// Applies the measured corner radius for the current page arrangement.
-    func configurePlacement(isStep: Bool) {
-        cornerRadius = isStep ? Self.step.radius : Self.radius
+    /// Applies the corner radius and title size of `layout`'s primary.
+    func configurePlacement(_ layout: SetupLayout) {
+        cornerRadius = switch layout {
+        case .step: Self.step.radius
+        case .sheet: Self.sheet.radius
+        case .centred: Self.radius
+        }
+        isCompact = layout == .sheet
     }
 
     /// Updates the current title and appearance while preserving the native responder.
@@ -940,7 +980,8 @@ package final class SetupPrimaryButton: SetupPointerButton {
         let fill = FabricColor.resolved(look.usesPrimary ? .signInPrimary : .signInPrimaryDisabled, in: appearance)
         let role: ColourRole = look.usesPrimary ? .onPrimary : .signInSecondaryText
         let ink = FabricColor.resolved(role, in: appearance).color.withAlphaComponent(look.titleAlpha)
-        let words = look.showsTitle ? SetupText.plain(actionTitle, font: SetupText.buttonFont, colour: role, alignment: .center).withColour(ink)
+        let font = isCompact ? SetupText.sheetButtonFont : SetupText.buttonFont
+        let words = look.showsTitle ? SetupText.plain(actionTitle, font: font, colour: role, alignment: .center).withColour(ink)
             : SetupButtonFace.title("")
         SetupButtonFace.show(self, radius: cornerRadius, fill: Self.shaded(fill, shade: look.shade).color, title: words)
         if activity == .running, spinner == nil {
