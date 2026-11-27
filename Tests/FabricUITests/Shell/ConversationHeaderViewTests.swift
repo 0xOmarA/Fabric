@@ -620,7 +620,7 @@ struct HeaderInkTests {
         for tab in header.tabs where !tab.isHidden {
             for dy in [-12.0, 0, 12] {
                 let point = CGPoint(x: tab.frame.midX, y: centre + dy)
-                if header.hitTest(header.convert(point, to: header.superview)) !== tab {
+                if header.hitTest(header.convert(point, to: nil)) !== tab {
                     misses.append("\(tab.title) at \(dy)")
                 }
             }
