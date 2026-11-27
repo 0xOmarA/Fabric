@@ -41,8 +41,9 @@ struct SignOutQuestionTests {
         #expect([unbacked, waiting, backedUp, noRecovery, noKeys, unread].allSatisfy { $0.destructive })
     }
 
-    /// Both Settings sign-out sheets put their safe default in the trailing position.
-    @Test func signOutUsesTrailingCancelAsTheDefault() {
+    /// Sign Out puts Cancel first, as every question of the app does (Delete message, Block), and Cancel stays the
+    /// Return key's safe default (B-78).
+    @Test func signOutLeadsWithCancelAsTheDefault() {
         // Arrange
         let signOut = AppCopy.signOutQuestion("@ada:example.org", risk: nil)
         let plain = Confirmation(message: "Leave?", detail: "", confirmTitle: "Leave")
@@ -56,8 +57,8 @@ struct SignOutQuestionTests {
         destructive.view.cancelOperation(nil)
 
         // Assert
-        #expect(destructive.buttons.map(\.title) == ["Sign Out", "Cancel"])
-        #expect(destructive.buttons.map(\.style) == [.destructive, .outlined])
+        #expect(destructive.buttons.map(\.title) == ["Cancel", "Sign Out"])
+        #expect(destructive.buttons.map(\.style) == [.outlined, .destructive])
         #expect(destructive.confirmButton?.keyEquivalent.isEmpty == true)
         #expect(destructive.cancelButton?.keyEquivalent == "\r")
         #expect(answers == [.cancel, .cancel])

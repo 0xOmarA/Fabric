@@ -19,6 +19,7 @@ struct SheetShellGalleryTests {
         case .wideTable: 720
         case .signInCode: 440
         case .naming: 400
+        case .confirmation: 480
         }
         let verification = size == .verification
         let headerHeight: CGFloat = 28

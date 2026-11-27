@@ -327,7 +327,8 @@ package final class PromptSheet: FormSheetController {
         return [label]
     }
 
-    /// Places the safe default last and keeps destructive confirmations red.
+    /// Places Cancel first and the action last, keeps destructive confirmations red, and makes Cancel the Return key's
+    /// default where the question asks for a safe default.
     private func footer(_ question: PromptQuestion) {
         let title = question.confirm
         let destructive = question.destructive
@@ -348,7 +349,9 @@ package final class PromptSheet: FormSheetController {
             cancel.keyEquivalent = "\r"
             cancelButton = cancel
             confirmButton = confirm
-            buttons = [confirm, cancel]
+            // Cancel leads, as in every question of the app (Delete message, Block), even where it is the Return key's
+            // safe default (B-78).
+            buttons = [cancel, confirm]
             return
         }
         let cancel = FormKit.dialogButton(question.cancel, style: .outlined)
