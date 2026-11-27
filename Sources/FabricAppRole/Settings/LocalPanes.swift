@@ -185,9 +185,13 @@ package final class SettingsAccountModels {
     }
 
     /// Settings opened again on the account: whether its server keeps presence is asked again, so a server that switched
-    /// presence on or off since shows it (the profile is read again for every open account, `rereadOwnProfiles()`).
+    /// presence on or off since shows it, and its addresses are read again (the profile is read again for every open
+    /// account, `rereadOwnProfiles()`).
     func reopened() {
         session.settings.presence.recheck()
+        // The card reads the account's addresses again, so one added or removed elsewhere since shows (contacts-on-open).
+        let contacts = session.settings.contacts
+        tasks.spawn { await contacts.refresh() }
     }
 
     /// Starts following the account's settings; `renamed` runs when the display name or the access changes, so the pane

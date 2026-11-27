@@ -86,41 +86,38 @@ struct AddContactSheet: View {
         }
     }
 
-    /// The page of `state`.
+    /// The page of `state`, then its one status line, whose room the sheet keeps while it is empty: a failure or
+    /// progress line coming or going never changes the sheet's height or moves its buttons (V1N-6: the sheet grew from 246
+    /// to 276 pt when "Resending…" or a failure appeared).
     @ViewBuilder private func pageBody(_ state: ContactSheetState) -> some View {
+        pageContent(state)
+        ZStack(alignment: .topLeading) {
+            PrefsErrorLine(" ").hidden().accessibilityHidden(true)
+            statusLine(state)
+        }
+    }
+
+    /// The page's fields and words for `state`.
+    @ViewBuilder private func pageContent(_ state: ContactSheetState) -> some View {
         switch state {
-        case .entering(let kind, let problem):
+        case .entering(let kind, _):
             addressFields(kind)
-            if let problem {
-                PrefsErrorLine(problem)
-            }
         case .sending(let kind):
             addressFields(kind).disabled(true)
-        case .enterCode(_, let address, let problem):
+        case .enterCode(_, let address, _):
             codeContext(address, confirmed: false, editable: true)
-            if let problem {
-                PrefsErrorLine(problem)
-            }
         case .verifying(_, let address):
             codeContext(address, confirmed: false, editable: false)
-            progress(AccountFormCopy.checkingCode)
-        case .verifiedCode(_, let address, let problem, _):
+        case .verifiedCode(_, let address, _, _):
             codeContext(address, confirmed: true, editable: false)
-            if let problem {
-                PrefsErrorLine(problem)
-            }
-        case .confirming(let kind, _, let problem):
+        case .confirming(let kind, _, _):
             linkContext(kind)
-            if let problem {
-                PrefsErrorLine(problem)
-            }
         case .resending(let kind, let address, let method):
             if method == .code {
                 codeContext(address, confirmed: false, editable: false)
             } else {
                 linkContext(kind)
             }
-            progress(AccountFormCopy.resendingContact)
         case .finishing(let kind, let address, let method):
             switch method {
             case .code:
@@ -128,7 +125,22 @@ struct AddContactSheet: View {
             case .link:
                 linkContext(kind)
             }
+        }
+    }
+
+    /// The status line of `state`: its failure, or the progress of what it waits for; nothing on a quiet page.
+    @ViewBuilder private func statusLine(_ state: ContactSheetState) -> some View {
+        switch state {
+        case .entering(_, let problem?), .enterCode(_, _, let problem?), .verifiedCode(_, _, let problem?, _), .confirming(_, _, let problem?):
+            PrefsErrorLine(problem)
+        case .verifying:
+            progress(AccountFormCopy.checkingCode)
+        case .resending:
+            progress(AccountFormCopy.resendingContact)
+        case .finishing:
             progress(AccountFormCopy.addingVerifiedAddress)
+        case .entering, .sending, .enterCode, .verifiedCode, .confirming:
+            EmptyView()
         }
     }
 
