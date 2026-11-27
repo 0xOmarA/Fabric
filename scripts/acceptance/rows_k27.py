@@ -113,7 +113,15 @@ def k27(t: Row) -> None:
             def lower() -> Optional[Dict[str, Any]]:
                 cells = [n for n in app.tree() if n["role"] == "AXCell" and "bar message 21" in (n.get("description") or "") and n.get("frame")]
                 return max(cells, key=lambda n: frame_of(n)[0]) if cells else None
-            kit.act_on_message(app, "rest the pointer on message 21", lower, lambda query, _: app.hover(query, real_pointer=True))
+            # Found again before each try: a tooltip window that comes or goes renumbers the windows (as K23's moves).
+            for attempt in range(3):
+                try:
+                    kit.act_on_message(app, "rest the pointer on message 21", lower, lambda query, _: app.hover(query, real_pointer=True))
+                    break
+                except Fail as failure:
+                    if "no element matches" not in str(failure) or attempt == 2:
+                        raise
+                    time.sleep(0.4)
             time.sleep(0.5)
             target = lower()
             followed = bool(target and bar_cells(app.tree(), frame_of(target)))
