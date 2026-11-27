@@ -32,17 +32,13 @@ package struct ShortcutHelpView: View {
                     } content: {
                         ForEach(rows.filter { $0.section == section }) { row in
                             HStack {
-                                VStack(alignment: .leading) {
-                                    PrefsText(row.title, role: .prefsBody, colour: .fixed(.bodyText))
-                                    if !row.available {
-                                        PrefsText(L10n.shortcutsUnsupported(), role: .prefsHelp, colour: .fixed(.metaText))
-                                    }
-                                }
+                                PrefsText(row.title, role: .prefsBody, colour: .fixed(.bodyText))
                                 Spacer()
-                                PrefsText(row.keys, role: .prefsBody, colour: .fixed(.metaText))
+                                Self.caps(of: row)
                             }
                             .padding(.vertical, 4)
-                            .accessibilityElement(children: .combine)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(row.title + ", " + row.keys)
                             .accessibilityIdentifier("fabric.shortcut.help." + row.id)
                         }
                     }
@@ -51,5 +47,26 @@ package struct ShortcutHelpView: View {
             .padding(FormSectionMetrics.breakGap)
         }
         .accessibilityLabel(L10n.shortcutsTitle())
+    }
+
+    /// A row's keys as key caps in the trailing column, its shortcuts joined by "or"; "Unassigned" for none.
+    @ViewBuilder
+    static func caps(of row: ShortcutCatalog.Row) -> some View {
+        if row.caps.isEmpty {
+            PrefsText(row.keys, role: .prefsBody, colour: .fixed(.metaText))
+        } else {
+            HStack(spacing: 6) {
+                ForEach(Array(row.caps.enumerated()), id: \.offset) { index, shortcut in
+                    if index > 0 {
+                        PrefsText(L10n.shortcutsOr(), role: .prefsHelp, colour: .fixed(.metaText))
+                    }
+                    HStack(spacing: 3) {
+                        ForEach(Array(shortcut.enumerated()), id: \.offset) { _, key in
+                            PrefsKeyCap(key)
+                        }
+                    }
+                }
+            }
+        }
     }
 }

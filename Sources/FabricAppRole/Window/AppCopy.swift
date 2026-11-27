@@ -113,8 +113,6 @@ nonisolated package enum AppCopy {
     package static let inspectorEmpty = "Choose Members, Threads or Room Info from the View and Room menus."
     /// The room information while the room's settings cannot be read.
     package static let roomInfoUnavailable = "Fabric can't read this room's settings right now."
-    /// The title of the Help window.
-    package static let helpTitle = "Fabric Help"
     /// The first line of the Help window.
     package static let helpIntroduction = "Every command of Fabric is in its menus. These are their keyboard shortcuts:"
     /// The accessibility label of the thread list.
