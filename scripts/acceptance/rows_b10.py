@@ -154,10 +154,20 @@ def new_group_or_room(t: Row, app: kit.App, name: str, topic: str, anyone: bool,
     app.press("role=AXButton;exact=Next")
     app.wait_for("step 2's encryption switch", 20, role="AXCheckBox", label="End-to-end encryption")
     if anyone:
-        app.press("role=AXRadioButton;label=Anyone")
-        # The address box reads its label's words, "Address", not its example placeholder (FormKit.labelled, DESIGN.md
+        # Each choice reads its name and then its explanation ("People who ask to join, Anyone can ask to join.",
+        # "Anyone, Anyone who finds it can join."), so the choice is the radio whose words begin with its name: a label
+        # that only contains "Anyone" chose "People who ask to join" (the lander's probe on develop 836bfe35f6,
+        # 1128-023944-7a91).
+        anyone = t.wait("the choice Anyone", lambda: next(
+            (n for n in app.tree() if n["role"] == "AXRadioButton"
+             and (kit.name_of(n) or "").startswith("Anyone,")), None), 20)
+        app.press(f"path={anyone['path']}")
+        # The address box reads its label's words, "Address", or its example placeholder (FormKit.labelled, DESIGN.md
         # 3.32.3).
-        app.wait_for("the address field Anyone adds", 20, role="AXTextField", label="Address")
+        t.wait("the address field Anyone adds", lambda: next(
+            (n for n in app.tree() if n["role"] == "AXTextField"
+             and ("Address" in (n.get("title"), n.get("description")) or n.get("placeholder") == "e.g. design-review")),
+            None), 20)
     shown = toggle_value(app, "End-to-end encryption")
     if (shown == "1") != encrypted:
         app.press("role=AXCheckBox;label=End-to-end encryption")
