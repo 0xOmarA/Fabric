@@ -187,11 +187,31 @@ def message_frames(tick: Dict[str, Any], room: str) -> Dict[str, List[float]]:
     return {r["event"]: r["frame"] for r in b30.transcript_rows(tick.get("rows", []), room) if r.get("event") and r.get("shown", True)}
 
 
+def open_listed(t: Row, app: kit.App, name: str) -> None:
+    """Opens the conversation `name` from the list once its row stands still. A select made while the list replaces the
+    new conversation's row (its invitation row giving way to the joined one) is refused, the earlier conversation keeping
+    the selection (run 3 of twelve on build 77: "the row is place 1 of 3; the table holds places 2"), so the select is
+    made again, by the stated wait, until the window shows the conversation."""
+    steps.wait_listed(t, app, name)
+
+    def opened() -> bool:
+        try:
+            app.select(f"role=AXCell;label={name}")
+            steps.wait_open(t, app, name, 2)
+        except Fail:
+            return False
+        return True
+
+    t.wait(f"the conversation “{name}” opened from the list", opened, 30, interval=0.5)
+
+
 def tall_case(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, tag: str) -> None:
     """The owner's tall root at the foot of the view, opened by a real click on its replies line and closed by a real
     click on the close button; see the module's description."""
     name = f"Tall root {tag}"
-    room = steps.open_room(t, app, alice, bob, name)
+    room = bob.create_room(name, invite=[alice.user_id])
+    alice.join(room)
+    open_listed(t, app, name)
     for i in range(6):
         bob.send_text(room, f"{LONG}{i} {tag}")
     root = bob.send_text(room, f"{TALL} {tag}")

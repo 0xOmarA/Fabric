@@ -238,7 +238,17 @@ package enum SearchCoverageReading {
             coverage = coverage.filter { seen.contains($0.key) }
         }
         let report = BlindIndexPager.report(coverage)
-        return SearchCoverageReport(searched: report.searched, incomplete: report.incomplete, preparing: preparing)
+        // How far back each conversation with history still to download is searched (C4, C6): the note says "Searched back
+        // to … Older messages are still downloading" from it, so a search while the history sync runs never reads as
+        // having searched everything (C-399).
+        let short = report.incomplete.filter { $0.history == .gapsRemain }.map(\.room)
+        let reach = try SearchedHistoryReading.of(short, in: snapshot)
+        let incomplete = report.incomplete.map { conversation in
+            SearchConversationCoverage(
+                room: conversation.room, history: conversation.history, searchedBack: reach[conversation.room] ?? conversation.searchedBack,
+                waitingForKeys: conversation.waitingForKeys, queued: conversation.queued, unreadable: conversation.unreadable, cut: conversation.cut)
+        }
+        return SearchCoverageReport(searched: report.searched, incomplete: incomplete, preparing: preparing)
     }
 
     /// The conversations among `rooms` (every conversation when nil) with a coverage gap: a message eviction took

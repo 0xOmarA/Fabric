@@ -51,12 +51,12 @@ struct SpaceListNamesAndRowsTests {
         open.window.showRoomInfo()
         await open.scene.settle { open.window.inspector.shown is RoomInfoController }
         let info = try #require(open.window.inspector.shown as? RoomInfoController)
-        let form = await RoomFormsCompositionTests.form(in: open, pressing: { _ in info.explore(nil) })
-        guard case .spaceExplorer(let model) = form else {
+        await open.scene.settled { info.explore(nil) }
+        guard let page = open.window.spaceBrowserPage else {
             throw ListMissing.notShown
         }
+        let model = page.model
         await open.scene.settle { model.state.activity == .idle && model.state.children.count == 7 }
-        let page = try #require(open.window.form?.window.contentViewController as? SpaceBrowserPageController)
         page.view.layoutSubtreeIfNeeded()
         return (open, page)
     }

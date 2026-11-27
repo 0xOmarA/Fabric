@@ -29,6 +29,8 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     /// nothing at all): the shown conversation's composer takes the keyboard and the character, as in Slack, so no letter
     /// picks a conversation by name or is lost. `.handled` when the composer took it.
     package var typing: (NSEvent) -> KeyEquivalentAnswer = { _ in .notHandled }
+    /// Dismisses a transient conversation pane when Escape has no text composition to cancel.
+    package var paneEscape: () -> Bool = { false }
     /// The regions of the key-view loop after the toolbar, in 3.32.5's order, each as its parts (`KeyViewLoop.stops`).
     package var keyViewRegions: () -> [[NSView]] = { [] }
     /// The stops the loop linked last, so a view that stops being one leaves the loop.
@@ -249,6 +251,9 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
 
     /// Offers each event to registered commands before AppKit sends it to the focused view.
     override package func sendEvent(_ event: NSEvent) {
+        if Self.isEscape(event), !isComposing, !isUnderSheet, paneEscape() {
+            return
+        }
         if handleRegisteredShortcut(event) == .handled { return }
         if takesTypingForTheComposer(event), typing(event) == .handled {
             return

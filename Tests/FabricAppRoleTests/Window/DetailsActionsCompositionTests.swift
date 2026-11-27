@@ -336,7 +336,7 @@ struct DetailsActionsCompositionTests {
 
     /// The space tile's menu opens the space's sheet; Add Conversations… lists Room 1 (not yet in the space) and not
     /// Room 0, and choosing Room 1 queues the space's edit and takes its row away; Browse Conversations closes the sheet
-    /// and opens the space browser.
+    /// and opens the space browser in the conversation card, no sheet (A101).
     @Test func spaceTileMenuOpensTheSheetWhoseControlsAct() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2) { scene, account in
@@ -366,6 +366,7 @@ struct DetailsActionsCompositionTests {
         sheet.handle(.browseConversations)
         let form = window.details.form
         let formsAfter = window.statistics.formsPresented
+        let browser = window.spaceBrowserPage != nil
         await open.close()
 
         // Assert
@@ -375,7 +376,8 @@ struct DetailsActionsCompositionTests {
         #expect(afterAdding.isEmpty)
         #expect(kinds.contains("sync.sharedDocumentEdit"))
         #expect(form == DetailsForm.none)
-        #expect(formsAfter == formsBefore + 1)
+        #expect(browser, "Browse Conversations did not open the space browser")
+        #expect(formsAfter == formsBefore)
     }
 
     /// A space whose members are lazily loaded, for which the server counts 2,000 joined members, shows "2,000" in its

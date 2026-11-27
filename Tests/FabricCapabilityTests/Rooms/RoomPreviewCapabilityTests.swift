@@ -66,7 +66,7 @@ struct RoomPreviewCapabilityTests {
             #expect(preview.actionButton.title == FormsCopy.join)
             #expect(member?.string("membership") == "join")
             #expect(history.values("membership") == ["join"])
-            #expect(window.shownForm(RoomPreviewPageController.self) == nil)
+            #expect(window.roomPreviewPage == nil)
             #expect(app.prompts.confirmations.isEmpty)
         }
     }
@@ -119,12 +119,12 @@ extension CapabilityApp {
     func shownPreview(showing text: String) async throws -> RoomPreviewPageController {
         let window = try window
         try await settle("the preview sheet showing \(text)") {
-            window.shownForm(RoomPreviewPageController.self).map { page in
+            window.roomPreviewPage.map { page in
                 page.view.layoutSubtreeIfNeeded()
                 return page.shownLines.contains { $0.hasSuffix(text) }
             } == true
         }
-        guard let page = window.shownForm(RoomPreviewPageController.self) else {
+        guard let page = window.roomPreviewPage else {
             throw CapabilityFailure.noForm("the preview sheet")
         }
         return page

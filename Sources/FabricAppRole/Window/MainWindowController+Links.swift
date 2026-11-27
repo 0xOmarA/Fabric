@@ -70,7 +70,8 @@ extension MainWindowController {
         }
     }
 
-    /// What the delete modal shows of `event`: its row's sender, time and words, read from the card that shows it.
+    /// What a sheet about `event` shows of it (the delete modal, Forward…): its row's sender, time and words, read from the
+    /// card that shows it.
     func deletePreview(of event: EventId) -> MessagePreview {
         [messageTimeline, timeline, threadCard.timeline].lazy.compactMap { $0.messagePreview(of: event) }.first
             ?? MessagePreview(sender: "", senderID: "", time: "", text: "")
@@ -285,8 +286,8 @@ extension MainWindowController {
     ///   opens as its preview (3.15.4), whose Join joins it through the link's `via`, and an alias the server does not
     ///   know is said so.
     /// One link at a time: a newer link takes the older one's question down, and the older one's reading lands nowhere.
-    func openLink(_ link: RoomLink, of shownAccount: AccountKey, origin: LinkOrigin = .window) {
-        let ticket = startNavigation()
+    func openLink(_ link: RoomLink, of shownAccount: AccountKey, origin: LinkOrigin = .window, keepingRoomBrowser: Bool = false) {
+        let ticket = startNavigation(keepingRoomBrowser: keepingRoomBrowser)
         dropLinkSheets()
         tasks.spawn { [weak self] in
             guard let self, let shown = await self.session(of: shownAccount) else {

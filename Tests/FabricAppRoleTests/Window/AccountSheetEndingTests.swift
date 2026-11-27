@@ -1,5 +1,6 @@
 import AppKit
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricUI
@@ -183,6 +184,33 @@ struct AccountSheetEndingTests {
 
         // Assert
         #expect(sheet.confirmButton?.isEnabled == false)
+    }
+
+    /// Forward… shows the message it forwards above the conversations, its sender, time and words, so the person sees
+    /// what goes where without remembering the row (B-80).
+    @Test func forwardShowsTheMessageItForwards() throws {
+        // Arrange
+        let window = WindowScreenShowTests.recorder()
+        let sheets = QueuedSheets()
+        let screens = [WindowScreenShowTests.farExternal, WindowScreenShowTests.farBuiltin]
+        let prompts = SheetPrompts(sheets: sheets, windows: PromptWindows(screen: WindowScreenPlacement(environment: [:], screens: { screens })))
+        let choices = [ConversationChoice(room: try RoomId("!plans:fabric.test"), name: "Plans")]
+        let preview = MessagePreview(sender: "Noor Haddad", senderID: "@noor:fabric.test", time: "9:23 AM", text: "Travel plans for Tuesday")
+
+        // Act
+        prompts.chooseConversation(from: choices, about: ForwardSubject(preview: preview, room: nil, avatars: nil), on: window) { _ in }
+        let sheet = try #require(sheets.sheets.first?.contentViewController as? PromptSheet)
+        let shown = Self.views(of: MessageTargetPreviewView.self, in: sheet.view)
+
+        // Assert
+        #expect(shown.count == 1)
+        #expect(shown.first?.accessibilityLabel() == "Noor Haddad, 9:23 AM, Travel plans for Tuesday")
+        #expect(sheet.confirmButton?.isEnabled == false)
+    }
+
+    /// The views of `type` under `root`, depth first.
+    static func views<View: NSView>(of type: View.Type, in root: NSView) -> [View] {
+        root.subviews.flatMap { ([$0 as? View].compactMap { $0 }) + views(of: type, in: $0) }
     }
 
     /// With a run that asks for no display, a prompt asked on a window that is not on screen (closed, miniaturised,
