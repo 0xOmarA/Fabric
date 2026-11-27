@@ -62,8 +62,7 @@ struct FormSheetCompositionTests {
             onMainWindow: holder != nil && holder === open.window.window)
     }
 
-    /// Join Room's directory, New Group or Room, Room Info's Add People and Report Room, a space's Explore Space, an
-    /// account operation's authentication stage and Sign In Again each open as a sheet on the main window named for the
+    /// New Group or Room, Room Info's Add People and Report Room, an account operation's authentication stage and Sign In Again each open as a sheet on the main window named for the
     /// form (the stage and Sign In Again by their page's title, once), with no title bar text and no window buttons, all
     /// through the production composition. A form window built without a title ("Untitled" in the system's title bar),
     /// a sheet whose title differs from its controller's, or a window of its own fails it.
@@ -80,14 +79,14 @@ struct FormSheetCompositionTests {
 
         // Assert
         let expected: [SheetLook?] = [
-            .expected("directory", FormsCopy.browseTitle), .expected("new group", FormsCopy.newGroupTitle), .expected("report", "Report “Room 0”"),
-            .expected("invite", "\(FormsCopy.addPeopleTo) Room 0"), .expected("space explorer", FormsCopy.conversationsIn("Work")),
+            .expected("new group", FormsCopy.newGroupTitle), .expected("report", "Report “Room 0”"),
+            .expected("invite", "\(FormsCopy.addPeopleTo) Room 0"),
             .expected("authentication stage", SetupCopy.confirmPasswordTitle), .expected("sign in again", AuthCopy.reauthTitle),
         ]
         #expect(looks == expected, "\(looks.map { $0?.description ?? "no form" }.joined(separator: "\n"))")
     }
 
-    /// Escape closes every one of those seven sheets (DESIGN.md C67 and 3.22.10: "Escape presses Cancel"), Sign In Again
+    /// Escape closes every one of those five sheets (DESIGN.md C67 and 3.22.10: "Escape presses Cancel"), Sign In Again
     /// included while it offers its methods, so no form holds the window: the sheet hides the window's close button,
     /// which once closed a form window. A sheet with nothing that answers Escape (Sign In Again's page had no Cancel
     /// while it offered its methods, and its controller no `cancelOperation`) stays up and fails it.
@@ -112,15 +111,15 @@ struct FormSheetCompositionTests {
     }
 
     /// The forms `openEachForm` opens, in its order.
-    static let forms = ["directory", "new group", "report", "invite", "space explorer", "authentication stage", "sign in again"]
+    /// A space's Explore Space is not among them: it opens in the conversation card (A101, `RoomBrowserCompositionTests`).
+    static let forms = ["new group", "report", "invite", "authentication stage", "sign in again"]
 
-    /// A window with one room and the space "Work" holding it, owned, whose wire answers the directory, the space's
+    /// A window with one room and the space "Work" holding it, owned, whose wire answers the space's
     /// hierarchy and the discovery Sign In Again runs.
     static func launch() async throws -> OpenWindow {
         let open = try await OpenWindow.launch(rooms: 1, space: "Work", spaceChildren: [0])
         await open.waitUntilOwned()
         let transport = open.scene.transport
-        transport.answer(.get, "/_matrix/client/v3/publicRooms", status: 200, body: #"{"chunk":[]}"#)
         transport.answer(
             .get, "/_matrix/client/v1/rooms/!space:fabric.test/hierarchy", status: 200,
             body: #"{"rooms":[{"room_id":"!space:fabric.test","num_joined_members":2,"world_readable":false,"guest_can_join":false,"children_state":[],"room_type":"m.space"}]}"#)
@@ -131,11 +130,8 @@ struct FormSheetCompositionTests {
     }
 
     /// Opens each form of `forms` in turn through the production composition of `open` and runs `shown` with its name
-    /// while its sheet shows: Join Room, New Group or Room, Room Info's Report Room and Add People, the space's Explore
-    /// Space, the password stage an account operation asks for, and Sign In Again from the soft-logout banner.
+    /// while its sheet shows: New Group or Room, Room Info's Report Room and Add People, the password stage an account operation asks for, and Sign In Again from the soft-logout banner.
     static func openEachForm(in open: OpenWindow, _ shown: @MainActor (String) async -> Void) async throws {
-        _ = await RoomFormsCompositionTests.form(in: open) { $0.perform(.joinRoom) }
-        await shown("directory")
         _ = await RoomFormsCompositionTests.form(in: open) { $0.perform(.newRoom) }
         await shown("new group")
         await open.openRoom(open.rooms[0])
@@ -145,11 +141,11 @@ struct FormSheetCompositionTests {
         await shown("report")
         _ = await RoomFormsCompositionTests.form(in: open) { ($0.inspector.shown as? RoomInfoController)?.invite(nil) }
         await shown("invite")
-        open.session.show(try RoomId("!space:fabric.test"), anchor: .liveEnd, thread: .main)
-        open.window.showRoomInfo()
-        await open.scene.settle { (open.window.inspector.shown as? RoomInfoController)?.buttons.contains(.explore) == true }
-        _ = await RoomFormsCompositionTests.form(in: open) { ($0.inspector.shown as? RoomInfoController)?.explore(nil) }
-        await shown("space explorer")
+        // The next form asks over no sheet: Add People, if still up, goes as Escape takes it.
+        if let sheet = open.window.form?.window {
+            await open.scene.settled { Self.pressEscape(in: sheet) }
+            _ = await open.scene.settleEnding { open.window.form == nil }
+        }
         let stages = open.session.settings.stages
         let request = UIAStageRequest(session: nil, step: .collectPassword(.user("ada")), previousAttempt: .none)
         let asking = open.scene.time.activity.root("test.stage") { _ = await stages.responder(for: .registration).respond(to: request) }

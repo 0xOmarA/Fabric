@@ -286,6 +286,8 @@ nonisolated package enum FormsCopy {
     package static let noResultsBody = "Check the spelling or try a new search."
     /// Request sent.
     package static let requestSent = "Request sent"
+    /// A row whose join is queued behind the server's limit and not answered yet (C-153), as Join All's report says it.
+    package static let joinQueued = "Will be joined shortly"
     /// A guest's caption on a row that would ask to join (3.16.2).
     package static let guestsCantAsk = "Guest accounts can't ask to join"
     /// A guest's row in a room whose `guest_can_join` is false (3.16.2).

@@ -25,7 +25,7 @@ struct AccountUIScopeCompositionTests {
     static let space = try! RoomId("!space-two:fabric.test")
 
     /// With the first account (B) and the second (A) signed in, A shows one of every kind of account UI: a View Source
-    /// window and a View Source read still in flight, Join Room's form, a verification window, Space Details, a person's
+    /// window and a View Source read still in flight, New Room's form, a verification window, Space Details, a person's
     /// profile card, a re-authentication still being prepared, Send Anyway's warning about a verified person, a Quick Look
     /// window, a call window and Settings' Privacy & Security with its Enter Recovery Key sheet, while B keeps its own View
     /// Source window, Quick Look window and Block Someone sheet. B's Send Anyway warning, asked about B's conversation,
@@ -87,8 +87,7 @@ struct AccountUIScopeCompositionTests {
         window.pane.openRow(try SignedOutAccountCompositionTests.mediaRow("$a-image:fabric.test", in: window), in: secondKey)
         await open.scene.settle { window.statistics.mediaFilesOpened == 2 }
         window.pane.perform(.sendAnyway, on: try Self.heldRow("second-held", naming: "Ava"), in: secondKey)
-        open.scene.transport.answer(.get, "/_matrix/client/v3/publicRooms", status: 200, body: #"{"chunk":[]}"#)
-        window.perform(.joinRoom)
+        window.perform(.newRoom)
         let reauthenticationGate = HeldGate()
         window.reauthenticationPreparation = { _, _ in
             await reauthenticationGate.pass()

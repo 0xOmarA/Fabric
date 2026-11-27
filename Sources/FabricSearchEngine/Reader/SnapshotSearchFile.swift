@@ -36,9 +36,9 @@ extension ReadTransaction: SearchMatchStore {
                     else {
                         throw .corrupt
                     }
-                    if let instances = probe.plan.checkedInstances(raw, text: row.text) {
-                        matched.append(
-                            MatchedRow(key: key, room: roomID, sender: senderID, kinds: SearchMessageKinds(rawValue: kinds), instances: instances))
+                    let rowKinds = SearchMessageKinds(rawValue: kinds)
+                    if let instances = probe.plan.checkedInstances(raw, text: row.text, kinds: rowKinds) {
+                        matched.append(MatchedRow(key: key, room: roomID, sender: senderID, kinds: rowKinds, instances: instances))
                     }
                 } else {
                     orphans.append(key)

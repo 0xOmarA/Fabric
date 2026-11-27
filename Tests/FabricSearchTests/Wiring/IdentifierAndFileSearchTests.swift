@@ -89,6 +89,55 @@ struct IdentifierAndFileSearchTests {
         await file.close()
     }
 
+    /// A file's name is found by any run of its parts and by the whole name (V3N-10, lead 2026-11-24): `notes-photo` finds
+    /// notes-photo-1.png and notes-photo-2.png; `notes-colour-tokens`, `colour-tokens` and the whole name find
+    /// notes-colour-tokens.txt; `notes` finds every file. A message's own words keep the identifier rule: `notes-photo`
+    /// does not find "old_notes-photo" written in a message.
+    @Test func aFileNameIsFoundByAnyRunOfItsParts() async throws {
+        // Arrange
+        let firstPhoto = Self.attachment("notes-photo-one", "m.image", "notes-photo-1.png", at: 106)
+        let secondPhoto = Self.attachment("notes-photo-two", "m.image", "notes-photo-2.png", at: 105)
+        let tokens = Self.attachment("notes-colour-tokens", "m.file", "notes-colour-tokens.txt", at: 104)
+        let plan = Self.attachment("notes-plan", "m.file", "notes-plan.txt", at: 103)
+        let written = TestEvent.text("written-identifier", "use old_notes-photo here", at: 102)
+        let file = try await Self.open([firstPhoto, secondPhoto, tokens, plan, written])
+        let pager = Self.pager(file)
+
+        // Act
+        let photos = try await Self.found("notes-photo", in: pager)
+        let whole = try await Self.found("notes-colour-tokens.txt", in: pager)
+        let withoutExtension = try await Self.found("notes-colour-tokens", in: pager)
+        let middle = try await Self.found("colour-tokens", in: pager)
+        let notes = try await Self.found("notes", in: pager)
+
+        // Assert
+        #expect(photos == [firstPhoto.id, secondPhoto.id])
+        #expect(whole == [tokens.id])
+        #expect(withoutExtension == [tokens.id])
+        #expect(middle == [tokens.id])
+        #expect(notes == [firstPhoto.id, secondPhoto.id, tokens.id, plan.id, written.id])
+        await file.close()
+    }
+
+    /// An image or file message named `name`.
+    private static func attachment(_ id: String, _ type: String, _ name: String, at timestamp: Int64) -> TestEvent {
+        TestEvent(
+            id: TestIDs.event(id), type: "m.room.message", timestamp: timestamp,
+            content: ["msgtype": .string(type), "body": .string(name), "url": .string("mxc://example.org/\(id.split(separator: "-").joined())")])
+    }
+
+    /// Every hit of the words `typed`, newest first, page after page.
+    private static func found(_ typed: String, in pager: any MessageSearchPaging) async throws -> [EventId] {
+        var events: [EventId] = []
+        var after: MessagePageCursor?
+        repeat {
+            let answer = try await Self.page(pager, query: Q.words(typed), sort: .newest, after: after)
+            events += answer.hits.map(\.event)
+            after = answer.next
+        } while after != nil && events.count < 20
+        return events
+    }
+
     /// Writes the messages with the move that populates the shipped search file.
     private static func open(_ events: [TestEvent]) async throws -> OpenedSearchFile {
         let room = try RoomId("!query-rule-fixture:example.org")

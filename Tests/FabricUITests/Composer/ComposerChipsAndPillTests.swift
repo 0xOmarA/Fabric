@@ -41,14 +41,15 @@ struct ComposerChipsAndPillTests {
         #expect(FabricColor.resolved(.fileTilePDF, in: .light).hex == 0xE12861 && FabricColor.resolved(.fileTileGeneric, in: .light).hex == 0x4A99CC)
     }
 
-    /// A known ceiling refuses the same draft through Send and Return while the chip explains the refusal.
+    /// A known ceiling refuses the same draft through Send and Return while the chip explains the refusal; the chip names
+    /// the server's limit in the server's own units (ledger V2N-10: a 24 MiB limit read "25.2 MB").
     @Test func oversizedAttachmentDisablesSendAndKeepsTheDraft() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
-        surface.attachmentLimit = { 100 }
+        surface.attachmentLimit = { 25_165_824 }
         surface.attachmentLimitReason = { _ in "File is larger than the server accepts." }
-        surface.fileSize = { _ in 101 }
+        surface.fileSize = { _ in 26_214_400 }
         let attachment = ComposerAttachment.file(URL(fileURLWithPath: "/notes.txt"))
 
         // Act
@@ -68,7 +69,7 @@ struct ComposerChipsAndPillTests {
 
         // Assert
         #expect(!send && !enabled && refusedCount == 1)
-        #expect(limit == ByteCountFormatter.string(fromByteCount: 100, countStyle: .file))
+        #expect(limit == "24 MB")
         #expect(hasVisibleLimit)
         #expect(issue.contains("notes.txt") && chip.accessibilityHelp()?.contains("larger") == true)
         #expect(retainedAttachments == [attachment])
