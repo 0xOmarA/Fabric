@@ -13,7 +13,8 @@ import Testing
 
 /// The details (DESIGN.md 3.13) rendered over the design corpus through `DesignScene`, light and dark: design-review's
 /// details sheet on its About and Members tabs (with a member's hover and an empty search), Bob's person page pushed from its Members tab,
-/// and, once Ava makes Noor an admin, its About tab with the Edit links and its Settings tab; the Fabric Team space's
+/// and, once Ava makes Noor an admin, its About tab with the Edit links, its Settings tab and its Members tab with
+/// Sam's request to join and its reason; the Fabric Team space's
 /// sheet; and Alice's one-to-one conversation with its profile panel in the right card, its Encryption page and its
 /// Shared Conversations page in each read state.
 /// The sheet renders at its regular width in its own window. The panel renders in the main window.
@@ -102,6 +103,18 @@ struct DetailsRenders {
                 let key = try RenderKey(surface: "s13", state: "group-settings", appearance: appearance, size: Self.sheetSize)
                 outputs.append(try await scene.render(RenderRequest(key: key), of: adminWindow, into: folder))
             }
+            // C-112: design-review takes requests to join, Sam asks with a reason, and the admin's Members tab shows it.
+            try await corpus.putState(as: .ava, in: room, type: "m.room.join_rules", content: ["join_rule": "knock"])
+            try await corpus.call(
+                .sam, .post, "knock/\(DesignCorpus.segment(room.rawValue))", body: ["reason": "I'm taking over the header capsules from Ben."])
+            await scene.operate("scene.requestMembersTab") { adminSheet.select(.members) }
+            try await scene.settle("Sam's request on the Members tab") {
+                (window.details.feed?.shown?.groups ?? []).contains { group in group.members.contains { $0.request != nil } }
+            }
+            for appearance in RenderSet.a.appearances {
+                let key = try RenderKey(surface: "s13", state: "group-members-request", appearance: appearance, size: Self.sheetSize)
+                outputs.append(try await scene.render(RenderRequest(key: key), of: adminWindow, into: folder))
+            }
             await scene.operate("scene.closeAdmin") { window.perform(.toggleInspector) }
             let space = try #require(manifest.rooms[.fabricTeam])
             await scene.operate("scene.spaceDetails") { window.showSpaceDetails(space) }
@@ -148,7 +161,7 @@ struct DetailsRenders {
         }
 
         // Assert
-        #expect(run.value.outputs.count == 27)
+        #expect(run.value.outputs.count == 29)
         for output in run.value.outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
         }
