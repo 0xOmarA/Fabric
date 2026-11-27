@@ -165,9 +165,11 @@ package final class DetailsMembersView: DetailsMembersSurface {
             if moreChanged {
                 askedForMore = false
             }
-            for index in next.indices where next[index] != old[index] {
+            let changed = next.indices.filter { next[$0] != old[$0] }
+            for index in changed {
                 redraw(row: index)
             }
+            noteHeights(of: changed)
             return
         }
         askedForMore = false
@@ -186,6 +188,7 @@ package final class DetailsMembersView: DetailsMembersSurface {
             for index in change.changed {
                 redraw(row: index)
             }
+            noteHeights(of: Array(change.changed))
         } else {
             hoveredRow = nil
             table.reloadData()
@@ -305,6 +308,22 @@ package final class DetailsMembersView: DetailsMembersSurface {
                 default: false
                 }
             }
+    }
+
+    /// Measures the member rows at `indexes` again after they took new content in place: a request's answers or reason
+    /// arriving change how its reason wraps, and the row grows or shrinks with it in the same frame (C-112: the row kept
+    /// the height measured before Approve and Decline took their room, and cut the reason short).
+    private func noteHeights(of indexes: [Int]) {
+        let members = IndexSet(indexes.filter { index in
+            guard rows.indices.contains(index), case .member = rows[index] else {
+                return false
+            }
+            return true
+        })
+        guard !members.isEmpty else {
+            return
+        }
+        RowHeightChange.commit { table.noteHeightOfRows(withIndexesChanged: members) }
     }
 
     /// Draws row `row` again for its new content: a member's cell takes the member in place, a line is made again; a row
