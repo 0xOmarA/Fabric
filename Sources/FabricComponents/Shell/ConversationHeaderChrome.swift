@@ -10,6 +10,11 @@ package final class ConversationHeaderChrome: NSView {
     package static let compactTabSide: CGFloat = 28
     /// Clear space after the title and its chevron.
     package static let titleGap: CGFloat = 12
+    /// The room a long name leaves the topic beside it (C-414), down to the name's own floor: a room whose name fills the
+    /// header still shows the start of its topic, as one with a short name does.
+    package static let topicReserve: CGFloat = 160
+    /// The narrowest card that shows a topic at all.
+    package static let topicCardMinimum: CGFloat = 600
     /// The name width that a visible privacy badge must leave.
     package static let minimumNameForBadge: CGFloat = 120
     /// Radius of the title hover treatment.
