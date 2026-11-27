@@ -1,6 +1,7 @@
 import AppKit
 import FabricCore
 import FabricPresentation
+import FabricTextLayout
 import FabricUI
 import Foundation
 import Testing
@@ -11,8 +12,8 @@ import Testing
 @MainActor
 @Suite
 struct SearchPageFoldedMatchTests {
-    /// Mistake: a folded card showing its first three lines when its only match lies past them, or marking a match it
-    /// folds away, which draws a mark with no word in it.
+    /// Mistake: a folded card showing its first three lines when its only match lies past them, marking a match it
+    /// folds away (a mark with no word in it), or drawn by another design than the card whose match is in its opening.
     @Test func aFoldedCardShowsItsMatchAndNeverAMarkWithoutItsWord() async throws {
         // Arrange
         let filler = Array(repeating: "The quarterly review covers every region, the sales scripts and the support macros.", count: 8)
@@ -34,16 +35,19 @@ struct SearchPageFoldedMatchTests {
         let late = try #require(page.cards.first { $0.result.record.event == lateEvent })
         let early = try #require(page.cards.first { $0.result.record.event == earlyEvent })
         late.layoutSubtreeIfNeeded()
-        let excerpt = late.body.shown
-        let marked = late.excerpt.map { shown in shown.marked.map { (shown.text.string as NSString).substring(with: $0) } } ?? []
+        let shown = late.row.textView.text
+        let marked = late.row.textView.matchedRanges
+        let string = (shown?.attributedString.string ?? "") as NSString
+        let shownLines = shown?.lines ?? []
+        let markShown = marked.allSatisfy { range in shownLines.contains { $0.range.utf16Range.contains(range.lowerBound.utf16Offset) } }
 
         // Assert
         #expect(rested)
-        #expect(!late.drawsRow)
-        #expect(marked == ["pricing"])
-        #expect(excerpt.string == late.excerpt?.text.string)
-        #expect(excerpt.string.contains("Show More"))
-        #expect(early.drawsRow)
+        #expect(late.drawsRow && early.drawsRow, "both are drawn by the one row")
+        #expect(late.folded && early.folded)
+        #expect(marked.map { string.substring(with: NSRange($0.utf16Range)) } == ["pricing"])
+        #expect(markShown, "the mark is on a line the folded card shows")
+        #expect(shownLines.count == SearchPageMetrics.bodyLines)
         #expect(early.row.textView.matchedRanges.count == 1)
     }
 }

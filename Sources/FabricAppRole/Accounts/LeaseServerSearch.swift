@@ -42,4 +42,14 @@ package struct LeaseServerSearch: ServerSearchSource {
         }
         return try await source.search(request)
     }
+
+    /// Asks the current lease's reading of public rooms not joined for a pass and waits for its first round, at most
+    /// `PublicReadingBoard.searchWait` (OWNER-5); nil when no reading runs in this process (no lease here, the agent, or the
+    /// history sync off).
+    package func publicRooms() async -> PublicReadingWait? {
+        guard let runtime = await coordinator.runtime(of: account), let round = runtime.publicReading.ask() else {
+            return nil
+        }
+        return await runtime.publicReading.waitForRound(round, within: PublicReadingBoard.searchWait, time: time)
+    }
 }

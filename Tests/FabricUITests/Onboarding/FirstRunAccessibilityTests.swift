@@ -83,11 +83,11 @@ struct FirstRunAccessibilityTests {
 
         // Assert
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
-        let verify = "\(SetupCopy.verifyTitle), Step 1 of 2"
-        let recovery = "\(L10n.firstRunRecoveryTitle()), Step 1 of 2"
-        let notify = "\(SetupCopy.notifyTitle), Step 2 of 2"
-        let background = "\(SetupCopy.loginItemsTitle), Step 2 of 2"
-        let keepSafe = "\(SetupCopy.keepSafeTitle), Step 2 of 3"
+        let verify = "\(SetupCopy.verifyTitle), Step 1 of 3"
+        let recovery = "\(L10n.firstRunRecoveryTitle()), Step 1 of 3"
+        let notify = "\(SetupCopy.notifyTitle), Step 2 of 3"
+        let background = "\(SetupCopy.loginItemsTitle), Step 3 of 3"
+        let keepSafe = "\(SetupCopy.keepSafeTitle), Step 2 of 4"
         #expect(headings == [verify, verify, recovery, recovery, notify, background, SetupCopy.doneTitle, keepSafe, keepSafe, keepSafe, keepSafe])
         #expect(skipsKeepSafe == .notify)
         #expect(first.poster.announcements == [

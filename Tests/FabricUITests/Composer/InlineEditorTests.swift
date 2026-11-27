@@ -439,4 +439,25 @@ struct InlineEditorTests {
         #expect(editor.view.accessibilityRole() == .group)
         #expect(editor.view.accessibilityLabel() == L10n.composerEditLabel())
     }
+
+    /// Ledger A53: a disabled Save keeps its title at 4.5:1 on its disabled fill, light and dark. AppKit halves a disabled
+    /// button's title on top of the `primaryDisabledText` role, which left it near 2.3:1; the title's strongest pixel is
+    /// measured against the button's own fill.
+    @Test(arguments: [false, true])
+    func disabledSaveKeepsItsTitleReadable(dark: Bool) throws {
+        // Arrange
+        let button = InlineEditorButton(title: "Save", style: .primary)
+        button.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        button.frame = CGRect(origin: .zero, size: button.intrinsicContentSize)
+        button.isEnabled = false
+
+        // Act
+        let grid = try PixelGrid(GalleryRenderer.bitmap(of: button))
+        let fill = grid.colour(atPoint: CGPoint(x: 3, y: button.bounds.midY))
+        let strongest = (0..<grid.height).flatMap { y in (0..<grid.width).map { grid[x: $0, y: y] } }
+            .filter { $0.alpha > 0.99 }.map { $0.contrast(with: fill) }.max() ?? 0
+
+        // Assert
+        #expect(strongest >= 4.5, "the title's strongest pixel is \(strongest):1 on \(fill)")
+    }
 }

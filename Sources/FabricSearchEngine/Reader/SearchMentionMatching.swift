@@ -101,7 +101,9 @@ extension ReadTransaction {
                     guard let decoded = try? MatchInstances(blob: row.instances) else {
                         throw .corrupt
                     }
-                    guard let checked = probe.plan.checkedInstances(decoded, text: row.identifierBody) else { continue }
+                    guard let checked = probe.plan.checkedInstances(decoded, text: row.identifierBody, kinds: SearchMessageKinds(rawValue: row.kinds)) else {
+                        continue
+                    }
                     instances = checked
                 } else {
                     instances = []

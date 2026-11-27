@@ -529,6 +529,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Title of a room named after its members when more members exist than the names shown: the joined names, then the count of the others.
     case roomTitleNamesAndOthers
 
+    /// A conversation's title when it has no name, address or people to name it by; never its room ID (the owner's report of 2026-11-24).
+    case roomTitleUnnamed
+
     /// Title of a room that has no other members.
     case roomTitleEmpty
 
@@ -4968,6 +4971,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Coverage note while the index is being prepared; the share is written with its percent sign ("62%").
     case searchPageCoverageIndexing
 
+    /// Coverage note while the public conversations of the account's server that it has not joined are still being read, so this answer may miss some of their messages.
+    case searchPageCoveragePublicReading
+
     /// Coverage note while the server is searched for older unencrypted messages.
     case searchPageCoverageServerSearching
 
@@ -6348,8 +6354,20 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The room preview sheet: the line when the server refuses to show the room.
     case roomPreviewNotAllowed
 
+    /// The room preview: the line when the server could not be reached to look the conversation up (C-299).
+    case roomPreviewLookupUnreachable
+
+    /// The room preview: the line when the server answered the conversation's lookup with a refusal (C-299).
+    case roomPreviewLookupRefused
+
     /// The room preview sheet: VoiceOver's name for the list of recent messages shown before joining.
     case roomPreviewRecentMessages
+
+    /// The room preview: the quiet line when the room's history was read and holds no messages yet.
+    case roomPreviewNoMessages
+
+    /// The room preview: what VoiceOver reads for the placeholder drawn while the conversation or its messages are read (C-18).
+    case roomPreviewLoading
 
     /// The space browser: a row's context menu item that takes the conversation out of the space.
     case spaceRemoveFromSpace
@@ -8748,6 +8766,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                 .literal(" others"),
             ])
+        case .roomTitleUnnamed:
+            return L10nTemplate(segments: [
+                .literal("Unnamed conversation"),
+            ])
         case .roomTitleEmpty:
             return L10nTemplate(segments: [
                 .literal("Empty room"),
@@ -10547,7 +10569,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .messageMenuReport:
             return L10nTemplate(segments: [
-                .literal("Report Message…"),
+                .literal("Report message…"),
             ])
         case .detailsApproveRequest:
             return L10nTemplate(segments: [
@@ -15217,6 +15239,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" of messages are searchable so far."),
             ])
+        case .searchPageCoveragePublicReading:
+            return L10nTemplate(segments: [
+                .literal("Public conversations you haven't joined are still being read, so some of their messages may be missing."),
+            ])
         case .searchPageCoverageServerSearching:
             return L10nTemplate(segments: [
                 .literal("Searching older messages on "),
@@ -17261,9 +17287,25 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("You can't preview this conversation"),
             ])
+        case .roomPreviewLookupUnreachable:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't reach the server to look up this conversation"),
+            ])
+        case .roomPreviewLookupRefused:
+            return L10nTemplate(segments: [
+                .literal("The server didn't answer the lookup of this conversation"),
+            ])
         case .roomPreviewRecentMessages:
             return L10nTemplate(segments: [
                 .literal("Recent messages"),
+            ])
+        case .roomPreviewNoMessages:
+            return L10nTemplate(segments: [
+                .literal("No messages yet"),
+            ])
+        case .roomPreviewLoading:
+            return L10nTemplate(segments: [
+                .literal("Loading the conversation"),
             ])
         case .spaceRemoveFromSpace:
             return L10nTemplate(segments: [
@@ -21494,6 +21536,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomTitleNamesAndOthers(names: UserText, others: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(.roomTitleNamesAndOthers, arguments: [.user(names), .integer(others)])
+    }
+
+    /// A conversation's title when it has no name, address or people to name it by; never its room ID (the owner's report of 2026-11-24).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomTitleUnnamed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomTitleUnnamed, arguments: [])
     }
 
     /// Title of a room that has no other members.
@@ -33741,6 +33791,14 @@ package enum L10n {
         resolver.render(.searchPageCoverageIndexing, arguments: [.plain(share)])
     }
 
+    /// Coverage note while the public conversations of the account's server that it has not joined are still being read, so this answer may miss some of their messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageCoveragePublicReading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageCoveragePublicReading, arguments: [])
+    }
+
     /// Coverage note while the server is searched for older unencrypted messages.
     ///
     /// - Parameters:
@@ -37557,12 +37615,44 @@ package enum L10n {
         resolver.render(.roomPreviewNotAllowed, arguments: [])
     }
 
+    /// The room preview: the line when the server could not be reached to look the conversation up (C-299).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewLookupUnreachable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewLookupUnreachable, arguments: [])
+    }
+
+    /// The room preview: the line when the server answered the conversation's lookup with a refusal (C-299).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewLookupRefused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewLookupRefused, arguments: [])
+    }
+
     /// The room preview sheet: VoiceOver's name for the list of recent messages shown before joining.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomPreviewRecentMessages(resolver: L10nResolver = .main) -> String {
         resolver.render(.roomPreviewRecentMessages, arguments: [])
+    }
+
+    /// The room preview: the quiet line when the room's history was read and holds no messages yet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewNoMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewNoMessages, arguments: [])
+    }
+
+    /// The room preview: what VoiceOver reads for the placeholder drawn while the conversation or its messages are read (C-18).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewLoading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewLoading, arguments: [])
     }
 
     /// The space browser: a row's context menu item that takes the conversation out of the space.

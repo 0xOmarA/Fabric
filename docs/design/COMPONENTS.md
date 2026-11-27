@@ -48,9 +48,10 @@ action gap and capped preview. Drawing, control placement and VoiceOver all read
 The layout also draws the card and question. Its destructive action uses the shared native button face and the
 C68 focus halo. The host keeps the modal key cycle and the confirmation callback.
 
-## Space browser and Join All
+## Conversation browsers and Join All
 
-`SpaceBrowserLayout` keeps the header, scrollable directory and footer on one measure. `SpaceGroupDisclosure`
+`SpaceBrowserLayout` keeps the header and action band visible around a scrollable column in the public directory,
+room preview and space browser. `SpaceGroupDisclosure`
 handles pointer, keyboard and VoiceOver activation and keeps hover and focus on the same plate. `SpaceJoinAllLayout`
 fits the pending and confirmation cards and caps the scrollable room list at eight visible rows.
 
@@ -444,8 +445,9 @@ button tooltip and accessibility help follow the same original download.
 ## Files tab layout
 
 `FilesTabSurface` fits the gallery, waiting placeholders and content states under the same 44 pt navigation row.
-Document placeholders share the loaded rows' 64 pt pitch. `FilesCollectionView` keeps the leading visible tile
-anchored through a column change, and the current filter supplies the count and empty-state wording.
+Document placeholders share the loaded rows' 64 pt pitch. `FilesCollectionView` takes a column change in
+one frame, with no transition, and keeps the leading visible tile anchored through it; the current filter supplies
+the count and empty-state wording.
 
 ## Native media preview
 

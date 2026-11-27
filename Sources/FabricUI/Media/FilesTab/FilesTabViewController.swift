@@ -180,7 +180,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         scrolling = NotificationObservation(
             center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost
         ) { [weak self] in
-            guard let self, !grid.isReflowing else { return }
+            guard let self else { return }
             hover.recompute(.scroll)
         }
         scroll.frame = gridArea.bounds
@@ -202,7 +202,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
 
     /// Sizes the items and keeps the leading tile in place when a resize adds or removes a column.
     private func sizeItems(width: CGFloat) {
-        guard !grid.isReflowing, let layout = grid.collectionViewLayout as? NSCollectionViewFlowLayout else { return }
+        guard let layout = grid.collectionViewLayout as? NSCollectionViewFlowLayout else { return }
         let prior = lastGrid
         let visual = segment == .photosAndVideos ? FileGridGeometry(width: width) : nil
         lastGrid = visual
@@ -221,22 +221,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
             clip.scroll(to: clip.constrainBoundsRect(nextBounds).origin)
             self.scroll.reflectScrolledClipView(clip)
         }
-        if let visual, let prior, prior.columns != visual.columns, !shownEntries.isEmpty,
-           FormKit.window(of: grid)?.isVisible == true, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            grid.reflow(to: FilesCollectionView.flowLayout(itemSize: size), duration: MotionToken.standard.seconds,
-                        restoreAnchor: restoreAnchor) { [weak self] in
-                guard let self else { return }
-                sizeItems(width: gridArea.bounds.width)
-                if !grid.isReflowing { hover.recompute(.layout) }
-            }
-        } else {
-            if layout.itemSize != size {
-                layout.itemSize = size
-            } else {
-                layout.invalidateLayout()
-            }
-            restoreAnchor()
-        }
+        grid.reflow(itemSize: size, restoreAnchor: restoreAnchor)
     }
 
     /// Makes the cell of `id`.
@@ -654,7 +639,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
                 FabricColor.resolved(SkeletonSurface.card.role, in: DesignAppearance(native)).color
             }
         case .empty:
-            shown =
+            let empty =
                 switch (segment, visualFilter) {
                 case (.photosAndVideos, .videos):
                     TextStateView(title: MediaStrings.noVideos, body: MediaStrings.noVideosBody, appearance: appearance)
@@ -664,16 +649,22 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
                     TextStateView(title: MediaStrings.noPhotosOrVideos, body: MediaStrings.noPhotosBody, appearance: appearance)
                 case (.documents, _): TextStateView(title: MediaStrings.noDocuments, body: MediaStrings.noDocumentsBody, appearance: appearance)
                 }
+            // As high on the tab as Pins' empty words, measured over the whole tab (the owner saw them at two heights).
+            empty.placement = .highOnTheField
+            shown = empty
         case .failed:
             let retry = StateAction(title: MediaStrings.tryAgain) { [weak self] in self?.model.refresh() }
             shown = TextStateView(title: MediaStrings.filesReadFailed, body: MediaStrings.filesReadFailedBody, actions: [retry], appearance: appearance)
         }
         scroll.isHidden = shown != nil
         gridArea.isHidden = shown != nil
+        let coversTheTab = if case .empty = state { true } else { false }
         if let shown {
-            view.addSubview(shown)
+            // Under the segments and the filter, which stay where they are and take their clicks over an empty tab.
+            view.addSubview(shown, positioned: coversTheTab ? .below : .above, relativeTo: nil)
             stateView = shown
         }
+        (view as? FilesTabSurface)?.stateCoversTheTab = coversTheTab
         (view as? FilesTabSurface)?.stateView = shown
         showsNothingYet =
             switch state {

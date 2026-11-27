@@ -5,6 +5,7 @@ internal import FabricProtocol
 package import FabricRuntime
 package import FabricPresentation
 internal import FabricSearch
+internal import Foundation
 package import FabricStore
 package import FabricSync
 package import FabricUI
@@ -102,9 +103,11 @@ nonisolated package struct RoomAdminBackends: Sendable {
         RoomUpgrader(user: user, readers: readers, feed: feed, commands: commands)
     }
 
-    /// The space explorer.
-    package var spaces: any SpaceBrowsing {
-        HierarchyBrowser(account: account, user: user, commands: commands, readers: readers, sender: sender, owner: owner, time: time)
+    /// The space explorer for an account whose token is of `access`.
+    package func spaces(access: TokenAccess) -> any SpaceBrowsing {
+        HierarchyBrowser(
+            account: account, user: user, commands: commands, readers: readers, sender: sender, owner: owner, time: time,
+            joins: JoinWatch(readers: readers, feed: feed, own: user, access: access))
     }
 
     /// Room Settings' Permissions, addresses, directory listing, server ACL and policy server (W14.10).
@@ -349,6 +352,8 @@ nonisolated private struct HierarchyBrowser: SpaceBrowsing {
     let owner: OwnerAccess
     /// The process's clocks.
     let time: TimeSource
+    /// Follows a join until the store shows the membership or the server refuses it.
+    let joins: JoinWatch
 
     /// The first page of `space` (the cached pages, refetched when stale), or the page after `after`.
     func children(of space: RoomId, after: String?) async -> SpaceChildrenAnswer {
@@ -371,19 +376,21 @@ nonisolated private struct HierarchyBrowser: SpaceBrowsing {
         let shown = walk.ordered.filter { fresh.contains($0.room.roomId) && !earlier.contains($0.room.roomId) && $0.room.roomId != space }
         let allowed = shown.flatMap { Self.rooms(in: $0.room.allowedRoomIds) }
         let memberships = await ownMemberships(among: shown.map(\.room.roomId) + allowed)
+        let looks = await joinedLooks(of: shown.map(\.room.roomId).filter { memberships.joined.contains($0) })
         let stored = await storedVia(of: shown.filter { $0.via.isEmpty }, below: space)
         let names = Dictionary(pages.rooms.compactMap { room in room.name.map { (room.roomId, UserText($0)) } }, uniquingKeysWith: { first, _ in first })
         let children = shown.map { entry in
             let room = entry.room
             let allowedRooms = Self.rooms(in: room.allowedRoomIds)
             let others = allowedRooms.filter { $0 != space }
+            let look = looks[room.roomId]
             return SpaceChild(
-                id: room.roomId, name: room.name.map(UserText.init), topic: room.topic.map(UserText.init),
+                id: room.roomId, name: Self.name(of: room, look: look), topic: room.topic.map(UserText.init),
                 memberCount: Int(clamping: room.numJoinedMembers), isSpace: room.roomType == .string("m.space"),
                 joined: memberships.joined.contains(room.roomId), via: entry.via.isEmpty ? stored[room.roomId] ?? [] : entry.via,
                 joinRule: room.joinRule.map(JoinRule.init(wireValue:)), allowedRooms: allowedRooms,
                 inAllowedRoom: others.contains { memberships.joined.contains($0) }, allowedName: others.lazy.compactMap { names[$0] }.first,
-                knocked: memberships.knocked.contains(room.roomId))
+                knocked: memberships.knocked.contains(room.roomId), face: look?.face, photo: look?.photo)
         }
         let next: String? =
             switch pages.continuation {
@@ -392,6 +399,35 @@ nonisolated private struct HierarchyBrowser: SpaceBrowsing {
             }
         let own = pages.rooms.first { $0.roomId == space }
         return .page(SpaceChildrenPage(children: children, nextBatch: next, spaceAddress: own?.canonicalAlias?.rawValue))
+    }
+
+    /// A child's name as a person reads it (the owner's report of 2026-11-24): a conversation the account is in as the
+    /// sidebar names it (`look`, the one rule of `RoomTitle`); one it is not in by the name the server gives, else its main
+    /// address without "#" and server; nil when it has neither, which the list shows as "Unnamed conversation". Never
+    /// the room ID.
+    static func name(of room: GetSpaceHierarchyResponseRooms, look: ConversationLook?) -> UserText? {
+        if let look {
+            return UserText(RoomListText.title(look.title, locale: .current))
+        }
+        guard room.name?.isEmpty == false || room.canonicalAlias != nil else {
+            return nil
+        }
+        return UserText(RoomListText.unjoinedName(room.name, address: room.canonicalAlias?.rawValue))
+    }
+
+    /// How the account's joined `rooms` look in the sidebar, by room; a room the store holds no summary of is left out.
+    private func joinedLooks(of rooms: [RoomId]) async -> [RoomId: ConversationLook] {
+        let user = user
+        let found = try? await readers.read { snapshot throws(StoreFailure) -> [RoomId: ConversationLook] in
+            var looks: [RoomId: ConversationLook] = [:]
+            for room in rooms {
+                if let look = try ConversationLook.read(room, own: user, locale: .current, in: snapshot) {
+                    looks[room] = look
+                }
+            }
+            return looks
+        }.value
+        return found ?? [:]
     }
 
     /// The room IDs of a chunk's `allowed_room_ids` (v1.15), skipping entries that are not room IDs; none when absent.
@@ -409,8 +445,42 @@ nonisolated private struct HierarchyBrowser: SpaceBrowsing {
 
     /// Queues the join of `child` through the servers its edge names (`appendices.md`: via values "are intended to be
     /// passed along on the ... /join/{roomIdOrAlias} API").
+    /// How long a join is followed before it is reported queued: File › Join Room's wait.
+    static let outcomeWait = Duration.seconds(10)
+
+    /// Queues the join of `child` and follows it for `outcomeWait`, as File › Join Room does: joined once
+    /// the store shows the membership, refused when the server refuses it, queued only when the wait passed first, so a
+    /// row says Joined only after the server answered (C-153).
     func join(_ child: SpaceChild) async -> JoinAnswer {
-        await submit(MembershipCommand(room: child.id, action: .join(via: child.via)), of: child)
+        let receipt: CommandReceipt
+        do {
+            receipt = try await commands.submit(
+                try RoomCommands.command(MembershipCommand(room: child.id, action: .join(via: child.via)), lane: .serial(.room(child.id))))
+        } catch {
+            Log.ui.error("a join could not be recorded: \(cases: error)")
+            return .failed(.storage)
+        }
+        let intent = IntentID(receipt.id)
+        let joins = joins
+        let room = child.id
+        let activity = Activity.current
+        let clock = OpenedClock(time.continuous, activity: activity)
+        return await withTrackedTaskGroup(in: activity, of: JoinAnswer.self) { group in
+            group.addTask("spaces.joinOutcome") {
+                switch await joins.end(of: intent, in: room, known: .otherOrUnknown) {
+                case .joined: .joined
+                case .refused(let refusal): .refused(refusal)
+                case .stoppedWaiting: .queued
+                }
+            }
+            group.addTask("spaces.joinWait") {
+                try? await clock.sleep(for: Self.outcomeWait)
+                return .queued
+            }
+            let first = await group.next() ?? .queued
+            group.cancelAll()
+            return first
+        }
     }
 
     /// Queues the knock on `child` through the servers its edge names, with the person's message as its `reason`.

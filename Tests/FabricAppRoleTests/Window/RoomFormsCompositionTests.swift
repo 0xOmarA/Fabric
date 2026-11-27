@@ -170,27 +170,103 @@ struct RoomFormsCompositionTests {
         let info = try #require(open.window.inspector.shown as? RoomInfoController)
 
         // Act
-        let form = await Self.form(in: open, pressing: { _ in info.explore(nil) })
-        guard case .spaceExplorer(let model) = form else {
+        await open.scene.settled { info.explore(nil) }
+        guard let page = open.window.spaceBrowserPage else {
             Issue.record("the space explorer is not shown")
             await open.close()
             return
         }
+        let model = page.model
         await open.scene.settle { model.state.activity == .idle && (!model.state.children.isEmpty || model.state.notice != nil) }
         let rest = await open.scene.rest()
         let state = model.state
         let requests = open.scene.transport.count(.get, path)
-        let spaceName = (open.window.form?.window.contentViewController as? SpaceBrowserPageController)?.spaceName
+        let spaceName = page.spaceName
+        let inCard = page.view.isDescendant(of: open.window.conversationCard.view) && open.window.form == nil
         await open.close()
 
         // Assert
         #expect(info.buttons.contains(.explore))
+        #expect(inCard)
         #expect(spaceName == "Work")
         #expect(rest == .resting)
         #expect(state.notice == nil)
         #expect(state.children.map(\.id) == [open.rooms[0], try RoomId("!other:fabric.test")])
         #expect(state.children.map(\.joined) == [true, false])
         #expect(requests == 1)
+    }
+
+    /// Browse Conversations opens in the conversation card, not a sheet (A101), and Escape returns the card to the
+    /// conversation it showed before, with nothing joined.
+    @Test func spaceBrowserOpensInTheCardAndEscapeReturnsToTheConversation() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, space: "Work", spaceChildren: [0])
+        await open.waitUntilOwned()
+        let space = try RoomId("!space:fabric.test")
+        open.scene.transport.answer(
+            .get, "/_matrix/client/v1/rooms/!space:fabric.test/hierarchy", status: 200,
+            body: #"{"rooms":[{"room_id":"!space:fabric.test","num_joined_members":2,"world_readable":false,"guest_can_join":false,"children_state":[],"room_type":"m.space"},{"room_id":"!other:fabric.test","name":"Other","num_joined_members":5,"world_readable":true,"guest_can_join":false,"children_state":[]}]}"#)
+        await open.openRoom(open.rooms[0])
+        let window = try #require(open.window.window)
+        open.session.show(space, anchor: .liveEnd, thread: .main)
+        open.window.showRoomInfo()
+        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
+        let info = try #require(open.window.inspector.shown as? RoomInfoController)
+
+        // Act
+        await open.scene.settled { info.explore(nil) }
+        let page = try #require(open.window.spaceBrowserPage)
+        await open.scene.settle { page.model.state.activity == .idle && !page.model.state.children.isEmpty }
+        let inCard = page.view.isDescendant(of: open.window.conversationCard.view)
+        let noSheet = open.window.form == nil && window.attachedSheet == nil
+        let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+            characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)
+        if let event { window.sendEvent(event) }
+        let closed = open.window.spaceBrowserPage == nil
+        let shown = open.session.shownRoom
+        let joins = open.scene.transport.count(.post, "/_matrix/client/v3/join/!other:fabric.test")
+        await open.close()
+
+        // Assert
+        #expect(inCard)
+        #expect(noSheet)
+        #expect(closed)
+        #expect(shown == space)
+        #expect(joins == 0)
+    }
+
+    /// Browse Conversations from the rail's Space menu, while another conversation is shown, names the space's topic in
+    /// the browser's second header row, as the list's header does (A102).
+    @Test func spaceBrowserFromTheRailShowsTheSpacesTopic() async throws {
+        // Arrange
+        let space = try RoomId("!space:fabric.test")
+        let topic = "Compare the first print corrections"
+        let open = try await OpenWindow.launch(rooms: 1, space: "Work", spaceChildren: [0]) { scene, account in
+            let topicState = SceneState(type: "m.room.topic", content: #"{"topic":"\#(topic)\nSecond line"}"#)
+            try await scene.join([SceneRoom(room: space, name: "Work", children: [try RoomId("!room0:fabric.test")], state: [topicState])], in: account.key)
+        }
+        await open.waitUntilOwned()
+        open.scene.transport.answer(.get, "/_matrix/client/v1/rooms/!space:fabric.test/hierarchy", status: 200, body: #"{"rooms":[]}"#)
+        await open.openRoom(open.rooms[0])
+        _ = open.session.selectSpace(try #require(SpaceSlot(rawValue: 1)))
+        await open.scene.settle {
+            if case .space(space, _, let shown) = open.session.list.scope { return shown != nil }
+            return false
+        }
+        let menu = open.window.spaceMenu(of: space)
+        let browse = try #require(menu.items.firstIndex { $0.title == L10n.spaceMenuBrowse() })
+
+        // Act
+        await open.scene.settled { menu.performActionForItem(at: browse) }
+        let page = try #require(open.window.spaceBrowserPage)
+        page.view.layoutSubtreeIfNeeded()
+        let texts = FirstClickTests.views(of: NSTextField.self, in: page.view).map(\.stringValue)
+        await open.close()
+
+        // Assert
+        #expect(page.topic == topic)
+        #expect(texts.contains(topic))
     }
 
     /// The space browser over the wire (DESIGN.md 3.16.3): the `/hierarchy` chunks' `join_rule` and `allowed_room_ids`
@@ -212,8 +288,8 @@ struct RoomFormsCompositionTests {
         open.window.showRoomInfo()
         await open.scene.settle { open.window.inspector.shown is RoomInfoController }
         let info = try #require(open.window.inspector.shown as? RoomInfoController)
-        let form = await Self.form(in: open, pressing: { _ in info.explore(nil) })
-        guard case .spaceExplorer(let model) = form else {
+        await open.scene.settled { info.explore(nil) }
+        guard let model = open.window.spaceBrowserPage?.model else {
             Issue.record("the space explorer is not shown")
             await open.close()
             return
@@ -247,8 +323,8 @@ struct RoomFormsCompositionTests {
         await open.waitUntilOwned()
         await open.openRoom(open.rooms[1])
         open.scene.transport.answer(.get, "/_matrix/client/v3/publicRooms", status: 200, body: #"{"chunk":[]}"#)
-        _ = await Self.form(in: open, pressing: { $0.perform(.joinRoom) })
-        let page = try #require(open.window.form?.window.contentViewController as? DirectoryPageController)
+        await open.scene.settled { open.window.perform(.joinRoom) }
+        let page = try #require(open.window.directoryPage)
         let link = RoomLink(room: .room(open.rooms[0]), event: nil, via: [], intent: .open)
 
         // Act
@@ -265,10 +341,10 @@ struct RoomFormsCompositionTests {
 
     /// A request to join that someone refused shows in File › Join Room's directory from the account's store (DESIGN.md
     /// 3.16.2, [C60]): a room whose stored state holds the account's knock and then Alice's leave over it (its
-    /// `unsigned.prev_content` a `knock`) reads "Your request to join wasn't accepted" with Ask Again, while a room whose
-    /// knock the account withdrew itself offers Ask to Join as before. The store, the account's directory backend and the
+    /// `unsigned.prev_content` a `knock`) reads "Your request to join wasn't accepted", while a room whose
+    /// knock the account withdrew itself reads as available to ask again. Both open the preview. The store, the account's directory backend and the
     /// page's rows are the production ones; only the server's list is scripted.
-    @Test func directoryRowOfARefusedRequestOffersAskAgain() async throws {
+    @Test func directoryRowOfARefusedRequestShowsItsStanding() async throws {
         // Arrange
         let refused = try RoomId("!refused:fabric.test")
         let withdrawn = try RoomId("!withdrawn:fabric.test")
@@ -289,13 +365,13 @@ struct RoomFormsCompositionTests {
 
         // Act
         await open.scene.settled { open.window.perform(.joinRoom) }
-        guard case .directory(let model) = open.window.form?.kind else {
+        guard let model = open.window.directoryPage?.model else {
             Issue.record("the directory is not shown")
             await open.close()
             return
         }
         await open.scene.settle { model.state.rooms.count == 2 && model.state.activity == .idle && model.isSettled }
-        let page = try #require(open.window.form?.window.contentViewController as? DirectoryPageController)
+        let page = try #require(open.window.directoryPage)
         let rooms = model.state.rooms.sorted { $0.id.rawValue < $1.id.rawValue }
         let offers = rooms.map(model.offer(for:))
         let captions = offers.map(DirectoryRowsText.caption)
@@ -309,7 +385,7 @@ struct RoomFormsCompositionTests {
         #expect(standing[withdrawn] == nil)
         #expect(offers == [.requestNotAccepted, .askToJoin])
         #expect(captions == ["Your request to join wasn't accepted", nil])
-        #expect(buttons == [[FormsCopy.askAgain], [FormsCopy.askToJoin]])
+        #expect(buttons == [[FormsCopy.view], [FormsCopy.view]])
     }
 
     /// Cancel Request removes the pending visit after success and returns with a short confirmation.

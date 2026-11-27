@@ -585,6 +585,9 @@
 /* @args names:user, others:int */
 "roomTitleNamesAndOthers" = "%1$@ and %2$d others";
 
+/* A conversation's title when it has no name, address or people to name it by; never its room ID (the owner's report of 2026-11-24). */
+"roomTitleUnnamed" = "Unnamed conversation";
+
 /* Title of a room that has no other members. */
 "roomTitleEmpty" = "Empty room";
 
@@ -1914,7 +1917,7 @@
 "roomSettingsStateNotEncrypted" = "A conversation's name, topic and picture are not encrypted.";
 
 /* Message menu item that reports another person's message to the server's administrators. */
-"messageMenuReport" = "Report Message…";
+"messageMenuReport" = "Report message…";
 
 /* Button on a row of people asking to join that invites the person in. */
 "detailsApproveRequest" = "Approve";
@@ -5342,6 +5345,9 @@
 /* @args share:text */
 "searchPageCoverageIndexing" = "Still preparing search: %1$@ of messages are searchable so far.";
 
+/* Coverage note while the public conversations of the account's server that it has not joined are still being read, so this answer may miss some of their messages. */
+"searchPageCoveragePublicReading" = "Public conversations you haven't joined are still being read, so some of their messages may be missing.";
+
 /* Coverage note while the server is searched for older unencrypted messages. */
 /* @args server:text */
 "searchPageCoverageServerSearching" = "Searching older messages on %1$@…";
@@ -6826,8 +6832,20 @@
 /* The room preview sheet: the line when the server refuses to show the room. */
 "roomPreviewNotAllowed" = "You can't preview this conversation";
 
+/* The room preview: the line when the server could not be reached to look the conversation up (C-299). */
+"roomPreviewLookupUnreachable" = "Fabric couldn't reach the server to look up this conversation";
+
+/* The room preview: the line when the server answered the conversation's lookup with a refusal (C-299). */
+"roomPreviewLookupRefused" = "The server didn't answer the lookup of this conversation";
+
 /* The room preview sheet: VoiceOver's name for the list of recent messages shown before joining. */
 "roomPreviewRecentMessages" = "Recent messages";
+
+/* The room preview: the quiet line when the room's history was read and holds no messages yet. */
+"roomPreviewNoMessages" = "No messages yet";
+
+/* The room preview: what VoiceOver reads for the placeholder drawn while the conversation or its messages are read (C-18). */
+"roomPreviewLoading" = "Loading the conversation";
 
 /* The space browser: a row's context menu item that takes the conversation out of the space. */
 "spaceRemoveFromSpace" = "Remove from Space";

@@ -4,6 +4,7 @@ import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricSearch
+import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricTestSearchQuality
@@ -184,6 +185,76 @@ struct SearchPageRenders {
         #expect(words["page-unresolved"] == "No person named “@nobodyatall”")
     }
 
+    /// The owner's report of 2026-11-24: results from today, yesterday, earlier this year and another year, a long one,
+    /// a reply in a thread, a direct message and one with inline code and a link, light and dark, at 1,200 by 800.
+    /// Mistake: a card drawn by another design than the others (its picture, name or date elsewhere), or a date without
+    /// its day.
+    @Test func everyResultIsOneCardWithItsDate() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "search-page")
+        let (corpus, now) = try Self.resultCardCorpus()
+        let calendar = SearchPageCompany.calendar
+
+        // Act
+        let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, _ in
+            let window = try #require(scene.composition.window)
+            let page = try await Self.open("pricing", over: corpus, now: now, in: window, scene: scene, calendar: calendar)
+            try await scene.settle("every card's row") { page.cards.count == 8 && page.cards.allSatisfy(\.drawsRow) }
+            let outputs = try await SearchRenders.render("page-result-cards", in: scene, into: folder, size: Self.cardsSize)
+            let heads = page.cards.map { card in
+                let row = card.row
+                let name = row.drawnLines.first { $0.style == .sender }
+                let date = row.drawnLines.first { $0.frame == row.timeToolTip?.frame }
+                return (avatar: row.avatarFrame, name: name?.frame, date: date?.text ?? "", dateFrame: date?.frame)
+            }
+            return (outputs, heads)
+        }
+
+        // Assert
+        let (outputs, heads) = run.value
+        #expect(outputs.count == 2)
+        let first = try #require(heads.first)
+        #expect(heads.allSatisfy { $0.avatar == first.avatar && $0.name?.minX == first.name?.minX && $0.dateFrame?.minY == first.dateFrame?.minY })
+        let dates = Set(heads.map { Self.plain($0.date) })
+        #expect(dates.isSuperset(of: ["Today at 11:22\u{202F}AM", "Yesterday at 8:45\u{202F}AM", "Jun 15th at 5:51\u{202F}PM", "Jun 15th, 2025 at 5:51\u{202F}PM"]), "\(dates)")
+        #expect(dates.allSatisfy { $0.contains(" at ") }, "\(dates)")
+    }
+
+    /// The window the result cards are rendered in.
+    static let cardsSize = DesignSize(width: 1_200, height: 800)
+
+    /// The owner's seeded set of 2026-11-24, today being 16 November 2026 at noon in the company's calendar.
+    static func resultCardCorpus() throws -> (SearchStandInCorpus, Date) {
+        let calendar = SearchPageCompany.calendar
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
+        let at = { (year: Int, month: Int, day: Int, hour: Int, minute: Int) in
+            calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute)) ?? now
+        }
+        let ava = try UserId("@ava:example.org")
+        let ben = try UserId("@ben:example.org")
+        let rooms = [
+            SearchStandInRoom(room: try RoomId("!design:example.org"), name: "design-review", alias: "design-review", face: .room, anyoneMayJoin: false, members: 8, encrypted: true),
+            SearchStandInRoom(room: try RoomId("!sales:example.org"), name: "sales", alias: "sales", face: .room, anyoneMayJoin: true, members: 12, encrypted: false),
+            SearchStandInRoom(room: try RoomId("!ben:example.org"), name: "Ben Okafor", alias: "", face: .person(ben), anyoneMayJoin: false, members: 2, encrypted: true),
+        ]
+        let filler = Array(repeating: "The quarterly review covers every region, the sales scripts and the support macros.", count: 6)
+            .joined(separator: " ")
+        let messages = try [
+            ("$today", 0, at(2026, 11, 16, 11, 22), "Quarterly pricing review is done.", ThreadSelection.main, ava),
+            ("$yesterday", 1, at(2026, 11, 15, 8, 45), "pricing for the north region", .main, ben),
+            ("$june", 0, at(2026, 6, 15, 17, 51), "The pricing deck is ready.", .main, ava),
+            ("$lastyear", 1, at(2025, 6, 15, 17, 51), "Old pricing notes from the offsite.", .main, ben),
+            ("$long", 0, at(2026, 11, 2, 9, 0), "\(filler) The new pricing starts in September.", .main, ava),
+            ("$reply", 1, at(2026, 11, 10, 15, 5), "Agreed on the pricing for renewals.", .thread(root: try EventId("$root")), ben),
+            ("$direct", 2, at(2026, 11, 12, 13, 30), "Can you check the pricing sheet?", .main, ben),
+            ("$code", 0, at(2026, 10, 1, 10, 0), "Run `make pricing` and see https://example.com/plan", .main, ava),
+        ].map { event, room, sent, text, thread, sender in
+            SearchStandInMessage(event: try EventId(event), room: rooms[room].room, sender: sender, sent: sent, text: text, thread: thread, direct: room == 2)
+        }
+        let people = [SearchStandInPerson(user: ava, name: "Ava Chen"), SearchStandInPerson(user: ben, name: "Ben Okafor")]
+        return (SearchStandInCorpus(me: ava, people: people, rooms: rooms, messages: messages, calendar: calendar), now)
+    }
+
     /// Records the active facet editor and its choices through short, pending, empty and reordered results.
     @Test func compactFacetAndInvalidDateScreens() async throws {
         // Arrange
@@ -335,11 +406,12 @@ struct SearchPageRenders {
     }
 
     /// Puts the new page in the window over `corpus`, dated at `now` in the corpus's calendar, and searches `query`.
-    static func open(_ query: String, over corpus: SearchStandInCorpus, now: Date, in window: MainWindowController, scene: DesignScene)
-        async throws -> SearchResultsPageController
-    {
+    static func open(
+        _ query: String, over corpus: SearchStandInCorpus, now: Date, in window: MainWindowController, scene: DesignScene,
+        calendar: Calendar = SearchPageCompany.calendar
+    ) async throws -> SearchResultsPageController {
         await scene.operate("page.use") {
-            window.useSearchResultsPage(source: SearchStandInSource(corpus: corpus), today: { now }, calendar: SearchPageCompany.calendar)
+            window.useSearchResultsPage(source: SearchStandInSource(corpus: corpus), today: { now }, calendar: calendar)
         }
         await scene.operate("page.search") {
             window.search?.search(for: query)

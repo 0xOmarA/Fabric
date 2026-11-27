@@ -235,7 +235,7 @@ package final class MediaViewer {
         guard let content = window.contentView else {
             return nil
         }
-        showing(in: window)?.close(fades: false)
+        showing(in: window)?.close()
         let viewer = MediaViewer(sequence: sequence, window: window, source: source, avatars: avatars, room: room, onClose: onClose)
         viewer.previousResponder = Self.owner(of: window.firstResponder)
         viewer.fader = fader
@@ -870,8 +870,10 @@ package final class MediaViewer {
 
     // MARK: Closing
 
-    /// Takes the viewer down and returns focus. A shell command can take over immediately.
-    package func close(fades: Bool = true) {
+    /// Takes the viewer down and returns focus, in one frame: the conversation under it is final in the first frame
+    /// after the close (DECISIONS.md, Motion), with no fade of the window's content. A shell command can take over
+    /// immediately.
+    package func close() {
         guard isShown else {
             return
         }
@@ -889,9 +891,6 @@ package final class MediaViewer {
         tasks.cancelAll()
         releasePlayer()
         view.uninstall()
-        if fades, source?.reducesMotion != true, let content = window?.contentView {
-            fader.reveal(content)
-        }
         if let monitor {
             NSEvent.removeMonitor(monitor)
         }
