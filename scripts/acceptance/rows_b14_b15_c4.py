@@ -269,8 +269,12 @@ def b15(t: Row) -> None:
             t.wait(f"the directory's row of “{name}”", lambda: row_named(app, name), 60)
         t.wait("the directory's persistent address band", lambda: under(app, pane, "AXButton", "Open"), 30)
         search = app.wait_for("the directory’s search field", 30, role="AXTextField", label="Search rooms on")
-        draft = f"unsubmitted {tag}"
+        # The directory searches what is typed once typing rests (C-8): words both rooms' names hold keep both listed,
+        # and the field keeps them through a preview and back.
+        draft = "Directory"
         app.set(f"path={search['path']}", draft)
+        for name in (alpha_name, beta_name):
+            t.wait(f"the searched directory's row of “{name}”", lambda: row_named(app, name), 60)
         app.in_app_picture("room-directory-short", "the directory in a short window")
 
         press_in_row(t, app, alpha_name, "View")
@@ -285,7 +289,7 @@ def b15(t: Row) -> None:
         app.in_app_picture("room-preview-short-history", "the short preview with four readable history lines")
         close = t.wait("the readable preview's Close", lambda: under(app, readable, "AXButton", "Close"), 30)
         app.press(f"path={close['path']}")
-        app.wait_for("the directory with its unsubmitted search", 30, role="AXTextField", label=draft)
+        app.wait_for("the directory with its search", 30, role="AXTextField", label=draft)
 
         press_in_row(t, app, beta_name, "View")
         preview = t.wait(f"the preview of “{beta_name}”", lambda: preview_pane(app, beta_name), 60)
