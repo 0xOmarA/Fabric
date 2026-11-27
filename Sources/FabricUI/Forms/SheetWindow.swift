@@ -88,7 +88,15 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
             present(over: shell, ended: ended)
             return
         }
-        beginPlain(on: parent, ended: ended)
+        guard let ended else {
+            parent.beginSheet(self)
+            return
+        }
+        parent.beginSheet(self) { response in
+            MainActor.assumeIsolated {
+                ended(response)
+            }
+        }
     }
 
     /// Shows the sheet over `shell` in this turn: the dim over the whole window (title bar and toolbar too), then the sheet as its child, centred
@@ -155,18 +163,6 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
         presentedOver == nil ? super.accessibilityRole() : .sheet
     }
 
-    /// Begins the sheet on `parent` as AppKit presents sheets.
-    private func beginPlain(on parent: NSWindow, ended: (@MainActor (NSApplication.ModalResponse) -> Void)?) {
-        guard let ended else {
-            parent.beginSheet(self)
-            return
-        }
-        parent.beginSheet(self) { response in
-            MainActor.assumeIsolated {
-                ended(response)
-            }
-        }
-    }
 
     /// Names `alert`'s window by its message (`name`) and begins it as a sheet on `window`, `ended` hearing its
     /// response: every alert sheet the app shows.

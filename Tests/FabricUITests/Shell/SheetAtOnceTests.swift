@@ -18,7 +18,6 @@ struct SheetAtOnceTests {
         // Arrange
         let shell = ShellWindow(size: NSSize(width: 1_000, height: 700), movementLog: nil)
         shell.isReleasedWhenClosed = false
-        shell.orderFront(nil)
         let sheet = SheetWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 500), styleMask: [.titled], backing: .buffered, defer: true)
         sheet.isReleasedWhenClosed = false
         sheet.presentsAtOnce = true
