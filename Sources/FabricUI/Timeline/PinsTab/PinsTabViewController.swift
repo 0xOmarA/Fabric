@@ -437,11 +437,20 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
     }
 
     /// The menu of `event`'s card, drawn as the message menu of the transcript and Threads is (C-403: the same message
-    /// gave two different menus one tab apart): its entries, words and symbols, Copy text and Copy link, then Unpin
-    /// where the account may change the list, in a group of its own as Pin is in the message menu.
+    /// gave two different menus one tab apart): View in conversation, which shows the message where it can be replied to
+    /// and reacted to, in a group of its own while the message shows; then its entries, words and symbols, Copy text and
+    /// Copy link; then Unpin where the account may change the list, in a group of its own as Pin is in the message menu.
     package func menu(of event: EventId) -> NSMenu {
         let menu = NSMenu()
         var group: Int?
+        if shownPins.contains(where: { if case .shown(event, _) = $0 { true } else { false } }) {
+            let item = MessageMenu.styledItem(title: L10n.pinsMenuViewInConversation(), symbol: .arrowRight, action: #selector(PinMenuTarget.choose(_:)))
+            let target = PinMenuTarget { [weak self] in self?.openPin(event) }
+            item.target = target
+            item.representedObject = target
+            menu.addItem(item)
+            group = -1
+        }
         for action in actions(of: event) {
             let entry = MessageMenu.entry(action.action)
             let groupOfAction = action.action == .unpin ? 1 : 0
