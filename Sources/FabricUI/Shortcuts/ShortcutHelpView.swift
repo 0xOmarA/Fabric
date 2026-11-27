@@ -55,12 +55,12 @@ package struct ShortcutHelpView: View {
         if row.caps.isEmpty {
             PrefsText(row.keys, role: .prefsBody, colour: .fixed(.metaText))
         } else {
-            HStack(spacing: 6) {
+            HStack(spacing: FabricMetric[.space6]) {
                 ForEach(Array(row.caps.enumerated()), id: \.offset) { index, shortcut in
                     if index > 0 {
                         PrefsText(L10n.shortcutsOr(), role: .prefsHelp, colour: .fixed(.metaText))
                     }
-                    HStack(spacing: 3) {
+                    HStack(spacing: FabricMetric[.space4]) {
                         ForEach(Array(shortcut.enumerated()), id: \.offset) { _, key in
                             PrefsKeyCap(key)
                         }
