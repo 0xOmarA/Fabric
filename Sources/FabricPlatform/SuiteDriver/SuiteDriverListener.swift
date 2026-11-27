@@ -79,6 +79,7 @@ package final class SuiteDriverListener: Sendable {
         }
         let listener = try SuiteDriverListener(socket: socket, root: root, attention: attention)
         BuiltMenus.keeping = true
+        SuiteClicks.start()
         return listener
     }
 
