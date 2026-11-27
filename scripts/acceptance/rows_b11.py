@@ -519,8 +519,7 @@ def run_b11(t: Row) -> None:
         t.wait(f"{carol.user_id} among the prompt's members", carol_offered, 15)
         app.press_found(f"{carol.user_id} in the prompt's members", carol_offered)
         answer_prompt(t, app, "Next")
-        app.wait_for("the role's choice", 15, role="AXPopUpButton", label="'s role")
-        app.in_app_menu("role=AXPopUpButton;label='s role", "Moderator", "the role prompt's choice")
+        choose_in_prompt(t, app, "Moderator", "the role prompt's choice")
         answer_prompt(t, app)
         t.wait(f"m.room.power_levels on the server to give {carol.user_id} 50",
                lambda: levels_of(bob, room).get("users", {}).get(carol.user_id) == 50, 20)
@@ -530,8 +529,7 @@ def run_b11(t: Row) -> None:
                f"Roles card reads “{row['description']}”")
         change = t.wait("Change on carol's row", lambda: button_in(app, row, "Change"), 15)
         app.press(f"path={change['path']}")
-        app.wait_for("the role's choice", 15, role="AXPopUpButton", label="'s role")
-        app.in_app_menu("role=AXPopUpButton;label='s role", "Member", "the role prompt's choice")
+        choose_in_prompt(t, app, "Member", "the role prompt's choice")
         answer_prompt(t, app)
         default = levels_of(bob, room).get("users_default", 0)
         t.wait(f"m.room.power_levels on the server to put {carol.user_id} back at the default",
