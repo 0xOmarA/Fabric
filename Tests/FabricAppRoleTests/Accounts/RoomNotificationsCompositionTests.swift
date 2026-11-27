@@ -153,8 +153,9 @@ struct RoomNotificationsCompositionTests {
     }
 
     /// The header's bell opens the notification level menu (3.7.2, 3.13.4), never Hide Alerts' toggle: pressed in the
-    /// window, it routes to the menu, which reads the default level checked, Notify for all new posts only over a
-    /// mentions-only default, and Hide alerts last, each with its subtitle. Choosing Hide alerts there writes the room's
+    /// window, it routes to the menu, which reads the default level checked, Notify for all new posts over a
+    /// mentions-only default or Mentions and keywords over an every-message one (C-423), and Hide alerts last, each with
+    /// its subtitle. Choosing Hide alerts there writes the room's
     /// override as the details sheet's menu does; once the echo arrives the bell shows `bell.slash` and its menu checks
     /// Hide alerts. The menu is read where the press routes it, without popping it.
     @Test func theBellOpensTheNotificationLevelMenuAndItsChoiceWritesTheRule() async throws {
@@ -189,7 +190,7 @@ struct RoomNotificationsCompositionTests {
 
         // Assert
         let defaultTitle = before.defaultLevel == .everyMessage ? "Use default (All new posts)" : "Use default (Mentions and keywords)"
-        let expected = [defaultTitle] + (before.defaultLevel == .everyMessage ? [] : ["Notify for all new posts"]) + ["Hide alerts"]
+        let expected = [defaultTitle, before.defaultLevel == .everyMessage ? "Mentions and keywords" : "Notify for all new posts", "Hide alerts"]
         #expect(titles == expected)
         #expect(subtitles.allSatisfy { !($0 ?? "").isEmpty })
         #expect(checked == [defaultTitle])
