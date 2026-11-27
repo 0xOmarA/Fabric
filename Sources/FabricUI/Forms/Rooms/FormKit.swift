@@ -231,7 +231,13 @@ package class FormButton: ContentButtonView, PointerHoverable {
             guard ringFollowsFocus != oldValue else { return }
             focusRingType = ringFollowsFocus ? .none : .default
             // A default action that becomes available or unavailable takes or drops its ring at once.
-            onEnabledChange = ringFollowsFocus ? { [weak self] in self?.updateFocusRing() } : nil
+            if ringFollowsFocus {
+                onEnabledChange = { [weak self] in
+                    self?.updateFocusRing()
+                }
+            } else {
+                onEnabledChange = nil
+            }
             followFocus()
         }
     }
