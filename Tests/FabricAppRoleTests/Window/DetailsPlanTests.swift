@@ -393,9 +393,11 @@ struct DetailsPlanTests {
     }
 
     /// The level and the menu follow the room's rules: no rule reads the default level, and Hide Alerts then says
-    /// nothing will notify, which is what it writes (the override); a room hidden through the room rule reads Hide
-    /// Alerts with mentions still notifying; one hidden through the override reads Hide Alerts with nothing notifying;
-    /// a notifying room rule over a mentions-only default reads Notify for Every Message, which only that default offers.
+    /// nothing will notify, which is what it writes (the override); over an every-message default the menu offers
+    /// Mentions and keywords between the two (C-423), which a room under the room rule reads and which writes that rule;
+    /// a room hidden through the override reads Hide Alerts with nothing notifying; over a mentions-only default the room
+    /// rule still reads Hide Alerts with mentions notifying; a notifying room rule over a mentions-only default reads
+    /// Notify for Every Message, which only that default offers.
     @Test func notificationLevelFollowsTheRoomsRules() throws {
         // Arrange
         let state = { (setting: RoomNotificationSetting, base: RoomDefaultLevel) in
@@ -409,6 +411,8 @@ struct DetailsPlanTests {
         // Act
         let plain = state(.defaultSetting, .everyMessage)
         let roomRule = state(.mentionsAndKeywords, .everyMessage)
+        let quietRule = state(.mentionsAndKeywords, .mentionsAndKeywordsOnly)
+        let plainTitles = DetailsNotificationMenuBuilder.menu(plain.menu, current: plain.level, title: nil).items.map(\.title)
         let muted = state(.mute, .everyMessage)
         let lifted = state(.allMessages, .mentionsAndKeywordsOnly)
         let sheet = Self.sheet(try Self.facts(power: 0, notifications: RoomNotificationState(room: Self.room, setting: .mute, defaultLevel: .everyMessage)))
@@ -416,13 +420,17 @@ struct DetailsPlanTests {
         // Assert
         #expect(plain.level == .defaultLevel(.everyMessage))
         #expect(subtitle(plain) == L10n.detailsHideAlertsNothingSubtitle())
-        #expect(roomRule.level == .hidden)
-        #expect(subtitle(roomRule) == L10n.detailsHideAlertsMentionsSubtitle())
+        #expect(roomRule.level.title == L10n.detailsLevelMentions(), "\(roomRule.level)")
+        #expect(DetailsPlan.setting(for: roomRule.level) == .mentionsAndKeywords)
+        #expect(subtitle(roomRule) == L10n.detailsHideAlertsNothingSubtitle())
+        #expect(plainTitles == [L10n.detailsUseDefaultEvery(), L10n.detailsLevelMentions(), L10n.detailsHideAlerts()], "\(plainTitles)")
+        #expect(quietRule.level == .hidden)
+        #expect(subtitle(quietRule) == L10n.detailsHideAlertsMentionsSubtitle())
         #expect(muted.level == .hidden)
         #expect(subtitle(muted) == L10n.detailsHideAlertsNothingSubtitle())
         #expect(lifted.level == .everyMessage)
         #expect(lifted.menu.levels == [.defaultLevel(.mentionsAndKeywords), .everyMessage, .hidden])
-        #expect(plain.menu.levels == [.defaultLevel(.everyMessage), .hidden])
+        #expect(plain.menu.levels.count == 3)
         #expect(DetailsPlan.setting(for: .hidden) == .mute)
         #expect(DetailsPlan.setting(for: .everyMessage) == .allMessages)
         #expect(DetailsPlan.setting(for: .defaultLevel(.everyMessage)) == .defaultSetting)
