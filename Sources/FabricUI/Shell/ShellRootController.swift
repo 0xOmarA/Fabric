@@ -208,6 +208,8 @@ package final class ShellRootController: NSViewController {
         addChild(split)
         field.addSubview(split.view)
         field.addSubview(sidebarDivider)
+        sidebarDivider.accessibilityHost = split.splitView
+        (split.splitView as? RightCardPlacement.ClearSplitView)?.dividerStop = sidebarDivider
         view = field
     }
 

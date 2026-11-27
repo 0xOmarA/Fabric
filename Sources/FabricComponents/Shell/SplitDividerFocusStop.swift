@@ -11,6 +11,9 @@ public import AppKit
 open class SplitDividerFocusStop: NSView {
     /// Handles a key pressed while the stop has the keyboard; true when handled.
     public var keyHandler: (NSEvent) -> Bool = { _ in false }
+    /// The split view the stop belongs to for Accessibility, as AppKit's own splitters do: drawn on the window's field
+    /// over the split's edge, it is read inside the split group, never as a sibling lying over it (K7).
+    public weak var accessibilityHost: NSView?
 
     /// A stop named `label` for VoiceOver.
     public init(label: String) {
@@ -27,6 +30,11 @@ open class SplitDividerFocusStop: NSView {
     }
 
     /// The divider takes the keyboard while it shows.
+    /// The split view the stop belongs to, else its superview.
+    override open func accessibilityParent() -> Any? {
+        accessibilityHost ?? super.accessibilityParent()
+    }
+
     override open var acceptsFirstResponder: Bool {
         !isHiddenOrHasHiddenAncestor
     }
