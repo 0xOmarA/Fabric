@@ -523,6 +523,11 @@ package final class SheetPrompts: WindowPrompting {
         windows.bringForward(toAskOn: window)
         let holder = sheets.holder(of: window)
         let sheetWindow = sheet.window
+        // Over a sheet (the details sheet), a prompt shows at once as its child: an AppKit sheet begun on it as the
+        // question before was ending stayed off screen, so a two-step question never showed its second step (B11).
+        if window is SheetWindow {
+            sheetWindow.presentsAtOnce = true
+        }
         let shown = self.shown(sheetWindow, on: window)
         let answer = PromptAnswerOnce { response in
             shown.answered()
