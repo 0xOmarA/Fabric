@@ -22,6 +22,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import kit
 import matrix
 import notify
+import rows_b30 as b30
 import steps
 from kit import Fail, Row, row
 
@@ -34,6 +35,16 @@ Frame = Tuple[float, float, float, float]
 def frame_of(node: Dict[str, Any]) -> Frame:
     x, y, w, h = node["frame"]
     return float(x), float(y), float(w), float(h)
+
+
+def hover_state(app: Any) -> str:
+    """The transcript's hover as the app holds it (`TranscriptHoverProbe`, read in-app): the hovered row, the pointer's
+    place, a waiting linger, a menu's row and whether the bar shows; why not, when it cannot be read."""
+    try:
+        probes = [entry for entry in b30.record_now(app) if entry.get("kind") == "hover"]
+    except Fail as failure:
+        return f"not read: {str(failure)[:80]}"
+    return "; ".join(str(part.get("name")) for probe in probes for part in probe.get("parts", [])) or "no probe"
 
 
 def bar_cells(tree: List[Dict[str, Any]], near: Frame) -> List[Dict[str, Any]]:
@@ -83,16 +94,68 @@ def k27(t: Row) -> None:
     # so no unread banner lies over the top messages (rows under the banner show no bar).
     t.note(app.resize(760, 1200))
     time.sleep(1.2)
-    read = next((n for n in app.tree() if n["role"] == "AXButton" and kit.name_of(n) == "Mark as Read" and n.get("frame")), None)
-    if read is not None:
-        app.press(f"path={read['path']}")  # not a message: the unread banner's button
-        time.sleep(1.0)
     try:
         front = notify.raise_app(app.pid)
     except kit.MayNotComeForward as refusal:
         raise kit.Skip(f"the pointer over each message (the hover bar answers it only in the key window): {refusal}") from None
     seen: List[Tuple[str, List[str], Frame]] = []
     problems: List[str] = []
+    read = next((n for n in app.tree() if n["role"] == "AXButton" and kit.name_of(n) == "Mark as Read" and n.get("frame")), None)
+    if read is not None:
+        # V2N-23: the pointer on Mark as Read, then on a message lower down, then on the message box: the bar follows the
+        # pointer to that message within half a second, and is gone half a second after it leaves the messages (a
+        # verifier saw it stay 2.5 s on the row under the banner).
+        try:
+            app.hover(f"path={read['path']}", real_pointer=True)  # not a message: the unread banner's button
+            time.sleep(0.6)
+            under = [kit.name_of(n)[:40] for n in app.tree() if n["role"] == "AXToolbar" and n.get("frame") and frame_of(n)[2] > 0]
+            t.note(f"with the pointer on Mark as Read the window shows hover bars: {under or 'none'}")
+            def lower() -> Optional[Dict[str, Any]]:
+                cells = [n for n in app.tree() if n["role"] == "AXCell" and "bar message 21" in (n.get("description") or "") and n.get("frame")]
+                return max(cells, key=lambda n: frame_of(n)[0]) if cells else None
+            kit.act_on_message(app, "rest the pointer on message 21", lower, lambda query, _: app.hover(query, real_pointer=True))
+            time.sleep(0.5)
+            target = lower()
+            followed = bool(target and bar_cells(app.tree(), frame_of(target)))
+            field = next((n for n in app.tree() if str(n.get("placeholder") or "").startswith("Message") and n.get("frame")), None)
+            moves = (app.received_clicks() or {}).get("moved")
+            if field is not None:
+                app.hover(f"path={field['path']}", real_pointer=True)
+            time.sleep(0.5)
+            counts = app.received_clicks() or {}
+            # Whether the move reached the app (`SuiteClicks`: the moves it took off its queue and where the cursor was at
+            # the last), against where the driver sent it: the message box's middle, in screen points from the bottom.
+            state = hover_state(app)
+            height = next((int(part.split()[1]) for part in state.split("; ") if part.startswith("screen-height ")), 0)
+            if field is not None and moves is not None and "moved" in counts:
+                box = frame_of(field)
+                sent = (box[0] + box[2] / 2, height - (box[1] + box[3] / 2))
+                last = (counts.get("moved-x", 0), counts.get("moved-y", 0))
+                reached = counts["moved"] > moves and abs(last[0] - sent[0]) <= 3 and abs(last[1] - sent[1]) <= 3
+                t.note(f"the move to the message box: {counts['moved'] - moves} moves reached the app, the last at {last}, "
+                       f"sent to {tuple(round(v) for v in sent)}: {'reached' if reached else 'NOT reached'}")
+                if not reached:
+                    raise kit.SetupError("the real pointer's move to the message box did not reach the app as sent "
+                                         f"({counts['moved'] - moves} moves, the last at {last}, sent to {sent})")
+            left = [frame_of(n) for n in app.tree() if n["role"] == "AXToolbar" and n.get("frame") and frame_of(n)[2] > 0
+                    and kit.name_of(n) == "Message Actions"]
+            t.note(f"after Mark as Read: the bar on message 21 {followed}; bars left 0.5 s after the pointer went to the message box: {left}; "
+                   f"the app's hover: {hover_state(app)}")
+            if not followed:
+                problems.append("after the pointer rested on Mark as Read, message 21 under the pointer showed no bar within 0.5 s")
+            if left:
+                problems.append(f"0.5 s after the pointer left the messages for the message box, a hover bar still shows at {left}")
+        except kit.Fail as failure:
+            problems.append(f"the pointer from Mark as Read to message 21 and away: {str(failure)[:200]}")
+        # Found again: the moves above renumber the window's elements (the bar's cells come and go). Pressed with the front
+        # given back and taken again after, as before this step: an Accessibility press with the copy in front left its
+        # window no longer key, and no row heard the pointer after it (1127-124032-27c5).
+        notify.give_back(front)
+        time.sleep(0.5)
+        read = next((n for n in app.tree() if n["role"] == "AXButton" and kit.name_of(n) == "Mark as Read" and n.get("frame")), read)
+        app.press(f"path={read['path']}")  # not a message: the unread banner's button
+        time.sleep(1.0)
+        front = notify.raise_app(app.pid)
     def message_cell(tree: List[Dict[str, Any]], words: str) -> Optional[Dict[str, Any]]:
         """The transcript's cell of the message: of the cells naming it, the one furthest right (the list's row of the
         room previews its newest message too)."""
@@ -170,7 +233,7 @@ def k27(t: Row) -> None:
                         if n["role"] in ("AXButton", "AXToolbar", "AXGroup") and n.get("frame") and box[1] - 60 <= frame_of(n)[1] <= box[1] + box[3]]
                 hit = app.ax("hit", str(box[0] + box[2] / 2), str(box[1] + box[3] / 2), check=False)
                 t.note(f"{words}: no bar; the row at {[round(v) for v in box]}; near it {near[:14]}; under the pointer "
-                       f"{hit.stdout.strip()[:400]}")
+                       f"{hit.stdout.strip()[:400]}; the app's hover: {hover_state(app)}")
                 problems.append(f"{words}: no bar while the pointer rests on it")
                 continue
             # An emoji cell's title is the emoji; its description says "React with" it.

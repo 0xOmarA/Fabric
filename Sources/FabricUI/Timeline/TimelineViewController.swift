@@ -182,6 +182,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var hoverExit: ModelTask?
     /// Looks at the real cursor while the pointer is read as over the bar (`watchPointerOnBar`).
     var barWatch: ModelTask?
+    /// What the in-app driver reads of the hover (`TranscriptHoverProbe`).
+    let hoverProbe = TranscriptHoverProbe(frame: .zero)
     /// Where the pointer was last reported, which the hover is decided again from when the message menu card goes.
     var pointerReport: PointerReport?
     /// The row views that took a hover look, weakly: the ones the hover takes it from again, never every loaded row.
@@ -592,6 +594,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         container.addSubview(loadState)
         container.addSubview(jumpStatus)
         installHoverBar(in: container)
+        hoverProbe.timeline = self
+        container.addSubview(hoverProbe)
         view = container
         scrollObservation = NotificationObservation(
             center: .default, names: [NSView.boundsDidChangeNotification], object: scrollView.contentView, delivery: .duringPost
