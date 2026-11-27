@@ -147,6 +147,39 @@ struct SlackPromptTests {
     }
 
     /// An offscreen window with a plain content view.
+    /// A question's answer goes the moment its confirming button ends it, not when the sheets later say it ended: over the
+    /// details sheet AppKit took the prompt away and never called its completion until the details closed, so the first
+    /// answer of every two-step question (Permissions' which permission, then its level; a role's person, then the role)
+    /// was dropped (B11, 2026-11-28). The sheets here end a sheet without ever answering, as AppKit did.
+    @Test func aChosenOptionIsAnsweredWhenItsButtonEndsThePrompt() throws {
+        // Arrange
+        let (window, _) = Self.window()
+        let sheets = SilentSheets()
+        let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
+        var answers: [OptionAnswer] = []
+        let question = Confirmation(message: "Permissions", detail: "Choose a permission.", confirmTitle: "Next")
+        _ = prompts.chooseOption(question, options: ["Invite people", "Remove people"], selected: nil, on: window) { answers.append($0) }
+        let sheet = try #require(sheets.shown.first)
+        let popUp = try #require(Self.views(in: sheet.contentView).compactMap { $0 as? NSPopUpButton }.first)
+        let next = try #require(Self.views(in: sheet.contentView).compactMap { $0 as? NSButton }.first { $0.title == "Next" })
+
+        // Act
+        popUp.selectItem(withTitle: "Invite people")
+        _ = popUp.target.map { popUp.sendAction(popUp.action, to: $0) }
+        next.performClick(nil)
+
+        // Assert
+        #expect(answers == [.chosen(0)], "\(answers)")
+        #expect(sheets.shown.isEmpty)
+        window.close()
+    }
+
+    /// Every view under `view`, depth first.
+    static func views(in view: NSView?) -> [NSView] {
+        guard let view else { return [] }
+        return [view] + view.subviews.flatMap { views(in: $0) }
+    }
+
     static func window() -> (NSWindow, NSView) {
         _ = NSApplication.shared
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 700), styleMask: [.titled], backing: .buffered, defer: true)
@@ -154,5 +187,43 @@ struct SlackPromptTests {
         let content = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 700))
         window.contentView = content
         return (window, content)
+    }
+}
+
+/// Sheets that take a sheet away when it is ended but never call its completion, as AppKit did for a prompt over the
+/// details sheet in a copy that was not the active app (B11, 2026-11-28).
+@MainActor
+final class SilentSheets: WindowSheets, SheetHolding {
+    /// The sheets shown.
+    private(set) var shown: [NSWindow] = []
+
+    /// The sheet shown on top.
+    var attachedSheet: NSWindow? {
+        shown.last
+    }
+
+    /// Every sheet shown.
+    var sheets: [NSWindow] {
+        shown
+    }
+
+    /// Shows `sheet`.
+    func begin(_ sheet: SheetWindow, on window: NSWindow) {
+        shown.append(sheet)
+    }
+
+    /// Shows `sheet`; `ended` is never called.
+    func begin(_ sheet: SheetWindow, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
+        shown.append(sheet)
+    }
+
+    /// These sheets.
+    func holder(of window: NSWindow) -> any SheetHolding {
+        self
+    }
+
+    /// Takes `sheet` away without answering.
+    func endSheet(_ sheet: NSWindow, returnCode: NSApplication.ModalResponse) {
+        shown.removeAll { $0 === sheet }
     }
 }
