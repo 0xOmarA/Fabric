@@ -2635,6 +2635,34 @@ class App:
             said = f"waited {time.monotonic() - started:.1f} s for {waited} (TARGET_WAIT {TARGET_WAIT:g} s): {said}"
         raise Fail(f"axdrive {command} {query}{' (in-app)' if inside else ''}: {said} (pid {self.pid} {state})")
 
+    def press_found(self, what: str, find: Callable[[], Optional[Dict[str, Any]]]) -> Dict[str, Any]:
+        """Presses the element `find` returns, found again from a fresh read of the tree just before each try and pressed
+        by the path of that read, so a window that comes, goes or is renumbered between a row's read and its press meets
+        the element as it is at the press, never a path read earlier (gate 87, 2026-11-27: B4 read the mention suggestion
+        at w1, and 10 s later w1 named nothing). Waits as `act_waiting` does: until TARGET_WAIT for `find` to return an
+        element the driver reaches; the press itself is sent once, and any other answer fails at once. Returns the
+        element pressed."""
+        started = time.monotonic()
+        settings = {"AXDRIVE_ACTION_TIMEOUT": f"{TARGET_WAIT:g}"}
+        said = "no element found"
+        while True:
+            node = find()
+            if node is not None:
+                query = f"path={node['path']}"
+                self.compare_query("press", query)
+                result = self.ax("press", query, check=False, once=True, settings=settings)
+                if result.returncode == 0:
+                    return node
+                said = f"{node['path']}: {result.stderr.strip()}"
+                if result.returncode not in TARGET_MISSING:
+                    state = "still running" if alive(self.pid) else "no longer running"
+                    raise Fail(f"axdrive press {what} at {said} (pid {self.pid} {state})")
+            if time.monotonic() - started >= TARGET_WAIT:
+                state = "still running" if alive(self.pid) else "no longer running"
+                raise Fail(f"waited {time.monotonic() - started:.1f} s to press {what}, found again before each try "
+                           f"(TARGET_WAIT {TARGET_WAIT:g} s): {said} (pid {self.pid} {state})")
+            time.sleep(0.25)
+
     def menu(self, path: str) -> None:
         self.ax("menu", path)
 

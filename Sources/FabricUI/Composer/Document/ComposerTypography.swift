@@ -91,19 +91,20 @@ package struct ComposerTypography {
     }
 
     /// The indent each list level adds; its marker stands in it and the item's text starts after it (the message
-    /// list's `listStep`, twice the text size).
+    /// list's `listStep`, a 22 pt hang at 15 pt).
     package var listStep: Double {
-        pointSize * 2
+        (pointSize * 22 / 15).rounded()
     }
 
-    /// How far a quote's text sits from its bar's leading edge (the message list's `quoteStep`).
+    /// How far a quote's text sits from its bar's leading edge (the message list's `quoteStep`: the bar and a 10 pt
+    /// gap at 15 pt).
     var quoteStep: Double {
-        pointSize * 1.2
+        quoteBarWidth + (pointSize * 10 / 15).rounded()
     }
 
-    /// The quote bar's width (the message list's `quoteBarWidth`).
+    /// The quote bar's width (the message list's `quoteBarWidth`, 4 pt at 15 pt).
     var quoteBarWidth: Double {
-        max(2, (pointSize / 5).rounded())
+        max(2, (pointSize * 4 / 15).rounded())
     }
 
     /// How far code sits inside its box on the leading and trailing side (the message list's `codeInset`).

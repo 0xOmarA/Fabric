@@ -148,6 +148,9 @@ package final class MainWindowController: NSWindowController {
     var peopleTrust: PeopleTrustWatch?
     /// The shown conversation's pinned messages, which the header's Pins tab counts and lists (DESIGN.md 3.7.3, 3.13.7).
     var shownPins: ShownPins?
+    /// The bell's choice the server has not answered yet, with its conversation: the bell's menu checks it and says it
+    /// is being saved until the answer (C-392).
+    var pendingNotificationLevel: (room: RoomId, level: DetailsNotificationLevel)?
     /// The pictures the conversation header draws.
     let headerImages = HeaderAvatarImages()
     /// The page of a store that cannot open, while it is up ([S31]).

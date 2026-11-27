@@ -35,6 +35,32 @@ struct FirstRunRecoveryKeyLifetimeTests {
         #expect(confirmationField.stringValue.isEmpty)
     }
 
+    /// A whole group that is not the key's last says so under the field, as Settings does (C-236); a shorter entry says
+    /// nothing yet, and the right group clears it and lets Continue go on.
+    @Test func aWrongLastGroupIsSaid() throws {
+        // Arrange
+        let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: false, hasRecovery: false)
+        let controller = FirstRunController(plan: plan, appIcon: nil, options: .fixed(.standard))
+        let handler = RecordingFirstRun()
+        controller.handler = handler
+        controller.perform(.makeRecoveryKey)
+        controller.recoveryKeyMade("EsTc 1234 abcd EFGH 5678 ijkl MNOP 9012 qrst UVWX 3456 yzab")
+
+        // Act
+        controller.pageView.onEdit(.lastGroup, "zz")
+        let partial = (controller.page.notice, controller.page.footer.trailing?.isEnabled)
+        controller.pageView.onEdit(.lastGroup, "zzzz")
+        let wrong = (controller.page.notice, controller.page.footer.trailing?.isEnabled)
+        controller.pageView.onEdit(.lastGroup, "yzab")
+        let right = (controller.page.notice, controller.page.footer.trailing?.isEnabled)
+
+        // Assert
+        #expect(partial.0 == nil && partial.1 == false)
+        #expect(wrong.0 == .refusal(SecurityCopy.recoveryKeyGroupWrong) && wrong.1 == false)
+        #expect(right.0 == nil && right.1 == true)
+        #expect(handler.calls == ["makeRecoveryKey"])
+    }
+
     /// The pages close while the key shows (the account left, or Done elsewhere): `forgetSecrets()` drops it.
     @Test func closingThePagesDropsTheKey() {
         // Arrange

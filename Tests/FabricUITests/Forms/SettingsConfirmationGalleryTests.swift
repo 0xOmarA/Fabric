@@ -8,7 +8,8 @@ import Testing
 /// Both Settings confirmations use the same C68 prompt and safe default.
 @MainActor
 struct SettingsConfirmationGalleryTests {
-    /// The two destructive actions keep their names, role and keyboard policy across the window's appearances.
+    /// The two destructive actions keep their names, role and keyboard policy across the window's appearances, Cancel
+    /// leading as in every question of the app (B-78).
     @Test(arguments: [NSAppearance.Name.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua])
     func destructiveSettingsConfirmationsKeepCancelAsTheDefault(appearance: NSAppearance.Name) throws {
         // Arrange
@@ -37,7 +38,7 @@ struct SettingsConfirmationGalleryTests {
         // Assert
         #expect(prompts.map(\.name) == ["Remove Damaged Interface Data", "Sign Out"])
         #expect(prompts.allSatisfy { $0.style == .destructive && $0.actionKey.isEmpty && $0.cancelKey == "\r" })
-        #expect(prompts.allSatisfy { $0.actionX < $0.cancelX })
+        #expect(prompts.allSatisfy { $0.cancelX < $0.actionX })
         #expect(replies == [false, true, false, true])
         #expect(questions.first?.detail.contains(file.name) == true)
         #expect(questions.last?.detail.contains(device.rawValue) == true)
