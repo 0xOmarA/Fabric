@@ -1234,14 +1234,12 @@ package final class MainWindowController: NSWindowController {
         guard exportSheet == nil else {
             return
         }
-        let model = LogExportModel(
-            exporter: parts.exporter, time: parts.time, poster: parts.poster, screenReader: parts.screenReader
-        ) { [weak self] model, file in
-            guard purpose == .report, let self, let sheet = exportSheet, sheet.model === model else { return }
-            dismissExportLogs(sheet)
-            parts.links.selectInFinder(file)
-        }
-        let sheet = ExportLogsSheet(model: model, chooser: parts.chooser, purpose: purpose) { [weak self] sheet in
+        let model = LogExportModel(exporter: parts.exporter, time: parts.time, poster: parts.poster, screenReader: parts.screenReader)
+        // A saved report stays in its sheet with what to do next, Email Report… and Show in Finder (C-137); it used to
+        // close into a Finder selection with no word on sending it.
+        let links = parts.links
+        let report = purpose == .report ? LogReportActions(email: { links.composeEmail(attaching: $0) }, reveal: { links.selectInFinder($0) }) : nil
+        let sheet = ExportLogsSheet(model: model, chooser: parts.chooser, purpose: purpose, report: report) { [weak self] sheet in
             self?.dismissExportLogs(sheet)
         }
         exportSheet = sheet

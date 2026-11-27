@@ -293,7 +293,7 @@ struct FirstClickInventoryTests {
         "IdentityServerSection.swift": (6, 3, "Use, Accept Terms and the leave confirmation affect the address others can find. Retry reads the current addresses, and the two Cancels close."),
         "IdentityTermsSheet.swift": (2, 1, "Agree refuses; Not Now takes it"),
         "LocalPanes.swift": (2, 0, "Clear Media Cache and Open Privacy Settings act on this Mac only"),
-        "LogExportView.swift": (2, 0, "Export Logs… asks where first; Done"),
+        "LogExportView.swift": (4, 0, "Export Logs… and Save Report… ask where first; Done; a saved report's Email Report… only opens a draft the person sends, and Show in Finder acts on this Mac"),
         "NewTagSheet.swift": (2, 1, "Add refuses: it tags the conversation, which the account's other devices see; Cancel takes it"),
         "NotificationSettingsView.swift": (2, 0, "the delivery fix and Open Notification Settings open something on this Mac"),
         "OwnDeviceRequestLineView.swift": (1, 0, "answers a request of the account's own device"),
