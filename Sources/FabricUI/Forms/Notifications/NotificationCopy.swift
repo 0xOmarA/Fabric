@@ -137,4 +137,15 @@ nonisolated package enum NotificationCopy {
         case .needsFullAccount(let action): GuestCopy.needsFullAccount(action)
         }
     }
+
+    /// What the window says when a conversation's notification change from the bell, the Conversation menu or a row's
+    /// menu was not made: the server's refusal or a failed request in the server's words, a write the Mac could not
+    /// make as the other presses say it (V2N-24, C-391: a server's 403 read "Fabric could not save this on your Mac.").
+    package static func conversationChangeFailed(_ failure: NotificationSettingsFailure, storage: String) -> String {
+        switch failure {
+        case .connection(let notice): "The notifications of this conversation were not changed. \(AuthCopy.connection(notice))"
+        case .storage: storage
+        case .registration: "The notifications of this conversation were not changed."
+        }
+    }
 }
