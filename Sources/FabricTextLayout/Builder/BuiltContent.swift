@@ -19,6 +19,56 @@ struct BuiltContent {
     let spans: [Span]
 }
 
+extension BuiltContent {
+    /// "…": what stands in front of an excerpt, for the text left out above it.
+    static let leadingEllipsis = "\u{2026}"
+
+    /// The content from UTF-16 offset `start` on, with "…" in front for the text left out above it: a search result
+    /// folded around its match starts mid-message, and says so as Slack's results do (LEAD-1). Every range moves with
+    /// the text; whatever ends before `start` is dropped and whatever begins before it starts at the cut. The "…" takes
+    /// the attributes and the paragraph of the first character kept, and a list item cut after its marker lays out as
+    /// plain text from the item's text edge. `start` is a line's start, so it never splits a cluster; an offset outside
+    /// the text, or 0, leaves the content as it is.
+    func excerpt(from start: Int) -> BuiltContent {
+        let units = Array(text.utf16)
+        guard start > 0, start < units.count else {
+            return self
+        }
+        let ellipsis = Self.leadingEllipsis.utf16.count
+        let shift = ellipsis - start
+        func moved(_ range: Range<Int>) -> Range<Int>? {
+            let lower = max(range.lowerBound, start)
+            guard range.upperBound > lower else {
+                return nil
+            }
+            return (lower + shift)..<(range.upperBound + shift)
+        }
+        var paragraphs = paragraphs.compactMap { paragraph -> ParagraphSpec? in
+            guard let range = moved(paragraph.range) else {
+                return nil
+            }
+            guard paragraph.range.lowerBound < start else {
+                return ParagraphSpec(range: range, format: paragraph.format, direction: paragraph.direction)
+            }
+            let format = paragraph.format
+            let cut = ParagraphFormat(
+                role: format.role == .listItem ? .text : format.role, leadingIndent: format.followingIndent,
+                followingIndent: format.followingIndent, quoteBars: format.quoteBars, spacingBefore: format.spacingBefore)
+            return ParagraphSpec(range: range, format: cut, direction: paragraph.direction)
+        }
+        var runs = runs.compactMap { run in moved(run.range).map { AttributeRun(range: $0, attributes: run.attributes) } }
+        if !paragraphs.isEmpty {
+            paragraphs[0].range = 0..<paragraphs[0].range.upperBound
+        }
+        if !runs.isEmpty {
+            runs[0].range = 0..<runs[0].range.upperBound
+        }
+        let spans = spans.compactMap { span in moved(span.range).map { Span(range: $0, kind: span.kind) } }
+        let kept = String(decoding: units[start...], as: UTF16.self)
+        return BuiltContent(text: Self.leadingEllipsis + kept, paragraphs: paragraphs, runs: runs, spans: spans)
+    }
+}
+
 /// One paragraph of the built text and how to lay it out.
 struct ParagraphSpec {
     /// The paragraph's UTF-16 range, its trailing `\n` separator included.

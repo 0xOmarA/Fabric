@@ -186,20 +186,23 @@ struct SearchPageRenders {
     }
 
     /// The owner's report of 2026-11-24: results from today, yesterday, earlier this year and another year, a long one,
-    /// a reply in a thread, a direct message and one with inline code and a link, light and dark, at 1,200 by 800.
-    /// Mistake: a card drawn by another design than the others (its picture, name or date elsewhere), or a date without
-    /// its day.
+    /// a reply in a thread, a direct message and one with inline code and a link, light and dark, at 1,200 by 800. The
+    /// results are drawn from their records (this Mac holds none of them), and Ava's show her photo (LEAD-2).
+    /// Mistake: a card drawn by another design than the others (its picture, name or date elsewhere), a date without
+    /// its day, or Ava's cards drawn with the default avatar.
     @Test func everyResultIsOneCardWithItsDate() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "search-page")
-        let (corpus, now) = try Self.resultCardCorpus()
         let calendar = SearchPageCompany.calendar
 
         // Act
-        let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, _ in
+        let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, seeded in
             let window = try #require(scene.composition.window)
+            let photo = try #require(seeded.avatars[.ava])
+            let (corpus, now) = try Self.resultCardCorpus(avaPhoto: try MxcUri(photo))
             let page = try await Self.open("pricing", over: corpus, now: now, in: window, scene: scene, calendar: calendar)
             try await scene.settle("every card's row") { page.cards.count == 8 && page.cards.allSatisfy(\.drawsRow) }
+            try await scene.settle("Ava's photo on her cards") { Self.avaShown(on: page) == 4 }
             let outputs = try await SearchRenders.render("page-result-cards", in: scene, into: folder, size: Self.cardsSize)
             let heads = page.cards.map { card in
                 let row = card.row
@@ -220,11 +223,25 @@ struct SearchPageRenders {
         #expect(dates.allSatisfy { $0.contains(" at ") }, "\(dates)")
     }
 
+    /// How many of Ava's cards on `page` show a photo as her picture.
+    static func avaShown(on page: SearchResultsPageController) -> Int {
+        page.cards.filter { card in card.result.record.sender.rawValue == "@ava:example.org" && Self.showsPhoto(card.row.avatarContent) }.count
+    }
+
+    /// Whether `content` is a photo.
+    static func showsPhoto(_ content: AvatarContent?) -> Bool {
+        guard case .photo = content else {
+            return false
+        }
+        return true
+    }
+
     /// The window the result cards are rendered in.
     static let cardsSize = DesignSize(width: 1_200, height: 800)
 
-    /// The owner's seeded set of 2026-11-24, today being 16 November 2026 at noon in the company's calendar.
-    static func resultCardCorpus() throws -> (SearchStandInCorpus, Date) {
+    /// The owner's seeded set of 2026-11-24, today being 16 November 2026 at noon in the company's calendar, Ava pictured
+    /// by `avaPhoto`.
+    static func resultCardCorpus(avaPhoto: MxcUri?) throws -> (SearchStandInCorpus, Date) {
         let calendar = SearchPageCompany.calendar
         let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
         let at = { (year: Int, month: Int, day: Int, hour: Int, minute: Int) in
@@ -251,7 +268,7 @@ struct SearchPageRenders {
         ].map { event, room, sent, text, thread, sender in
             SearchStandInMessage(event: try EventId(event), room: rooms[room].room, sender: sender, sent: sent, text: text, thread: thread, direct: room == 2)
         }
-        let people = [SearchStandInPerson(user: ava, name: "Ava Chen"), SearchStandInPerson(user: ben, name: "Ben Okafor")]
+        let people = [SearchStandInPerson(user: ava, name: "Ava Chen", photo: avaPhoto), SearchStandInPerson(user: ben, name: "Ben Okafor")]
         return (SearchStandInCorpus(me: ava, people: people, rooms: rooms, messages: messages, calendar: calendar), now)
     }
 

@@ -28,6 +28,10 @@ package struct LayoutRequest: Sendable {
     let searchHighlights: (@Sendable (String) -> [Range<Int>])?
     /// A quiet mark after the last word, such as "(edited)" (C-405); nil for none.
     package let trailingMark: TrailingTextMark?
+    /// Where an excerpt starts: the UTF-16 offset, in the text the document lays out as, of the line it begins with,
+    /// laid out with "…" in front for what is left out above (a search result folded around its match); nil lays out
+    /// the whole text.
+    package var excerptStart: Int?
 
     /// A request.
     package init(

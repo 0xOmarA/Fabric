@@ -104,6 +104,8 @@ nonisolated package enum SearchPageMetrics {
     package static let widest: CGFloat = 1_180
     /// The least space each side of the column: Slack's 28 in a narrower window (`search/029`) at 0.9.
     package static let wideMargin: CGFloat = 24
+    /// The space between Custom Range…'s From and To calendars (C-197): the sheet's own 24 pt padding.
+    package static let rangeCalendarGap: CGFloat = 24
     /// The space between cards: Slack's 10 at 0.9.
     package static let cardGap: CGFloat = 9
     /// A card's corner radius.

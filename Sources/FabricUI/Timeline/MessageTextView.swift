@@ -709,7 +709,55 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         }
         press = .selecting(start: point)
         underline(nil)
+        onSelectionBegan?()
         select(prepared.range(from: point, to: point))
+    }
+
+    /// A drag selection that leaves this message: the transcript extends it through the messages the pointer reaches,
+    /// given the pointer in window coordinates; true while it does (B-130). Nil where the text stands alone.
+    package var onDragAcross: ((NSPoint) -> Bool)?
+    /// The drag that `onDragAcross` heard ended.
+    package var onDragEnded: (() -> Void)?
+    /// Copy while the selection spans messages: the transcript writes the passage; true when it did.
+    package var onCopySpan: (() -> Bool)?
+
+    /// Selects from where the drag started to this text's end (`towardEnd`) or its start, as the first message of a
+    /// selection that goes on through the next messages (B-130).
+    package func selectFromPress(towardEnd: Bool) {
+        guard let prepared, case .selecting(let start) = press else {
+            return
+        }
+        select(prepared.range(from: start, towardEnd: towardEnd))
+    }
+
+    /// Selects from this text's start (`fromStart`) or its end to the pointer at `windowPoint`, as the message a drag
+    /// from another message reached.
+    package func select(reaching windowPoint: NSPoint, fromStart: Bool) {
+        guard let prepared else {
+            return
+        }
+        let point = convert(windowPoint, from: nil)
+        select(prepared.range(from: LayoutPoint(x: point.x, y: point.y), towardEnd: !fromStart))
+    }
+
+    /// A press began a selection here: a selection that spanned messages ends.
+    package var onSelectionBegan: (() -> Void)?
+
+    /// Clears the selection.
+    package func clearSelection() {
+        guard case .range = selection else {
+            return
+        }
+        selection = .none
+        needsDisplay = true
+    }
+
+    /// The selected text, as Copy writes it.
+    package var selectedText: String? {
+        guard let prepared, case .range(let range) = selection else {
+            return nil
+        }
+        return prepared.text(in: range)
     }
 
     /// Extends the selection while the mouse is dragged.
@@ -722,6 +770,9 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         case .selecting(let start), .region(_, let start):
             press = .selecting(start: start)
             underline(nil)
+            if onDragAcross?(event.locationInWindow) == true {
+                return
+            }
             select(prepared.range(from: start, to: point))
         case .idle:
             return
@@ -733,6 +784,9 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     package override func mouseUp(with event: NSEvent) {
         let ended = press
         press = .idle
+        if case .selecting = ended {
+            onDragEnded?()
+        }
         // A drag that selected text showed no underline; the link under the pointer where it ends shows it again.
         pointerIsAt(event.locationInWindow)
         switch ended {
@@ -758,6 +812,9 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
 
     /// Copies the selection as plain text.
     @objc package func copy(_ sender: Any?) {
+        if onCopySpan?() == true {
+            return
+        }
         guard let prepared, case .range(let range) = selection else {
             return
         }

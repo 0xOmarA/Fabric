@@ -428,6 +428,9 @@ nonisolated package enum SetupCopy {
     package static let keepSafeBody = "Save your recovery key. It lets you read your messages on a new device if you lose this Mac."
     /// The field asking for the recovery key's last group.
     package static let lastGroupPlaceholder = "Last Group of the Key"
+    /// The line over that field, which stays while it holds what was typed (V1N-10: once typed into, nothing on the page
+    /// said what the field was for).
+    package static let lastGroupLine = "To show you saved it, type the last group of the key, its final four characters."
 
     /// Under the recovery key once Save to File… wrote it, flushed it to disk and read it back equal.
     package static func recoveryKeySaved(to name: String) -> String {

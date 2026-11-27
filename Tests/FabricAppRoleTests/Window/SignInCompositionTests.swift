@@ -27,7 +27,8 @@ struct SignInCompositionTests {
     /// Slack shows its sign-in page, and the rail and split view under it hidden, so neither VoiceOver nor the key-view
     /// loop reaches what the page covers; a password sign-in creates the account,
     /// whose store custody finds usable and whose creation transaction seeded the bootstrap checklist, and the window
-    /// shows its room list, its rail and its toolbar in place of the page.
+    /// shows its room list, its rail and its toolbar in place of the page, and its card the first-conversation actions
+    /// (C-11: the card stayed blank once the first run handed the window over).
     /// A new account's server: no key backup and no published keys, so first run can read the account's security.
     @Test func passwordSignInOnAnEmptyMacCreatesTheAccountAndShowsIt() async throws {
         // Arrange
@@ -66,6 +67,10 @@ struct SignInCompositionTests {
         await scene.settle { firstRun.controller != nil }
         let hasOnboarding = firstRun.controller != nil
         firstRun.finished()
+        await scene.settled {}
+        let card = window.pane.tabContent?.view as? TextStateView
+        let status: String? = if case .status(let words) = window.pane.content { words } else { nil }
+        let cardShown = (card.map { !$0.isHiddenOrHasHiddenAncestor } ?? false) || status == AppCopy.noRoomSelected
         let pageAfterSignIn = window.signInPage
         let toolbarAfterSignIn = composition.window?.toolbar.state
         let shownAfterSignIn = covered.map(\.isHiddenOrHasHiddenAncestor)
@@ -87,6 +92,7 @@ struct SignInCompositionTests {
         #expect(hasOnboarding)
         #expect(shownAfterSignIn == [false, false], "the rail and split view stayed hidden after sign-in: \(shownAfterSignIn)")
         #expect(pageAfterSignIn == nil, "the sign-in page stayed over the account's window")
+        #expect(cardShown, "C-11: the card stayed blank after the first run: \(String(describing: card)), status \(String(describing: status))")
         #expect(toolbarAfterSignIn.map { if case .hidden = $0 { false } else { true } } == true, "the toolbar stayed hidden")
         #expect(Self.isChoosing(methods), "\(methods)")
         #expect(shown.userId == AppScene.me)

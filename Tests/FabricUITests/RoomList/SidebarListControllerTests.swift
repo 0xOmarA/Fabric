@@ -74,6 +74,39 @@ struct SidebarListControllerTests {
         window.close()
     }
 
+    /// Back on Home after the empty Direct Messages list, the DMs' "No Direct Messages" and New Message leave with it:
+    /// the rail switch gives the list its Home palette once Home's rows are there (all in one frame), and that change of
+    /// palette dropped the state's record but left its view over the Home rows (V2N-17, the Home list's first rows
+    /// overprinted after the switch).
+    @Test func homeAfterEmptyDirectMessagesDrawsNoLeftoverEmptyState() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let room = Self.id("room")
+        try await store.joinAll([ListsRoom(room: room, name: "Room")])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        list.emptyAccountActions = { [StateAction(title: "New Message") {}] }
+        func states() -> [SidebarEmptyFilterView] {
+            list.view.subviews.compactMap { $0 as? SidebarEmptyFilterView }
+        }
+        await window.run { Self.drawn(list).contains(room) && window.scheduler.state == .paused }
+        list.sidebarPalette = .directMessages(contrast: .standard)
+        window.model.setFilter(.people)
+        await window.run { states().first?.accessibilityLabel() == "No Direct Messages" }
+
+        // Act
+        window.model.setFilter(.all)
+        await window.run { Self.drawn(list).contains(room) && window.scheduler.state == .paused }
+        list.sidebarPalette = .workspace
+        await window.run { window.scheduler.state == .paused }
+        let leftover = states().map { $0.accessibilityLabel() ?? "" }
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(leftover.isEmpty, "\(leftover)")
+    }
+
     /// A tag filter offers its reset (Rows C-141).
     /// A row chosen by the pointer (a selection no key made) is the open conversation without the keyboard ring, though
     /// the list keeps keyboard focus; the next arrow key draws the ring on the row it moves to (C33, critic A 06:50).

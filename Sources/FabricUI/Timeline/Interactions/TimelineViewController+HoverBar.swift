@@ -146,7 +146,7 @@ extension TimelineViewController {
         if let pointerSource {
             return pointerSource()
         }
-        guard let window = FormKit.window(of: view), window.isKeyWindow else {
+        guard let window = FormKit.window(of: view), window.isVisible else {
             return nil
         }
         return window.mouseLocationOutsideOfEventStream
@@ -231,6 +231,7 @@ extension TimelineViewController {
         }
         hoverExit?.cancel()
         hoverExit = nil
+        watchPointerOnBar(place == .bar)
         let target: TimelineRowView?
         switch place {
         case .bar: target = hoverBar.isHidden ? nil : hoveredRow
@@ -255,6 +256,40 @@ extension TimelineViewController {
             }
         }
     }
+
+    /// While the pointer is read as over the bar, looks at the real cursor every `barLeaveCheck` and, once it has left
+    /// the bar, decides the hover again as the bar's exit would: AppKit reports no exit from a bar that appeared under
+    /// a pointer already over it, and the bar stayed over its message after the pointer left the messages (V2N-23, K27
+    /// 1127-124821-2e84). `watching` false stops the look.
+    private func watchPointerOnBar(_ watching: Bool) {
+        guard watching else {
+            barWatch?.cancel()
+            barWatch = nil
+            return
+        }
+        guard barWatch == nil else {
+            return
+        }
+        let clock = OpenedClock.continuous(of: environment.animationTime ?? .system)
+        barWatch = tasks.spawnCancellable { [weak self] in
+            while !Task.isCancelled {
+                try? await clock.sleep(for: Self.barLeaveCheck)
+                guard !Task.isCancelled, let self, self.pointerOver == .bar, !self.hoverBar.isHidden else {
+                    break
+                }
+                guard let point = self.pointerLocation(), !self.hoverBar.convert(self.hoverBar.bounds, to: nil).contains(point) else {
+                    continue
+                }
+                self.barWatch = nil
+                self.pointerCrossed(.leftBar, at: point)
+                return
+            }
+            self?.barWatch = nil
+        }
+    }
+
+    /// How often the real cursor is looked at while the pointer is read as over the bar.
+    static let barLeaveCheck = Duration.milliseconds(200)
 
     /// The loaded row view of `id`.
     private func shownRow(of id: TimelineRowID) -> TimelineRowView? {
@@ -343,6 +378,11 @@ extension TimelineViewController {
     /// by item and measured by the table, so a reload of the rows (a restyle, an update) keeps the bar over its message.
     func placeHoverBar() {
         guard let hoveredItem else { return }
+        guard !selectionDragging else {
+            // A selection drag runs over the messages: the strip would cover what it selects (B-130).
+            hideHoverBar()
+            return
+        }
         guard let index = displayed.firstIndex(where: { $0.id == hoveredItem }) else {
             hideHoverBar()
             return

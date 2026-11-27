@@ -78,6 +78,34 @@ struct SearchPageWindowTests {
         #expect(field == "message is:thread")
     }
 
+    /// C-197: More › Date › Custom Range… asks with the account's sheet in the window and the days chosen are written into
+    /// the field. Mistake: the window's page offering no Custom Range… (the hook unset), the sheet asked elsewhere than
+    /// through the account, or the days chosen not reaching the query.
+    @Test func customRangeAsksTheWindowsSheetAndWritesTheDaysIntoTheField() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, state: Self.privateRooms, time: ManualTimeSource())
+        let controller = open.window
+        let page = try await Self.usePage(in: open, query: "message")
+        let calendar = page.model.calendar
+        let first = try #require(calendar.date(byAdding: .day, value: -9, to: calendar.startOfDay(for: page.model.today())))
+        let last = try #require(calendar.date(byAdding: .day, value: 3, to: first))
+        open.scene.prompts.dateRange = .chosen(first...last)
+        let custom = try #require(page.moreMenu().items.first?.submenu?.items.last)
+
+        // Act
+        await open.scene.settled { page.customRangeChosen(custom) }
+        let field = controller.searchField.field.stringValue
+        let starts = open.scene.prompts.dateRangeStarts
+        await open.close()
+
+        // Assert
+        #expect(custom.title == "Custom Range…")
+        #expect(starts.count == 1)
+        let before = try #require(calendar.date(byAdding: .day, value: -1, to: first))
+        let after = try #require(calendar.date(byAdding: .day, value: 1, to: last))
+        #expect(field == "message after:\(SearchPageModel.day(before, calendar: calendar)) before:\(SearchPageModel.day(after, calendar: calendar))")
+    }
+
     /// Escape from each search responder closes the facet first and keeps the committed query as the newest recent when leaving results.
     @Test func escapeUnwindsTheFacetBeforeLeavingSearch() async throws {
         // Arrange

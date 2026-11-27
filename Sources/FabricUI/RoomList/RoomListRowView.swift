@@ -716,7 +716,12 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         name.textColor = sidebarPalette.color(Self.nameRole(weight: weight, row: row), in: appearance)
         let meta = sidebarPalette.color(row == .unselected ? .listMeta : Self.selectedTextRole(row), in: appearance)
         // A compact row has no preview line, so an invitation's names its inviter by ID after the name.
-        suffix.stringValue = RoomListText.suffix(of: item) ?? (density == .compact ? RoomListText.inviterSuffix(of: item) : nil) ?? ""
+        let inviter = density == .compact ? RoomListText.inviterSuffix(of: item) : nil
+        // A compact invitation's name is all that tells it from another one by the same inviter: a name too long for the
+        // row keeps its start and its end (C-140: "Invitation to the table" and "Invitation to the quarterly planning
+        // review" both read "Invitation t…").
+        name.lineBreakMode = inviter == nil ? .byTruncatingTail : .byTruncatingMiddle
+        suffix.stringValue = RoomListText.suffix(of: item) ?? inviter ?? ""
         suffix.isHidden = suffix.stringValue.isEmpty
         suffix.font = FabricFont.font(.listRowSuffix, list: listSize)
         suffix.textColor = meta

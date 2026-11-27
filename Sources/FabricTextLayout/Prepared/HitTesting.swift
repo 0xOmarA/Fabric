@@ -64,4 +64,10 @@ extension PreparedText {
     package func range(from start: LayoutPoint, to end: LayoutPoint) -> TextRange {
         TextRange(characterIndex(at: start), characterIndex(at: end))
     }
+
+    /// The range from the boundary nearest `start` to the text's end (`towardEnd`) or to its start: a drag selection
+    /// that left the text, down or up, through the next messages (B-130).
+    package func range(from start: LayoutPoint, towardEnd: Bool) -> TextRange {
+        TextRange(characterIndex(at: start), towardEnd ? fullRange.upperBound : fullRange.lowerBound)
+    }
 }

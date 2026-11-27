@@ -335,9 +335,22 @@ package final class ConversationHeaderView: NSView {
             guard pinCount != oldValue else {
                 return
             }
-            refreshColours()
-            needsLayout = true
+            showPinCountUnlessHovered()
         }
+    }
+    /// The count the Pins tab draws now. A count that would widen or narrow Pins while the pointer rests on a tab waits
+    /// until the pointer leaves the tabs, so Files never moves under a still pointer (B-21); the tabs stay evenly spaced
+    /// by what they show.
+    package private(set) var shownPinCount: Int?
+
+    /// Draws `pinCount` now, unless the pointer rests on a tab whose place it would move.
+    private func showPinCountUnlessHovered() {
+        guard shownPinCount != pinCount, !tabs.contains(where: { ($0 as? HeaderTabButton)?.isHovered == true }) else {
+            return
+        }
+        shownPinCount = pinCount
+        refreshColours()
+        needsLayout = true
     }
     /// The selected tab.
     package private(set) var selectedTab = HeaderTab.messages {
@@ -424,7 +437,16 @@ package final class ConversationHeaderView: NSView {
     /// Shows a menu a header button opens, under the button: AppKit's pop-up in the app; a test replaces it to read the
     /// menu a press routes to without popping it.
     package var presentMenu: @MainActor (NSMenu, NSView) -> Void = { menu, button in
-        menu.popUp(positioning: nil, at: CGPoint(x: 0, y: button.bounds.maxY + 4), in: button)
+        menu.popUp(positioning: nil, at: ConversationHeaderView.menuOrigin(menuWidth: menu.size.width, under: button), in: button)
+    }
+
+    /// Where a header button's menu opens, in the button's coordinates: under it, its trailing edge on the button's
+    /// trailing edge, so a menu of the header's trailing controls opens into the window and never hangs past its edge
+    /// (A98: the bell's 225 pt menu opened from the bell's leading edge and hung 125 pt over the desktop).
+    package static func menuOrigin(menuWidth: CGFloat, under button: NSView) -> CGPoint {
+        // A right-to-left menu already opens from the point towards the leading side, into the window.
+        let x = button.userInterfaceLayoutDirection == .rightToLeft ? 0 : button.bounds.maxX - menuWidth
+        return CGPoint(x: x, y: button.bounds.maxY + 4)
     }
     /// Opens the conversation's details (the title button).
     package var onDetails: () -> Void = {}
@@ -644,6 +666,7 @@ package final class ConversationHeaderView: NSView {
             button.setVoiceOverLabel(tab.label)
             button.target = self
             button.action = #selector(tabClicked(_:))
+            (button as? HeaderTabButton)?.onHoverChange = { [weak self] in self?.showPinCountUnlessHovered() }
             addSubview(button)
         }
         hairline.identifier = ShellIdentifier.headerHairline
@@ -721,6 +744,11 @@ package final class ConversationHeaderView: NSView {
     package func show(_ content: ConversationHeaderContent) {
         let previous = self.content
         self.content = content
+        if previous?.conversation != content.conversation, shownPinCount != pinCount {
+            // Another conversation's count is never held back: only a count arriving for the shown one waits.
+            shownPinCount = pinCount
+            refreshColours()
+        }
         if (previous?.conversation != content.conversation || content.tabs == .messagesOnly), selectedTab != .messages {
             selectedTab = .messages
             heldMark = nil
@@ -1167,7 +1195,10 @@ package final class ConversationHeaderView: NSView {
             (button.cell as? HeaderTabCell)?.symbolOnly = compact
             button.toolTip = compact ? tab.label : nil
             button.sizeToFit()
-            button.frame = CGRect(x: x, y: (labelCentre - button.frame.height / 2).rounded(), width: button.frame.width, height: button.frame.height)
+            // The tab takes clicks over the row's whole height, its ink centred where it was (B-29, B-115: a click 6 pt
+            // above or below the label chose nothing, the target being the ink's 16 to 18 pt).
+            let tall = 2 * Self.tabCentreAboveHairline
+            button.frame = CGRect(x: x, y: (labelCentre - tall / 2).rounded(), width: button.frame.width, height: tall)
             button.setVoiceOverValue(selected)
             if selected {
                 underlined = true
@@ -1240,7 +1271,7 @@ package final class ConversationHeaderView: NSView {
                 let colour = selected ? roleColour(.nameText) : roleColour(.headerGlyph)
                 let font = FabricFont.font(.headerTab)
                 button.contentTintColor = colour
-                let count = tab == .pins ? pinCount.flatMap { $0 > 0 ? $0 : nil } : nil
+                let count = tab == .pins ? shownPinCount.flatMap { $0 > 0 ? $0 : nil } : nil
                 let tally = count.map { $0.formatted(.number.locale(.autoupdatingCurrent)) }
                 button.attributedTitle = ConversationHeaderChrome.tabTitle(
                     tab.label, font: font, colour: colour, count: tally, countFont: FabricFont.font(.headerTabCount), countColour: roleColour(.metaText))
@@ -1535,9 +1566,17 @@ package final class HeaderTabButton: KeyStopButton, PointerHoverable {
         isHovered ? hoverInk ?? contentTintColor : contentTintColor
     }
 
+    /// Hears the tab's hover change, after `isHovered` changed (the header shows a waiting Pins count once no tab is
+    /// hovered).
+    package var onHoverChange: (() -> Void)?
+
     /// The pointer came over the tab where a click would reach it, or left it.
     package func pointerHoverChanged(_ hovered: Bool) {
+        let was = isHovered
         isHovered = hovered && isEnabled
+        if was != isHovered {
+            onHoverChange?()
+        }
     }
 
     /// Follows the pointer over the tab's bounds.

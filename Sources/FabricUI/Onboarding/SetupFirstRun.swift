@@ -94,7 +94,10 @@ nonisolated package struct FirstRunPlan: Sendable, Equatable {
         case .keepSafe:
             let lastGroup = recoveryKey.split(separator: " ").last.map(String.init) ?? ""
             let typed = values[.lastGroup] ?? ""
-            var parts: [SetupPart] = [.recoveryKey(recoveryKey), .field(SetupField(.lastGroup, placeholder: SetupCopy.lastGroupPlaceholder, kind: .code))]
+            var parts: [SetupPart] = [
+                .recoveryKey(recoveryKey), .line(SetupLine(SetupCopy.lastGroupLine, alignment: .leading)),
+                .field(SetupField(.lastGroup, placeholder: SetupCopy.lastGroupPlaceholder, kind: .code)),
+            ]
             // A whole group that is not the key's last says so under the field, as Settings does (C-236), so a wrong
             // group is not met with a grey Continue alone.
             if !lastGroup.isEmpty, typed.count >= lastGroup.count, typed != lastGroup {

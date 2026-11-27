@@ -7,7 +7,9 @@ internal import FabricStrings
 extension UnreadSinceBar {
     /// The localized transcript banner using the C62 glass tokens.
     package convenience init() {
-        self.init(markReadTitle: L10n.menuMarkAsRead(), font: FabricFont.font(.jumpPill), ink: FabricColor.color(.glassLabel))
+        self.init(
+            markReadTitle: L10n.menuMarkAsRead(), font: FabricFont.font(.jumpPill), ink: FabricColor.color(.glassLabel),
+            surface: FabricColor.color(.cardBackground), edge: FabricColor.color(.hairline))
     }
 
     /// Formats the unread count and the first unread message's timestamp.
