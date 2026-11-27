@@ -205,6 +205,18 @@ package final class TimelineTextLayout {
         return text.measurement.height
     }
 
+    /// `item`'s text at `width` from UTF-16 offset `start` (a line's start in its prepared text) on, typeset now with
+    /// "…" in front for what is left out above: a search result folded around its match (LEAD-1). Not cached: a card
+    /// asks for it once as it is placed. Nil for a row with no text.
+    package func excerpt(of item: TimelineItem, width: LayoutWidth, highlighting words: [String], from start: Int) -> PreparedText? {
+        guard let row = textRow(for: item, width: width, highlighting: words) else {
+            return nil
+        }
+        var request = request(for: row)
+        request.excerptStart = start
+        return TextLayoutEngine.preparedText(for: request, meter: meter)
+    }
+
     /// The typeset lines of `item` at `width`, when prepared.
     package func preparedText(
         of item: TimelineItem, in timeline: TimelineKey, width: LayoutWidth, highlighting words: [String] = []

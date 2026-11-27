@@ -839,7 +839,19 @@ package final class SearchResultsPageController: NSViewController {
         // A picture or file without a caption has no text to measure: its row is the media alone, as in Pins.
         let textless = full == nil && layout.textRow(for: item, width: layoutWidth, highlighting: words) == nil
         let measured = full?.size.height ?? layout.textHeight(of: item, in: key, width: layoutWidth, highlighting: words) ?? (textless ? 0 : nil)
-        let shown = full.map { card.whole ? $0 : Self.folded($0, marks: words) }
+        let shown = full.map { full -> PreparedText in
+            guard !card.whole else {
+                return full
+            }
+            // Folded around a match below the first lines, the excerpt starts at its first shown line with "…" in
+            // front, as Slack's results do (LEAD-1).
+            if let first = Self.foldStart(full, marks: words),
+                let excerpt = layout.excerpt(of: item, width: layoutWidth, highlighting: words, from: full.lines[first].range.utf16Range.lowerBound)
+            {
+                return excerpt.limited(toLines: SearchPageMetrics.bodyLines)
+            }
+            return Self.folded(full, marks: words)
+        }
         let textHeight = shown?.size.height ?? measured ?? 0
         let cut = (full?.size.height ?? 0) > textHeight + 0.5
         let handler = rowHandlers[event] ?? SearchPageRowHandler(
@@ -862,6 +874,17 @@ package final class SearchResultsPageController: NSViewController {
             return full.limited(toLines: count)
         }
         return full.window(fromLine: min(line - 1, full.lines.count - count), count: count)
+    }
+
+    /// The first line a folded card shows of `full` when it starts below the message's first line (the lines around
+    /// the first of `marks`, which lies below the first lines); nil when the card shows the first lines.
+    static func foldStart(_ full: PreparedText, marks: [String]) -> Int? {
+        let count = SearchPageMetrics.bodyLines
+        guard full.lines.count > count, let line = firstMarkLine(in: full, marks: marks), line >= count else {
+            return nil
+        }
+        let first = min(line - 1, full.lines.count - count)
+        return first > 0 ? first : nil
     }
 
     /// The index of the line of `full` where the first of `marks` starts; nil when none is in it.
