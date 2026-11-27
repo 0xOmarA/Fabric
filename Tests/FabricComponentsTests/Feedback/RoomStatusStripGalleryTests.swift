@@ -82,8 +82,12 @@ struct RoomStatusStripGalleryTests {
         try FrameGalleryPicture.write(pixels, named: "standing-\(state)-\(appearance)")
 
         // Assert
+        // A caption whose column beside its buttons would be under 260 pt takes the bar's width, its buttons on a row
+        // under it (V2N-15, V1N-9).
+        let stacked = state == .wrapped || state == .notes
         #expect(pixels.pixelsWide == Int(state.width * 2))
-        #expect(strip.caption.frame.minX == (state == .pendingRequest ? 36 : 12) && strip.caption.frame.midY == height / 2)
+        #expect(strip.caption.frame.minX == (state == .pendingRequest ? 36 : 12))
+        #expect(stacked ? strip.caption.frame.minY == 12 && strip.caption.frame.width == state.width - 24 : strip.caption.frame.midY == height / 2)
         #expect(strip.statusMark.isHidden == (state != .pendingRequest))
         if state == .pendingRequest {
             #expect(strip.statusMark.frame == CGRect(x: 12, y: 14, width: 16, height: 16))
@@ -94,8 +98,12 @@ struct RoomStatusStripGalleryTests {
         #expect(all.filter { !$0.isHidden } == offered)
         #expect(offered.allSatisfy { $0.isEnabled == (state != .joining) })
         if let first = offered.first, let last = offered.last {
-            #expect(first.frame.minX == strip.caption.frame.maxX + 8)
-            #expect(last.frame.maxX == state.width - 12 && last.frame.midY == height / 2)
+            if stacked {
+                #expect(first.frame.minY >= strip.caption.frame.maxY + 8 && last.frame.midY == height - 12 - 14)
+            } else {
+                #expect(first.frame.minX == strip.caption.frame.maxX + 8 && last.frame.midY == height / 2)
+            }
+            #expect(last.frame.maxX == state.width - 12)
             if offered.count == 2 {
                 #expect(first.frame.maxX + 8 == last.frame.minX)
             }
@@ -104,15 +112,16 @@ struct RoomStatusStripGalleryTests {
         case .passive, .invite, .joining, .banned, .departed, .pendingRequest, .successor:
             #expect(height == 44)
         case .wrapped:
-            #expect(height == 64 && strip.caption.frame.height <= 40)
+            #expect(height == max(64, (strip.caption.frame.height + 8 + 28 + 24).rounded(.up)) && strip.caption.frame.height <= 40)
             #expect(GalleryInk.bands(of: strip.caption) == 2)
         case .notes:
-            #expect(height > 64 && strip.caption.frame.height == height - 24)
+            #expect(height > 64 && strip.caption.frame.height == height - 24 - 8 - 28)
             #expect(strip.caption.attributedStringValue.string == state.text && strip.caption.maximumNumberOfLines == 0)
         }
     }
 
-    /// The narrow invite keeps its whole sender sentence beside the same three 28 pt actions.
+    /// The narrow invite keeps its whole sender sentence across the bar with the same three 28 pt actions on a row under
+    /// it, trailing (V1N-9: squeezed into 128 pt beside the buttons, the sentence wrapped over lines and broke the address).
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func invitationShowsItsThirdLineAtTheMinimumWidth(_ appearance: ComponentGalleryAppearance) throws {
         // Arrange
@@ -134,12 +143,12 @@ struct RoomStatusStripGalleryTests {
         let frame = strip.caption.frame
 
         // Assert
-        #expect(wide == 44 && narrow == 78)
-        #expect(image.pixelsHigh == 156 && frame == CGRect(x: 12, y: 12, width: 128, height: 54))
+        #expect(wide == 44)
+        #expect(image.pixelsHigh == Int(narrow * 2) && frame.minX == 12 && frame.minY == 12 && frame.width == 416 - 24, "\(frame)")
         #expect(strip.caption.attributedStringValue.string == copy && strip.caption.maximumNumberOfLines == 0)
         #expect(strip.accessibilityLabel() == copy)
         #expect(buttons.map(\.frame.minX) == [148, 236, 324])
-        #expect(buttons.allSatisfy { $0.frame.height == 28 && $0.frame.midY == 39 })
+        #expect(buttons.allSatisfy { $0.frame.height == 28 && $0.frame.midY == narrow - 12 - 14 && $0.frame.minY >= frame.maxY + 8 }, "\(narrow) \(frame)")
     }
 
     /// A real invitation keeps the name emphasized and the warning and first-contact notes readable.
