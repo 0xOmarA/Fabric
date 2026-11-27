@@ -1195,8 +1195,14 @@ package final class MainWindowController: NSWindowController {
             return
         }
         dismissSignInPage()
-        if session?.ui.isLive == true {
+        if let session, session.ui.isLive {
             toolbar.apply(.shown)
+            // The account was mounted under the sign-in page, whose cover kept the card's status from showing; with no
+            // conversation chosen, the card says so again now, with the first-conversation actions of an empty account
+            // or the waiting unreads (C-11, A61: the card stayed blank after the first run).
+            if session.shownRoom == nil {
+                session.showNoRoom()
+            }
             followShownConversation()
         }
     }

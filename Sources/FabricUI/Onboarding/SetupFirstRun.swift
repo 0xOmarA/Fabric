@@ -96,7 +96,10 @@ nonisolated package struct FirstRunPlan: Sendable, Equatable {
             let typed = values[.lastGroup] ?? ""
             return SetupPage(
                 layout: .step, header: .none, kicker: kicker, title: SetupCopy.keepSafeTitle, body: .plain(SetupCopy.keepSafeBody),
-                parts: [.recoveryKey(recoveryKey), .field(SetupField(.lastGroup, placeholder: SetupCopy.lastGroupPlaceholder, kind: .code))],
+                parts: [
+                    .recoveryKey(recoveryKey), .line(SetupLine(SetupCopy.lastGroupLine, alignment: .leading)),
+                    .field(SetupField(.lastGroup, placeholder: SetupCopy.lastGroupPlaceholder, kind: .code)),
+                ],
                 footer: SetupFooter(
                     leading: SetupFooterButton(SetupCopy.later, action: .skipStep),
                     trailing: SetupFooterButton(SetupCopy.continueButton, action: .keyWasSaved, isEnabled: !lastGroup.isEmpty && typed == lastGroup)),
