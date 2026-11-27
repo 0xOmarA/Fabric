@@ -74,6 +74,12 @@ class Via:
 
 
 LOGOUT = re.compile(r'Processed request: .* (\d{3}) "POST /_matrix/client/[^ "]*/logout HTTP')
+# Seconds A18 waits for the device to go once the relay is back: the server logout retries under the `mustSucceed`
+# profile, each wait a uniformly random share of min(300 s, 2^attempt s) (RetryPolicy.backoff), and while the relay is cut
+# every attempt is refused at once, so the attempt after the relay returns comes at most 300 s after the last refused
+# one, which was before the return; 30 s more for the request and Synapse's answer. 120 s (until 11-27) passed in about
+# 63 runs in 100 on any commit: after 3 minutes cut the next wait is up to 128 or 256 s.
+LOGOUT_AFTER_RETURN = 330
 
 
 @row("A18", "Sign Out while the server is out of reach ends the device once it is back", unlocked=True)
@@ -97,7 +103,7 @@ def a18(t: Row) -> None:
     t.note("the relay is back")
     try:
         t.wait(f"Synapse to drop the app's device {device}",
-               lambda: device not in [d["device_id"] for d in alice.devices()], 120, interval=2)
+               lambda: device not in [d["device_id"] for d in alice.devices()], LOGOUT_AFTER_RETURN, interval=2)
         t.note(f"Synapse dropped the device {time.monotonic() - back:.0f} s after the server came back")
     finally:
         answers = [m.group(1) for m in LOGOUT.finditer(server.log_text())]
