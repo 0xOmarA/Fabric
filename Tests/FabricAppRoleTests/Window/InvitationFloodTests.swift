@@ -8,6 +8,7 @@ import FabricStore
 import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Foundation
 import Testing
@@ -137,6 +138,45 @@ struct InvitationFloodTests {
         } else {
             #expect(afterChoice == (1, 1))
         }
+    }
+
+    /// A block the server does not answer (500 each time) says so after a while and offers Decline Without Blocking,
+    /// which declines alone (V3N-9: "Blocking @moss…" stayed with its clock and nothing to do after 23 attempts in 20 s).
+    @Test func aBlockTheServerDoesNotAnswerOffersToDeclineWithoutIt() async throws {
+        // Arrange
+        let inviter = "@moss:example.org"
+        let room = try RoomId("!slow-block:example.org")
+        let declinePath = "/_matrix/client/v3/rooms/\(room.rawValue)/leave"
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.invite(to: room, stripped: Self.stripped(from: inviter, name: "Garden Club"), in: account.key)
+        }
+        let transport = open.scene.transport
+        transport.answer(.get, Self.ignoreList, status: 200, body: #"{"ignored_users":{}}"#)
+        transport.answer(.put, Self.ignoreList, status: 500, body: #"{"errcode":"M_UNKNOWN","error":"Internal server error"}"#)
+        transport.answer(.post, declinePath, status: 200, body: "{}")
+        Self.answerInvitationMembership(in: transport, room: room)
+        await open.waitUntilOwned()
+        await open.openRoom(room)
+        await open.scene.settle { open.window.pane.standingBar?.shown.buttons.contains(.block) == true }
+        let bar = try #require(open.window.pane.standingBar)
+
+        // Act
+        bar.block(nil)
+        await open.scene.settle { transport.count(.put, Self.ignoreList) >= 1 }
+        let early = bar.shown
+        await open.scene.time.advance(by: .seconds(9))
+        await open.scene.settle { bar.shown.buttons.contains(.declineWithoutBlocking) }
+        let slow = bar.shown
+        let action = try #require(bar.subviews.compactMap { $0 as? NSButton }.first { !$0.isHidden && $0.title == "Decline Without Blocking" })
+        action.performClick(nil)
+        await open.scene.settle { transport.count(.post, declinePath) == 1 }
+        let declines = transport.count(.post, declinePath)
+        await open.close()
+
+        // Assert
+        #expect(early.buttons.isEmpty && early.pending, "\(early)")
+        #expect(slow.buttons == [.declineWithoutBlocking] && slow.line.contains(inviter) && slow.line.contains("hasn’t answered"), "\(slow)")
+        #expect(declines == 1)
     }
 
     /// Block… answered Cancel writes nothing and declines nothing.

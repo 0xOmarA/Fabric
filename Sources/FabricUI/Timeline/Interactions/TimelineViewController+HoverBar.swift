@@ -570,8 +570,8 @@ extension TimelineViewController {
         showSeenBy(box.event, excluding: box.sender, count: box.count, model: model)
     }
 
-    /// Opens the same reader sheet from a focused message.
-    func showSeenBy(_ event: EventId, excluding user: UserId?) {
+    /// Opens the same reader sheet from a focused message (and for the design renders, which draw it).
+    package func showSeenBy(_ event: EventId, excluding user: UserId?) {
         guard let model else { return }
         tasks.spawn { [weak self, weak model] in
             guard let model else { return }
@@ -620,7 +620,7 @@ extension TimelineViewController {
     }
 
     /// Closes the Seen by sheet.
-    func dismissSeenBy(_ sheet: SeenBySheetController) {
+    package func dismissSeenBy(_ sheet: SeenBySheetController) {
         guard seenBySheetShowing === sheet else {
             return
         }

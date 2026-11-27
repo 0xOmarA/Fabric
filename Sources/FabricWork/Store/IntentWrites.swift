@@ -129,8 +129,10 @@ enum IntentWrites {
     static func fail(
         _ header: IntentHeader, reason: TerminalReason, kinds: IntentKindRegistry, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
+        // A refusal keeps what the server said with its code, which FabricNet kept by the request's trace (C-426).
+        let words: UserText? = if case .rejected(let code) = reason { ServerRefusalWords.take(header.trace, code: code.rawValue) } else { nil }
         try txn.execute(
-            IntentFailStatement.fail, Parameters(StoredReasonText.text(reason.jsonValue()), header.id.bytes),
+            IntentFailStatement.fail, Parameters(StoredReasonText.text(reason.jsonValue(saying: words)), header.id.bytes),
             effect: visibleEffect(header.lane))
         try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
         try IntentTransmission.forget(header.id, in: &txn)

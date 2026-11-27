@@ -18,8 +18,8 @@ nonisolated package enum MessageShortcuts {
     package static let pin = rowCommand(.pin, title: .shortcutMessageTogglePin, keys: [MenuKeyEquivalent("p", [])], slackRows: [58])
     /// React to the selected message. macOS owns Command-Shift-backtick for backwards window cycling.
     package static let react = rowCommand(
-        .react, keys: [MenuKeyEquivalent("r", [])] + ["#", "\\", "_", "¡", "à", "、"].map { MenuKeyEquivalent($0, [.command, .shift]) },
-        slackRows: [11, 62])
+        .react, keys: [MenuKeyEquivalent("r", []), MenuKeyEquivalent("#", [.command, .shift])],
+        alternates: ["\\", "_", "¡", "à", "、"].map { MenuKeyEquivalent($0, [.command, .shift]) }, slackRows: [11, 62])
 
     /// Row actions with their keys, including actions whose default assignment is empty.
     package static let rowCommands: [TimelineRowAction: ShortcutCommand] = Dictionary(
@@ -73,10 +73,11 @@ nonisolated package enum MessageShortcuts {
 
     /// Builds a command that goes through the row action's availability and existing handler.
     private static func rowCommand(
-        _ action: TimelineRowAction, title: L10nKey? = nil, keys: [MenuKeyEquivalent] = [], slackRows: [Int] = []
+        _ action: TimelineRowAction, title: L10nKey? = nil, keys: [MenuKeyEquivalent] = [], alternates: [MenuKeyEquivalent] = [], slackRows: [Int] = []
     ) -> ShortcutCommand {
         ShortcutCommand(
-            "message.\(action)", title: title ?? action.titleKey, keys: keys, scope: .message, slackRows: slackRows, menu: .conversation)
+            "message.\(action)", title: title ?? action.titleKey, keys: keys, alternates: alternates, scope: .message, slackRows: slackRows,
+            menu: .conversation)
     }
 }
 

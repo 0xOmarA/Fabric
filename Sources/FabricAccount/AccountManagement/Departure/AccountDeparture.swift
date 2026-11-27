@@ -393,7 +393,7 @@ package final class AccountDeparture: Sendable {
         switch end {
         case .ended(.succeeded):
             .recorded
-        case .ended(.cancelled), .ended(.failed(.rejected)), .ended(.failed(.cancelled)), .ended(.failed(.notPermittedByServer)),
+        case .ended(.cancelled), .ended(.failed(.rejected, _)), .ended(.failed(.cancelled, _)), .ended(.failed(.notPermittedByServer, _)),
             .ended(.parked(.interactiveAuthRequired)), .ended(.authenticationUnavailable), .interrupted(.held), .notOwned:
             .none
         case .ended(.failed), .ended(.parked), .interrupted(.mayHaveLeft), .storeUnreadable:
@@ -632,8 +632,8 @@ package enum OperationIntentEnd: Sendable, Equatable {
     case succeeded
     /// The user cancelled it (at the authentication sheet or before).
     case cancelled
-    /// It failed for good.
-    case failed(TerminalReason)
+    /// It failed for good; `said` is what the server said when it refused it, if it said anything (C-426).
+    case failed(TerminalReason, said: UserText? = nil)
     /// It waits for something else than the user's authentication (a signed-out session, a restriction, repair).
     case parked(ParkReason)
     /// The server asks for authentication the sheet can never finish (`UIAImpasse`): the intent was cancelled without

@@ -100,7 +100,27 @@ package enum TerminalReason: Sendable, Hashable, JSONCodable {
     /// still lists): the request is not sent again, since the server already took it, and the user is told.
     case notConfirmed
 
-    /// The JSON array form stored in `terminal_reason`.
+    /// The stored form with what the server said in refusing after the code (C-426); `words` only goes with
+    /// `rejected`. A build from before reads a three-element refusal as unreadable, so the row is foreign there.
+    package func jsonValue(saying words: UserText?) -> JSONValue {
+        guard case .rejected(let code) = self, let words else {
+            return jsonValue()
+        }
+        return ["rejected", code.jsonValue(), words.storedJSON()]
+    }
+
+    /// What the server said in refusing, as `jsonValue(saying:)` stored it after the code; nil for any other text.
+    package static func serverWords(stored text: String?) -> UserText? {
+        guard let text, let document = try? JSONDocument.parse(Array(text.utf8)), let parts = try? document.root.elements(),
+            parts.count == 3, (try? parts[0].string()) == "rejected"
+        else {
+            return nil
+        }
+        return try? UserText(json: parts[2])
+    }
+
+    /// The JSON array form stored in `terminal_reason`; a refusal's words after its code are read by
+    /// `serverWords(stored:)`.
     package func jsonValue() -> JSONValue {
         switch self {
         case .rejected(let code): ["rejected", code.jsonValue()]
@@ -122,7 +142,7 @@ package enum TerminalReason: Sendable, Hashable, JSONCodable {
         }
         let rest = Array(parts.dropFirst())
         switch (try head.string(), rest.count) {
-        case ("rejected", 1): self = .rejected(try ErrorCode(json: rest[0]))
+        case ("rejected", 1), ("rejected", 2): self = .rejected(try ErrorCode(json: rest[0]))
         case ("gaveUp", 0): self = .gaveUp
         case ("cancelled", 0): self = .cancelled
         case ("localFault", 0): self = .localFault

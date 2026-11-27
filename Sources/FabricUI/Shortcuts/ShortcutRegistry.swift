@@ -84,8 +84,11 @@ nonisolated package struct ShortcutCommand: Sendable {
     package let id: String
     /// The command's active focus scope.
     package let scope: ShortcutScope
-    /// Primary key first, followed by any aliases.
+    /// Primary key first, followed by any aliases, then the other keyboard layouts' versions (`alternates`).
     package let defaultKeys: [MenuKeyEquivalent]
+    /// The same shortcut as other keyboard layouts type it (⌘/ is ⌘ö on a German keyboard): taken like the shown keys,
+    /// never listed beside them in the menus or the shortcut list, which show the command's own keys (V3N-12, A143).
+    package let alternates: [MenuKeyEquivalent]
     /// The default pointer gesture, when the command has one.
     package let pointerDefault: ShortcutPointerGesture?
     /// The row numbers from the Slack Mac census.
@@ -101,21 +104,24 @@ nonisolated package struct ShortcutCommand: Sendable {
 
     /// A command with a registered handler in its owning window.
     package init(
-        _ id: String, title: L10nKey, keys: [MenuKeyEquivalent], scope: ShortcutScope,
+        _ id: String, title: L10nKey, keys: [MenuKeyEquivalent], alternates: [MenuKeyEquivalent] = [], scope: ShortcutScope,
         slackRows: [Int] = [], menu: MenuRole? = nil, pointerDefault: ShortcutPointerGesture? = nil
     ) {
-        self.init(id, title: .key(title), keys: keys, scope: scope, slackRows: slackRows, action: .shortcut(id), menu: menu, pointerDefault: pointerDefault)
+        self.init(
+            id, title: .key(title), keys: keys, alternates: alternates, scope: scope, slackRows: slackRows, action: .shortcut(id), menu: menu,
+            pointerDefault: pointerDefault)
     }
 
     /// A command that uses an existing action and menu item.
     package init(
-        _ id: String, title: MenuTitle, keys: [MenuKeyEquivalent], scope: ShortcutScope = .window,
+        _ id: String, title: MenuTitle, keys: [MenuKeyEquivalent], alternates: [MenuKeyEquivalent] = [], scope: ShortcutScope = .window,
         slackRows: [Int] = [], action: MenuItemAction, trace: MenuTrace = .platform, menu: MenuRole? = nil,
         pointerDefault: ShortcutPointerGesture? = nil
     ) {
         self.id = id
         self.title = title
-        self.defaultKeys = keys
+        self.defaultKeys = keys + alternates
+        self.alternates = alternates
         self.pointerDefault = pointerDefault
         self.scope = scope
         self.slackRows = slackRows

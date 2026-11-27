@@ -7,12 +7,19 @@ internal import FabricUI
 nonisolated enum InvitationBlockDecision: Equatable {
     /// The block is recorded or being sent. Decline has not started.
     case blocking(UserId)
+    /// The block is still being sent `InvitationBlockDecision.slowAfter` after the press, the server not having answered
+    /// (V3N-9: a server answering 500 left "Blocking…" with nothing to do): the bar says so and offers Decline Without
+    /// Blocking while the block goes on.
+    case blockingSlowly(UserId)
     /// The block did not take effect. The invitation still has both choices.
     case blockRefused(UserId, RoomAdminFailure)
     /// The invitation is being declined, with the block already decided separately.
     case declining(UserId, blocked: Bool)
     /// Only the decline failed. Retrying it does not send another block.
     case declineRefused(UserId, blocked: Bool, DepartureRefusal)
+
+    /// How long a block waits for the server before the bar says it has not answered and offers to decline without it.
+    static let slowAfter: Duration = .seconds(8)
 
     /// The invitation and its native menu use the same retry labels.
     static let retryBlockTitle = "Try Again"
@@ -24,14 +31,14 @@ nonisolated enum InvitationBlockDecision: Equatable {
     /// The account which sent this specific invitation.
     var inviter: UserId {
         switch self {
-        case .blocking(let user), .blockRefused(let user, _), .declining(let user, _), .declineRefused(let user, _, _): user
+        case .blocking(let user), .blockingSlowly(let user), .blockRefused(let user, _), .declining(let user, _), .declineRefused(let user, _, _): user
         }
     }
 
     /// The next server command is in flight or waiting for confirmation from sync.
     var pending: Bool {
         switch self {
-        case .blocking, .declining: true
+        case .blocking, .blockingSlowly, .declining: true
         case .blockRefused, .declineRefused: false
         }
     }
@@ -41,6 +48,7 @@ nonisolated enum InvitationBlockDecision: Equatable {
         let identifier = inviter.rawValue
         switch self {
         case .blocking: return "Blocking \(identifier)…"
+        case .blockingSlowly: return "Blocking \(identifier)… The server hasn’t answered yet."
         case .blockRefused(_, let refusal):
             return "Couldn’t block \(identifier). The invitation is still open. \(RoomAdminCopy.failure(refusal))"
         case .declining(_, let blocked):

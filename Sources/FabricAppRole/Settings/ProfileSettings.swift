@@ -459,9 +459,9 @@ nonisolated package enum ProfileEditOutcome: Sendable, Equatable {
     init(_ end: OwnerOperationEnd) {
         switch end {
         case .ended(.succeeded): self = .done
-        case .ended(.failed(.notPermittedByServer)): self = .notPermittedByServer(.capability(.profileFields))
-        case .ended(.failed(let reason)) where reason == ProfilePhotoKind.tooLarge: self = .tooLarge
-        case .ended(.failed(let reason)): self = .failed(ConnectionNotice(reason))
+        case .ended(.failed(.notPermittedByServer, _)): self = .notPermittedByServer(.capability(.profileFields))
+        case .ended(.failed(let reason, _)) where reason == ProfilePhotoKind.tooLarge: self = .tooLarge
+        case .ended(.failed(let reason, _)): self = .failed(ConnectionNotice(reason))
         case .ended(.cancelled), .interrupted: self = .failed(.cancelled)
         case .ended(.authenticationUnavailable(let impasse)): self = .failed(.authenticationUnavailable(impasse))
         case .ended(.parked(.accountRestricted)): self = .failed(.accountRestricted(nil))

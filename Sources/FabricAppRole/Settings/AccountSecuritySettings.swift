@@ -364,7 +364,7 @@ nonisolated package enum PasswordChangeOutcome: Sendable, Equatable {
             self = .changed
         case .ended(.cancelled), .interrupted(.held):
             self = .cancelled
-        case .ended(.failed(let reason)):
+        case .ended(.failed(let reason, _)):
             switch PasswordChangeFailure(reason) {
             case .weakPassword: self = .refusedAsWeakByServer
             case .ended: self = .ended(end)

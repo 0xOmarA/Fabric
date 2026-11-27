@@ -13,7 +13,7 @@ corpus CorpusRowRenders,CorpusStateRenders,CorpusSceneRenders,FilesTabRenders,Ma
 viewer MediaViewerRenders,QuickLookSeriesRenders
 rtl ShellRightToLeftRenders,ShellRightToLeftChild
 locale LocaleRenders,LocaleRendersChild
-window AssembledWindowRenders
+window AssembledWindowRenders,HelpWindowRenders
 themes ThemeWindowRenders,ThemeWindowRendersChild
 replica SlackReplicaRenders
 health HealthRenders

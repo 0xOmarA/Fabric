@@ -235,6 +235,8 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
         switch decision {
         case .blocking, .declining:
             break
+        case .blockingSlowly:
+            if canDecline { buttons.insert(.declineWithoutBlocking) }
         case .blockRefused:
             if canBlock { buttons.insert(.retryBlock) }
             if canDecline { buttons.insert(.declineWithoutBlocking) }

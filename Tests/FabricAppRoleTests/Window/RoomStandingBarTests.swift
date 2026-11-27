@@ -43,6 +43,31 @@ struct RoomStandingBarTests {
         #expect(bar.acceptButton.isHidden && bar.declineButton.isHidden)
     }
 
+    /// In a narrow window an invitation's words take the bar's whole width and its buttons a row under them, so the
+    /// inviter's address never breaks mid-word in a column squeezed beside Decline, Block… and Accept (V2N-15, V1N-9:
+    /// "@maker:example.or" / "g) invited you" in a 125 to 250 pt column at 760 x 480); a wide bar keeps them side by side.
+    @Test func aNarrowInvitationBarPutsItsButtonsUnderItsWords() throws {
+        // Arrange
+        let bar = RoomStandingBar(actions: RoomStandingActions(accept: { _ in }, decline: {}))
+        let maker = try UserId("@maker:example.org")
+        let caption = InvitationCaption(inviter: InviterName(user: maker, name: UserText("Field Maker")), resembles: nil, firstContact: false)
+        bar.show(StandingBarContent(invitation: caption, buttons: [.accept, .decline, .block]))
+        func laidOut(_ width: CGFloat) -> (line: CGRect, buttons: [CGRect]) {
+            bar.frame = CGRect(x: 0, y: 0, width: width, height: bar.barHeight(forWidth: width))
+            bar.layoutSubtreeIfNeeded()
+            return (bar.line.frame, [bar.declineButton.frame, bar.blockButton.frame, bar.acceptButton.frame])
+        }
+
+        // Act
+        let narrow = laidOut(500)
+        let wide = laidOut(868)
+
+        // Assert
+        #expect(narrow.line.width >= 500 - 2 * 12 - 1, "\(narrow.line)")
+        #expect(narrow.buttons.allSatisfy { !$0.intersects(narrow.line) }, "\(narrow)")
+        #expect(wide.buttons.allSatisfy { $0.minX >= wide.line.maxX }, "\(wide)")
+    }
+
     /// Banned history offers only cleanup, and a departed member can only take a permitted route back.
     @Test func heldHistoryUsesItsCurrentMembershipActions() throws {
         // Arrange

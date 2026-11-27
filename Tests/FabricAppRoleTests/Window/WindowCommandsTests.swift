@@ -777,7 +777,7 @@ struct WindowCommandsTests {
         // Assert
         #expect(assigned == .available)
         #expect(!stale && before == 0)
-        #expect(rebound && after == 1 && shown == "Fabric Help")
+        #expect(rebound && after == 1 && shown == "Keyboard Shortcuts")
         #expect(!cleared && afterClear == 1)
         #expect(restored && afterReset == 2)
     }
