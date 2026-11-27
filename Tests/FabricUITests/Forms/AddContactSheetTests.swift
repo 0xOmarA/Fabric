@@ -3,9 +3,10 @@ import FabricAccount
 import FabricComponents
 import FabricCore
 import FabricPresentation
-import FabricUI
 import SwiftUI
 import Testing
+
+@testable import FabricUI
 
 /// Account Information's Add email or phone sheet (3.24.2) as AppKit hosts it.
 @MainActor
