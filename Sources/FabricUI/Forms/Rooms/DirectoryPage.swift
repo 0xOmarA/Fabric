@@ -44,8 +44,10 @@ package final class DirectoryPageController: NSViewController {
     package let server: String
     /// How the page sits.
     package let placement: DirectoryPlacement
-    /// Shows a world-readable room's preview (View); nil while the window has no preview to show, and View is absent.
+    /// Opens a result’s preview when a preview is available.
     package var openPreview: ((PublicRoomSummary) -> Void)?
+    /// The main-pane directory sends people to the preview to choose an action.
+    package var previewsUnjoinedRows = false
     /// Opens the room the address band names: its preview, or the conversation once the account is in it (3.16.1).
     package var openRoom: ((RoomLink) -> Void)?
     /// Opens a guest's Create an Account sheet (the guest captions' Create Account…); nil while nothing can open it,
@@ -82,6 +84,27 @@ package final class DirectoryPageController: NSViewController {
     package let addressBox = FormTextBox(placeholder: FormsCopy.addressPlaceholder, height: 28)
     /// The band's Open, enabled once the field names a room.
     package let openButton = FormKit.button(FormsCopy.open, style: .outlined)
+    /// Closes the directory.
+    private let closeButton = FormButton(symbol: SymbolUse(.xmark, 13, .semibold), label: FormsCopy.close, ink: .metaText)
+
+    /// The search control, or Close for guests.
+    package var keyboardTarget: NSView { (searchBox?.field as NSView?) ?? closeButton }
+
+    /// Puts the keyboard in the directory.
+    package func focus() {
+        _ = view
+        FormKit.window(of: view)?.makeFirstResponder(keyboardTarget)
+    }
+
+    /// Commits field-editor contents locally before the page leaves its window.
+    package func keepFieldEdits() {
+        for box in [searchBox, addressBox].compactMap(\.self) {
+            guard let editor = box.field.currentEditor() else { continue }
+            let text = editor.string
+            FormKit.window(of: view)?.endEditing(for: box.field)
+            box.text = text
+        }
+    }
 
     /// A page over `model` for an account of `server`, placed as `placement` says, its popovers shown through
     /// `presentation`.
@@ -101,50 +124,17 @@ package final class DirectoryPageController: NSViewController {
     /// The header, the scrolling column and the band.
     override package func loadView() {
         let root = FormSurfaceView(fill: .cardBackground, edge: nil, radius: 0)
+        root.setAccessibilityElement(true)
+        root.setAccessibilityRole(.group)
+        root.setAccessibilityLabel(FormsCopy.browseTitle)
         /* As a page the card places the view by frame; in a sheet of its own its constraints size the sheet. */
         root.translatesAutoresizingMaskIntoConstraints = placement == .page
-        let header = makeHeader()
-        let scroll = NSScrollView()
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        let document = FlippedFormDocumentView()
-        document.translatesAutoresizingMaskIntoConstraints = false
-        scroll.documentView = document
-        document.addSubview(column)
         let band = makeBand()
-        for view in [header, scroll, band] as [NSView] {
-            root.addSubview(view)
-        }
-        let clip = scroll.contentView
+        let scroll = SpaceBrowserLayout.install(in: root, header: makeHeader(), column: column, band: band)
         hover.follow(scroll)
-        NSLayoutConstraint.activate([
-            header.topAnchor.constraint(equalTo: root.topAnchor),
-            header.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            header.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            scroll.topAnchor.constraint(equalTo: header.bottomAnchor),
-            scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: band.topAnchor),
-            band.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            band.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            band.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            document.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
-            document.trailingAnchor.constraint(equalTo: clip.trailingAnchor),
-            document.topAnchor.constraint(equalTo: clip.topAnchor),
-            column.topAnchor.constraint(equalTo: document.topAnchor, constant: 16),
-            column.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -16),
-            column.centerXAnchor.constraint(equalTo: document.centerXAnchor),
-            column.widthAnchor.constraint(lessThanOrEqualToConstant: 760),
-            column.leadingAnchor.constraint(greaterThanOrEqualTo: document.leadingAnchor, constant: 20),
-        ])
         if let bandRow {
             bandRow.leadingAnchor.constraint(equalTo: column.leadingAnchor).isActive = true
         }
-        let wide = column.widthAnchor.constraint(equalTo: document.widthAnchor, constant: -40)
-        wide.priority = .defaultHigh
-        wide.isActive = true
         if case .window(let size) = placement {
             root.widthAnchor.constraint(equalToConstant: size.width).isActive = true
             root.heightAnchor.constraint(equalToConstant: size.height).isActive = true
@@ -229,7 +219,6 @@ package final class DirectoryPageController: NSViewController {
         chip.menu = serverMenu()
         serverChip = chip
         chip.isHidden = server.isEmpty
-        let closeButton = FormButton(symbol: SymbolUse(.xmark, 13, .semibold), label: FormsCopy.close, ink: .metaText)
         closeButton.translatesAutoresizingMaskIntoConstraints = false
         closeButton.target = self
         closeButton.action = #selector(closePressed)
@@ -256,6 +245,7 @@ package final class DirectoryPageController: NSViewController {
         if offersSearch {
             let search = FormTextBox(placeholder: FormsCopy.searchRooms(on: server), glyph: .magnifyingglass, height: 28)
             search.onReturn = { [weak self] in self?.searchPressed() }
+            search.onEscape = { [weak self] in self?.escapeFromField() ?? false }
             search.onDown = { [weak self] in self?.focusRow(at: 0) ?? false }
             header.addSubview(search)
             searchBox = search
@@ -280,6 +270,7 @@ package final class DirectoryPageController: NSViewController {
         open.target = self
         open.action = #selector(openPressed)
         open.isEnabled = false
+        addressBox.onEscape = { [weak self] in self?.escapeFromField() ?? false }
         addressBox.onReturn = { [weak self] in self?.openPressed() }
         addressBox.onChange = { [weak self] text in self?.openButton.isEnabled = DirectoryAddress.link(text) != nil }
         let row = FormKit.row([label, addressBox, open], spacing: 12)
@@ -291,7 +282,6 @@ package final class DirectoryPageController: NSViewController {
         let wide = addressBox.widthAnchor.constraint(equalToConstant: 360)
         wide.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            band.heightAnchor.constraint(equalToConstant: 56),
             rule.topAnchor.constraint(equalTo: band.topAnchor),
             rule.leadingAnchor.constraint(equalTo: band.leadingAnchor),
             rule.trailingAnchor.constraint(equalTo: band.trailingAnchor),
@@ -467,13 +457,20 @@ package final class DirectoryPageController: NSViewController {
         close?()
     }
 
-    /// Escape clears the search field, then closes the page.
+    /// Escape closes the pane and retains the search. Standalone render fixtures clear the field first.
     override package func cancelOperation(_ sender: Any?) {
-        if let searchBox, !searchBox.text.isEmpty {
+        if placement != .page, let searchBox, !searchBox.text.isEmpty {
             searchBox.text = ""
             return
         }
         close?()
+    }
+
+    /// Handles a field editor’s Escape while the directory is mounted in the conversation card.
+    private func escapeFromField() -> Bool {
+        guard placement == .page else { return false }
+        close?()
+        return true
     }
 
     /// Open was pressed, or Return typed, in the address band: the room the field names opens, its preview or the
@@ -629,12 +626,15 @@ package struct RoomRowContent {
 /// `metaText` line with Joined, the member count and the topic, a 12.5 pt caption line when the outcome has one, and
 /// the buttons at the trailing end. While its page's hover (`RoomRowsHover`) puts the pointer on it, it fills
 /// `rowHover` and its outcome button (Join, Ask to Join, Ask Again) turns green. 64 pt, 82 pt with a caption. A click
-/// on the row itself does nothing, so it keeps the arrow; its buttons show the hand.
+/// on the row itself does what Return does (3.16.1: an unjoined row's click is View, a joined row's opens it) and shows
+/// the hand where it does something; a row whose click only takes focus keeps the arrow.
 package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
     /// The titles of the row's trailing buttons, leading first (tests and diagnostics).
     package let trailingTitles: [String]
     /// The trailing buttons VoiceOver offers as the row's actions.
     private let actionButtons: [NSButton]
+    /// The trailing controls, which take their own clicks.
+    private let controls: [NSView]
     /// What the page's hover knows the row by: its room.
     package let hoverElement: RoomRowsHover.Element
     /// The buttons that turn green while the row is hovered or holds keyboard focus.
@@ -645,7 +645,9 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
     /// room or showing a world-readable room's preview; nil where the row only takes focus. Never Join or Ask to Join:
     /// those are the row's buttons', which the person reaches with Tab and presses, so nothing another person sees
     /// starts from Return on a row.
-    package var onActivate: (() -> Void)?
+    package var onActivate: (() -> Void)? {
+        didSet { FormKit.window(of: self)?.invalidateCursorRects(for: self) }
+    }
     /// ↑ and ↓ on the row: the page moves keyboard focus and answers whether it did.
     package var onStep: ((RowStep) -> Bool)?
     /// The 2 pt `focusRing` ring, inset 2 pt with a 6 pt radius, shown while the row holds keyboard focus (3.16.6).
@@ -662,6 +664,11 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
     private var metaLabel = NSTextField()
     /// The picture the row shows.
     package private(set) var picture = AvatarContent.personNotKnown
+
+    /// The words of the line under the name, as drawn ("✓ Joined · 45 members · …").
+    package var metaText: String {
+        metaLabel.stringValue
+    }
 
     /// How the line under the name ends where it does not fit, as it is drawn: by the paragraph style of its text.
     package var metaLineEnding: NSLineBreakMode? {
@@ -710,6 +717,7 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
     package init(_ content: RoomRowContent) {
         trailingTitles = content.trailing.compactMap { ($0 as? NSButton)?.title }.filter { !$0.isEmpty }
         actionButtons = content.trailing.compactMap { $0 as? NSButton }.filter { !$0.title.isEmpty }
+        controls = content.trailing.filter { $0 is NSControl }
         hoverElement = .room(content.id)
         litWithRow = content.litWithRow
         super.init(fill: nil, edge: nil, radius: 0)
@@ -798,6 +806,34 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
     /// The row is a keyboard stop (3.16.6): Tab and ↑ ↓ reach it, and a click on it moves keyboard focus to it.
     override package var acceptsFirstResponder: Bool {
         true
+    }
+
+    /// A point on the row's avatar, name or lines is the row's own; its buttons keep their clicks.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else {
+            return nil
+        }
+        return controls.contains { hit === $0 || hit.isDescendant(of: $0) } ? hit : self
+    }
+
+    /// A click on the row's body, away from its buttons (which take their own clicks), moves keyboard focus to it.
+    override package func mouseDown(with event: NSEvent) {
+        FormKit.window(of: self)?.makeFirstResponder(self)
+    }
+
+    /// The click ends inside the row: it does what Return does (3.16.1); a release outside the row does nothing.
+    override package func mouseUp(with event: NSEvent) {
+        guard let onActivate, bounds.contains(convert(event.locationInWindow, from: nil)) else {
+            return
+        }
+        onActivate()
+    }
+
+    /// The hand over a row whose click opens something.
+    override package func resetCursorRects() {
+        if onActivate != nil {
+            addCursorRect(bounds, cursor: .pointingHand)
+        }
     }
 
     /// Keyboard focus arrived: the ring shows and the outcome button turns green, as under the pointer.
@@ -904,26 +940,24 @@ private enum DirectoryRows {
         let name = room.name?.revealForDisplay() ?? room.alias?.rawValue ?? room.id.rawValue
         var trailing: [NSView] = []
         var lit: [FormButton] = []
-        if room.worldReadable, page.openPreview != nil {
+        if (page.previewsUnjoinedRows ? offer != .joined : room.worldReadable), page.openPreview != nil {
             trailing.append(button(FormsCopy.view, kind: .view, room: room, page: page))
         }
         if joining {
-            let spinner = NSProgressIndicator()
-            spinner.style = .spinning
-            spinner.controlSize = .small
+            let spinner = SlackSpinnerView()
             spinner.translatesAutoresizingMaskIntoConstraints = false
             trailing.append(spinner)
         } else {
             switch offer {
-            case .join: lit.append(button(FormsCopy.join, kind: .join, room: room, page: page))
-            case .askToJoin: lit.append(button(FormsCopy.askToJoin, kind: .askToJoin, room: room, page: page))
-            case .requestSent: trailing.append(button(FormsCopy.cancelRequest, kind: .cancelRequest, room: room, page: page))
-            case .requestNotAccepted: lit.append(button(FormsCopy.askAgain, kind: .askToJoin, room: room, page: page))
+            case .join where !page.previewsUnjoinedRows: lit.append(button(FormsCopy.join, kind: .join, room: room, page: page))
+            case .askToJoin where !page.previewsUnjoinedRows: lit.append(button(FormsCopy.askToJoin, kind: .askToJoin, room: room, page: page))
+            case .requestSent where !page.previewsUnjoinedRows: trailing.append(button(FormsCopy.cancelRequest, kind: .cancelRequest, room: room, page: page))
+            case .requestNotAccepted where !page.previewsUnjoinedRows: lit.append(button(FormsCopy.askAgain, kind: .askToJoin, room: room, page: page))
             case .needsFullAccount(.knock), .guestsNotAllowed:
                 if page.createAccount != nil {
                     trailing.append(button(FormsCopy.createAccount, kind: .createAccount, room: room, page: page))
                 }
-            case .joined, .needsInvitation, .needsFullAccount, .banned: break
+            default: break
             }
         }
         let row = RoomRowView(
@@ -935,7 +969,7 @@ private enum DirectoryRows {
         if offer == .joined, let open = page.openRoom {
             let id = room.id
             row.onActivate = { open(RoomLink(room: .room(id), event: nil, via: [], intent: .open)) }
-        } else if room.worldReadable, let preview = page.openPreview {
+        } else if room.worldReadable || page.previewsUnjoinedRows, let preview = page.openPreview {
             row.onActivate = { preview(room) }
         }
         return row

@@ -1,4 +1,3 @@
-package import FabricCore
 internal import FabricComponents
 package import AppKit
 package import Foundation
@@ -105,35 +104,6 @@ package enum FormHosting {
     /// The room settings form, whose Choose Photo… asks `chooser` for a picture.
     package static func roomSettings(_ model: RoomSettingsModel, chooser: any FileChoosing) -> NSViewController {
         RoomSettingsTabController(model: model, chooser: chooser)
-    }
-
-    /// Browse Public Rooms in a sheet of its own, listing the server's rooms as it opens, its Ask to Join popovers shown
-    /// through `presentation`; the address band's Open hands the room it names to `open`, a world-readable row's View
-    /// hands its room to `preview` (no View without it), and its close button and Escape call `close`.
-    package static func directory(
-        _ model: DirectoryModel, server: String = "", presentation: SurfacePresentation = .onScreen, open: ((RoomLink) -> Void)? = nil,
-        preview: ((PublicRoomSummary) -> Void)? = nil,
-        createAccount: (() -> Void)? = nil, close: @escaping () -> Void
-    ) -> NSViewController {
-        let page = DirectoryPageController(model: model, server: server, placement: .window(CGSize(width: 820, height: 640)), presentation: presentation)
-        page.openRoom = open
-        page.openPreview = preview
-        page.createAccount = createAccount
-        page.close = close
-        return page
-    }
-
-    /// The space browser of the space named `spaceName` with `topic`, in a sheet of its own; Return on a joined child's
-    /// row hands it to `open`, and its close button and Escape call `close`.
-    package static func spaceExplorer(
-        _ model: SpaceExplorerModel, spaceName: String = "", topic: String? = nil, avatars: (any RoomAvatarImages)? = nil, open: ((RoomId) -> Void)? = nil,
-        close: @escaping () -> Void
-    ) -> NSViewController {
-        let page = SpaceBrowserPageController(model: model, spaceName: spaceName, topic: topic, placement: .window(CGSize(width: 820, height: 640)))
-        page.avatars = avatars
-        page.openJoined = open
-        page.close = close
-        return page
     }
 
     /// The report form, with the target's title in the in-sheet header and the window's accessibility name; a sent person

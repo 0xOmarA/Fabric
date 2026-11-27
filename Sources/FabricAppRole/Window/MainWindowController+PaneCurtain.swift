@@ -81,11 +81,12 @@ extension MainWindowController {
         paneCurtain = PaneCurtain(room: room, view: view, bound: bound)
     }
 
-    /// Lifts the picture once the conversation it waits for is ready to show whole: its header facts read and its list
-    /// drawing its first rows.
+    /// Lifts the picture once the conversation it waits for is ready to show whole: its header facts read and its list's
+    /// first screen whole (`TimelineViewController.firstScreenWhole`: its first rows, and nothing still on its way to the
+    /// top of a short conversation); the picture's bound lifts it anyway.
     func liftPaneCurtainIfReady() {
         guard let curtain = paneCurtain, session?.shownRoom == curtain.room, shownFacts?.room == curtain.room, timeline.model?.room == curtain.room,
-            timeline.showsFirstRows
+            timeline.firstScreenWhole
         else {
             return
         }

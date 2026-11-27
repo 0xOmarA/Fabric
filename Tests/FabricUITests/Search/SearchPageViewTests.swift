@@ -107,6 +107,33 @@ struct SearchPageViewTests {
         }
     }
 
+    /// V3N-7: the lines under the filters read from the layout's leading edge as the filters do: right to left, "Sorted
+    /// by", its sort, the count and the coverage note with its shield take the mirrored places of the left-to-right
+    /// page. Fails if one keeps its left-to-right place (the shield stood at the left, 1,200 pt from its sentence).
+    @Test func theLinesUnderTheFiltersMirrorRightToLeft() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        page.view.frame.size = CGSize(width: 900, height: 600)
+        await Self.shown(page)
+        let lines: [NSView] = [page.sortedBy, page.sortButton, page.countLine, page.noteGlyph, page.note].filter { !$0.isHidden }
+        page.document.userInterfaceLayoutDirection = .leftToRight
+        page.refresh()
+        let left = lines.map(\.frame)
+
+        // Act
+        page.document.userInterfaceLayoutDirection = .rightToLeft
+        page.refresh()
+        let right = lines.map(\.frame)
+        let width = page.document.bounds.width
+
+        // Assert
+        #expect(lines.count >= 3, "\(lines.map { type(of: $0) })")
+        for (view, (one, other)) in zip(lines, zip(left, right)) {
+            #expect(one.minY == other.minY && one.size == other.size, "\(type(of: view))")
+            #expect(abs(one.minX + other.maxX - width) <= 1, "\(type(of: view)) at \(one.minX) left to right and \(other.minX) right to left")
+        }
+    }
+
     /// The title and the reused In chip share the current query's subscription, including after it is cleared.
     @Test func inChipAndTitleShareTheCurrentConversationPhoto() throws {
         // Arrange
@@ -234,7 +261,8 @@ struct SearchPageViewTests {
     }
 
     /// Mistake: Show Conversations doing nothing (the owner's report 12 of 2026-11-22), a list without the reason or
-    /// what the person can do, a conversation left out, or a chosen conversation not opened.
+    /// what the person can do, a conversation left out, a chosen conversation not opened, or the menu opening at the
+    /// note's start instead of under the link (B-127).
     @Test func showConversationsListsEveryIncompleteConversationAndOpensTheChosenOne() async throws {
         // Arrange
         let page = try Self.loadedPage()
@@ -252,10 +280,15 @@ struct SearchPageViewTests {
             ])
         page.refresh()
         var popped: [NSMenu] = []
-        page.popsMenu = { menu, _ in popped.append(menu) }
+        var places: [(NSView, CGPoint)] = []
+        page.popsMenu = { menu, view, point in
+            popped.append(menu)
+            places.append((view, point))
+        }
         var opened: [RoomId] = []
         page.openedConversation = { opened.append($0) }
         let link = try #require(page.note.links.first { $0.link.hasSuffix("show-conversations") })
+        let linkLine = try #require(page.note.rects(of: link.range).last)
 
         // Act
         page.note.follow(link.link)
@@ -276,6 +309,9 @@ struct SearchPageViewTests {
             ])
         #expect(menu.items.filter(\.isEnabled).compactMap { $0.representedObject as? RoomId } == [short, fresh, locked])
         #expect(opened == [locked])
+        #expect(places.first?.0 === page.note)
+        #expect(linkLine.minX > 0, "the link starts its line, so the place below cannot tell it from the note's start")
+        #expect(places.first?.1 == CGPoint(x: linkLine.minX, y: linkLine.maxY + 4))
     }
 
     /// Mistake: the ranking bound left unsaid, said in the coverage note, or in other words (O9; the lead's decision of

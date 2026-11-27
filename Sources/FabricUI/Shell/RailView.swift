@@ -106,8 +106,9 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
                 return
             }
             // VoiceOver says which tile is selected: a space tile as a tab tile does (`RailView.choose(_:)`).
-            if case .space = kind {
-                setVoiceOverValue(isChosen)
+            switch kind {
+            case .space, .create: setVoiceOverValue(isChosen)
+            default: break
             }
             refresh()
         }
