@@ -104,7 +104,6 @@ struct DetailsRenders {
                 let key = try RenderKey(surface: "s13", state: "group-settings", appearance: appearance, size: Self.sheetSize)
                 outputs.append(try await scene.render(RenderRequest(key: key), of: adminWindow, into: folder))
             }
-            // C-112: design-review takes requests to join, Sam asks with a reason, and the admin's Members tab shows it.
             try await corpus.putState(as: .ava, in: room, type: "m.room.join_rules", content: ["join_rule": "knock"])
             try await corpus.call(
                 .sam, .post, "knock/\(DesignCorpus.segment(room.rawValue))", body: ["reason": "I'm taking over the header capsules from Ben."])
