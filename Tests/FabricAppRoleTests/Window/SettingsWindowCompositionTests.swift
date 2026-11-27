@@ -406,6 +406,45 @@ struct SettingsWindowCompositionTests {
         #expect(afterPaging?.entries.map(\.app) == ["second", "second"])
     }
 
+    /// An older page that cannot be read leaves every row already shown where it was, says so under them, and keeps
+    /// Show More, which reads the same older page again and adds it under the rows (C-186: one failed page replaced the
+    /// rows with the sheet's read error, and Try Again started again from the newest page).
+    @Test func aFailedOlderPageKeepsTheRowsShownAndShowMoreReadsItAgain() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.window.openSettings(.agents(request: nil))
+        let panes = try #require(open.window.settings?.panes)
+        let agents = panes.agents
+        let apps = [AgentActivityApp(id: "first", name: "First App")]
+        var reads: [AgentActivityRequest] = []
+        panes.activityPage = { request, _ in
+            reads.append(request)
+            if request.before != .max, reads.count == 2 { return nil }
+            let id: Int64 = request.before == .max ? 25 : 9
+            let entry = AgentActivityEntry(
+                id: id, at: nil, app: "first", account: AgentActivityCopy.noAccount, action: "List accounts",
+                conversation: AgentActivityCopy.noConversation, result: "Done")
+            return AgentActivityPage(entries: [entry], more: request.before == .max, apps: apps)
+        }
+        agents.perform(.showActivity("first"))
+        await open.scene.settle { agents.facts.activity?.entries.map(\.id) == [25] }
+
+        // Act
+        agents.perform(.moreActivity)
+        await open.scene.settle { agents.facts.activity?.failedMore == true }
+        let afterTheFailure = agents.facts.activity
+        agents.perform(.moreActivity)
+        await open.scene.settle { agents.facts.activity?.entries.map(\.id) == [25, 9] }
+        let afterShowMore = agents.facts.activity
+        await open.close()
+
+        // Assert
+        #expect(afterTheFailure?.entries.map(\.id) == [25])
+        #expect(afterTheFailure?.cursorForMore == 25)
+        #expect(reads.map(\.before) == [.max, 25, 25])
+        #expect(afterShowMore?.failedMore == false)
+    }
+
     /// A cache measurement already in progress stops being current as soon as a new measurement starts.
     @Test func mediaMeasurementRejectsEarlierOutstandingReads() {
         // Arrange
