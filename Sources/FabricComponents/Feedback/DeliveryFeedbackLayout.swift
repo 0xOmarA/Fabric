@@ -25,10 +25,25 @@ nonisolated package struct DeliveryFeedbackLayout {
     /// The text and controls use their slight overhang inside the row's outer padding.
     private static let lineOverhang: CGFloat = 2
 
+    /// The most lines the sentence takes; a longer one ends at the third line's tail.
+    package static let maximumLines = 3
+
+    /// One drawn line of the sentence.
+    package struct WordLine: Equatable {
+        /// The words of the line.
+        package let text: String
+        /// The line's frame, before the row supplies the block's origin.
+        package let frame: CGRect
+    }
+
     /// The whole status-and-actions block above the row's bottom padding.
     package let height: CGFloat
-    /// The sentence's frame, before the row supplies the block's origin.
+    /// The sentence's first line's frame, before the row supplies the block's origin.
     package let words: CGRect
+    /// Every line of the sentence, the first at `words`: the sentence beside its actions when the whole of it fits there,
+    /// else wrapped at its spaces over the full width with the actions on the lines below it (C-113: a narrow thread cut
+    /// the server's reason short beside Delete).
+    package let lines: [WordLine]
     /// The supported remedy, where present.
     package let remedy: CGRect?
     /// The Delete command, where present.
@@ -36,25 +51,32 @@ nonisolated package struct DeliveryFeedbackLayout {
     /// The dot between two actions on one line.
     package let dot: CGRect?
 
-    /// Fits the protected lead-in and relays the full set of supported actions below it if needed.
+    /// Shows the whole sentence, beside the actions when it fits there and wrapped above them when it does not, and relays
+    /// the full set of supported actions onto separate lines where one line cannot hold both.
     package init(text: String, font: NSFont, dividerFont: NSFont, width: CGFloat, remedy: String? = nil, delete: String? = nil) {
         let fixWidth = Self.actionWidth(remedy, font: font, width: width)
         let deleteWidth = Self.actionWidth(delete, font: font, width: width)
         let dotWidth = fixWidth > 0 && deleteWidth > 0 ? Self.measure(Self.divider, font: dividerFont) + Self.textAllowance : 0
         let separator = dotWidth > 0 ? dotWidth + 2 * Self.dividerGap : 0
         let occupied = fixWidth + deleteWidth + separator
-        let protected = occupied > 0 ? Self.measure(Self.firstPhrase(text), font: font) + Self.textAllowance : 0
-        let wraps = occupied > 0 && protected + Self.actionGap + occupied > width
+        let whole = Self.measure(text, font: font) + Self.textAllowance
+        let beside = occupied > 0 && whole + Self.actionGap + occupied <= width
+        let sentence = beside || whole <= width ? [text] : Self.fitted(TranscriptNoticeLayout.wrappedWords(text, font: font, width: width))
+        let wraps = occupied > 0 && !beside
         let separates = wraps && occupied > width
-        let textRoom = occupied > 0 && !wraps ? width - Self.actionGap - occupied : width
-        let textWidth = min(Self.measure(text, font: font) + Self.textAllowance, textRoom)
-        let actionX = wraps ? 0 : textWidth + Self.actionGap
-        let actionY = wraps ? Self.lineHeight : 0
+        let sentenceHeight = CGFloat(sentence.count) * Self.lineHeight
+        let actionX = wraps ? 0 : whole + Self.actionGap
+        let actionY = wraps ? sentenceHeight : 0
         let deleteX = separates ? 0 : actionX + fixWidth + separator
         let deleteY = separates ? actionY + Self.lineHeight : actionY
 
-        height = Self.lineHeight + deleteY
-        words = CGRect(x: 0, y: -Self.wordsRise, width: textWidth, height: Self.lineHeight + Self.lineOverhang)
+        height = occupied > 0 ? deleteY + Self.lineHeight : sentenceHeight
+        lines = sentence.enumerated().map { index, line in
+            let lineWidth = min(Self.measure(line, font: font) + Self.textAllowance, width)
+            return WordLine(
+                text: line, frame: CGRect(x: 0, y: CGFloat(index) * Self.lineHeight - Self.wordsRise, width: lineWidth, height: Self.lineHeight + Self.lineOverhang))
+        }
+        words = lines.first?.frame ?? CGRect(x: 0, y: -Self.wordsRise, width: 0, height: Self.lineHeight + Self.lineOverhang)
         self.remedy = remedy.map { _ in Self.control(x: actionX, y: actionY, width: fixWidth) }
         self.delete = deleteWidth > 0 ? Self.control(x: deleteX, y: deleteY, width: deleteWidth) : nil
         dot = dotWidth > 0 && !separates
@@ -76,12 +98,12 @@ nonisolated package struct DeliveryFeedbackLayout {
         title.map { min(measure($0, font: font) + actionAllowance, width) } ?? 0
     }
 
-    /// A short outcome may introduce its explanation with a dot, sentence break or colon.
-    private static func firstPhrase(_ text: String) -> String {
-        if let dot = text.range(of: " · ") { return String(text[..<dot.lowerBound]) }
-        if let stop = text.range(of: ". ") { return String(text[..<stop.upperBound]).trimmingCharacters(in: .whitespaces) }
-        if let colon = text.range(of: ": ") { return String(text[..<colon.lowerBound]) }
-        return text
+    /// The wrapped lines, at most `maximumLines`: the words past the last line join it, which draws cut at its tail.
+    private static func fitted(_ wrapped: [String]) -> [String] {
+        guard wrapped.count > maximumLines else {
+            return wrapped
+        }
+        return Array(wrapped.prefix(maximumLines - 1)) + [wrapped.dropFirst(maximumLines - 1).joined(separator: " ")]
     }
 
     /// Measures a string in the native font that will draw it.
