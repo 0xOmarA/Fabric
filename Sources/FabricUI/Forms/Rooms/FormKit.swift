@@ -230,14 +230,7 @@ package class FormButton: ContentButtonView, PointerHoverable {
         didSet {
             guard ringFollowsFocus != oldValue else { return }
             focusRingType = ringFollowsFocus ? .none : .default
-            // A default action that becomes available or unavailable takes or drops its ring at once.
-            if ringFollowsFocus {
-                onEnabledChange = { [weak self] in
-                    self?.updateFocusRing()
-                }
-            } else {
-                onEnabledChange = nil
-            }
+            followAvailability()
             followFocus()
         }
     }
@@ -344,6 +337,17 @@ package class FormButton: ContentButtonView, PointerHoverable {
             }
         }
         updateFocusRing()
+    }
+
+    /// A default action that becomes available or unavailable takes or drops its ring at once.
+    private func followAvailability() {
+        guard ringFollowsFocus else {
+            onEnabledChange = nil
+            return
+        }
+        onEnabledChange = { [weak self] in
+            self?.updateFocusRing()
+        }
     }
 
     /// A different control or field editor takes the default action's ring away, and so does the default action's own
