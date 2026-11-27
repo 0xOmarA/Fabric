@@ -2111,6 +2111,8 @@ ACTION_WINDOW_WAIT = 5.0
 TARGET_WAIT = 10.0
 # What a press or a select whose target is not there yet waited for, by the driver's status (`App.act_waiting`).
 TARGET_MISSING = {2: "a window of the app", 3: "{target}", 5: "the app to answer Accessibility"}
+# The driver's words for a selection the table did not take (status 4, axdrive.swift's select): asked for again.
+SELECT_NOT_TAKEN = "select did not take"
 
 
 class App:
@@ -2608,22 +2610,31 @@ class App:
         loaded Mac)."""
         self.compare_query("select", query)
         label = dict(part.split("=", 1) for part in query.split(";") if "=" in part).get("label", query)
-        self.act_waiting("select", query, f"the list to show {label}")
+        self.act_waiting("select", query, f"the list to show {label}", refused_again=True)
 
-    def act_waiting(self, command: str, query: str, target: str) -> None:
+    def act_waiting(self, command: str, query: str, target: str, refused_again: bool = False) -> None:
         """The one rule of a press and a select, the same for every row. A target that is not there yet (the driver's
         status 2, no window; 3, no match; 5, the app did not answer the reads that look for it; each before anything is
         sent) is asked for again until TARGET_WAIT from the first ask. The press or select itself is sent once and the
         app has TARGET_WAIT to answer it; when it does not (status 8) the row fails and nothing is sent again, since a
         busy app acts on the call when it gets to it (H28, 2026-11-24: Continue was not answered within 5 s on a loaded
         Mac). Any other answer, the app's refusal among them, fails at once. A failure says what was waited for and for
-        how long. On a locked screen (no windows for an outside client) a missing window is not waited for."""
+        how long. On a locked screen (no windows for an outside client) a missing window is not waited for.
+        With `refused_again` (a select), a selection the table did not take (the driver's "select did not take": the
+        table holds another place than the row's, as while the sidebar swaps an invitation row for the joined room's)
+        is asked for again by the same rule, from a fresh read of the cell (B46, gate 89, 2026-11-27: "the row is place
+        1 of 3; the table holds places 2"; K24's own repair of 11-26 made shared)."""
         inside = self.in_app(command)
         started = time.monotonic()
         settings = {"AXDRIVE_ACTION_TIMEOUT": f"{TARGET_WAIT:g}"}
+
+        def again(result: subprocess.CompletedProcess) -> bool:
+            if result.returncode in TARGET_MISSING:
+                return not (result.returncode == 2 and (inside or windows_unreachable()))
+            return refused_again and result.returncode == 4 and result.stderr.strip().startswith(SELECT_NOT_TAKEN)
+
         result = self.ax(command, query, check=False, once=True, settings=settings)
-        while (result.returncode in TARGET_MISSING and time.monotonic() - started < TARGET_WAIT
-               and not (result.returncode == 2 and (inside or windows_unreachable()))):
+        while again(result) and time.monotonic() - started < TARGET_WAIT:
             time.sleep(0.25)
             result = self.ax(command, query, check=False, once=True, settings=settings)
         if result.returncode == 0:
@@ -2633,6 +2644,8 @@ class App:
         if result.returncode in TARGET_MISSING:
             waited = TARGET_MISSING[result.returncode].format(target=target)
             said = f"waited {time.monotonic() - started:.1f} s for {waited} (TARGET_WAIT {TARGET_WAIT:g} s): {said}"
+        elif again(result):
+            said = f"waited {time.monotonic() - started:.1f} s for the table to take {target[len('the list to show '):]} (TARGET_WAIT {TARGET_WAIT:g} s): {said}"
         raise Fail(f"axdrive {command} {query}{' (in-app)' if inside else ''}: {said} (pid {self.pid} {state})")
 
     def press_found(self, what: str, find: Callable[[], Optional[Dict[str, Any]]]) -> Dict[str, Any]:
