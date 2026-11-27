@@ -8,6 +8,7 @@ internal import FabricProtocol
 internal import FabricRuntime
 internal import FabricSearch
 internal import FabricStore
+internal import FabricStrings
 internal import FabricSync
 package import FabricUI
 
@@ -398,7 +399,11 @@ extension MainWindowController {
             // Read again once when the store was busy for a moment: a failed read shows the bare user ID and no seal (Y-57).
             let read = await StoreReadRetry.once {
                 try await readers.read { snapshot throws(StoreFailure) in
-                    (try StoredMemberNames.shown(of: user, in: room, snapshot: snapshot), try PeopleTrust.person(user, in: snapshot))
+                    var role: RoomRole?
+                    if let room, case .known(let known) = try RoomFacts(account: me).capabilities(of: room, in: snapshot).role(of: user) {
+                        role = known
+                    }
+                    return (try StoredMemberNames.shown(of: user, in: room, snapshot: snapshot), try PeopleTrust.person(user, in: snapshot), role)
                 }.value
             }
             let stored = read?.0
@@ -420,10 +425,18 @@ extension MainWindowController {
             let photo = stored?.photo.uri
             let presence = Self.presenceMark(of: report, guest: guest)
             let local = self.details.owner === session ? self.localTime(of: user)?.time : nil
+            // The person's role in the conversation the card opened from, as the Members list words it (C-431).
+            let role: String? =
+                switch read?.2 {
+                case .creator?: L10n.detailsRoleCreator()
+                case .admin?: L10n.detailsRoleAdmin()
+                case .moderator?: L10n.detailsRoleModerator()
+                case .member?, nil: nil
+                }
             let content = ProfileCardContent(
                 name: name, userID: user.rawValue, avatar: .defaultAvatar(userID: user), isVerified: trust.isVerified, presence: presence,
                 status: guest ? nil : report?.statusMessage, localTime: local,
-                offersMessage: user != me && (hasChat || account.availability(of: .startDirectChat) == .offered), isYou: user == me)
+                offersMessage: user != me && (hasChat || account.availability(of: .startDirectChat) == .offered), isYou: user == me, role: role)
             let card = ProfileCardController(content: content) { [weak self, weak session] command in
                 guard let self, let session else {
                     return

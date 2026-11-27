@@ -56,6 +56,17 @@ package final class DetailsMemberRowFace: NSView {
     private let sealTip: NSView?
     /// The width of the name and suffix before the verification mark, when present.
     private var textBeforeSeal: CGFloat?
+    /// The most lines the detail wraps to: one cuts it at its end; a request's reason takes more, so the words the
+    /// requester wrote are read whole at the decision (C-110), the row growing to hold them (`fittingHeight(width:)`).
+    package var detailLines = 1 {
+        didSet {
+            guard detailLines != oldValue else { return }
+            memberDetail.maximumNumberOfLines = detailLines
+            memberDetail.lineBreakMode = detailLines > 1 ? .byWordWrapping : .byTruncatingTail
+            memberDetail.cell?.truncatesLastVisibleLine = true
+            needsLayout = true
+        }
+    }
 
     /// Binds already-styled portrait and native controls for a row.
     package init(
@@ -113,13 +124,20 @@ package final class DetailsMemberRowFace: NSView {
     /// Measures from the row's top and leading edge.
     override package var isFlipped: Bool { true }
 
-    /// Fits the photo, names and actions without moving the name or role on hover.
-    override package func layout() {
-        super.layout()
-        let height = bounds.height
+    /// The row's height at `width`: the standard pitch, taller by the detail's lines past its first when it wraps.
+    package func fittingHeight(width: CGFloat) -> CGFloat {
+        let column = textColumn(width: width, height: DetailsMemberRowMetrics.height)
+        let detail = detailSize(width: column.width - timeReserve(width: column.width))
+        let line = Self.natural(memberDetail).height
+        return DetailsMemberRowMetrics.height + max(detail.height - line, 0)
+    }
+
+    /// Places the trailing More, actions and role for a row `width` wide and `height` tall; answers where the name and
+    /// detail column starts and how wide it is.
+    private func textColumn(width rowWidth: CGFloat, height: CGFloat) -> (leading: CGFloat, width: CGFloat, trailing: CGFloat) {
         let side = DetailsMemberRowMetrics.picture
         portrait.frame = CGRect(x: inset, y: (height - side) / 2, width: side, height: side)
-        var trailing = bounds.width - inset
+        var trailing = rowWidth - inset
         if let more {
             let side = DetailsMemberRowMetrics.accessory
             more.frame = CGRect(x: trailing - side, y: (height - side) / 2, width: side, height: side)
@@ -135,10 +153,35 @@ package final class DetailsMemberRowFace: NSView {
             }
         }
         let leading = portrait.frame.maxX + DetailsMemberRowMetrics.gutter
-        let width = max(trailing - leading, 0)
+        return (leading, max(trailing - leading, 0), trailing)
+    }
+
+    /// The width the time keeps beside the detail in a column `width` wide, zero without a time.
+    private func timeReserve(width: CGFloat) -> CGFloat {
+        guard let memberTime, !memberTime.stringValue.isEmpty else { return 0 }
+        return min(width, Self.natural(memberTime).width) + DetailsMemberRowMetrics.gutter
+    }
+
+    /// The detail's size at `width`: one line, or wrapped to at most `detailLines` lines.
+    private func detailSize(width: CGFloat) -> CGSize {
+        let line = Self.natural(memberDetail)
+        guard detailLines > 1, !memberDetail.stringValue.isEmpty, width > 0 else {
+            return line
+        }
+        let wrapped = memberDetail.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude)).height ?? line.height
+        return CGSize(width: width, height: min(wrapped.rounded(.up), line.height * CGFloat(detailLines)))
+    }
+
+    /// Fits the photo, names and actions without moving the name or role on hover.
+    override package func layout() {
+        super.layout()
+        let height = bounds.height
+        let column = textColumn(width: bounds.width, height: height)
+        let leading = column.leading
+        let width = column.width
+        let trailing = column.trailing
         let name = Self.natural(memberName)
         memberDetail.isHidden = memberDetail.stringValue.isEmpty
-        let detail = Self.natural(memberDetail)
         var fittedTime = CGSize.zero
         if let memberTime {
             memberTime.isHidden = memberTime.stringValue.isEmpty
@@ -147,12 +190,13 @@ package final class DetailsMemberRowFace: NSView {
                 fittedTime = CGSize(width: min(width, time.width), height: time.height)
             }
         }
+        let reserved = fittedTime.width > 0 ? fittedTime.width + DetailsMemberRowMetrics.gutter : 0
+        let detail = detailSize(width: max(width - reserved, 0))
         let lineHeight = max(memberDetail.isHidden ? 0 : detail.height, fittedTime.height)
         let detailHeight = lineHeight > 0 ? lineHeight + DetailsMemberRowMetrics.detailGap : 0
         let top = ((height - name.height - detailHeight) / 2).rounded()
         Self.seat(memberName, CGRect(x: leading, y: top, width: min(name.width, width), height: name.height))
         let detailTop = memberName.frame.maxY + DetailsMemberRowMetrics.detailGap
-        let reserved = fittedTime.width > 0 ? fittedTime.width + DetailsMemberRowMetrics.gutter : 0
         if !memberDetail.isHidden {
             Self.seat(memberDetail, CGRect(x: leading, y: detailTop, width: max(width - reserved, 0), height: detail.height))
         }
