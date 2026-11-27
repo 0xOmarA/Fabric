@@ -71,9 +71,9 @@ nonisolated package enum GuestUpgradeSheetState: Sendable, Hashable {
 
 /// The two departure consents (DESIGN 3.30.5), in the Settings sheets' anatomy (`FormSheet`, as Change Password):
 /// Sign Out of All Devices? with the keys-at-risk card where this Mac would lose keys, and Deactivate with "Also erase
-/// my messages" where the server takes it. The destructive button sits before Cancel, which is the default and trails;
-/// only the destructive button builds the consent. While the departure runs the buttons give way to the progress row,
-/// with Cancel only while nothing can have left; the outcome's sentences end it with OK.
+/// my messages" where the server takes it. Cancel, the default, leads and the destructive button trails, as in every
+/// question of the app (B-78); only the destructive button builds the consent. While the departure runs the buttons give
+/// way to the progress row, with Cancel only while nothing can have left; the outcome's sentences end it with OK.
 package struct AccountDepartureSheet: View {
     /// The form.
     let model: AccountFormModel
@@ -89,7 +89,7 @@ package struct AccountDepartureSheet: View {
     package var body: some View {
         let state = model.departureSheet ?? .outcome(.signOutOfAllDevices, [], cancelRequest: false)
         FormSheet(
-            Self.title(of: state.action, user: model.facts.account.userId.rawValue), size: .compact, allowsClose: state.allowsClose,
+            Self.title(of: state.action, user: model.facts.account.userId.rawValue), size: .confirmation, allowsClose: state.allowsClose,
             close: { model.perform(.closeDepartureSheet) }, shortcuts: shortcutActions(state)
         ) {
             content(state)
@@ -160,10 +160,10 @@ package struct AccountDepartureSheet: View {
         switch state {
         case .asking(let facts):
             let destructive = facts.action == .signOutOfAllDevices ? L10n.departureSignOutAllButton() : L10n.departureDeactivateButton()
-            Button(destructive) { model.perform(.confirmDeparture(facts.action, erase: facts.offersErasure && erase)) }
-                .buttonStyle(PrefsButtonStyle(.destructive)).fixedSize().accessibilityLabel(destructive).firstClick(.others)
             Button(L10n.departureCancel()) { model.perform(.closeDepartureSheet) }.buttonStyle(PrefsButtonStyle()).fixedSize()
                 .keyboardShortcut(.defaultAction).accessibilityLabel(L10n.departureCancel())
+            Button(destructive) { model.perform(.confirmDeparture(facts.action, erase: facts.offersErasure && erase)) }
+                .buttonStyle(PrefsButtonStyle(.destructive)).fixedSize().accessibilityLabel(destructive).firstClick(.others)
         case .running(let action, let cancellable):
             FormFeedbackLine(.progress) {
                 SlackSpinner().frame(width: FormFeedbackStyle.progressSide, height: FormFeedbackStyle.progressSide)

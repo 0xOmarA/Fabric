@@ -47,7 +47,7 @@ struct AccountDepartureRenders {
                 }
             }
             let host = NSHostingView(rootView: view)
-            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 420, height: 400), styleMask: [.borderless], backing: .buffered, defer: true)
+            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 480, height: 400), styleMask: [.borderless], backing: .buffered, defer: true)
             window.isReleasedWhenClosed = false
             window.contentView = host
             host.setFrameSize(host.fittingSize)
@@ -61,8 +61,14 @@ struct AccountDepartureRenders {
         #expect(warned.count == 16)
         #expect(actions == [.closeDepartureSheet, .closeDepartureSheet, .closeDepartureSheet])
         for (output, sentence) in warned {
-            #expect(output.sidecar.render.size.width == 420)
-            #expect(RenderedText.contains(sentence, in: RenderedText.texts(in: output.sidecar)))
+            #expect(output.sidecar.render.size.width == 480, "as wide as the window's Sign Out question (B-78)")
+            let lines = RenderedText.texts(in: output.sidecar)
+            #expect(RenderedText.contains(sentence, in: lines))
+            if output.png.lastPathComponent.contains("consent") {
+                let cancel = lines.lastIndex(of: L10n.departureCancel())
+                let action = lines.lastIndex(of: L10n.departureSignOutAllButton())
+                #expect(cancel != nil && action != nil && cancel! < action!, "Cancel leads (B-78): \(lines)")
+            }
         }
     }
 }
