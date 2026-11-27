@@ -553,7 +553,7 @@ struct SearchPageViewTests {
         // Assert
         #expect(without == ["Any Time", "Today", "Yesterday", "Last 30 Days", "This Year"])
         #expect(dates.items.map(\.title) == ["Any Time", "Today", "Yesterday", "Last 30 Days", "This Year", "", "Custom Range…"])
-        #expect(dates.items[5].isSeparatorItem)
+        #expect(dates.items.dropFirst(5).first?.isSeparatorItem == true)
         #expect(sheet.asked.first == day(10)...day(16))
         #expect(written == "pricing after:2026-11-01 before:2026-11-06")
         #expect(checked == .on)
