@@ -1334,19 +1334,21 @@ package enum DetailsPlan {
     }
 
     /// The level in effect and the menu of a room in `state` (3.13.4): the default level named after the room's
-    /// default; Notify for Every Message where a notifying room rule lifts a mentions-only default; Hide Alerts under
-    /// the override or a room rule without `notify`. Hide Alerts says mentions still notify only while the room carries
-    /// that room rule; chosen now it writes the override, which silences everything, since "Notify me when my name is
-    /// mentioned" ([S24]) is not offered yet.
+    /// default; Notify for Every Message where a notifying room rule lifts a mentions-only default; Mentions and keywords
+    /// where a room rule without `notify` quiets an every-message default (C-423); Hide Alerts under the override, or
+    /// under that room rule over a mentions-only default, where it says mentions still notify. Chosen, Hide Alerts writes
+    /// the override, which silences everything.
     package static func notifications(_ state: RoomNotificationState) -> (level: DetailsNotificationLevel, menu: DetailsNotificationMenu) {
         let base: DetailsDefaultLevel = state.defaultLevel == .everyMessage ? .everyMessage : .mentionsAndKeywords
         let level: DetailsNotificationLevel
         switch state.setting {
         case .defaultSetting: level = .defaultLevel(base)
         case .allMessages: level = base == .mentionsAndKeywords ? .everyMessage : .defaultLevel(base)
-        case .mentionsAndKeywords, .mute: level = .hidden
+        case .mentionsAndKeywords: level = base == .everyMessage ? .mentionsAndKeywords : .hidden
+        case .mute: level = .hidden
         }
-        return (level, DetailsNotificationMenu(defaultLevel: base, hideKeepsMentions: state.setting == .mentionsAndKeywords))
+        let keepsMentions = state.setting == .mentionsAndKeywords && base == .mentionsAndKeywords
+        return (level, DetailsNotificationMenu(defaultLevel: base, hideKeepsMentions: keepsMentions))
     }
 
     /// The setting a level of the menu writes.
@@ -1354,6 +1356,7 @@ package enum DetailsPlan {
         switch level {
         case .defaultLevel: .defaultSetting
         case .everyMessage: .allMessages
+        case .mentionsAndKeywords: .mentionsAndKeywords
         case .hidden: .mute
         }
     }
