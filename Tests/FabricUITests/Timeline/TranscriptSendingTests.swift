@@ -192,6 +192,26 @@ struct TranscriptSendingTests {
         #expect(custom == ["Try Again", "Delete Message", "Copy"])
     }
 
+    /// In a 320 pt thread a refused reply's failure line shows the server's whole reason, each of its lines drawn whole,
+    /// with Delete clear of the words and inside the row (C-113: the line read "Not delivered · You are not allow…" beside
+    /// Delete).
+    @Test func aNarrowThreadShowsTheWholeReasonWithDelete() throws {
+        // Arrange
+        let row = try Self.echo("refused-narrow", phase: .failed(.rejected(try ErrorCode("M_FORBIDDEN"))))
+        let view = Self.rowView(showing: row, width: 320)
+
+        // Act
+        let lines = view.drawnLines.filter { $0.style == .failure }
+        let cut = lines.filter { $0.frame.width < ceil(($0.text as NSString).size(withAttributes: [.font: $0.font]).width) }
+        let delete = try #require(view.inlineDeleteButton)
+
+        // Assert
+        #expect(lines.map(\.text).joined(separator: " ") == "Not delivered · You are not allowed to do that here.")
+        #expect(cut.isEmpty, "\(cut.map(\.text))")
+        #expect(!lines.contains { $0.frame.intersects(delete.frame) }, "\(lines.map(\.frame)) \(delete.frame)")
+        #expect(view.bounds.contains(delete.frame), "\(view.bounds) \(delete.frame)")
+    }
+
     /// VoiceOver hears the failure line as one element, "Not delivered, <reason>", whose one child is the Options button,
     /// the failure glyph; the inline Try Again and Delete are not elements of their own.
     @Test func failureLineIsOneElementWithOptions() throws {
@@ -413,9 +433,11 @@ struct TranscriptSendingTests {
     }
 
     /// A row view showing `item` at 900 x its height, sending to `handler`.
-    static func rowView(showing item: TimelineItem, context: TimelineRowContext = context(), handler: any TimelineRowHandling = SendingRowHandler()) -> TimelineRowView {
-        let height = TimelineRowMetrics.height(of: item, textHeight: 18, textWidth: TimelineRowMetrics.textWidth(inTableOf: 900))
-        let view = TimelineRowView(frame: NSRect(x: 0, y: 0, width: 900, height: height))
+    static func rowView(
+        showing item: TimelineItem, context: TimelineRowContext = context(), handler: any TimelineRowHandling = SendingRowHandler(), width: CGFloat = 900
+    ) -> TimelineRowView {
+        let height = TimelineRowMetrics.height(of: item, textHeight: 18, textWidth: TimelineRowMetrics.textWidth(inTableOf: width))
+        let view = TimelineRowView(frame: NSRect(x: 0, y: 0, width: width, height: height))
         view.configure(TimelineRowConfiguration(item: item, prepared: nil, textHeight: 18, image: nil, context: context, handler: handler))
         view.layoutSubtreeIfNeeded()
         view.layout()
