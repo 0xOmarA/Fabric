@@ -10,6 +10,9 @@ package final class ConversationHeaderChrome: NSView {
     package static let compactTabSide: CGFloat = 28
     /// Clear space after the title and its chevron.
     package static let titleGap: CGFloat = 12
+    /// The name width the trailing controls leave before any of them steps aside (A148): first the people capsule shows
+    /// just its count, then the find button leaves (Find in Conversation stays in More and on ⌘F).
+    package static let nameFloor: CGFloat = 160
     /// The room a long name leaves the topic beside it (C-414), down to the name's own floor: a room whose name fills the
     /// header still shows the start of its topic, as one with a short name does.
     package static let topicReserve: CGFloat = 160
