@@ -94,6 +94,9 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case composerFillRow
     /// composerFillQuote: 13 regular, one line ([C56]).
     case composerFillQuote
+    /// composerReplyQuote: 14 regular, one line, `metaText`: the quoted message under "Replying to" in the reply row,
+    /// larger than that 12.5 pt line and readable on the glass at 4.5:1 or more ([C56], ledger A19).
+    case composerReplyQuote
     /// typingLine: 12 regular, one line; names 12 semibold ([C59]; [SM48]).
     case typingLine
     /// returnHint ("Shift + Return to add a new line"): 10.5 regular, one line; the key names 10.5 bold ([C55]).
@@ -359,6 +362,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .composerText: TextStyle(15, .regular, scaling: .transcript, lineHeight: .exact(22))
         case .composerFillRow: TextStyle(12.5, .regular, scaling: .transcript, lines: .atMost(1))
         case .composerFillQuote: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(1))
+        case .composerReplyQuote: TextStyle(14, .regular, scaling: .transcript, lines: .atMost(1))
         case .typingLine: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1))
         case .returnHint: TextStyle(10.5, .regular, scaling: .transcript, lines: .atMost(1))
         case .barText: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(2))
@@ -515,6 +519,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .composerText: .role(.fixed(.glassLabel))
         case .composerFillRow: .role(.fixed(.glassLabel))
         case .composerFillQuote: .role(.fixed(.glassSecondary))
+        case .composerReplyQuote: .role(.fixed(.metaText))
         case .typingLine: .role(.fixed(.metaText))
         case .returnHint: .role(.fixed(.composerGlyph))
         case .barText: .role(.fixed(.metaText))

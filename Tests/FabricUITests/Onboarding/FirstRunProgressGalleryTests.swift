@@ -8,7 +8,7 @@ import Testing
 struct FirstRunProgressGalleryTests {
     /// Skipping verification bypasses recovery, and the progress counts only the steps available in that run.
     @Test(arguments: ComponentGalleryAppearance.allCases)
-    func notificationsAfterSkippingVerificationShowStepTwoOfTwo(_ appearance: ComponentGalleryAppearance) {
+    func notificationsAfterSkippingVerificationShowStepTwoOfThree(_ appearance: ComponentGalleryAppearance) {
         // Arrange
         let controller = firstRun(appearance)
 
@@ -21,10 +21,10 @@ struct FirstRunProgressGalleryTests {
 
         // Assert
         #expect(before != nil && after != nil)
-        #expect(first == "Step 1 of 3")
+        #expect(first == "Step 1 of 4")
         #expect(controller.step == .notify)
-        #expect(controller.page.kicker == "Step 2 of 2")
-        #expect(headings.contains("Step 2 of 2"))
+        #expect(controller.page.kicker == "Step 2 of 3")
+        #expect(headings.contains("Step 2 of 3"))
     }
 
     /// The making, waiting and failure states keep their own message and the failure draws one muted triangle.

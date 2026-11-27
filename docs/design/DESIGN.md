@@ -1204,6 +1204,7 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `composerText` | 15 regular, line height 22 | yes | `glassLabel`; placeholder `placeholder` | [C55] |
 | `composerFillRow` ("Replying to Ava Chen", notices, "Uploading …") | 12.5 regular, one line; names 12.5 semibold | yes | `glassLabel` | [C56] |
 | `composerFillQuote` | 13 regular, one line | yes | `glassSecondary` | [C56] |
+| `composerReplyQuote` | 14 regular, one line | yes | `metaText` | [C56] the quoted message under "Replying to" in the reply row, larger than that line and 4.5:1 on the glass |
 | `typingLine` | 12 regular, one line; names 12 semibold | yes | `metaText`; names `bodyText` | [C59]; [SM48] |
 | `returnHint` ("Shift + Return to add a new line") | 10.5 regular, one line; the key names 10.5 bold (Slack's hint, 144.5 pt long in `composer/022` and `composer/034`) | yes | `composerGlyph` | [C55] |
 | `barText` (join and replacement bars) | 13 regular, two lines | yes | `metaText` | [C60] |
@@ -1921,7 +1922,7 @@ row (CR17).
 
 | Role | Light | Dark | L IC | D IC | Sits on | Contrast | Used by |
 |------|-------|------|------|------|---------|----------|---------|
-| `mentionSelfFill`, `mentionSelfText` | #FDF5DD; text #1264A3, Slack's link blue on the yellow pill (`messages/023`) | #F2B634 22% over the row, renders #554726; text #F2C94C | #F5D46B; #0B4F84 | #F2B634 28%; #FFE6A6 | the mention row | L 8.62 m, D 5.72 m, D IC 6.04 | C41; 2.2 `mentionSelf` |
+| `mentionSelfFill`, `mentionSelfText` | #FBE7A6; text #5A4300, Slack's yellow highlight with dark ink, the same in the transcript and in Mentions (A149) | #F2B634 22% over the row, renders #554726; text #F2C94C | #F5D46B; #3D2D00 | #F2B634 28%; #FFE6A6 | the mention row | L 7.63 m, D 5.72 m, L IC 9.22, D IC 6.04 | C41; 2.2 `mentionSelf` |
 | `mentionOtherFill`, `mentionOtherText` | #E8F5FA; text #0F5C99 | #14303E, Slack's (`messages/002`); text #39AACA | #D2E5F6; #0A4778 | #1D9BD1 20%; #9AD6F2 | card | L 6.27 m, D 5.73 m, on hover 5.19 m; L IC 7.45, D IC 8.01 | C41; 2.2 `mentionOther` |
 | `searchMatchFill`, `searchMatchText` | #FBE3A0; text #3B2A00 | #E7AC30 20%, renders #433A24; text #F0B93E | #F5D46B; #3B2A00 | #E7AC30 24%; #FFDA85 | card, `resultCard`, `selectedCardTint` | L 10.94 m; D 6.27 m, result card 5.18 m, selected result 4.71 m; D IC 5.51 on the selected result | C63, C64; 2.2 `searchMatch` |
 | `searchTokenFill`, `searchTokenText` | #EBF7FC; text #2E639E, Slack's modifier chip measured on `search/016` | #0B364B, the chip's fill measured on `search/010`; text #59A8C5, its ink (the capture draws the 13 pt clause under one pixel a point, so the brightest ink pixel #326F88 is half fill; the ink is taken at half coverage) | #EBF7FC; #1F4E80 | #082C3E; #8CCDEB | the band's search field (`bandSearchFill`), opaque | L 5.67, D 4.77, L IC 7.82, D IC 8.37 | C63 the search field's modifier clauses (3.6.1) |
@@ -15258,10 +15259,11 @@ server advertises for that rule, and the account's access. The intro is [C39 Det
 not repeat [C60] or [C39 Details sheet and room intro], so the pane, the directory rows, the space browser rows [S16] and a
 link's join sheet (3.15.5) cannot drift from them.
 
-- It opens from Browse Public Rooms' View [S16], from a matrix.to or `matrix:` room link and an alias link
+- It opens from an unjoined result in Browse Public Rooms [S16], from a matrix.to or `matrix:` room link and an alias link
   (`RoomLinks`), and from the directory's "Have an address?" field. A room the account has joined opens as the
   conversation instead. While the preview shows, no sidebar row is selected and the channel header names the room
-  (3.15.3); Escape, Back or choosing a conversation closes it.
+  (3.15.3). Escape, Back or Close returns to the directory when a result opened the preview, or to the previous
+  conversation otherwise. Choosing a conversation in the sidebar opens it directly.
 - The intro is [C39 Details sheet and room intro]'s preview: the summary when the summary gate allows it (the server advertises
   v1.15 or lists `im.nheko.summary`; the unstable path is `GetRoomSummaryUnstable`, CR-W14-35), otherwise the
   directory row that opened the pane or the peek's `initialSync` state. A guest reads the summary too, under the same
@@ -15399,10 +15401,9 @@ channel" button on the page, templates, the "Not a member" typeahead and archive
 
 Where it opens. A page in the conversation card, the way search results are a page (3.6). Entry points: File > Browse
 Public Rooms… ⌘J, the rail's + menu (3.3.4) and the empty account's Browse Public Rooms button (3.4.9). While the page
-shows, no list row is selected and the right card (a thread or a profile) closes. The close button, Escape with the
-search field empty, or Back (⌘[) returns to what the card showed before. Opening a room from the page (View, a joined
-row, the address band) is a navigation step: Back returns to the page with its server, network, search text and scroll
-position kept. Below 980 pt the page fills the card as every page does (3.3).
+shows, no conversation row is selected, Browse is marked in the rail’s + menu, and the right card closes. Close,
+Escape or Back (⌘[) returns to what the card showed before. The directory keeps its server, search text and scroll
+position when it is reopened during the same account session. Below 980 pt the page fills the card as every page does (3.3).
 
 Layout, measured in a 1440 × 900 window whose conversation card is 1092 pt wide:
 
@@ -15442,16 +15443,8 @@ Layout, measured in a 1440 × 900 window whose conversation card is 1092 pt wide
     server chip names it (federation, 3.21).
   - Line 3, 12.5 pt `metaText`, only when the row's outcome has a caption ("Request sent", "Your request to join
     wasn't accepted", the guest and needs-an-invitation captions below) or a failure line.
-  - Trailing, centred vertically, 8 pt apart: View for a world-readable room, then the row's outcome button. Both are
-    28 pt outlined buttons in [C67]'s secondary style (1 pt `controlEdge`, 6 pt radius, 13 pt Semibold label, 12 pt
-    side padding). The outcome button that joins or asks (Join, Ask to Join, Ask Again) fills with `primaryGreen` and
-    takes `onPrimary` text while its row is hovered or holds keyboard focus, as Slack's Join does
-    (`channel-management/045`); at rest it is outlined. View, Cancel Request and Create Account… stay outlined. Every
-    button is drawn at rest, hovered or not: the outcome differs row by row, so it can't hide behind hover
-    (`AccessibilityAudit`: no hover-only action).
-  - Hover fills the row with `rowHover`. A click on a world-readable row outside its buttons does what View does. A
-    click on a joined row opens the conversation. On other rows a click only moves keyboard focus to the row.
-  - A joined row has no button.
+  - An unjoined row offers View, a 28 pt outlined button in [C67]'s secondary style. Clicking the row does the same
+    as View. The preview offers the room’s available entry action. A joined row opens the conversation directly.
 - Load More: a 28 pt outlined button centred 12 pt under the container while the server returns a `next_batch`.
   Pressing it pages with `since`; three skeleton rows end the container while the page loads.
 - Address band: fixed along the card's bottom edge, 56 pt, `cardBackground` with a 1 pt `hairline` on top; its
@@ -15638,9 +15631,9 @@ directory page.
 
 #### 3.16.6 Gates, keyboard and VoiceOver
 
-Gates (owner decision 15): each row's button or caption is [C60]'s, which reads the join rule, the advertised version
-that added it, the room version against `m.room_versions`, the allowed rooms and the account's access (for a guest,
-the guest access the chunk or summary gives). View appears only for a world-readable room. Join All joins only rows
+Gates (owner decision 15): the directory offers View for unjoined results. The preview’s action is [C60]'s, which
+reads the join rule, the advertised version that added it, the room version against `m.room_versions`, the allowed
+rooms and the account's access. The room’s history visibility decides whether its preview includes messages. Join All joins only rows
 that offer Join and is absent when none does. The row's summary read happens only under the page's summary gate, a
 guest's without its token and only for `knock`, `knock_restricted` and world-readable `restricted` rows. For a guest
 the search field is absent (search terms need a full account, ES 1.4.7), the list is read without the token and its
@@ -15651,9 +15644,9 @@ Network… appears only while a protocol instance is chosen; with Matrix or All 
 absent. Add Conversations… and Remove from Space appear only where `RoomCapabilities` allows `m.space.child` in the
 space.
 
-Keyboard: ⌘J opens the directory with the search field focused (a guest: the first row). ↓ in the search field moves to
-the first row; ↑ and ↓ move between rows; Tab moves through a row's buttons; Return on a row opens a joined room or does
-View on a world-readable one; Space presses the focused button. Escape clears the search field, then closes the page.
+Keyboard: ⌘J opens the directory with the search field focused when it is available. ↓ in the field moves to the first
+row; ↑ and ↓ move between rows; Tab moves through a row's buttons. Return opens a joined room or previews an unjoined
+room. Space presses the focused button. Escape closes the directory with the search field’s text kept for this session.
 The chips' menus and the network items are keyboard menus. In Find a Room on This Network… the fields are in the
 key-view loop and Return finds. A row that holds keyboard focus shows the 2 pt `focusRing` inset 2 pt with a 6 pt
 radius.
@@ -17985,24 +17978,27 @@ In the sign-in window after the account exists, one page each, in this order, ea
    Buttons: Continue (the primary), which follows 3.14's rule for when the key counts as saved, then Later.
 3. Get Notified. Body "Fabric can notify you about new messages, even when it's closed." Buttons: Turn On
    Notifications (the primary), which brings up the system permission prompt
-   (`UNUserNotificationCenter`), then Not Now. Then the same page explains the Login Items step before macOS asks: body
+   (`UNUserNotificationCenter`), then Not Now.
+4. Run in the Background, a page and a step of its own, which explains the Login Items step before macOS asks and
+   says first what the person answered on Get Notified ("Notifications are on." or "Notifications are off."): body
    "To get new messages while it's closed, Fabric runs a background item. macOS asks you to allow it in Login Items.",
-   buttons Continue, which registers the background item (`SMAppService`) and opens the approval where macOS needs it,
-   then Not Now. Each system prompt is explained first, never shown cold.
-4. Done. Title "You're signed in". Body "**@you:example.org** is ready on this Mac." Button: Done (the primary), which
+   buttons Allow Background Activity, which registers the background item (`SMAppService`) and opens the approval where
+   macOS needs it, then Not Now. Each system prompt is explained first, never shown cold.
+5. Done. Title "You're signed in". Body "**@you:example.org** is ready on this Mac." Button: Done (the primary), which
    closes the sign-in window and brings the main window forward.
 
 Layout: 3.22.1's window with each page drawn as Slack's onboarding step (`states/012` at 1x, gallery
 `02-desktop-onboarding/05` at its 1.39 px per pt, `06-guided-tutorial/01`): no header mark; a 660 pt column 77 pt in
 from the window's leading edge, everything in it at its leading edge and left-aligned. The title's line starts 120 pt
 down (its capitals 125 pt down). Over it, its capitals 46 pt over the title's, a kicker in 13 pt Regular `metaText`,
-"Step 1 of 3", counting the pages 1 to 3 this account gets; it is drawn only when that count is two or more, and never
-on Done (Slack's "Step 2 of 4"). The title is `setupTitle`; the lead is 15 pt on 22 in `signInSecondaryText`, its
-capitals 29 pt under the title's baseline. The parts follow 30 pt under the lead's baseline, then one row of buttons
-32 pt under them at the leading edge: the primary (Slack's step "Next": `signInPrimary`, 44 pt, radius 8, at least
-200 pt and 30 pt beside a longer title), the method buttons as Slack's outlined step buttons (1 pt `controlEdge`,
-radius 8, as wide as their content and 16 pt beside it) 20 pt apart, then the skip as Slack's quiet "Skip this step",
-its title 55 pt after the button before it. Escape presses the skip and Return the primary.
+"Step 1 of 4", counting the pages 1 to 4 this account gets, Done not counted, so no two pages read the same step; it
+is drawn only when that count is two or more, and never on Done (Slack's "Step 2 of 4"). The title is `setupTitle`;
+the lead is 15 pt on 22 in `signInSecondaryText`, its capitals 29 pt under the title's baseline. The parts follow 30
+pt under the lead's baseline, then one row of buttons 32 pt under them at the leading edge: the primary (Slack's step
+"Next": `signInPrimary`, 44 pt, radius 8, at least 200 pt and 30 pt beside a longer title), the method buttons as
+Slack's outlined step buttons (1 pt `controlEdge`, radius 8, as wide as their content and 16 pt beside it) 20 pt
+apart, then the skip as Slack's quiet "Skip this step", its title 55 pt after the button before it. Escape presses the
+skip and Return the primary.
 
 - Every page can be skipped. A skipped step becomes a tier-2 footer line [C36] (MAP §20) or a Settings badge, never a
   nag sheet: Verify This Mac skipped leaves "This Mac isn't verified" with Verify… (dismissible, 3.14.15) and the
@@ -18010,13 +18006,13 @@ its title 55 pt after the button before it. Escape presses the skip and Return t
   row, and skipped once the key was made (Later on the key, or while it was being made) leaves the key kept and the
   "haven't confirmed you saved your recovery key" line of 3.14 until it is confirmed; Get Notified skipped, or the system prompt answered no, leaves the `notificationsNotAuthorized` line with Turn
   On Notifications…; the Login Items step skipped leaves the `loginItemNeedsApproval` line with Open Login Items….
-- A guest's first run shows only Get Notified (and Done).
+- A guest's first run shows only Get Notified and Run in the Background (and Done).
 - The main window opens behind the sign-in window as soon as the account exists, in its first-sync state (3.3.5:
   skeleton rows, "Loading conversations…" in the footer), never a blocking progress screen (ES 1.4.3 segments). The
   sign-in window stays in front until Done or until the user closes it; closing it counts as skipping the remaining
   pages.
 - VoiceOver: the kicker is read after the title, as the title's heading and in the page's announcement ("Get notified,
-  Step 3 of 3"); the kicker itself is not read on its own.
+  Step 3 of 4"); the kicker itself is not read on its own.
 Check: `firstRunStepsAreSkippableAndLeaveFooterLines` (each page skipped leaves its line or badge; with every gate
 off, only Get Notified and Done show); `guestSignInPagesFollowTheOptionsAndFirstRunShowsOnlyNotifications`;
 `firstRunKickerCountsOnlyItsPages` (new; accounts with and without other devices and recovery: the kicker reads the

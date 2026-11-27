@@ -337,6 +337,31 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package private(set) var showsFirstRows = false
     /// Called once the list draws its model's first rows after `show` handed it a new model.
     package var firstRowsShown: () -> Void = {}
+    /// Called after every update once the first rows show, so a picture waiting for the first screen to be whole
+    /// (`firstScreenWhole`) can look again.
+    package var firstScreenChanged: () -> Void = {}
+
+    /// Whether the list's first screen is whole: its first rows show and, in a conversation shorter than the list, nothing
+    /// is still on its way to its top: no gap of older history the list is filling by itself, and no intro whose facts
+    /// are not read yet (V3N-3: a conversation not opened before showed "Loading messages…" over its first messages and
+    /// its intro 77 ms later; the Motion rule wants every part final in the first frame that shows it).
+    package var firstScreenWhole: Bool {
+        guard showsFirstRows else {
+            return false
+        }
+        guard let model, table.rowsHeight < scrollView.contentView.bounds.height else {
+            return true
+        }
+        switch model.content {
+        case .loaded(let loaded), .failedKeeping(let loaded, _):
+            if case .gap = loaded.output.older {
+                return false
+            }
+        case .loading, .failed:
+            break
+        }
+        return rowContext.intro != .unknown || !displayed.contains(where: Self.showsIntro)
+    }
     /// Called when the list's count of message rows (`messageRowCount`) goes from none to some or from some to none, and
     /// once for the first rows after `show` handed it a new model, with the room and the count: the suite report's
     /// measure of how long a conversation takes to show its messages and whether shown messages vanish.
@@ -946,11 +971,17 @@ package final class TimelineViewController: NSViewController, FrameClient {
             if openingRoot == nil {
                 noteFirstRows(of: model)
             }
+            if showsFirstRows {
+                firstScreenChanged()
+            }
             return
         }
         apply(target, context: context, width: width, model: model)
         if openingRoot == nil {
             noteFirstRows(of: model)
+        }
+        if showsFirstRows {
+            firstScreenChanged()
         }
         noteMessageRows(of: model)
     }
@@ -1766,8 +1797,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
     }
 
-    /// How far below the bar's band a row under it may run and still be covered whole where the app placed the list: a
-    /// message line or two; a taller row (a picture) is left drawn.
+    /// How far below the bar's band a row under it may run and still be covered whole: a message line or two; a taller
+    /// row (a picture, a poll's card, a long message) is left drawn.
     static let placedCoverReach: CGFloat = 48
 
     /// Whether `row` lies behind the resting banner and is absent from the visible ink.
@@ -1776,8 +1807,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     }
 
     /// The native rows between the viewport top and its settled New line; where the list rests as the app placed it
-    /// (`placedAt`) without its New line at rest, the rows under the bar and its gap. A row that runs far below that band
-    /// (a picture) is left drawn rather than hidden whole.
+    /// (`placedAt`) without its New line at rest, the rows under the bar and its gap. In both, a row that runs far below
+    /// that band (a picture, a poll's card, a long message) is left drawn rather than hidden whole.
     private func unreadLandingRange() -> Range<Int>? {
         guard !unreadBar.isHidden, !isLiveScrolling else { return nil }
         let visible = scrollView.contentView.documentVisibleRect
@@ -1794,15 +1825,16 @@ package final class TimelineViewController: NSViewController, FrameClient {
         } else if let placedAt, abs(visible.minY - placedAt) <= 0.5 {
             let band = UnreadBannerClearance.markerOffset(height: UnreadSinceBar.height, gap: NewMessagesCapsule.gapBelowHeader)
             cover = CGRect(x: visible.minX, y: visible.minY, width: visible.width, height: min(band, visible.height))
-            let reach = cover.maxY + Self.placedCoverReach
-            let rows = table.rows(in: cover)
-            if rows.length > 0, table.rect(ofRow: NSMaxRange(rows) - 1).maxY > reach {
-                end = min(end, NSMaxRange(rows) - 1)
-            }
         } else {
             return nil
         }
+        // A row that runs far below the band (a picture, a poll's card, a long message) is left drawn, whichever way the
+        // list came to rest: covered whole, it left an empty band down to the New line (V2N-8, an ended poll's card).
+        let reach = cover.maxY + Self.placedCoverReach
         let rows = table.rows(in: cover)
+        if rows.length > 0, table.rect(ofRow: NSMaxRange(rows) - 1).maxY > reach {
+            end = min(end, NSMaxRange(rows) - 1)
+        }
         guard rows.length > 0, rows.location < end else { return nil }
         let covered = rows.location..<min(NSMaxRange(rows), end)
         if let focused = focus.row.flatMap(index(of:)), covered.contains(focused) {

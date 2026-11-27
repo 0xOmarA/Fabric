@@ -102,6 +102,9 @@ package final class SpaceBrowserPageController: NSViewController {
     /// The header, the scrolling groups and the footer band.
     override package func loadView() {
         let root = FormSurfaceView(fill: .cardBackground, edge: nil, radius: SpaceBrowserLayout.flatRadius)
+        root.setAccessibilityElement(true)
+        root.setAccessibilityRole(.group)
+        root.setAccessibilityLabel(spaceName.isEmpty ? FormsCopy.conversationsTitle : FormsCopy.conversationsIn(spaceName))
         root.translatesAutoresizingMaskIntoConstraints = placement == .page
         joinAll.target = self
         joinAll.action = #selector(joinAllPressed)
@@ -139,9 +142,6 @@ package final class SpaceBrowserPageController: NSViewController {
     /// the views the page now draws.
     override package func viewDidLayout() {
         super.viewDidLayout()
-        if case .window(let size) = placement {
-            SpaceBrowserLayout.fit(view, column: column, cap: size.height)
-        }
         hover.laidOut()
         if let question, questionFocus == nil {
             focusQuestion(question)
@@ -183,11 +183,22 @@ package final class SpaceBrowserPageController: NSViewController {
         return address ?? ""
     }
 
+    /// The header's close button, the page's first keyboard stop.
+    private let closeButton = FormButton(symbol: SymbolUse(.xmark, 13, .semibold), label: FormsCopy.close, ink: .metaText)
+
+    /// The first keyboard stop in the page.
+    package var keyboardTarget: NSView { closeButton }
+
+    /// Moves keyboard focus to the page.
+    package func focus() {
+        _ = view
+        FormKit.window(of: view)?.makeFirstResponder(keyboardTarget)
+    }
+
     /// The 78 pt header: the title and the close button, then the topic or the address.
     private func makeHeader() -> NSView {
         let header = FormSurfaceView(fill: nil, edge: nil, radius: SpaceBrowserLayout.flatRadius)
         let title = FormKit.label(spaceName.isEmpty ? FormsCopy.conversationsTitle : FormsCopy.conversationsIn(spaceName), font: FabricFont.font(.headerTitle), ink: .nameText)
-        let closeButton = FormButton(symbol: SymbolUse(.xmark, 13, .semibold), label: FormsCopy.close, ink: .metaText)
         closeButton.translatesAutoresizingMaskIntoConstraints = false
         closeButton.target = self
         closeButton.action = #selector(closePressed)
@@ -387,8 +398,8 @@ package final class SpaceBrowserPageController: NSViewController {
         return button
     }
 
-    /// The row of `child`: its join rule's glyph, and Join, Ask to Join, "Request sent" or the needs-an-invitation
-    /// caption as its rule gives.
+    /// The row of `child`: its join rule's glyph, and Join, Ask to Join, "Request sent", "Will be joined shortly" or the
+    /// needs-an-invitation caption as its rule and its join give.
     private func row(_ child: SpaceChild, state: SpaceExplorerState) -> RoomRowView {
         let joined = child.joined || state.joined.contains(child.id)
         var trailing: [NSView] = []
@@ -400,6 +411,9 @@ package final class SpaceBrowserPageController: NSViewController {
             trailing.append(spinner)
         } else if state.knocked.contains(child.id) || (child.knocked && !joined) {
             caption = FormsCopy.requestSent
+        } else if state.queued.contains(child.id), !joined {
+            // A join the server has not answered yet is never drawn as Joined (C-153).
+            caption = FormsCopy.joinQueued
         } else if !joined {
             switch child.offer(in: model.space) {
             case .join: lit.append(button(FormsCopy.join, for: child, action: #selector(joinPressed(_:))))
@@ -544,6 +558,8 @@ package final class JoinAllQuestionCard: FormSurfaceView {
     package private(set) var joinButton: FormButton?
     /// The scrolling list of the names Join would join.
     package private(set) var list: NSScrollView?
+    /// The question, while it is asked.
+    package private(set) var titleLabel: NSTextField?
     /// The names the list shows, in its order.
     package private(set) var names: [String] = []
     /// The names of the rooms that take a request, which Join All leaves.
@@ -570,7 +586,11 @@ package final class JoinAllQuestionCard: FormSurfaceView {
             title = FormsCopy.joinAllQuestion(count: question.rooms.count, space: spaceName)
             names = question.rooms.map(SpaceExplorerModel.name(of:))
             askingNames = question.asking.map(SpaceExplorerModel.name(of:))
-            parts.append(FormKit.label(title, font: Self.titleFont, ink: .bodyText, lines: 2))
+            let heading = FormKit.label(title, font: Self.titleFont, ink: .bodyText, lines: 2)
+            // A space name that runs past two lines ends in "…", never in a cut that reads as a finished sentence (A104).
+            heading.cell?.truncatesLastVisibleLine = true
+            titleLabel = heading
+            parts.append(heading)
             parts.append(FormKit.label(FormsCopy.joinAllSeen, font: Self.bodyFont, ink: .bodyText, lines: 2))
             let list = SpaceJoinAllLayout.list(names.map { FormKit.label($0, font: Self.bodyFont, ink: .bodyText) }, label: FormsCopy.joinAllListLabel)
             self.list = list

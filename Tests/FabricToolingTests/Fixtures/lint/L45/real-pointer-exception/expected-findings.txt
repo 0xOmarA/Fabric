@@ -1,0 +1,1 @@
+L45 scripts/acceptance/axdrive.swift:5: a pointer warp posts input to the window server, where it lands in whatever app has the person's focus; press through Accessibility actions or post to the scratch bundle's own process (CGEvent.postToPid); nothing a run starts posts input into the person's apps or takes their focus

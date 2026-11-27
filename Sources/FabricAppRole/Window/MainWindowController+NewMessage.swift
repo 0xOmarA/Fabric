@@ -67,6 +67,7 @@ extension MainWindowController {
     /// conversation shown before shows again), when the window shows another conversation or account, when the
     /// account is locked, and once a message was sent, when it becomes that conversation.
     func showNewMessage(in session: AccountSession) {
+        closeRoomBrowser()
         closeNewMessage(restoring: false)
         let previousPlace = timeline.readingPlace()
         let previousFocus = (window?.firstResponder as? NSView).map(WeakView.init)
@@ -91,7 +92,7 @@ extension MainWindowController {
             previousFocus: previousFocus, expected: session.shownRoom, body: .nothing)
         _ = shown.view
         shown.restriction = Self.startRestriction(of: session)
-        pane.setNewMessageCover(true)
+        pane.setConversationCover(true)
         conversationCard.slots.fill(.overlay, with: shown)
         conversationCard.overlayReach = .inPlaceOfHeader(shown.headerHeight)
         conversationCard.view.layoutSubtreeIfNeeded()
@@ -216,7 +217,7 @@ extension MainWindowController {
         switch body {
         case .nothing:
             newMessage = shown
-            pane.setNewMessageCover(true)
+            pane.setConversationCover(true)
         case .conversation(let room):
             shown.expected = room
             newMessage = shown
@@ -224,7 +225,7 @@ extension MainWindowController {
             if current?.room != room || current?.thread != .main || pane.composer == nil {
                 session.show(room, anchor: .liveEnd, thread: .main)
             }
-            pane.setNewMessageCover(false)
+            pane.setConversationCover(false)
             pane.composer?.onSent = { [weak self] in self?.newMessageSent() }
             if let composer = pane.composer {
                 giveHeldText(to: composer, in: session)
@@ -232,7 +233,7 @@ extension MainWindowController {
         case .newConversation(let composer, _, let host, let line):
             newMessage = shown
             pane.showNewConversation(composer: composer, host: host, line: line)
-            pane.setNewMessageCover(false)
+            pane.setConversationCover(false)
         }
         conversationCard.view.needsLayout = true
     }
@@ -432,7 +433,7 @@ extension MainWindowController {
         timeline.keepingReadingPlace(of: timeline.model) {
             conversationCard.slots.clear(.overlay)
             conversationCard.overlayReach = .belowHeader
-            pane.setNewMessageCover(false)
+            pane.setConversationCover(false)
             conversationCard.view.layoutSubtreeIfNeeded()
         }
         guard restoring, let session, session.surface.key == shown.account, session.drawsInWindow else {

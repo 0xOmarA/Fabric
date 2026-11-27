@@ -1,3 +1,4 @@
+import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricJSON
@@ -14,9 +15,9 @@ import Testing
 /// Join All in the space browser against tuwunel through the app's production composition (the lead's decision on the
 /// third audit's SB1): the question is asked before anything reaches the server, and Join joins exactly the rooms it
 /// named. Alice owns a public space of three public rooms and one room that takes a request; Bob browses it with the
-/// backend `AccountSurface.admin.spaces` hands the window. Alice, the second person, reads Bob's member event in each
-/// room from the server: none while the question is asked, `join` in the three rooms afterwards, and nothing in the room
-/// that takes a request; the proxy's log is what the server was sent.
+/// backend `AccountSurface.admin.spaces(access:)` hands the window. Alice, the second person, reads Bob's member event
+/// in each room from the server: none while the question is asked, `join` in the three rooms afterwards, and nothing in
+/// the room that takes a request; the proxy's log is what the server was sent.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SpaceJoinAllIntegrationTests {
@@ -39,7 +40,7 @@ struct SpaceJoinAllIntegrationTests {
             for child in rooms + [door] {
                 try await RoomAdminSteps.putState("m.space.child", stateKey: child.rawValue, of: space, content: ["via": via], as: alice, in: scenario)
             }
-            let model = SpaceExplorerModel(space: space, browser: scenario.surface.admin.spaces, time: scenario.time.timeSource)
+            let model = SpaceExplorerModel(space: space, browser: scenario.surface.admin.spaces(access: .member), time: scenario.time.timeSource)
             model.load()
             await model.settled()
             let mark = try await scenario.proxy.logMark()
