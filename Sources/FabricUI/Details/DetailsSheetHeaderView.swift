@@ -289,6 +289,13 @@ nonisolated package enum DetailsPillSize: Sendable, Hashable {
 package final class DetailsPillButton: PillAction, PointerHoverable {
     /// Tracks the pointer only where a click would reach the action.
     private let pointerHover = PointerHover(activity: .activeInActiveApp)
+
+    /// VoiceOver's press (and the outside driver's) goes through the same target as a click and answers whether that
+    /// target handled it, as `ContentButton`'s does: AppKit's own answer for this push button was false although its
+    /// action ran, which a client reads as a refused press (B12, 2026-11-27).
+    override package func accessibilityPerformPress() -> Bool {
+        isEnabled && sendAction(action, to: target)
+    }
     /// Shows the pointing hand at the action's actual reach.
     package let pointerHand = PointerHand()
     /// The leading symbol.

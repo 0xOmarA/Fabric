@@ -98,7 +98,10 @@ package final class ProfileBodyView: ProfileDocument {
             case .call(let item):
                 let split = DetailsCallSplitButton(item: item)
                 split.onMenu = { [weak self] chevron in
-                    self?.callMenu?()?.popUp(positioning: nil, at: CGPoint(x: 0, y: chevron.bounds.maxY + 4), in: chevron)
+                    // The window's menu card, as every menu of the window opens (an AppKit pop-up showed nothing from an
+                    // Accessibility press in a window that is not the active app's).
+                    guard let menu = self?.callMenu?() else { return }
+                    MenuCard.show(menu, from: chevron, placement: .belowLeading)
                 }
                 callSplit = split
                 addSubview(split)
@@ -235,9 +238,12 @@ package final class ProfileBodyView: ProfileDocument {
         command(.call)
     }
 
-    /// The overflow button: its menu under it, leading edges aligned.
+    /// The overflow button: its menu as the window's menu card under it, leading edges aligned, as the message, header
+    /// and rail menus open (B12 2026-11-27: the AppKit pop-up showed nothing from an Accessibility press in a window that
+    /// is not the active app's).
     @objc private func overflowClicked(_ sender: NSButton) {
-        overflowMenu?()?.popUp(positioning: nil, at: CGPoint(x: 0, y: sender.bounds.maxY + 4), in: sender)
+        guard let menu = overflowMenu?() else { return }
+        MenuCard.show(menu, from: sender, placement: .belowLeading)
     }
 }
 

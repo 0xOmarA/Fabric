@@ -13,7 +13,7 @@ import Testing
 @Suite(.scratchDirectory)
 struct AcceptanceStepWaitsTests {
     /// The number of checks `test_kit_steps.py` holds.
-    static let checks = 18
+    static let checks = 20
 
     /// Every check passes, and the module ran as many checks as it holds.
     @Test func stepWaitChecksPassEveryCheck() async throws {
