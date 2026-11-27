@@ -105,6 +105,39 @@ struct PollCardTests {
         #expect(card.frame.width == PollCard.widest)
     }
 
+    /// A49: in a narrow conversation an answer that does not fit beside its mark, its voters' faces and its count wraps
+    /// above them, open or ended, so two answers that start alike never read the same: every answer's words are drawn at
+    /// their whole width, on one line or on several.
+    @Test(arguments: [false, true])
+    func answersAreDrawnWholeInANarrowConversation(ended: Bool) throws {
+        // Arrange
+        let voters = try ["@a:example.org", "@b:example.org", "@c:example.org"].map { PollVoter(user: try UserId($0), name: nil) }
+        let state: PollState = ended ? .ended(by: try EventId("$end:example.org")) : .open
+        var item = try Self.poll(tally: Self.tally([3, 3, 3], state: state, own: .voted(["tue"])), faces: ["tue": voters, "wed": voters, "thu": voters])
+        let words = ["Tuesday morning before the design review", "Tuesday morning after the design review", "Thursday"]
+        if case .poll(var poll) = item.content {
+            poll.answers = zip(["tue", "wed", "thu"], words).map { PollItemAnswer(id: $0.0, text: UserText($0.1)) }
+            item = TimelineItem(id: item.id, content: .poll(poll))
+        }
+        let table = 236 + TimelineRowMetrics.textLeading + TimelineRowMetrics.trailingInset
+
+        // Act
+        let drawing = TimelineRowLines.drawing(for: item, width: table, height: 600, context: Self.context(try Self.room()), reveal: .resting)
+        let answers = drawing.lines.filter { [.pollOption, .pollOptionChosen, .pollOptionWinner].contains($0.style) }
+        let rows = drawing.pollOptions.map(\.frame)
+        let cut = zip(words, rows).filter { text, row in
+            let lines = answers.filter { row.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+            let shown = lines.map(\.text).joined(separator: " ")
+            let room = lines.reduce(CGFloat(0)) { $0 + $1.frame.width }
+            let ideal = lines.reduce(CGFloat(0)) { $0 + TimelineRowLines.measure($1.text, font: $1.style.font) }
+            return shown != text || room + 1 < ideal
+        }.map(\.0)
+
+        // Assert
+        #expect(TimelineRowMetrics.textWidth(inTableOf: table) == 236)
+        #expect(cut.isEmpty, "answers drawn cut short: \(cut); lines \(answers.map { ($0.text, $0.frame.width) })")
+    }
+
     /// An open undisclosed poll shows no counts, bars or total, says "Results show when the poll ends" and still marks the
     /// account's choice; once ended it shows every count, the total, and the winner Bold with its mark.
     @Test func undisclosedPollShowsNoCountsUntilEnded() throws {
