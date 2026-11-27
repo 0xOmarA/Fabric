@@ -357,7 +357,9 @@ def press_in(t: Row, app: kit.App, pick: Pick, title: str, timeout: float = 30) 
         raise Fail(f"{failure}; the window ({path or 'none'}) shows {shown[-30:]}") from None
 
 
-VERIFY = titled("Verify")
+# The verification sheet is titled by its subject since the named sheets (C67, 11-21): "Verify <person>", "Verify This
+# Mac", "Verify “<device>”", "Verify Your Other Device"; "Verify" alone only for a flow without one.
+VERIFY: Pick = lambda top, kids: top.get("title") == "Verify" or str(top.get("title") or "").startswith("Verify ")
 SETTINGS = holding(role="AXList", text="Settings sections")
 
 

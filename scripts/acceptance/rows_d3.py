@@ -521,9 +521,12 @@ def run_sas(t: Row, app: kit.App, me: matrix.User, mac: str, person: Person, sta
                    "from_device": peer.device_id, "methods": METHODS, "to": me.user_id}
         flow_id = peer.call("send_event", room=person.room, type="m.room.message", content=content)["event_id"]
         flow = PeerFlow(t, peer, me, mac, person.room, flow_id)
-        t.wait(f"{person.name}: the incoming request's sheet", lambda: sheet_says(app, "wants to verify with you"), 90)
+        # The sheet names who asks since the named sheets (11-21): "<name> wants to verify.", or without one "The other
+        # device wants to verify with you."
+        shown = t.wait(f"{person.name}: the incoming request's sheet", lambda: sheet_says(app, "wants to verify"), 90)
+        said = next((s for s in shown if "wants to verify" in s), "")
         t.note(f"{person.name}: {other.user_id}'s m.key.verification.request in the direct chat ({flow_id[:14]}…) "
-               f"opened the “Verify” window: “The other device wants to verify with you.”")
+               f"opened the verification sheet: “{said}”")
         press_in_sheet(t, app, "Accept")
         ready = flow.take("m.key.verification.ready")
         t.check("m.sas.v1" in ready.get("methods", []) and ready.get("from_device") == mac,

@@ -35,7 +35,9 @@ import steps
 from kit import Row, row
 
 REQUEST = "m.key.verification.request"
-WAITING = "Waiting for the other device to accept"
+# The waiting line names the other device since the named verification sheets (11-21, 11-23): "Waiting for your other
+# device to accept…", or "Waiting for “<its name>” to accept…".
+WAITING = ("Waiting for ", " to accept")
 CHOOSE = "Choose how to verify"
 NO_BACKUP_KEY = "This Mac is verified. Your other device didn't send the key to your key backup"
 CROSS_SIGNING = ("m.cross_signing.master", "m.cross_signing.self_signing", "m.cross_signing.user_signing")
@@ -122,6 +124,13 @@ def requests_of(phone: d3.NioPeer, alice: matrix.User, mac: str) -> List[Dict[st
     return to_device(phone, "m.secret.request", alice.user_id, mac)
 
 
+
+def waiting_shown(app: kit.App) -> Optional[List[str]]:
+    """The verification sheet's texts while it waits for the other device to accept (`WAITING`), else None."""
+    texts = d3.sheet_texts(d3.sheet_nodes(app))
+    return texts if any(s.startswith(WAITING[0]) and WAITING[1] in s for s in texts) else None
+
+
 @row("D9", "Verify this Mac with another device from first run and from Settings: one request, in front, ends at once",
      unlocked=True)
 def d9(t: Row) -> None:
@@ -155,7 +164,7 @@ def d9(t: Row) -> None:
             and -REQUEST_WINDOW_MS[1] <= age <= REQUEST_WINDOW_MS[0],
             f"Use Another Device sent m.key.verification.request from {request.get('from_device')} offering "
             f"{request.get('methods')}, timestamp {age} ms old, transaction {str(request.get('transaction_id'))[:12]}…")
-    t.wait("the verification sheet waiting for the other device", lambda: d3.sheet_says(app, WAITING), 60)
+    t.wait("the verification sheet waiting for the other device", lambda: waiting_shown(app), 60)
     seen = placement(app)
     t.check(seen["count"] == 1 and seen["roles"] == ["AXSheet"] and seen["on_pages"],
             f"first run: one verification surface ({seen['roles']}) on the first-run page's sheet {seen['pages']}, in "
@@ -194,7 +203,7 @@ def d9(t: Row) -> None:
     t.check(count == 1, f"Verify This Mac… sent one request ({count} new, counted {REQUEST_QUIET_S} s and several "
                         f"phone syncs after the first arrived)")
     request = second[0]
-    t.wait("the verification sheet on the main window", lambda: d3.sheet_says(app, WAITING), 60)
+    t.wait("the verification sheet on the main window", lambda: waiting_shown(app), 60)
     seen = placement(app)
     t.check(seen["count"] == 1 and seen["roles"] == ["AXSheet"] and seen["paths"][0].startswith(seen["front_path"] + "/"),
             f"Settings: one verification surface ({seen['roles']}) on the front window “{seen['front']}” "
