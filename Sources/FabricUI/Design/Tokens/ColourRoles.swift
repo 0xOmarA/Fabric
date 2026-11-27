@@ -454,8 +454,10 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .threadRootBar: ColourDefinition(.hex(0x1264A3, alpha: 0.55), .hex(0x1D9BD1, alpha: 0.8), .hex(0x1264A3), .hex(0x1D9BD1))
         case .pinnedTint: ColourDefinition(.hex(0xFCFAEF), .hex(0xE28F20, alpha: 0.08), .hex(0xFAF3DA), .hex(0xE28F20, alpha: 0.12))
         case .pinnedGlyph: ColourDefinition(.hex(0x946510), .hex(0xE8A23A), .hex(0x7A5300), .hex(0xF0B04C))
-        case .mentionSelfFill: ColourDefinition(.hex(0xFDF5DD), .hex(0xF2B634, alpha: 0.22), .hex(0xF5D46B), .hex(0xF2B634, alpha: 0.28))
-        case .mentionSelfText: ColourDefinition(.hex(0x1264A3), .hex(0xF2C94C), .hex(0x0B4F84), .hex(0xFFE6A6))
+        // A mention of you is Slack's yellow highlight with dark ink, the same in the transcript and in Mentions (A149: in
+        // light it was blue on a fill so pale it read as a mention of anyone else).
+        case .mentionSelfFill: ColourDefinition(.hex(0xFBE7A6), .hex(0xF2B634, alpha: 0.22), .hex(0xF5D46B), .hex(0xF2B634, alpha: 0.28))
+        case .mentionSelfText: ColourDefinition(.hex(0x5A4300), .hex(0xF2C94C), .hex(0x3D2D00), .hex(0xFFE6A6))
         case .mentionOtherFill: ColourDefinition(.hex(0xE8F5FA), .hex(0x14303E), .hex(0xD2E5F6), .hex(0x1D9BD1, alpha: 0.2))
         case .mentionOtherText: ColourDefinition(.hex(0x0F5C99), .hex(0x39AACA), .hex(0x0A4778), .hex(0x9AD6F2))
         case .searchMatchFill: ColourDefinition(.hex(0xFBE3A0), .hex(0xE7AC30, alpha: 0.2), .hex(0xF5D46B), .hex(0xE7AC30, alpha: 0.24))

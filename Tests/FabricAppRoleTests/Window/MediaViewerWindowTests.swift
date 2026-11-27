@@ -193,6 +193,33 @@ struct MediaViewerWindowTests {
         #expect(afterCommand == nil && viewerDetached)
     }
 
+    /// A click into the search field while the viewer shows closes the viewer, as ⌘F does, and leaves the keyboard in the
+    /// field, so search never stacks over the picture and one Escape closes only the suggestions (B-120). Fails if the
+    /// suggestions open over the viewer, or the closing viewer takes the keyboard back to the conversation.
+    @Test func theSearchFieldTakesTheWindowFromTheViewer() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, extra: [Self.media("$beach:fabric.test", name: "beach", type: "m.image")])
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = try #require(open.window.window)
+        let index = try #require(Self.row("$beach:fabric.test", in: open.window))
+        _ = try Self.click(at: index, in: open.window)
+        _ = try #require(MediaViewer.showing(in: window))
+        let field = open.window.searchField
+
+        // Act
+        window.makeFirstResponder(field.field)
+        field.noteFocus()
+        await open.scene.settle { MediaViewer.showing(in: window) == nil }
+        await open.scene.settled {}
+        let viewerAfter = MediaViewer.showing(in: window)
+        let fieldHasKeyboard = field.focused
+        await open.close()
+
+        // Assert
+        #expect(viewerAfter == nil)
+        #expect(fieldHasKeyboard)
+    }
+
     /// While the viewer shows, VoiceOver reaches only the viewer in the window's field, never the conversation behind it.
     @Test func voiceOverReachesOnlyTheViewer() async throws {
         // Arrange

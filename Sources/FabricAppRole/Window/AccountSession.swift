@@ -33,6 +33,8 @@ internal import os
 package final class AccountSession {
     /// The account's surface.
     package let surface: AccountSurface
+    /// The directory keeps its search field and results while the person visits other panes in this session.
+    var directoryPage: DirectoryPageController?
     /// What the account may do (ES 1.4.7), from its registry row's access and its stored server facts: every model
     /// the session builds that offers an action reads it.
     package let capabilities: LiveCapabilities

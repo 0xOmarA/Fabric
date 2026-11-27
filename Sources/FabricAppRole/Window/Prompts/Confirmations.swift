@@ -46,11 +46,12 @@ package protocol WindowPrompting: AnyObject {
     /// Asks on `window` for a link to open (File › Open Link…) and calls `answer` once.
     @discardableResult
     func askForLinkToOpen(on window: NSWindow?, answer: @escaping @MainActor (OpenLinkAnswer) -> Void) -> ShownPrompt
-    /// Offers the conversations of `choices` on `window` (Forward…'s chooser, DESIGN.md 3.8.5) and calls `answer` once with
-    /// the one chosen.
+    /// Offers the conversations of `choices` on `window` (Forward…'s chooser, DESIGN.md 3.8.5) under the message it is
+    /// about, when given, and calls `answer` once with the one chosen.
     @discardableResult
-    func chooseConversation(from choices: [ConversationChoice], on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void)
-        -> ShownPrompt
+    func chooseConversation(
+        from choices: [ConversationChoice], about message: ForwardSubject?, on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
+    ) -> ShownPrompt
     /// Tells the user `message` on `window` (a link that leads nowhere), with one button that closes it.
     @discardableResult
     func inform(_ message: String, on window: NSWindow?) -> ShownPrompt
@@ -239,10 +240,18 @@ extension WindowPrompting {
     /// Chooses no conversation (askers that draw no chooser).
     @discardableResult
     package func chooseConversation(
-        from choices: [ConversationChoice], on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
+        from choices: [ConversationChoice], about message: ForwardSubject?, on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
     ) -> ShownPrompt {
         answer(.cancelled)
         return .gone
+    }
+
+    /// Offers `choices` with no message shown above them.
+    @discardableResult
+    package func chooseConversation(
+        from choices: [ConversationChoice], on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
+    ) -> ShownPrompt {
+        chooseConversation(from: choices, about: nil, on: window, answer: answer)
     }
 }
 
@@ -573,11 +582,11 @@ package final class SheetPrompts: WindowPrompting {
         return shown
     }
 
-    /// A sheet asking which conversation the copy goes to, the conversations in a menu under the question, then Cancel
-    /// and Forward; without a window or a conversation nothing is chosen.
+    /// A sheet asking which conversation the copy goes to: the message forwarded (its sender, time and words, B-80), the
+    /// conversations in a menu under it, then Cancel and Forward; without a window or a conversation nothing is chosen.
     @discardableResult
     package func chooseConversation(
-        from choices: [ConversationChoice], on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
+        from choices: [ConversationChoice], about message: ForwardSubject?, on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
     ) -> ShownPrompt {
         guard let window, !choices.isEmpty else {
             answer(.cancelled)
@@ -587,9 +596,10 @@ package final class SheetPrompts: WindowPrompting {
         let picker = AppKitPromptPicker(
             ConversationChoice.display(choices), placeholder: AppCopy.forwardChoose, label: AppCopy.forwardQuestion, font: FormKit.bodyFont,
             caption: FormKit.label("", font: FormKit.metaFont, ink: .metaText, lines: 0))
+        let control: NSView = message.map { FormKit.column([MessagePreviewCard.make($0), picker], spacing: FormKit.titleGap) } ?? picker
         let sheet = PromptSheet(
             question: PromptQuestion(title: AppCopy.forwardQuestion, detail: AppCopy.forwardDetail, confirm: AppCopy.forwardConfirm, cancel: AppCopy.cancel),
-            control: picker, focus: picker.popUp)
+            control: control, focus: picker.popUp)
         _ = sheet.view
         sheet.confirmButton?.isEnabled = false
         picker.onSelection = { [weak sheet] index in sheet?.confirmButton?.isEnabled = choices.indices.contains(index) }

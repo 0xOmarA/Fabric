@@ -97,8 +97,8 @@ struct SlackNavigationKeysTests {
         #expect(fromBox && afterBox, "\(character) \(SlackWindowKeysTests.takers)")
     }
 
-    /// ⇧⌘L opens the directory of public conversations from the main window; under another sheet and with Settings in
-    /// front it opens nothing.
+    /// ⇧⌘L opens the directory of public conversations in the conversation card from the main window (A91); under another
+    /// sheet and with Settings in front it opens nothing.
     @Test func commandShiftLBrowsesPublicConversationsOnlyFromTheMainWindow() async throws {
         // Arrange
         SlackWindowKeysTests.takers = []
@@ -107,7 +107,7 @@ struct SlackNavigationKeysTests {
         open.scene.transport.answer(.get, "/_matrix/client/v3/publicRooms", status: 200, body: #"{"chunk":[]}"#)
         let main = try #require(open.window.window)
         let key = MenuKeyEquivalent("l", [.command, .shift])
-        let directory: () -> Bool = { if case .directory? = open.window.form?.kind { true } else { false } }
+        let directory: () -> Bool = { open.window.directoryPage != nil }
 
         // Act
         let inSettings = try SlackWindowKeysTests.inSettings(of: open) { settings in try SlackWindowKeysTests.press(key, in: settings, open: open) }
@@ -116,15 +116,13 @@ struct SlackNavigationKeysTests {
         let fromList = try SlackWindowKeysTests.press(key, in: main, open: open)
         await open.commandsSettled()
         let afterList = directory()
-        let sheet = try #require(open.window.form?.window)
-        let again = try SlackWindowKeysTests.press(key, in: sheet, open: open)
-        let stillOne = open.window.form?.window === sheet
+        let underSheet = try await SlackWindowKeysTests.underSheet(of: open) { sheet in try SlackWindowKeysTests.press(key, in: sheet, open: open) }
         await open.close()
 
         // Assert
         #expect(!inSettings && !afterSettings, "\(SlackWindowKeysTests.takers)")
         #expect(fromList && afterList, "\(SlackWindowKeysTests.takers)")
-        #expect(!again && stillOne, "\(SlackWindowKeysTests.takers)")
+        #expect(!underSheet, "\(SlackWindowKeysTests.takers)")
     }
 
     /// ⇧⌘D hides and shows the sidebar from the main window and the message box; under a sheet and with Settings in front
