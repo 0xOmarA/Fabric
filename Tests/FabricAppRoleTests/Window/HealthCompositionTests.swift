@@ -35,7 +35,8 @@ struct HealthCompositionTests {
         await board.report(.problem(.sessionEnded), from: .session, account: open.account.key)
         let health = open.session.health
         await open.scene.settle { health.lastRead == .degraded(.sessionEnded) }
-        await open.scene.time.advance(by: DeliveryNoticeHold.settle)
+        let hold = try #require(await open.scene.waitForSleeper(labelled: "health.deliveryHold"))
+        await open.scene.time.advance(by: hold)
         await open.scene.settle { health.selection == .banner(.delivery(.sessionEnded)) }
         let state = health.model.state
         let window = try #require(open.composition.window)
