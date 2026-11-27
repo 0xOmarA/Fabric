@@ -86,7 +86,8 @@ nonisolated package struct SearchStandInCorpus: Sendable {
 
     /// `user` as a card names them.
     func sender(of user: UserId) -> SearchSender {
-        SearchSender(user: user, name: people.first { $0.user == user }?.name ?? user.rawValue)
+        let person = people.first { $0.user == user }
+        return SearchSender(user: user, name: person?.name ?? user.rawValue, photo: person?.photo)
     }
 
     /// `message` as a message hit of `match`.
@@ -107,7 +108,7 @@ nonisolated package struct SearchStandInCorpus: Sendable {
         return SearchMessageResult(
             record: record, score: match.score, matches: match.spans, senderName: sender(of: message.sender).name, context: context, edited: message.edited,
             files: message.files, replies: replies, found: message.found,
-            standing: SearchHitStanding(conversation: place?.left == true ? .left : .joined, event: .held))
+            standing: SearchHitStanding(conversation: place?.left == true ? .left : .joined, event: .held), senderPhoto: sender(of: message.sender).photo)
     }
 }
 
@@ -121,13 +122,16 @@ nonisolated package struct SearchStandInPerson: Sendable, Hashable {
     package let direct: Bool
     /// Whether the From popover lists them as recent.
     package let recent: Bool
+    /// Their photo, which their results show; nil for none.
+    package let photo: MxcUri?
 
     /// A person of these parts.
-    package init(user: UserId, name: String, direct: Bool = false, recent: Bool = false) {
+    package init(user: UserId, name: String, direct: Bool = false, recent: Bool = false, photo: MxcUri? = nil) {
         self.user = user
         self.name = name
         self.direct = direct
         self.recent = recent
+        self.photo = photo
     }
 }
 

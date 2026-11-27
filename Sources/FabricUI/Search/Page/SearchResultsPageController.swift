@@ -741,7 +741,9 @@ package final class SearchResultsPageController: NSViewController {
 
     /// The read items: their cards can describe them immediately, then their text and pictures are prepared for display.
     private func followItems(_ items: [EventId: TimelineItem]) {
-        guard let messageRows, !items.isEmpty else {
+        // Cards drawn from their records alone want their senders' photos too (LEAD-2), so cards, not stored items,
+        // decide whether there is anything to follow.
+        guard let messageRows, !cards.isEmpty else {
             return
         }
         let shown = cards.map(rowItem(of:))

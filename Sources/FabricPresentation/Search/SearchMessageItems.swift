@@ -89,6 +89,8 @@ nonisolated extension SearchMessageResult {
             event: record.event, sender: record.sender, senderLabel: .named(UserText(senderName)), authorship: .others,
             timestamp: Self.instant(of: record.sent), time: time, edit: edited ? .edited : .unedited, reactions: [],
             thread: replies.map { .root(replies: .exact(Int64($0.count)), participation: .no) } ?? .none, authenticity: authenticity ?? .notEncrypted)
+        // The sender's photo, as the stored message's row shows it: without it the card drew the default avatar (LEAD-2).
+        header.senderAvatar = senderPhoto
         if let replies {
             let latest = Self.instant(of: replies.last)
             let moment = LastReplyText.moment(of: latest, formatter: formatter)
