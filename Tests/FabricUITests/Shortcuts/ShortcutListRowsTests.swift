@@ -17,8 +17,8 @@ struct ShortcutListRowsTests {
         let published = rows.filter { $0.id.hasPrefix("slack.") }.compactMap { Int($0.id.dropFirst("slack.".count)) }
 
         // Assert
-        #expect(published.allSatisfy(taken.contains), "\(published.filter { !taken.contains($0) })")
-        #expect(rows.allSatisfy(\.available))
+        #expect(published.allSatisfy { taken.contains($0) }, "\(published.filter { !taken.contains($0) })")
+        #expect(rows.allSatisfy { $0.available })
         #expect(!rows.contains { $0.title.isEmpty })
         #expect(rows.filter { $0.caps.isEmpty && $0.keys != "Unassigned" && !$0.keys.isEmpty }.isEmpty)
     }
