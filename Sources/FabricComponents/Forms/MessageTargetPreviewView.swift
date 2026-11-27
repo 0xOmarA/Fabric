@@ -91,9 +91,25 @@ package final class MessageTargetPreviewView: NSView {
         2 * Self.verticalInset + Self.bylineHeight + messageHeight(for: width)
     }
 
-    /// Places the portrait and keeps it separate from the byline.
+    /// The width the intrinsic height was last measured at.
+    private var measuredWidth: CGFloat = 0
+
+    /// The card's height at its width, for a container that stacks it (Forward…'s sheet, B-76: with no height it drew
+    /// its words over the pop-up under it); its width comes from the container.
+    package override var intrinsicContentSize: NSSize {
+        NSSize(width: NSView.noIntrinsicMetric, height: measuredHeight(for: bounds.width > 0 ? bounds.width : Self.unplacedWidth))
+    }
+
+    /// The width a card is measured at before its container gave it one.
+    private static let unplacedWidth: CGFloat = 432
+
+    /// Places the portrait and keeps it separate from the byline; a new width measures the height again.
     package override func layout() {
         super.layout()
+        if bounds.width != measuredWidth {
+            measuredWidth = bounds.width
+            invalidateIntrinsicContentSize()
+        }
         portrait.frame = CGRect(x: Self.sideInset, y: Self.portraitTop, width: Self.portraitSide, height: Self.portraitSide)
     }
 

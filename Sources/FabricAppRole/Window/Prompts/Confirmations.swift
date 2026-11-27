@@ -629,13 +629,29 @@ package final class SheetPrompts: WindowPrompting {
         let picker = AppKitPromptPicker(
             ConversationChoice.display(choices), placeholder: AppCopy.forwardChoose, label: AppCopy.forwardQuestion, font: FormKit.bodyFont,
             caption: FormKit.label("", font: FormKit.metaFont, ink: .metaText, lines: 0))
-        let control: NSView = message.map { FormKit.column([MessagePreviewCard.make($0), picker], spacing: FormKit.titleGap) } ?? picker
+        let control: NSView
+        if let message {
+            // The message spans the column, whole above the pop-up (B-76: unsized, it drew its words over the pop-up).
+            let card = MessagePreviewCard.make(message)
+            let column = FormKit.column([card, picker], spacing: FormKit.titleGap)
+            card.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+            control = column
+        } else {
+            control = picker
+        }
         let sheet = PromptSheet(
             question: PromptQuestion(title: AppCopy.forwardQuestion, detail: AppCopy.forwardDetail, confirm: AppCopy.forwardConfirm, cancel: AppCopy.cancel),
             control: control, focus: picker.popUp)
         _ = sheet.view
+        // Forward is the default button only once it can act: disabled, it takes no Return and wears no default ring (B-76).
+        let confirmKey = sheet.confirmButton?.keyEquivalent ?? "\r"
         sheet.confirmButton?.isEnabled = false
-        picker.onSelection = { [weak sheet] index in sheet?.confirmButton?.isEnabled = choices.indices.contains(index) }
+        sheet.confirmButton?.keyEquivalent = ""
+        picker.onSelection = { [weak sheet] index in
+            let chosen = choices.indices.contains(index)
+            sheet?.confirmButton?.isEnabled = chosen
+            sheet?.confirmButton?.keyEquivalent = chosen ? confirmKey : ""
+        }
         return begin(sheet, on: window) { response in
             let index = picker.selectedIndex
             guard response == .alertFirstButtonReturn, choices.indices.contains(index) else {
