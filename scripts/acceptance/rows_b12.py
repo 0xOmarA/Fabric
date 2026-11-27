@@ -209,7 +209,14 @@ def open_menu(t: Row, app: App, query: str, item: str, timeout: float = 15) -> D
     result = app.ax("press", query, check=False)
     if result.returncode not in (0, 4):
         raise Fail(f"axdrive press {query}: {result.stderr.strip()}")
-    return t.wait(f"the menu item “{item}…”", lambda: menu_item(app, item), timeout)
+    try:
+        return t.wait(f"the menu item “{item}…”", lambda: menu_item(app, item), timeout)
+    except Fail:
+        tree = app.tree()
+        shown = [(n["role"], n.get("title") or n.get("description"), n.get("enabled")) for n in tree
+                 if n["role"] in ("AXMenuItem", "AXMenu") or n.get("identifier") == "fabric.menu-card"][:20]
+        raise Fail(f"the menu item “{item}…” did not show within {timeout:g} s after pressing {query} "
+                   f"(answer {result.returncode}: {result.stderr.strip()[:80]}); menus and items shown: {shown}") from None
 
 
 def person_menu(t: Row, app: App, dm_name: str, item: str) -> Dict[str, Any]:
