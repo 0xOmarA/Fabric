@@ -70,7 +70,7 @@ struct ActionsRenders {
             try await scene.settle("the reactions list read") { (shownList?.rows.count ?? 0) >= 2 }
             let list = try #require(shownList)
             let listSize = list.preferredContentSize
-            let host = NSWindow(contentRect: NSRect(origin: .zero, size: listSize), styleMask: [.borderless], backing: .buffered, defer: false)
+            let host = NSWindow(contentRect: NSRect(origin: .zero, size: listSize), styleMask: [.borderless], backing: .buffered, defer: true)
             host.isReleasedWhenClosed = false
             host.contentViewController = list
             for appearance in RenderSet.a.appearances {
