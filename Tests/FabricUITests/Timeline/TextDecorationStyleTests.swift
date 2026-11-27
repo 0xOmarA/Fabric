@@ -45,6 +45,29 @@ struct TextDecorationStyleTests {
         #expect(otherFill != Self.components(NSColor.labelColor))
     }
 
+    /// A mention of you looks the same wherever it is read (A149): the Mentions card's excerpt says "@name", as the
+    /// transcript's pill does, marked whole; and in light the pill is Slack's yellow highlight with dark ink, never the
+    /// blue of a mention of someone else.
+    @Test func aMentionOfYouReadsAsAtNameOnTheYellowHighlight() throws {
+        // Arrange
+        let me = try UserId("@paper:fabric.test")
+        let document = RichDocument(blocks: [.paragraph([.mention(.user(me), [.text("Paper Fox")]), .text(": mention 7")])])
+
+        // Act
+        let excerpt = VisibleText.shown(of: document, marking: .user(me))
+        let marked = excerpt.mentions.first.map { (excerpt.text as NSString).substring(with: NSRange(location: $0.lowerBound, length: $0.count)) }
+        let fill = Self.components(FabricColor.color(.mentionSelfFill))
+        let ink = Self.components(FabricColor.color(.mentionSelfText))
+        let other = Self.components(FabricColor.color(.mentionOtherText))
+
+        // Assert
+        #expect(excerpt.text == "@Paper Fox: mention 7")
+        #expect(marked == "@Paper Fox")
+        #expect(fill.count >= 3 && fill[0] > 0.9 && fill[1] > 0.85 && fill[2] < 0.75, "the fill is a yellow: \(fill)")
+        #expect(ink.count >= 3 && ink[2] < ink[0], "the ink is dark and warm, not blue: \(ink)")
+        #expect(ink != other)
+    }
+
     /// The transcript bakes the colour roles into its lines, never a blue of its own (DESIGN 2.6.7, 2.6.9): in dark, a
     /// link is the `link` role's #2BA5CE, the blue of Settings' and sign-in's links, and a person's pill text is
     /// `mentionOtherText`'s; a pill naming the account's user takes `mentionSelfText` over its stretch, the link beside

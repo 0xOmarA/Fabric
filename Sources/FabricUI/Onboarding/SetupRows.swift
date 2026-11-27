@@ -45,6 +45,15 @@ struct SetupRowBuilder {
             }
             return row(part)
         }
+        // The password field keeps the room of its one-line refusal while it has nothing to say, so a wrong password's
+        // line arrives without moving Forgot Password? or Continue (B-74); a longer refusal still takes its lines.
+        // (Without a reserved status line every part is one row, so the part's index is its row's.)
+        if page.reservedStatusLine == nil,
+            let password = page.parts.firstIndex(where: { if case .field(let field) = $0 { field.id == .password } else { false } }),
+            !page.parts.dropFirst(password + 1).prefix(1).contains(where: { if case .notice = $0 { true } else { false } })
+        {
+            parts.insert(SetupRow(kind: .fieldLine, height: InlineNoticeView.fieldLineHeight, views: []) { _ in }, at: password + 1)
+        }
         if let status = page.reservedStatusLine {
             let refusal = SetupNoticeRow.row(.refusal(status), centred: centresStatus, host: host)
             let waiting = SetupNoticeRow.row(.done(AuthCopy.signingIn), centred: centresStatus, host: host)

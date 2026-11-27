@@ -98,6 +98,13 @@ package final class SearchPanelDriver {
     package private(set) var closedByEscape = false
     /// The filter list opened explicitly by its keyboard command.
     private var showsShortcutFilters = false
+    /// Whether the panel was opened to jump to a conversation (Command-K, Command-T): while text is typed, the first
+    /// matching conversation holds the selection, so Return opens it; the "Search for" rows stay above it (B-132).
+    /// The panel closing ends it.
+    package var jumpsToConversations = false
+    /// The selection the driver chose by itself for the current text, which an answer arriving later may still move to
+    /// a matching conversation; nil once the keyboard moved it.
+    private var automaticSelection: SearchPanelSelection?
     /// Whether "Message @user:server" is offered for a user.
     package var canMessage: (UserId) -> Bool = { _ in true }
 
@@ -188,6 +195,9 @@ package final class SearchPanelDriver {
         }
         ask()
         askPeople()
+        if selectFirst {
+            automaticSelection = firstSelection
+        }
         show(selection: selectFirst ? firstSelection : panel.selection)
     }
 
@@ -367,7 +377,13 @@ package final class SearchPanelDriver {
         inputs.calendar = feeds.calendar
         let content = showsShortcutFilters ? SearchPanelRules.filterList(inputs: inputs)
             : SearchPanelRules.content(reading: reading, inputs: inputs, label: panel.label)
-        let kept: SearchPanelSelection = content == panel.content ? panel.selection : selection
+        var kept: SearchPanelSelection = content == panel.content ? panel.selection : selection
+        if jumpsToConversations, let automatic = automaticSelection, kept == automatic,
+            let jump = SearchPanelRules.firstConversation(in: content)
+        {
+            kept = .row(jump)
+            automaticSelection = kept
+        }
         panel.show(content, selection: kept)
         placed()
     }
@@ -380,6 +396,8 @@ package final class SearchPanelDriver {
     /// Closes the panel and invalidates any pending answer.
     package func hide() {
         showsShortcutFilters = false
+        jumpsToConversations = false
+        automaticSelection = nil
         askNumber &+= 1
         guard !panel.isHidden else {
             return
@@ -497,6 +515,7 @@ package final class SearchPanelDriver {
     /// ↑ ↓: from nothing to the chips or the first row; from the chips to the first row; between rows; ↑ from the
     /// first row to the chips.
     package func move(by step: Int) {
+        automaticSelection = nil
         let rows = panel.rowViews.count
         let chips = !panel.content.chips.isEmpty
         switch panel.selection {

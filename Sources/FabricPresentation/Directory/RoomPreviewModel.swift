@@ -36,6 +36,14 @@ package final class RoomPreviewModel: Observable {
     private let clock: OpenedClock
     /// The sequence of the newest open.
     private var newest: UInt64 = 0
+    /// The target and its optional listed facts for a retry.
+    private var request: (target: RoomOrAlias, via: [ServerName], listed: RoomPreviewSummary?)?
+    /// The next unread batch when a follow request fails.
+    private var retryToken: String?
+    /// Whether a summary is already being read for the current request.
+    private var readingSummary = false
+    /// Whether a peek is already being read for the current request.
+    private var readingPeek = false
     /// What the pane shows.
     private var storedState = RoomPreviewState.idle
     /// Answers that arrived for an older open and were not shown.
@@ -69,11 +77,43 @@ package final class RoomPreviewModel: Observable {
     }
 
     /// Opens `target`; `via` names servers to ask when the user's homeserver knows nothing of the room.
-    package func open(_ target: RoomOrAlias, via: [ServerName]) {
+    package func open(_ target: RoomOrAlias, via: [ServerName], listed: RoomPreviewSummary? = nil) {
+        request = (target, via, listed)
+        readSummary()
+    }
+
+    /// Repeats the failed stage, keeping any summary and messages already on screen.
+    package func retry() {
+        switch storedState {
+        case .failed:
+            readSummary(keepShowing: true)
+        case .showing(let preview):
+            if preview.summaryFailure != nil {
+                readSummary(keepShowing: true)
+            } else if case .peekFailed = preview.content, !readingPeek {
+                newest &+= 1
+                readPeek(of: preview.summary, sequence: newest)
+            } else if let retryToken {
+                self.retryToken = nil
+                newest &+= 1
+                following.cancelAll()
+                follow(preview.summary, sequence: newest, from: retryToken)
+            }
+        case .idle, .loading:
+            break
+        }
+    }
+
+    /// Starts the summary read and optionally leaves the last answer on the page.
+    private func readSummary(keepShowing: Bool = false) {
+        guard let (target, via, listed) = request, !keepShowing || !readingSummary else { return }
+        readingSummary = true
+        readingPeek = false
         newest &+= 1
         following.cancelAll()
+        retryToken = nil
         let sequence = newest
-        setState(.loading(target))
+        if !keepShowing { setState(.loading(target)) }
         let source = source
         tasks.spawn { [weak self] in
             let result: Result<RoomPreviewSummary, NetworkFailure>
@@ -82,7 +122,7 @@ package final class RoomPreviewModel: Observable {
             } catch {
                 result = .failure(error)
             }
-            self?.summarised(target, sequence: sequence, result)
+            self?.summarised(target, listed: listed, sequence: sequence, result)
         }
     }
 
@@ -90,35 +130,68 @@ package final class RoomPreviewModel: Observable {
     package func close() {
         newest &+= 1
         following.cancelAll()
+        request = nil
+        retryToken = nil
+        readingSummary = false
+        readingPeek = false
         setState(.idle)
     }
 
     /// Takes a summary's end: shown only when it belongs to the newest open; a world-readable room is peeked next.
-    private func summarised(_ target: RoomOrAlias, sequence: UInt64, _ result: Result<RoomPreviewSummary, NetworkFailure>) {
+    private func summarised(_ target: RoomOrAlias, listed: RoomPreviewSummary?, sequence: UInt64, _ result: Result<RoomPreviewSummary, NetworkFailure>) {
         guard sequence == newest else {
             discard()
             return
         }
+        readingSummary = false
         switch result {
         case .failure(let failure):
-            setState(.failed(target, RoomPreviewFailure(failure)))
+            if let listed {
+                let previous: RoomPreviewContent
+                if case .showing(let shown) = storedState {
+                    previous = shown.content
+                } else {
+                    previous = .notPeekable
+                }
+                setState(.showing(UnjoinedRoomPreview(summary: listed, content: previous, summaryFailure: RoomPreviewFailure(failure))))
+                switch previous {
+                case .peeked(let peek):
+                    if let end = peek.end { follow(listed, sequence: sequence, from: end) }
+                case .notPeekable where listed.worldReadable, .peeking:
+                    readPeek(of: listed, sequence: sequence)
+                default:
+                    break
+                }
+            } else {
+                setState(.failed(target, RoomPreviewFailure(failure)))
+            }
         case .success(let summary):
             guard summary.worldReadable else {
                 setState(.showing(UnjoinedRoomPreview(summary: summary, content: .notPeekable)))
                 return
             }
-            setState(.showing(UnjoinedRoomPreview(summary: summary, content: .peeking)))
-            let source = source
-            let room = summary.id
-            tasks.spawn { [weak self] in
-                let peek: Result<RoomPeek, NetworkFailure>
-                do throws(NetworkFailure) {
-                    peek = .success(try await source.peek(room))
-                } catch {
-                    peek = .failure(error)
-                }
-                self?.peeked(summary, sequence: sequence, peek)
+            if case .showing(let shown) = storedState, case .peeked(let peek) = shown.content, shown.summary.id == summary.id {
+                setState(.showing(UnjoinedRoomPreview(summary: summary, content: .peeked(peek))))
+                if let end = peek.end { follow(summary, sequence: sequence, from: end) }
+                return
             }
+            setState(.showing(UnjoinedRoomPreview(summary: summary, content: .peeking)))
+            readPeek(of: summary, sequence: sequence)
+        }
+    }
+
+    /// Reads the first batch of a world-readable room.
+    private func readPeek(of summary: RoomPreviewSummary, sequence: UInt64) {
+        readingPeek = true
+        let source = source
+        tasks.spawn { [weak self] in
+            let peek: Result<RoomPeek, NetworkFailure>
+            do throws(NetworkFailure) {
+                peek = .success(try await source.peek(summary.id))
+            } catch {
+                peek = .failure(error)
+            }
+            self?.peeked(summary, sequence: sequence, peek)
         }
     }
 
@@ -128,13 +201,22 @@ package final class RoomPreviewModel: Observable {
             discard()
             return
         }
+        readingPeek = false
+        let summaryFailure: RoomPreviewFailure?
+        if case .showing(let shown) = storedState {
+            summaryFailure = shown.summaryFailure
+        } else {
+            summaryFailure = nil
+        }
         switch result {
         case .success(let peek):
-            setState(.showing(UnjoinedRoomPreview(summary: summary, content: .peeked(peek))))
+            setState(.showing(UnjoinedRoomPreview(summary: summary, content: .peeked(peek), summaryFailure: summaryFailure)))
             if let end = peek.end {
                 follow(summary, sequence: sequence, from: end)
             }
-        case .failure(let failure): setState(.showing(UnjoinedRoomPreview(summary: summary, content: .peekFailed(RoomPreviewFailure(failure)))))
+        case .failure(let failure):
+            let content = RoomPreviewContent.peekFailed(RoomPreviewFailure(failure))
+            setState(.showing(UnjoinedRoomPreview(summary: summary, content: content, summaryFailure: summaryFailure)))
         }
     }
 
@@ -190,17 +272,20 @@ package final class RoomPreviewModel: Observable {
         }
         switch result {
         case .success(let next):
-            if !next.events.isEmpty {
+            retryToken = nil
+            if !next.events.isEmpty || preview.followFailed {
                 let peek = RoomPeek(events: shown.events + next.events, state: shown.state, end: next.end ?? shown.end)
-                setState(.showing(UnjoinedRoomPreview(summary: summary, content: .peeked(peek))))
+                setState(.showing(UnjoinedRoomPreview(summary: summary, content: .peeked(peek), summaryFailure: preview.summaryFailure)))
             }
             return FollowStep(after: token, next)
         case .failure(.cancelled):
             return .stop
-        case .failure(.rejected):
-            return .stop
-        case .failure(.connectivity), .failure(.outcomeUnknown), .failure(.rateLimited), .failure(.serverUnavailable), .failure(.authentication),
-            .failure(.interactiveAuthRequired), .failure(.protocolViolation), .failure(.localFault):
+        case .failure(let error):
+            retryToken = token
+            if !preview.followFailed {
+                setState(.showing(UnjoinedRoomPreview(summary: summary, content: .peeked(shown), summaryFailure: preview.summaryFailure, followFailed: true)))
+            }
+            if case .rejected = error { return .stop }
             return .retry
         }
     }
@@ -310,11 +395,17 @@ package struct UnjoinedRoomPreview {
     package let summary: RoomPreviewSummary
     /// The content below the summary.
     package let content: RoomPreviewContent
+    /// A failed summary read while the directory’s room information remains visible.
+    package let summaryFailure: RoomPreviewFailure?
+    /// Whether the latest attempt to follow the message history failed.
+    package let followFailed: Bool
 
     /// A preview from its parts.
-    package init(summary: RoomPreviewSummary, content: RoomPreviewContent) {
+    package init(summary: RoomPreviewSummary, content: RoomPreviewContent, summaryFailure: RoomPreviewFailure? = nil, followFailed: Bool = false) {
         self.summary = summary
         self.content = content
+        self.summaryFailure = summaryFailure
+        self.followFailed = followFailed
     }
 
     /// What the user can do to get into the room, from its join rule and the user's own membership.

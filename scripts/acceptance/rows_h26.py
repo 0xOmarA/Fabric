@@ -11,7 +11,7 @@ from kit import Row, row
 from rows_k7 import DARK, Picture
 
 PAGE = "Folded result"
-# Three excerpt lines and their link fit well below the height of the twelve-line message.
+# The three lines around the match and Show More fit well below the height of the twelve-line message.
 FOLD_HEIGHT_ALLOWANCE = 72
 
 

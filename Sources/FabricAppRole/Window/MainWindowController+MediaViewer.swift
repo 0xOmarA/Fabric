@@ -116,7 +116,7 @@ extension MainWindowController {
 
     /// Closes the media viewer immediately when the main window has another destination.
     func closeViewer() {
-        MediaViewer.showing(in: window)?.close(fades: false)
+        MediaViewer.showing(in: window)?.close()
     }
 
     /// Closes the media viewer when the conversation shown changes (C71: switching conversation closes it).

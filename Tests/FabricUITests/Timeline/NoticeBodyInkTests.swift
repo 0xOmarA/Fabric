@@ -73,8 +73,9 @@ struct NoticeBodyInkTests {
         }
     }
 
-    /// The search card uses the notice role from its first text-only draw, before the full row arrives.
-    @Test func searchExcerptUsesTheNoticeStyle() throws {
+    /// A notice found only on the server is drawn by the conversation's row as a notice, as a held one is. Mistake: the
+    /// record's row made as an ordinary message.
+    @Test func searchRecordRowKeepsTheNoticeStyle() throws {
         // Arrange
         let calendar = Calendar(identifier: .gregorian)
         let locale = Locale(identifier: "en_US")
@@ -85,18 +86,17 @@ struct NoticeBodyInkTests {
             threadRoot: nil, kinds: [], text: "Build finished", sent: sent)
         let result = SearchMessageResult(
             record: record, score: 1, matches: [], senderName: "Sender", context: .room(name: "Builds", mark: .privateRoom), bodyStyle: .notice)
-        let card = SearchPageCardView(result: result, now: sent, style: RelativeTimeStyle(formatter: formatter), formatter: formatter, locale: locale)
 
         // Act
-        _ = card.height(forWidth: 400)
-        let excerpt = try #require(card.excerpt)
-        let run = try #require(try AttributedString(excerpt.text, including: \.appKit).runs.first)
+        let item = result.recordRow(time: "Nov 14th at 10:13 PM", formatter: formatter)
 
         // Assert
-        #expect(!card.drawsRow)
-        #expect(excerpt.lineHeight == TextRole.messageNotice.style.lineHeight())
-        #expect(run.appKit.font == FabricFont.font(.messageNotice))
-        #expect(run.appKit.foregroundColor == FabricColor.color(.metaText))
+        guard case .message(let message) = item.content else {
+            Issue.record("Expected a message row: \(item.content)")
+            return
+        }
+        #expect(message.style == .notice)
+        #expect(message.header.time == "Nov 14th at 10:13 PM")
     }
 
     /// A theme that changes the notice, leaves ordinary ink alone and also changes the link.

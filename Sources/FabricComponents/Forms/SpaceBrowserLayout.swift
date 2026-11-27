@@ -1,6 +1,6 @@
 package import AppKit
 
-/// AppKit geometry shared by the space browser and its confirmation card.
+/// AppKit geometry for the space browser, public directory and room preview.
 @MainActor
 package enum SpaceBrowserLayout {
     /// The browser fills its containing card up to each edge.
@@ -44,14 +44,34 @@ package enum SpaceBrowserLayout {
     package static func install(
         in root: NSView, header: NSView, column: NSStackView, band: NSView, rule: NSView, action: NSView, windowSize: CGSize?
     ) -> NSScrollView {
+        let scroll = install(in: root, header: header, column: column, band: band)
+        band.addSubview(rule)
+        band.addSubview(action)
+        NSLayoutConstraint.activate([
+            rule.topAnchor.constraint(equalTo: band.topAnchor),
+            rule.leadingAnchor.constraint(equalTo: band.leadingAnchor),
+            rule.trailingAnchor.constraint(equalTo: band.trailingAnchor),
+            action.centerYAnchor.constraint(equalTo: band.centerYAnchor),
+            action.trailingAnchor.constraint(equalTo: column.trailingAnchor),
+            action.leadingAnchor.constraint(greaterThanOrEqualTo: column.leadingAnchor),
+        ])
+        if let windowSize {
+            root.widthAnchor.constraint(equalToConstant: windowSize.width).isActive = true
+            root.heightAnchor.constraint(equalToConstant: windowSize.height).isActive = true
+        }
+        return scroll
+    }
+
+    /// Pins a caller-supplied header and action band around a readable-width scrolling column.
+    package static func install(in root: NSView, header: NSView, column: NSStackView, band: NSView) -> NSScrollView {
         let scroll = scroller()
         let document = FlippedFormDocumentView()
         document.translatesAutoresizingMaskIntoConstraints = false
         scroll.documentView = document
         document.addSubview(column)
-        band.addSubview(rule)
-        band.addSubview(action)
         for part in [header, scroll, band] { root.addSubview(part) }
+        let width = column.widthAnchor.constraint(equalTo: document.widthAnchor, constant: -2 * pageInset)
+        width.priority = .defaultHigh
         NSLayoutConstraint.activate([
             header.topAnchor.constraint(equalTo: root.topAnchor),
             header.leadingAnchor.constraint(equalTo: root.leadingAnchor),
@@ -64,12 +84,6 @@ package enum SpaceBrowserLayout {
             band.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             band.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             band.heightAnchor.constraint(equalToConstant: bandHeight),
-            rule.topAnchor.constraint(equalTo: band.topAnchor),
-            rule.leadingAnchor.constraint(equalTo: band.leadingAnchor),
-            rule.trailingAnchor.constraint(equalTo: band.trailingAnchor),
-            action.centerYAnchor.constraint(equalTo: band.centerYAnchor),
-            action.trailingAnchor.constraint(equalTo: column.trailingAnchor),
-            action.leadingAnchor.constraint(greaterThanOrEqualTo: column.leadingAnchor),
             document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
             document.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
             document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
@@ -78,14 +92,8 @@ package enum SpaceBrowserLayout {
             column.centerXAnchor.constraint(equalTo: document.centerXAnchor),
             column.widthAnchor.constraint(lessThanOrEqualToConstant: listMeasure),
             column.leadingAnchor.constraint(greaterThanOrEqualTo: document.leadingAnchor, constant: pageInset),
+            width,
         ])
-        let width = column.widthAnchor.constraint(equalTo: document.widthAnchor, constant: -2 * pageInset)
-        width.priority = .defaultHigh
-        width.isActive = true
-        if let windowSize {
-            root.widthAnchor.constraint(equalToConstant: windowSize.width).isActive = true
-            root.heightAnchor.constraint(equalToConstant: windowSize.height).isActive = true
-        }
         return scroll
     }
 
@@ -153,12 +161,14 @@ package enum SpaceJoinAllLayout {
     package static let bodySize: CGFloat = 15
     /// The card's measured corner radius.
     package static let radius: CGFloat = 8
-    /// Eight visible names before the list scrolls.
-    package static let listHeight = 8 * rowHeight
+    /// Eight whole names and the list's insets before it scrolls (A105).
+    package static let listHeight = 8 * rowHeight + 2 * listInset
     /// One name's line.
     private static let rowHeight: CGFloat = 22
     /// Space above and below the names in the scrolling list.
     private static let listInset: CGFloat = 4
+    /// The list's line border, inside its frame on each edge.
+    private static let listBorder: CGFloat = 1
     /// Inset before a name in the scrolling list.
     private static let nameInset: CGFloat = 12
     /// Padding inside each side of the card.
@@ -212,8 +222,14 @@ package enum SpaceJoinAllLayout {
         surface.setAccessibilityLabel(title)
     }
 
-    /// A bordered, accessible room list that scrolls when it exceeds eight rows.
+    /// A bordered, accessible room list that scrolls when it exceeds eight rows, its scroller shown whenever it can scroll.
+    /// A name too long for the list keeps its distinguishing end: it is cut in the middle and says itself in full as its
+    /// tooltip (A103).
     package static func list(_ names: [NSView], label: String) -> NSScrollView {
+        for case let name as NSTextField in names {
+            name.lineBreakMode = .byTruncatingMiddle
+            name.toolTip = name.stringValue
+        }
         let rows = AppKitFormLayout.column(names, spacing: 0)
         rows.edgeInsets = NSEdgeInsets(top: listInset, left: nameInset, bottom: listInset, right: nameInset)
         for row in rows.arrangedSubviews {
@@ -226,6 +242,7 @@ package enum SpaceJoinAllLayout {
         scroll.borderType = .lineBorder
         scroll.documentView = document
         let clip = scroll.contentView
+        scroll.autohidesScrollers = names.count <= 8
         let content = CGFloat(names.count) * rowHeight + 2 * listInset
         NSLayoutConstraint.activate([
             rows.leadingAnchor.constraint(equalTo: document.leadingAnchor),
@@ -235,7 +252,7 @@ package enum SpaceJoinAllLayout {
             document.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
             document.trailingAnchor.constraint(equalTo: clip.trailingAnchor),
             document.topAnchor.constraint(equalTo: clip.topAnchor),
-            scroll.heightAnchor.constraint(equalToConstant: min(content, listHeight)),
+            scroll.heightAnchor.constraint(equalToConstant: min(content, listHeight) + 2 * listBorder),
         ])
         scroll.setAccessibilityLabel(label)
         return scroll

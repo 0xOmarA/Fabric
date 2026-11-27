@@ -120,26 +120,25 @@ nonisolated package enum SearchPageMetrics {
     static let resultBadgeFont: CGFloat = 10.5
     /// A card's top padding, above the avatar: Slack's 16 at 0.9.
     package static let cardPadding: CGFloat = 14
-    /// A card's bottom padding, under its last line: Slack's 17 at 0.9.
-    package static let cardBottom: CGFloat = 15
     /// A card's side padding.
     package static let cardSide: CGFloat = 16
-    /// The sender's avatar: Slack's 40 at 0.9.
-    package static let avatar: CGFloat = 36
-    /// The space between the avatar and the text.
-    package static let avatarGap: CGFloat = 10
-    /// The name line's height.
-    package static let nameLine: CGFloat = 18
-    /// The space between the name line and the body: the name's line to the body's first is 22, Slack's 24 at 0.9.
-    package static let bodyTop: CGFloat = 1
-    /// The body's line height.
-    package static let bodyLine: CGFloat = 19
+    /// The conversation line's height above a card's message.
+    package static let contextLine: CGFloat = 18
+    /// The space between the conversation line and the message.
+    static let contextGap: CGFloat = 2
+    /// The conversation mark's side.
+    static let contextGlyph: CGFloat = 13
+    /// The space after the conversation mark.
+    static let contextGlyphGap: CGFloat = 4
+    /// The height of the conversation line's words and badges.
+    static let contextLabel: CGFloat = 16
+    /// The space before a badge of the conversation line.
+    static let badgeGap: CGFloat = 6
+    /// A badge's width beyond its words.
+    static let badgeInset: CGFloat = 12
+    /// The space under a card's message or its Show More: the row's own space under its last line makes up the rest of
+    /// the card's bottom padding.
+    static let resultBottom: CGFloat = 9
     /// The most body lines a card shows before Show More.
     package static let bodyLines = 3
-    /// The space above the files and the replies line.
-    package static let attachmentTop: CGFloat = 8
-    /// A file card's height.
-    package static let fileCard: CGFloat = 52
-    /// A file preview can grow to this width on either a one- or two-column row.
-    static let fileCardMaxWidth: CGFloat = 360
 }

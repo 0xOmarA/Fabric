@@ -23,6 +23,11 @@ package enum VisibleText {
         return (passage.text, passage.mentions)
     }
 
+    /// `name` as a mention pill shows it: with its "@", added where the pill's text has none.
+    private static func atName(_ name: String) -> String {
+        name.isEmpty || name.hasPrefix("@") ? name : "@" + name
+    }
+
     /// A projected passage and its marked ranges, measured before any display truncation.
     private struct Passage {
         /// The visible text.
@@ -110,7 +115,9 @@ package enum VisibleText {
         case .text(let text): Passage(text.revealForDisplay())
         case .mention(let mention, let children, _):
             if mention == target {
-                Passage(text(of: children, maths: maths, target: nil).text, marked: true)
+                // The marked mention reads as the transcript draws its pill, "@name" (A149: the Mentions card said
+                // "Paper Fox" where the conversation said "@Paper Fox").
+                Passage(Self.atName(text(of: children, maths: maths, target: nil).text), marked: true)
             } else {
                 text(of: children, maths: maths, target: target)
             }

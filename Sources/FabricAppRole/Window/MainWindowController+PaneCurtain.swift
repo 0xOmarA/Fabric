@@ -52,7 +52,10 @@ extension MainWindowController {
         guard pane.bounds.width > 0, pane.bounds.height > 0, let picture = pane.bitmapImageRepForCachingDisplay(in: pane.bounds) else {
             return
         }
-        pane.cacheDisplay(in: pane.bounds, to: picture)
+        // The pinned date's glass is not drawn by cacheDisplay: it is painted as its opaque capsule for the picture.
+        timeline.stickyDate.paintingOpaque {
+            pane.cacheDisplay(in: pane.bounds, to: picture)
+        }
         let image = NSImage(size: pane.bounds.size)
         image.addRepresentation(picture)
         let appearance = DesignAppearance(pane.effectiveAppearance, contrast: shell.options.options.contrast)
@@ -78,11 +81,12 @@ extension MainWindowController {
         paneCurtain = PaneCurtain(room: room, view: view, bound: bound)
     }
 
-    /// Lifts the picture once the conversation it waits for is ready to show whole: its header facts read and its list
-    /// drawing its first rows.
+    /// Lifts the picture once the conversation it waits for is ready to show whole: its header facts read and its list's
+    /// first screen whole (`TimelineViewController.firstScreenWhole`: its first rows, and nothing still on its way to the
+    /// top of a short conversation); the picture's bound lifts it anyway.
     func liftPaneCurtainIfReady() {
         guard let curtain = paneCurtain, session?.shownRoom == curtain.room, shownFacts?.room == curtain.room, timeline.model?.room == curtain.room,
-            timeline.showsFirstRows
+            timeline.firstScreenWhole
         else {
             return
         }

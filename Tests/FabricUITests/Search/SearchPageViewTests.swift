@@ -107,6 +107,33 @@ struct SearchPageViewTests {
         }
     }
 
+    /// V3N-7: the lines under the filters read from the layout's leading edge as the filters do: right to left, "Sorted
+    /// by", its sort, the count and the coverage note with its shield take the mirrored places of the left-to-right
+    /// page. Fails if one keeps its left-to-right place (the shield stood at the left, 1,200 pt from its sentence).
+    @Test func theLinesUnderTheFiltersMirrorRightToLeft() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        page.view.frame.size = CGSize(width: 900, height: 600)
+        await Self.shown(page)
+        let lines: [NSView] = [page.sortedBy, page.sortButton, page.countLine, page.noteGlyph, page.note].filter { !$0.isHidden }
+        page.document.userInterfaceLayoutDirection = .leftToRight
+        page.refresh()
+        let left = lines.map(\.frame)
+
+        // Act
+        page.document.userInterfaceLayoutDirection = .rightToLeft
+        page.refresh()
+        let right = lines.map(\.frame)
+        let width = page.document.bounds.width
+
+        // Assert
+        #expect(lines.count >= 3, "\(lines.map { type(of: $0) })")
+        for (view, (one, other)) in zip(lines, zip(left, right)) {
+            #expect(one.minY == other.minY && one.size == other.size, "\(type(of: view))")
+            #expect(abs(one.minX + other.maxX - width) <= 1, "\(type(of: view)) at \(one.minX) left to right and \(other.minX) right to left")
+        }
+    }
+
     /// The title and the reused In chip share the current query's subscription, including after it is cleared.
     @Test func inChipAndTitleShareTheCurrentConversationPhoto() throws {
         // Arrange
@@ -183,6 +210,9 @@ struct SearchPageViewTests {
         let waiting = say(SearchCoverageFacts(waitingForKeys: SearchUnreadMessages(messages: 12, conversations: 2)))
         let never = say(SearchCoverageFacts(neverReadable: SearchUnreadMessages(messages: 40, conversations: 1)))
         let indexing = say(SearchCoverageFacts(indexingPercent: 62))
+        var publicFacts = SearchCoverageFacts()
+        publicFacts.publicStillReading = true
+        let publicReading = say(publicFacts)
         let searching = say(SearchCoverageFacts(server: .searching(server: "example.org")))
         let failed = say(SearchCoverageFacts(server: .failed(server: "example.org")))
         let offline = say(SearchCoverageFacts(server: .offline(server: "example.org")))
@@ -198,6 +228,7 @@ struct SearchPageViewTests {
         #expect(never.map(\.text) == ["40 messages in 1 conversation can't be decrypted, so they weren't searched."])
         #expect(never.map(\.link) == [nil])
         #expect(indexing.map(\.text) == ["Still preparing search: 62% of messages are searchable so far."])
+        #expect(publicReading.map(\.text) == ["Public conversations you haven't joined are still being read, so some of their messages may be missing."])
         #expect(searching.map(\.text) == ["Searching older messages on example.org…"])
         #expect(searching.map(\.spinner) == [true])
         #expect(failed.map(\.text) == ["Couldn't search older messages on example.org."])
@@ -230,7 +261,8 @@ struct SearchPageViewTests {
     }
 
     /// Mistake: Show Conversations doing nothing (the owner's report 12 of 2026-11-22), a list without the reason or
-    /// what the person can do, a conversation left out, or a chosen conversation not opened.
+    /// what the person can do, a conversation left out, a chosen conversation not opened, or the menu opening at the
+    /// note's start instead of under the link (B-127).
     @Test func showConversationsListsEveryIncompleteConversationAndOpensTheChosenOne() async throws {
         // Arrange
         let page = try Self.loadedPage()
@@ -248,10 +280,15 @@ struct SearchPageViewTests {
             ])
         page.refresh()
         var popped: [NSMenu] = []
-        page.popsMenu = { menu, _ in popped.append(menu) }
+        var places: [(NSView, CGPoint)] = []
+        page.popsMenu = { menu, view, point in
+            popped.append(menu)
+            places.append((view, point))
+        }
         var opened: [RoomId] = []
         page.openedConversation = { opened.append($0) }
         let link = try #require(page.note.links.first { $0.link.hasSuffix("show-conversations") })
+        let linkLine = try #require(page.note.rects(of: link.range).last)
 
         // Act
         page.note.follow(link.link)
@@ -272,6 +309,9 @@ struct SearchPageViewTests {
             ])
         #expect(menu.items.filter(\.isEnabled).compactMap { $0.representedObject as? RoomId } == [short, fresh, locked])
         #expect(opened == [locked])
+        #expect(places.first?.0 === page.note)
+        #expect(linkLine.minX > 0, "the link starts its line, so the place below cannot tell it from the note's start")
+        #expect(places.first?.1 == CGPoint(x: linkLine.minX, y: linkLine.maxY + 4))
     }
 
     /// Mistake: the ranking bound left unsaid, said in the coverage note, or in other words (O9; the lead's decision of
@@ -325,49 +365,6 @@ struct SearchPageViewTests {
         // Assert
         #expect(words == ["Searching…", "1 result", "248 results", "12,480 results", "1,000+ results"])
         #expect(categories == ["…", "0", "1,000+"])
-    }
-
-    /// Mistake: a card marking where the query's words appear instead of the spans the source gave (S17: the engine
-    /// says which form matched where). "pricing" appears twice; only the second span is given, so only it is marked.
-    @Test func aCardMarksExactlyTheSpansGiven() throws {
-        // Arrange
-        let text = "pricing notes: the new pricing starts Monday"
-        let given = SearchMatchSpan(23..<30, grade: .accented)
-
-        // Act
-        let excerpt = SearchCardExcerpt.make(text: text, matches: [given], edited: false, width: 600, whole: false)
-
-        // Assert
-        #expect(excerpt.marked == [NSRange(location: 23, length: 7)])
-        #expect(!excerpt.cut)
-        let drawn = try AttributedString(excerpt.text, including: \.appKit)
-        let filled = drawn.runs.filter { $0.appKit.backgroundColor != nil }.map { NSRange($0.range, in: drawn) }
-        #expect(filled == [NSRange(location: 23, length: 7)])
-    }
-
-    /// Mistake: a long message drawn whole, cut without Show More, cut away from its first match, or Show More not
-    /// growing it to the whole message (S17).
-    @Test func aLongMessageIsCutAroundItsMatchAndShowMoreShowsItAll() {
-        // Arrange
-        let filler = String(repeating: "The quarterly plan covers hiring, budgets and the office move in detail. ", count: 8)
-        let text = filler + "The renewal pricing is final. " + filler
-        let start = (filler as NSString).length + ("The renewal " as NSString).length
-        let span = SearchMatchSpan(start..<(start + 7), grade: .accented)
-
-        // Act
-        let cut = SearchCardExcerpt.make(text: text, matches: [span], edited: false, width: 520, whole: false)
-        let whole = SearchCardExcerpt.make(text: text, matches: [span], edited: false, width: 520, whole: true)
-
-        // Assert
-        #expect(cut.cut)
-        #expect(cut.lines <= 3)
-        #expect(cut.text.string.hasPrefix("… "))
-        #expect(cut.text.string.contains("pricing"))
-        #expect(cut.showMore.map { (cut.text.string as NSString).substring(with: $0) } == "Show More")
-        #expect(cut.marked.count == 1)
-        #expect(cut.marked.first.map { (cut.text.string as NSString).substring(with: $0) } == "pricing")
-        #expect(!whole.cut)
-        #expect(whole.text.string == text)
     }
 
     /// Mistake: chips VoiceOver cannot tell apart: a menu chip must read as a pop-up button naming its value
@@ -719,136 +716,70 @@ struct SearchPageViewTests {
         #expect(!card.spoken.contains("you left"))
     }
 
-    /// Mistake: a replier known only by a name drawn as a picture coloured from that name (develop's rule: a person not
-    /// known by a user ID is the neutral tile), or a known replier not drawn as their own picture.
-    @Test func repliersShowTheirPictureOrTheNeutralTile() throws {
+    /// V3N-5 and V3N-8: the From picker stays above the results it filters. Checking a person in it searches again, and
+    /// the new cards were added to the page over the open picker, so its rows vanished under them, the chosen person
+    /// included, and the picker looked cut off flat at the cards' edge. Fails if a card or row added after the picker
+    /// opened lies above it, or if a click at its first row reaches anything but the picker.
+    @Test func thePickerStaysAboveTheResultsItFilters() async throws {
         // Arrange
-        let calendar = Self.calendar
-        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
-        let sara = try UserId("@sara:example.org")
-        let record = SearchPageRecord(
-            event: try EventId("$root:example.org"), room: try RoomId("!product:example.org"), sender: sara, threadRoot: nil, kinds: SearchMessageKinds([.thread]),
-            text: "pricing plan", sent: now)
-        let replies = SearchReplies(count: 2, last: now, repliers: [SearchSender(user: sara, name: "Sara Chen"), SearchSender(user: nil, name: "Ghost")])
-        let formatter = TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US"))
+        let page = try Self.loadedPage()
+        await Self.shown(page)
+        let chip = try #require(page.chips.first { $0.role == .from })
+        page.openFacet(.people, under: chip)
+        await page.model.settled()
+        let picker = try #require(page.popover)
+        picker.layoutSubtreeIfNeeded()
+        let first = try #require(picker.rows.first)
 
         // Act
-        let card = SearchPageCardView(
-            result: SearchMessageResult(
-                record: record, score: 1, matches: [], senderName: "Sara Chen", context: .room(name: "product", mark: .publicRoom), replies: replies),
-            now: now, style: RelativeTimeStyle(formatter: formatter), formatter: formatter, locale: Locale(identifier: "en_US"))
+        picker.checked(first.value.value, true)
+        await page.model.settled()
+        await Self.shown(page)
+        page.view.layoutSubtreeIfNeeded()
+        let shownPicker = try #require(page.popover)
+        let row = try #require(shownPicker.rows.first)
+        let centre = row.convert(CGPoint(x: row.bounds.midX, y: row.bounds.midY), to: page.document)
+        let clip = try #require((page.view as? NSScrollView)?.contentView)
+        let hit = page.document.hitTest(page.document.convert(centre, to: clip))
 
         // Assert
-        #expect(card.faces.map(\.content) == [.defaultAvatar(userID: sara), .personNotKnown])
+        #expect(page.document.subviews.last === shownPicker, "\(page.document.subviews.suffix(3).map { type(of: $0) })")
+        #expect(hit.map { $0 === shownPicker || $0.isDescendant(of: shownPicker) } == true, "\(String(describing: hit))")
     }
 
-    /// A lone file has room for its share date and two files share the same row.
-    @Test(arguments: [1, 2])
-    func attachmentColumnsUseAllAvailableSpace(fileCount: Int) throws {
+    /// C-195: Tab and Shift-Tab in the From picker's field keep the keyboard in the picker, which stays open; they never
+    /// hand it to the next view of the window (the toolbar's search field, whose focus closed the picker and opened its
+    /// suggestions). Fails if either key moves the keyboard outside the picker or closes it.
+    @Test func tabInThePickerKeepsTheKeyboardThere() async throws {
         // Arrange
-        let card = try Self.fileResultCard(fileCount: fileCount)
+        let page = try Self.loadedPage()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 700), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = page.view
+        let other = NSTextField(frame: NSRect(x: 0, y: 0, width: 10, height: 10))
+        window.contentView?.addSubview(other)
+        defer { window.close() }
+        await Self.shown(page)
+        let chip = try #require(page.chips.first { $0.role == .from })
+        page.openFacet(.people, under: chip)
+        await page.model.settled()
+        let picker = try #require(page.popover)
+        window.autorecalculatesKeyViewLoop = true
+        window.recalculateKeyViewLoop()
 
         // Act
-        let width: CGFloat = 620
-        card.setFrameSize(CGSize(width: width, height: card.height(forWidth: width)))
-        card.layoutSubtreeIfNeeded()
-        let files = card.subviews.compactMap { $0 as? SearchPageFileCard }
-        let first = try #require(files.first)
+        window.makeFirstResponder(picker.field)
+        let editor = try #require(picker.field.currentEditor() as? NSTextView)
+        editor.doCommand(by: #selector(NSResponder.insertTab(_:)))
+        let afterTab = (window.firstResponder as? NSView).map { $0 === picker || $0.isDescendant(of: picker) } ?? false
+        window.makeFirstResponder(picker.field)
+        (picker.field.currentEditor() as? NSTextView)?.doCommand(by: #selector(NSResponder.insertBacktab(_:)))
+        let afterBacktab = (window.firstResponder as? NSView).map { $0 === picker || $0.isDescendant(of: picker) } ?? false
 
         // Assert
-        #expect(files.count == fileCount)
-        #expect(first.shared.stringValue.contains("2020"))
-        if fileCount == 1 {
-            #expect(first.frame.width == 360)
-            #expect(first.shared.frame.width >= first.shared.intrinsicContentSize.width)
-        } else if let second = files.last {
-            #expect(second.frame.minX - first.frame.maxX == SearchPageMetrics.attachmentTop)
-            #expect(first.frame.width == second.frame.width)
-            #expect(second.frame.maxX <= card.bounds.maxX)
-        }
-    }
-
-    /// Activating the overflow control reveals the remaining files without selecting the surrounding result.
-    @Test func attachmentOverflowHasItsOwnReachableAction() throws {
-        // Arrange
-        let card = try Self.fileResultCard(fileCount: 3)
-        let width: CGFloat = 420
-        card.setFrameSize(CGSize(width: width, height: card.height(forWidth: width)))
-        card.layoutSubtreeIfNeeded()
-        let action = try #require(card.subviews.compactMap { $0 as? SearchPageLink }.first { !$0.isHidden })
-        let inside = card.bounds.contains(action.frame)
-        let hit = card.hitTest(CGPoint(x: action.frame.midX, y: action.frame.midY))
-        var chosen = false
-        var grew = 0
-        card.clicked = { _ in chosen = true }
-        card.grew = { grew += 1 }
-
-        // Act
-        action.performClick(nil)
-        card.setFrameSize(CGSize(width: width, height: card.height(forWidth: width)))
-        card.layoutSubtreeIfNeeded()
-        let visible = card.subviews.compactMap { $0 as? SearchPageFileCard }.filter { !$0.isHidden }
-
-        // Assert
-        #expect(inside && hit === action)
-        #expect(action.isHidden && grew == 1 && !chosen)
-        #expect(visible.map(\.file.name) == ["Notes 1.pdf", "Notes 2.pdf", "Notes 3.pdf"])
-        #expect(visible.allSatisfy { card.bounds.contains($0.frame) })
-        #expect(visible.last?.frame.minY == visible.first.map { $0.frame.maxY + SearchPageMetrics.attachmentTop })
-    }
-
-    /// A remote preview that never enters the shared transcript row.
-    private static func fileResultCard(fileCount: Int) throws -> SearchPageCardView {
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let sender = try UserId("@river:example.org")
-        let locale = Locale(identifier: "en_US")
-        let formatter = TimeFormatter(calendar: Self.calendar, locale: locale)
-        let record = SearchPageRecord(
-            event: try EventId("$files:example.org"), room: try RoomId("!reading:example.org"), sender: sender, threadRoot: nil,
-            kinds: SearchMessageKinds([.file]), text: "Field notes", sent: Date(timeIntervalSince1970: 1_600_000_000))
-        let result = SearchMessageResult(
-            record: record, score: 1, matches: [], senderName: "River", context: .room(name: "reading", mark: .publicRoom),
-            files: (1...fileCount).map { SearchAttachment(name: "Notes \($0).pdf", kind: .document) })
-        return SearchPageCardView(result: result, now: now, style: RelativeTimeStyle(formatter: formatter), formatter: formatter, locale: locale)
-    }
-
-    /// Search measures the thread summary like a conversation, even before any replier is known.
-    @Test(arguments: [false, true])
-    func searchThreadSummaryUsesConversationMetrics(hasRepliers: Bool) throws {
-        // Arrange
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let sender = try UserId("@sender:example.org")
-        let locale = Locale(identifier: "en_US")
-        let formatter = TimeFormatter(calendar: Self.calendar, locale: locale)
-        let record = SearchPageRecord(
-            event: try EventId("$root:example.org"), room: try RoomId("!notes:example.org"), sender: sender, threadRoot: nil,
-            kinds: SearchMessageKinds([.thread]), text: "A note", sent: now)
-        let repliers = hasRepliers ? [SearchSender(user: sender, name: "Sender"), SearchSender(user: nil, name: "Unknown")] : []
-        let result = SearchMessageResult(
-            record: record, score: 1, matches: [], senderName: "Sender", context: .room(name: "notes", mark: .publicRoom),
-            replies: SearchReplies(count: 2, last: now, repliers: repliers))
-        let card = SearchPageCardView(result: result, now: now, style: RelativeTimeStyle(formatter: formatter), formatter: formatter, locale: locale)
-
-        // Act
-        let width: CGFloat = 420
-        card.setFrameSize(NSSize(width: width, height: card.height(forWidth: width)))
-        card.layout()
-        let last = try #require(card.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue.hasPrefix("Last reply") })
-
-        // Assert
-        #expect(card.replies.font == FabricFont.font(.replyCount) && last.font == FabricFont.font(.lastReply))
-        #expect(card.replies.frame.width > 0 && last.frame.width > 0)
-        #expect(last.frame.minX - card.replies.frame.maxX == FabricMetric[.repliesGap])
-        #expect(abs(card.replies.frame.midY - last.frame.midY) <= 0.5)
-        #expect(card.replies.frame.midY == card.body.frame.maxY + SearchPageMetrics.attachmentTop + RowInteractionsLayout.repliesHeight / 2)
-        if hasRepliers {
-            let first = try #require(card.faces.first)
-            let second = try #require(card.faces.last)
-            #expect(card.faces.allSatisfy { $0.frame.size == NSSize(width: 24, height: 24) })
-            #expect(card.faces.allSatisfy { $0.frame.midY == card.replies.frame.midY })
-            #expect(second.frame.minX - first.frame.maxX == FabricMetric[.repliersGap])
-            #expect(card.replies.frame.minX - second.frame.maxX == FabricMetric[.repliesGap])
-        }
+        #expect(afterTab, "Tab moved the keyboard to \(String(describing: window.firstResponder))")
+        #expect(afterBacktab, "Shift-Tab moved the keyboard to \(String(describing: window.firstResponder))")
+        #expect(page.popover === picker)
     }
 
     /// Mistake: the popovers thinner than Slack's (`search/038`, at 0.9): 270 wide, 30 pt rows, the field 32 tall, the

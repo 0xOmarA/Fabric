@@ -220,7 +220,7 @@ struct SignedOutAccountCompositionTests {
         await open.scene.settle { window.verificationSheet.model != nil }
         open.scene.transport.answer(.get, "/_matrix/client/v3/publicRooms", status: 200, body: #"{"chunk":[]}"#)
         await open.scene.settled { window.perform(.joinRoom) }
-        guard case .directory(let directory) = window.form?.kind else {
+        guard let directory = window.directoryPage?.model else {
             Issue.record("the directory is not shown")
             return
         }

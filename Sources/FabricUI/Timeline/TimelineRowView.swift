@@ -131,6 +131,7 @@ package final class TimelineRowView: TranscriptRowChrome {
             if thread != oldValue {
                 needsLayout = true
                 applyThreadBar()
+                repliesBar.openBeside = thread == .openBeside
             }
         }
     }

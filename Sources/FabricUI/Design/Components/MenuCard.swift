@@ -50,6 +50,11 @@ package final class MenuCard {
         case belowTrailing
         /// With its top-leading corner at this point of the window (a secondary click).
         case at(NSPoint)
+        /// Clear of the hover bar whose frame in the window is this rectangle, as Slack opens a message's menu from its
+        /// bar's ⋯ (the owner's decision of 2026-11-24): the card's trailing edge at the anchor's (the ⋯), its top the
+        /// usual gap under the bar's bottom, or, where it does not fit below, its bottom the same gap above the bar's top;
+        /// the bar stays whole and visible while its menu shows.
+        case belowBar(CGRect)
     }
 
     /// The card showing in each window, so a second card closes the first.
@@ -187,6 +192,13 @@ package final class MenuCard {
         case .belowTrailing:
             let y = MenuCardViewport.openingY(
                 downFrom: lower(anchorBottom, 4), upTo: lower(anchorTop, -4), height: size.height, in: bounds, flipped: flipped)
+            origin = NSPoint(x: anchorFrame.maxX - size.width, y: y)
+        case .belowBar(let barInWindow):
+            let bar = content.convert(barInWindow, from: nil)
+            let barTop = flipped ? bar.minY : bar.maxY
+            let barBottom = flipped ? bar.maxY : bar.minY
+            let y = MenuCardViewport.openingY(
+                downFrom: lower(barBottom, 4), upTo: lower(barTop, -4), height: size.height, in: bounds, flipped: flipped)
             origin = NSPoint(x: anchorFrame.maxX - size.width, y: y)
         case .at(let point):
             let local = content.convert(point, from: nil)

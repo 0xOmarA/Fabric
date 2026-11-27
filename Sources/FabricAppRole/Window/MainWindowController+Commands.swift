@@ -42,7 +42,16 @@ internal import os
 extension MainWindowController: MenuCommandHandling {
     /// Whether `command` applies now.
     package func canPerform(_ command: MenuCommand) -> Bool {
-        switch command {
+        if roomBrowser != nil {
+            switch command {
+            case .findInConversation, .toggleInspector, .roomInfo, .threads, .members, .leaveRoom, .jumpToFirstUnread, .jumpToDate,
+                .markAsRead, .joinsAndLeaves, .editLastMessage, .copyConversationLink, .verifyPerson, .forgetConversation,
+                .reply, .replyInThread, .react, .startVoiceCall, .startVideoCall, .shareMyScreen, .togglePin, .toggleLowPriority, .toggleAlerts:
+                return false
+            default: break
+            }
+        }
+        return switch command {
         case .settings, .exportLogs, .reportProblem, .showMainWindow, .help:
             true
         case .toggleSidebar:
@@ -79,7 +88,7 @@ extension MainWindowController: MenuCommandHandling {
         case .actualSize:
             MediaViewer.showing(in: window).map(\.canShowActualSize) ?? (textLayout.style.textSize != .standard)
         case .back:
-            lockedSlots.state == .active && (searchCanStep(.back) || (!searchHoldsHistory && history.canStep(.back)))
+            lockedSlots.state == .active && (roomBrowser != nil || searchCanStep(.back) || (!searchHoldsHistory && history.canStep(.back)))
         case .forward:
             lockedSlots.state == .active && (searchCanStep(.forward) || (!searchHoldsHistory && history.canStep(.forward)))
         case .previousRoom:
@@ -129,6 +138,7 @@ extension MainWindowController: MenuCommandHandling {
         case .openLink: askForLinkToOpen()
         case .searchAllRooms: showSearch()
         case .search:
+            searchField.driver.jumpsToConversations = false
             focus.focus(.searchField)
             searchField.noteFocus()
             searchField.driver.removeConversationScope()
@@ -168,6 +178,7 @@ extension MainWindowController: MenuCommandHandling {
             } else {
                 applyTextSize(.standard)
             }
+        case .back where leaveRoomBrowserPage(): break
         case .back where stepSearch(.back): break
         case .back: step(.back)
         case .forward where stepSearch(.forward): break
@@ -618,7 +629,7 @@ extension MainWindowController: MenuCommandHandling {
             return
         }
         let tile = session.rail.displayed.first { $0.id == space }
-        let name = tile.map { RoomListText.title($0.title, locale: parts.locale) } ?? space.rawValue
+        let name = tile.map { RoomListText.title($0.title, locale: parts.locale) } ?? L10n.roomTitleUnnamed()
         tasks.spawn { [weak self, weak session] in
             guard let session else { return }
             let mayAddRooms = await session.surface.forms.mayAddRooms(to: space)
@@ -649,39 +660,6 @@ extension MainWindowController: MenuCommandHandling {
                 controller?.updateJoinedSpaces(spaces)
             }
         }
-    }
-
-    /// File › Join Room: the directory as a sheet on the window; joined rooms appear in the list once a sync carries them. The
-    /// address band's Open closes it and opens the room it names through the window's one link path: the conversation
-    /// when the account is in it, else its preview (DESIGN.md 3.16.1).
-    private func presentDirectory() {
-        guard let session else {
-            return
-        }
-        let model = DirectoryModel(directory: session.surface.forms.rooms(access: session.capabilities.current.tokenAccess), capabilities: session.capabilities, time: parts.time)
-        let account = session.surface.key
-        let controller = FormHosting.directory(
-            model, server: session.surface.account.userId.server.rawValue, presentation: parts.presentation,
-            open: { [weak self] link in
-                self?.closeForm()
-                self?.navigate(to: .link(account, link))
-            },
-            preview: mayPreview(in: session)
-                ? { [weak self, weak session, weak model] room in
-                    guard let self, let session else {
-                        return
-                    }
-                    self.presentRoomPreview(.room(room.id), via: model?.state.query?.server.map { [$0] } ?? [], in: session)
-                } : nil,
-            createAccount: processParts.flatMap { parts in
-                parts.guestUpgrades.isFilled
-                    ? { [weak self] in
-                        self?.closeForm()
-                        parts.guestUpgrades.present(for: account)
-                    } : nil
-            },
-            close: { [weak self] in self?.closeForm() })
-        present(.directory(model), titled: FormsCopy.browseTitle, in: session.ui, controller: controller)
     }
 
     /// Shows `controller` as the sheet of the form `kind`, named `title`, built for the session of `ui`'s account, and
@@ -860,16 +838,10 @@ package struct HeldStage {
 package enum PresentedFormKind {
     /// File › New Room.
     case createRoom(CreateRoomModel)
-    /// File › Join Room.
-    case directory(DirectoryModel)
     /// Room Info › Invite People.
     case invite(InviteModel)
     /// Room Info › Report Room, a profile's Report User.
     case report(ReportModel)
-    /// Room Info › Explore Space.
-    case spaceExplorer(SpaceExplorerModel)
-    /// A room the account has not joined, previewed from the directory or a link.
-    case roomPreview(RoomPreviewModel)
     /// An operation that waits for the user's authentication.
     case authentication(UIAStageModel)
     /// Signing in again as the same user and device.
@@ -889,7 +861,7 @@ package enum PresentedFormKind {
     case newTag(room: RoomId)
 
     /// What quitting with the form open loses, said as the question over it says it (`FabricApplication`), or nil when
-    /// it loses nothing (browsing the directory, exploring a space, previewing a room), so a quit takes it down without
+    /// it loses nothing (an Activity sheet, Manage Packs, an encryption or server-support sheet), so a quit takes it down without
     /// asking.
     var lossAtQuit: String? {
         switch self {
@@ -897,7 +869,7 @@ package enum PresentedFormKind {
         case .invite: AppCopy.quitLosesInvitations
         case .report: AppCopy.quitLosesReport
         case .authentication, .reauthentication, .addAccount: AppCopy.quitCancelsAuthentication
-        case .directory, .spaceExplorer, .roomPreview, .activityLines, .managePacks, .encryption, .serverSupport, .newTag: nil
+        case .activityLines, .managePacks, .encryption, .serverSupport, .newTag: nil
         }
     }
 
@@ -906,7 +878,7 @@ package enum PresentedFormKind {
     var holdsTypedText: Bool {
         switch self {
         case .createRoom, .invite, .report, .addAccount: true
-        case .directory, .spaceExplorer, .roomPreview, .authentication, .reauthentication, .activityLines, .managePacks, .encryption, .serverSupport, .newTag: false
+        case .authentication, .reauthentication, .activityLines, .managePacks, .encryption, .serverSupport, .newTag: false
         }
     }
 

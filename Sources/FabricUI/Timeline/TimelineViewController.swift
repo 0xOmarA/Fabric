@@ -36,7 +36,13 @@ package final class TimelineViewController: NSViewController, FrameClient {
         TileAnimationContext(time: time, options: environment.options, surroundings: .system)
     }
     /// The scroll view.
-    package let scrollView = NSScrollView()
+    package let scrollView: NSScrollView = TimelineScrollView()
+    /// The transcript's scroller, shown only while the person scrolls or rests the pointer on it (`TimelineScroller`).
+    package let scroller = TimelineScroller(frame: .zero)
+    /// Hides the scroller once the person stopped scrolling and the pointer left its strip.
+    var scrollerHide: ModelTask?
+    /// Whether the pointer rests on the scroller's strip.
+    var pointerOnScroller = false
     /// The observation of the clip view's scrolling, ended with the controller.
     private var scrollObservation: NotificationObservation?
     /// The cell that answers for a row when the reused cell AppKit hands back is still placed in a row view
@@ -118,6 +124,27 @@ package final class TimelineViewController: NSViewController, FrameClient {
             }
         }
     }
+    /// What of `openThreadRoot`'s row the conversation keeps in place while the thread panel opens or closes beside it
+    /// and the row re-wraps: the thing the person acted on (DECISIONS, Motion rule 5; the owner's report of 2026-11-24).
+    /// The window sets it as it opens a thread, and closing uses the same.
+    package var openThreadAnchor = ThreadRootAnchor.top
+
+    /// Brings `root`'s row into view once, its top at a third of the visible height, when no part of it is visible, so
+    /// a thread opened by the keyboard or from elsewhere holds a message the person can see. Answers whether it moved.
+    @discardableResult
+    package func bringThreadRootIntoView(_ root: EventId) -> Bool {
+        guard let index = displayed.firstIndex(where: { $0.id == .item(.event(root)) }) else {
+            return false
+        }
+        let visible = scrollView.contentView.documentVisibleRect
+        let rect = table.rect(ofRow: index)
+        guard !rect.intersects(visible) else {
+            return false
+        }
+        scroll(toY: rect.minY - visible.height / 3)
+        return true
+    }
+
     /// What the account has that could bring an unreadable message's key (this Mac verified or not, key storage or not),
     /// which the window sets from the account's security overview: those rows name the remedy at once.
     package var undecryptableRemedies = UndecryptableRemedies.unknown {
@@ -306,6 +333,31 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package private(set) var showsFirstRows = false
     /// Called once the list draws its model's first rows after `show` handed it a new model.
     package var firstRowsShown: () -> Void = {}
+    /// Called after every update once the first rows show, so a picture waiting for the first screen to be whole
+    /// (`firstScreenWhole`) can look again.
+    package var firstScreenChanged: () -> Void = {}
+
+    /// Whether the list's first screen is whole: its first rows show and, in a conversation shorter than the list, nothing
+    /// is still on its way to its top: no gap of older history the list is filling by itself, and no intro whose facts
+    /// are not read yet (V3N-3: a conversation not opened before showed "Loading messages…" over its first messages and
+    /// its intro 77 ms later; the Motion rule wants every part final in the first frame that shows it).
+    package var firstScreenWhole: Bool {
+        guard showsFirstRows else {
+            return false
+        }
+        guard let model, table.rowsHeight < scrollView.contentView.bounds.height else {
+            return true
+        }
+        switch model.content {
+        case .loaded(let loaded), .failedKeeping(let loaded, _):
+            if case .gap = loaded.output.older {
+                return false
+            }
+        case .loading, .failed:
+            break
+        }
+        return rowContext.intro != .unknown || !displayed.contains(where: Self.showsIntro)
+    }
     /// Called when the list's count of message rows (`messageRowCount`) goes from none to some or from some to none, and
     /// once for the first rows after `show` handed it a new model, with the room and the count: the suite report's
     /// measure of how long a conversation takes to show its messages and whether shown messages vanish.
@@ -448,7 +500,22 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         scrollView.contentView = clip
         scrollView.hasVerticalScroller = true
+        scrollView.verticalScroller = scroller
         scrollView.autohidesScrollers = true
+        if let personal = scrollView as? TimelineScrollView {
+            personal.personScrolled = { [weak self] in self?.showScrollerForPerson() }
+            personal.pointerOnStrip = { [weak self] inside in
+                guard let self else {
+                    return
+                }
+                self.pointerOnScroller = inside
+                if inside {
+                    self.showScrollerForPerson()
+                } else if self.scroller.showsForPerson {
+                    self.hideScrollerAfterRest()
+                }
+            }
+        }
         scrollView.drawsBackground = false
         scrollView.documentView = table
         scrollView.contentView.postsBoundsChangedNotifications = true
@@ -900,11 +967,17 @@ package final class TimelineViewController: NSViewController, FrameClient {
             if openingRoot == nil {
                 noteFirstRows(of: model)
             }
+            if showsFirstRows {
+                firstScreenChanged()
+            }
             return
         }
         apply(target, context: context, width: width, model: model)
         if openingRoot == nil {
             noteFirstRows(of: model)
+        }
+        if showsFirstRows {
+            firstScreenChanged()
         }
         noteMessageRows(of: model)
     }
@@ -1606,6 +1679,38 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
     }
 
+    /// The person scrolled, or the pointer entered or left the scroller's strip: the scroller shows, and hides again
+    /// `scrollerRest` after the last scroll once the pointer is off the strip, when AppKit's own overlay knob has faded.
+    func showScrollerForPerson() {
+        scroller.showsForPerson = true
+        scrollerHide?.cancel()
+        scrollerHide = nil
+        if !pointerOnScroller {
+            hideScrollerAfterRest()
+        }
+    }
+
+    /// Hides the scroller `scrollerRest` from now, unless the pointer rests on its strip then or the person scrolls again.
+    func hideScrollerAfterRest() {
+        scrollerHide?.cancel()
+        let clock = OpenedClock.continuous(of: environment.animationTime ?? .system)
+        scrollerHide = tasks.spawnCancellable { [weak self] in
+            do throws(CancellationError) {
+                try await clock.sleep(for: Self.scrollerRest)
+            } catch {
+                return
+            }
+            guard let self, !self.pointerOnScroller else {
+                return
+            }
+            self.scroller.showsForPerson = false
+            self.scrollerHide = nil
+        }
+    }
+
+    /// How long the scroller stays after the person's last scroll: past AppKit's overlay fade.
+    static let scrollerRest = Duration.milliseconds(1_500)
+
     /// A changed conversation releases the old pill, its action and its clock.
     private func resetStickyDate() {
         stickyDate.show(.hidden)
@@ -1688,8 +1793,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
     }
 
-    /// How far below the bar's band a row under it may run and still be covered whole where the app placed the list: a
-    /// message line or two; a taller row (a picture) is left drawn.
+    /// How far below the bar's band a row under it may run and still be covered whole: a message line or two; a taller
+    /// row (a picture, a poll's card, a long message) is left drawn.
     static let placedCoverReach: CGFloat = 48
 
     /// Whether `row` lies behind the resting banner and is absent from the visible ink.
@@ -1698,8 +1803,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     }
 
     /// The native rows between the viewport top and its settled New line; where the list rests as the app placed it
-    /// (`placedAt`) without its New line at rest, the rows under the bar and its gap. A row that runs far below that band
-    /// (a picture) is left drawn rather than hidden whole.
+    /// (`placedAt`) without its New line at rest, the rows under the bar and its gap. In both, a row that runs far below
+    /// that band (a picture, a poll's card, a long message) is left drawn rather than hidden whole.
     private func unreadLandingRange() -> Range<Int>? {
         guard !unreadBar.isHidden, !isLiveScrolling else { return nil }
         let visible = scrollView.contentView.documentVisibleRect
@@ -1716,15 +1821,16 @@ package final class TimelineViewController: NSViewController, FrameClient {
         } else if let placedAt, abs(visible.minY - placedAt) <= 0.5 {
             let band = UnreadBannerClearance.markerOffset(height: UnreadSinceBar.height, gap: NewMessagesCapsule.gapBelowHeader)
             cover = CGRect(x: visible.minX, y: visible.minY, width: visible.width, height: min(band, visible.height))
-            let reach = cover.maxY + Self.placedCoverReach
-            let rows = table.rows(in: cover)
-            if rows.length > 0, table.rect(ofRow: NSMaxRange(rows) - 1).maxY > reach {
-                end = min(end, NSMaxRange(rows) - 1)
-            }
         } else {
             return nil
         }
+        // A row that runs far below the band (a picture, a poll's card, a long message) is left drawn, whichever way the
+        // list came to rest: covered whole, it left an empty band down to the New line (V2N-8, an ended poll's card).
+        let reach = cover.maxY + Self.placedCoverReach
         let rows = table.rows(in: cover)
+        if rows.length > 0, table.rect(ofRow: NSMaxRange(rows) - 1).maxY > reach {
+            end = min(end, NSMaxRange(rows) - 1)
+        }
         guard rows.length > 0, rows.location < end else { return nil }
         let covered = rows.location..<min(NSMaxRange(rows), end)
         if let focused = focus.row.flatMap(index(of:)), covered.contains(focused) {
@@ -2085,4 +2191,22 @@ nonisolated enum AskedAt: Equatable {
     /// At this revision of the shown rows and this read of the model's window (`TimelineModel.windowReads`): a window
     /// read again that draws the same rows (it grew through rows that draw nothing) may be asked beyond again.
     case update(rows: UInt64, window: UInt64)
+}
+
+/// What of a thread root's row the conversation keeps in place while the thread panel opens or closes beside it.
+package enum ThreadRootAnchor: Sendable {
+    /// The replies line under the message, which a click on it opened the thread from: the row's bottom, the message's
+    /// text re-wrapping above it.
+    case repliesLine
+    /// The message's top (and its top trailing corner, where the hover bar's Reply in Thread stands): the hover bar, the
+    /// message menu, the keyboard, and openings from elsewhere.
+    case top
+
+    /// The row edge a held anchor keeps.
+    var edge: RowEdge {
+        switch self {
+        case .repliesLine: .bottom
+        case .top: .top
+        }
+    }
 }

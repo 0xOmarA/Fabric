@@ -52,7 +52,7 @@ struct JoinLinkCompositionTests {
             if open.window.statistics.joinLinkSheets > sheetsBefore {
                 return true
             }
-            guard case .roomPreview(let model)? = open.window.form?.kind else {
+            guard let model = open.window.roomPreviewPage?.model else {
                 return false
             }
             if case .showing = model.state {
@@ -85,7 +85,7 @@ struct JoinLinkCompositionTests {
         let asked = open.scene.prompts.confirmations.dropFirst()
         let lookUp = open.scene.prompts.confirmations.first?.message
         let joins = open.scene.transport.count(.post, Self.joinPath)
-        let stillPreviewing = open.window.form.map { if case .roomPreview = $0.kind { true } else { false } } ?? false
+        let stillPreviewing = open.window.roomPreviewPage != nil
         await open.close()
 
         // Assert
@@ -167,6 +167,32 @@ struct JoinLinkCompositionTests {
 
         // Assert
         #expect(asked == [Self.lookUp])
+    }
+
+    /// A link's lookup the server could not answer (503) or refused (400) keeps the room's ID under the title and says
+    /// which, about the lookup and never about the room's messages, with Try Again (C-299).
+    @Test(arguments: [(503, "M_UNKNOWN"), (400, "M_UNKNOWN")])
+    func aFailedLookUpNamesTheRoomAndWhatFailed(status: Int, errcode: String) async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        open.scene.transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.14"],"unstable_features":{"im.nheko.summary":true}}"#)
+        let failure = #"{"errcode":"\#(errcode)","error":"no"}"#
+        open.scene.transport.answer(.get, Self.unstablePath, status: status, body: failure)
+        open.scene.transport.answer(.get, Self.stablePath, status: status, body: failure)
+
+        // Act
+        await Self.open("matrix:roomid/elsewhere:a.example?via=b.example", in: open)
+        let page = open.window.roomPreviewPage
+        let lines = page?.shownLines ?? []
+        let retries = page.map { FirstClickTests.views(of: FormButton.self, in: $0.view).filter { $0.title == FormsCopy.tryAgain }.count } ?? 0
+        await open.close()
+
+        // Assert
+        let said = status == 503 ? L10n.roomPreviewLookupUnreachable() : L10n.roomPreviewLookupRefused()
+        #expect(lines == [Self.room, said], "\(lines)")
+        #expect(!lines.contains(L10n.roomPreviewMessagesUnavailable()))
+        #expect(retries == 1)
     }
 
     /// A permalink to a message of a room the account is not in asks before joining, and the question names the room by

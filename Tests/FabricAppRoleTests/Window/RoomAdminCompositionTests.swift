@@ -9,6 +9,7 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import FabricWork
 import Foundation
@@ -183,7 +184,9 @@ struct RoomAdminCompositionTests {
     /// The explorer lists the space's rooms depth-first in the spec's order (a valid `order` first, then timestamps,
     /// then room IDs; an order over 50 characters counts as none), a room the server repeats as a grandchild once, and a
     /// join carries the `via` of the edge that listed the room; a room the response lists without an edge joins through
-    /// the space's stored edge.
+    /// the space's stored edge. Each join is followed until the store shows the membership or the server refuses it, else
+    /// until its wait passed on the scene's clock: the first is never answered and ends queued, the last is a room the
+    /// account is already in and ends joined (C-153).
     @Test func spaceExplorerOrdersByTheSpecListsEachRoomOnceAndJoinsThroughTheEdgesVia() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, space: "Team", spaceChildren: [0])
@@ -207,7 +210,7 @@ struct RoomAdminCompositionTests {
         open.scene.transport.answer(
             .get, "/_matrix/client/v1/rooms/!space:fabric.test/hierarchy", status: 200, body: #"{"rooms":[\#(rooms.joined(separator: ","))]}"#)
         await open.waitUntilOwned()
-        let spaces = open.session.surface.admin.spaces
+        let spaces = open.session.surface.admin.spaces(access: .member)
 
         // Act
         let answer = await spaces.children(of: Self.space, after: nil)
@@ -216,10 +219,14 @@ struct RoomAdminCompositionTests {
             await open.close()
             return
         }
-        let joins = [
-            await spaces.join(try checked(0, of: page.children, "the space's rooms")),
-            await spaces.join(try #require(page.children.last, "the space lists no rooms")),
-        ]
+        let first = try checked(0, of: page.children, "the space's rooms")
+        let last = try #require(page.children.last, "the space lists no rooms")
+        let following = Task { [await spaces.join(first), await spaces.join(last)] }
+        for _ in 0..<2 {
+            await open.scene.time.advance(by: .seconds(5))
+            await open.scene.time.advance(by: .seconds(6))
+        }
+        let joins = await following.value
         try await open.untilEveryRecordedCommandIsImported()
         let memberships = try await open.recordedPayloads(of: MembershipKind.self)
         await open.close()
@@ -230,7 +237,7 @@ struct RoomAdminCompositionTests {
                 "!first:fabric.test", "!sub:fabric.test", "!grand:fabric.test", "!late:fabric.test", "!long:fabric.test", "!room0:fabric.test",
             ])
         #expect(page.children.map { $0.via.map(\.rawValue) } == [["one.org", "two.org"], ["sub.org"], ["grand.org"], ["grand.org"], ["long.org"], ["fabric.test"]])
-        #expect(joins == [.queued, .queued])
+        #expect(joins == [.queued, .joined])
         #expect(memberships.map(\.action) == [.join(via: [try ServerName("one.org"), try ServerName("two.org")]), .join(via: [try ServerName("fabric.test")])])
     }
 

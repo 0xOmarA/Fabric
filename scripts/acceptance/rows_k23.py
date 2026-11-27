@@ -21,9 +21,9 @@ frames, in screen points:
   a fade at the edge with more rows beyond it wherever a row's words lie under it (they are drawn fainter there than
   the menu's other rows) and none at the other edge (the lead's decision of 2026-11-24);
 - at 1200 a real click on the ⋯ (More actions) of the topmost and of the last message's hover bar, with the copy
-  brought forward (its hover bar answers the pointer only in the key window) and the front given back, opens the menu at
-  that button: its trailing edge at the button's leading edge, level with the button's top (opening down) or its
-  bottom (flipped up near the window's foot).
+  brought forward (its hover bar answers the pointer only in the key window) and the front given back, opens the menu
+  clear of its bar (the owner's decision of 2026-11-24): its trailing edge at the ⋯'s, its top 4 pt under the bar or,
+  flipped up near the foot, its bottom 4 pt over it, the bar whole beside it.
 It then opens the in-window sheets (Report Message on a reader's message, Forward, the conversation's details and its
 Edit topic) and the sticker picker at both sizes, and the list pane foot's "N more…" details at 760 x 480, and holds
 each to the same placement.
@@ -513,14 +513,22 @@ def cards_at(t: Row, app: kit.App, size: str, not_run: List[str]) -> List[str]:
         t.note(f"{size} {what}: {frame_of(card)}")
 
     def close_by_click() -> None:
-        """Closes an open menu as a person does, with a real click outside it, on the composer's text (the card reads
-        Escape through its event monitor, which the in-app driver's keys, handed straight to a view, never reach)."""
+        """Closes an open menu as a person does, with a real click outside it: on the words of the last message shown,
+        150 pt in from its leading edge, left of any card (the card reads Escape through its event monitor, which the
+        in-app driver's keys, handed straight to a view, never reach)."""
         if not menu_cards():
             return
-        field = next((n for n in app.tree() if str(n.get("placeholder") or "").startswith("Message") and n.get("frame")), None)
-        if field is not None:
-            app.click(f"path={field['path']}")
-            time.sleep(0.8)
+        before = [frame_of(c) for c in menu_cards()]
+
+        def last() -> Optional[Dict[str, Any]]:
+            shown = shown_messages()
+            return shown[-1] if shown else None
+        kit.act_on_message(app, "click outside the menu, on the last message's words", last,
+                           lambda query, node: app.click(query, at=(150, frame_of(node)[3] / 2), real_pointer=True))
+        time.sleep(0.8)
+        after = [(c["path"], frame_of(c)) for c in menu_cards()]
+        if after:
+            t.note(f"a click on the last message's words left the menu cards {after} (before: {before})")
 
     def click_more(which: str) -> None:
         """A real click on the ⋯ of the `which` message's hover bar; the menu must sit at that button."""
@@ -534,13 +542,33 @@ def cards_at(t: Row, app: kit.App, size: str, not_run: List[str]) -> List[str]:
         if menu_cards():
             problems.append(f"{what}: a menu from the step before stays open after a click outside it")
             return
-        app.hover(f"role=AXCell;label={ROOM}")
-        time.sleep(0.5)
-        app.hover(f"path={cell['path']}")
+        # Away over the message box first: a "label=" query of the room's name also matches its messages.
+        field = next((n for n in app.tree() if str(n.get("placeholder") or "").startswith("Message") and n.get("frame")), None)
+        if field is not None:
+            try:
+                app.hover(f"path={field['path']}", real_pointer=True)
+            except Fail as failure:  # the box's element comes and goes; this move only makes the next one an entry
+                t.note(f"{what}: the pointer did not go to the message box first: {str(failure)[:120]}")
+            time.sleep(0.5)
+        def find_cell() -> Optional[Dict[str, Any]]:
+            shown = shown_messages()
+            return (shown[0] if which == "top" else shown[-1]) if shown else None
+        # Found again before each try: a tooltip window that comes or goes between the read and the move renumbers the
+        # windows, so the path just read names no element (1125-191659-73a2: w1/… after the top message's tooltip left).
+        for attempt in range(3):
+            try:
+                kit.act_on_message(app, f"rest the pointer on the {which} message", find_cell,
+                                   lambda query, _: app.hover(query, real_pointer=True))
+                break
+            except Fail as failure:
+                if "no element matches" not in str(failure) or attempt == 2:
+                    raise
+                time.sleep(0.4)
+        cell = find_cell() or cell
         middle = frame_of(cell)[1] + frame_of(cell)[3] / 2
 
         def more_button() -> Optional[Dict[str, Any]]:
-            buttons = [n for n in app.tree() if kit.name_of(n).lower() == "more actions" and n.get("frame") and frame_of(n)[2] > 0]
+            buttons = [n for n in app.tree() if n["role"] == "AXButton" and kit.name_of(n).lower() == "more actions" and n.get("frame") and frame_of(n)[2] > 0]
             return min(buttons, key=lambda n: abs(frame_of(n)[1] + frame_of(n)[3] / 2 - middle)) if buttons else None
         deadline = time.time() + 10
         button = more_button()
@@ -548,21 +576,46 @@ def cards_at(t: Row, app: kit.App, size: str, not_run: List[str]) -> List[str]:
             time.sleep(0.5)
             button = more_button()
         if button is None:
-            named = sorted({kit.name_of(n) for n in app.tree() if n["role"] in ("AXButton", "AXCell", "AXRadioButton")})[:40]
-            problems.append(f"{what}: hovering the message shows no More actions button (buttons: {named})")
+            tree = app.tree()
+            named = sorted({kit.name_of(n) for n in tree if n["role"] in ("AXButton", "AXCell", "AXRadioButton")})[:40]
+            # What lies across the message's middle, so a run without the bar says where the pointer rested and what is there.
+            across = [(n["role"], kit.name_of(n)[:40], [round(v) for v in n["frame"]]) for n in tree if n.get("frame")
+                      and n["frame"][1] <= middle <= n["frame"][1] + n["frame"][3] and n["frame"][2] < 900][:12]
+            problems.append(f"{what}: hovering the message shows no More actions button; the message {frame_of(cell)}, the "
+                            f"window {frame_of(window_node(tree))}, across its middle {across} (buttons: {named})")
             return
-        app.click(f"path={button['path']}")
+        # The button is found again just before each try: a tooltip window that comes or goes renumbers the windows.
+        for attempt in range(3):
+            try:
+                app.click(f"path={button['path']}", real_pointer=True)
+                break
+            except Fail as failure:
+                if "no element matches" not in str(failure) or attempt == 2:
+                    raise
+                time.sleep(0.4)
+                button = more_button() or button
         time.sleep(1.0)
         cards = menu_cards()
         if not cards:
             problems.append(f"{what}: the click opened no menu")
             return
         card, at = frame_of(cards[0]), frame_of(button)
-        beside = abs(card[0] + card[2] - at[0]) <= 3
-        level = abs(card[1] - at[1]) <= 3 or abs(card[1] + card[3] - (at[1] + at[3])) <= 3
-        if not (beside and level):
-            problems.append(f"{what}: the menu {card} is not at the button {at} (its trailing edge at the button's leading "
-                            f"edge, level with the button's top or bottom)")
+        tree = app.tree()
+        bars = [frame_of(n) for n in tree if n["role"] == "AXToolbar" and n.get("frame") and frame_of(n)[2] > 0
+                and frame_of(n)[0] - 0.5 <= at[0] and at[0] + at[2] <= frame_of(n)[0] + frame_of(n)[2] + 0.5
+                and frame_of(n)[1] - 0.5 <= at[1] and at[1] + at[3] <= frame_of(n)[1] + frame_of(n)[3] + 0.5]
+        if not bars:
+            problems.append(f"{what}: the hover bar is gone while its menu shows")
+        else:
+            # Clear of the bar (the owner's decision of 2026-11-24): the card's trailing edge at the ⋯'s, its top 4 pt under
+            # the bar's bottom, or near the window's foot its bottom 4 pt above the bar's top; the bar whole beside it.
+            bar = bars[0]
+            trailing = abs(card[0] + card[2] - (at[0] + at[2])) <= 3
+            below = abs(card[1] - (bar[1] + bar[3]) - 4) <= 2
+            above = abs(bar[1] - (card[1] + card[3]) - 4) <= 2
+            if not (trailing and (below or above)) or meets(card, bar):
+                problems.append(f"{what}: the menu {card} is not clear of its bar {bar} (its trailing edge at the ⋯'s "
+                                f"{at}, 4 pt under or over the bar)")
         judge(cards[0], what)
         t.note(f"{what}: button {at}")
 

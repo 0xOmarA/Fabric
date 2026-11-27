@@ -277,7 +277,7 @@ struct SetupWindowRenders {
             #expect(!RenderedText.frames(of: title, in: render.output.sidecar).isEmpty, "\(render.state)")
             #expect(RenderedText.frames(of: other, in: render.output.sidecar).isEmpty, "\(render.state)")
             #expect(!RenderedText.frames(of: "Not Now", in: render.output.sidecar).isEmpty, "\(render.state)")
-            #expect(render.page.kicker == "Step 2 of 2")
+            #expect(render.page.kicker == (background ? "Step 3 of 3" : "Step 2 of 3"))
             #expect(render.page.footer.trailing?.action == action)
         }
     }
@@ -316,7 +316,7 @@ struct SetupWindowRenders {
                 #expect(!Self.drawsInputError(render.sidecar))
             }
         }
-        #expect(skip.page.kicker == "Step 2 of 2")
+        #expect(skip.page.kicker == "Step 2 of 3")
         #expect(making.notice?.sentence != waiting.notice?.sentence)
         #expect(failure.footer.trailing?.title == SetupCopy.tryAgain)
     }
