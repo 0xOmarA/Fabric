@@ -166,7 +166,7 @@ final class AutocompleteController {
         let footer = listsPackImages && encrypted() ? L10n.autocompleteEmoteUnencrypted() : nil
         let composer = composerFrame()
         let footerHeight = footer.map { SuggestionFooter.height(of: $0, width: SuggestionPlacement.panelWidth(commands: commands, composer: composer)) } ?? 0
-        let placement = SuggestionPlacement(caret: anchor(), composer: composer, rows: results.count, commands: commands, footerHeight: footerHeight)
+        let placement = SuggestionPlacement(caret: anchor(), composer: composer, rows: results.count, sections: AutocompletePopup.sectionCount(in: results), commands: commands, footerHeight: footerHeight)
         popup.images = view.emoteImages
         popup.show(results, typed: query?.text ?? "", selected: selection, at: placement, footer: footer)
     }

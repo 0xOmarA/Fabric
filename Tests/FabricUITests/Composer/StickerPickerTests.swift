@@ -165,7 +165,8 @@ struct StickerPickerTests {
         #expect(!cell.acceptsFirstMouse(for: nil))
     }
 
-    /// Stationary hover scrolls to the right face without stealing the keyboard's preview.
+    /// Stationary hover scrolls to the right face without stealing the keyboard's preview; a real pointer move then makes
+    /// the sticker under it the choice, so the footer, the outline and Return agree (ledger B-45).
     @Test func keyboardScrollKeepsStickerPreviewUntilPointerMoves() throws {
         // Arrange
         let pack = ImagePackID(room: Self.design, stateKey: "sticker-grid")
@@ -202,9 +203,9 @@ struct StickerPickerTests {
         grid.hover.recompute(.move)
 
         // Assert
-        #expect(grid.cells.count(where: \.isSelected) == 1)
         #expect(index != previous && underPointer != keyboard && footerWhileStill == keyboard.label)
-        #expect(grid.selectedSticker == keyboard && view.footerBody.stringValue == underPointer.label)
+        #expect(grid.selectedSticker == underPointer && view.footerBody.stringValue == underPointer.label)
+        #expect(grid.cells.indices.filter { grid.cells[$0].isSelected } == [index], "the outline is not on the sticker the footer names")
     }
 
     /// The keyboard: arrows move the selection and send nothing; Return chooses the selected sticker; Escape closes and

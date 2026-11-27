@@ -148,6 +148,9 @@ package final class InviteSheetController: FormSheetController {
         let picker = PeoplePicker(box: box, people: model.suggestions, server: server, photos: photos)
         picker.acceptsEmail = { [weak self] in self?.model.addresses != nil }
         picker.onTokensChange = { [weak self] tokens in self?.chosenChanged(tokens) }
+        // The panel sits inside the scrolling body too: its rows, its "nobody found" line and its failure line take
+        // room only once the body is measured again (A69, C-88), which the next layout pass does.
+        picker.panel.onContentChange = { [weak self] in self?.view.needsLayout = true }
         box.tokens.onReturn = { [weak self] in self?.add() }
         self.picker = picker
         self.box = box

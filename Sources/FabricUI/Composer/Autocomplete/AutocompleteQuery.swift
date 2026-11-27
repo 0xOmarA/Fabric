@@ -103,13 +103,16 @@ nonisolated package struct AutocompleteSuggestion: Sendable, Equatable {
     package let leading: SuggestionLeading
     /// The grey words after the title (a person's user ID, a room's address), or nil.
     package let detail: String?
+    /// The label of the section the suggestion is listed under (a command's kind, C-424), or nil for an unsectioned list.
+    package let section: String?
 
     /// A suggestion from its parts.
-    package init(title: String, insertion: AutocompleteInsertion, leading: SuggestionLeading = .none, detail: String? = nil) {
+    package init(title: String, insertion: AutocompleteInsertion, leading: SuggestionLeading = .none, detail: String? = nil, section: String? = nil) {
         self.title = title
         self.insertion = insertion
         self.leading = leading
         self.detail = detail
+        self.section = section
     }
 }
 
