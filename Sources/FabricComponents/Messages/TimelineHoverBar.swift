@@ -226,8 +226,8 @@ package final class TimelineHoverBar: NSView {
         }
         let inside = pointerInWindow().map { bounds.contains(convert($0, from: nil)) } ?? false
         let options: NSTrackingArea.Options = inside
-            ? [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect, .assumeInside]
-            : [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect]
+            ? [.mouseEnteredAndExited, .activeAlways, .inVisibleRect, .assumeInside]
+            : [.mouseEnteredAndExited, .activeAlways, .inVisibleRect]
         let area = NSTrackingArea(rect: bounds, options: options, owner: self)
         addTrackingArea(area)
         tracking = area
@@ -403,7 +403,7 @@ package final class HoverCellButton: ActionButtonView {
         if let tracking {
             removeTrackingArea(tracking)
         }
-        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
         addTrackingArea(area)
         tracking = area
     }
