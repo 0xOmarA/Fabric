@@ -1630,6 +1630,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Message when the jump to a date could not be done.
     case jumpToDateFailed
 
+    /// The transcript's status line while the server looks up the first message of the day the user chose to jump to.
+    case jumpToDateFinding
+
+    /// The transcript's status line when no message was sent on or after the day the user chose to jump to.
+    case jumpToDateNothingOnOrAfter
+
+    /// The transcript's status line, above Try Again, when the jump to the day the user chose failed.
+    case jumpToDateFailedOn
+
     /// Said of a thread with replies the user has not read, in the thread list and to VoiceOver on the replies bar.
     case threadNewReplies
 
@@ -10308,6 +10317,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .jumpToDateFailed:
             return L10nTemplate(segments: [
                 .literal("Fabric couldn't jump to that day. Try again in a moment."),
+            ])
+        case .jumpToDateFinding:
+            return L10nTemplate(segments: [
+                .literal("Finding the first message of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("…"),
+            ])
+        case .jumpToDateNothingOnOrAfter:
+            return L10nTemplate(segments: [
+                .literal("There are no messages on or after "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
+            ])
+        case .jumpToDateFailedOn:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't jump to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
             ])
         case .threadNewReplies:
             return L10nTemplate(segments: [
@@ -24589,6 +24616,33 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func jumpToDateFailed(resolver: L10nResolver = .main) -> String {
         resolver.render(.jumpToDateFailed, arguments: [])
+    }
+
+    /// The transcript's status line while the server looks up the first message of the day the user chose to jump to.
+    ///
+    /// - Parameters:
+    ///   - day: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func jumpToDateFinding(day: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.jumpToDateFinding, arguments: [.plain(day)])
+    }
+
+    /// The transcript's status line when no message was sent on or after the day the user chose to jump to.
+    ///
+    /// - Parameters:
+    ///   - day: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func jumpToDateNothingOnOrAfter(day: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.jumpToDateNothingOnOrAfter, arguments: [.plain(day)])
+    }
+
+    /// The transcript's status line, above Try Again, when the jump to the day the user chose failed.
+    ///
+    /// - Parameters:
+    ///   - day: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func jumpToDateFailedOn(day: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.jumpToDateFailedOn, arguments: [.plain(day)])
     }
 
     /// Said of a thread with replies the user has not read, in the thread list and to VoiceOver on the replies bar.
