@@ -11,7 +11,7 @@ which only `FirstClick.swift` makes happen: run on an app without it, that click
 
 from __future__ import annotations
 
-from typing import List
+from typing import Any, Dict, List
 
 import kit
 import steps
@@ -23,6 +23,11 @@ ROOM = "First click"
 def tab_selected(app: kit.App, name: str) -> bool:
     node = app.find(role="AXRadioButton", label=name)
     return bool(node) and str(node.get("value")) in ("1", "True", "true")
+
+
+def open_menus(app: kit.App) -> List[Dict[str, Any]]:
+    """The menus open in the copy: an AppKit menu, or a menu card (`fabric.menu-card`) since the menus became cards."""
+    return [n for n in app.tree() if n["role"] == "AXMenu" or n.get("identifier") == "fabric.menu-card"]
 
 
 @row("K10", "A first click from another app selects a header tab and opens the scope menu", unlocked=True)
@@ -64,15 +69,23 @@ def k10(t: Row) -> None:
     else:
         app.click(f"path={scope['path']}")
         try:
-            t.wait("the scope's menu to open after one real click on the scope name",
-                   lambda: [n for n in app.tree() if n["role"] == "AXMenu"], 10)
-            items = [n.get("title") for n in app.tree() if n["role"] == "AXMenuItem" and n.get("title")]
-            t.note(f"one real click on the scope name “{name}” ({scope['path']}) opened its menu: {items[:8]}")
-            app.ax("action", "role=AXMenu", "AXCancel", check=False)
-            t.wait("the scope's menu to close", lambda: not [n for n in app.tree() if n["role"] == "AXMenu"], 10)
+            t.wait("the scope's menu to open after one real click on the scope name", lambda: open_menus(app), 10)
         except Fail:
             failures.append(f"a person coming from another app who clicks the list header's scope name "
                             f"“{name}” once sees nothing happen: no menu opened after one real click")
+        else:
+            # Since 11-27 (critique-1124-menus-as-cards) the menu is a card: its items name themselves by their
+            # description, and it closes on a click outside it, not on AXCancel (which still closes an AppKit menu).
+            items = [n.get("title") or n.get("description") for n in app.tree()
+                     if n["role"] == "AXMenuItem" and (n.get("title") or n.get("description"))]
+            t.note(f"one real click on the scope name “{name}” ({scope['path']}) opened its menu: {items[:8]}")
+            app.ax("action", "role=AXMenu", "AXCancel", check=False)
+            if open_menus(app):
+                app.click("role=AXRadioButton;label=Messages")
+            try:
+                t.wait("the scope's menu to close", lambda: not open_menus(app), 10)
+            except Fail:
+                t.note("the scope's menu stayed open after AXCancel and a real click outside it (the row ends here)")
 
     # A link in the message is not clicked: its Accessibility element keeps the frame of its first layout (it stays at
     # the same place when a later message moves the link up) and says it is not enabled, so a click at its frame does
