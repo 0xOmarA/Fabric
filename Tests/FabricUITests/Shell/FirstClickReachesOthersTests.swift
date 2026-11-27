@@ -145,9 +145,9 @@ struct FirstClickReachesOthersTests {
         #expect(gateways.asked.filter { $0.hasPrefix("invite") } == ["invite @ava:example.org", "invite @ava:example.org"])
     }
 
-    /// Create Room's Create, then the failure line's Try Again, create the room on the second click only; Back takes the
-    /// first.
-    @Test func createRoomsCreateAndTryAgainCreateOnlyOnTheSecondClick() async throws {
+    /// Create Room's Create, and Create again after a refusal (the one way to try again, V1N-13), create the room on the
+    /// second click only; Back takes the first.
+    @Test func createRoomsCreateAndItsRetryCreateOnlyOnTheSecondClick() async throws {
         // Arrange
         let gateways = ScriptedRoomGateways()
         let model = CreateRoomModel(creator: gateways, offer: .plainRoomsOnly, time: ManualTimeSource().timeSource)
@@ -172,11 +172,12 @@ struct FirstClickReachesOthersTests {
         await model.settled()
         InactiveWindowClick.lay(sheet)
         let afterCreateSecond = gateways.asked
-        let retry = try #require(buttons(FormsCopy.tryAgain))
-        let retryFirst = InactiveWindowClick.first("Try Again", on: retry)
+        let retry = try #require(buttons(FormsCopy.create))
+        let noSecondWay = buttons(FormsCopy.tryAgain) == nil
+        let retryFirst = InactiveWindowClick.first("Create", on: retry)
         await model.settled()
         let afterRetryFirst = gateways.asked
-        let retrySecond = InactiveWindowClick.second("Try Again", on: retry)
+        let retrySecond = InactiveWindowClick.second("Create", on: retry)
         await model.settled()
         window.close()
 
@@ -186,6 +187,7 @@ struct FirstClickReachesOthersTests {
         #expect(afterCreateFirst.isEmpty)
         #expect(createSecond.acted, "\(createSecond)")
         #expect(afterCreateSecond == ["create Plans"])
+        #expect(noSecondWay)
         #expect(retryFirst.refused, "\(retryFirst)")
         #expect(afterRetryFirst == afterCreateSecond)
         #expect(retrySecond.acted, "\(retrySecond)")

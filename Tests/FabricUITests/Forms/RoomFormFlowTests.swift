@@ -28,6 +28,32 @@ struct RoomFormFlowTests {
     nonisolated private static let ava = try! UserId("@ava:example.org")
     nonisolated private static let bob = try! UserId("@bob:example.org")
 
+    /// A Create the server refuses for another reason than the address says why under the field and leaves Create as
+    /// the one way to try again: no second, smaller Try Again beside the sentence (V1N-13).
+    @Test func aRefusedCreateOffersCreateAlone() async throws {
+        // Arrange
+        var script = ScriptedRoomGateways.Script()
+        script.create = { _ in .failed(.connection(.noAnswer)) }
+        let model = CreateRoomModel(creator: ScriptedRoomGateways(script), offer: .plainRoomsOnly, time: ManualTimeSource().timeSource)
+        let sheet = CreateRoomSheetController(model: model, context: NewRoomContext())
+        _ = NSWindow(contentViewController: sheet)
+        var draft = NewRoomDraft()
+        draft.name = "General"
+        sheet.prefill(draft, step: 3)
+
+        // Act
+        sheet.createPressed()
+        await model.settled()
+        Self.apply(sheet)
+        let words = Self.words(in: sheet.view)
+        let buttons = Self.views(of: FormButton.self, in: sheet.view).map(\.title)
+
+        // Assert
+        #expect(words.contains(RoomAdminCopy.failure(.connection(.noAnswer))), "\(words)")
+        #expect(!buttons.contains(FormsCopy.tryAgain), "\(buttons)")
+        #expect(buttons.filter { $0 == FormsCopy.create }.count == 1, "\(buttons)")
+    }
+
     /// Anyone adds the address field to step 2, filled from the name with the full address under it (3.17.2). Next
     /// refuses a missing address there, also for a name with no letters or digits; an address the server answers as
     /// taken offers Change Address instead of Try Again, which returns to the field; typing a new address clears the
