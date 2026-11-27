@@ -26,9 +26,9 @@ import Foundation
 ///
 /// `builtRows` lists the rows the corpus builds beside Noor's conversations and `ownSceneRows` the rows built in a scene
 /// of their own; each part of each row (`RowPart`) is made by the shared corpus, by a scene of its own, or owed with its
-/// owner (`RowPart.coverage`), and every step records the parts it made (`CorpusManifest.made(_:)`), which
-/// `designCorpusSeedsEveryListedState` checks part by part. A scene seeds only the parts its checks read (`CorpusPart`).
-/// Photos, files, stickers and previews are hosted on their sender's world (`DesignCorpus+Media.swift`).
+/// owner (`RowPart.coverage`), and every step records the parts it made (`CorpusManifest.made(_:)`). A scene seeds
+/// only the parts its checks read (`CorpusPart`). Photos, files, stickers and previews are hosted on their sender's
+/// world (`DesignCorpus+Media.swift`).
 @MainActor
 final class DesignCorpus {
     /// The rows this corpus builds.

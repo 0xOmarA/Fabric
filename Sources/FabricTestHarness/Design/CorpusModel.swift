@@ -484,9 +484,9 @@ package enum CorpusRoom: Hashable, Sendable {
     case benDirect
 }
 
-/// What Fabric's store must hold after sync for a row to count as seeded (DESIGN.md 5.2:
-/// `designCorpusSeedsEveryListedState` fails if any row is missing). Each expectation names data the corpus created on
-/// a world; the test side reads Fabric's store for it.
+/// What Fabric's store must hold after sync for a row to count as seeded (DESIGN.md 5.2: a scene's settle fails at
+/// rest while an expectation it seeded is missing). Each expectation names data the corpus created on a world; the test
+/// side reads Fabric's store for it.
 package enum CorpusExpectation: Sendable, Equatable {
     /// The room is joined and summarised under a name containing `name`.
     case room(RoomId, named: String)
