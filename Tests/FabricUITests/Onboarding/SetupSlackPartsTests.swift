@@ -109,6 +109,31 @@ struct SetupSlackPartsTests {
         signInWindow.close()
     }
 
+    /// Keep Your Messages Safe says what its field is for in a line between the recovery key's buttons and the field,
+    /// which stays while the field holds what was typed (V1N-10: typed into, the field was a blank box nothing named).
+    @Test func keepSafeSaysWhatItsFieldIsForWhileItHoldsText() throws {
+        // Arrange
+        let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: false, hasRecovery: false)
+        let view = SetupPageView(page: plan.page(.keepSafe, recoveryKey: Self.recoveryKey, values: [.lastGroup: "zzzz"]), appIcon: nil, options: .fixed(.standard))
+        let window = SetupFlowHarness.window(showing: view)
+
+        // Act
+        view.apply([.lastGroup: "zzzz"])
+        view.layoutSubtreeIfNeeded()
+        let line = view.column.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == SetupCopy.lastGroupLine && !$0.isHidden }
+        let field = view.box(of: .lastGroup)
+        let buttons = view.column.subviews.compactMap { $0 as? SetupMethodButton }
+        let lineFrame = line.map { view.column.convert($0.frame, to: nil) }
+        let fieldFrame = field.map { $0.convert($0.bounds, to: nil) }
+        let buttonFrame = buttons.first.map { view.column.convert($0.frame, to: nil) }
+        window.close()
+
+        // Assert
+        #expect(lineFrame != nil, "the page draws the line saying what to type")
+        #expect((lineFrame?.minY ?? 0) >= (fieldFrame?.maxY ?? .infinity), "the line \(String(describing: lineFrame)) is over the field \(String(describing: fieldFrame))")
+        #expect((lineFrame?.maxY ?? .infinity) <= (buttonFrame?.minY ?? 0), "the line \(String(describing: lineFrame)) is under Copy \(String(describing: buttonFrame))")
+    }
+
     /// Keep Your Messages Safe opened again with Last Group of the Key already typed gives the focus to that field:
     /// Copy and Save to File… are drawn as step buttons but belong to the recovery key, not to the page's methods, so the
     /// page's first-method rule passes them by. A page whose only controls are methods (Verify This Mac) still starts on
