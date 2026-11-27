@@ -91,6 +91,31 @@ struct DetailsActionsCompositionTests {
 
     /// With the list scoped to the space "Work", Room 1 (outside it) opened from elsewhere still names its sheet "Room 1";
     /// the one-to-one conversation with Carol (outside it too) opens the profile panel, which names Carol by her own name
+    /// The profile's ⋮ opens its menu as the window's menu card, as Slack's does and as the message, header and rail menus
+    /// do, also from an Accessibility press in a window that is not the active app's: the pop-up menu it opened showed
+    /// nothing there, so row B12 never reached Report… (2026-11-27).
+    @Test func theProfilesMoreOpensItsMenuAsACard() async throws {
+        // Arrange
+        let open = try await Self.launchWithDirectChat()
+        let window = open.window
+        try await open.show(Self.direct)
+        window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let panel = try #require(window.details.panel)
+        let more = try #require(panel.body.buttons.first { $0.accessibilityLabel() == L10n.detailsMoreActions() })
+
+        // Act
+        let pressed = more.accessibilityPerformPress()
+        let card = MenuCard.showing(in: window.window)
+        let shown = card?.isShown
+        card?.close(.cancelled)
+        await open.close()
+
+        // Assert
+        #expect(pressed)
+        #expect(shown == true, "no menu card in the window after the press")
+    }
+
     /// ("Carol Chen", "Verify Carol Chen…") and the conversation by its `m.room.name` in the context row.
     @Test func detailsNameAndFormFollowTheConversationWhateverTheListShows() async throws {
         // Arrange
