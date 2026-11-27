@@ -228,6 +228,15 @@ nonisolated package enum AccountFormCopy {
     /// What VoiceOver reads before a phone number of the card.
     package static let phoneKind = "Phone"
 
+    /// An address as the card shows it: a phone number, which the server lists as its international digits, with the
+    /// "+" that makes it read as one (V1N-5: "447700900123"); an email as it is.
+    package static func shown(_ address: String, kind: ContactKind?) -> String {
+        guard kind == .phone, !address.hasPrefix("+"), address.allSatisfy(\.isNumber) else {
+            return address
+        }
+        return "+" + address
+    }
+
     /// What VoiceOver reads before an address of `kind`.
     package static func spokenKind(_ kind: ContactKind) -> String {
         switch kind {
