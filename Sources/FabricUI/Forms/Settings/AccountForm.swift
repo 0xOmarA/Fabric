@@ -257,6 +257,20 @@ nonisolated package enum AccountFormCopy {
     package static let passwordChanged = "Your password was changed."
     /// A password change that failed.
     package static let passwordFailed = "Fabric couldn't change your password."
+
+    /// A password change that failed, then why: what the server said when it refused and gave a reason (C-426: the
+    /// sheet said only "The server refused the request." though the server had named why), else `notice`'s sentence.
+    package static func passwordFailed(_ notice: ConnectionNotice?, said: UserText?) -> String {
+        if let said, case let words = said.revealForDisplay().trimmingCharacters(in: .whitespacesAndNewlines), !words.isEmpty {
+            return passwordFailed + " " + serverSaid(words)
+        }
+        return notice.map { passwordFailed + " " + AuthCopy.connection($0) } ?? passwordFailed
+    }
+
+    /// "The server said: “…”".
+    static func serverSaid(_ words: String) -> String {
+        "The server said: \u{201C}\(words)\u{201D}"
+    }
     /// Cancel.
     package static let cancel = "Cancel"
     /// Continue.

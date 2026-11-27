@@ -311,8 +311,8 @@ nonisolated package enum AdminActionOutcome: Sendable, Equatable {
     init(_ end: OwnerOperationEnd) {
         switch end {
         case .ended(.succeeded): self = .done
-        case .ended(.failed(.notPermittedByServer)): self = .notPermittedByServer
-        case .ended(.failed(let reason)): self = .failed(AdminFailure(reason))
+        case .ended(.failed(.notPermittedByServer, _)): self = .notPermittedByServer
+        case .ended(.failed(let reason, _)): self = .failed(AdminFailure(reason))
         case .ended(.cancelled), .interrupted: self = .failed(.connection(.cancelled))
         case .ended(.authenticationUnavailable(let impasse)): self = .failed(.connection(.authenticationUnavailable(impasse)))
         case .ended(.parked(.accountRestricted)): self = .failed(.connection(.accountRestricted(nil)))

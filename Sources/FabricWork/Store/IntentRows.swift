@@ -24,6 +24,8 @@ package struct IntentHeader: SQLRowDecodable, Sendable, Equatable {
     package let parkReason: ReasonColumn<ParkReason>
     /// `terminal_reason`.
     package let terminalReason: ReasonColumn<TerminalReason>
+    /// What the server said when it refused the intent, kept in `terminal_reason` after the code (C-426).
+    package let refusalWords: UserText?
     /// `created_commit`.
     package let createdCommit: Int64
     /// `trace`.
@@ -41,7 +43,9 @@ package struct IntentHeader: SQLRowDecodable, Sendable, Equatable {
         let rawVersion = try row.int64(7)
         attempts = try row.int64(8)
         parkReason = ReasonColumn(try row.optionalText(9))
-        terminalReason = ReasonColumn(try row.optionalText(10))
+        let storedEnd = try row.optionalText(10)
+        terminalReason = ReasonColumn(storedEnd)
+        refusalWords = TerminalReason.serverWords(stored: storedEnd)
         createdCommit = try row.int64(11)
         let rawTrace = try row.blob(12)
         switch (laneText, lanePosition) {

@@ -433,7 +433,7 @@ package struct OwnerOperations: DepartureRunner, RecordingOperationRunner {
         case .failed:
             switch header.terminalReason {
             case .known(.cancelled): return .cancelled
-            case .known(let reason): return .failed(reason)
+            case .known(let reason): return .failed(reason, said: header.refusalWords)
             case .absent, .unreadable: return .failed(.localFault)
             }
         case .parked:

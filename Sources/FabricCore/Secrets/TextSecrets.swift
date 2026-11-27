@@ -134,6 +134,12 @@ package struct UserText: Sendable, Hashable, CustomReflectable, JSONDecodable {
     /// The text for rendering and the other allowlisted readers.
     package func revealForDisplay() -> String { text }
 
+    /// The text as the JSON string a store keeps, for modules below FabricAPI's `JSONEncodable` conformance (a
+    /// refusal's words kept with its code in FabricWork, C-426).
+    package func storedJSON() -> JSONValue {
+        .string(text)
+    }
+
     /// Byte equality: user text is compared as received.
     package static func == (lhs: UserText, rhs: UserText) -> Bool {
         lhs.text.utf8.elementsEqual(rhs.text.utf8)

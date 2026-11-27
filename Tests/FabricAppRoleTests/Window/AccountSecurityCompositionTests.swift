@@ -192,6 +192,33 @@ struct AccountSecurityCompositionTests {
         #expect(sent == 1)
     }
 
+    /// A password change the server refuses with its own reason says that reason on the sheet, after "Fabric couldn't
+    /// change your password." (C-426: it said only "The server refused the request."); the same refusal with no
+    /// reason keeps the general sentence.
+    @Test func aRefusedPasswordChangeSaysWhatTheServerSaid() async throws {
+        // Arrange
+        let open = try await Self.launch(.legacy(capabilities: "{}"))
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        let path = "/_matrix/client/v3/account/password"
+        transport.answerOnce(.post, path, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"Refused by the critique fixture"}"#)
+        transport.answerOnce(.post, path, status: 403, body: #"{"errcode":"M_FORBIDDEN"}"#)
+
+        // Act
+        let said = await open.session.settings.accountSecurity.changePassword(current: nil, new: "N3w-Passw0rd!", otherSessions: .keep)
+        let silent = await open.session.settings.accountSecurity.changePassword(current: nil, new: "N3w-Passw0rd!", otherSessions: .keep)
+        let sent = transport.count(.post, path)
+        await open.close()
+
+        // Assert
+        #expect(sent == 2)
+        #expect(SettingsAccountModels.passwordSheet(after: said, server: "example.org")
+            == .editing(newPassword: nil, other: "Fabric couldn't change your password. The server said: \u{201C}Refused by the critique fixture\u{201D}"), "\(said)")
+        let plain = SettingsAccountModels.passwordSheet(after: silent, server: "example.org")
+        #expect(plain != nil && plain != .editing(newPassword: nil, other: AccountFormCopy.passwordFailed), "\(silent)")
+        #expect(!"\(String(describing: plain))".contains("The server said"))
+    }
+
     /// A new password that misses the spec's parts is refused with what it misses before any intent is written or any
     /// request leaves, although the server would accept it.
     @Test func weakPasswordIsRefusedBeforeAnyRequest() async throws {
