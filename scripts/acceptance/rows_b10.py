@@ -155,7 +155,9 @@ def new_group_or_room(t: Row, app: kit.App, name: str, topic: str, anyone: bool,
     app.wait_for("step 2's encryption switch", 20, role="AXCheckBox", label="End-to-end encryption")
     if anyone:
         app.press("role=AXRadioButton;label=Anyone")
-        app.wait_for("the address field Anyone adds", 20, role="AXTextField", label="e.g. design-review")
+        # The address box reads its label's words, "Address", not its example placeholder (FormKit.labelled, DESIGN.md
+        # 3.32.3).
+        app.wait_for("the address field Anyone adds", 20, role="AXTextField", label="Address")
     shown = toggle_value(app, "End-to-end encryption")
     if (shown == "1") != encrypted:
         app.press("role=AXCheckBox;label=End-to-end encryption")
