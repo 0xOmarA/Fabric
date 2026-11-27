@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricComponents
+internal import FabricCore
 
 /// The window of every sheet the app builds: it tells Accessibility its title, so VoiceOver announces what opened.
 ///
@@ -17,6 +18,20 @@ internal import FabricComponents
 package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
     /// Commands of the form currently taking the sheet's keyboard.
     package let shortcuts = ShortcutDispatcher()
+
+    /// Whether the sheet comes and goes in one frame, with no slide or fade (the details panel, DESIGN Motion rule 2):
+    /// over the main window it shows as the window's child over a dim of the window's own, both in the same turn, since
+    /// AppKit's sheets fade in over about 110 ms and, told not to animate, hold the sheet off screen for the length of
+    /// the fade (B-11, measured 2026-11-27). The main window treats it as its attached sheet (`ShellWindow`).
+    package var presentsAtOnce = false
+    /// The main window this sheet shows over at once, while it does.
+    package private(set) weak var presentedOver: ShellWindow?
+    /// Hears the response of the sheet shown at once, once.
+    private var presentedEnded: (@MainActor (NSApplication.ModalResponse) -> Void)?
+    /// The dim over the main window's content while the sheet shows at once.
+    private var presentedScrim: ModalScrimView?
+    /// Follows the main window's size while the sheet shows at once.
+    private var presentedResize: NotificationObservation?
 
     /// Routes a configured key to the active sheet's controls.
     override package func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -69,6 +84,10 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
     /// `SheetNamingGuardTests` refuses a raw `beginSheet` or `beginSheetModal` anywhere else, so no unnamed sheet can be
     /// attached.
     package func begin(on parent: NSWindow, ended: (@MainActor (NSApplication.ModalResponse) -> Void)? = nil) {
+        if presentsAtOnce, let shell = parent as? ShellWindow {
+            present(over: shell, ended: ended)
+            return
+        }
         guard let ended else {
             parent.beginSheet(self)
             return
@@ -79,6 +98,71 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
             }
         }
     }
+
+    /// Shows the sheet over `shell` in this turn: the dim over the whole window (title bar and toolbar too), then the sheet as its child, centred
+    /// under the toolbar where AppKit places a sheet, taking the keyboard; `ended` hears the response.
+    private func present(over shell: ShellWindow, ended: (@MainActor (NSApplication.ModalResponse) -> Void)?) {
+        animationBehavior = .none
+        presentedOver = shell
+        presentedEnded = ended
+        if let host = shell.frameView ?? shell.contentView {
+            let scrim = ModalScrimView()
+            scrim.frame = host.bounds
+            scrim.autoresizingMask = [.width, .height]
+            host.addSubview(scrim, positioned: .above, relativeTo: nil)
+            presentedScrim = scrim
+        }
+        placeOver(shell)
+        presentedResize = NotificationObservation(center: .default, names: [NSWindow.didResizeNotification], object: shell, delivery: .duringPost) {
+            [weak self, weak shell] in
+            guard let self, let shell else { return }
+            self.placeOver(shell)
+        }
+        shell.addChildWindow(self, ordered: .above)
+        makeKeyAndOrderFront(nil)
+    }
+
+    /// Centres the sheet across `shell`, its top at the toolbar's foot.
+    private func placeOver(_ shell: ShellWindow) {
+        let top = shell.frame.minY + shell.contentLayoutRect.maxY
+        setFrameOrigin(NSPoint(x: (shell.frame.midX - frame.width / 2).rounded(), y: (top - frame.height).rounded()))
+    }
+
+    /// Takes the sheet shown at once down in this turn, the dim with it, gives the main window the keyboard back and
+    /// answers `response`.
+    package func dismissPresented(_ response: NSApplication.ModalResponse) {
+        guard let shell = presentedOver else {
+            return
+        }
+        presentedOver = nil
+        presentedResize = nil
+        presentedScrim?.removeFromSuperview()
+        presentedScrim = nil
+        shell.removeChildWindow(self)
+        orderOut(nil)
+        if shell.isVisible {
+            shell.makeKey()
+        }
+        let listener = presentedEnded
+        presentedEnded = nil
+        listener?(response)
+    }
+
+    /// A sheet shown at once belongs to its main window for Accessibility, as AppKit's sheets do.
+    override package func accessibilityParent() -> Any? {
+        presentedOver ?? super.accessibilityParent()
+    }
+
+    /// Whether `element` is a sheet shown at once, which the application does not list as a window of its own.
+    package static func isPresentedSheet(_ element: Any) -> Bool {
+        (element as? SheetWindow)?.presentedOver != nil
+    }
+
+    /// A sheet shown at once reads as the sheet it is.
+    override package func accessibilityRole() -> NSAccessibility.Role? {
+        presentedOver == nil ? super.accessibilityRole() : .sheet
+    }
+
 
     /// Names `alert`'s window by its message (`name`) and begins it as a sheet on `window`, `ended` hearing its
     /// response: every alert sheet the app shows.

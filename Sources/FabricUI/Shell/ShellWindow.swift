@@ -70,6 +70,67 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
         attachedSheet != nil || holdsSheet()
     }
 
+    /// The window's frame view: the content, the title bar and the toolbar band together, which a dim over the whole
+    /// window covers as AppKit's sheet dim does.
+    package var frameView: NSView? {
+        guard let content = contentView, let close = standardWindowButton(.closeButton) else {
+            return nil
+        }
+        return content.ancestorShared(with: close)
+    }
+
+    /// The sheet shown over the window as its child in one frame (`SheetWindow.presentsAtOnce`: the details panel), if
+    /// one shows.
+    package var presentedSheet: SheetWindow? {
+        childWindows?.lazy.compactMap { $0 as? SheetWindow }.first { $0.presentedOver === self }
+    }
+
+    /// AppKit's attached sheet, else the sheet shown at once over the window: every question of a sheet up on the window
+    /// (menus answering nothing, shortcuts, hover, prompts that queue behind it) holds for it as for AppKit's.
+    override package var attachedSheet: NSWindow? {
+        super.attachedSheet ?? presentedSheet
+    }
+
+    /// AppKit's sheets, and the sheet shown at once over the window.
+    override package var sheets: [NSWindow] {
+        super.sheets + (presentedSheet.map { [$0] } ?? [])
+    }
+
+    /// The window's Accessibility children: a sheet shown at once first, where AppKit lists its own sheet, so assistive
+    /// applications and window checks find the details panel as the window's sheet whichever way it was shown.
+    override package func accessibilityChildren() -> [Any]? {
+        (presentedSheet.map { [$0] } ?? []) + (super.accessibilityChildren() ?? [])
+    }
+
+    /// Ends `sheet` with AppKit's default response.
+    override package func endSheet(_ sheet: NSWindow) {
+        endSheet(sheet, returnCode: .stop)
+    }
+
+    /// Ends `sheet`: the sheet shown at once leaves in this turn, AppKit's own as AppKit ends it.
+    override package func endSheet(_ sheet: NSWindow, returnCode: NSApplication.ModalResponse) {
+        if let shown = presentedSheet, shown === sheet {
+            shown.dismissPresented(returnCode)
+            return
+        }
+        super.endSheet(sheet, returnCode: returnCode)
+    }
+
+    /// Whether `event` is a press, drag, scroll or key the window must not take while a sheet shown at once is up, as
+    /// AppKit's sheets keep them from their window.
+    private func isHeldByPresentedSheet(_ event: NSEvent) -> Bool {
+        guard presentedSheet != nil else {
+            return false
+        }
+        switch event.type {
+        case .leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp, .rightMouseDragged, .otherMouseDown,
+            .otherMouseUp, .otherMouseDragged, .scrollWheel, .keyDown, .keyUp, .magnify, .swipe, .rotate:
+            return true
+        default:
+            return false
+        }
+    }
+
     /// Whether Keyboard Navigation is on for `view`: its main window's setting, or the Mac's for a view elsewhere.
     package static func keyboardNavigation(for view: NSView) -> Bool {
         holding(view)?.keyboardNavigation() ?? NSApp.isFullKeyboardAccessEnabled
@@ -251,6 +312,10 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
 
     /// Offers each event to registered commands before AppKit sends it to the focused view.
     override package func sendEvent(_ event: NSEvent) {
+        if isHeldByPresentedSheet(event) {
+            presentedSheet?.makeKey()
+            return
+        }
         if Self.isEscape(event), !isComposing, !isUnderSheet, paneEscape() {
             return
         }
