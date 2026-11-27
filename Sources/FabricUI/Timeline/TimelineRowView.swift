@@ -262,6 +262,24 @@ package final class TimelineRowView: TranscriptRowChrome {
             }
             _ = configuration?.handler?.messageClicked(self)
         }
+        messageText.onDragAcross = { [weak self] point in
+            guard let self, let handler = self.configuration?.handler else {
+                return false
+            }
+            return handler.dragSelection(from: self, to: point)
+        }
+        messageText.onSelectionBegan = { [weak self] in
+            guard let self else {
+                return
+            }
+            self.configuration?.handler?.selectionBegan(in: self)
+        }
+        messageText.onDragEnded = { [weak self] in
+            self?.configuration?.handler?.dragSelectionEnded()
+        }
+        messageText.onCopySpan = { [weak self] in
+            self?.configuration?.handler?.copySpanningSelection() ?? false
+        }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         installChrome(below: lines)
@@ -1877,6 +1895,15 @@ package protocol TimelineRowHandling: AnyObject {
     func messageClicked(_ row: TimelineRowView) -> Bool
     /// Whether a message's time is a link to the message (the Threads tab's cards, as Slack's time links are).
     var timesAreLinks: Bool { get }
+    /// A drag selection that started in `row`'s message is at `windowPoint`: the host extends it through the messages
+    /// it reaches and answers true, or false while the pointer is still on the message it started in (B-130).
+    func dragSelection(from row: TimelineRowView, to windowPoint: NSPoint) -> Bool
+    /// A press began a selection in `row`'s message: any selection in the other messages goes.
+    func selectionBegan(in row: TimelineRowView)
+    /// The drag selection ended.
+    func dragSelectionEnded()
+    /// Copy while a selection spans messages: the host writes the passage and answers true.
+    func copySpanningSelection() -> Bool
     /// The time of `item` was clicked, where `timesAreLinks`.
     func timeClicked(of item: TimelineItem)
 }
@@ -1893,6 +1920,22 @@ extension TimelineRowHandling {
 
     /// Nothing acts on a plain click.
     package func messageClicked(_ row: TimelineRowView) -> Bool {
+        false
+    }
+
+    /// A selection stays in the message it started in.
+    package func dragSelection(from row: TimelineRowView, to windowPoint: NSPoint) -> Bool {
+        false
+    }
+
+    /// Nothing to clear.
+    package func selectionBegan(in row: TimelineRowView) {}
+
+    /// Nothing to end.
+    package func dragSelectionEnded() {}
+
+    /// No selection spans messages.
+    package func copySpanningSelection() -> Bool {
         false
     }
 

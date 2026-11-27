@@ -215,6 +215,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var menuCardTimeline: TimelineKey?
     /// The open message menu card's menu, which gains what the room's rules allow when they are read while it shows.
     var menuGrowth: MessageMenuGrowth?
+    /// The rows a drag selection covers in order, the one it started in first, while it spans more than one (B-130).
+    var spanningSelection: [TimelineRowID] = []
+    /// Whether a selection drag is under way: the hover strip stays away until it ends.
+    var selectionDragging = false
     /// A row's system context menu while it shows, which gains what the room's rules allow when they are read.
     var contextMenuGrowth: MessageMenuGrowth?
     /// Where the user read before a restyle showed the timeline again from nothing (`keepReadingPlace(of:)`).
