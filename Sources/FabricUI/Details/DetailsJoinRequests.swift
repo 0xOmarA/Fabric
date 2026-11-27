@@ -30,11 +30,13 @@ nonisolated package struct DetailsRequestAnswers: Sendable, Hashable {
 }
 
 extension DetailsMember {
-    /// The same row with `answers`.
+    /// The same row with `answers`, its aside kept.
     package func answering(_ answers: DetailsRequestAnswers) -> DetailsMember {
-        DetailsMember(
+        var answered = DetailsMember(
             id: id, name: name, avatar: avatar, photo: photo, isYou: isYou, isVerified: isVerified, presence: presence, status: status, role: role,
             answers: answers, unverifiedDevices: unverifiedDevices, request: request)
+        answered.aside = aside
+        return answered
     }
 }
 
