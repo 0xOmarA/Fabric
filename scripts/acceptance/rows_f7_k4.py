@@ -1002,8 +1002,9 @@ def inspect_launches(root: Path) -> Tuple[List[str], List[str]]:
                 (started if n in near else named).setdefault(program, set()).add(f"{rel}:{n + 1}")
             for tool in re.findall(r"\.tools/([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*)", line):
                 (started if n in near else named).setdefault(".tools/" + tool, set()).add(f"{rel}:{n + 1}")
+    # testq/state is the limiter's own records (its pause files and job logs), data the limiter writes, never a program.
     allowed_tools = re.compile(r"^\.tools/(bin/tuwunel|venv(/bin/python3?)?|synapse(/venv(/bin/python3?)?)?|vendor/.*|"
-                               r"testq/q|uv-python.*|swiftpm-cache.*|cache.*|run.*|templates.*|matrix-spec.*|mcp-spec.*|"
+                               r"testq/q|testq/state(/.*)?|uv-python.*|swiftpm-cache.*|cache.*|run.*|templates.*|matrix-spec.*|mcp-spec.*|"
                                r"xcui.*|traces.*|research.*|uv-cache.*|test-history.*)$")
     for program, where in sorted(started.items()):
         if apple_program(program) or program.startswith(".tools/") and allowed_tools.match(program) or \
