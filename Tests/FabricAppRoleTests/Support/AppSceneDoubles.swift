@@ -1217,14 +1217,17 @@ final class ScriptedPrompts: WindowPrompting {
     var conversation: RoomId?
     /// The conversations Forward…'s chooser offered, in order.
     private(set) var conversationChoices: [[ConversationChoice]] = []
+    /// The message each chooser was about, in order.
+    private(set) var forwardedMessages: [FabricUI.MessagePreview?] = []
     /// Lets a fixture change the source card before the chooser confirms the destination.
     var beforeConversationAnswer: () -> Void = {}
 
     /// Records the offer and answers with `conversation`.
-    func chooseConversation(from choices: [ConversationChoice], on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void)
-        -> ShownPrompt
-    {
+    func chooseConversation(
+        from choices: [ConversationChoice], about message: ForwardSubject?, on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
+    ) -> ShownPrompt {
         conversationChoices.append(choices)
+        forwardedMessages.append(message?.preview)
         beforeConversationAnswer()
         answer(conversation.map(ConversationAnswer.chosen) ?? .cancelled)
         return .gone

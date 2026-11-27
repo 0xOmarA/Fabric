@@ -187,6 +187,46 @@ struct UnreadSinceBarTests {
         #expect(!covered.isEmpty && drawn.isEmpty)
     }
 
+    /// V2N-8: a tall row just above the New line (an ended poll's card, a long message) reaching into the bar's band at a
+    /// landing the live end limits stays drawn: only rows that end within a line or two under the band are covered, so the
+    /// cover never paints over a whole card and leaves an empty band down to the New line.
+    @Test func aTallRowAboveTheNewLineAtTheLiveEndStaysDrawn() async throws {
+        // Arrange
+        let long = (1...14).map { "line \($0) of the long message above the New line" }.joined(separator: "\n")
+        let messages = Self.messages.map { $0.id == "$m298" ? ListsMessage("$m298", in: Self.room, body: long, at: 1_700_000_100_000 + 298 * 1_000) : $0 }
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Bar", members: [ListsStore.alice])
+        _ = try await store.sync(messages)
+        try await store.receipt(Self.room, from: StartCase.me, at: "$m298")
+        let window = TimelineWindow(store: store)
+        window.window.setContentSize(CGSize(width: 456, height: 330))
+        let timeline = window.timeline
+        let model = window.model(of: Self.room, anchor: .readPosition)
+
+        // Act
+        timeline.show(model, history: window.pagination)
+        _ = await window.settle(model)
+        window.layout()
+        let marker = try #require(timeline.index(of: .readMarker))
+        let tall = try #require(timeline.displayed.firstIndex { $0.id == .item(.event(try! EventId("$m298"))) })
+        let visible = timeline.scrollView.contentView.documentVisibleRect
+        let tallRow = timeline.table.rect(ofRow: tall)
+        let reachesBand = tallRow.minY < visible.minY + 36 && tallRow.maxY > visible.minY + 36 + TimelineViewController.placedCoverReach
+        let tallCovered = timeline.isCoveredByUnreadLanding(tall)
+        let mask = timeline.unreadInkCover
+        let maskBottom = mask.isHidden ? 0 : mask.frame.height
+        let bannerShown = !timeline.unreadBar.isHidden
+        let atLiveEnd = timeline.isPinnedToLiveEdge
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(atLiveEnd && bannerShown && marker == tall + 1, "at the live end \(atLiveEnd), banner \(bannerShown), New line at \(marker), tall row at \(tall)")
+        #expect(reachesBand, "the tall row \(tallRow) runs from the band past its reach (visible \(visible))")
+        #expect(!tallCovered, "the tall row is left drawn, not covered")
+        #expect(maskBottom < tallRow.maxY - visible.minY, "the cover (\(maskBottom) pt) stops above the tall row's end (\(tallRow.maxY - visible.minY) pt)")
+    }
+
     /// A conversation with unread messages opened at a search result rests on the result with its New line far above:
     /// the lines under the bar and its gap are covered, so none prints through the glass, and the person's own scroll
     /// lets them show again (A41, reopened 2026-11-23: "150 new messages" printed over "message 135").

@@ -18,8 +18,9 @@ nonisolated package enum SyncPageCopy {
     /// Try Again on every failed row at once.
     package static let retryAll = "Try All Again"
 
-    /// The overall line: while work is left, the share of the history downloaded and, apart from it, how many
-    /// conversations are complete, so the two numbers never read as one; once everything is here, how much is here.
+    /// The overall line: while work is left, the share of the messages on this Mac and, in a sentence of its own, how
+    /// many conversations are complete, each saying what it counts (A126: "76% · 25 of 68 conversations complete" read
+    /// as one number contradicting the other); once everything is here, how much is here.
     package static func overall(_ overview: SyncPageOverview) -> String {
         let counts = overview.counts
         let total = counts.total
@@ -33,11 +34,11 @@ nonisolated package enum SyncPageCopy {
         if overview.allDone {
             return "All your history is on this Mac: \(number(total)) \(total == 1 ? "conversation" : "conversations"), \(number(messages)) \(messages == 1 ? "message" : "messages")."
         }
-        let complete = "\(number(counts.done)) of \(number(total)) \(total == 1 ? "conversation" : "conversations") complete"
-        let share = "\(overview.percent)% downloaded · \(complete)."
+        let complete = "\(number(counts.done)) of \(number(total)) \(total == 1 ? "conversation is" : "conversations are") complete"
+        let share = "\(overview.percent)% of your messages are on this Mac. \(complete)."
         switch overview.activity {
         case .running:
-            return "Downloading message history: \(overview.percent)% · \(complete)."
+            return "Downloading message history. \(share)"
         case .paused(.offline):
             return "Paused: no connection to the server. \(share) Fabric continues when the connection is back."
         case .paused(.limitedConnection):
@@ -231,15 +232,13 @@ package struct SyncOverviewRows: View {
     }
 }
 
-/// One conversation: its name and status on the first line; a meter and how much is on this Mac while it is in
-/// progress; the reason and Try Again when it failed.
+/// One conversation: its name and status (its share while in progress) on the first line; how much is on this Mac while
+/// it is in progress; the reason and Try Again when it failed. No row draws a bar: the page's one bar is the overall line's.
 struct SyncConversationRow: View {
     /// The conversation.
     let conversation: SyncPageConversation
     /// Try Again for it.
     let retry: () -> Void
-    /// The display options' contrast.
-    @Environment(\.fabricContrast) private var contrast
 
     /// The row.
     var body: some View {
@@ -252,9 +251,8 @@ struct SyncConversationRow: View {
             status: {
                 PrefsText(SyncPageCopy.status(conversation), role: .prefsHelp, colour: .fixed(failure == nil ? .metaText : .failure))
             },
-            meter: inProgress
-                ? { ProgressMeter(fraction: conversation.fraction, track: colour(.hairline), fill: colour(.accent), label: conversation.name) }
-                : nil,
+            // One bar for the whole page, none per row (A126): a row's share is its status.
+            meter: nil as (() -> EmptyView)?,
             detail: detail(failure: failure, inProgress: inProgress),
             action: nil as (() -> EmptyView)?
         )
@@ -272,11 +270,6 @@ struct SyncConversationRow: View {
         }
         let sentence = SyncPageCopy.detail(conversation)
         return { AnyView(PrefsText(sentence, role: .prefsCaption, colour: .fixed(.metaText))) }
-    }
-
-    /// `role` in the display options' contrast.
-    private func colour(_ role: ColourRole) -> Color {
-        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
     }
 }
 

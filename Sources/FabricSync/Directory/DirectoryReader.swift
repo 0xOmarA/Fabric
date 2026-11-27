@@ -96,13 +96,15 @@ package struct DirectoryReader: Sendable {
     /// v1.15 or later, MSC3266's unstable path on one that lists only `im.nheko.summary`, and nothing on any other,
     /// which reads as the `M_UNRECOGNIZED` 404 a server gives for an endpoint it does not serve, so the preview takes its
     /// no-summary path without a request the server would refuse.
-    package func summary(of target: RoomOrAlias, via: [ServerName], trace: TraceID = .random()) async throws(NetworkFailure) -> RoomPreviewSummary {
+    package func summary(
+        of target: RoomOrAlias, via: [ServerName], trace: TraceID = .random(), cacheFailures: Bool = true
+    ) async throws(NetworkFailure) -> RoomPreviewSummary {
         let remote: ServerName? =
             switch target {
             case .alias(let alias): alias.server
             case .room: via.first
             }
-        let options = Self.options(trace: trace, remote: remote, caching: .key(.roomSummary(target)))
+        let options = Self.options(trace: trace, remote: remote, caching: cacheFailures ? .key(.roomSummary(target)) : .off)
         let servers = via.isEmpty ? nil : via
         switch RoomSummaryRoute(try await supportedVersions(trace: trace)) {
         case .stable:

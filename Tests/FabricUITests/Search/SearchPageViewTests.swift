@@ -107,6 +107,33 @@ struct SearchPageViewTests {
         }
     }
 
+    /// V3N-7: the lines under the filters read from the layout's leading edge as the filters do: right to left, "Sorted
+    /// by", its sort, the count and the coverage note with its shield take the mirrored places of the left-to-right
+    /// page. Fails if one keeps its left-to-right place (the shield stood at the left, 1,200 pt from its sentence).
+    @Test func theLinesUnderTheFiltersMirrorRightToLeft() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        page.view.frame.size = CGSize(width: 900, height: 600)
+        await Self.shown(page)
+        let lines: [NSView] = [page.sortedBy, page.sortButton, page.countLine, page.noteGlyph, page.note].filter { !$0.isHidden }
+        page.document.userInterfaceLayoutDirection = .leftToRight
+        page.refresh()
+        let left = lines.map(\.frame)
+
+        // Act
+        page.document.userInterfaceLayoutDirection = .rightToLeft
+        page.refresh()
+        let right = lines.map(\.frame)
+        let width = page.document.bounds.width
+
+        // Assert
+        #expect(lines.count >= 3, "\(lines.map { type(of: $0) })")
+        for (view, (one, other)) in zip(lines, zip(left, right)) {
+            #expect(one.minY == other.minY && one.size == other.size, "\(type(of: view))")
+            #expect(abs(one.minX + other.maxX - width) <= 1, "\(type(of: view)) at \(one.minX) left to right and \(other.minX) right to left")
+        }
+    }
+
     /// The title and the reused In chip share the current query's subscription, including after it is cleared.
     @Test func inChipAndTitleShareTheCurrentConversationPhoto() throws {
         // Arrange
@@ -234,7 +261,8 @@ struct SearchPageViewTests {
     }
 
     /// Mistake: Show Conversations doing nothing (the owner's report 12 of 2026-11-22), a list without the reason or
-    /// what the person can do, a conversation left out, or a chosen conversation not opened.
+    /// what the person can do, a conversation left out, a chosen conversation not opened, or the menu opening at the
+    /// note's start instead of under the link (B-127).
     @Test func showConversationsListsEveryIncompleteConversationAndOpensTheChosenOne() async throws {
         // Arrange
         let page = try Self.loadedPage()
@@ -252,10 +280,15 @@ struct SearchPageViewTests {
             ])
         page.refresh()
         var popped: [NSMenu] = []
-        page.popsMenu = { menu, _ in popped.append(menu) }
+        var places: [(NSView, CGPoint)] = []
+        page.popsMenu = { menu, view, point in
+            popped.append(menu)
+            places.append((view, point))
+        }
         var opened: [RoomId] = []
         page.openedConversation = { opened.append($0) }
         let link = try #require(page.note.links.first { $0.link.hasSuffix("show-conversations") })
+        let linkLine = try #require(page.note.rects(of: link.range).last)
 
         // Act
         page.note.follow(link.link)
@@ -276,6 +309,9 @@ struct SearchPageViewTests {
             ])
         #expect(menu.items.filter(\.isEnabled).compactMap { $0.representedObject as? RoomId } == [short, fresh, locked])
         #expect(opened == [locked])
+        #expect(places.first?.0 === page.note)
+        #expect(linkLine.minX > 0, "the link starts its line, so the place below cannot tell it from the note's start")
+        #expect(places.first?.1 == CGPoint(x: linkLine.minX, y: linkLine.maxY + 4))
     }
 
     /// Mistake: the ranking bound left unsaid, said in the coverage note, or in other words (O9; the lead's decision of
@@ -678,6 +714,72 @@ struct SearchPageViewTests {
         #expect(card.leftChip.stringValue == "Not joined")
         #expect(card.spoken.hasSuffix("a public conversation you haven't joined"))
         #expect(!card.spoken.contains("you left"))
+    }
+
+    /// V3N-5 and V3N-8: the From picker stays above the results it filters. Checking a person in it searches again, and
+    /// the new cards were added to the page over the open picker, so its rows vanished under them, the chosen person
+    /// included, and the picker looked cut off flat at the cards' edge. Fails if a card or row added after the picker
+    /// opened lies above it, or if a click at its first row reaches anything but the picker.
+    @Test func thePickerStaysAboveTheResultsItFilters() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        await Self.shown(page)
+        let chip = try #require(page.chips.first { $0.role == .from })
+        page.openFacet(.people, under: chip)
+        await page.model.settled()
+        let picker = try #require(page.popover)
+        picker.layoutSubtreeIfNeeded()
+        let first = try #require(picker.rows.first)
+
+        // Act
+        picker.checked(first.value.value, true)
+        await page.model.settled()
+        await Self.shown(page)
+        page.view.layoutSubtreeIfNeeded()
+        let shownPicker = try #require(page.popover)
+        let row = try #require(shownPicker.rows.first)
+        let centre = row.convert(CGPoint(x: row.bounds.midX, y: row.bounds.midY), to: page.document)
+        let clip = try #require((page.view as? NSScrollView)?.contentView)
+        let hit = page.document.hitTest(page.document.convert(centre, to: clip))
+
+        // Assert
+        #expect(page.document.subviews.last === shownPicker, "\(page.document.subviews.suffix(3).map { type(of: $0) })")
+        #expect(hit.map { $0 === shownPicker || $0.isDescendant(of: shownPicker) } == true, "\(String(describing: hit))")
+    }
+
+    /// C-195: Tab and Shift-Tab in the From picker's field keep the keyboard in the picker, which stays open; they never
+    /// hand it to the next view of the window (the toolbar's search field, whose focus closed the picker and opened its
+    /// suggestions). Fails if either key moves the keyboard outside the picker or closes it.
+    @Test func tabInThePickerKeepsTheKeyboardThere() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 700), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = page.view
+        let other = NSTextField(frame: NSRect(x: 0, y: 0, width: 10, height: 10))
+        window.contentView?.addSubview(other)
+        defer { window.close() }
+        await Self.shown(page)
+        let chip = try #require(page.chips.first { $0.role == .from })
+        page.openFacet(.people, under: chip)
+        await page.model.settled()
+        let picker = try #require(page.popover)
+        window.autorecalculatesKeyViewLoop = true
+        window.recalculateKeyViewLoop()
+
+        // Act
+        window.makeFirstResponder(picker.field)
+        let editor = try #require(picker.field.currentEditor() as? NSTextView)
+        editor.doCommand(by: #selector(NSResponder.insertTab(_:)))
+        let afterTab = (window.firstResponder as? NSView).map { $0 === picker || $0.isDescendant(of: picker) } ?? false
+        window.makeFirstResponder(picker.field)
+        (picker.field.currentEditor() as? NSTextView)?.doCommand(by: #selector(NSResponder.insertBacktab(_:)))
+        let afterBacktab = (window.firstResponder as? NSView).map { $0 === picker || $0.isDescendant(of: picker) } ?? false
+
+        // Assert
+        #expect(afterTab, "Tab moved the keyboard to \(String(describing: window.firstResponder))")
+        #expect(afterBacktab, "Shift-Tab moved the keyboard to \(String(describing: window.firstResponder))")
+        #expect(page.popover === picker)
     }
 
     /// Mistake: the popovers thinner than Slack's (`search/038`, at 0.9): 270 wide, 30 pt rows, the field 32 tall, the

@@ -23,9 +23,27 @@ nonisolated package struct MessagePreview: Sendable, Equatable {
     }
 }
 
+/// A message a sheet is about, with where its sender's picture comes from: Forward…'s message (B-80).
+@MainActor
+package struct ForwardSubject {
+    /// The message's sender, time and words.
+    package let preview: MessagePreview
+    /// The message's conversation, for its sender's picture.
+    package let room: RoomId?
+    /// The account's picture source.
+    package let avatars: (any RoomAvatarImages)?
+
+    /// The subject `preview` of `room`, its sender's picture read from `avatars`.
+    package init(preview: MessagePreview, room: RoomId?, avatars: (any RoomAvatarImages)?) {
+        self.preview = preview
+        self.room = room
+        self.avatars = avatars
+    }
+}
+
 /// Binds the C68 preview to the app's portrait, type and colour roles.
 @MainActor
-enum MessagePreviewCard {
+package enum MessagePreviewCard {
     /// An account-bound decorative picture, or the sender's stable fallback.
     static func portrait() -> AvatarView {
         let avatar = AvatarView(side: MessageTargetPreviewView.portraitSide, surface: .card)
@@ -36,6 +54,15 @@ enum MessagePreviewCard {
     /// The same visible words are used by both reports and delete confirmations.
     static func content(_ preview: MessagePreview) -> MessageTargetPreviewContent {
         MessageTargetPreviewContent(sender: preview.sender, time: preview.time, text: preview.text)
+    }
+
+    /// The fitted preview of `subject`, its sender pictured as the conversation shows them (Forward…, B-80).
+    package static func make(_ subject: ForwardSubject) -> MessageTargetPreviewView {
+        let portrait = portrait()
+        if let user = try? UserId(subject.preview.senderID) {
+            portrait.show(person: user, in: subject.room, from: subject.avatars)
+        }
+        return make(subject.preview, portrait: portrait)
     }
 
     /// Creates the fitted preview from the message and a portrait supplied by the calling account.

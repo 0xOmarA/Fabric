@@ -38,8 +38,9 @@ struct DirectoryKeyboardTests {
         let model = DirectoryModel(directory: gateway, time: ManualTimeSource().timeSource)
         var previews: [RoomId] = []
         var opened: [RoomLink] = []
-        let controller = FormHosting.directory(model, server: "example.org", open: { opened.append($0) }, preview: { previews.append($0.id) }, close: {})
-        let page = try #require(controller as? DirectoryPageController)
+        let page = DirectoryPageController(model: model, server: "example.org", placement: .window(CGSize(width: 820, height: 640)))
+        page.openRoom = { opened.append($0) }
+        page.openPreview = { previews.append($0.id) }
         let window = DirectoryPointerTests.window(for: page)
         await model.settled()
         DirectoryPointerTests.apply(page, in: window)
@@ -122,8 +123,9 @@ struct DirectoryKeyboardTests {
         let gateway = ScriptedRoomGateways(script)
         let model = SpaceExplorerModel(space: try RoomId("!lobby:example.org"), browser: gateway, time: ManualTimeSource().timeSource)
         var opened: [RoomId] = []
-        let controller = FormHosting.spaceExplorer(model, spaceName: "Fabric", open: { opened.append($0) }, close: {})
-        let page = try #require(controller as? SpaceBrowserPageController)
+        let page = SpaceBrowserPageController(model: model, spaceName: "Fabric", topic: nil, placement: .window(CGSize(width: 820, height: 640)))
+        page.openJoined = { opened.append($0) }
+        page.close = {}
         let window = DirectoryPointerTests.window(for: page)
         model.load()
         await model.settled()
