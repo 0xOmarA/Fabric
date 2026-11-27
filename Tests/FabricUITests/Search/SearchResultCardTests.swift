@@ -55,6 +55,58 @@ struct SearchResultCardTests {
         }
     }
 
+    /// A121: the same results were drawn as a denser card (the name on the context line, smaller name and body type,
+    /// a shorter card) once the window was widened to 1,680 or narrowed to 760, and as the full card again at 1,180.
+    /// Mistake: any width drawing a card's picture, name line, text type (its first line's ascent) or message top
+    /// otherwise than at 1,180.
+    @Test func everyWidthDrawsTheSameCard() async throws {
+        // Arrange
+        let page = try Self.page()
+        let watch = SearchPageRedrawTests.PassWatch()
+        page.textLaidOut = { watch.passed() }
+        page.model.search("pricing")
+        await SearchPageViewTests.until { page.model.items.count == Self.held.count && page.cards.count == Self.dates.count }
+        var looks: [Double: [String: Look]] = [:]
+
+        // Act
+        for width in [1_180.0, 1_680.0, 760.0, 1_180.0] {
+            page.view.frame = CGRect(x: 0, y: 0, width: width, height: 4_000)
+            page.refresh()
+            _ = await watch.restOrLoop(page, limit: 20)
+            page.view.layoutSubtreeIfNeeded()
+            page.cards.forEach { $0.layoutSubtreeIfNeeded() }
+            looks[width] = Dictionary(uniqueKeysWithValues: page.cards.map { card in
+                let head = Self.head(of: card)
+                return (card.result.record.event.rawValue, Look(
+                    drawsRow: card.drawsRow, avatar: head.avatar?.size, nameHeight: head.name?.height, nameTop: head.name?.minY,
+                    textAscent: card.row.textView.text?.lines.first?.metrics.ascent, messageTop: head.messageTop))
+            })
+        }
+
+        // Assert
+        let reference = try #require(looks[1_180])
+        #expect(reference.count == Self.dates.count && reference.values.allSatisfy { $0.drawsRow && $0.avatar != nil && $0.textAscent != nil }, "\(reference)")
+        for width in [1_680.0, 760.0] {
+            #expect(looks[width] == reference, "\(width): \(String(describing: looks[width])) against \(reference)")
+        }
+    }
+
+    /// What a card's head looks like, apart from its width.
+    struct Look: Equatable {
+        /// Whether the conversation's row draws it.
+        let drawsRow: Bool
+        /// The picture's size.
+        let avatar: CGSize?
+        /// The name line's height.
+        let nameHeight: CGFloat?
+        /// The name line's top in the card.
+        let nameTop: CGFloat?
+        /// The ascent of the text's first line, which its type sets.
+        let textAscent: Double?
+        /// The message's top in the card.
+        let messageTop: CGFloat
+    }
+
     /// Mistake: a long result drawn whole or cut without Show More; its first lines shown when its match lies below
     /// them; Show More taking more than the press's own frame or moving the card's head; or a short result offering
     /// Show More.
