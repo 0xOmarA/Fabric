@@ -103,7 +103,7 @@ package final class TextStateView: ContentStateView {
     /// the body alone.
     package init(title: String?, body: String?, actions: [StateAction] = [], appearance: DesignAppearance) {
         titleLabel = title.map { stateLabel($0, role: .emptyTitle, colour: .fixed(.metaText), appearance: appearance, lines: 1) }
-        bodyLabel = body.map { stateLabel($0, role: .emptyBody, colour: .fixed(.metaText), appearance: appearance, lines: 2) }
+        bodyLabel = body.map { stateLabel(ContentStateView.keepingLastWordsTogether($0), role: .emptyBody, colour: .fixed(.metaText), appearance: appearance, lines: 2) }
         var targets: [ClosureButtonTarget] = []
         buttons = actions.prefix(2).map { statePushButton($0, size: .small, appearance: appearance, targets: &targets) }
         self.targets = targets
@@ -179,7 +179,7 @@ package final class ListStateView: ContentStateView {
             color: FabricColor.color(.theme(.listMeta), contrast: ContrastSetting(appearance)))
         image.hideFromVoiceOver()
         let titleLabel = stateLabel(title, role: .listEmptyTitle, colour: .theme(.listTextUnread), appearance: appearance, lines: 1)
-        let bodyLabel = stateLabel(body, role: .listEmptyBody, colour: .theme(.listMeta), appearance: appearance)
+        let bodyLabel = stateLabel(ContentStateView.keepingLastWordsTogether(body), role: .listEmptyBody, colour: .theme(.listMeta), appearance: appearance)
         var targets: [ClosureButtonTarget] = []
         let tone = PaneTone.listPane(in: appearance)
         buttons = actions.map { action in

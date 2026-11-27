@@ -36,7 +36,7 @@ struct EmptyPaneUnreadsWindowTests {
         }
         await open.scene.settle { window.pane.tabContent?.view is TextStateView }
         let card = try #require(window.pane.tabContent?.view as? TextStateView)
-        let body = card.bodyLabel?.stringValue
+        let body = card.bodyLabel?.stringValue.replacingOccurrences(of: "\u{00A0}", with: " ")
         let buttons = card.buttons.map(\.title)
 
         // Act
