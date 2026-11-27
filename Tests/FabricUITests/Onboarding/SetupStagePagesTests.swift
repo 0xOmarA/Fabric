@@ -307,6 +307,48 @@ struct SetupStagePagesTests {
         #expect(answer.value == .password(Passphrase("correct horse")))
     }
 
+    /// A password stage of an operation in Settings is a Settings sheet, not a sign-in page dropped into one (V1N-2): no
+    /// server tile, the compact sheets' 420 pt width, the title in the sheets' 22 pt at the leading edge, and Cancel and a
+    /// 28 pt Continue on one row ending at the sheet's trailing inset, Continue last; registration keeps the sign-in page.
+    @Test func aStageInASettingsSheetIsDrawnAsASettingsSheet() async throws {
+        // Arrange
+        let activity = Activity.tracked()
+        let stages = UIAStageModel(time: ManualTimeSource().timeSource)
+        let controller = SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: nil) { _ in }
+        let window = SetupFlowHarness.window(showing: controller.view)
+        _ = Self.ask(stages, Self.password, in: activity)
+        await activity.quiescent()
+        controller.view.layoutSubtreeIfNeeded()
+        let registration = SetupStagePages.page(
+            Self.password, accepted: [], busy: false, form: .registration(Self.server), problem: nil, context: SetupContext(serverName: "example.org"))
+
+        // Act
+        let page = controller.pageView.page
+        let width = controller.preferredContentSize.width
+        let title = Self.labels(in: controller.pageView).first { $0.stringValue == SetupCopy.confirmPasswordTitle }
+        let titleSize = try title.map { try AttributedString($0.attributedStringValue, including: \.appKit) }?.runs.first?.appKit.font?.pointSize
+        let primary = try #require(controller.pageView.trailingButton)
+        let cancel = try #require(controller.pageView.leadingButton)
+        let primaryFrame = primary.convert(primary.bounds, to: controller.pageView)
+        let cancelFrame = cancel.convert(cancel.bounds, to: controller.pageView)
+        let pageWidth = controller.pageView.bounds.width
+        window.close()
+
+        // Assert
+        #expect(page.layout == .sheet && page.header == .none)
+        #expect(registration.layout == .centred && registration.header == .serverTile(Self.server))
+        #expect(width == 420)
+        #expect(titleSize == 22, "\(String(describing: titleSize))")
+        #expect(primaryFrame.height == 28, "\(primaryFrame)")
+        #expect(abs(primaryFrame.maxX - (pageWidth - 24)) <= 1, "\(primaryFrame) in \(pageWidth)")
+        #expect(cancelFrame.maxX < primaryFrame.minX, "\(cancelFrame) before \(primaryFrame)")
+    }
+
+    /// Every label under `view`.
+    static func labels(in view: NSView) -> [NSTextField] {
+        view.subviews.flatMap { sub in (sub as? NSTextField).map { [$0] } ?? [] + labels(in: sub) }
+    }
+
     /// A token set through Accessibility on a plain field that is not being edited (another control has the focus, or
     /// no display shows the window) reaches the page as an edit and answers the stage; AppKit's own field reported such
     /// a value only while it was being edited.
