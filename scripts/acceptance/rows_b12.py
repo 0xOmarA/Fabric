@@ -193,8 +193,11 @@ def profile_more(app: App) -> Optional[Dict[str, Any]]:
 
 
 def menu_item(app: App, starts: str) -> Optional[Dict[str, Any]]:
+    """The enabled item starting with `starts` of the open menu: an AppKit menu's item names itself by its title, a menu
+    card's (the person's More menu since the menus became cards, 2026-11-27) by its description."""
     for node in app.tree():
-        if node["role"] == "AXMenuItem" and node.get("title", "").startswith(starts) and node.get("enabled", True):
+        name = node.get("title") or node.get("description") or ""
+        if node["role"] == "AXMenuItem" and name.startswith(starts) and node.get("enabled", True):
             return node
     return None
 
