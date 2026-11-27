@@ -60,6 +60,8 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
     /// Covers the lower half of the list's last visible row with the panel's fill fading in while more of the list lies
     /// below it (C-424), so a list longer than its eight rows says so without a scroll bar.
     package let moreBelow = WindowFieldSurface.EdgeFade(edge: .bottom)
+    /// The list's scrolling, which the fade follows.
+    private var listScrolling: NotificationObservation?
 
     /// The titles shown.
     package var titles: [String] {
@@ -113,7 +115,11 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
         }
         surface.addSubview(moreBelow)
         list.contentView.postsBoundsChangedNotifications = true
-        NotificationCenter.default.addObserver(self, selector: #selector(listScrolled(_:)), name: NSView.boundsDidChangeNotification, object: list.contentView)
+        listScrolling = NotificationObservation(
+            center: .default, names: [NSView.boundsDidChangeNotification], object: list.contentView, delivery: .duringPost
+        ) { [weak self] in
+            self?.showMoreBelow()
+        }
         panel.contentView = surface
         layOutList()
         panel.isOpaque = false
@@ -206,10 +212,6 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
         moreBelow.isHidden = !listsMoreBelow
     }
 
-    /// The list scrolled: the fade follows whether more lies below.
-    @objc private func listScrolled(_ note: Notification) {
-        showMoreBelow()
-    }
 
     /// Ends the pack-image subscriptions of the rows shown.
     private func releaseImages(using source: (any InlineImageSource)?) {
