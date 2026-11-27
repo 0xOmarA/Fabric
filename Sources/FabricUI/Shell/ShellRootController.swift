@@ -284,6 +284,14 @@ package final class ShellRootController: NSViewController {
         let gutter = split.view.frame
         sidebarDivider.frame = CGRect(x: edge - reach, y: gutter.minY, width: reach * 2, height: gutter.height)
         sidebarDivider.setAccessibilityValue(Int(pane.width.rounded()))
+        // Accessibility reads only the gap between the list pane and the conversation card, so the stop lies over
+        // neither (K7); with no gap, the edge itself, as the split view's own dividers (no thickness) are read.
+        let card = conversationCard.view.convert(conversationCard.view.bounds, to: field)
+        let rightToLeft = field.userInterfaceLayoutDirection == .rightToLeft
+        let gapStart = rightToLeft ? card.maxX : edge
+        let gapEnd = rightToLeft ? edge : card.minX
+        let band = CGRect(x: gapStart, y: gutter.minY, width: max(gapEnd - gapStart, 0), height: gutter.height)
+        sidebarDivider.accessibilityBand = sidebarDivider.convert(band, from: field)
     }
 
     /// How far from the window's leading edge the conversation card starts: after the list pane, or after the rail

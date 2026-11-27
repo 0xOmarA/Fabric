@@ -30,6 +30,20 @@ open class SplitDividerFocusStop: NSView {
     }
 
     /// The divider takes the keyboard while it shows.
+    /// The part of the stop Accessibility reads, in its own coordinates: the gap between the panes it divides, so it
+    /// lies over neither (K7); nil reads the whole stop.
+    public var accessibilityBand: NSRect?
+
+    /// The band's place on the screen, else the whole stop's.
+    override open func accessibilityFrame() -> NSRect {
+        guard let accessibilityBand else {
+            return super.accessibilityFrame()
+        }
+        let whole = super.accessibilityFrame()
+        let y = isFlipped ? whole.maxY - accessibilityBand.maxY : whole.minY + accessibilityBand.minY
+        return NSRect(x: whole.minX + accessibilityBand.minX, y: y, width: accessibilityBand.width, height: accessibilityBand.height)
+    }
+
     /// The split view the stop belongs to, else its superview.
     override open func accessibilityParent() -> Any? {
         accessibilityHost ?? super.accessibilityParent()
