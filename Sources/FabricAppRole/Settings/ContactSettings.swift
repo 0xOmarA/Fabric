@@ -530,14 +530,14 @@ nonisolated package enum ContactChangeOutcome: Sendable, Equatable {
             }
         case .ended(.cancelled), .interrupted(.held):
             self = .cancelled
-        case .ended(.failed(.rejected(let code))):
+        case .ended(.failed(.rejected(let code), _)):
             switch code.rawValue {
             case "M_THREEPID_AUTH_FAILED": self = .notValidatedYet
             case "M_THREEPID_IN_USE": self = .refused(.inUse)
             case "M_THREEPID_DENIED": self = .refused(.denied)
             default: self = .ended(end)
             }
-        case .ended(.failed(.notPermittedByServer)):
+        case .ended(.failed(.notPermittedByServer, _)):
             self = .notPermittedByServer(.capability(.threePidChanges))
         case .ended, .interrupted(.mayHaveLeft), .notOwned, .storeUnreadable:
             self = .ended(end)

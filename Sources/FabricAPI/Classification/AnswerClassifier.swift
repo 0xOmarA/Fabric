@@ -33,6 +33,18 @@ package enum AnswerClassifier {
         }
     }
 
+    /// What the server said in refusing and the code it said it with: the `error` and `errcode` members of a 4xx
+    /// answer's Matrix error body, which `ServerRefusalWords` keeps for the work that sent the request (C-426); nil for
+    /// any other answer or a body without words.
+    package static func refusalWords(of response: HTTPResponse) -> (words: ServerMessage, code: String)? {
+        guard (400...499).contains(response.status), response.status != 429, let error = ErrorBodyReader(response: response).matrixError,
+            let words = error.message
+        else {
+            return nil
+        }
+        return (words, error.errcode.rawValue)
+    }
+
     /// A 4xx answer: a refusal by a redirect target that never saw the token, UIA, token rejection, restriction,
     /// OAuth grants, then the error code.
     ///

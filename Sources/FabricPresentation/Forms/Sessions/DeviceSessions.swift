@@ -171,7 +171,7 @@ nonisolated package struct DeviceSessions: DeviceManaging {
         if case .interrupted(.held(let place)) = end, place != .notWritten, await operations.withdraw(ticket) == .removed {
             end = .ended(.cancelled)
         }
-        if case .ended(.failed(.notConfirmed)) = end {
+        if case .ended(.failed(.notConfirmed, _)) = end {
             return .stillListed
         }
         return await outcome(of: end)
@@ -200,7 +200,7 @@ nonisolated package struct DeviceSessions: DeviceManaging {
         case .ended(.succeeded): .done
         case .ended(.cancelled), .interrupted(.held(.notWritten)): .cancelledByUser
         case .interrupted: .unanswered
-        case .ended(.failed(let reason)): .failed(ConnectionNotice(reason))
+        case .ended(.failed(let reason, _)): .failed(ConnectionNotice(reason))
         case .ended(.parked(.accountRestricted)): .failed(.accountRestricted(await restrictions.currentRestriction()))
         case .ended(.parked): .failed(.sessionNeedsAttention)
         case .ended(.authenticationUnavailable(let impasse)): .failed(.authenticationUnavailable(impasse))

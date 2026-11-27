@@ -530,7 +530,7 @@ package final class SettingsAccountModels {
 
     /// The Change Password sheet after `outcome`: done; the fields again with why under New Password or the buttons; or
     /// closed when the account page took over or the user cancelled the server's own step.
-    static func passwordSheet(after outcome: PasswordChangeOutcome, server: String) -> PasswordSheetState? {
+    package static func passwordSheet(after outcome: PasswordChangeOutcome, server: String) -> PasswordSheetState? {
         switch outcome {
         case .changed:
             .changed
@@ -549,15 +549,23 @@ package final class SettingsAccountModels {
         case .serverFactsUnknown:
             .editing(newPassword: nil, other: AccountFormCopy.passwordFailed)
         case .ended(let end):
-            .editing(newPassword: nil, other: passwordNotice(end).map { AccountFormCopy.passwordFailed + " " + AuthCopy.connection($0) } ?? AccountFormCopy.passwordFailed)
+            .editing(newPassword: nil, other: AccountFormCopy.passwordFailed(passwordNotice(end), said: Self.serverWords(end)))
         }
+    }
+
+    /// What the server said when it refused a password change, if it gave a reason (C-426).
+    private static func serverWords(_ end: OwnerOperationEnd) -> UserText? {
+        guard case .ended(.failed(_, let said)) = end else {
+            return nil
+        }
+        return said
     }
 
     /// Why a password change's run ended without changing it, as the profile rows say it (C-426): the server's refusal,
     /// no answer, a restriction or an unfinishable check; none when the run gives no reason to name.
     private static func passwordNotice(_ end: OwnerOperationEnd) -> ConnectionNotice? {
         switch end {
-        case .ended(.failed(let reason)): ConnectionNotice(reason)
+        case .ended(.failed(let reason, _)): ConnectionNotice(reason)
         case .ended(.authenticationUnavailable(let impasse)): .authenticationUnavailable(impasse)
         case .ended(.parked(.accountRestricted)): .accountRestricted(nil)
         case .ended(.parked): .sessionNeedsAttention
