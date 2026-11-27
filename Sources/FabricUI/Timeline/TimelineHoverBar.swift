@@ -19,6 +19,10 @@ extension TimelineHoverBar {
             hand.install(on: button)
             return hand
         }
+        pointerInWindow = { [weak self] in
+            guard let self, let window = FormKit.window(of: self) else { return nil }
+            return window.mouseLocationOutsideOfEventStream
+        }
         hitAt = { [weak self] point in
             if case .view(let hit)? = self?.windowHit(at: point) { return hit }
             return nil

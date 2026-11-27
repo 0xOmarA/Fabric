@@ -442,6 +442,7 @@ the Slack 4.53.292 desktop menu and keyboard navigation guidance, checked 2026-1
 | `search.completeSuggestion` | search | Unassigned |
 | `search.conversations` | searchResults | Unassigned |
 | `search.date.anyTime` | searchResults | Unassigned |
+| `search.date.customRange` | searchResults | Unassigned |
 | `search.date.last30Days` | searchResults | Unassigned |
 | `search.date.thisYear` | searchResults | Unassigned |
 | `search.date.today` | searchResults | Unassigned |

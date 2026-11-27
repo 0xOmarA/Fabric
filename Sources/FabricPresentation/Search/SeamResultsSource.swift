@@ -359,12 +359,14 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
                             continue
                         }
                         let bodyStyle: MessageStyle = classifier.showsNotice(event) ? .notice : .text
+                        let photo = try RoomSummaryRead.memberAvatar(of: event.sender, in: hit.room, snapshot: snapshot)
                         items.append(Self.item(
                             of: hit, kind: kind, query: query, sender: event.sender, name: name, room: room, threadRoot: root, authenticity: event.authenticity,
-                            bodyStyle: bodyStyle))
+                            bodyStyle: bodyStyle, photo: photo))
                     } else if !keepsFiles, let sender = hit.sender {
                         let name = try Self.name(of: sender, in: hit.room, snapshot: snapshot)
-                        items.append(Self.item(of: hit, kind: kind, query: query, sender: sender, name: name, room: room, threadRoot: hit.threadRoot))
+                        let photo = try RoomSummaryRead.memberAvatar(of: sender, in: hit.room, snapshot: snapshot)
+                        items.append(Self.item(of: hit, kind: kind, query: query, sender: sender, name: name, room: room, threadRoot: hit.threadRoot, photo: photo))
                     }
                 }
                 return items
@@ -393,9 +395,9 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
     /// One hit of `sender`, named `name` in its conversation and in the thread of `threadRoot`, as `kind` lists it.
     static func item(
         of hit: MessagePageHit, kind: SearchResultKind, query: String, sender user: UserId, name: String, room: SearchConversation, threadRoot: EventId?,
-        authenticity: AuthenticityMark? = nil, bodyStyle: MessageStyle = .text
+        authenticity: AuthenticityMark? = nil, bodyStyle: MessageStyle = .text, photo: MxcUri? = nil
     ) -> SearchResultItem {
-        let sender = SearchSender(user: user, name: name)
+        let sender = SearchSender(user: user, name: name, photo: photo)
         let record = SearchPageRecord(
             event: hit.event, room: hit.room, sender: user, threadRoot: threadRoot,
             kinds: hit.kinds, text: hit.text.revealForDisplay(), sent: Date(timeIntervalSince1970: Double(hit.key.milliseconds) / 1_000))
@@ -411,7 +413,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
             return .message(
                 SearchMessageResult(
                     record: record, score: hit.score ?? 0, matches: matches, senderName: sender.name, context: context,
-                    found: .thisMac, standing: standing, authenticity: authenticity, bodyStyle: bodyStyle))
+                    found: .thisMac, standing: standing, authenticity: authenticity, bodyStyle: bodyStyle, senderPhoto: photo))
         }
     }
 

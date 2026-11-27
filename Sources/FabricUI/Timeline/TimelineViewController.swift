@@ -180,6 +180,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var pointerOver: PointerPlace?
     /// Pending removal after the pointer leaves the row and action strip.
     var hoverExit: ModelTask?
+    /// Looks at the real cursor while the pointer is read as over the bar (`watchPointerOnBar`).
+    var barWatch: ModelTask?
     /// Where the pointer was last reported, which the hover is decided again from when the message menu card goes.
     var pointerReport: PointerReport?
     /// The row views that took a hover look, weakly: the ones the hover takes it from again, never every loaded row.

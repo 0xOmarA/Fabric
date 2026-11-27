@@ -12,7 +12,8 @@ import Testing
 struct HealthSidebarPaletteTests {
     /// Switching the rail repaints the same recovery fact: the window's ink on the neutral Mentions card and Direct
     /// Messages pane (the purple list's light ink was unreadable on the light DMs pane), the list ink back on Home. The
-    /// pane changes with the chosen view's rows (DECISIONS.md, Motion), so each step waits for them.
+    /// pane changes with the chosen view's rows (DECISIONS.md, Motion), so each step waits for them and for the footer's
+    /// repaint, which follows the rows a step later (read at once, the palette was sometimes the previous one).
     @Test func recoveryChangesInkOnMentionsAndDirectMessagesAndRestoresItOnHome() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -29,11 +30,11 @@ struct HealthSidebarPaletteTests {
         let mentions = footer.palette
         let rail = window.shell.rail
         let dm = try await RailClickCompositionTests.click(rail.tabTiles[1], in: native, scene: open.scene)
-        await open.scene.settle { !MainWindowController.awaitsRows(of: open.session) }
+        await open.scene.settle { !MainWindowController.awaitsRows(of: open.session) && footer.palette == .mentions }
         let directMessages = footer.palette
         let selectedDMs = open.session.listView.tab
         let home = try await RailClickCompositionTests.click(rail.tabTiles[0], in: native, scene: open.scene)
-        await open.scene.settle { !MainWindowController.awaitsRows(of: open.session) }
+        await open.scene.settle { !MainWindowController.awaitsRows(of: open.session) && footer.palette == first }
         let restored = footer.palette
         let selectedHome = open.session.listView.tab
         await open.close()

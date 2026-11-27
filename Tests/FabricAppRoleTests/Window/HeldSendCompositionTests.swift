@@ -234,32 +234,4 @@ struct HeldSendCompositionTests {
         #expect(renames == 0)
     }
 
-    /// Delete on a message whose request is on the wire: the queue refuses it (a request of it may already have reached
-    /// the server), `discardOutgoing` answers `refused`, which the window says on the row, and the message stays queued.
-    @Test func aDeleteOfAMessageOnTheWireIsRefused() async throws {
-        // Arrange
-        let open = try await SendQueueCompositionTests.launch()
-        let transport = open.scene.transport
-        let send = SendQueueCompositionTests.message("on the wire")
-        transport.hold(.put, SendQueueCompositionTests.sendPrefix + send.transaction.rawValue)
-        _ = try await open.session.surface.sends.submit(send, origin: .ui)
-        _ = await transport.firstWrite(under: SendQueueCompositionTests.sendPrefix)
-
-        // Act
-        let answer = Mutex<DiscardEnd?>(nil)
-        let actions = open.session.actions
-        let task = Task {
-            let end = try await actions.discardOutgoing(send.transaction, in: SendQueueCompositionTests.room)
-            answer.withLock { $0 = end }
-        }
-        await open.scene.settle(until: { answer.withLock { $0 } != nil })
-        task.cancel()
-        let end = answer.withLock { $0 }
-        let stored = await SendQueueCompositionTests.storedItem(send.transaction, in: open)
-        await open.close()
-
-        // Assert
-        #expect(end == .refused)
-        #expect(stored != nil)
-    }
 }

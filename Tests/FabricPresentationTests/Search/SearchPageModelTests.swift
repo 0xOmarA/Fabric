@@ -394,6 +394,43 @@ struct SearchPageModelTests {
         #expect(anyTime.1 == .anyTime)
     }
 
+    /// C-197, More › Date › Custom Range…. Mistake: a range leaving out its first or last day (`after:` or `before:`
+    /// naming the chosen days themselves), one day written as two clauses, a range written beside an earlier date
+    /// clause, days given the wrong way round searched as nothing, or the range not read back (Custom Range… unchecked,
+    /// its sheet starting elsewhere) while a typed day or Any Time reads as a range.
+    @Test func aCustomRangeSearchesItsFirstAndLastDay() async throws {
+        // Arrange
+        let page = try Self.page()
+        try await Self.search("pricing on:today", on: page)
+        let calendar = page.calendar
+        let day = { (day: Int) in calendar.date(from: DateComponents(year: 2026, month: 11, day: day, hour: 15)) ?? .distantPast }
+        let start = { (day: Int) in calendar.startOfDay(for: calendar.date(from: DateComponents(year: 2026, month: 11, day: day)) ?? .distantPast) }
+
+        // Act
+        let typed = page.customRange
+        page.choose(from: day(3), through: day(9))
+        let range = (page.text.text, page.customRange, page.datePreset)
+        page.choose(from: day(12), through: day(12))
+        let one = (page.text.text, page.customRange)
+        page.choose(from: day(9), through: day(3))
+        let swapped = page.text.text
+        page.choose(SearchDatePreset.last30Days)
+        let preset = page.customRange
+        page.choose(SearchDatePreset.anyTime)
+        let none = page.customRange
+
+        // Assert
+        #expect(typed == nil)
+        #expect(range.0 == "pricing after:2026-11-02 before:2026-11-10")
+        #expect(range.1 == start(3)...start(9))
+        #expect(range.2 == nil)
+        #expect(one.0 == "pricing on:2026-11-12")
+        #expect(one.1 == start(12)...start(12))
+        #expect(swapped == "pricing after:2026-11-02 before:2026-11-10")
+        #expect(preset == nil)
+        #expect(none == nil)
+    }
+
     /// OWNER 2026-11-18, item 4 (row H20: Return on a name never written to said "Nothing turned up" while the panel
     /// offered the person). Mistake: a search that finds no message but finds people left on an empty Messages page; the
     /// next search kept on People; or the page turning away from a kind the person chose.

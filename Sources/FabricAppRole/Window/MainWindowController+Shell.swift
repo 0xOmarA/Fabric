@@ -887,6 +887,8 @@ extension MainWindowController: MenuBarFacts {
         let lines = [name == nil ? nil : user, presence.line].compactMap(\.self)
         head.subtitle = lines.isEmpty ? nil : lines.joined(separator: "\n")
         head.isEnabled = false
+        // A row to read in the menu card, every line of it shown (A67: one line cut the presence line off).
+        head.identifier = MenuCard.information
         head.show(person: session.surface.account.userId, photo: session.ownPhoto, from: session.avatars, side: FabricMetric[.accountMenuAvatar])
         menu.addItem(head)
         menu.addItem(.separator())

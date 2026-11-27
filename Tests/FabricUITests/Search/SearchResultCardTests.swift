@@ -113,6 +113,36 @@ struct SearchResultCardTests {
         #expect(Self.plain(twentyFour) == "Today at 11:22")
     }
 
+    /// Mistake: a result this Mac does not hold drawn with the default avatar where its sender has a photo (LEAD-2): its
+    /// card is drawn from its record alone, which named the sender but not their photo, and a page of such results
+    /// alone asked for no picture at all. Checked beside held results and on a page that holds none.
+    @Test(arguments: [false, true])
+    func aResultThisMacDoesNotHoldShowsItsSendersPhoto(noneHeld: Bool) async throws {
+        // Arrange
+        let avatars = try DeliveringAvatars()
+        let held: Set<String> = noneHeld ? [] : Self.held
+        let page = try Self.page(people: TimelinePeoplePhotos(source: avatars), held: held)
+        let watch = SearchPageRedrawTests.PassWatch()
+        page.textLaidOut = { watch.passed() }
+
+        // Act
+        page.model.search("pricing")
+        await SearchPageViewTests.until { if case .shown = page.model.state { page.model.items.count == held.count } else { false } }
+        page.refresh()
+        _ = await watch.restOrLoop(page, limit: 20)
+        page.view.layoutSubtreeIfNeeded()
+        page.cards.forEach { $0.layoutSubtreeIfNeeded() }
+        let ava = page.cards.filter { !held.contains($0.result.record.event.rawValue) && $0.result.record.sender.rawValue == "@ava:example.org" }
+        let shown = ava.map { ($0.result.record.event.rawValue, $0.row.avatarContent) }
+
+        // Assert
+        #expect(ava.count == (noneHeld ? 7 : 2))
+        #expect(avatars.asked.map(\.uri.rawValue).contains(Self.avaPhoto), "\(avatars.asked)")
+        for (event, avatar) in shown {
+            #expect(avatar == .photo(avatars.image), "\(event): \(String(describing: avatar))")
+        }
+    }
+
     // MARK: Support
 
     /// What a card's head shows, in the card's coordinates.
@@ -167,9 +197,12 @@ struct SearchResultCardTests {
     /// The results this Mac holds; the others are drawn from their records alone.
     nonisolated static let held: Set<String> = ["$today", "$june", "$long", "$reply", "$direct", "$code"]
 
-    /// A page over the seeded set, drawing with the window's text layout, laid out 1,000 by 4,000 so every card is laid
-    /// out at once.
-    static func page() throws -> SearchResultsPageController {
+    /// Ava's photo.
+    static let avaPhoto = "mxc:" + "//example.org/ava"
+
+    /// A page over the seeded set, drawing with the window's text layout and `people`'s pictures, laid out 1,000 by 4,000
+    /// so every card is laid out at once. Ava has a photo when the page has pictures.
+    static func page(people pictures: TimelinePeoplePhotos? = nil, held: Set<String> = held) throws -> SearchResultsPageController {
         let calendar = Self.calendar
         let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
         let me = try UserId("@ava:example.org")
@@ -197,16 +230,17 @@ struct SearchResultCardTests {
         ].map { event, room, sent, text, thread in
             SearchStandInMessage(event: try EventId(event), room: rooms[room].room, sender: room == 2 ? ben : me, sent: sent, text: text, thread: thread)
         }
-        let people = [SearchStandInPerson(user: me, name: "Ava Chen"), SearchStandInPerson(user: ben, name: "Ben Okafor")]
+        let photo = try pictures.map { _ in try MxcUri(Self.avaPhoto) }
+        let people = [SearchStandInPerson(user: me, name: "Ava Chen", photo: photo), SearchStandInPerson(user: ben, name: "Ben Okafor")]
         let corpus = SearchStandInCorpus(me: me, people: people, rooms: rooms, messages: messages, calendar: calendar)
         let model = SearchPageModel(source: SearchStandInSource(corpus: corpus), today: { today }, calendar: calendar)
-        model.itemReader = HeldRows()
+        model.itemReader = HeldRows(held: held)
         let page = SearchResultsPageController(model: model)
         page.locale = Locale(identifier: "en_US")
         let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), style: .transcript(textSize: .standard, appearance: .light))
         page.messageRows = SearchPageRows(
             account: try AccountKey(String(repeating: "a", count: 32)), textLayout: layout, media: TimelineMediaInterest(source: SearchPageRedrawTests.NoMedia()),
-            people: nil, locale: Locale(identifier: "en_US"))
+            people: pictures, locale: Locale(identifier: "en_US"))
         page.view.frame = CGRect(x: 0, y: 0, width: 1_000, height: 4_000)
         return page
     }
@@ -214,10 +248,13 @@ struct SearchResultCardTests {
     /// Reads the held results as their conversations classify them: plain text, and the code result's formatted body
     /// with its inline code and its link.
     struct HeldRows: SearchMessageItemReading {
+        /// The results this Mac holds.
+        let held: Set<String>
+
         /// The held results' rows.
         func items(of records: [SearchPageRecord]) async -> [EventId: SearchMessageItem] {
             var items: [EventId: SearchMessageItem] = [:]
-            for record in records where SearchResultCardTests.held.contains(record.event.rawValue) {
+            for record in records where held.contains(record.event.rawValue) {
                 let header = EventHeader(
                     event: record.event, sender: record.sender, senderLabel: .named(UserText(record.event.rawValue == "$direct" ? "Ben Okafor" : "Ava Chen")),
                     authorship: .others, timestamp: ServerInstant(milliseconds: Int64(record.sent.timeIntervalSince1970 * 1_000)), time: "9:00 AM",

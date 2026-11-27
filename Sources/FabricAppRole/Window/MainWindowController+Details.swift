@@ -401,6 +401,9 @@ extension MainWindowController {
         sheet.schedule = { duration, fire in toasts(duration, fire) }
         let height = window?.frame.height ?? DetailsMetrics.sheetMaxHeight + DetailsMetrics.sheetWindowMargin
         let sheetWindow = sheet.makeWindow(windowHeight: height)
+        if let window {
+            sheet.follow(parent: window)
+        }
         _ = sheet.view
         sheet.members.avatars = session.avatars
         // The feed takes everything that shapes a row (presence, trust, the filter) before it hands on its first rows,
@@ -1416,20 +1419,25 @@ package enum DetailsPlan {
     }
 
     /// The About tab of a room or group (3.13.2), in Slack's channel details order: the name in a card of its own; the
-    /// topic and the address with Leave (or Forget) ending that card, as Slack's topic card ends in Leave channel; then
-    /// the cards Slack has no rows for, as its Files card follows: encryption, preferences, report.
+    /// topic and the address; then the cards Slack has no rows for, as its Files card follows: encryption, preferences,
+    /// report; and last Leave (or Forget) in a card of its own, as Slack's details end with Leave channel (A116).
     static func groupCards(
         name: String, room: RoomId, facts: DetailsRoomFacts, joined: Bool, account: AccountCapabilities, photo: CGImage? = nil,
         switches: DetailsSwitches = .standard, nameGlyph: DetailsValueGlyph? = nil, earlier: PredecessorOffer? = nil
     ) -> [DetailsCard] {
         let identity = identityRows(name: name, room: room, facts: facts, joined: joined, account: account, photo: photo, nameGlyph: nameGlyph)
         var cards = [DetailsCard(rows: Array(identity.prefix(1)))]
-        var about = Array(identity.dropFirst())
-        if joined {
-            about.append(.action(title: L10n.detailsLeave(), symbol: nil, isDestructive: true, command: .leave))
-        } else if facts.membership == .held, account.availability(of: .forget) == .offered {
-            about.append(.action(title: L10n.detailsForget(), symbol: nil, isDestructive: true, command: .forget))
-        }
+        let about = Array(identity.dropFirst())
+        // Leave (or Forget), the tab's one destructive action, closes the tab in a card of its own after Report, as
+        // Slack's channel details end with Leave channel: never under the name and topic, nearest the tabs (A116).
+        let departure: DetailsRow? =
+            if joined {
+                .action(title: L10n.detailsLeave(), symbol: nil, isDestructive: true, command: .leave)
+            } else if facts.membership == .held, account.availability(of: .forget) == .offered {
+                .action(title: L10n.detailsForget(), symbol: nil, isDestructive: true, command: .forget)
+            } else {
+                nil
+            }
         if !about.isEmpty {
             cards.append(DetailsCard(rows: about))
         }
@@ -1451,6 +1459,9 @@ package enum DetailsPlan {
         }
         if reportsRooms(account) {
             cards.append(DetailsCard(rows: [.action(title: L10n.detailsReportConversation(), symbol: nil, isDestructive: false, command: .reportConversation)]))
+        }
+        if let departure {
+            cards.append(DetailsCard(rows: [departure]))
         }
         return cards
     }

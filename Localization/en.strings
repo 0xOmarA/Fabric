@@ -5217,6 +5217,30 @@
 /* Date choice of More: messages sent this year. */
 "searchPageMoreThisYear" = "This Year";
 
+/* Date choice of More: opens a sheet choosing the first and the last day searched. */
+"searchPageMoreCustomRange" = "Custom Range…";
+
+/* Title of the sheet Custom Range… opens, over two calendars. */
+"searchRangeTitle" = "Search a date range";
+
+/* What the Custom Range… sheet searches. */
+"searchRangeDetail" = "Shows messages sent on the first day, the last day and every day between.";
+
+/* The button of the Custom Range… sheet that searches the chosen days. */
+"searchRangeConfirm" = "Search";
+
+/* Caption over the Custom Range… sheet's first calendar. */
+"searchRangeFrom" = "From";
+
+/* Caption over the Custom Range… sheet's second calendar. */
+"searchRangeTo" = "To";
+
+/* Accessibility label of the Custom Range… sheet's first calendar. */
+"searchRangeFromCalendar" = "First day searched";
+
+/* Accessibility label of the Custom Range… sheet's second calendar. */
+"searchRangeToCalendar" = "Last day searched";
+
 /* Submenu of More: what a message holds (each chosen one is required). */
 "searchPageMoreHas" = "Has";
 
