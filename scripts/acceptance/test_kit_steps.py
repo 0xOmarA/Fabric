@@ -49,6 +49,8 @@ class ActionWaits(unittest.TestCase):
         self.queries.append(argv[2] if len(argv) > 2 else "")
         self.settings.append(dict(overrides or {}))
         status = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        if status == "not taken":
+            return subprocess.CompletedProcess(command, 4, "", "select did not take: AXError 0; the row is place 1 of 3; the table holds places 2")
         said = {2: "no windows", 3: f"no element matches {argv[2] if len(argv) > 2 else ''}",
                 5: "the app did not answer Accessibility within 5 s", 6: "press refused: not enabled",
                 8: "the app did not answer the press of role=AXButton;exact=Continue within 10 s"}.get(status, "")
@@ -93,6 +95,20 @@ class ActionWaits(unittest.TestCase):
         with self.assertRaises(kit.Fail):
             self.app.select("role=AXCell;label=Other room 3468")
         self.assertEqual(self.calls, ["select"])
+
+    def test_a_select_the_table_did_not_take_asks_again_until_it_holds_the_row(self) -> None:
+        self.answers = ["not taken", "not taken", 0]
+        self.app.select("role=AXCell;label=Unread room 9c78")
+        self.assertEqual(self.calls, ["select", "select", "select"])
+
+    def test_a_select_the_table_never_takes_fails_naming_the_wait_and_the_places(self) -> None:
+        self.answers = ["not taken"]
+        with mock.patch.object(kit, "TARGET_WAIT", 0.3):
+            with self.assertRaises(kit.Fail) as failure:
+                self.app.select("role=AXCell;label=Unread room 9c78")
+        self.assertGreater(len(self.calls), 1)
+        self.assertRegex(str(failure.exception), r"waited \d+\.\d s for the table to take Unread room 9c78 \(TARGET_WAIT 0\.3 s\)")
+        self.assertIn("the table holds places 2", str(failure.exception))
 
     def test_a_press_the_busy_app_did_not_answer_is_not_sent_again(self) -> None:
         self.answers = [8, 0]
