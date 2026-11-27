@@ -43,6 +43,31 @@ struct ComposerSurfaceBehaviourTests {
         #expect(scroll.contentView.bounds.height >= last.rect.maxY)
     }
 
+    /// Ledger C-437: the people list stays where it opened while the person types the query; it hangs from the query's
+    /// "@", not from the moving caret (it slid 9 pt between "@" and "@fi").
+    @Test func suggestionsStayWhereTheyOpenedWhileTyping() async throws {
+        // Arrange
+        let fixture = ComposerControllerFixture(suggestions: ListSuggestions(names: ["Alice", "Alfred", "Bob"]))
+        let window = Self.window()
+        fixture.controller.window = window
+        let surface = ComposerSurfaceTests.surface(fixture)
+        window.contentView?.addSubview(surface)
+        ComposerSurfaceTests.lay(surface)
+        fixture.type("Ask @")
+        await fixture.controller.autocompleteSettled()
+        let opened = fixture.controller.autocompletePanel.frame
+
+        // Act
+        fixture.type("al")
+        await fixture.controller.autocompleteSettled()
+        let typed = fixture.controller.autocompletePanel.frame
+        window.close()
+
+        // Assert
+        #expect(opened.width > 0 && typed.width > 0, "the list did not show: \(opened), \(typed)")
+        #expect(abs(typed.minX - opened.minX) <= 0.5, "the list opened at x \(opened.minX) and moved to \(typed.minX)")
+    }
+
     /// The autocomplete panel sits 6 pt above the composer's glass and shows its rows on the panel: the list fills the
     /// panel edge to edge (Slack's rows have no padding above or below), both 32 pt suggestions are in view and each
     /// row's title starts 16 pt in, where a row without a picture starts it.

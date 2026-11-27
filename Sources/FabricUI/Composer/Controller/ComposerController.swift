@@ -160,7 +160,7 @@ package final class ComposerController: NSObject {
         super.init()
         textView.actions = self
         textView.delegate = self
-        autocomplete.anchor = { [weak self] in self?.caretOnScreen() }
+        autocomplete.anchor = { [weak self] in self?.queryStartOnScreen() ?? self?.caretOnScreen() }
         autocomplete.encrypted = { [weak self] in self?.conversationEncrypted ?? false }
         autocomplete.composerFrame = { [weak self] in self?.observer?.composerFrameOnScreen() }
     }
@@ -333,7 +333,17 @@ package final class ComposerController: NSObject {
         await autocomplete.requestsSettled()
     }
 
-    /// The caret's rectangle on screen, below which the autocomplete popup hangs.
+    /// The start of the query the suggestions complete (its "@", ":" or "/"), on screen: the list hangs from there and
+    /// stays put while the person types, as Slack's does, rather than following the caret (ledger C-437: it slid 9 pt
+    /// sideways between "@" and "@fi").
+    private func queryStartOnScreen() -> NSRect? {
+        guard let window, let start = autocomplete.query?.range.location, let rect = textView.caretRect(at: start) else {
+            return nil
+        }
+        return window.convertToScreen(textView.convert(rect, to: nil))
+    }
+
+    /// The caret's rectangle on screen, below which the autocomplete popup hangs when no query start is known.
     private func caretOnScreen() -> NSRect? {
         guard let window, let caret = textView.caretRect() else {
             return nil

@@ -207,7 +207,7 @@ struct FirstClickTests {
         open.window.pane.navigate(DestinationParser.resolve(Self.elsewhere, in: open.account.key))
         await open.scene.settle { RoomLinksCompositionTests.preview(in: open)?.actionButton.isHidden == false }
         let preview = try #require(RoomLinksCompositionTests.preview(in: open))
-        let window = try #require(open.window.form?.window)
+        let window = try #require(open.window.window)
         window.layoutIfNeeded()
         let close = try #require(Self.views(of: FormButton.self, in: preview.view).first { $0.accessibilityLabel() == FormsCopy.close })
 

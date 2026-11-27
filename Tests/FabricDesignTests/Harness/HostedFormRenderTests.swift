@@ -31,7 +31,8 @@ struct HostedFormRenderTests {
         let folder = RenderRunFolder(url: try TestScratch.newFolder(named: "hosted-form"))
         let guest = LiveCapabilities(AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded)))
         let model = DirectoryModel(directory: UnusedDirectory(), capabilities: guest, time: ManualTimeSource().timeSource)
-        let window = NSWindow(contentViewController: FormHosting.directory(model) {})
+        let page = DirectoryPageController(model: model, server: "", placement: .window(CGSize(width: 820, height: 640)))
+        let window = NSWindow(contentViewController: page)
         window.styleMask = [.titled, .closable, .resizable]
         window.isReleasedWhenClosed = false
         let notice = GuestCopy.needsFullAccount(.searchDirectory)

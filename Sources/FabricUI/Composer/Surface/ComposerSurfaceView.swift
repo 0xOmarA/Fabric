@@ -563,7 +563,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             }
             if refusal == nil {
                 refusal = (chip.content.name, ComposerAttachmentSizeWarning(
-                    limit: ByteCountFormatter.string(fromByteCount: limit, countStyle: .file),
+                    // In the server's own units: a limit of 24 MiB is "24 MB" there, not the "25.2 MB" decimal counting gives.
+                    limit: ByteCountFormatter.string(fromByteCount: limit, countStyle: .binary),
                     explanation: attachmentLimitReason(limit)))
             }
             chip.showFailure(refusal?.warning)

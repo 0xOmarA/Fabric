@@ -473,7 +473,7 @@ struct DirectoryAndSpaceTests {
     }
 
     /// "Join all" asks first, then joins every child not joined yet, one after another, and ends with one report that
-    /// names the room that failed.
+    /// names the room that failed; a queued join is kept apart from the answered ones (C-153).
     @Test func joinAllReportsJoinedQueuedAndFailedOnAManualClock() async {
         // Arrange
         let time = ManualTimeSource()
@@ -508,10 +508,43 @@ struct DirectoryAndSpaceTests {
         #expect(askedBeforeJoin == ["children after -"])
         #expect(state.notice == .joinedAll(JoinAllReport(joined: 1, queued: 1, failed: ["Child 3"])))
         #expect(gateways.asked.filter { $0.hasPrefix("join") } == ["join !c1:example.org", "join !c2:example.org", "join !c3:example.org"])
-        #expect(state.joined == [Self.id("!c1:example.org"), Self.id("!c2:example.org")])
+        #expect(state.joined == [Self.id("!c1:example.org")])
+        #expect(state.queued == [Self.id("!c2:example.org")])
         #expect(state.activity == .idle)
         #expect(time.sleeperCount == 0)
         #expect(model.runningTasks == 0)
+    }
+
+    /// After Join All, a row says Joined only when the server answered its join: a join queued behind the server's
+    /// limit says "Will be joined shortly" and offers no Join, as the report under the list counts it (C-153).
+    @Test func aQueuedJoinIsNeverDrawnAsJoined() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        var script = ScriptedRoomGateways.Script()
+        script.children = { _ in .page(SpaceChildrenPage(children: [Self.child(1), Self.child(2)], nextBatch: nil)) }
+        script.join = { room in room.rawValue == "!c1:example.org" ? .queued : .joined }
+        let model = SpaceExplorerModel(space: Self.id("!space:example.org"), browser: ScriptedRoomGateways(script), time: time.timeSource)
+        let page = SpaceBrowserPageController(model: model, spaceName: "Work", topic: nil)
+        _ = page.view
+        model.load()
+        await model.settled()
+
+        // Act
+        model.joinAll()
+        await model.settled()
+        model.confirmJoinAll()
+        await model.settled()
+        await time.settle()
+        page.view.layoutSubtreeIfNeeded()
+        let queued = try #require(page.roomRows.first { $0.room == "!c1:example.org" })
+        let joined = try #require(page.roomRows.first { $0.room == "!c2:example.org" })
+
+        // Assert
+        #expect(!queued.metaText.contains(FormsCopy.joined), "\(queued.metaText)")
+        #expect(queued.accessibilityLabel()?.contains(FormsCopy.joinQueued) == true, "\(queued.accessibilityLabel() ?? "")")
+        #expect(queued.trailingTitles.isEmpty, "\(queued.trailingTitles)")
+        #expect(joined.metaText.contains(FormsCopy.joined), "\(joined.metaText)")
+        #expect(model.state.notice == .joinedAll(JoinAllReport(joined: 1, queued: 1)))
     }
 
     /// A failed load keeps the children and names the reason, and nothing is left running.

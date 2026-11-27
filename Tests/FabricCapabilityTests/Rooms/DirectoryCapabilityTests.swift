@@ -1,3 +1,4 @@
+import AppKit
 import FabricAppRole
 import FabricCore
 import FabricPresentation
@@ -36,10 +37,11 @@ struct DirectoryCapabilityTests {
             // Act
             try await app.search(name, in: page)
             let listed = page.model.state.rooms.filter { $0.id == room }
-            try await app.pressRowButton(FormsCopy.join, ofRoomNamed: name, in: page)
+            let preview = try await app.preview(ofRoomNamed: name, in: page)
+            let offered = preview.actionButton.title
+            await app.act { CapabilityApp.press(preview.actionButton) }
             try await app.settle("the room joined and listed") {
-                page.model.state.rooms.first { $0.id == room }.map { page.model.offer(for: $0) } == .joined
-                    && (try? app.session.listModel.content.items.contains { $0.id == room }) == true
+                (try? app.session.listModel.content.items.contains { $0.id == room }) == true
             }
 
             // Assert
@@ -48,6 +50,7 @@ struct DirectoryCapabilityTests {
             let history = try await bob.stateHistory(in: room).all("m.room.member", stateKey: alice.userID.rawValue)
             let listedNames = listed.map { $0.name?.revealForDisplay() }
             let listedTopics = listed.map { $0.topic?.revealForDisplay() }
+            #expect(offered == FormsCopy.join)
             #expect(entry.count == 1)
             #expect(listed.map(\.id) == entry.map(\.room))
             #expect(listedNames == entry.map(\.name))

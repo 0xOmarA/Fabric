@@ -317,7 +317,7 @@ nonisolated package enum AppCopy {
     package static func fileNotSent(_ failure: MediaPreparationFailure) -> String {
         switch failure {
         case .unreadable: "Fabric couldn't read this file."
-        case .tooLarge(let limit): "This file is larger than your server accepts (\(ByteCountFormatter.string(fromByteCount: limit, countStyle: .file)))."
+        case .tooLarge(let limit): "This file is larger than the \(ByteCountFormatter.string(fromByteCount: limit, countStyle: .binary)) your server accepts."
         case .storage: "Fabric couldn't prepare this file because there isn't enough space."
         case .cipher: "Fabric couldn't encrypt this file."
         case .locationNotRemovable(.picture): "Fabric couldn't remove where this picture was taken, so it wasn't sent."

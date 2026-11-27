@@ -6354,8 +6354,20 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The room preview sheet: the line when the server refuses to show the room.
     case roomPreviewNotAllowed
 
+    /// The room preview: the line when the server could not be reached to look the conversation up (C-299).
+    case roomPreviewLookupUnreachable
+
+    /// The room preview: the line when the server answered the conversation's lookup with a refusal (C-299).
+    case roomPreviewLookupRefused
+
     /// The room preview sheet: VoiceOver's name for the list of recent messages shown before joining.
     case roomPreviewRecentMessages
+
+    /// The room preview: the quiet line when the room's history was read and holds no messages yet.
+    case roomPreviewNoMessages
+
+    /// The room preview: what VoiceOver reads for the placeholder drawn while the conversation or its messages are read (C-18).
+    case roomPreviewLoading
 
     /// The space browser: a row's context menu item that takes the conversation out of the space.
     case spaceRemoveFromSpace
@@ -10557,7 +10569,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .messageMenuReport:
             return L10nTemplate(segments: [
-                .literal("Report Message…"),
+                .literal("Report message…"),
             ])
         case .detailsApproveRequest:
             return L10nTemplate(segments: [
@@ -17275,9 +17287,25 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("You can't preview this conversation"),
             ])
+        case .roomPreviewLookupUnreachable:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't reach the server to look up this conversation"),
+            ])
+        case .roomPreviewLookupRefused:
+            return L10nTemplate(segments: [
+                .literal("The server didn't answer the lookup of this conversation"),
+            ])
         case .roomPreviewRecentMessages:
             return L10nTemplate(segments: [
                 .literal("Recent messages"),
+            ])
+        case .roomPreviewNoMessages:
+            return L10nTemplate(segments: [
+                .literal("No messages yet"),
+            ])
+        case .roomPreviewLoading:
+            return L10nTemplate(segments: [
+                .literal("Loading the conversation"),
             ])
         case .spaceRemoveFromSpace:
             return L10nTemplate(segments: [
@@ -37587,12 +37615,44 @@ package enum L10n {
         resolver.render(.roomPreviewNotAllowed, arguments: [])
     }
 
+    /// The room preview: the line when the server could not be reached to look the conversation up (C-299).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewLookupUnreachable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewLookupUnreachable, arguments: [])
+    }
+
+    /// The room preview: the line when the server answered the conversation's lookup with a refusal (C-299).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewLookupRefused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewLookupRefused, arguments: [])
+    }
+
     /// The room preview sheet: VoiceOver's name for the list of recent messages shown before joining.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomPreviewRecentMessages(resolver: L10nResolver = .main) -> String {
         resolver.render(.roomPreviewRecentMessages, arguments: [])
+    }
+
+    /// The room preview: the quiet line when the room's history was read and holds no messages yet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewNoMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewNoMessages, arguments: [])
+    }
+
+    /// The room preview: what VoiceOver reads for the placeholder drawn while the conversation or its messages are read (C-18).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewLoading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewLoading, arguments: [])
     }
 
     /// The space browser: a row's context menu item that takes the conversation out of the space.

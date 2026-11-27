@@ -271,9 +271,9 @@ final class ScriptedPrompts: WindowPrompting {
     }
 
     /// Records the choices and picks `conversation` among them, or cancels.
-    func chooseConversation(from choices: [ConversationChoice], on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void)
-        -> ShownPrompt
-    {
+    func chooseConversation(
+        from choices: [ConversationChoice], about message: ForwardSubject?, on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
+    ) -> ShownPrompt {
         conversationChoices.append(choices)
         if let conversation, choices.contains(where: { $0.room == conversation }) {
             answer(.chosen(conversation))
