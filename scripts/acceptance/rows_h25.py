@@ -61,6 +61,8 @@ def h25(t: Row) -> None:
     today = datetime.date.today()
     day = lambda d: d.strftime("%Y-%m-%d")  # noqa: E731
     week = f"after:{day(today - datetime.timedelta(days=7))} before:{day(today + datetime.timedelta(days=1))}"
+    h.open_results(t, app, text)  # the steps above chose Direct Messages Only and Has › File: search the word alone again
+    h.hits(t, app, text, 30)
     sheet = custom_range(t, app, text, None)
     t.note(f"Custom Range…'s sheet reads {sheet}")
     t.check(f"{text} {week}" == field_text(app), f"Search on the sheet's first days wrote “{field_text(app)}”, expected “{text} {week}”")
