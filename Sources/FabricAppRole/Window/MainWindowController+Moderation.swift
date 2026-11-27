@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricAPI
 internal import FabricAccount
 package import FabricCore
 internal import FabricPresentation
@@ -164,7 +165,8 @@ extension MainWindowController {
                         self?.readMembership(of: user, in: room, session: session)
                     }
                     if case .failed(let failure) = result {
-                        ui.inform(Self.refusal(moderation, of: person, invitation: invitation, because: RoomAdminCopy.failure(failure)), on: self?.detailsQuestionWindow)
+                        let said = Self.refusalWords(moderation, of: person, invitation: invitation, because: Self.reason(of: failure))
+                        ui.inform(said.title, detail: said.detail, on: self?.detailsQuestionWindow)
                         // Said once: the failed change leaves the room's lane, so it holds no later change of the room.
                         await dismissal.dismiss(intent)
                     }
@@ -174,11 +176,9 @@ extension MainWindowController {
                 self?.details.pendingModerations.remove(subject)
                 switch error {
                 case .notPermitted(let refused, let denial):
-                    ui.inform(
-                        Self.refusal(
-                            moderation, of: person, invitation: invitation,
-                            because: SlashRefusal(command: refused.command, denial: denial, target: .user(user), names: NoMentionNames()).sentence),
-                        on: self?.detailsQuestionWindow)
+                    let reason = SlashRefusal(command: refused.command, denial: denial, target: .user(user), names: NoMentionNames()).sentence
+                    let said = Self.refusalWords(moderation, of: person, invitation: invitation, because: reason + " " + L10n.moderationRefusedNextStep())
+                    ui.inform(said.title, detail: said.detail, on: self?.detailsQuestionWindow)
                 case .notRecorded(let failure):
                     Log.ui.error("a moderation could not be recorded: \(cases: failure)")
                     ui.inform(RoomAdminCopy.failure(.storage), on: self?.detailsQuestionWindow)
@@ -212,9 +212,17 @@ extension MainWindowController {
         }
     }
 
-    /// What a refused `moderation` of `person` says: the action and the person first, then `reason`, the server's or the
-    /// rules' sentence, so the alert never shows a reason alone with nothing naming what was refused (C-425).
+    /// What a refused `moderation` of `person` says, as one sentence: the action and the person first, then `reason`, the
+    /// server's or the rules' sentence, so the alert never shows a reason alone with nothing naming what was refused
+    /// (C-425).
     package static func refusal(_ moderation: Moderation, of person: UserText, invitation: Bool, because reason: String) -> String {
+        let words = refusalWords(moderation, of: person, invitation: invitation, because: reason)
+        return words.title + " " + words.detail
+    }
+
+    /// The refusal's alert: the title names the action and the person ("Fabric couldn't ban Field Reviewer."), the detail
+    /// under it is `reason` (C-425).
+    package static func refusalWords(_ moderation: Moderation, of person: UserText, invitation: Bool, because reason: String) -> (title: String, detail: String) {
         let refused =
             switch moderation {
             case .kick where invitation: L10n.moderationRefusedCancelInvitation(name: person)
@@ -222,7 +230,17 @@ extension MainWindowController {
             case .ban: L10n.moderationRefusedBan(name: person)
             case .unban: L10n.moderationRefusedUnban(name: person)
             }
-        return refused + " " + reason
+        return (refused, reason)
+    }
+
+    /// Why a moderation the server ended failed, with what to do next when the server refused it for permission: only
+    /// someone allowed to moderate the conversation can do it (C-425).
+    static func reason(of failure: RoomAdminFailure) -> String {
+        let sentence = RoomAdminCopy.failure(failure)
+        if case .connection(.refused(.forbidden)) = failure {
+            return sentence + " " + L10n.moderationRefusedNextStep()
+        }
+        return sentence
     }
 
     /// The line under the reason field of Remove and Ban: "The reason is not encrypted." unless the conversation is known

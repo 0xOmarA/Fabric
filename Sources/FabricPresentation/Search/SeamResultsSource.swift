@@ -503,15 +503,17 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
 
     /// What keeps one conversation's search short, if anything the note can say.
     static func limit(of conversation: SearchConversationCoverage) -> SearchCoverageLimit? {
+        // Messages waiting for their keys name the nearer limit, before how far back the history reaches: they appear once
+        // the keys arrive, and the person can bring them, so a conversation that also has history to fetch reads as waiting
+        // until none is left (the owner's report 12 of 2026-11-22; the lead's rule of 2026-11-27: waiting wins). The note's
+        // "Searched back to …" still counts such a conversation: it reads the report's dates, not this limit.
+        let waiting = conversation.waitingForKeys + conversation.queued
+        if waiting > 0 { return .waitingForKeys(messages: waiting) }
         switch conversation.searchedBack {
         case .back(let instant)?: return .searchedBack(to: TimeFormatter.date(of: instant))
         case .notDownloaded?, .nothing?: return .notDownloaded
         case .all?, nil: break
         }
-        // Messages waiting for their keys name the nearer limit: they appear once the keys arrive, so a conversation that
-        // also has history to fetch reads as waiting until none is left (the owner's report 12 of 2026-11-22).
-        let waiting = conversation.waitingForKeys + conversation.queued
-        if waiting > 0 { return .waitingForKeys(messages: waiting) }
         return conversation.history == .gapsRemain ? .notDownloaded : nil
     }
 

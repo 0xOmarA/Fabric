@@ -6,6 +6,7 @@ import FabricCore
 import FabricJSON
 import FabricNet
 import FabricNotify
+import FabricPresentation
 import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
@@ -198,6 +199,52 @@ struct RoomNotificationsCompositionTests {
         #expect(after?.alertsHidden == true)
         #expect(bellAfter == .hidden)
         #expect(checkedAfter == ["Hide alerts"])
+    }
+
+    /// The server refuses Hide alerts chosen from the bell (403): nothing was saved, so once the refusal is in the
+    /// bell, its menu and the sidebar row show the room's level as the server holds it (alerts shown), and the window
+    /// says that the server refused the change, never that Fabric could not save on the Mac (V2N-24, C-391: the bell
+    /// and the row stayed muted and the alert said only "Fabric could not save this on your Mac.").
+    @Test func aRefusedBellChoiceShowsTheServersLevelAndSaysTheServerRefused() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.sync("s1", global: Self.ruleset()))
+            scene.transport.answer(.get, Self.rulesPath, status: 200, body: Self.ruleset())
+            scene.transport.answer(.put, Self.overridePath, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"Not allowed"}"#)
+        }
+        await open.waitUntilOwned()
+        await open.openRoom(Self.room)
+        let header = open.window.header
+        await open.scene.settle { open.window.notificationLevelMenu() != nil }
+        var shown: [NSMenu] = []
+        header.presentMenu = { menu, _ in shown.append(menu) }
+        let said = open.scene.prompts.informations.count
+
+        // Act
+        header.bell.performClick(nil)
+        let menu = try #require(shown.first)
+        let hide = try #require(menu.items.firstIndex { $0.title == "Hide alerts" })
+        menu.performActionForItem(at: hide)
+        await open.scene.settle { open.scene.prompts.informations.count > said }
+        _ = try await open.scene.waitForIntentStates("sync.sharedDocumentEdit", of: open.account.key, feed: open.session.surface.feed) { states in
+            !states.contains { Self.liveIntentStates.contains($0) }
+        }
+        await open.scene.settled {}
+        let informed = Array(open.scene.prompts.informations.dropFirst(said))
+        let bell = header.content?.alerts
+        let checked = open.window.notificationLevelMenu()?.items.filter { $0.state == .on }.map(\.title)
+        let state = try await open.session.surface.notifications.state(of: Self.room)
+        let row = open.session.list.displayed.first { $0.id == Self.room }
+        await open.close()
+
+        // Assert
+        #expect(open.scene.transport.count(.put, Self.overridePath) >= 1)
+        #expect(!state.alertsHidden)
+        #expect(bell != .hidden, "\(String(describing: bell))")
+        #expect(checked?.contains("Hide alerts") == false, "\(String(describing: checked))")
+        #expect(row?.alerts == .shown, "\(String(describing: row?.alerts))")
+        #expect(informed.count == 1, "\(informed)")
+        #expect(informed.allSatisfy { $0.contains("server") && $0.contains("notification") && !$0.contains("on your Mac") }, "\(informed)")
     }
 
     /// Scripts the server before and after the write `PUT put`: `/sync` and the ruleset answer `before` until the

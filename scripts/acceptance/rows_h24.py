@@ -97,5 +97,14 @@ def h24(t: Row) -> None:
 
     items = choose_conversation(t, app, note, locked[0])
     t.check(set(locked) <= set(items), f"Show Conversations lists both rooms with unreadable messages: {items}")
-    t.check("Verify this Mac or enter your recovery key to read them." in items, "the menu explains how to read those messages")
+    help_line = "Verify this Mac or enter your recovery key to read them."
+    t.check(help_line in items, "the menu explains how to read those messages")
+    # Waiting wins (the owner's report 12 of 2026-11-22, the lead's rule of 2026-11-27): each locked room stands after
+    # the waiting header and its help line, never under Still Downloading, also while its older history still arrives.
+    waiting_header = "Can't Be Read Yet"
+    t.check(waiting_header in items, f"the menu has the {waiting_header!r} group: {items}")
+    if waiting_header in items and help_line in items:
+        start = max(items.index(waiting_header), items.index(help_line))
+        for name in locked:
+            t.check(name in items[start + 1:], f"{name} stands after {waiting_header!r} and its help line: {items}")
     steps.wait_open(t, app, locked[0], 30)

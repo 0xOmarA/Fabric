@@ -186,6 +186,9 @@ package enum SuiteDriverCommands {
                 return Outcome(answer: .failed(64, "this socket writes no pictures"), then: nil)
             }
             return Outcome(answer: SuitePicture.write(named: rest.first, of: application, into: folder), then: nil)
+        case "clicks":
+            // The presses and releases this copy received (`SuiteClicks`), for the driver to know its click arrived.
+            return Outcome(answer: .done(SuiteClicks.counts.line), then: nil)
         case "onscreen":
             let count = windowList(of: application).filter { $0.isVisible && $0.level == .normal }.count
             return Outcome(answer: .done("\(count)\n"), then: nil)

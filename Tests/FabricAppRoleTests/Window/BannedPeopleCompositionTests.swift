@@ -317,14 +317,16 @@ struct BannedPeopleCompositionTests {
         button.performClick(nil)
         await open.scene.settle { !open.scene.prompts.informations.isEmpty }
         let said = open.scene.prompts.informations
+        let titled = open.scene.prompts.titledInformations
         let states = try await open.scene.waitForIntentStates(MembershipKind.id.rawValue, of: open.account.key, feed: open.session.surface.feed) {
             !$0.contains(5)
         }
         await open.close()
 
         // Assert
-        let reason = RoomAdminCopy.failure(.connection(.refused(.forbidden)))
+        let reason = RoomAdminCopy.failure(.connection(.refused(.forbidden))) + " " + L10n.moderationRefusedNextStep()
         #expect(said == [MainWindowController.refusal(.unban, of: UserText("Bob Stone"), invitation: false, because: reason)], "\(said)")
+        #expect(titled == [[L10n.moderationRefusedUnban(name: UserText("Bob Stone")), reason]], "the refusal names the action and person in its title (C-425): \(titled)")
         #expect(!states.contains(5), "the refused unban stayed failed on the room's lane: \(states)")
     }
 }
