@@ -189,12 +189,13 @@ package final class DetailsSheetHeaderView: ConversationDetailsHeader {
         command(.favourite)
     }
 
-    /// The notifications pill opens the notification level menu under it.
+    /// The notifications pill opens the notification level menu under it, leading edges aligned, as the window's menu card
+    /// (every menu of the window is one; an AppKit pop-up showed nothing from VoiceOver in a window that is not active).
     @objc private func notificationsClicked(_ sender: NSButton) {
         guard case .tabs(let content, _) = mode, let level = content.notifications, let menu = menuFor(level) else {
             return
         }
-        menu.popUp(positioning: nil, at: CGPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+        MenuCard.show(menu, from: sender, placement: .belowLeading)
     }
 
     /// The notification menu the pill opens, each item sending its level.
