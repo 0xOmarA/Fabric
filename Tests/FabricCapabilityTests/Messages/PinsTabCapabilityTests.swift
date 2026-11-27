@@ -34,7 +34,7 @@ struct PinsTabCapabilityTests {
             let window = try app.window
             await app.act { window.header.select(.pins) }
             try await app.settle("the empty Pins tab") { (window.pinsTab?.stateView as? TextStateView) != nil }
-            let emptyBody = (window.pinsTab?.stateView as? TextStateView)?.bodyLabel?.stringValue
+            let emptyBody = (window.pinsTab?.stateView as? TextStateView)?.bodyLabel?.stringValue.replacingOccurrences(of: "\u{00A0}", with: " ")
 
             // Act
             _ = try await bob.pin([first, second], in: room)
