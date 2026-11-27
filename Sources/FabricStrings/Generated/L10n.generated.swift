@@ -4368,6 +4368,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The message menu's item that takes the message off the conversation's pinned messages, in Slack's sentence case (DESIGN.md C65).
     case messageMenuUnpin
 
+    /// The Pins tab card menu's first item: shows the pinned message in the conversation's Messages tab, where it can be replied to and reacted to (C-403).
+    case pinsMenuViewInConversation
+
     /// The message menu's item that shows the event's source, in Slack's sentence case (DESIGN.md C65).
     case messageMenuViewSource
 
@@ -14392,6 +14395,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .messageMenuUnpin:
             return L10nTemplate(segments: [
                 .literal("Unpin from conversation"),
+            ])
+        case .pinsMenuViewInConversation:
+            return L10nTemplate(segments: [
+                .literal("View in conversation"),
             ])
         case .messageMenuViewSource:
             return L10nTemplate(segments: [
@@ -32189,6 +32196,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func messageMenuUnpin(resolver: L10nResolver = .main) -> String {
         resolver.render(.messageMenuUnpin, arguments: [])
+    }
+
+    /// The Pins tab card menu's first item: shows the pinned message in the conversation's Messages tab, where it can be replied to and reacted to (C-403).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pinsMenuViewInConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pinsMenuViewInConversation, arguments: [])
     }
 
     /// The message menu's item that shows the event's source, in Slack's sentence case (DESIGN.md C65).

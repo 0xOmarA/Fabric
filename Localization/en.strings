@@ -4697,6 +4697,9 @@
 /* The message menu's item that takes the message off the conversation's pinned messages, in Slack's sentence case (DESIGN.md C65). */
 "messageMenuUnpin" = "Unpin from conversation";
 
+/* The Pins tab card menu's first item: shows the pinned message in the conversation's Messages tab, where it can be replied to and reacted to (C-403). */
+"pinsMenuViewInConversation" = "View in conversation";
+
 /* The message menu's item that shows the event's source, in Slack's sentence case (DESIGN.md C65). */
 "messageMenuViewSource" = "View source";
 
