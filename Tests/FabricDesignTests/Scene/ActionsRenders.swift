@@ -87,6 +87,8 @@ struct ActionsRenders {
             for person in [CorpusPerson.ava, .ben, .maya] {
                 try await corpus.receipt(of: person, reading: reacted, in: room)
             }
+            let model = try #require(window.timeline.model)
+            try await scene.settle("the three readers in the model") { (await model.readerOrder(of: reacted, excluding: nil))?.count ?? 0 >= 3 }
             var shownSheet: SeenBySheetController?
             window.timeline.showsSeenBy = { sheet in shownSheet = sheet }
             await scene.operate("scene.seenBy") { window.timeline.showSeenBy(reacted, excluding: nil) }
