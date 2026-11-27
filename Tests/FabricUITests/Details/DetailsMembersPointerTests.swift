@@ -225,6 +225,40 @@ struct DetailsMembersPointerTests {
         #expect(needed.height <= label.frame.height + 0.5, "the reason needs \(needed.height) pt at \(label.frame.width) pt, its label is \(label.frame.height) pt")
     }
 
+    /// A member's ⋯ opens the member menu as the window's menu card under it, through the view's own presenter (no test
+    /// recorder), as every menu of the window opens; the AppKit pop-up it used showed nothing in a window that is not the
+    /// active app's (2026-11-27).
+    @Test func aMembersMoreOpensTheMemberMenuAsACard() throws {
+        // Arrange
+        let member = DetailsMember(id: try UserId("@river:example.org"), name: "River Stone", avatar: .person("@river:example.org"))
+        let view = DetailsMembersView { _ in }
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Copy User ID", action: nil, keyEquivalent: "")
+        view.memberMenu = { _ in menu }
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: 600), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let content = Flipped(frame: CGRect(x: 0, y: 0, width: 560, height: 600))
+        window.contentView = content
+        view.frame = content.bounds
+        content.addSubview(view)
+        view.show(DetailsMembersContent(addPeople: false, partial: false, groups: [DetailsMemberGroup(kind: .joined, members: [member])]))
+        window.layoutIfNeeded()
+        view.layoutSubtreeIfNeeded()
+        let row = try #require(view.rows.indices.first { if case .member = view.rows[$0] { true } else { false } })
+        let cell = try #require(Self.cell(row, in: view))
+        cell.layoutSubtreeIfNeeded()
+
+        // Act
+        cell.more.performClick(nil)
+        let card = MenuCard.showing(in: window)
+        let shown = card?.isShown
+        card?.close(.cancelled)
+        window.close()
+
+        // Assert
+        #expect(shown == true, "no menu card in the window after the ⋯")
+    }
+
     /// The rows of `view` that draw the plate.
     static func litRows(_ view: DetailsMembersView) throws -> [Int] {
         try view.rows.indices.filter { try lit($0, in: view) }

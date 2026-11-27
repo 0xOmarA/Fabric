@@ -45,6 +45,27 @@ struct DetailsSheetTests {
         #expect(!row.title.stringValue.contains(room.rawValue))
     }
 
+    /// The header's notifications pill opens its levels as the sheet's menu card, as every menu of the window opens, also
+    /// from VoiceOver's press: the AppKit pop-up it used showed nothing in a window that is not the active app's
+    /// (2026-11-27).
+    @Test func theNotificationsPillOpensItsLevelsAsACard() throws {
+        // Arrange
+        let sheet = DetailsSheetController(content: Self.roomContent(), settings: nil) { _ in }
+        let window = sheet.makeWindow(windowHeight: 900)
+        window.layoutIfNeeded()
+
+        // Act
+        let pressed = sheet.header.notifications.accessibilityPerformPress()
+        let card = MenuCard.showing(in: window)
+        let shown = card?.isShown
+        card?.close(.cancelled)
+        window.close()
+
+        // Assert
+        #expect(pressed)
+        #expect(shown == true, "no menu card in the sheet after the press")
+    }
+
     /// The sheet's window is Slack's channel details modal's 580 pt wide and min(640 pt, the window's height minus
     /// 80 pt) tall, at least 400 pt; it has no visible title or window buttons, since it is attached as a sheet.
     @Test func detailsSheetIsWindowModalAndFiveHundredEightyWide() {
