@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestScratchTesting
 import FabricUI
 import Testing
 
