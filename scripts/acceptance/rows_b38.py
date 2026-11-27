@@ -10,7 +10,8 @@ pressing that opens the sheet "Seen by 25" under "Read up to this message or lat
 Checked against the receipts the server holds (alice's sync): the count in the card, the sheet's title and its number
 of cells agree with them; every reader's name is in exactly one cell; the 20 who read the message itself read "at", the
 5 who read the later one "by". Then a 26th member reads the message while the sheet is open: the footer must say "1 more
-since you opened this", Reload must list them first, and still nobody twice.
+since you opened this", Reload must list them with the newest minute's readers, in name order (the list's order since
+11-24), and still nobody twice.
 
 What the row cannot see: the readers' pictures, the order of equal times, and pages beyond the first (it uses 26
 readers, one page of 200).
@@ -62,6 +63,37 @@ def parse_cell(text: str) -> Optional[Tuple[str, str]]:
     direction marks (`kit.NAME_MARKS`): the app isolates the name and the time ("⁨Reader 23⁩, ⁨by ⁨12:21 PM⁩⁩")."""
     found = CELL.match(text.translate(kit.NAME_MARKS).strip())
     return (found.group("name"), found.group("word")) if found else None
+
+
+def cell_time(text: str) -> Optional[str]:
+    """The time a sheet cell's label shows (“10:00 PM”), the minute the list orders by; None when it reads as no reader."""
+    found = CELL.match(text.translate(kit.NAME_MARKS).strip())
+    return found.group("time") if found else None
+
+
+def natural(name: str) -> List[Any]:
+    """`name` as the app's name order compares it (`localizedStandardCompare`): digits by their value, case ignored."""
+    return [int(part) if part.isdigit() else part.casefold() for part in re.split(r"(\d+)", name)]
+
+
+def newest_first(cells: List[str], newest: str) -> Optional[str]:
+    """What breaks the Seen by order for the reader `newest`, who read last, in the cells after a Reload; None when it
+    holds. Since 11-24 (5bb47077dc, the owner's report of 11-23) the list orders by the minute read, newest first, and
+    people who read in the same minute by name: so `newest` stands among the cells of the first cell's minute, which
+    are in name order, and not after a cell of an earlier minute."""
+    parsed = [(parse_cell(c), cell_time(c)) for c in cells]
+    names = [p[0][0] if p[0] else None for p in parsed]
+    if newest not in names:
+        return f"“{newest}” is not listed"
+    top = parsed[0][1]
+    group = [n for (cell, time_), n in zip(parsed, names) if time_ == top]
+    if newest not in group:
+        return f"“{newest}” is not among the newest minute's readers ({top}: {', '.join(n or '?' for n in group)})"
+    if group != sorted(group, key=lambda n: natural(n or "")):
+        return f"the newest minute's readers are not in name order: {', '.join(n or '?' for n in group)}"
+    if names.index(newest) >= len(group):
+        return f"“{newest}” stands after a reader of an earlier minute"
+    return None
 
 
 def judge_cells(cells: List[str], expected: Dict[str, str]) -> List[str]:
@@ -275,9 +307,9 @@ def b38(t: Row) -> None:
     problems = judge_cells(cells, expected)
     if problems:
         keep_sheet(t, app, sheet, "sheet-after-reload-tree.jsonl")
-    first = parse_cell(cells[0]) if cells else None
-    t.check(first is not None and first[0] == names[late.user_id],
-            f"Reload lists the new reader “{names[late.user_id]}” first (first cell “{cells[0] if cells else ''}”)")
+    order = newest_first(cells, names[late.user_id])
+    t.check(order is None, f"Reload lists the new reader “{names[late.user_id]}” with the newest minute's readers, in "
+                           f"name order (first cell “{cells[0] if cells else ''}”)" + (f": {order}" if order else ""))
     t.check(not problems, "after Reload every reader is listed once, the new one included"
             + (": " + " | ".join(problems) if problems else ""))
     stale = stale_name(sheet, total + 1)
