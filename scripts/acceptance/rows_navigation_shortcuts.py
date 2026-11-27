@@ -18,8 +18,11 @@ def press_keys(app: kit.App, focused: str, *keys: str) -> str:
 
 
 def message_box(room: str) -> str:
-    """The composer of the currently open conversation."""
-    return f"role=AXTextArea;label=Message {room}"
+    """The composer of the currently open conversation `room`, as every row keys into it in-app (A16, C10, K19): by the
+    label's start “Message”. The whole label “Message <room>” led the copy's own driver to a view of the composer that
+    does not take the keyboard ("the window would not give the keyboard to the element's view", on 1b5d9cd66c and
+    ab011f3eb9); the outside wait before each call (`steps.wait_open`) proves which conversation's box it is."""
+    return "role=AXTextArea;label=Message"
 
 
 @row("B54N", "Slack navigation keys focus the switcher, travel through history, and open DMs and Mentions", unlocked=True)
