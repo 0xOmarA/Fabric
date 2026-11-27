@@ -39,7 +39,7 @@ struct FormsRenders {
             ("new-group-step2-space", 2, NewRoomContext(space: Self.scope), nil, ["Who can join", "People in Fabric Design", "Step 2 of 3", "Add to Fabric Design"]),
             ("new-group-step2-address", 2, NewRoomContext(server: "example.org"), nil, ["Who can join", "Anyone", "Address", "#design-review:example.org"]),
             ("new-group-step3", 3, NewRoomContext(), nil, ["People", "Alice Chen", "Step 3 of 3", "Create"]),
-            ("new-group-failed", 3, NewRoomContext(), .failed(.connection(.noAnswer)), ["Try Again", "Step 3 of 3"]),
+            ("new-group-failed", 3, NewRoomContext(), .failed(.connection(.noAnswer)), [RoomAdminCopy.failure(.connection(.noAnswer)), "Create", "Step 3 of 3"]),
             (
                 "new-group-address-taken", 3, NewRoomContext(server: "example.org"), .failed(.connection(.refused(.roomInUse))),
                 ["That address is already taken.", "Change Address", "Step 3 of 3"]
