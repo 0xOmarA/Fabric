@@ -234,6 +234,43 @@ struct AccountSheetEndingTests {
         #expect(sheet.confirmButton?.isEnabled == false)
     }
 
+    /// Forward…'s message stands above the conversations' pop-up, whole and apart from it, and Forward is not the
+    /// default button while it cannot act: it takes Return only once a conversation is chosen (B-76: the disabled
+    /// Forward wore the default button's ring; the message's words were drawn over the pop-up).
+    @Test func forwardsMessageStandsApartAndForwardIsNoDefaultUntilChosen() throws {
+        // Arrange
+        let window = WindowScreenShowTests.recorder()
+        let sheets = QueuedSheets()
+        let screens = [WindowScreenShowTests.farExternal, WindowScreenShowTests.farBuiltin]
+        let prompts = SheetPrompts(sheets: sheets, windows: PromptWindows(screen: WindowScreenPlacement(environment: [:], screens: { screens })))
+        let choices = [ConversationChoice(room: try RoomId("!plans:fabric.test"), name: "Plans"),
+                       ConversationChoice(room: try RoomId("!notes:fabric.test"), name: "Notes")]
+        let preview = MessagePreview(sender: "Noor Haddad", senderID: "@noor:fabric.test", time: "9:23 AM", text: "Travel plans for Tuesday")
+        prompts.chooseConversation(from: choices, about: ForwardSubject(preview: preview, room: nil, avatars: nil), on: window) { _ in }
+        let sheet = try #require(sheets.sheets.first?.contentViewController as? PromptSheet)
+        sheet.view.layoutSubtreeIfNeeded()
+        let card = try #require(Self.views(of: MessageTargetPreviewView.self, in: sheet.view).first)
+        let popUp = try #require(Self.views(of: NSPopUpButton.self, in: sheet.view).first)
+        let cardFrame = sheet.view.convert(card.bounds, from: card)
+        let popUpFrame = sheet.view.convert(popUp.bounds, from: popUp)
+        let keyBefore = sheet.confirmButton?.keyEquivalent
+        let ringBefore = sheet.confirmButton?.drawsFocusRing
+
+        // Act
+        popUp.selectItem(at: popUp.numberOfItems - 1)
+        popUp.sendAction(popUp.action, to: popUp.target)
+        let keyAfter = sheet.confirmButton?.keyEquivalent
+        let enabledAfter = sheet.confirmButton?.isEnabled
+        let ringAfter = sheet.confirmButton?.drawsFocusRing
+
+        // Assert
+        #expect(cardFrame.height >= 40 && cardFrame.width >= 200, "\(cardFrame)")
+        #expect(!cardFrame.intersects(popUpFrame), "\(cardFrame) \(popUpFrame)")
+        #expect(keyBefore == "" && ringBefore == false, "\(String(describing: keyBefore)) \(String(describing: ringBefore))")
+        #expect(ringAfter == true)
+        #expect(enabledAfter == true && keyAfter == "\r", "\(String(describing: keyAfter))")
+    }
+
     /// With a run that asks for no display, a prompt asked on a window that is not on screen (closed, miniaturised,
     /// hidden with the app, or never shown) begins its sheet on that window as it is, as it always did: a question, a
     /// question with an option, a message, New Message's and Forward…'s prompts each wait on their sheet, none is
