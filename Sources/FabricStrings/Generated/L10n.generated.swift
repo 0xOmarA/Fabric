@@ -1672,6 +1672,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// A refused ban of a person, before the reason it was refused.
     case moderationRefusedBan
 
+    /// What to do after a moderation the server or the conversation's rules refused for permission.
+    case moderationRefusedNextStep
+
     /// A refused lifting of a person's ban, before the reason it was refused.
     case moderationRefusedUnban
 
@@ -10338,6 +10341,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("Fabric couldn't ban "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("."),
+            ])
+        case .moderationRefusedNextStep:
+            return L10nTemplate(segments: [
+                .literal("Ask someone who moderates this conversation to do it."),
             ])
         case .moderationRefusedUnban:
             return L10nTemplate(segments: [
@@ -24622,6 +24629,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func moderationRefusedBan(name: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.moderationRefusedBan, arguments: [.user(name)])
+    }
+
+    /// What to do after a moderation the server or the conversation's rules refused for permission.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationRefusedNextStep(resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationRefusedNextStep, arguments: [])
     }
 
     /// A refused lifting of a person's ban, before the reason it was refused.
