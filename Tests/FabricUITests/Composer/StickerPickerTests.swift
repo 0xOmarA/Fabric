@@ -504,6 +504,32 @@ struct StickerPickerTests {
         #expect(done == 1)
     }
 
+    /// Ledger V2N-9: twelve packs in a short window open at the first pack, and the list shows whole rows: none is cut
+    /// at its top or foot.
+    @Test(arguments: [CGFloat(480), 800])
+    func packsSheetOpensAtItsFirstPackWithWholeRows(availableHeight: CGFloat) throws {
+        // Arrange
+        let packs = (0..<12).map { index in
+            ManagedPack(id: ImagePackID(room: Self.design, stateKey: "pack\(index)"), state: .available(name: "Pack \(index)", room: "Design Review", avatar: nil))
+        }
+        let controller = ManagePacksViewController(packs: packs, images: RecordingInlineImages(delivering: nil), availableHeight: availableHeight)
+
+        // Act
+        let sheet = try #require(controller.view as? FormSheetView)
+        sheet.setFrameSize(sheet.fittingSize)
+        sheet.layoutSubtreeIfNeeded()
+        let list = controller.list
+        let visible = list.contentView.documentVisibleRect
+        let document = try #require(list.documentView)
+        let firstRow = try #require(controller.rows.first)
+        let firstFrame = firstRow.convert(firstRow.bounds, to: document)
+
+        // Assert
+        #expect(visible.contains(firstFrame), "the first pack \(firstFrame) is not whole in \(visible)")
+        let rows = visible.height / ManagePacksViewController.rowHeight
+        #expect(abs(rows - rows.rounded()) < 0.01, "the list shows \(rows) rows")
+    }
+
     /// The empty modal retains the common width, heading, dismiss control and primary action.
     @Test func emptyPackSheetUsesTheSharedModalControls() throws {
         // Arrange

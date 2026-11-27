@@ -612,17 +612,16 @@ struct RoomFormBehaviourTests {
     @Test func pagesCloseFromTheirButtonAndEscape() {
         // Arrange
         var closed: [String] = []
-        let directory = FormHosting.directory(DirectoryModel(directory: ScriptedRoomGateways(), time: ManualTimeSource().timeSource), server: "example.org") {
-            closed.append("directory")
-        }
-        let space = FormHosting.spaceExplorer(SpaceExplorerModel(space: Self.room, browser: ScriptedRoomGateways(), time: ManualTimeSource().timeSource)) {
-            closed.append("space")
-        }
+        let model = DirectoryModel(directory: ScriptedRoomGateways(), time: ManualTimeSource().timeSource)
+        let directory = DirectoryPageController(model: model, server: "example.org")
+        directory.close = { closed.append("directory") }
+        let space = SpaceBrowserPageController(model: SpaceExplorerModel(space: Self.room, browser: ScriptedRoomGateways(), time: ManualTimeSource().timeSource), spaceName: "", topic: nil, placement: .window(CGSize(width: 820, height: 640)))
+        space.close = { closed.append("space") }
         _ = NSWindow(contentViewController: directory)
         _ = NSWindow(contentViewController: space)
 
         // Act
-        for page in [directory, space] {
+        for page in [directory as NSViewController, space] {
             Self.press(Self.views(of: FormButton.self, in: page.view).first { $0.accessibilityLabel() == FormsCopy.close })
             page.cancelOperation(nil)
         }

@@ -376,6 +376,32 @@ struct SearchPanelWindowTests {
         #expect(afterSecond == ("", false))
     }
 
+    /// ↓ in the field after Return showed the results, with no suggestions open, hands the keyboard to the results and
+    /// chooses the first one, as ↓ chooses the first suggestion (B-126). Fails if ↓ only moves the field's caret, so the
+    /// keyboard never reaches the results without a Tab nothing marks.
+    @Test func downAfterTheResultsShowChoosesTheFirstResult() async throws {
+        // Arrange
+        let (open, field) = try await Self.launch(rooms: 2, messages: 2)
+        await Self.focus(open, field)
+        await Self.type("message", open, field)
+        await Self.key(#selector(NSResponder.insertNewline(_:)), open, field)
+        let search = try #require(open.window.search)
+        let page = search.page
+        await open.scene.settle { search.isOpen && !page.cards.isEmpty && field.driver.panel.isHidden }
+        let first = try #require(page.cards.first?.result.record.event)
+
+        // Act
+        let taken = await Self.key(#selector(NSResponder.moveDown(_:)), open, field)
+        let keyboard = open.window.window?.firstResponder
+        let chosen = page.chosen
+        await open.close()
+
+        // Assert
+        #expect(taken)
+        #expect(keyboard === page.document)
+        #expect(chosen == first)
+    }
+
     /// The owner's report of 2026-11-23 ("the search bar at the top always sits above everything"): the open panel meets
     /// none of the toolbar's back, forward and Help controls, at the smallest window and at 1200 x 800. Fails if the
     /// panel's 12 pt margin runs over a control where the band leaves the field less room (at 620 pt it ran 5 pt under

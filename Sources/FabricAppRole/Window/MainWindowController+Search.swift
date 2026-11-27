@@ -177,6 +177,10 @@ extension MainWindowController {
         }
         field.focusEntered = { [weak self] previous in
             guard let self else { return }
+            if MediaViewer.showing(in: window) != nil {
+                giveSearchTheWindowFromTheViewer()
+                return
+            }
             if let search = self.search, search.isOpen { search.page.closePopover() }
             noteSearchFocus(from: previous)
         }
@@ -186,6 +190,13 @@ extension MainWindowController {
         }
         field.onSubmit = { [weak self] text in
             self?.openSearch(text)
+        }
+        field.onDownToResults = { [weak self] in
+            guard let self, let search = self.search, search.isOpen, !search.page.cards.isEmpty,
+                self.window?.makeFirstResponder(search.page.document) == true
+            else { return false }
+            search.page.step(1)
+            return true
         }
         field.onOpenConversation = { [weak self] room in
             self?.closeSearch(restore: false)
@@ -394,6 +405,7 @@ extension MainWindowController {
 
     /// Opens the results page for `text`, using the conversation and other filters written into the query.
     func openSearch(_ text: String, showing kind: SearchResultKind? = nil) {
+        closeRoomBrowser()
         guard let session, let search else {
             return
         }
@@ -469,6 +481,20 @@ extension MainWindowController {
             if let view = view.view, let content = window.contentView, view.isDescendant(of: content) {
                 window.makeFirstResponder(view)
             }
+        }
+    }
+
+    /// The search field took the keyboard while the media viewer showed (a click into it): search never stacks over the
+    /// viewer, so the viewer closes, as it does for ⌘F, and the field takes the keyboard back from the conversation the
+    /// viewer hands it to (B-120). One Escape then closes only the suggestions.
+    private func giveSearchTheWindowFromTheViewer() {
+        tasks.onNextTurn { [weak self] in
+            guard let self, let window = self.window, MediaViewer.showing(in: window) != nil else {
+                return
+            }
+            self.closeViewer()
+            window.makeFirstResponder(self.searchField.field)
+            self.searchField.noteFocus()
         }
     }
 
