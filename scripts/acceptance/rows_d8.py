@@ -781,10 +781,11 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
         # The picker searches the emoji's names, as Slack's does; the grid then shows Thumbs Up first, and each emoji is a
         # button named by its name that a press chooses.
         app.set("role=AXTextField;label=Search all emoji", "thumbs up")
-        choice = t.wait("the picker's button “thumbs up sign”", lambda: next(
-            (n for n in app.tree() if n["role"] == "AXButton" and n.get("description", "").lower() == "thumbs up sign"),
-            None), 10)
-        app.press(f"path={choice['path']}")
+        def thumbs_up() -> Optional[Dict[str, Any]]:
+            return next((n for n in app.tree() if n["role"] == "AXButton" and n.get("description", "").lower() == "thumbs up sign"), None)
+        t.wait("the picker's button “thumbs up sign”", thumbs_up, 10)
+        # Found again at the press: the picker's window may be listed anew between a read and the press (gate 87).
+        choice = app.press_found("the picker's “thumbs up sign”", thumbs_up)
         how = f"the picker's {choice['role']} “{choice.get('description')}”, pressed"
         event = wait_new(t, bob, room, alice.user_id, known, f"the reaction after {how}")
         relation = event.get("content", {}).get("m.relates_to", {})
@@ -817,9 +818,10 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
         perform(t, app, theirs, "Reply in Thread")
         composer = t.wait("the thread card's composer", lambda: in_card(app, "AXTextArea", lambda n: True), 15)
         app.set(f"path={composer['path']}", in_thread)
-        button = t.wait("the thread card's Send button",
-                        lambda: in_card(app, "AXButton", lambda n: n.get("description") == "Send"), 10)
-        app.press(f"path={button['path']}")
+        def send_button() -> Optional[Dict[str, Any]]:
+            return in_card(app, "AXButton", lambda n: n.get("description") == "Send")
+        t.wait("the thread card's Send button", send_button, 10)
+        app.press_found("the thread card's Send button", send_button)
     parts.run("thread reply", text_part("the thread reply", in_thread, do_thread))
     if app.find(role="AXButton", exact="Close Thread"):
         app.ax("press", "role=AXButton;exact=Close Thread", check=False)

@@ -32,6 +32,7 @@ class ActionWaits(unittest.TestCase):
 
     def setUp(self) -> None:
         self.calls: list = []
+        self.queries: list = []
         self.settings: list = []
         self.answers: list = []
         self.locked = False
@@ -45,6 +46,7 @@ class ActionWaits(unittest.TestCase):
     def driver(self, argv: list, overrides: object = None, timeout: float = 60, check: bool = False) -> subprocess.CompletedProcess:
         command = argv
         self.calls.append(argv[0])
+        self.queries.append(argv[2] if len(argv) > 2 else "")
         self.settings.append(dict(overrides or {}))
         status = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
         said = {2: "no windows", 3: f"no element matches {argv[2] if len(argv) > 2 else ''}",
@@ -114,6 +116,28 @@ class ActionWaits(unittest.TestCase):
         self.answers = [0]
         self.app.press("role=AXButton;exact=Continue")
         self.assertEqual(self.settings[0].get("AXDRIVE_ACTION_TIMEOUT"), f"{kit.TARGET_WAIT:g}")
+
+    def test_a_press_found_again_meets_the_element_where_the_windows_list_it_now(self) -> None:
+        self.answers = [3, 0]
+        places = iter(["w1/0/0/0/0/0", "w0/0/0/0/0/0"])
+        pressed = self.app.press_found("the suggestion “bob”", lambda: {"path": next(places)})
+        self.assertEqual(self.queries, ["path=w1/0/0/0/0/0", "path=w0/0/0/0/0/0"])
+        self.assertEqual(pressed["path"], "w0/0/0/0/0/0")
+
+    def test_a_press_found_the_app_refuses_fails_at_once(self) -> None:
+        self.answers = [6, 0]
+        with self.assertRaises(kit.Fail) as failure:
+            self.app.press_found("the suggestion “bob”", lambda: {"path": "w0/0/0/0/0/0"})
+        self.assertEqual(self.calls, ["press"])
+        self.assertIn("press refused", str(failure.exception))
+
+    def test_a_press_found_whose_element_never_shows_fails_after_the_wait_unsent(self) -> None:
+        self.answers = [0]
+        with mock.patch.object(kit, "TARGET_WAIT", 0.3):
+            with self.assertRaises(kit.Fail) as failure:
+                self.app.press_found("the suggestion “bob”", lambda: None)
+        self.assertEqual(self.calls, [])
+        self.assertRegex(str(failure.exception), r"waited \d+\.\d s to press the suggestion “bob”")
 
     def test_a_read_that_meets_no_window_is_not_asked_again(self) -> None:
         self.answers = [2, 0]
