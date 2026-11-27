@@ -101,8 +101,8 @@ package enum ShortcutCatalog {
     /// Returns the row's current and shipped labels from the supplied binding store.
     package static func assignment(for command: ShortcutCommand, bindings: ShortcutBindings) -> Assignment {
         Assignment(
-            current: keyLabels(bindings.keys(for: command), pointer: bindings.pointerGesture(for: command)),
-            defaults: keyLabels(command.defaultKeys, pointer: command.pointerDefault),
+            current: keyLabels(bindings.shownKeys(for: command), pointer: bindings.pointerGesture(for: command)),
+            defaults: keyLabels(command.defaultKeys.filter { !command.alternates.contains($0) }, pointer: command.pointerDefault),
             customized: bindings.hasOverride(for: command))
     }
 
@@ -111,7 +111,7 @@ package enum ShortcutCatalog {
         for command: ShortcutCommand, title: String, bindings: ShortcutBindings = .shared
     ) -> String {
         let name = VoiceOverText.withoutKeys(title)
-        let keys = bindings.keys(for: command)
+        let keys = bindings.shownKeys(for: command)
         return keys.isEmpty ? name : name + " " + keyLabels(keys)
     }
 
