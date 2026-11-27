@@ -13,7 +13,8 @@ import Testing
 
 /// Message actions, reactions, replies and threads (DESIGN.md 3.9, C49 to C54) rendered over the design corpus through
 /// `DesignScene`: design-review around its thread root with the reaction pills and the replies bar; the hover bar over a
-/// hovered message, its emoji the account's recent emoji (row 11's `m.recent_emoji`); the thread card open beside the
+/// hovered message, its emoji the account's recent emoji (row 11's `m.recent_emoji`); the reactions list View Reactions
+/// opens on that message, everyone who reacted under each emoji (C-50); the thread card open beside the
 /// conversation, its root tinted with its bar; and the live end with the rich reply's context and quote; each in light
 /// and dark.
 @MainActor
@@ -62,6 +63,25 @@ struct ActionsRenders {
             await scene.operate("scene.unhover") {
                 Self.row(of: reacted, in: window.timeline)?.setHovering(false)
             }
+            var shownList: ReactionsListController?
+            window.timeline.presentReactions = { list, _ in shownList = list }
+            let reactedItem = try #require(TimelineItem.row(.item(.event(reacted)), in: window.timeline.displayed))
+            await scene.operate("scene.viewReactions") { window.timeline.perform(.viewReactions, on: reactedItem) }
+            try await scene.settle("the reactions list read") { (shownList?.rows.count ?? 0) >= 2 }
+            let list = try #require(shownList)
+            let listSize = list.preferredContentSize
+            let host = NSWindow(contentRect: NSRect(origin: .zero, size: listSize), styleMask: [.borderless], backing: .buffered, defer: true)
+            host.isReleasedWhenClosed = false
+            host.contentViewController = list
+            for appearance in RenderSet.a.appearances {
+                try await ShellRenders.appear(appearance, in: scene)
+                let key = try RenderKey(
+                    surface: "s8", state: "reactions-list", appearance: appearance,
+                    size: DesignSize(width: Int(listSize.width.rounded()), height: Int(listSize.height.rounded())))
+                outputs.append(try await scene.render(RenderRequest(key: key), of: host, into: folder))
+            }
+            host.close()
+            window.timeline.presentReactions = nil
             let timelineKey = try #require(window.timeline.model?.key)
             await scene.operate("scene.openThread") {
                 window.openThread(root, in: timelineKey)
@@ -89,7 +109,7 @@ struct ActionsRenders {
         }
 
         // Assert
-        #expect(run.value.outputs.count == 8)
+        #expect(run.value.outputs.count == 10)
         #expect(run.value.threadRows >= 5)
         let stored = run.value.storedRecentEmoji
         #expect(stored.count >= 3, "row 11 stores \(stored)")
