@@ -119,7 +119,7 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
     /// Gives the sheet's window the height DESIGN sets for a parent `height` tall.
     private func fit(toParentHeight height: CGFloat) {
         let size = NSSize(width: DetailsMetrics.sheetWidth, height: DetailsMetrics.sheetHeight(windowHeight: height))
-        guard let sheetWindow, sheetWindow.contentLayoutRect.size != size else { return }
+        guard let sheetWindow, sheetWindow.contentView?.frame.size != size else { return }
         sheetWindow.setContentSize(size)
     }
 

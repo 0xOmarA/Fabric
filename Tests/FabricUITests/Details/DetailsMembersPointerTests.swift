@@ -181,7 +181,7 @@ struct DetailsMembersPointerTests {
         // Assert
         #expect(heights.count == 2 && heights[0] > DetailsMetrics.memberRow && heights[1] == DetailsMetrics.memberRow, "\(heights)")
         #expect(needed.height <= label.frame.height + 0.5, "the reason needs \(needed.height) pt at \(label.frame.width) pt, its label is \(label.frame.height) pt")
-        #expect(label.frame.width > 150 && label.frame.maxY <= cell.bounds.height, "\(label.frame) in \(cell.bounds)")
+        #expect(label.frame.height > 20 && label.frame.maxY <= cell.bounds.height, "the reason \(label.frame) wraps inside its row \(cell.bounds)")
     }
 
     /// The rows of `view` that draw the plate.

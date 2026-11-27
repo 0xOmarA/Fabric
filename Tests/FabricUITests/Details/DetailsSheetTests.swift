@@ -76,19 +76,19 @@ struct DetailsSheetTests {
         let sheet = DetailsSheetController(content: Self.roomContent(), settings: nil) { _ in }
         let window = sheet.makeWindow(windowHeight: parent.frame.height)
         sheet.follow(parent: parent)
-        let opened = window.contentLayoutRect.height
+        let opened = window.contentView?.frame.height
 
         // Act
         parent.setFrame(CGRect(x: 0, y: 0, width: 760, height: 480), display: false)
-        let shrunk = window.contentLayoutRect.height
+        let shrunk = window.contentView?.frame.height
         parent.setFrame(CGRect(x: 0, y: 0, width: 760, height: 900), display: false)
-        let grown = window.contentLayoutRect.height
+        let grown = window.contentView?.frame.height
         parent.close()
 
         // Assert
         #expect(opened == 640)
-        #expect(shrunk == 400, "\(shrunk)")
-        #expect(grown == 640, "\(grown)")
+        #expect(shrunk == 400, "\(String(describing: shrunk))")
+        #expect(grown == 640, "\(String(describing: grown))")
     }
 
     /// The header holds Slack's 61 pt title row, its 28 pt buttons and its 44 pt tab row; the About body starts under it,

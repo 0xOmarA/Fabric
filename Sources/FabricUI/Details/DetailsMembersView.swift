@@ -54,6 +54,8 @@ package final class DetailsMembersView: DetailsMembersSurface {
     private var pressedRow: Int?
     /// A member cell never shown, which measures request rows (`requestHeight(of:)`).
     private var measuringCell: DetailsMemberCell?
+    /// The column width the request rows were last measured at.
+    private var requestsMeasuredAt: CGFloat?
     /// Asks for the next page of members.
     package var onNearEnd: (@MainActor () -> Void)?
     /// Where members' photos come from; none draws monograms only.
@@ -408,10 +410,15 @@ package final class DetailsMembersView: DetailsMembersSurface {
         super.layout()
         fitMembers(find: findField, results: scrollView, feedbackBottom: layoutFeedback(in:top:))
         let width = bounds.width
-        guard table.tableColumns.first?.width != width else {
+        if table.tableColumns.first?.width != width {
+            table.tableColumns.first?.width = width
+        }
+        // The column follows the table by itself, so the requests are measured again whenever the width they were
+        // measured at is not the column's.
+        guard let measured = table.tableColumns.first?.width, measured != requestsMeasuredAt else {
             return
         }
-        table.tableColumns.first?.width = width
+        requestsMeasuredAt = measured
         let requests = IndexSet(rows.indices.filter { if case .member(let member) = rows[$0] { member.request?.reason != nil } else { false } })
         if !requests.isEmpty {
             RowHeightChange.commit { table.noteHeightOfRows(withIndexesChanged: requests) }
@@ -423,7 +430,9 @@ package final class DetailsMembersView: DetailsMembersSurface {
         let cell = measuringCell ?? DetailsMemberCell(member: member, menu: {})
         measuringCell = cell
         cell.update(member)
-        return cell.fittingHeight(width: table.tableColumns.first?.width ?? bounds.width)
+        let width = table.tableColumns.first?.width ?? bounds.width
+        requestsMeasuredAt = width
+        return cell.fittingHeight(width: width)
     }
 
     /// A click on a member row sends `.member`; Add People sends `.invitePeople`.
