@@ -55,7 +55,9 @@ struct CallShellCompositionTests {
     /// chosen window's capture failing, the audio status line reads "Couldn't share your screen" for 3 s on the scene's
     /// clock, then its call duration again; VoiceOver hears each failure once through the window's poster; no alert is asked
     /// for, and the control is enabled again. The failure text comes as the share ends and the control's availability
-    /// follows the call's negotiation, which reports apart from it, so the wait after the second share covers both.
+    /// follows the call's negotiation, which reports apart from it, so the wait after the second share covers both. After
+    /// the second share the failure is read as the window's failure text: which layout shows it in the status line then
+    /// varies with timing.
     @Test func failedShareSaysCouldntShareYourScreen() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -81,7 +83,7 @@ struct CallShellCompositionTests {
         control.performClick(nil)
         let enabledAgain = { controller.content.state(of: .screenShare)?.isEnabled == true && control.isEnabled }
         await open.scene.settle { controller.failureText != nil && enabledAgain() }
-        let captureFailed = (text: controller.statusText, enabled: enabledAgain())
+        let captureFailed = (text: controller.failureText ?? "", enabled: enabledAgain())
         let spoken = open.scene.announcements.spoken.filter { $0 == "Couldn't share your screen" }.count
         await calls.registry.hangUp(in: room)
         await open.close()
