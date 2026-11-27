@@ -46,7 +46,8 @@ struct RoomStatusStripGalleryTests {
         var width: CGFloat { self == .wrapped || self == .notes ? 330 : 700 }
     }
 
-    /// The strip centers passive copy and reserves stable space for controls and invitation notes.
+    /// The strip centers passive copy and reserves stable space for controls and invitation notes; a caption whose
+    /// column beside its buttons would be under 260 pt takes the bar's width, its buttons on a row under it (V2N-15, V1N-9).
     @Test(arguments: State.allCases, ComponentGalleryAppearance.allCases)
     func standingKeepsItsCopyAndAvailableControls(_ state: State, _ appearance: ComponentGalleryAppearance) throws {
         // Arrange
@@ -82,8 +83,6 @@ struct RoomStatusStripGalleryTests {
         try FrameGalleryPicture.write(pixels, named: "standing-\(state)-\(appearance)")
 
         // Assert
-        // A caption whose column beside its buttons would be under 260 pt takes the bar's width, its buttons on a row
-        // under it (V2N-15, V1N-9).
         let stacked = state == .wrapped || state == .notes
         #expect(pixels.pixelsWide == Int(state.width * 2))
         #expect(strip.caption.frame.minX == (state == .pendingRequest ? 36 : 12))
