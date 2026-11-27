@@ -16,29 +16,48 @@ package enum ShortcutCatalog {
         package let keys: String
         /// Whether Fabric can handle this shortcut.
         package let available: Bool
+        /// The shown keys as key caps: one group per shortcut, each its modifiers then its key (`⌘` `⇧` `#`); empty
+        /// for an action with no assignment.
+        package let caps: [[String]]
     }
 
-    /// Every published shortcut and every assigned Fabric command with no Slack counterpart.
+    /// Every published shortcut Fabric has a command for, and every assigned Fabric command with no Slack counterpart,
+    /// each with the keys it shows: never a reference action Fabric lacks ("Unavailable", V3N-12) and never another
+    /// keyboard layout's version of a shortcut (A143).
     package static func panelRows(
         bindings: ShortcutBindings, commands: [ShortcutCommand] = ShortcutRegistry.commands
     ) -> [Row] {
-        let published = SlackShortcutCensus.rows.map { source in
+        let published = SlackShortcutCensus.rows.compactMap { source -> Row? in
             let matching = commands.filter { $0.slackRows.contains(source.id) }
-            let keys = matching.flatMap { bindings.keys(for: $0) }
-            let original = source.keys.replacingOccurrences(of: "&#96;", with: "`")
-                .replacingOccurrences(of: "&#92;", with: "\\")
+            guard let first = matching.first else {
+                return nil
+            }
+            let keys = matching.flatMap { bindings.shownKeys(for: $0) }
             let pointer = matching.compactMap { bindings.pointerGesture(for: $0) }.first
-            let shown = matching.isEmpty ? original : keyLabels(keys, pointer: pointer)
-            let name = matching.first.map(title) ?? shownTitle(source.title)
-            return Row(id: "slack.\(source.id)", section: shownSection(source.section), title: name, keys: shown, available: !matching.isEmpty)
+            return Row(
+                id: "slack.\(source.id)", section: shownSection(source.section), title: title(first), keys: keyLabels(keys, pointer: pointer),
+                available: true, caps: keyCaps(keys, pointer: pointer))
         }
         let further = commands.filter { $0.slackRows.isEmpty }.compactMap { command -> Row? in
-            let keys = bindings.keys(for: command)
+            let keys = bindings.shownKeys(for: command)
             let pointer = bindings.pointerGesture(for: command)
             guard !keys.isEmpty || pointer != nil else { return nil }
-            return Row(id: command.id, section: L10n.shortcutsFurther(), title: title(command), keys: keyLabels(keys, pointer: pointer), available: true)
+            return Row(
+                id: command.id, section: L10n.shortcutsFurther(), title: title(command), keys: keyLabels(keys, pointer: pointer), available: true,
+                caps: keyCaps(keys, pointer: pointer))
         }
         return published + further
+    }
+
+    /// `keys` and `pointer` as key caps: each shortcut its modifier glyphs, one cap each, then its key.
+    package static func keyCaps(_ keys: [MenuKeyEquivalent], pointer: ShortcutPointerGesture? = nil) -> [[String]] {
+        let glyphs: [(MenuModifiers, String)] = [(.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")]
+        let modifiers = { (held: MenuModifiers) in glyphs.filter { held.contains($0.0) }.map(\.1) }
+        var caps = keys.map { key in modifiers(key.modifiers) + [String(key.display.dropFirst(modifiers(key.modifiers).joined().count))] }
+        if let pointer {
+            caps.append(modifiers(pointer.modifiers) + [L10n.shortcutPointerClick()])
+        }
+        return caps
     }
 
     /// A reference section as the panel heads it: the reference's own section names, never another app's name (A142).
@@ -82,8 +101,8 @@ package enum ShortcutCatalog {
     /// Returns the row's current and shipped labels from the supplied binding store.
     package static func assignment(for command: ShortcutCommand, bindings: ShortcutBindings) -> Assignment {
         Assignment(
-            current: keyLabels(bindings.keys(for: command), pointer: bindings.pointerGesture(for: command)),
-            defaults: keyLabels(command.defaultKeys, pointer: command.pointerDefault),
+            current: keyLabels(bindings.shownKeys(for: command), pointer: bindings.pointerGesture(for: command)),
+            defaults: keyLabels(command.defaultKeys.filter { !command.alternates.contains($0) }, pointer: command.pointerDefault),
             customized: bindings.hasOverride(for: command))
     }
 
@@ -92,7 +111,7 @@ package enum ShortcutCatalog {
         for command: ShortcutCommand, title: String, bindings: ShortcutBindings = .shared
     ) -> String {
         let name = VoiceOverText.withoutKeys(title)
-        let keys = bindings.keys(for: command)
+        let keys = bindings.shownKeys(for: command)
         return keys.isEmpty ? name : name + " " + keyLabels(keys)
     }
 

@@ -7242,8 +7242,8 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Keyboard shortcut settings and help.
     case shortcutsFurther
 
-    /// Keyboard shortcut settings and help.
-    case shortcutsUnsupported
+    /// Between two shortcuts of one action in the keyboard shortcut list: "⌘K or ⌘T".
+    case shortcutsOr
 
     /// Shortcut group for the in-window picture or video viewer.
     case shortcutViewerScope
@@ -18579,9 +18579,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Fabric commands"),
             ])
-        case .shortcutsUnsupported:
+        case .shortcutsOr:
             return L10nTemplate(segments: [
-                .literal("Unavailable"),
+                .literal("or"),
             ])
         case .shortcutViewerScope:
             return L10nTemplate(segments: [
@@ -40118,12 +40118,12 @@ package enum L10n {
         resolver.render(.shortcutsFurther, arguments: [])
     }
 
-    /// Keyboard shortcut settings and help.
+    /// Between two shortcuts of one action in the keyboard shortcut list: "⌘K or ⌘T".
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func shortcutsUnsupported(resolver: L10nResolver = .main) -> String {
-        resolver.render(.shortcutsUnsupported, arguments: [])
+    package static func shortcutsOr(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsOr, arguments: [])
     }
 
     /// Shortcut group for the in-window picture or video viewer.

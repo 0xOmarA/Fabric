@@ -392,7 +392,8 @@ nonisolated package enum WindowShortcuts {
     /// menuFabricHelp command.
     package static let fabricHelp = ShortcutCommand(
         "window.fabricHelp", title: .key(.menuFabricHelp),
-        keys: ["/", "ö", "・", "'", "à"].map { MenuKeyEquivalent($0, [.command]) }, scope: .application, slackRows: [98],
+        keys: [MenuKeyEquivalent("/", [.command])], alternates: ["ö", "・", "'", "à"].map { MenuKeyEquivalent($0, [.command]) }, scope: .application,
+        slackRows: [98],
         action: .fabric(.showFabricHelp, tag: 0), trace: .windowAndNavigation)
 
     /// The rebuilt Help menu's second label for the same window, with one key assignment on Fabric Help.

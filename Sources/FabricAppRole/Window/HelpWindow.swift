@@ -1,8 +1,10 @@
 package import AppKit
 internal import FabricComponents
+internal import FabricStrings
 internal import FabricUI
 
-/// Help › Fabric Help: the window listing the current assignments from the shortcut registry.
+/// Help › Fabric Help and Help › Keyboard Shortcuts: the window titled Keyboard Shortcuts, listing the current assignments
+/// from the shortcut registry (V3N-12: it was titled "Fabric Help").
 ///
 /// ```swift
 /// let help = HelpWindowController(menu: MainMenuBuilder.build().menu)
@@ -16,7 +18,7 @@ package final class HelpWindowController: NSWindowController {
     package init(menu: NSMenu) {
         lines = Self.lines(of: menu)
         let controller = ShortcutHelpView.controller()
-        let window = ReferenceWindow.make(title: AppCopy.helpTitle, content: controller.view, size: ReferenceWindow.helpSize)
+        let window = ReferenceWindow.make(title: L10n.shortcutsTitle(), content: controller.view, size: ReferenceWindow.helpSize)
         window.contentViewController = controller
         super.init(window: window)
     }

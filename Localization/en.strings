@@ -7744,8 +7744,8 @@
 /* Keyboard shortcut settings and help. */
 "shortcutsFurther" = "Fabric commands";
 
-/* Keyboard shortcut settings and help. */
-"shortcutsUnsupported" = "Unavailable";
+/* Between two shortcuts of one action in the keyboard shortcut list: "⌘K or ⌘T". */
+"shortcutsOr" = "or";
 
 /* Shortcut group for the in-window picture or video viewer. */
 "shortcutViewerScope" = "Media Viewer";

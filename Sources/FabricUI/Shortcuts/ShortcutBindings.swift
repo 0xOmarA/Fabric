@@ -61,6 +61,12 @@ package final class ShortcutBindings {
         overrides[command.id] ?? command.defaultKeys
     }
 
+    /// The keys the menus and the shortcut list show for a command: its own, without the other keyboard layouts'
+    /// versions it also takes (`ShortcutCommand.alternates`); a person's own assignment as they set it.
+    package func shownKeys(for command: ShortcutCommand) -> [MenuKeyEquivalent] {
+        overrides[command.id] ?? command.defaultKeys.filter { !command.alternates.contains($0) }
+    }
+
     /// The keys in effect for a command identity.
     package func keys(for id: String) -> [MenuKeyEquivalent] {
         commands.first { $0.id == id }.map { keys(for: $0) } ?? []
