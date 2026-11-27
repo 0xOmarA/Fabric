@@ -1,6 +1,8 @@
 public import AppKit
 
-/// The C60 status in the composing slot while the room requires another action.
+/// The C60 status in the composing slot while the room requires another action: its caption beside its buttons, or,
+/// for a refusal and wherever that column would be narrower than 260 pt, the caption across the bar and the buttons on
+/// a row under it.
 open class RoomStatusStrip: NSView {
     /// A native control and the size it needs for its resolved title.
     package struct Control {
@@ -36,6 +38,9 @@ open class RoomStatusStrip: NSView {
         static let initialWidth: CGFloat = 400
         /// The upper bound for the native attributed-string measurement.
         static let measureLimit: CGFloat = 1_000
+        /// The narrowest caption column kept beside the buttons; a narrower one takes the bar's width with the buttons
+        /// on a row under it (V2N-15, V1N-9: an inviter's address broke mid-word in a 125 to 250 pt column).
+        static let narrowestBesideButtons: CGFloat = 260
     }
 
     /// The pending mark's symbol size and layout square.
@@ -172,7 +177,7 @@ open class RoomStatusStrip: NSView {
     /// A standard caption fits 44 or 64 pt. An invitation grows to keep its sender and consequence visible.
     package func barHeight(forWidth width: CGFloat) -> CGFloat {
         let height = fittedCaptionHeight(width: captionWidth(in: width))
-        if showsRefusal {
+        if stacks(in: width) {
             let actions = visibleControls.isEmpty ? 0 : Metrics.gap + actionHeight
             return max(Metrics.wrapped, (height + actions + 2 * Metrics.inset).rounded(.up))
         }
@@ -187,11 +192,12 @@ open class RoomStatusStrip: NSView {
         super.layout()
         let width = captionWidth(in: bounds.width)
         let height = fittedCaptionHeight(width: width)
-        let captionY = showsRefusal ? Metrics.inset : (bounds.height - height) / 2
-        let markCenter = showsRefusal ? captionY + Metrics.lineThreshold / 2 : bounds.midY
+        let stacked = stacks(in: bounds.width)
+        let captionY = stacked ? Metrics.inset : (bounds.height - height) / 2
+        let markCenter = stacked ? captionY + Metrics.lineThreshold / 2 : bounds.midY
         statusMark.frame = CGRect(x: Metrics.inset, y: markCenter - markSide / 2, width: markSide, height: markSide)
         caption.frame = CGRect(x: Metrics.inset + markWidth, y: captionY, width: width, height: height)
-        let actionCenter = showsRefusal ? bounds.height - Metrics.inset - actionHeight / 2 : bounds.midY
+        let actionCenter = stacked ? bounds.height - Metrics.inset - actionHeight / 2 : bounds.midY
         var trailing = bounds.width - Metrics.inset
         for control in visibleControls.reversed() {
             let size = control.size()
@@ -216,13 +222,22 @@ open class RoomStatusStrip: NSView {
         caption.cell?.setAccessibilityRole(role)
     }
 
-    /// Measures the caption against the region left by the available controls.
+    /// Measures the caption against the region left by the available controls: the bar's width when it stacks.
     private func captionWidth(in width: CGFloat) -> CGFloat {
-        let available = width - 2 * Metrics.inset - markWidth
-        if showsRefusal { return max(available, 1) }
+        stacks(in: width) ? max(width - 2 * Metrics.inset - markWidth, 1) : max(besideButtons(in: width), 1)
+    }
+
+    /// The caption column beside the visible controls in a bar `width` wide.
+    private func besideButtons(in width: CGFloat) -> CGFloat {
         let buttonWidth = visibleControls.reduce(0) { $0 + $1.size().width }
         let gaps = CGFloat(visibleControls.count) * Metrics.gap
-        return max(available - buttonWidth - gaps, 1)
+        return width - 2 * Metrics.inset - markWidth - buttonWidth - gaps
+    }
+
+    /// Whether the caption takes the bar's width with the controls on a row under it: a refusal always, and any caption
+    /// whose column beside the controls would be narrower than `narrowestBesideButtons`.
+    private func stacks(in width: CGFloat) -> Bool {
+        showsRefusal || (!visibleControls.isEmpty && besideButtons(in: width) < Metrics.narrowestBesideButtons)
     }
 
     /// Reserves the full invitation text after measuring its available column.
