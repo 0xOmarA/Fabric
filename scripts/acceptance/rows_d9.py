@@ -85,7 +85,7 @@ def first_run_sheet(tree: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     """The sheet holding a first-run page, by the page titles it shows."""
     for sheet in (n for n in tree if n.get("role") == "AXSheet"):
         inside = [n for n in tree if n["path"].startswith(sheet["path"] + "/")]
-        if any((n.get("value") or n.get("title")) in steps.FIRST_RUN_TITLES for n in inside):
+        if any((n.get("value") or n.get("title")) in steps.FIRST_RUN_SKIP for n in inside):
             return sheet
     return None
 
