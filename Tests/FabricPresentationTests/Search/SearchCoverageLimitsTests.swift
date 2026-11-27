@@ -26,7 +26,7 @@ struct SearchCoverageLimitsTests {
 
         // Assert
         #expect(limits.map(\.room) == rooms)
-        #expect(limits[0].limit == .notDownloaded)
+        #expect(limits[0].limit == .waitingForKeys(messages: 1), "waiting wins over history not downloaded (lead, 2026-11-27)")
         #expect(limits[1].limit == .waitingForKeys(messages: 2))
         #expect(limits[44].limit == .waitingForKeys(messages: 45))
     }
