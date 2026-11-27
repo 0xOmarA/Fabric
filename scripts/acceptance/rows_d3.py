@@ -308,7 +308,9 @@ def open_details(t: Row, app: kit.App, name: str) -> None:
     """Opens the shown conversation's Details by pressing the header's title (a button labelled with the conversation's
     name and a fixed target; View > Show Details is dropped by a test copy that is never frontmost)."""
     def press() -> bool:
-        title = next((n for n in app.tree() if n["role"] == "AXButton" and name in labels_of(n)), None)
+        # The header's title reads the name, then the room's kind and encryption ("bob …, Private room, Not encrypted").
+        title = next((n for n in app.tree() if n["role"] == "AXButton"
+                      and any(l == name or l.startswith(name + ", ") for l in labels_of(n))), None)
         if not title:
             return False
         result = app.ax("press", f"path={title['path']};role=AXButton", check=False)
