@@ -393,10 +393,11 @@ def part_power(t: Row, s: Scene, app: App) -> App:
 
 
 def report_form(t: Row, app: App, reason: str) -> None:
-    app.wait_for("the report form", 20, role="AXButton", exact="Send Report")
+    # The form's words since 2d9a812027 (2026-11-21): the send button reads Report and the confirmation names the server.
+    app.wait_for("the report form", 20, role="AXButton", exact="Report")
     app.set("role=AXTextField;label=Reason", reason)
-    app.press("role=AXButton;exact=Send Report")
-    steps.wait_shows_anywhere(t, app, "Your report was sent to the server's administrators.", timeout=30)
+    app.press("role=AXButton;exact=Report")
+    steps.wait_shows_anywhere(t, app, "Your report was sent to", timeout=30)
     app.press("role=AXButton;exact=Done")
     close_sheets(t, app)
 
