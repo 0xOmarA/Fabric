@@ -5951,6 +5951,9 @@
 /* Subtitle of Notify for Every Message in the notification level menu. */
 "detailsNotifyEverySubtitle" = "Notify for every new message";
 
+/* Subtitle of Mentions and keywords in the notification level menu of a room whose default notifies for every message. */
+"detailsMentionsSubtitle" = "Only your name and your keywords notify";
+
 /* The notification level menu's item that hides the conversation's alerts. */
 "detailsHideAlerts" = "Hide alerts";
 

@@ -1370,7 +1370,8 @@ extension MainWindowController: MenuBarFacts {
     }
 
     /// The shown conversation's notification level menu, which the header's bell opens (DESIGN.md 3.7.2, 3.13.4): the
-    /// default level, Notify for all new posts where the default is mentions-only, and Hide Alerts, the current level
+    /// default level, Notify for all new posts where the default is mentions-only or Mentions and keywords where it is
+    /// every message, and Hide Alerts, the current level
     /// checked; nil until the room's notification state is read, or where the account may not set a room's level.
     package func notificationLevelMenu() -> NSMenu? {
         guard let state = shownNotificationState else {
