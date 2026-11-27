@@ -102,7 +102,7 @@ def k27(t: Row) -> None:
     problems: List[str] = []
     read = next((n for n in app.tree() if n["role"] == "AXButton" and kit.name_of(n) == "Mark as Read" and n.get("frame")), None)
     if read is not None:
-        # V2N-23: the pointer on Mark as Read, then on a message lower down, then on the message box: the bar follows the
+        # V2N-23: the pointer on Mark as Read, then on a message lower down, then on its row in the list pane: the bar follows the
         # pointer to that message within half a second, and is gone half a second after it leaves the messages (a
         # verifier saw it stay 2.5 s on the row under the banner).
         try:
@@ -125,34 +125,39 @@ def k27(t: Row) -> None:
             time.sleep(0.5)
             target = lower()
             followed = bool(target and bar_cells(app.tree(), frame_of(target)))
-            field = next((n for n in app.tree() if str(n.get("placeholder") or "").startswith("Message") and n.get("frame")), None)
+            # Away to the conversation's own row in the list pane, the cell furthest left naming it: a place away from
+            # every message that is always found (the message box's element is not always in the tree, 1127-140027-ce7d).
+            rows = [n for n in app.tree() if n["role"] == "AXCell" and ROOM in kit.name_of(n) and n.get("frame")]
+            field = min(rows, key=lambda n: frame_of(n)[0]) if rows else None
+            if field is None:
+                raise kit.SetupError("the conversation's row in the list pane is not in the tree")
             moves = (app.received_clicks() or {}).get("moved")
-            if field is not None:
-                app.hover(f"path={field['path']}", real_pointer=True)
+            app.hover(f"path={field['path']}", real_pointer=True)  # not a message: the list pane's row
             time.sleep(0.5)
             counts = app.received_clicks() or {}
             # Whether the move reached the app (`SuiteClicks`: the moves it took off its queue and where the cursor was at
-            # the last), against where the driver sent it: the message box's middle, in screen points from the bottom.
+            # the last), against where the driver sent it: the row's middle, in screen points from the bottom.
             state = hover_state(app)
             height = next((int(part.split()[1]) for part in state.split("; ") if part.startswith("screen-height ")), 0)
-            if field is not None and moves is not None and "moved" in counts:
+            t.note(f"the moves the app counted: before {moves}, after {counts.get('moved')}")
+            if moves is not None and "moved" in counts:
                 box = frame_of(field)
                 sent = (box[0] + box[2] / 2, height - (box[1] + box[3] / 2))
                 last = (counts.get("moved-x", 0), counts.get("moved-y", 0))
                 reached = counts["moved"] > moves and abs(last[0] - sent[0]) <= 3 and abs(last[1] - sent[1]) <= 3
-                t.note(f"the move to the message box: {counts['moved'] - moves} moves reached the app, the last at {last}, "
+                t.note(f"the move to the list pane's row: {counts['moved'] - moves} moves reached the app, the last at {last}, "
                        f"sent to {tuple(round(v) for v in sent)}: {'reached' if reached else 'NOT reached'}")
                 if not reached:
-                    raise kit.SetupError("the real pointer's move to the message box did not reach the app as sent "
+                    raise kit.SetupError("the real pointer's move to the list pane's row did not reach the app as sent "
                                          f"({counts['moved'] - moves} moves, the last at {last}, sent to {sent})")
             left = [frame_of(n) for n in app.tree() if n["role"] == "AXToolbar" and n.get("frame") and frame_of(n)[2] > 0
                     and kit.name_of(n) == "Message Actions"]
-            t.note(f"after Mark as Read: the bar on message 21 {followed}; bars left 0.5 s after the pointer went to the message box: {left}; "
+            t.note(f"after Mark as Read: the bar on message 21 {followed}; bars left 0.5 s after the pointer went to the list pane: {left}; "
                    f"the app's hover: {hover_state(app)}")
             if not followed:
                 problems.append("after the pointer rested on Mark as Read, message 21 under the pointer showed no bar within 0.5 s")
             if left:
-                problems.append(f"0.5 s after the pointer left the messages for the message box, a hover bar still shows at {left}")
+                problems.append(f"0.5 s after the pointer left the messages for the list pane, a hover bar still shows at {left}")
         except kit.Fail as failure:
             problems.append(f"the pointer from Mark as Read to message 21 and away: {str(failure)[:200]}")
         # Found again: the moves above renumber the window's elements (the bar's cells come and go). Pressed with the front
