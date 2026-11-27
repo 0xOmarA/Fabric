@@ -254,17 +254,20 @@ struct AccountSheetEndingTests {
         let cardFrame = sheet.view.convert(card.bounds, from: card)
         let popUpFrame = sheet.view.convert(popUp.bounds, from: popUp)
         let keyBefore = sheet.confirmButton?.keyEquivalent
+        let ringBefore = sheet.confirmButton?.drawsFocusRing
 
         // Act
         popUp.selectItem(at: popUp.numberOfItems - 1)
         popUp.sendAction(popUp.action, to: popUp.target)
         let keyAfter = sheet.confirmButton?.keyEquivalent
         let enabledAfter = sheet.confirmButton?.isEnabled
+        let ringAfter = sheet.confirmButton?.drawsFocusRing
 
         // Assert
         #expect(cardFrame.height >= 40 && cardFrame.width >= 200, "\(cardFrame)")
         #expect(!cardFrame.intersects(popUpFrame), "\(cardFrame) \(popUpFrame)")
-        #expect(keyBefore == "", "\(String(describing: keyBefore))")
+        #expect(keyBefore == "" && ringBefore == false, "\(String(describing: keyBefore)) \(String(describing: ringBefore))")
+        #expect(ringAfter == true)
         #expect(enabledAfter == true && keyAfter == "\r", "\(String(describing: keyAfter))")
     }
 
