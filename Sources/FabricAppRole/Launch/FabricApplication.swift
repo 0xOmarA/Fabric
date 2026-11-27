@@ -82,6 +82,18 @@ package final class FabricApplication: NSApplication {
         keyWindow ?? mainWindow ?? FindStepTarget.steppingWindow(among: windows, from: sender)
     }
 
+    /// Takes the next event as AppKit does; a test copy whose in-app driver listens counts the mouse buttons' presses
+    /// and releases here, where every one the process receives passes, a control's tracking loop's too (`SuiteClicks`).
+    override package func nextEvent(
+        matching mask: NSEvent.EventTypeMask, until expiration: Date?, inMode mode: RunLoop.Mode, dequeue deqFlag: Bool
+    ) -> NSEvent? {
+        let event = super.nextEvent(matching: mask, until: expiration, inMode: mode, dequeue: deqFlag)
+        if deqFlag, let event {
+            SuiteClicks.count(event)
+        }
+        return event
+    }
+
     /// Launches as AppKit does, then answers the quit Apple event itself.
     override package func finishLaunching() {
         super.finishLaunching()
