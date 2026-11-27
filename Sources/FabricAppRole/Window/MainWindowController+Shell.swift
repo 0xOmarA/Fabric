@@ -1378,10 +1378,14 @@ extension MainWindowController: MenuBarFacts {
             return nil
         }
         let (level, levels) = DetailsPlan.notifications(state)
-        let menu = DetailsNotificationMenuBuilder.menu(levels, current: level, title: nil)
+        let saving = pendingNotificationLevel.flatMap { $0.room == session?.shownRoom ? $0.level : nil }
+        let menu = DetailsNotificationMenuBuilder.menu(levels, current: saving ?? level, title: nil)
         for item in menu.items {
             item.target = self
             item.action = #selector(notificationLevelChosen(_:))
+            if let saving, levels.levels.indices.contains(item.tag), levels.levels[item.tag] == saving {
+                item.subtitle = L10n.detailsLevelSaving()
+            }
         }
         return menu
     }
@@ -1404,14 +1408,21 @@ extension MainWindowController: MenuBarFacts {
             return
         }
         let (current, menu) = DetailsPlan.notifications(state)
-        guard menu.levels.indices.contains(sender.tag), menu.levels[sender.tag] != current else {
+        let shown = pendingNotificationLevel.flatMap { $0.room == room ? $0.level : nil } ?? current
+        guard menu.levels.indices.contains(sender.tag), menu.levels[sender.tag] != shown else {
             return
         }
-        let setting = DetailsPlan.setting(for: menu.levels[sender.tag])
+        let chosen = menu.levels[sender.tag]
+        let setting = DetailsPlan.setting(for: chosen)
         let alerts = session.alerts
         let ui = session.ui
+        pendingNotificationLevel = (room, chosen)
         tasks.spawn { [weak self] in
-            if case .failed(let failure) = await alerts.apply(.rule(.room(room, setting))) {
+            let answer = await alerts.apply(.rule(.room(room, setting)))
+            if let self, let pending = self.pendingNotificationLevel, pending.room == room, pending.level == chosen {
+                self.pendingNotificationLevel = nil
+            }
+            if case .failed(let failure) = answer {
                 PressRecording.refused(.notificationLevel, failure, inform: { ui.inform($0, on: self?.window) })
             }
         }

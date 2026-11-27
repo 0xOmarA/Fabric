@@ -5951,6 +5951,9 @@
 /* Subtitle of Notify for Every Message in the notification level menu. */
 "detailsNotifyEverySubtitle" = "Notify for every new message";
 
+/* Subtitle of the notification level menu's item the user chose while the server has not answered the change yet. */
+"detailsLevelSaving" = "Saving…";
+
 /* Subtitle of Mentions and keywords in the notification level menu of a room whose default notifies for every message. */
 "detailsMentionsSubtitle" = "Only your name and your keywords notify";
 
