@@ -293,6 +293,10 @@ open class ContentButtonView: ActionButtonView {
         applyLook()
     }
 
+    /// Hears the button become available or unavailable, after its look changed (a sheet's default action drops its
+    /// focus ring while disabled).
+    package var onEnabledChange: (() -> Void)?
+
     /// A disabled button drops hover and press at the same time it drops its accessible action.
     override public var isEnabled: Bool {
         didSet {
@@ -301,6 +305,7 @@ open class ContentButtonView: ActionButtonView {
                 isTrackingPress = false
             }
             applyLook()
+            if isEnabled != oldValue { onEnabledChange?() }
         }
     }
 

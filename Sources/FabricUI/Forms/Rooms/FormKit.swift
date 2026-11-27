@@ -230,6 +230,8 @@ package class FormButton: ContentButtonView, PointerHoverable {
         didSet {
             guard ringFollowsFocus != oldValue else { return }
             focusRingType = ringFollowsFocus ? .none : .default
+            // A default action that becomes available or unavailable takes or drops its ring at once.
+            onEnabledChange = ringFollowsFocus ? { [weak self] in self?.updateFocusRing() } : nil
             followFocus()
         }
     }
@@ -338,12 +340,15 @@ package class FormButton: ContentButtonView, PointerHoverable {
         updateFocusRing()
     }
 
-    /// A different control or field editor takes the default action's ring away.
+    /// A different control or field editor takes the default action's ring away, and so does the default action's own
+    /// unavailability: a disabled default draws no ring, so it never looks like the action Return takes (B-76: Forward
+    /// wore the ring while no conversation was chosen).
     private func updateFocusRing() {
         guard ringFollowsFocus else { return }
         let responder = FormKit.window(of: self)?.firstResponder as? NSView
-        drawsFocusRing = responder == nil || responder === self
+        drawsFocusRing = isEnabled && (responder == nil || responder === self)
     }
+
 
     /// The style visible when a row's highlight is active.
     package var drawnStyle: ContentButtonStyle {
