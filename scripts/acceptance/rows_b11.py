@@ -527,8 +527,15 @@ def run_b11(t: Row) -> None:
                      lambda: group_with(app, carol.user_id, "Moderator"), 20)
         t.note(f"Make Someone a Moderator or Admin…, {carol.user_id}, Moderator: the server gives her 50 and the "
                f"Roles card reads “{row['description']}”")
-        change = t.wait("Change on carol's row", lambda: button_in(app, row, "Change"), 15)
-        app.press(f"path={change['path']}")
+        # The role row is one element; its Change is the row's named action, as VoiceOver reaches it (SettingsPersonRowView).
+        def carol_change() -> Optional[tuple]:
+            found = group_with(app, carol.user_id, "Moderator")
+            name = next((a for a in ((found or {}).get("actions") or []) if a.startswith("Name:Change")), None)
+            return (found, name) if found and name else None
+        found, name = t.wait("Change on carol's row", carol_change, 15)
+        result = app.ax("action", f"path={found['path']}", name, check=False)
+        if result.returncode not in (0, 4):
+            raise Fail(f"Change on carol's row: {result.stderr.strip()}")
         choose_in_prompt(t, app, "Member", "the role prompt's choice")
         answer_prompt(t, app)
         default = levels_of(bob, room).get("users_default", 0)
