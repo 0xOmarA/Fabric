@@ -45,8 +45,8 @@ struct IdentityServerChoiceOrderTests {
     }
 
     /// Choosing an identity server in Server Settings offers "Let people find me" on Account Information's addresses
-    /// at once, with no reopening (V1N-7: with a server chosen and an email and a phone listed, the card drew no box,
-    /// even after Settings was opened again).
+    /// once the account data holds the choice, with no reopening (V1N-7: with a server chosen and an email and a phone
+    /// listed, the card drew no box, even after Settings was opened again).
     @Test func choosingAServerOffersFindMeOnTheListedAddresses() async throws {
         // Arrange
         let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"), identityServer: #"{"base_url":null}"#)
@@ -70,6 +70,11 @@ struct IdentityServerChoiceOrderTests {
         // Act
         pane.perform(.use(Self.checked))
         await open.scene.settle { transport.count(.put, Self.identityServer) >= 1 }
+        _ = await open.scene.rest()
+        // The server's echo of the choice, as the next sync brings it.
+        transport.answer(.get, "/_matrix/client/v3/sync", status: 200,
+                         body: #"{"next_batch":"s9","account_data":{"events":[{"type":"m.identity_server","content":{"base_url":"\#(Self.checked)"}}]}}"#)
+        await open.scene.settle { contacts.findMe != .noIdentityServer }
         _ = await open.scene.rest()
         let after = contacts.findMe
         await open.close()
