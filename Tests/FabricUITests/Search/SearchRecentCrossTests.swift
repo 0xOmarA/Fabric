@@ -17,7 +17,8 @@ struct SearchRecentCrossTests {
 
     /// Mistake: a press that removes the query on its way down, so a press dragged away still removes it; a release
     /// outside the target removing it; any part of the target outside what the hover fill shows (a rim the pointer
-    /// cannot see), or a point beyond it removing instead of acting on the row.
+    /// cannot see), or a point beyond it removing instead of acting on the row. `hitTest` takes its point in the row's
+    /// superview: the row's left edge plus the point's x, on the row's middle, where the cross sits.
     @Test func theCrossRemovesOnlyOnAReleaseInsideTheTargetItShows() throws {
         // Arrange
         let bench = try PanelBench()
@@ -34,8 +35,6 @@ struct SearchRecentCrossTests {
 
         // Act
         let shown = (cross.isHidden, cross.frame.size, cross.isTarget(cross.convert(rim, from: nil)))
-        // hitTest takes its point in the row's superview: the row's left edge plus the point's x, on the row's middle,
-        // where the cross sits.
         let rimHit = row.hitTest(CGPoint(x: row.frame.minX + row.convert(rim, from: nil).x, y: row.frame.midY))
         let beyondHit = row.hitTest(CGPoint(x: row.frame.minX + row.convert(beyond, from: nil).x, y: row.frame.midY))
         cross.mouseDown(with: try Self.event(.leftMouseDown, at: centre, in: bench.window))
