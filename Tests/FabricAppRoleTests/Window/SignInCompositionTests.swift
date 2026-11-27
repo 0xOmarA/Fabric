@@ -27,7 +27,8 @@ struct SignInCompositionTests {
     /// Slack shows its sign-in page, and the rail and split view under it hidden, so neither VoiceOver nor the key-view
     /// loop reaches what the page covers; a password sign-in creates the account,
     /// whose store custody finds usable and whose creation transaction seeded the bootstrap checklist, and the window
-    /// shows its room list, its rail and its toolbar in place of the page, and its card the first-conversation actions.
+    /// shows its room list, its rail and its toolbar in place of the page, and its card the first-conversation actions
+    /// (C-11: the card stayed blank once the first run handed the window over).
     /// A new account's server: no key backup and no published keys, so first run can read the account's security.
     @Test func passwordSignInOnAnEmptyMacCreatesTheAccountAndShowsIt() async throws {
         // Arrange
@@ -91,9 +92,7 @@ struct SignInCompositionTests {
         #expect(hasOnboarding)
         #expect(shownAfterSignIn == [false, false], "the rail and split view stayed hidden after sign-in: \(shownAfterSignIn)")
         #expect(pageAfterSignIn == nil, "the sign-in page stayed over the account's window")
-        // C-11: the new account's card says no conversation is chosen and offers the first-conversation actions; it
-        // stayed blank once the first run handed the window over.
-        #expect(cardShown, "the card after the first run: \(String(describing: card)), status \(String(describing: status))")
+        #expect(cardShown, "C-11: the card stayed blank after the first run: \(String(describing: card)), status \(String(describing: status))")
         #expect(toolbarAfterSignIn.map { if case .hidden = $0 { false } else { true } } == true, "the toolbar stayed hidden")
         #expect(Self.isChoosing(methods), "\(methods)")
         #expect(shown.userId == AppScene.me)
