@@ -979,7 +979,10 @@ package final class ConversationHeaderView: NSView {
         // at least 120 pt, so a narrow header (the thread card open, a result beside the search results) drops the badge
         // rather than truncating the name for a badge it would then hide.
         badge.isHidden = !content.notEncrypted || room - sealWidth - badgeWidth < min(name.frame.width, 120)
-        let nameRoom = (badge.isHidden ? room : room - badgeWidth) - sealWidth
+        let ownRoom = (badge.isHidden ? room : room - badgeWidth) - sealWidth
+        // A topic that shows keeps its reserve beside a long name, the name keeping its floor (C-414).
+        let topicShows = width >= ConversationHeaderChrome.topicCardMinimum && !topic.stringValue.isEmpty
+        let nameRoom = topicShows ? max(min(ownRoom, ConversationHeaderChrome.nameFloor), ownRoom - ConversationHeaderChrome.topicReserve) : ownRoom
         let nameWidth = min(name.frame.width, max(nameRoom, 0))
         name.frame = CGRect(x: x, y: (centre - name.frame.height / 2).rounded(), width: nameWidth, height: name.frame.height)
         let nameInkEnd = nameInkEnd()
@@ -1059,7 +1062,7 @@ package final class ConversationHeaderView: NSView {
         topic.sizeToFit()
         let leading = start + gap - Self.inkStart(of: topic)
         let room = end - gap - leading
-        topic.isHidden = cardWidth < 600 || topic.stringValue.isEmpty || room < Self.topicMinimum
+        topic.isHidden = cardWidth < ConversationHeaderChrome.topicCardMinimum || topic.stringValue.isEmpty || room < Self.topicMinimum
         guard !topic.isHidden else {
             return
         }
