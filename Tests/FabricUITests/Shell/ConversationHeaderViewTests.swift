@@ -608,6 +608,70 @@ struct HeaderInkTests {
         #expect(header.underline.frame.maxX == tabs[0].maxX + 8.5)
     }
 
+    /// Each tab takes a click over the tab row's height, not only on its ink: 12 pt above and below the label's centre
+    /// the header's hit test finds the tab (B-29, B-115: clicks 6 pt above and below Threads chose nothing).
+    @Test func eachTabTakesClicksOverTheRowsHeight() throws {
+        // Arrange
+        let (header, _) = try Self.drawn(ConversationHeaderViewTests.room("!a"))
+        let centre = ConversationHeaderView.height - 1 - ConversationHeaderView.tabCentreAboveHairline
+
+        // Act
+        var misses: [String] = []
+        for tab in header.tabs where !tab.isHidden {
+            for dy in [-12.0, 0, 12] {
+                let point = CGPoint(x: tab.frame.midX, y: centre + dy)
+                if header.hitTest(header.convert(point, to: nil)) !== tab {
+                    misses.append("\(tab.title) at \(dy)")
+                }
+            }
+        }
+
+        // Assert
+        #expect(misses.isEmpty, "\(misses)")
+    }
+
+    /// The bell's menu opens with its trailing edge on the bell's, into the window (A98: a 225 pt menu opened from the
+    /// bell's leading edge hung 125 pt past the window's edge).
+    @Test func theBellsMenuOpensIntoTheWindow() throws {
+        // Arrange
+        let (header, _) = try Self.drawn(ConversationHeaderViewTests.room("!a"))
+        let bell = header.bell
+
+        // Act
+        let origin = ConversationHeaderView.menuOrigin(menuWidth: 225, under: bell)
+        let menuMaxX = bell.convert(CGPoint(x: origin.x + 225, y: 0), to: header).x
+        let bellMaxX = bell.convert(CGPoint(x: bell.bounds.maxX, y: 0), to: header).x
+
+        // Assert
+        #expect(abs(menuMaxX - bellMaxX) <= 0.5, "\(menuMaxX) vs \(bellMaxX)")
+        #expect(menuMaxX <= header.bounds.maxX)
+    }
+
+    /// A pin that arrives while the pointer rests on Files does not move Files under it: the count waits until the
+    /// pointer leaves the tabs, and then Pins shows it with the tabs spaced as before (B-21: Files moved 9 pt).
+    @Test func aPinCountWaitsWhileThePointerRestsOnATab() throws {
+        // Arrange
+        let (header, _) = try Self.drawn(ConversationHeaderViewTests.room("!a"))
+        let files = try #require(header.tabs[3] as? HeaderTabButton)
+        let before = files.frame
+        files.pointerHoverChanged(true)
+
+        // Act
+        header.pinCount = 1
+        header.layoutSubtreeIfNeeded()
+        let hovered = (frame: files.frame, shown: header.shownPinCount)
+        files.pointerHoverChanged(false)
+        header.layoutSubtreeIfNeeded()
+        let left = (frame: files.frame, shown: header.shownPinCount, gap: files.frame.minX - header.tabs[2].frame.maxX)
+
+        // Assert
+        #expect(hovered.frame == before, "\(before) → \(hovered.frame)")
+        #expect(hovered.shown == nil)
+        #expect(left.shown == 1)
+        #expect(left.frame.minX > before.minX, "\(left)")
+        #expect(abs(left.gap - 22) <= 1, "\(left)")
+    }
+
     /// The selected tab's 2 pt underline lies over the hairline, as Slack's (owner/02, channel-header/001): their bottom
     /// edges meet at the header's foot, the hairline's row under the tab is the underline's colour with no grey of the
     /// hairline below it, and the underline's top is 12 pt under the labels' baseline (the ink foot of "Threads", which
