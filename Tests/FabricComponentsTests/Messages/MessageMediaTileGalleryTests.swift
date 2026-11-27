@@ -68,6 +68,57 @@ struct MessageMediaTileGalleryTests {
         #expect(playOnce.frame == CGRect(x: 68, y: 6, width: 24, height: 24))
     }
 
+    /// The play circle over a still animated picture shows the pointer resting on it in its own fill, in light and dark,
+    /// and goes back to rest when the pointer leaves (B-94: in dark nothing of the 24 pt circle changed until a press).
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func thePlayCircleShowsThePointerOnIt(appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let side = MessagePicturePlayButton.side
+        let host = NSView(frame: CGRect(x: 0, y: 0, width: side, height: side))
+        host.wantsLayer = true
+        host.layer?.backgroundColor = NSColor(srgbRed: 0.28, green: 0.47, blue: 0.46, alpha: 1).cgColor
+        let play = MessagePicturePlayButton(image: Self.symbol("play.fill", size: MessagePicturePlayButton.glyph), ink: .white, tooltip: "Play") {
+            .black.withAlphaComponent(0.5)
+        }
+        host.addSubview(play)
+        let entered = try #require(Self.crossing())
+        let exited = try #require(Self.crossing())
+        let rest = try #require(ComponentGallery.bitmap(size: host.frame.size, appearance: appearance) { _ in host })
+
+        // Act
+        play.mouseEntered(with: entered)
+        let hovered = try #require(ComponentGallery.bitmap(size: host.frame.size, appearance: appearance) { _ in host })
+        play.mouseExited(with: exited)
+        let left = try #require(ComponentGallery.bitmap(size: host.frame.size, appearance: appearance) { _ in host })
+
+        // Assert
+        #expect(Self.changed(from: rest, to: hovered) > rest.pixelsWide * rest.pixelsHigh / 4)
+        #expect(Self.changed(from: rest, to: left) == 0)
+    }
+
+    /// A pointer move at the view's origin, standing for a crossing of the circle's edge.
+    private static func crossing() -> NSEvent? {
+        NSEvent.mouseEvent(
+            with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)
+    }
+
+    /// The pixels whose colour moved by more than 1/16 in any channel from `before` to `after`.
+    private static func changed(from before: NSBitmapImageRep, to after: NSBitmapImageRep) -> Int {
+        var count = 0
+        for y in 0..<min(before.pixelsHigh, after.pixelsHigh) {
+            for x in 0..<min(before.pixelsWide, after.pixelsWide) {
+                guard let old = before.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), let new = after.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else {
+                    continue
+                }
+                let moved = [old.redComponent - new.redComponent, old.greenComponent - new.greenComponent, old.blueComponent - new.blueComponent]
+                if moved.contains(where: { abs($0) > 1.0 / 16 }) {
+                    count += 1
+                }
+            }
+        }
+        return count
+    }
+
     /// A symbol with the same native point-scale entry point as the transcript.
     private static func symbol(_ name: String, size: CGFloat) -> NSImage? {
         NSImage(systemSymbolName: name, accessibilityDescription: nil)?
