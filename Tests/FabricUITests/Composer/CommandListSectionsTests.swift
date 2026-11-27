@@ -22,7 +22,7 @@ struct CommandListSectionsTests {
 
         // Act
         popup.show(commands, typed: "", selected: 0, at: placement)
-        let heading = try #require(popup.table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? ComposerCompletionSectionHeader)
+        let heading = try #require(popup.table.view(atColumn: 0, row: try checkedRow(0, of: popup.table.numberOfRows, "the command list"), makeIfNecessary: true) as? ComposerCompletionSectionHeader)
         heading.layoutSubtreeIfNeeded()
         let fadedAtFirst = !popup.moreBelow.isHidden
         var problems: [String] = []
