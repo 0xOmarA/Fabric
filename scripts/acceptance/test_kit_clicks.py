@@ -26,7 +26,10 @@ class Clicks(unittest.TestCase):
         self.answers = [0]
         self.app = self.make(backends.OUTSIDE)
         for patch in (mock.patch.object(kit, "drive", self.driver), mock.patch.object(kit, "windows_unreachable", lambda: False),
-                      mock.patch.object(kit, "alive", lambda pid: True), mock.patch.object(kit.time, "sleep", lambda s: None)):
+                      mock.patch.object(kit, "alive", lambda pid: True), mock.patch.object(kit.time, "sleep", lambda s: None),
+                      # The copy's click count is read through the real in-app driver, which a checkout may not have
+                      # built: these checks are of what is posted, so they read no count (test_click_arrival.py has them).
+                      mock.patch.object(kit.App, "received_clicks", lambda app: None)):
             patch.start()
             self.addCleanup(patch.stop)
 
