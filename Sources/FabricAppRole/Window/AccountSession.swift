@@ -1424,7 +1424,7 @@ package final class AccountSession {
         }
         if let decision = invitationBlocks.value[room] {
             switch decision {
-            case .blockRefused: declineWithoutBlocking(in: room)
+            case .blockRefused, .blockingSlowly: declineWithoutBlocking(in: room)
             case .declineRefused: retryInvitationDecline(in: room)
             case .blocking, .declining: break
             }
@@ -1523,6 +1523,17 @@ package final class AccountSession {
         guard !stopped, drawsInWindow, !acceptsRunning.contains(room), bulkDeclines.value[room] != .pending,
               Self.canBlockInvitation(capabilities.current) else { return }
         setInvitationBlock(.blocking(inviter), in: room)
+        let clock = OpenedClock.continuous(of: surface.time)
+        standingTasks.spawn { [weak self] in
+            // A block the server has not answered after a while says so and offers to decline without it (V3N-9).
+            do throws(CancellationError) {
+                try await clock.sleep(for: InvitationBlockDecision.slowAfter)
+            } catch {
+                return
+            }
+            guard let self, !self.stopped, self.invitationBlocks.value[room] == .blocking(inviter) else { return }
+            self.setInvitationBlock(.blockingSlowly(inviter), in: room)
+        }
         standingTasks.spawn { [weak self] in
             guard let self else { return }
             do {
@@ -1534,9 +1545,9 @@ package final class AccountSession {
                 self.showInvitationRefusal(.blockRefused(inviter, .storage), in: room)
                 return
             }
-            guard !self.stopped, self.invitationBlocks.value[room] == .blocking(inviter) else { return }
+            guard !self.stopped, self.isBlocking(inviter, in: room) else { return }
             let result = await self.surface.ignoredUsers.ignoreAndWait(inviter, capabilities: self.capabilities.current)
-            guard !self.stopped, self.invitationBlocks.value[room] == .blocking(inviter) else { return }
+            guard !self.stopped, self.isBlocking(inviter, in: room) else { return }
             switch result {
             case .accepted: self.runInvitationDecline(inviter, blocked: true, in: room)
             case .failed(let refusal): self.showInvitationRefusal(.blockRefused(inviter, refusal), in: room)
@@ -1545,9 +1556,23 @@ package final class AccountSession {
         }
     }
 
-    /// Sends only the decline after the person explicitly chooses its separate action.
+    /// Whether the block of `inviter` in `room` is still waiting for the server, slowly or not.
+    private func isBlocking(_ inviter: UserId, in room: RoomId) -> Bool {
+        switch invitationBlocks.value[room] {
+        case .blocking(let user)?, .blockingSlowly(let user)?: user == inviter
+        default: false
+        }
+    }
+
+    /// Sends only the decline after the person explicitly chooses its separate action: after a refused block, or while a
+    /// block waits for a server that has not answered.
     func declineWithoutBlocking(in room: RoomId) {
-        guard drawsInWindow, case .blockRefused(let inviter, _) = invitationBlocks.value[room] else { return }
+        let inviter: UserId
+        switch invitationBlocks.value[room] {
+        case .blockRefused(let user, _)?, .blockingSlowly(let user)?: inviter = user
+        default: return
+        }
+        guard drawsInWindow else { return }
         runInvitationDecline(inviter, blocked: false, in: room)
     }
 
