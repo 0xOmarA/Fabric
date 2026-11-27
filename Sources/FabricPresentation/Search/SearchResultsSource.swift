@@ -300,12 +300,14 @@ nonisolated package struct SearchMessageResult: Sendable, Equatable {
     package let authenticity: AuthenticityMark?
     /// The body's style before the full message row is prepared.
     package let bodyStyle: MessageStyle
+    /// The sender's photo in the conversation, which a card drawn from its record alone shows (LEAD-2); nil for none.
+    package let senderPhoto: MxcUri?
 
     /// A message hit of these parts.
     package init(
         record: SearchPageRecord, score: Double, matches: [SearchMatchSpan], senderName: String, context: SearchCardContext, edited: Bool = false,
         files: [SearchAttachment] = [], replies: SearchReplies? = nil, found: SearchFoundWhere = .thisMac, standing: SearchHitStanding = .current,
-        authenticity: AuthenticityMark? = nil, bodyStyle: MessageStyle = .text
+        authenticity: AuthenticityMark? = nil, bodyStyle: MessageStyle = .text, senderPhoto: MxcUri? = nil
     ) {
         self.record = record
         self.score = score
@@ -319,11 +321,12 @@ nonisolated package struct SearchMessageResult: Sendable, Equatable {
         self.standing = standing
         self.authenticity = authenticity
         self.bodyStyle = bodyStyle
+        self.senderPhoto = senderPhoto
     }
 
     /// The sender as a card names them.
     package var sender: SearchSender {
-        SearchSender(user: record.sender, name: senderName)
+        SearchSender(user: record.sender, name: senderName, photo: senderPhoto)
     }
 }
 

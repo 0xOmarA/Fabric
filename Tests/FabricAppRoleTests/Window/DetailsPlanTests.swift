@@ -274,6 +274,27 @@ struct DetailsPlanTests {
         #expect(values(panel.cards) == [false])
     }
 
+    /// Ledger A116: Leave conversation, the About tab's one destructive action, closes the tab in a card of its own after
+    /// Report, with a topic or without one, never under the name and topic nearest the tabs.
+    @Test func leaveClosesAboutInACardOfItsOwn() throws {
+        // Arrange
+        let bare = try Self.facts(power: 0)
+        let withTopic = DetailsRoomFacts(
+            topic: "Launch planning", alias: nil, encryption: .unencrypted, capabilities: bare.capabilities, isSpace: false, membership: .joined,
+            joinedCount: 2, favourite: false, notifications: nil)
+        let leave = L10n.detailsLeave()
+
+        // Act
+        let layouts = [Self.sheet(bare).about, Self.sheet(withTopic).about].map { cards in cards.map { Self.titles([$0]) } }
+
+        // Assert
+        for cards in layouts {
+            #expect(cards.count > 2 && cards.last == [leave], "\(cards)")
+            #expect(!cards.dropLast().joined().contains(leave), "\(cards)")
+        }
+        #expect(layouts[1].dropLast().joined().contains(L10n.detailsReportConversation()) == layouts[0].dropLast().joined().contains(L10n.detailsReportConversation()))
+    }
+
     /// The Name row's Edit link shows only where the user may change the name or the photo (`m.room.name` at 50 here):
     /// absent at power 0, present at 50, and absent again for a guest on a server older than v1.2 (3.13.6).
     @Test func changeNameHiddenWhenNameStateDenied() throws {

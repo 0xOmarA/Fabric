@@ -66,6 +66,31 @@ struct DetailsSheetTests {
         #expect(tall.contentViewController === sheet)
     }
 
+    /// The sheet follows its window: shrunk from 760 to 480 pt the window gets the 400 pt sheet, whose list scrolls
+    /// inside it, instead of keeping 640 pt and hanging 200 pt below the window; grown back, the 640 pt sheet returns
+    /// (C-393).
+    @Test func theSheetFollowsItsWindowsHeight() {
+        // Arrange
+        let parent = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 760, height: 760), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
+        parent.isReleasedWhenClosed = false
+        let sheet = DetailsSheetController(content: Self.roomContent(), settings: nil) { _ in }
+        let window = sheet.makeWindow(windowHeight: parent.frame.height)
+        sheet.follow(parent: parent)
+        let opened = window.contentView?.frame.height
+
+        // Act
+        parent.setFrame(CGRect(x: 0, y: 0, width: 760, height: 480), display: false)
+        let shrunk = window.contentView?.frame.height
+        parent.setFrame(CGRect(x: 0, y: 0, width: 760, height: 900), display: false)
+        let grown = window.contentView?.frame.height
+        parent.close()
+
+        // Assert
+        #expect(opened == 640)
+        #expect(shrunk == 400, "\(String(describing: shrunk))")
+        #expect(grown == 640, "\(String(describing: grown))")
+    }
+
     /// The header holds Slack's 61 pt title row, its 28 pt buttons and its 44 pt tab row; the About body starts under it,
     /// its first card 16 pt down and 28 pt in, and scrolls under the header, which does not move.
     @Test func detailsHeaderStaysWhileTheBodyScrolls() {

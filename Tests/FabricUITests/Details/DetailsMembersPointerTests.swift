@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricStrings
 import Testing
@@ -39,9 +40,11 @@ struct DetailsMembersPointerTests {
     }
 
     /// The tab showing `members` members in a flipped, light window `height` tall, with the hand it shows recorded.
-    static func shown(members: Int, height: CGFloat = 600) throws -> (window: NSWindow, view: DetailsMembersView, record: ShapeRecord) {
+    static func shown(
+        members: Int, height: CGFloat = 600, command: @escaping @MainActor (DetailsCommand) -> Void = { _ in }
+    ) throws -> (window: NSWindow, view: DetailsMembersView, record: ShapeRecord) {
         let record = ShapeRecord()
-        let view = DetailsMembersView { _ in }
+        let view = DetailsMembersView(command: command)
         view.cursor.show = { record.shown.append($0) }
         view.show(try Self.content(members: members))
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: height), styleMask: [.borderless], backing: .buffered, defer: true)
@@ -82,6 +85,103 @@ struct DetailsMembersPointerTests {
         // The row is clear at rest: the plate is the only ink there.
         return drawn.alphaComponent > 0.5 / 255 && abs(drawn.alphaComponent - plate.alphaComponent) <= 2 / 255
             && [drawn.redComponent, drawn.greenComponent, drawn.blueComponent].allSatisfy { $0 < 0.3 }
+    }
+
+    /// The opacity of row `row`'s plate where `lit(_:in:)` reads it, nil for a row not made.
+    static func plateOpacity(_ row: Int, in view: DetailsMembersView) throws -> CGFloat? {
+        guard let rowView = view.table.rowView(atRow: row, makeIfNecessary: false) else {
+            return nil
+        }
+        let bitmap = try #require(rowView.bitmapImageRepForCachingDisplay(in: rowView.bounds))
+        rowView.cacheDisplay(in: rowView.bounds, to: bitmap)
+        let scale = CGFloat(bitmap.pixelsWide) / rowView.bounds.width
+        return bitmap.colorAt(x: Int(16 * scale), y: Int(rowView.bounds.midY * scale))?.usingColorSpace(.sRGB)?.alphaComponent
+    }
+
+    /// Ledger B-83: a press on a member's picture or name, delivered to the view the window's hit test finds there as a
+    /// real click is, holds the row in the pressed fill, darker than the hover's, and that view takes an inactive
+    /// window's first click; the release over the row opens that member, once per press.
+    @Test func aPressOnAMembersPictureOrNameHoldsTheRowAndOpensIt() throws {
+        // Arrange
+        var sent: [DetailsCommand] = []
+        let shown = try Self.shown(members: 6) { sent.append($0) }
+        let view = shown.view
+        let path = PointerPath(window: shown.window)
+        let content = try #require(shown.window.contentView)
+        let rect = view.table.rect(ofRow: 3)
+        let picture = CGPoint(x: rect.minX + DetailsMetrics.sideInset + DetailsMemberRowMetrics.picture / 2, y: rect.midY)
+        let name = CGPoint(x: picture.x + DetailsMemberRowMetrics.picture / 2 + DetailsMemberRowMetrics.gutter + 12, y: rect.midY)
+        let appearance = DesignAppearance(shown.window.effectiveAppearance)
+        let pressedOpacity = try #require(FabricColor.resolved(.rowPressed, in: appearance).color.usingColorSpace(.sRGB)).alphaComponent
+        var readings: [(takesFirstClick: Bool, held: CGFloat?, hovered: CGFloat?)] = []
+
+        // Act
+        for spot in [picture, name] {
+            let point = view.table.convert(spot, to: nil)
+            path.move(to: point)
+            let hovered = try Self.plateOpacity(3, in: view)
+            let hit = try #require(content.hitTest(content.convert(point, from: nil)))
+            let down = try #require(NSEvent.mouseEvent(
+                with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: shown.window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: 1))
+            let up = try #require(NSEvent.mouseEvent(
+                with: .leftMouseUp, location: point, modifierFlags: [], timestamp: 0, windowNumber: shown.window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: 0))
+            let takes = hit.acceptsFirstMouse(for: down)
+            hit.mouseDown(with: down)
+            let held = try Self.plateOpacity(3, in: view)
+            hit.mouseUp(with: up)
+            readings.append((takes, held, hovered))
+        }
+        shown.window.close()
+
+        // Assert
+        for reading in readings {
+            #expect(reading.takesFirstClick, "the view under the pointer refuses the first click")
+            let held = try #require(reading.held)
+            #expect(abs(held - pressedOpacity) <= 2 / 255, "the held row's fill \(held), the pressed fill \(pressedOpacity), hover \(String(describing: reading.hovered))")
+        }
+        #expect(sent == [.member(try UserId("@m1:example.org")), .member(try UserId("@m1:example.org"))], "\(sent)")
+    }
+
+    /// Ledger C-110: a request's reason was cut after about 150 pt beside Approve and Decline. The row grows to hold the
+    /// reason wrapped, up to three lines, every word of a two-line reason inside the label's frame, and a
+    /// request with no reason keeps the standard 60 pt.
+    @Test func aRequestsReasonShowsWholeOnLinesOfItsOwn() throws {
+        // Arrange
+        let reason = "I run the quarterly review and need the notes. Thank you."
+        let asking = [
+            DetailsMember(
+                id: try UserId("@river:example.org"), name: "River Stone", avatar: .person("@river:example.org"),
+                answers: DetailsRequestAnswers(approve: true, decline: true), request: .init(reason: reason, time: "9:41 AM")),
+            DetailsMember(
+                id: try UserId("@sam:example.org"), name: "Sam Lake", avatar: .person("@sam:example.org"),
+                answers: DetailsRequestAnswers(approve: true, decline: true), request: .init(reason: nil, time: "9:42 AM")),
+        ]
+        let view = DetailsMembersView { _ in }
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: 600), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let content = Flipped(frame: CGRect(x: 0, y: 0, width: 560, height: 600))
+        window.contentView = content
+        view.frame = content.bounds
+        content.addSubview(view)
+
+        // Act
+        view.show(DetailsMembersContent(addPeople: false, partial: false, groups: [DetailsMemberGroup(kind: .askedToJoin, members: asking)]))
+        window.layoutIfNeeded()
+        view.layoutSubtreeIfNeeded()
+        let rows = view.rows.indices.filter { if case .member = view.rows[$0] { true } else { false } }
+        let heights = rows.map { view.table.rect(ofRow: $0).height }
+        let cell = try #require(rows.first.flatMap { view.table.view(atColumn: 0, row: $0, makeIfNecessary: true) })
+        cell.layoutSubtreeIfNeeded()
+        let label = try #require(Self.descendants(of: cell).compactMap { $0 as? NSTextField }.first { $0.stringValue == reason })
+        let needed = try #require(label.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: label.frame.width, height: .greatestFiniteMagnitude)))
+        window.close()
+
+        // Assert
+        #expect(heights.count == 2 && heights[0] > DetailsMetrics.memberRow && heights[1] == DetailsMetrics.memberRow, "\(heights)")
+        #expect(needed.height <= label.frame.height + 0.5, "the reason needs \(needed.height) pt at \(label.frame.width) pt, its label is \(label.frame.height) pt")
+        #expect(label.frame.height > 20 && label.frame.maxY <= cell.bounds.height, "the reason \(label.frame) wraps inside its row \(cell.bounds)")
     }
 
     /// The rows of `view` that draw the plate.

@@ -18,11 +18,13 @@ import Testing
 struct RunnerStopTests {
     /// The stand-in test helper. Its wait for the driver's word opens the FIFO again until a read succeeds: the stop also
     /// ends its background `sleep`, whose SIGCHLD can interrupt the open, and a wait that gave up there let the stand-in
-    /// end before the driver looked (6 runs in 20 under load on 2026-11-17, the candidate's failure of 2026-11-16).
+    /// end before the driver looked (6 runs in 20 under load on 2026-11-17, the candidate's failure of 2026-11-16). It
+    /// sets its trap before it writes its pid: the driver stops the run as soon as the pid is there, and a SIGTERM between
+    /// the pid and the trap ended the stand-in unrecorded (the whole unit run of 2026-11-27, 1127-104625-420b).
     static let helper = """
         #!/bin/bash
-        echo $$ > "$PROBE/helper.pid"
         trap 'echo term > "$PROBE/term"; until read -r word < "$PROBE/release"; do :; done; if [ -d "$TMPDIR" ]; then echo present; else echo gone; fi > "$PROBE/folder"; exit 143' TERM
+        echo $$ > "$PROBE/helper.pid"
         while :; do sleep 1 & wait $!; done
 
         """

@@ -24,7 +24,8 @@ struct ProfilePhotoStagingCompositionTests {
     /// sent yet, when the view's task is cancelled: the run answers cancelled, yet the intent stays and so does its staged
     /// picture. Once the name is answered the photo goes out by itself, `avatar_url` is set, and only then is the picture
     /// deleted. (The profile's lane holds only profile edits: before, the photo waited in the account-security lane, and
-    /// this test queued it behind a device removal waiting for its password.)
+    /// this test queued it behind a device removal waiting for its password.) The picture is removed a step after the
+    /// intent's end is committed, so the test waits for that, failing at rest if it stays.
     @Test func photoCancelledWhileQueuedKeepsItsPictureUntilTheIntentEnds() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -56,6 +57,7 @@ struct ProfilePhotoStagingCompositionTests {
             await AccountDepartureCompositionTests.liveIntents(of: ProfilePhotoKind.id, in: parts.readers) == 0 ? true : nil
         }
         let avatarWrites = transport.requests(.put, Self.avatarPath).compactMap(\.json)
+        await open.scene.settle { parts.staging.names().isEmpty }
         let stagedAfterwards = parts.staging.names()
         await open.close()
 
