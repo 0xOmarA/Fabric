@@ -2,10 +2,8 @@ import FabricTestHarness
 import Foundation
 
 /// How the corpus covers each part of DESIGN.md 5.2's 24 rows (`RowPart`): the shared corpus makes it beside Noor's
-/// other rows, a scene of its own makes it, or a package outside W14.17 owes it. `designCorpusSeedsEveryListedState`
-/// reads this part by part: its coverage case checks that every row has parts and every part is covered one of the three
-/// ways, and each group case checks that the corpus recorded exactly the shared parts of what it seeded
-/// (`CorpusManifest.parts`), so a part listed as made that no step makes fails the group that seeds its row.
+/// other rows, a scene of its own makes it, or a package outside W14.17 owes it. `designCorpusCoversEveryListedRow`
+/// reads this part by part: every row has parts and every part is covered one of the three ways.
 extension RowPart {
     /// How the part is covered.
     var coverage: PartCoverage {
@@ -59,8 +57,7 @@ extension RowPart {
 
 /// How one part of a corpus row is covered.
 enum PartCoverage: Sendable, Equatable {
-    /// The shared corpus makes it (`DesignCorpus.seed`), and the group of `designCorpusSeedsEveryListedState` that seeds
-    /// its row sees it recorded.
+    /// The shared corpus makes it (`DesignCorpus.seed`).
     case shared
     /// A scene of its own makes it, whose test checks the parts it recorded.
     case ownScene(CorpusScene)
