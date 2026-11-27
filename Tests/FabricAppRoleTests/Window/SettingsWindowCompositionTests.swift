@@ -445,6 +445,42 @@ struct SettingsWindowCompositionTests {
         #expect(afterShowMore?.failedMore == false)
     }
 
+    /// Words typed in the activity sheet's search show only the rows whose cells hold them; while no row read so far
+    /// does, the sheet reads older pages by itself, so a conversation used once long ago is found without paging by
+    /// hand; clearing the words shows every row again (C-278: an app pop-up and no search).
+    @Test func aSearchReadsOlderActivityUntilARowHoldsItsWords() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.window.openSettings(.agents(request: nil))
+        let panes = try #require(open.window.settings?.panes)
+        let agents = panes.agents
+        var reads: [AgentActivityRequest] = []
+        panes.activityPage = { request, _ in
+            reads.append(request)
+            let newest = request.before == .max
+            let entry = AgentActivityEntry(
+                id: newest ? 25 : 9, at: nil, app: "first", account: AgentActivityCopy.noAccount, action: "Read messages",
+                conversation: newest ? "Lobby" : "Budget review", result: "Done")
+            return AgentActivityPage(entries: [entry], more: newest, apps: [AgentActivityApp(id: "first", name: "First App")])
+        }
+        agents.perform(.showActivity(nil))
+        await open.scene.settle { agents.facts.activity?.entries.map(\.id) == [25] }
+
+        // Act
+        agents.perform(.searchActivity("budget"))
+        await open.scene.settle { agents.facts.activity?.shown.map(\.id) == [9] && agents.facts.activity?.loadingMore == false }
+        let found = agents.facts.activity
+        agents.perform(.searchActivity(""))
+        let cleared = agents.facts.activity?.shown.map(\.id)
+        await open.close()
+
+        // Assert
+        #expect(reads.map(\.before) == [.max, 25])
+        #expect(found?.shown.map(\.conversation) == ["Budget review"])
+        #expect(found?.searchedPages == 1)
+        #expect(cleared == [25, 9])
+    }
+
     /// A cache measurement already in progress stops being current as soon as a new measurement starts.
     @Test func mediaMeasurementRejectsEarlierOutstandingReads() {
         // Arrange

@@ -267,6 +267,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Settings › Agents: the activity sheet's button that reads older activity.
     case agentsShowMore
 
+    /// Settings › Agents: the activity sheet's search field, which shows only the rows holding its words.
+    case agentsActivitySearch
+
+    /// Settings › Agents: the activity sheet while its search reads older activity for rows holding the words.
+    case agentsActivitySearching
+
+    /// Settings › Agents: the activity sheet when no row of the whole log holds the search's words.
+    case agentsActivityNoMatch
+
+    /// Settings › Agents: the activity sheet when no row read so far holds the search's words and older activity remains for Show More.
+    case agentsActivityNoMatchSoFar
+
     /// An activity row's action that opens the conversation it names (Settings › Agents › Activity).
     case agentsShowInConversation
 
@@ -8434,6 +8446,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .agentsShowMore:
             return L10nTemplate(segments: [
                 .literal("Show More"),
+            ])
+        case .agentsActivitySearch:
+            return L10nTemplate(segments: [
+                .literal("Search activity"),
+            ])
+        case .agentsActivitySearching:
+            return L10nTemplate(segments: [
+                .literal("Searching older activity…"),
+            ])
+        case .agentsActivityNoMatch:
+            return L10nTemplate(segments: [
+                .literal("No activity matches “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”."),
+            ])
+        case .agentsActivityNoMatchSoFar:
+            return L10nTemplate(segments: [
+                .literal("No activity read so far matches “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”."),
             ])
         case .agentsShowInConversation:
             return L10nTemplate(segments: [
@@ -20910,6 +20942,40 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func agentsShowMore(resolver: L10nResolver = .main) -> String {
         resolver.render(.agentsShowMore, arguments: [])
+    }
+
+    /// Settings › Agents: the activity sheet's search field, which shows only the rows holding its words.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsActivitySearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsActivitySearch, arguments: [])
+    }
+
+    /// Settings › Agents: the activity sheet while its search reads older activity for rows holding the words.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsActivitySearching(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsActivitySearching, arguments: [])
+    }
+
+    /// Settings › Agents: the activity sheet when no row of the whole log holds the search's words.
+    ///
+    /// - Parameters:
+    ///   - words: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsActivityNoMatch(words: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsActivityNoMatch, arguments: [.plain(words)])
+    }
+
+    /// Settings › Agents: the activity sheet when no row read so far holds the search's words and older activity remains for Show More.
+    ///
+    /// - Parameters:
+    ///   - words: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsActivityNoMatchSoFar(words: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsActivityNoMatchSoFar, arguments: [.plain(words)])
     }
 
     /// An activity row's action that opens the conversation it names (Settings › Agents › Activity).

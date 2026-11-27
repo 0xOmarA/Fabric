@@ -985,10 +985,18 @@ package final class SettingsPanes {
             confirm(confirmation)
         case .showActivity(let filter), .filterActivity(let filter):
             showAgents {
-                $0.activity = AgentActivityFacts(filter: filter, apps: $0.activity?.apps ?? [], rows: .reading)
+                var activity = AgentActivityFacts(filter: filter, apps: $0.activity?.apps ?? [], rows: .reading)
+                activity.search = $0.activity?.search ?? ""
+                $0.activity = activity
                 $0.changeFailed = false
             }
             readActivity(filter: filter, before: .max)
+        case .searchActivity(let words):
+            showAgents {
+                $0.activity?.search = words
+                $0.activity?.searchedPages = 0
+            }
+            searchOlderActivity()
         case .moreActivity:
             if let shown = agents.facts.activity, let cursor = shown.cursorForMore {
                 showAgents {
@@ -1093,7 +1101,24 @@ package final class SettingsPanes {
                 }
                 $0.activity = snapshot
             }
+            if page != nil {
+                searchOlderActivity()
+            }
         }
+    }
+
+    /// Reads the next older page for the search while no row read so far holds its words (C-278), counting the page so
+    /// a search stops by itself after `AgentActivityFacts.searchPageLimit` pages.
+    private func searchOlderActivity() {
+        guard let shown = agents.facts.activity, shown.searchReadsOlder, let cursor = shown.cursorForMore else {
+            return
+        }
+        showAgents {
+            $0.activity?.loadingMore = true
+            $0.activity?.failedMore = false
+            $0.activity?.searchedPages += 1
+        }
+        readActivity(filter: shown.filter, before: cursor)
     }
 
     /// Don't Allow on a review of new abilities: nothing is written, so the app keeps its grants and the new tools stay
