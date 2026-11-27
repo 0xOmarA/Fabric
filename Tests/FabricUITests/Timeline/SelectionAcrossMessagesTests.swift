@@ -36,8 +36,8 @@ struct SelectionAcrossMessagesTests {
             let index = try #require(timeline.displayed.firstIndex { $0.id == .item(.event(try EventId(id))) })
             return try #require(timeline.table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView)
         }
-        let first = rows[0].textView
-        let third = rows[2].textView
+        let first = try checked(0, of: rows, "the three messages' rows").textView
+        let third = try checked(2, of: rows, "the three messages' rows").textView
         let press = first.convert(NSPoint(x: first.bounds.minX + 50, y: first.bounds.midY), to: nil)
         let release = third.convert(NSPoint(x: third.bounds.minX + 60, y: third.bounds.midY), to: nil)
         func event(_ type: NSEvent.EventType, at point: NSPoint) throws -> NSEvent {
@@ -64,7 +64,7 @@ struct SelectionAcrossMessagesTests {
         #expect(selected[1] == "Second message", "\(selected)")
         #expect(selected[2].hasPrefix("Third") && selected[2].count < "Third message ends here".count, "\(selected)")
         #expect(stripDuringDrag)
-        let firstItem = try #require(rows[0].item)
+        let firstItem = try #require(try checked(0, of: rows, "the three messages' rows").item)
         let name = TimelineText.senderName(try #require(TimelineRowHeader.header(of: firstItem.content)).senderLabel)
         #expect(copied == "\(name)\n\(selected[0])\n\n\(name)\n\(selected[1])\n\n\(name)\n\(selected[2])", "\(copied)")
     }
