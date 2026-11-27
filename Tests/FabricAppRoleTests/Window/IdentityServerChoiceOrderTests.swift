@@ -44,6 +44,41 @@ struct IdentityServerChoiceOrderTests {
         #expect(sheet == .entering(problem: nil))
     }
 
+    /// Choosing an identity server in Server Settings offers "Let people find me" on Account Information's addresses
+    /// at once, with no reopening (V1N-7: with a server chosen and an email and a phone listed, the card drew no box,
+    /// even after Settings was opened again).
+    @Test func choosingAServerOffersFindMeOnTheListedAddresses() async throws {
+        // Arrange
+        let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"), identityServer: #"{"base_url":null}"#)
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        ContactFindMeCompositionTests.answerIdentityServer(on: transport)
+        transport.answer(.get, "/_matrix/identity/v2", status: 200, body: "{}")
+        transport.answer(.get, "/_matrix/identity/v2/terms", status: 200, body: #"{"policies":{}}"#)
+        transport.answer(.get, Self.hashDetails, status: 200, body: #"{"algorithms":["sha256"],"lookup_pepper":"pepper"}"#)
+        transport.answer(.post, "/_matrix/identity/v2/lookup", status: 200, body: #"{"mappings":{}}"#)
+        transport.answer(.get, "/_matrix/client/v3/account/3pid", status: 200, body: ContactFindMeCompositionTests.listed(medium: "email", address: "ada@example.org"))
+        transport.keepAccountData(.read, pathPrefix: Self.accountData)
+        transport.keepAccountData(.write, pathPrefix: Self.accountData)
+        let contacts = open.session.settings.contacts
+        await contacts.refresh()
+        let before = contacts.findMe
+        let pane = IdentityServerPane(
+            settings: open.session.settings.identityServer, contacts: contacts, form: { nil },
+            tasks: ModelTasks(census: open.scene.system.census), redraw: {})
+
+        // Act
+        pane.perform(.use(Self.checked))
+        await open.scene.settle { transport.count(.put, Self.identityServer) >= 1 }
+        _ = await open.scene.rest()
+        let after = contacts.findMe
+        await open.close()
+
+        // Assert
+        #expect(before == .noIdentityServer, "\(before)")
+        #expect(after == .offered(try IdentityServerURL(validating: Self.checked)), "\(after)")
+    }
+
     /// The person types a server whose check waits at its `/hash_details`, then chooses None: None is written, and the
     /// earlier check, answered afterwards, writes nothing.
     @Test func anEarlierChoicesCheckWritesNothingAfterNoneWasChosen() async throws {
