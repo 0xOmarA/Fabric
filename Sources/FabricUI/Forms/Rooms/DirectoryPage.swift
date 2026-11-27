@@ -245,6 +245,7 @@ package final class DirectoryPageController: NSViewController {
         if offersSearch {
             let search = FormTextBox(placeholder: FormsCopy.searchRooms(on: server), glyph: .magnifyingglass, height: 28)
             search.onReturn = { [weak self] in self?.searchPressed() }
+            search.onChange = { [weak self] text in self?.model.typed(text) }
             search.onEscape = { [weak self] in self?.escapeFromField() ?? false }
             search.onDown = { [weak self] in self?.focusRow(at: 0) ?? false }
             header.addSubview(search)

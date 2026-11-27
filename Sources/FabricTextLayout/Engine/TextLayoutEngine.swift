@@ -129,7 +129,8 @@ private struct LaidOut {
     init(_ request: LayoutRequest) {
         metrics = StyleMetrics(sheet: request.style)
         width = Double(request.width.points)
-        content = AttributedBuilder.content(for: request)
+        let built = AttributedBuilder.content(for: request)
+        content = request.excerptStart.map { built.excerpt(from: $0) } ?? built
         let boundaries = GraphemeBoundaries(content.text)
         self.boundaries = boundaries
         let highlights = request.searchHighlights?(content.text).map { boundaries.snap($0).utf16Range } ?? []
