@@ -98,8 +98,8 @@ extension RequestCoordinator: RequestSender {
                 wire.outcome,
                 context: ClassificationContext(effect: request.effect, authorization: authorization.used, family: request.family))
             record(verdict, of: request, on: origin, wire: wire)
-            if case .failure(.rejected) = verdict, case .response(let answer) = wire.outcome, let words = AnswerClassifier.refusalWords(of: answer.http) {
-                ServerRefusalWords.record(words, for: wire.trace.id)
+            if case .failure(.rejected) = verdict, case .response(let answer) = wire.outcome, let said = AnswerClassifier.refusalWords(of: answer.http) {
+                ServerRefusalWords.record(said.words, code: said.code, for: wire.trace.id)
             }
             switch verdict {
             case .success(let response):
