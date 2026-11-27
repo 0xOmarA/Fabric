@@ -84,6 +84,28 @@ struct ActionsRenders {
             }
             host.close()
             window.timeline.presentReactions = nil
+            for person in [CorpusPerson.ava, .ben, .maya] {
+                try await corpus.receipt(of: person, reading: reacted, in: room)
+            }
+            var shownSheet: SeenBySheetController?
+            window.timeline.showsSeenBy = { sheet in shownSheet = sheet }
+            await scene.operate("scene.seenBy") { window.timeline.showSeenBy(reacted, excluding: nil) }
+            try await scene.settle("the Seen by sheet's readers") { (shownSheet?.readers.count ?? 0) >= 3 }
+            let sheet = try #require(shownSheet)
+            let sheetSize = sheet.view.fittingSize
+            let sheetHost = NSWindow(contentRect: NSRect(origin: .zero, size: sheetSize), styleMask: [.borderless], backing: .buffered, defer: true)
+            sheetHost.isReleasedWhenClosed = false
+            sheetHost.contentViewController = sheet
+            for appearance in RenderSet.a.appearances {
+                try await ShellRenders.appear(appearance, in: scene)
+                let key = try RenderKey(
+                    surface: "s8", state: "seen-by-sheet", appearance: appearance,
+                    size: DesignSize(width: Int(sheetSize.width.rounded()), height: Int(sheetSize.height.rounded())))
+                outputs.append(try await scene.render(RenderRequest(key: key), of: sheetHost, into: folder))
+            }
+            sheetHost.close()
+            window.timeline.dismissSeenBy(sheet)
+            window.timeline.showsSeenBy = nil
             let timelineKey = try #require(window.timeline.model?.key)
             await scene.operate("scene.openThread") {
                 window.openThread(root, in: timelineKey)
@@ -128,7 +150,7 @@ struct ActionsRenders {
         }
 
         // Assert
-        #expect(run.value.outputs.count == 14)
+        #expect(run.value.outputs.count == 16)
         #expect(run.value.threadRows >= 5)
         let stored = run.value.storedRecentEmoji
         #expect(stored.count >= 3, "row 11 stores \(stored)")
