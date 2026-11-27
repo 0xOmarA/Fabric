@@ -100,6 +100,8 @@ package final class TimelineHoverBar: NSView {
     package var installOnButton: (NSButton) -> AnyObject? = { _ in nil }
     /// Returns the view reached by a click in the host window.
     package var hitAt: (CGPoint) -> NSView? = { _ in nil }
+    /// Where the pointer is in the bar's window now (window coordinates), nil when it is not over the window.
+    package var pointerInWindow: () -> CGPoint? = { nil }
     /// Informs the host when a pointer change invalidates a look.
     package var onLookChange: () -> Void = {}
 
@@ -214,13 +216,19 @@ package final class TimelineHoverBar: NSView {
         content.needsDisplay = true
     }
 
-    /// Tracks the pointer leaving the bar.
+    /// Tracks the pointer leaving the bar. A bar that appears or moves under a pointer already over it is told so
+    /// (`assumeInside`): AppKit otherwise reports neither the entry nor the exit, and the transcript, which read the
+    /// pointer as over the bar, kept the bar after the pointer left (V2N-23, K27 1127-115352-8f60).
     override package func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let tracking {
             removeTrackingArea(tracking)
         }
-        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        let inside = pointerInWindow().map { bounds.contains(convert($0, from: nil)) } ?? false
+        let options: NSTrackingArea.Options = inside
+            ? [.mouseEnteredAndExited, .activeAlways, .inVisibleRect, .assumeInside]
+            : [.mouseEnteredAndExited, .activeAlways, .inVisibleRect]
+        let area = NSTrackingArea(rect: bounds, options: options, owner: self)
         addTrackingArea(area)
         tracking = area
     }
@@ -395,7 +403,7 @@ package final class HoverCellButton: ActionButtonView {
         if let tracking {
             removeTrackingArea(tracking)
         }
-        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
         addTrackingArea(area)
         tracking = area
     }

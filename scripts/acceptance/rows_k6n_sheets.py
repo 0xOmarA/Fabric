@@ -5,7 +5,9 @@ with an empty title and description, whatever the sheet's title. The app names e
 and `sheetName` for SwiftUI sheets). This row opens four sheets and a main-pane preview and reads each one's role and
 name from outside, by process id, as VoiceOver does:
 
-- the first-run page right after signing in (the first-run sheet, titled by its page);
+- the first-run page right after signing in: a sheet titled by its page when first run comes as a sheet (after Add
+  Account), and otherwise, as after the first sign-in on a Mac, the page inline in the sign-in surface, named by its
+  title in the window (FirstRunCoordinator; the row waited for a sheet there since first run moved inline);
 - the room's Details, from the header's title (the details sheet, titled by the room);
 - a room's preview, from a link to it in a message (a group, titled "Conversation Preview");
 - Room Settings' Edit on the Topic row, over the Details sheet of a room alice made (a form sheet presented by a view
@@ -71,8 +73,12 @@ def k6n(t: Row) -> None:
 
     def first_run() -> str:
         page = t.wait("the first-run page after signing in", lambda: steps.first_run_page(app), 60)
-        line = read_sheet(t, app, "first-run", page)
-        return line
+        if sheet_node(app, None) is not None:
+            return read_sheet(t, app, "first-run", page)
+        # Inline in the sign-in surface: the page's title is a text of the window, which VoiceOver reads as it opens.
+        if page not in app.texts():
+            raise Fail(f"first run shows inline but its title “{page}” is not a text of the window")
+        return f"first-run: inline in the sign-in surface, no sheet, the page titled “{page}” as a text of the window"
 
     part("first run", first_run)
     steps.skip_first_run(t, app, required=False)

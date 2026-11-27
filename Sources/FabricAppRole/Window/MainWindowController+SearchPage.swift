@@ -70,6 +70,17 @@ extension MainWindowController {
         page.escaped = { [weak self] in
             self?.searchField.escape()
         }
+        page.chooseDateRange = { [weak self, weak session] initial, chosen in
+            guard let self, let session else {
+                return
+            }
+            let latest = model.today()
+            session.ui.chooseDateRange(initial: initial, latest: latest, calendar: calendar, on: window) { answer in
+                if case .chosen(let days) = answer {
+                    chosen(days)
+                }
+            }
+        }
         if let window = window as? ShellWindow {
             page.installShortcuts(in: window.shortcuts) { [weak self, weak page] in
                 self?.search?.isOpen == true && self?.search?.page === page

@@ -1099,6 +1099,20 @@ final class ScriptedPrompts: WindowPrompting {
     /// How often Open Link…'s sheet was asked for.
     private(set) var linkSheets = 0
 
+    /// What Custom Range…'s sheet answers.
+    var dateRange = DateRangeAnswer.cancelled
+    /// The days each Custom Range… sheet started on, in order.
+    private(set) var dateRangeStarts: [ClosedRange<Date>] = []
+
+    /// Records the days Custom Range…'s sheet starts on and answers `dateRange`.
+    func chooseDateRange(
+        initial: ClosedRange<Date>, latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateRangeAnswer) -> Void
+    ) -> ShownPrompt {
+        dateRangeStarts.append(initial)
+        answer(dateRange)
+        return .gone
+    }
+
     /// Answers Open Link…'s sheet with `linkToOpen`.
     func askForLinkToOpen(on window: NSWindow?, answer: @escaping @MainActor (OpenLinkAnswer) -> Void) -> ShownPrompt {
         linkSheets += 1

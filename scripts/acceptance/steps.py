@@ -151,7 +151,11 @@ def sign_in(t: kit.Row, app: kit.App, server: kit.Server, user: matrix.User, ide
     `keep_first_run`, for a row about them, which then skips them itself when it is done with them."""
     before = {d["device_id"] for d in user.devices()}
     app.wait_for("the sign-in page", label="Sign in to Matrix")
-    app.set("role=AXTextField", user.user_id if discover_by_id else server.url)
+    # The page's field, never the toolbar's Search: a page over an account's window (Add Account…) is listed after the
+    # window's toolbar unless the app is active, which a pick in the account menu's card does not make it (A67).
+    field = t.wait("the sign-in page's address field",
+                   lambda: next((n for n in app.tree() if n["role"] == "AXTextField" and n.get("subrole") != "AXSearchField"), None), 20)
+    app.set(f"path={field['path']}", user.user_id if discover_by_id else server.url)
     app.press("role=AXButton;exact=Continue")
     password_page = "the password page after entering a Matrix ID for discovery" if discover_by_id else "the password page"
     app.wait_for(password_page, subrole="AXSecureTextField")

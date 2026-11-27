@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricCore
 internal import FabricComponents
+internal import FabricPlatform
 internal import FabricPresentation
 internal import FabricStrings
 
@@ -48,6 +49,11 @@ package final class MenuCard {
         case besideLeading
         /// Under `anchor`, the card's trailing edge at the anchor's (a header's ⋯)
         case belowTrailing
+        /// Under `anchor`, the card's leading edge at the anchor's (the rail's account tile, the list's scope name).
+        case belowLeading
+        /// Beside `anchor`'s trailing edge, its top at the anchor's top, or its bottom at the anchor's bottom where it
+        /// does not fit below (the rail's + and its own avatar, whose menus Slack opens beside the rail).
+        case besideTrailing
         /// With its top-leading corner at this point of the window (a secondary click).
         case at(NSPoint)
         /// Clear of the hover bar whose frame in the window is this rectangle, as Slack opens a message's menu from its
@@ -92,6 +98,10 @@ package final class MenuCard {
         _ menu: NSMenu, from anchor: NSView, placement: Placement = .belowTrailing, onClose: @escaping (CloseReason) -> Void = { _ in }
     ) -> MenuCard? {
         guard let window = FormKit.window(of: anchor), let content = window.contentView, !MenuCardLayout.rows(of: menu).isEmpty else {
+            return nil
+        }
+        // A window check's pick of an item of the menu a press builds takes the menu here, as it does at AppKit's pop-up.
+        if MenuBuiltAtPress.offer(menu) != nil {
             return nil
         }
         showing(in: window)?.close(.cancelled)
@@ -193,6 +203,13 @@ package final class MenuCard {
             let y = MenuCardViewport.openingY(
                 downFrom: lower(anchorBottom, 4), upTo: lower(anchorTop, -4), height: size.height, in: bounds, flipped: flipped)
             origin = NSPoint(x: anchorFrame.maxX - size.width, y: y)
+        case .belowLeading:
+            let y = MenuCardViewport.openingY(
+                downFrom: lower(anchorBottom, 4), upTo: lower(anchorTop, -4), height: size.height, in: bounds, flipped: flipped)
+            origin = NSPoint(x: anchorFrame.minX, y: y)
+        case .besideTrailing:
+            let y = MenuCardViewport.openingY(downFrom: anchorTop, upTo: anchorBottom, height: size.height, in: bounds, flipped: flipped)
+            origin = NSPoint(x: anchorFrame.maxX + 4, y: y)
         case .belowBar(let barInWindow):
             let bar = content.convert(barInWindow, from: nil)
             let barTop = flipped ? bar.minY : bar.maxY
@@ -348,6 +365,18 @@ package enum MenuCardLayout {
         return (String(parts[0]), String(parts[1]))
     }
 
+    /// What a row shows at its trailing edge: the words after a tab in its title, else its key hint; then its badge (an
+    /// account's unread count) and a check mark on the chosen item (the window's account), as the system's menu showed
+    /// them.
+    package static func trailing(of item: NSMenuItem) -> String? {
+        let badge: String? = item.badge.flatMap { badge in
+            if let words = badge.stringValue, !words.isEmpty { return words }
+            return badge.itemCount > 0 ? badge.itemCount.formatted() : nil
+        }
+        let parts = [words(of: item).trailing ?? hint(of: item), badge, item.state == .on ? "✓" : nil].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: "  ")
+    }
+
     /// The key hint of `item` as Slack writes it: a single key in capitals ("E"), the delete key as "delete", a command
     /// key as "⌘C"; nil for an item with none.
     package static func hint(of item: NSMenuItem) -> String? {
@@ -371,8 +400,8 @@ package enum MenuCardLayout {
         let leading = symbols ? AppKitMenuCardSurface.titleInset : AppKitMenuCardSurface.plainTitleInset
         let widest = menu.items.filter { !$0.isSeparatorItem && !$0.isHidden && $0.identifier != MenuCard.information }.map { item -> CGFloat in
             let words = words(of: item)
-            let trailing = [words.trailing, hint(of: item), item.submenu == nil ? nil : "›"].compactMap { $0 }.map { measure($0, font: hintFont) + 16 }.max() ?? 0
-            return leading + measure(words.title, font: font) + trailing + AppKitMenuCardSurface.trailingInset
+            let tail = [Self.trailing(of: item), item.submenu == nil ? nil : "›"].compactMap { $0 }.map { measure($0, font: hintFont) + 16 }.max() ?? 0
+            return leading + measure(words.title, font: font) + tail + AppKitMenuCardSurface.trailingInset
         }.max() ?? 0
         return max(least, ceil(widest))
     }
@@ -523,7 +552,7 @@ package final class MenuCardView: NSView {
             let item = items[index]
             let words = MenuCardLayout.words(of: item)
             return AppKitMenuCardSurface.Item(
-                title: words.title, subtitle: item.subtitle, trailing: words.trailing ?? MenuCardLayout.hint(of: item), image: item.image,
+                title: words.title, subtitle: item.subtitle, trailing: MenuCardLayout.trailing(of: item), image: item.image,
                 isEnabled: item.isEnabled, isHighlighted: highlighted == index, isDestructive: item.identifier == MenuCard.destructive,
                 hasSubmenu: item.submenu != nil, isInformation: item.identifier == MenuCard.information)
         }

@@ -70,6 +70,12 @@ package protocol WindowPrompting: AnyObject {
     /// Asks on `window` for a day of `calendar` no later than `latest` (Jump to Date…) and calls `answer` once.
     @discardableResult
     func chooseDate(latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateAnswer) -> Void) -> ShownPrompt
+    /// Asks on `window` for the first and the last day of `calendar` to search, no later than `latest`, starting on
+    /// `initial` (the results page's Custom Range…), and calls `answer` once.
+    @discardableResult
+    func chooseDateRange(
+        initial: ClosedRange<Date>, latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateRangeAnswer) -> Void
+    ) -> ShownPrompt
     /// Asks `question` on `window` with a field for an optional reason (Remove…, Ban…, Report…) and calls `answer` once
     /// with the reason typed, empty for none.
     @discardableResult
@@ -237,6 +243,15 @@ extension WindowPrompting {
     /// Chooses no day (askers that draw no calendar).
     @discardableResult
     package func chooseDate(latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateAnswer) -> Void) -> ShownPrompt {
+        answer(.cancelled)
+        return .gone
+    }
+
+    /// Chooses no days (askers that draw no calendar).
+    @discardableResult
+    package func chooseDateRange(
+        initial: ClosedRange<Date>, latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateRangeAnswer) -> Void
+    ) -> ShownPrompt {
         answer(.cancelled)
         return .gone
     }
@@ -413,6 +428,14 @@ nonisolated package enum OptionAnswer: Sendable, Equatable {
 nonisolated package enum DateAnswer: Sendable, Equatable {
     /// A moment of this day.
     case chosen(Date)
+    /// The user chose none.
+    case cancelled
+}
+
+/// The answer to the results page's Custom Range….
+nonisolated package enum DateRangeAnswer: Sendable, Equatable {
+    /// The first and the last day to search, both in.
+    case chosen(ClosedRange<Date>)
     /// The user chose none.
     case cancelled
 }

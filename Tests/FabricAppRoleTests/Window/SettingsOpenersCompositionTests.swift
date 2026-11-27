@@ -148,6 +148,24 @@ struct SettingsOpenersCompositionTests {
         #expect(leavePane == .account(key, tab: .accountInformation))
     }
 
+    /// The profile menu's head, the account's name over its user ID and its presence line, is a row to read in the menu
+    /// card, as tall as all its lines (A67: the card's one-line row cut "Online" off after the user ID).
+    @Test func theProfileMenusHeadShowsEveryLineInTheCard() async throws {
+        // Arrange
+        let (open, _, _) = try await Self.launch(benFirst: false)
+        let menu = open.window.profileMenu()
+
+        // Act
+        let head = menu.items.first
+        head?.subtitle = "@ben:example.org\nOnline"
+        let rows = MenuCardLayout.rows(of: menu, width: 300)
+        await open.close()
+
+        // Assert
+        #expect(head?.identifier == MenuCard.information)
+        #expect((rows.first?.frame.height ?? 0) > 46, "\(String(describing: rows.first))")
+    }
+
     /// Choosing the row of an account whose session is not open opens that session once, however often its pane draws
     /// meanwhile; the pane says it is opening until then, then draws the account's models, or says the account cannot be
     /// opened.
