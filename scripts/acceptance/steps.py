@@ -433,3 +433,16 @@ def wait_open(t: kit.Row, app: kit.App, name: str, timeout: float = 15) -> None:
     “Message {name}”. The composer of the conversation open before also answers to a bare “Message”."""
     t.wait(f"the conversation “{name}” open, its header and composer named for it",
            lambda: conversation(app).is_of(name) and app.find(role="AXTextArea", label=f"Message {name}"), timeout)
+
+
+def raise_for_dock(t: kit.Row, pid: int) -> None:
+    """B54: a copy started for a suite run stays an accessory, with no Dock tile and no menu bar of its own on screen,
+    until it is first active, so it never takes the front by itself; a row that reads its Dock tile raises it once (the
+    one way, `notify.raise_app`, which refuses unless the copy may come forward) and gives the front back at once."""
+    import notify
+    before = notify.raise_app(pid)
+    try:
+        t.wait("the copy to be frontmost after the row raised it", lambda: notify.int_frontmost() == pid, 10)
+    finally:
+        notify.give_back(before)
+    t.note(f"raised the copy (pid {pid}) once so it gains its Dock tile, and gave the front back to pid {before}")
