@@ -115,8 +115,18 @@ package final class LeaseSyncPageSource: SyncPageSource {
                     }
                 return SyncPageConversation(
                     room: conversation.room, name: names[conversation.room] ?? L10n.roomTitleUnnamed(), messagesOnDevice: conversation.messagesOnDevice,
-                    estimatedRemaining: remaining, state: state(of: conversation.status))
+                    estimatedRemaining: remaining, state: state(of: conversation.status),
+                    coveredBack: date(of: conversation.coveredBack))
             })
+    }
+
+    /// `instant` as a date, nil for none. A function, not a closure in `overview`'s closure: the nested closure crashed
+    /// Swift 6.4's emit-module (2026-11-28).
+    static func date(of instant: ServerInstant?) -> Date? {
+        guard let instant else {
+            return nil
+        }
+        return Date(timeIntervalSince1970: Double(instant.milliseconds) / 1_000)
     }
 
     /// The page's activity for the sync's state.
