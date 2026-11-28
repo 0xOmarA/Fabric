@@ -27,9 +27,9 @@ struct FooterPointerTests {
     static let dismissibleReminder = HealthLine(
         glyph: .attention, text: unverified.text, button: unverified.button, dismissal: unverified.dismissal)
 
-    /// Two lines, the second dismissible: its ✕ is drawn only while the pointer is over its row, never over the other
-    /// row and never after the pointer leaves; the ✕'s plate lights only under the pointer; each link and the ✕ show the
-    /// pointing hand and the sentences the arrow; both orders of AppKit's exits and enters.
+    /// Two lines, the second dismissible: its ✕ is drawn at rest and wherever the pointer is, so a person sees the line
+    /// can be closed (N28L-3); the ✕'s plate lights only under the pointer; each link and the ✕ show the pointing hand
+    /// and the sentences the arrow; both orders of AppKit's exits and enters.
     @Test(arguments: PointerPath.Order.allCases)
     func theCloseMarkShowsOnlyOnTheRowUnderThePointer(order: PointerPath.Order) throws {
         // Arrange
@@ -56,17 +56,18 @@ struct FooterPointerTests {
         bench.close()
 
         // Assert
-        #expect(atRest.0 && !atRest.1 && atRest.2 == nil, "at rest: \(atRest)")
-        #expect(!overFirst.0 && overFirst.1 == nil, "over the other row: \(overFirst)")
+        #expect(atRest.0 && atRest.1 && atRest.2 == nil, "at rest: \(atRest)")
+        #expect(overFirst.0 && overFirst.1 == nil, "over the other row: \(overFirst)")
         #expect(overSecondSentence.0 && overSecondSentence.1 == nil, "over its sentence: \(overSecondSentence)")
         #expect(overClose.0 && FooterBench.same(overClose.1, hovered), "over the ✕: \(overClose) against \(String(describing: hovered))")
         #expect(hands == [.pointingHand, .pointingHand, .pointingHand], "\(hands)")
         #expect(arrowOnSentence == .arrow)
-        #expect(!backOnFirst.0 && backOnFirst.1 == nil, "back on the other row: \(backOnFirst)")
-        #expect(!after.0 && after.1 == nil, "kept a look after the pointer left: \(after)")
+        #expect(backOnFirst.0 && backOnFirst.1 == nil, "back on the other row: \(backOnFirst)")
+        #expect(after.0 && after.1 == nil, "kept a look after the pointer left: \(after)")
     }
 
-    /// The ✕ is drawn while it has keyboard focus with the pointer elsewhere, and goes when focus moves on; its press and
+    /// The ✕ is drawn while it has keyboard focus with the pointer elsewhere, and stays when focus moves on (it shows at
+    /// rest, N28L-3), at the line's trailing edge after its action; its press and
     /// VoiceOver's "Dismiss" on the row each dismiss the line's fact, and its space is kept, so drawing it lays nothing
     /// out. AppKit calls `becomeFirstResponder` and `resignFirstResponder` as Tab or a click gives the ✕ focus and takes
     /// it away; the test calls them itself, since a window hands a button focus only while the Mac's keyboard navigation
@@ -99,9 +100,10 @@ struct FooterPointerTests {
 
         // Assert
         #expect(focused && whileFocused, "the ✕ was not drawn with keyboard focus")
-        #expect(!afterFocus)
+        #expect(afterFocus)
         #expect(framesWhileShown.0 == frameAtRest && framesWhileShown.1 == linkAtRest)
-        #expect(close.frame.maxX + HealthLineRowView.dismissGap == row.button?.frame.minX)
+        #expect(row.button.map { $0.frame.maxX + HealthLineRowView.dismissGap } == close.frame.minX)
+        #expect(close.frame.maxX == row.bounds.width - HealthLineMetrics.trailing, "the ✕ sits at the line's trailing edge")
         #expect(close.frame.size == CGSize(width: HealthLineRowView.dismissSide, height: HealthLineRowView.dismissSide))
         #expect(close.toolTip == "Dismiss" && close.accessibilityLabel() == "Dismiss")
         #expect(actions.map(\.name) == ["Dismiss"])

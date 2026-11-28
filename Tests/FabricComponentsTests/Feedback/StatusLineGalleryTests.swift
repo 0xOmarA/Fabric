@@ -237,6 +237,34 @@ struct StatusLineGalleryTests {
         }
     }
 
+    /// N28L-3: a dismissible line whose action wraps under its sentence keeps its ✕ in the band's trailing corner, on the
+    /// first row and clear of the words, and its action at the sentence's start, where the ✕ sat before the action in the
+    /// middle of the notice; the ✕ shows at rest.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func theCloseKeepsTheTrailingCornerWhenTheActionWraps(_ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let width: CGFloat = 260
+        let font = NSFont.systemFont(ofSize: 12.5)
+        let oneLine = NSLayoutManager().defaultLineHeight(for: font)
+        let palette = Self.colours(Placement(appearance: appearance, surface: .sidebar))
+        let button = NSButton(title: "Turn On…", target: nil, action: nil)
+        let close = NSButton(title: "", target: nil, action: nil)
+        let row = StatusLineView(
+            text: "Notifications are off for Fabric, so you will miss what people send you", glyph: .waiting, attributes: [.font: font],
+            font: font, wrapsFullText: true, button: button, dismissButton: close, look: { _ in palette }, reducesMotion: { true })
+
+        // Act
+        let size = CGSize(width: width, height: row.rowHeight(forWidth: width))
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in row })
+
+        // Assert
+        #expect(close.frame.maxX == width - HealthLineMetrics.trailing, "the ✕ is at the trailing edge: \(close.frame)")
+        #expect(close.frame.midY < row.label.frame.minY + oneLine, "the ✕ is on the first row: \(close.frame), words \(row.label.frame)")
+        #expect(!close.frame.intersects(row.label.frame) && !close.frame.intersects(button.frame))
+        #expect(button.frame.minX == row.label.frame.minX && button.frame.minY >= row.label.frame.maxY)
+        #expect(row.showsDismiss)
+    }
+
     /// A link line is one line at the narrowest sidebar: its words are the button, standing where a sentence starts, no
     /// sentence drawn beside it, and a press runs the remedy; the same words as a sentence with a remedy stack to two
     /// lines (A128). Fails if the link line wrapped, drew its words twice, or sat at the trailing edge.
