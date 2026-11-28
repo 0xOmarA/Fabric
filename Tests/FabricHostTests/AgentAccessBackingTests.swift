@@ -129,10 +129,12 @@ struct AgentAccessBackingTests {
 
 extension AgentAccessBackingTests {
     /// A command the owner imported reads the registered status of its intent (running while its request waits at the
-    /// server) with its client's origin and demands its account; the server's 403 and then the member state showing no
-    /// membership settle the leave, whose commit wakes the account's operations and the demand: the command then reads
-    /// the kind's success and the account is let go.
-    @Test func importedCommandReadsItsIntentsStatusAndItsSettlementWakesTheFollowUpAndTheDemand() async throws {
+    /// server) with its client's origin and demands its account; the server's 403 and then the account's member event
+    /// showing its leave settle the leave, whose commit wakes the account's operations and the demand: the command then
+    /// reads the kind's success and the account is let go. The read-back shows the leave rather than no member event:
+    /// after a refusal a missing event of the account's own does not prove it left, since a server answers 404 for a
+    /// room it holds the account only invited to (N28L-9).
+    @Test func importedCommandReadsItsIntentsStatusAndItsSettlementByTheShownLeaveWakesTheFollowUpAndTheDemand() async throws {
         // Arrange
         let host = try await ComposedHost.build(named: "backing-imported", HostSettleTests.manualApp)
         let manual = try host.manual
@@ -168,7 +170,7 @@ extension AgentAccessBackingTests {
         try await quiescence.settle(untilExchanges: nil)
         let checked = host.server.answer(
             RequestPattern(.get, "/_matrix/client/v3/rooms/%21joined%3Afabric.test/state/m.room.member/%40alice%3Afabric.test"),
-            with: .matrixError(status: 404, errcode: "M_NOT_FOUND", message: "no member event"))
+            with: .ok(["membership": "leave"]))
         try await quiescence.settle(untilExchanges: nil)
         let finished = try await operations.operation(command.id)
         let wakeupsAfter = wakeups.count
