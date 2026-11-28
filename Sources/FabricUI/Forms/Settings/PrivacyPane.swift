@@ -1280,9 +1280,9 @@ extension RecoveryEntry {
     }
 }
 
-/// Under a recovery key the strip shows: the field for its last group and I Saved It, on only once the field holds that
+/// Under a recovery key the strip shows: the field for its last group under its label, and I Saved It, on only once the field holds that
 /// group, which tells this Mac to forget the key it kept; Later leaves it kept, and the reminders go on (DESIGN 3.24.6).
-private struct RecoveryKeyConfirmation: View {
+struct RecoveryKeyConfirmation: View {
     /// The key shown.
     let key: String
     /// The running action's model.
@@ -1293,9 +1293,13 @@ private struct RecoveryKeyConfirmation: View {
     /// The field and the two buttons.
     var body: some View {
         FormSectionBody(.confirmation) {
-            PrefsFillableInput(SecurityCopy.recoveryKeyLastGroup, text: $typed)
-            if RecoveryKeyLastGroup.isWrong(typed, key: key) {
-                PrefsErrorLine(SecurityCopy.recoveryKeyGroupWrong)
+            // The label is drawn above the field, not only spoken: an unlabelled box under Copy and Save to File… said
+            // nothing of what to type (C-236).
+            LabeledSheetField(
+                SecurityCopy.recoveryKeyLastGroup,
+                validation: RecoveryKeyLastGroup.isWrong(typed, key: key) ? PrefsErrorLine(SecurityCopy.recoveryKeyGroupWrong) : nil
+            ) {
+                PrefsFillableInput(SecurityCopy.recoveryKeyLastGroup, text: $typed)
             }
             HStack(spacing: PrefsButtonRow.spacing) {
                 Button(SecurityCopy.later) { actions.dismiss() }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SecurityCopy.later)
