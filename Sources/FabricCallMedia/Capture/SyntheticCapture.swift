@@ -41,13 +41,16 @@ final class SyntheticCapture {
     private let pattern: SyntheticPattern
     /// The self view's picture of what is sent: each frame drawn becomes its contents, so a test copy's self tile shows
     /// the stand-in camera as a camera's preview layer shows the camera (A76).
-    let previewLayer: CALayer = {
-        let layer = CALayer()
-        layer.contentsGravity = .resizeAspectFill
-        // The drawn frame's alpha is its grey: on black its dark cells read dark, as the receiving side shows them.
-        layer.backgroundColor = CGColor(gray: 0, alpha: 1)
-        return layer
-    }()
+    let previewLayer = SyntheticCapture.makePreviewLayer()
+
+    /// The self view's layer: the frame filling it, on black, since the drawn frame's alpha is its grey and its dark
+    /// cells read dark on black, as the receiving side shows them.
+    private nonisolated static func makePreviewLayer() -> CALayer {
+        let preview = CALayer()
+        preview.contentsGravity = .resizeAspectFill
+        preview.backgroundColor = CGColor(gray: 0, alpha: 1)
+        return preview
+    }
 
     /// A capture feeding `source`, timed on `time`.
     init(source: RTCVideoSource, time: TimeSource, pattern: SyntheticPattern = .frameCounter) {
