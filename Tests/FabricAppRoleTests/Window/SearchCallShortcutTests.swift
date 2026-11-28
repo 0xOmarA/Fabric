@@ -181,7 +181,9 @@ struct SearchCallShortcutTests {
         #expect(!reset && afterReset == first, "\(next.id)")
     }
 
-    /// A room where the call button is unavailable refuses the call shortcut.
+    /// A room where the call button is unavailable refuses the call shortcut: it queues nothing, so no kind of intent
+    /// appears; the account's own work that ends meanwhile (its encryption upkeep after sign-in) does not count
+    /// (UNSTABLE 04:57: e2ee.confirmIdentity ended between the two reads).
     @Test func callShortcutDoesNothingInAGroupRoom() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, crowdedIn: [0])
@@ -202,7 +204,7 @@ struct SearchCallShortcutTests {
         #expect(taken)
         #expect(!enabled)
         #expect(rooms.isEmpty)
-        #expect(before == after)
+        #expect(Set(after).subtracting(before).isEmpty, "before \(before), after \(after)")
     }
 
     /// Holding the huddle chord still represents one explicit press.
