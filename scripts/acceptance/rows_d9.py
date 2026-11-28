@@ -78,7 +78,10 @@ def settled_requests(peer: d3.NioPeer, user: matrix.User, mac: str) -> int:
 
 def surfaces(tree: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Every verification surface in one tree read: sheets and windows named "Verify"."""
-    return [n for n in tree if n.get("role") in ("AXSheet", "AXWindow") and n.get("title") == steps.VERIFICATION_TITLE]
+    # Named by its subject since the named sheets (11-21): "Verify This Mac", "Verify “<device>”"; "Verify" alone
+    # without one.
+    return [n for n in tree if n.get("role") in ("AXSheet", "AXWindow")
+            and (n.get("title") == steps.VERIFICATION_TITLE or str(n.get("title") or "").startswith(steps.VERIFICATION_TITLE + " "))]
 
 
 def first_run_sheet(tree: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
@@ -166,9 +169,12 @@ def d9(t: Row) -> None:
             f"{request.get('methods')}, timestamp {age} ms old, transaction {str(request.get('transaction_id'))[:12]}…")
     t.wait("the verification sheet waiting for the other device", lambda: waiting_shown(app), 60)
     seen = placement(app)
-    t.check(seen["count"] == 1 and seen["roles"] == ["AXSheet"] and seen["on_pages"],
-            f"first run: one verification surface ({seen['roles']}) on the first-run page's sheet {seen['pages']}, in "
-            f"front of it (paths {seen['paths']}); no window of its own")
+    # First run shows inline in the window after the first sign-in since 11-27 (rows-k6n-first-run-inline): the
+    # surface is a sheet on the first-run pages' sheet where there is one, else on the front window.
+    on_front = bool(seen["paths"]) and seen["paths"][0].startswith(seen["front_path"] + "/")
+    t.check(seen["count"] == 1 and seen["roles"] == ["AXSheet"] and (seen["on_pages"] or (seen["pages"] is None and on_front)),
+            f"first run: one verification surface ({seen['roles']}) on the first-run page's sheet {seen['pages']} or, "
+            f"first run being inline, on the front window “{seen['front']}” (paths {seen['paths']}); no window of its own")
     try:
         app.press("role=AXButton;exact=Use Another Device")  # Accessibility reaches the page's button under the sheet
     except kit.Fail as failure:
