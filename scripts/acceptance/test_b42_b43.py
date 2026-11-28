@@ -21,12 +21,16 @@ FILTER = {"role": "AXStaticText", "path": "w0/7/1", "title": "", "description": 
           "value": "People with devices they haven't verified. Only they can verify them. · Show Everyone", "frame": [980.0, 120.0, 280.0, 30.0]}
 TAB = [FILTER,
        {"role": "AXCell", "path": "w0/7/2", "title": "", "description": "Bob Jarvis, Not verified: unsigned nio device", "frame": [980.0, 160.0, 280.0, 40.0]}]
-CONVERSATION = [{"role": "AXStaticText", "path": "w0/3/4", "title": "", "description": "Carol Wynn joined", "frame": [300.0, 400.0, 300.0, 20.0]}]
+CONVERSATION = [{"role": "AXStaticText", "path": "w0/3/4", "title": "", "description": "Carol Wynn joined", "frame": [990.0, 400.0, 260.0, 20.0]}]  # behind the card
+# The window and the details card over the conversation, which the Members tab is read from since the details open as a
+# card (11-27): the card is the widest ancestor of the filter line still narrower than three quarters of the window.
+WINDOW = [{"role": "AXWindow", "path": "w0", "title": "Fabric", "description": "", "frame": [0.0, 0.0, 1280.0, 800.0]},
+          {"role": "AXGroup", "path": "w0/7", "title": "", "description": "", "frame": [960.0, 100.0, 320.0, 600.0]}]
 
 
 class MembersTests(unittest.TestCase):
     def test_the_filtered_tab_with_bob_and_his_device_passes(self) -> None:
-        texts = b42.tab_texts(CONVERSATION + TAB)
+        texts = b42.tab_texts(WINDOW + CONVERSATION + TAB)
         self.assertNotIn("Carol Wynn joined", texts)
         self.assertEqual(b42.judge_members(texts, "Bob Jarvis", "Carol Wynn"), [])
 
