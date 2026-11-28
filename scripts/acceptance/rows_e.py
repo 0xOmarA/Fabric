@@ -625,8 +625,11 @@ def e4(t: Row) -> None:
         t.check(post.banner, f"{phase}: {log.describe(post, sent)}")
         banner_action(t, text, "press")
         if phase == "agent only":
-            pid = t.wait("the click to start the interface",
-                         lambda: next((p for p in interfaces(t) if p not in running and p != agent), None), 30)
+            # The new interface is the process that opens a window: macOS may also start the bundle for the click
+            # itself, a process that a test copy ends at once (it has no data root of its own; the shipping app's
+            # yields to the interface as an activator), so the first new process is not always the interface.
+            pid = t.wait("the click to start an interface with a window",
+                         lambda: next((p for p in interfaces(t) if p not in running and p != agent and windows_on_screen(p) > 0), None), 30)
             command = t_run(["/bin/ps", "-o", "command=", "-p", str(pid)]).strip()
             t.check(t.agent_pid() == agent and "--fabric-role=agent" not in command and windows_on_screen(agent) == 0,
                     f"point 1: the click started a new interface process (pid {pid}, not running before the click); "

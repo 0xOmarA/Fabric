@@ -7,6 +7,22 @@ import Testing
 /// The neutral activity viewport shows the full empty state and fits the history status at minimum width.
 @MainActor
 struct MentionsListPaneGalleryTests {
+    /// The end line's Try Again after older mentions were refused reads as the one action it is: link ink on no plate, as
+    /// the transcript's inline fixes, not AppKit's grey inline pill, which read as disabled (V2N-22).
+    @Test func theOlderMentionsRetryIsALinkNotAGreyPill() {
+        // Arrange
+        let footer = MentionsEndCell(line: "Older mentions couldn't be loaded from the server.", font: .systemFont(ofSize: 12), ink: .secondaryLabelColor, retryTitle: "Try Again")
+
+        let link = NSButton(title: "", target: nil, action: nil)
+
+        // Act
+        LinkButtonPresentation.setTitle("Try Again", on: link, font: .systemFont(ofSize: 12), ink: .linkColor, alignment: .center)
+
+        // Assert
+        #expect(!footer.retry.isBordered)
+        #expect(footer.retry.attributedTitle == link.attributedTitle, "\(footer.retry.attributedTitle)")
+    }
+
     /// The empty state keeps the header, at sign and C38 spacing in the same viewport as the list.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func emptyMentionsShowsTheAtSignAndTheTwoTextRoles(appearance: ComponentGalleryAppearance) throws {

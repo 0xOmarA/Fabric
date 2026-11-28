@@ -77,8 +77,9 @@ nonisolated package struct RailAccount: Sendable, Hashable {
 package final class RailTileButton: KeyStopButton, PointerHoverable {
     /// What the tile is.
     package let kind: RailTileKind
-    /// The hover, by the rule of `receivesClick(at:)`, active while the app is (C31's hover looks).
-    package let hover = PointerHover(activity: .activeInActiveApp)
+    /// The hover, by the rule of `receivesClick(at:)` (C31's hover looks), in any window as the message hover bar's
+    /// is: one hover for the tile and, on a tab, its caption and the space between them (the owner's report 15).
+    package let hover = PointerHover(activity: .activeAlways)
     /// Whether the pointer is over the tile where a click would reach it, while the tile is enabled.
     package private(set) var isHovered = false
     /// Whether AppKit tracks a click on the tile with the pointer inside it.

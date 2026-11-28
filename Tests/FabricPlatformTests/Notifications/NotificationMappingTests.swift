@@ -74,8 +74,8 @@ struct NotificationMappingTests {
     }
 
     /// A suite bundle's notifications make no sound (ES 1.6.6, E5): every request, the ring and the standard sound
-    /// included, maps to content without a sound, and its presenter asks for alerts alone; the shipping app's keep their
-    /// sounds and ask for both.
+    /// included, maps to content without a sound, and its presenter asks for alerts and the badge; the shipping app's keep their
+    /// sounds and ask for both, each with the Dock badge (E11).
     @Test func suiteBundleNotificationsCarryNoSound() throws {
         // Arrange
         let requests = try [NotificationSound.ring, .standard, .none].map { sound in
@@ -89,8 +89,8 @@ struct NotificationMappingTests {
         // Assert
         #expect(silent == [nil, nil, nil])
         #expect(played == [UNNotificationSound(named: UNNotificationSoundName("fabric-ring.caf")), .default, nil])
-        #expect(NotificationSounds.silent.authorizationOptions == [.alert])
-        #expect(NotificationSounds.played.authorizationOptions == [.alert, .sound])
+        #expect(NotificationSounds.silent.authorizationOptions == [.alert, .badge])
+        #expect(NotificationSounds.played.authorizationOptions == [.alert, .sound, .badge])
     }
 
     /// Only an application bundle without the suite key plays notification sounds: a bundle `bundle.sh --suite`
@@ -114,8 +114,8 @@ struct NotificationMappingTests {
 
     /// A suite bundle's presenter never asks for the notification permission, which would raise the system prompt (no
     /// test raises one, docs/TESTING.md 2 "Devices"): its permission reads the center and answers from the permission as
-    /// it stands, granted while authorised, asking the center nothing. Only the shipping app's asks, for alerts and
-    /// sounds.
+    /// it stands, granted while authorised, asking the center nothing. Only the shipping app's asks, for alerts, sounds
+    /// and the Dock badge (E11: without the badge, macOS hides the badge once notifications are allowed).
     @Test func suiteBundleNeverAsksForThePermissionAndAnswersFromItsStanding() async throws {
         // Arrange
         let root = try TestScratch.newFolder(named: "bundles")
@@ -137,7 +137,40 @@ struct NotificationMappingTests {
         #expect(suiteAnswers == [.granted, .granted, .notGranted, .notGranted])
         #expect(suiteCenters.map(\.calls) == Array(repeating: ["standing"], count: 4))
         #expect(shippingAnswer == .notGranted)
-        #expect(shippingCenter.calls == ["ask alert, sound"])
+        #expect(shippingCenter.calls == ["ask alert, sound, badge"])
+    }
+
+    /// A permission already allowed whose Dock badge macOS never recorded (allowed while Fabric asked for alerts and
+    /// sounds alone) is asked again once per process for every option in the shipping app, since macOS shows no prompt
+    /// once the permission is decided; a suite bundle never asks, and a permission undecided or denied, or one with the
+    /// badge recorded, is never asked from a read (E11).
+    @Test func aDecidedPermissionWithoutTheBadgeIsAskedForItOnce() async throws {
+        // Arrange
+        let root = try TestScratch.newFolder(named: "bundles")
+        let shipping = try NotificationFixture.bundle(in: root, named: "Fabric.app", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier])
+        let suite = try NotificationFixture.bundle(
+            in: root, named: "Suite.app", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier, NotificationSounds.suiteKey: "gui"])
+        let allowed = PermissionCenter(standing: .authorized, answer: .granted, badge: .neverAsked)
+        let suiteAllowed = PermissionCenter(standing: .alertsOff, answer: .granted, badge: .neverAsked)
+        let recorded = PermissionCenter(standing: .authorized, answer: .granted, badge: .off)
+        let undecided = PermissionCenter(standing: .notDetermined, answer: .granted, badge: .neverAsked)
+        let denied = PermissionCenter(standing: .denied, answer: .granted, badge: .neverAsked)
+
+        // Act
+        let permission = NotificationPermission(of: shipping, center: allowed)
+        _ = await permission.read()
+        _ = await permission.read()
+        _ = await NotificationPermission(of: suite, center: suiteAllowed).read()
+        for center in [recorded, undecided, denied] {
+            _ = await NotificationPermission(of: shipping, center: center).read()
+        }
+
+        // Assert
+        #expect(allowed.calls == ["standing", "badge", "ask alert, sound, badge", "standing", "badge"])
+        #expect(suiteAllowed.calls == ["standing", "badge"])
+        #expect(recorded.calls == ["standing", "badge"])
+        #expect(undecided.calls == ["standing"])
+        #expect(denied.calls == ["standing"])
     }
 
     /// A request whose alert the person has not answered ends the moment its task is cancelled (a quit, a log out, a
@@ -159,7 +192,7 @@ struct NotificationMappingTests {
         let outcome = await asking.value
 
         // Assert
-        #expect(center.calls == ["ask alert, sound"])
+        #expect(center.calls == ["ask alert, sound, badge"])
         #expect(outcome == .abandoned)
     }
 
@@ -289,6 +322,8 @@ struct NotificationMappingTests {
 final class PermissionCenter: NotificationPermissionCenter, Sendable {
     /// The permission as it stands.
     let standingAuthorization: PresenterAuthorization
+    /// The Dock badge's setting.
+    let badge: BadgeSetting
     /// The answer to a request, nil when a request waits for the test.
     let answer: AuthorizationRequestOutcome?
     /// The reads and requests, in order, and the reply of a request still waiting.
@@ -299,9 +334,10 @@ final class PermissionCenter: NotificationPermissionCenter, Sendable {
     private let asking: AsyncStream<Void>.Continuation
 
     /// A center whose permission is `standing`, answering a request with `answer`, or leaving it waiting when nil.
-    init(standing: PresenterAuthorization, answer: AuthorizationRequestOutcome?) {
+    init(standing: PresenterAuthorization, answer: AuthorizationRequestOutcome?, badge: BadgeSetting = .on) {
         standingAuthorization = standing
         self.answer = answer
+        self.badge = badge
         (asked, asking) = AsyncStream.makeStream(of: Void.self)
     }
 
@@ -314,6 +350,12 @@ final class PermissionCenter: NotificationPermissionCenter, Sendable {
     func standing() async -> PresenterAuthorization {
         state.withLock { $0.calls.append("standing") }
         return standingAuthorization
+    }
+
+    /// Records the read of the badge setting.
+    func badgeSetting() async -> BadgeSetting {
+        state.withLock { $0.calls.append("badge") }
+        return badge
     }
 
     /// Records the request with the options asked for, and answers it now or leaves it waiting.
