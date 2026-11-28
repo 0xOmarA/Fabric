@@ -178,4 +178,22 @@ struct MenuCardViewportGalleryTests {
         #expect(revealed == 0)
         #expect(viewport.hasMoreAbove(at: furthest) && !viewport.hasMoreBelow(at: furthest))
     }
+
+    /// Revealing the last row (the keyboard reaching the menu's end) scrolls to the list's end, so the fade that says more
+    /// rows lie below is gone and does not wash over that row (N28F-3: "Seen by 2" turned from blue to white under it).
+    /// Five 30 pt rows with 10 pt of padding under them, in a 100 pt card.
+    /// Mistake: the reveal stopping the bottom padding short of the end, still drawing the fade.
+    @Test func revealingTheLastRowEndsTheListWithoutAFade() {
+        // Arrange
+        let tops: [CGFloat] = [0, 30, 60, 90, 120]
+        let viewport = MenuCardViewport(bounds: CGRect(x: 0, y: 0, width: 200, height: 100), listHeight: 160, pinnedStart: nil, rowTops: tops)
+        let last = CGRect(x: 0, y: 120, width: 200, height: 30)
+
+        // Act
+        let offset = viewport.offset(revealing: last, from: 0)
+
+        // Assert
+        #expect(viewport.visible(last, offset: offset).height == last.height, "the last row whole at \(offset)")
+        #expect(!viewport.hasMoreBelow(at: offset), "a fade below at the list's end, offset \(offset)")
+    }
 }
