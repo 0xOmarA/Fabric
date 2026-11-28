@@ -1,7 +1,7 @@
 internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
-internal import Foundation
+package import Foundation
 package import SwiftUI
 
 /// The words of Settings › Sync and of the window's sync status.
@@ -90,13 +90,29 @@ nonisolated package enum SyncPageCopy {
         }
     }
 
-    /// A row's detail: how much is on this Mac and, with an estimate, about how much is left.
-    package static func detail(_ conversation: SyncPageConversation) -> String {
+    /// A row's detail: how much is on this Mac and, with an estimate, about how much is left; without one, how far back
+    /// the history on this Mac reaches, which is what its percentage measures (N28M-8: rows of 251 messages each read 56%,
+    /// 70% and 73% with nothing saying why).
+    package static func detail(
+        _ conversation: SyncPageConversation, now: Date = Date(), locale: Locale = .autoupdatingCurrent, calendar: Calendar = .autoupdatingCurrent
+    ) -> String {
         let here = "\(number(conversation.messagesOnDevice)) \(conversation.messagesOnDevice == 1 ? "message" : "messages") on this Mac"
-        guard let left = conversation.estimatedRemaining, left > 0 else {
-            return "\(here)."
+        if let left = conversation.estimatedRemaining, left > 0 {
+            return "\(here), about \(number(left)) left."
         }
-        return "\(here), about \(number(left)) left."
+        if case .inProgress = conversation.state, let back = conversation.coveredBack {
+            return "\(here), back to \(day(back, now: now, locale: locale, calendar: calendar))."
+        }
+        return "\(here)."
+    }
+
+    /// `date` as a day ("November 3"), with its year when it is not this year's.
+    static func day(_ date: Date, now: Date, locale: Locale, calendar: Calendar) -> String {
+        var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).month(.wide).day()
+        if calendar.component(.year, from: date) != calendar.component(.year, from: now) {
+            style = style.year()
+        }
+        return date.formatted(style)
     }
 
     /// Why a conversation's last attempts failed.

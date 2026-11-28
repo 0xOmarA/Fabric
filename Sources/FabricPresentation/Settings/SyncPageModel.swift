@@ -1,5 +1,5 @@
 package import FabricCore
-internal import Foundation
+package import Foundation
 internal import Observation
 
 /// Why a conversation's history could not be fetched the last time it was tried: the page words each one and offers
@@ -41,17 +41,21 @@ nonisolated package struct SyncPageConversation: Sendable, Hashable, Identifiabl
     package let estimatedRemaining: Int?
     /// Where it stands.
     package let state: SyncPageState
+    /// How far back its history on this Mac reaches, when the sync knows; its share in progress is this span's share of
+    /// the conversation's life, which the row says when no estimate of what is left exists (N28M-8).
+    package let coveredBack: Date?
 
     /// The conversation's ID.
     package var id: RoomId { room }
 
     /// A conversation from its parts.
-    package init(room: RoomId, name: String, messagesOnDevice: Int, estimatedRemaining: Int?, state: SyncPageState) {
+    package init(room: RoomId, name: String, messagesOnDevice: Int, estimatedRemaining: Int?, state: SyncPageState, coveredBack: Date? = nil) {
         self.room = room
         self.name = name
         self.messagesOnDevice = max(messagesOnDevice, 0)
         self.estimatedRemaining = estimatedRemaining.map { max($0, 0) }
         self.state = state
+        self.coveredBack = coveredBack
     }
 
     /// The share of it on this Mac, 0 to 1: 1 when done, 0 when not started or failed with nothing fetched, the sync's
