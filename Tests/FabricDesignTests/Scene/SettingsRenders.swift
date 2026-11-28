@@ -155,6 +155,52 @@ struct SettingsRenders {
         }
     }
 
+    /// Mistake: the assembled Devices pane drawn only with This Mac chosen (C-334): with the other device chosen it
+    /// shows Fabric's own Sign Out… under Rename… (`devices-other-chosen`), and when a read lists no session it says so
+    /// with no device row (`devices-empty`), light and dark. The account page's routes and an old session of this Mac
+    /// need an OAuth account and an earlier sign-in of this Mac, which no design world holds; `SecuritySettingsRenders`
+    /// draws them in the same pane view.
+    @Test func devicesPaneShowsAnotherDeviceChosenAndAnEmptyList() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "settings")
+        let devices = RequestPattern(.get, "/_matrix/client/v3/devices")
+
+        // Act
+        let run = try await DesignScene.run(cloning: .signedIn) { scene, corpus in
+            let session = corpus.session
+            let sessions = session.settings.sessions
+            let window = try await Self.open(.account(session.surface.key, tab: .devices), in: scene)
+            try await scene.settle("the devices list") { sessions.state.listing != .loading }
+            guard case .listed(let listed) = sessions.state.listing, let other = listed.first(where: { !$0.isCurrent }) else {
+                Issue.record("no other device listed: \(sessions.state.listing)")
+                return [(state: String, output: RenderOutput)]()
+            }
+            await scene.operate("devices.choose") { sessions.chosenDevice.value = other.id }
+            await scene.rest()
+            var outputs: [(state: String, output: RenderOutput)] = []
+            for appearance in RenderSet.a.appearances {
+                let key = try RenderKey(surface: "s24", state: "devices-other-chosen", appearance: appearance, size: Self.size)
+                outputs.append(("chosen", try await scene.render(RenderRequest(key: key), of: window, into: folder)))
+            }
+            scene.worlds.org.server.enqueue(.response(.ok(["devices": []])), for: devices)
+            await scene.operate("devices.load") { sessions.load() }
+            try await scene.settle("the empty list") { sessions.state.listing == .listed([]) }
+            for appearance in RenderSet.a.appearances {
+                let key = try RenderKey(surface: "s24", state: "devices-empty", appearance: appearance, size: Self.size)
+                outputs.append(("empty", try await scene.render(RenderRequest(key: key), of: window, into: folder)))
+            }
+            return outputs
+        }
+
+        // Assert
+        #expect(run.value.count == 4)
+        for (state, output) in run.value {
+            let words = RenderedText.texts(in: output.sidecar)
+            #expect(RenderedText.contains(SessionsCopy.signOut, in: words) == (state == "chosen"), "\(state): \(words)")
+            #expect(RenderedText.contains(SessionsCopy.noSessions, in: words) == (state == "empty"), "\(state): \(words)")
+        }
+    }
+
     /// The Privacy & Security row's dot follows the open account's security overview (`settingsNavBadgesFollowTheirFacts`):
     /// once Fabric reads an identity that has not verified this Mac (Noor's first device published it before Fabric
     /// signed in), the row carries the dot; the render shows it, light and dark.
