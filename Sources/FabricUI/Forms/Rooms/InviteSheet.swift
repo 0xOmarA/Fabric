@@ -141,7 +141,8 @@ package final class InviteSheetController: FormSheetController {
         return parts
     }
 
-    /// The field with the chips kept and Add; the title's close button and Escape cancel, as Slack's dialog has no Cancel.
+    /// The field with the chips kept, then the footer's outlined Cancel and green Add (DESIGN 3.17.3, C-84), as the
+    /// neighbouring creation sheets' footers; the title's close button and Escape cancel too.
     private func showEditing(problem: InviteProblem?) {
         let box = PeopleFieldBox(placeholder: FormsCopy.peoplePlaceholder)
         box.tokens.setTokens(chosen)
@@ -162,11 +163,14 @@ package final class InviteSheetController: FormSheetController {
         add.action = #selector(addPressed)
         add.keyEquivalent = "\r"
         addButton = add
+        let cancel = FormKit.dialogButton(FormsCopy.cancel, style: .outlined)
+        cancel.target = self
+        cancel.action = #selector(cancelPressed)
         let notice = problem.map { FormWeatherLine(RoomCopy.problem($0)) }
         let viewport = AppKitFormViewport(spacing: AppKitFormLayout.fieldBodyGap, contents: .fields)
         let sheet = FormSheetView(
             width: SheetShellSize.standard.width, title: roomTitle.map { "\(FormsCopy.addPeopleTo) \($0.name)" } ?? FormsCopy.addPeople, titleParts: titleParts(),
-            body: [viewport], buttons: [add], notice: notice, titleGap: FormKit.addPeopleTitleGap)
+            body: [viewport], buttons: [cancel, add], notice: notice, titleGap: FormKit.addPeopleTitleGap)
         viewport.sheetChromeHeight = sheet.fittingSize.height
         viewport.show([box, picker.panel, hints], parentHeight: availableParentHeight)
         editingViewport = viewport
