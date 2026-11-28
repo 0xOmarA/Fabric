@@ -583,6 +583,47 @@ struct DirectoryAndSpaceTests {
         #expect(model.state.notice == .joinedAll(JoinAllReport(joined: 1, queued: 1)))
     }
 
+    /// A subspace's rooms sit under a group of their own named after the subspace, after the space's own group (a deeper
+    /// one named with the subspaces above it); the subspace itself stays a row of its parent's group, and collapsing one
+    /// group leaves the others drawn (C-155: every child sat under the space's one group, so a subspace's rooms read as
+    /// the space's own and the subspace as a plain row).
+    /// Mistake: a subspace's rooms under the space's group; no group for a subspace, or one without its parents' names;
+    /// collapsing one group hiding another's rooms.
+    @Test func aSubspacesRoomsSitUnderAGroupOfTheirOwn() async throws {
+        // Arrange
+        let space = Self.id("!space:example.org")
+        let research = Self.id("!research:example.org")
+        let child = { (id: String, name: String, parent: RoomId, isSpace: Bool) in
+            SpaceChild(id: Self.id("!\(id):example.org"), name: UserText(name), topic: nil, memberCount: 2, isSpace: isSpace, joined: false, parent: parent)
+        }
+        let walk = [
+            child("general", "General", space, false), child("research", "Research", space, true), child("lab", "Lab", research, false),
+            child("papers", "Papers", research, true), child("drafts", "Drafts", Self.id("!papers:example.org"), false), child("random", "Random", space, false),
+        ]
+        var script = ScriptedRoomGateways.Script()
+        script.children = { _ in .page(SpaceChildrenPage(children: walk, nextBatch: nil)) }
+        let model = SpaceExplorerModel(space: space, browser: ScriptedRoomGateways(script), time: ManualTimeSource().timeSource)
+        let page = SpaceBrowserPageController(model: model, spaceName: "Work", topic: nil)
+        _ = page.view
+        model.load()
+        await model.settled()
+        let groups = { page.groupHeaders.map { $0.accessibilityLabel() ?? "" } }
+        let rows = { page.roomRows.map(\.room) }
+
+        // Act
+        let drawn = (groups: groups(), rows: rows())
+        page.groupHeaders[1].onClick?()
+        let researchCollapsed = (groups: groups(), rows: rows())
+
+        // Assert
+        #expect(drawn.groups == ["Work, expanded", "Research, expanded", "Research › Papers, expanded"], "\(drawn.groups)")
+        #expect(drawn.rows == ["!general:example.org", "!research:example.org", "!random:example.org", "!lab:example.org", "!papers:example.org",
+                               "!drafts:example.org"], "\(drawn.rows)")
+        #expect(researchCollapsed.groups == ["Work, expanded", "Research, collapsed", "Research › Papers, expanded"], "\(researchCollapsed.groups)")
+        #expect(researchCollapsed.rows == ["!general:example.org", "!research:example.org", "!random:example.org", "!drafts:example.org"],
+                "\(researchCollapsed.rows)")
+    }
+
     /// A failed load keeps the children and names the reason, and nothing is left running.
     @Test func failedSpaceLoadNamesTheReasonOnAManualClock() async {
         // Arrange
