@@ -29,6 +29,7 @@ suite SettingsRenders
 suite SettingsRowTextRenders
 suite SettingsReplicaRenders
 suite SettingsSheetRenders
+suite NotificationPaneStateRenders
 suite ActivityLinesRenders
 suite SecuritySettingsRenders
 suite CallWindowRenders

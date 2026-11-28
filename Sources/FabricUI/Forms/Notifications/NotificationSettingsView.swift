@@ -28,6 +28,12 @@ struct NotificationSettingsView: View {
     /// Serialises setting writes without disabling independent navigation.
     private var writing: Bool { model.state.pending != nil }
 
+    /// Whether the change of the row at `place` is in flight: only that row waits for the server (C-74); a change of
+    /// another row made meanwhile waits its turn in the model.
+    private func locked(_ place: NotificationNoticePlace) -> Bool {
+        model.state.pending.map(NotificationNoticePlace.init) == place
+    }
+
     /// The pane.
     var body: some View {
         let snapshot = model.state.snapshot
@@ -73,7 +79,7 @@ struct NotificationSettingsView: View {
     /// Shows the write's status or refusal under the row concerned by that write.
     @ViewBuilder
     private func errorLine(at place: NotificationNoticePlace, top: CGFloat = 0) -> some View {
-        if model.state.pending.map(NotificationNoticePlace.init) == place {
+        if model.state.saving(place) {
             NotificationProgressLine(text: NotificationCopy.saving)
                 .padding(.top, top).padding(.bottom, 10)
         } else if let notice = model.state.notice, notice.place == place {
@@ -92,7 +98,9 @@ struct NotificationSettingsView: View {
         PrefsSection(NotificationCopy.onThisMacSection) {
             PrefsCheckboxRow(
                 NotificationCopy.background, help: Self.backgroundHelp(snapshot.agent),
-                isOn: Binding(get: { snapshot.background == .on }, set: { model.apply(.backgroundDelivery($0 ? .on : .off)) })).disabled(writing)
+                isOn: Binding(
+                    get: { Self.shown(model.state, snapshot.background) { if case .backgroundDelivery(let value) = $0 { value } else { nil } } == .on },
+                    set: { model.apply(.backgroundDelivery($0 ? .on : .off)) })).disabled(locked(.backgroundDelivery))
             if let repair = Self.repair(of: snapshot.agent) {
                 PrefsStatusLine(BannerCopy.delivery(repair.problem), button: PrefsButton(BannerCopy.label(of: repair.fix) + "…") { actions.perform(repair.fix) })
                     .padding(.bottom, 10)
@@ -124,19 +132,31 @@ struct NotificationSettingsView: View {
         return NotificationCopy.backgroundExplanation + " " + NotificationCopy.helper + ": " + NotificationCopy.agent(agent)
     }
 
-    /// How to notify you: the effective state, Notifications on this Mac and the preview choice.
+    /// How to notify you: the effective state, with Allow Notifications… beside it while the system has not been asked
+    /// (A144), Notifications on this Mac and the preview choice.
     private func howToNotify(_ snapshot: NotificationSettingsSnapshot) -> some View {
-        PrefsSection(NotificationCopy.howToNotify, description: NotificationCopy.state(snapshot.effective)) {
+        let allow = Self.permissionRequest(snapshot.effective)
+        return PrefsSection(NotificationCopy.howToNotify, description: allow == nil ? NotificationCopy.state(snapshot.effective) : nil) {
+            if let allow {
+                PrefsStatusLine(NotificationCopy.state(snapshot.effective), button: PrefsButton(BannerCopy.label(of: allow)) { actions.perform(allow) })
+                    .padding(.bottom, 10)
+            }
             PrefsCheckboxRow(
-                NotificationCopy.onThisMac, isOn: Binding(get: { snapshot.deviceDelivery == .on }, set: { model.apply(.deviceDelivery($0 ? .on : .off)) })).disabled(writing)
+                NotificationCopy.onThisMac,
+                isOn: Binding(
+                    get: { Self.shown(model.state, snapshot.deviceDelivery) { if case .deviceDelivery(let value) = $0 { value } else { nil } } == .on },
+                    set: { model.apply(.deviceDelivery($0 ? .on : .off)) })).disabled(locked(.deviceDelivery))
             errorLine(at: .deviceDelivery)
             PrefsGroupGap()
             PrefsRadioGroup(
                 NotificationCopy.privacy,
                 options: NotificationPrivacy.allCases.map { PrefsRadioOption(NotificationCopy.privacy($0), help: NotificationCopy.privacyHelp($0)) },
                 selection: Binding(
-                    get: { NotificationPrivacy.allCases.firstIndex(of: snapshot.privacy) ?? 0 },
-                    set: { model.apply(.privacy(NotificationPrivacy.allCases[$0])) })).disabled(writing)
+                    get: {
+                        let privacy = Self.shown(model.state, snapshot.privacy) { if case .privacy(let value) = $0 { value } else { nil } }
+                        return NotificationPrivacy.allCases.firstIndex(of: privacy) ?? 0
+                    },
+                    set: { model.apply(.privacy(NotificationPrivacy.allCases[$0])) })).disabled(locked(.privacy))
             errorLine(at: .privacy)
         }
     }
@@ -148,14 +168,17 @@ struct NotificationSettingsView: View {
                 NotificationCopy.groupRooms,
                 options: [PrefsRadioOption(NotificationCopy.groupRooms(.everyMessage)), PrefsRadioOption(NotificationCopy.groupRooms(.mentionsAndKeywordsOnly))],
                 selection: Binding(
-                    get: { snapshot.groupRooms == .everyMessage ? 0 : 1 },
-                    set: { model.apply(.rule(.groupRooms($0 == 0 ? .everyMessage : .mentionsAndKeywordsOnly))) })).disabled(writing)
+                    get: {
+                        let rooms = Self.shown(model.state, snapshot.groupRooms) { if case .rule(.groupRooms(let value)) = $0 { value } else { nil } }
+                        return rooms == .everyMessage ? 0 : 1
+                    },
+                    set: { model.apply(.rule(.groupRooms($0 == 0 ? .everyMessage : .mentionsAndKeywordsOnly))) })).disabled(locked(.groupRooms))
             errorLine(at: .groupRooms)
-            PrefsCheckboxRow(NotificationCopy.directChats, isOn: rule(snapshot.directChats) { .directChats($0) }).disabled(writing)
+            PrefsCheckboxRow(NotificationCopy.directChats, isOn: rule(snapshot.directChats) { .directChats($0) }).disabled(locked(.directChats))
             errorLine(at: .directChats)
-            PrefsCheckboxRow(NotificationCopy.calls, isOn: rule(snapshot.calls) { .calls($0) }).disabled(writing)
+            PrefsCheckboxRow(NotificationCopy.calls, isOn: rule(snapshot.calls) { .calls($0) }).disabled(locked(.calls))
             errorLine(at: .calls)
-            PrefsCheckboxRow(NotificationCopy.invites, isOn: rule(snapshot.invites) { .invites($0) }).disabled(writing)
+            PrefsCheckboxRow(NotificationCopy.invites, isOn: rule(snapshot.invites) { .invites($0) }).disabled(locked(.invites))
             errorLine(at: .invites)
         }
     }
@@ -185,9 +208,32 @@ struct NotificationSettingsView: View {
         }
     }
 
-    /// A checkbox bound to a push rule's switch.
+    /// A checkbox bound to a push rule's switch, showing the value asked for while its change is in flight or waiting.
     private func rule(_ current: SettingSwitch, _ change: @escaping (SettingSwitch) -> NotificationSettingChoice) -> Binding<Bool> {
-        Binding(get: { current == .on }, set: { model.apply(.rule(change($0 ? .on : .off))) })
+        let state = model.state
+        return Binding(
+            get: {
+                Self.shown(state, current) { asked in
+                    [SettingSwitch.on, .off].first { value in asked == .rule(change(value)) }
+                } == .on
+            },
+            set: { model.apply(.rule(change($0 ? .on : .off))) })
+    }
+
+    /// The value `state` shows for a row read as `read`: the last change asked for it, else `read`.
+    static func shown<Value>(_ state: NotificationSettingsState, _ read: Value, _ pick: (NotificationSettingsChange) -> Value?) -> Value {
+        state.shown(read, pick)
+    }
+
+    /// The request How to notify you offers beside its sentence: Allow Notifications… while the system has not yet
+    /// been asked; System Settings' own page is already offered under On this Mac.
+    static func permissionRequest(_ state: EffectiveNotificationState) -> BannerButton? {
+        switch state {
+        case .onlyWhileOpen(.notificationsNotAuthorized(.notDetermined)), .degraded(.notificationsNotAuthorized(.notDetermined)):
+            .requestNotificationPermission
+        default:
+            nil
+        }
     }
 }
 
