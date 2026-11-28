@@ -80,6 +80,7 @@ class OrphanAgents(unittest.TestCase):
 
     def test_a_kept_run_still_boots_its_agent_job_out(self) -> None:
         instance = kit.Instance(5)
+        instance._lock = os.open(self.scratch / "5.lock", os.O_RDWR | os.O_CREAT, 0o644)  # taken, as a run's is
         swept: List[bool] = []
         with mock.patch.object(kit, "run", self.run_stub), mock.patch.object(kit, "DRIVER", types.SimpleNamespace(stop=lambda: None)), \
                 mock.patch.object(kit.Instance, "sweep", lambda self: swept.append(True)):
