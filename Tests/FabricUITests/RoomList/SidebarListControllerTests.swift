@@ -989,7 +989,8 @@ struct SidebarListControllerTests {
     /// the window, still moves the selection on through the unread conversations. The click takes the route NSWindow gives a click in
     /// its key window (the view under the pointer becomes first responder when it accepts, then gets the mouse-down),
     /// applied here because AppKit hands a click sent through `sendEvent` to no view of a window the window server
-    /// does not hold, and a test window is never ordered in (docs/TESTING.md 2, lint L26).
+    /// does not hold, and a test window is never ordered in (docs/TESTING.md 2, lint L26). The click is a press and its
+    /// release inside, since the switch acts on the release (B-129).
     @Test func clickOnTheUnreadSwitchLeavesKeyboardFocusOnTheList() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -1031,7 +1032,6 @@ struct SidebarListControllerTests {
             _ = window.window.makeFirstResponder(hit)
         }
         hit?.mouseDown(with: down)
-        // The switch acts on release inside (B-129).
         hit?.mouseUp(with: try #require(
             NSEvent.mouseEvent(
                 with: .leftMouseUp, location: centre, modifierFlags: [], timestamp: 0, windowNumber: window.window.windowNumber, context: nil,

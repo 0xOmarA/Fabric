@@ -116,6 +116,7 @@ struct CenteredTextCoverageTests {
         "NoticeCard",
         "ChoiceRow",
         "InteractionTreatment",
+        "PressGesture",
         "ProgressArc",
         "ProgressListRow",
         "ProgressMeter",

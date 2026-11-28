@@ -676,7 +676,12 @@ package final class ListSwitch: NSControl {
 
     /// The pointer's press: the knob stretches on pointer-down, the switch flips on release inside, and a drag out
     /// cancels it (DECISIONS rule 6, B-129).
-    private lazy var press = PressGesture(face: { [weak self] _ in self?.needsDisplay = true }) { [weak self] in self?.flip() }
+    private lazy var press = makePress()
+
+    /// A press that redraws the knob as it is held and released, and flips the switch when it completes.
+    private func makePress() -> PressGesture {
+        PressGesture(face: { [weak self] _ in self?.needsDisplay = true }, action: { [weak self] in self?.flip() })
+    }
 
     /// Whether the switch shows its held look (tests read it back).
     package var isPressed: Bool {
