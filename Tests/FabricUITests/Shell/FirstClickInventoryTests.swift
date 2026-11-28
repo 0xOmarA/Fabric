@@ -295,7 +295,7 @@ struct FirstClickInventoryTests {
         "LocalPanes.swift": (2, 0, "Clear Media Cache and Open Privacy Settings act on this Mac only"),
         "LogExportView.swift": (2, 0, "Export Logs… asks where first; Done"),
         "NewTagSheet.swift": (2, 1, "Add refuses: it tags the conversation, which the account's other devices see; Cancel takes it"),
-        "NotificationSettingsView.swift": (2, 0, "the delivery fix and Open Notification Settings open something on this Mac"),
+        "NotificationSettingsView.swift": (3, 0, "the delivery fix and Open Notification Settings open something on this Mac; Allow Notifications… asks macOS on this Mac"),
         "OwnDeviceRequestLineView.swift": (1, 0, "answers a request of the account's own device"),
         "PreferencesControlRows.swift": (5, 2, "the generic button row (each `PrefsButton` carries its own reach); a field's Save and the empty name's Remove write what everyone sees and refuse; both Cancels take it"),
         "PreferencesRows.swift": (2, 0, "the status line's and the list card's buttons: each `PrefsButton` carries its own reach"),

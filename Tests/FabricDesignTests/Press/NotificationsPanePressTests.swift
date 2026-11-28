@@ -117,6 +117,69 @@ struct NotificationsPanePressTests {
         #expect(opened && actions.presses == [.openNotificationPermissionSettings])
     }
 
+    /// Calls unchecked while the server holds the write: Calls shows unchecked at once, alone locked with Saving… under
+    /// it, and every other row stays usable; Invitations unchecked meanwhile waits its turn instead of being dropped, and
+    /// both changes reach the account in the order they were made (C-74: every checkbox went grey, Calls stayed checked).
+    @Test func aHeldWriteShowsItsNewValueAndLeavesTheOtherRowsUsable() async throws {
+        // Arrange
+        let release = ClockFreeLatch()
+        let controller = HeldNotificationController(release: release)
+        let model = NotificationSettingsModel(snapshot: Self.snapshot, controller: controller, time: ManualTimeSource().timeSource)
+        let window = Self.window(for: model)
+        defer {
+            release.open()
+            window.close()
+        }
+
+        // Act
+        model.apply(.rule(.calls(.off)))
+        window.layout()
+        let root = try #require(window.window.contentView)
+        let calls = try #require(Self.checkbox(NotificationCopy.calls, in: root))
+        let callsWhileHeld = (calls.state, calls.isEnabled)
+        let others = [NotificationCopy.onThisMac, NotificationCopy.background, NotificationCopy.directChats, NotificationCopy.invites]
+            .compactMap { Self.checkbox($0, in: root) }.map(\.isEnabled)
+        let invites = try #require(Self.checkbox(NotificationCopy.invites, in: root))
+        _ = invites.accessibilityPerformPress()
+        window.layout()
+        let invitesWhileWaiting = Self.checkbox(NotificationCopy.invites, in: root)?.state
+        release.open()
+        await SwiftUIElements.turns(until: { controller.changes.count == 2 })
+        await model.settled()
+
+        // Assert
+        #expect(callsWhileHeld == (.off, false))
+        #expect(others == [true, true, true, true])
+        #expect(invitesWhileWaiting == .off)
+        #expect(controller.changes == [.rule(.calls(.off)), .rule(.invites(.off))])
+    }
+
+    /// The system has not yet been asked to let Fabric show notifications: How to notify you says so with Allow
+    /// Notifications… beside it, which asks (A144: the sentence stood over a ticked "Notifications on this Mac" with no
+    /// way to allow them).
+    @Test func notificationsNotYetAllowedOfferToAllowThemBesideTheLine() {
+        // Arrange
+        DrawnTextReader.enable()
+        let actions = RecordedNotificationActions()
+        let snapshot = NotificationSettingsSnapshot(
+            effective: .degraded(.notificationsNotAuthorized(.notDetermined)), deviceDelivery: .on, privacy: .full, receipts: .publicReceipt,
+            background: .on, agent: .running, groupRooms: .everyMessage, directChats: .on, calls: .on, invites: .on, keywords: [], everythingOff: false)
+        let model = NotificationSettingsModel(snapshot: snapshot, controller: AnsweringNotificationController([]), time: ManualTimeSource().timeSource)
+        let window = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .notifications) { settings in
+            SettingsPaneViews.notifications(model, actions: actions, settings: settings)
+        }
+        window.window.setContentSize(NSSize(width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight * 2))
+        window.layout()
+        defer { window.close() }
+
+        // Act
+        let pressed = window.press(BannerCopy.label(of: .requestNotificationPermission))
+
+        // Assert
+        #expect(pressed)
+        #expect(actions.presses == [.requestNotificationPermission])
+    }
+
     /// An unreadable first read offers one retry when it can recover.
     @Test func unavailableNotificationsCanRetryTheRead() {
         // Arrange
@@ -185,6 +248,31 @@ private struct DelayedNotificationController: NotificationSettingsControlling {
 
     /// Keeps the old value visible until the fixture opens the gate.
     func apply(_ change: NotificationSettingsChange) async -> NotificationSettingsOutcome {
+        await release.pass()
+        return .applied
+    }
+}
+
+/// A preference write held until the fixture opens the gate, recording each change as it arrives.
+private final class HeldNotificationController: NotificationSettingsControlling, Sendable {
+    /// Completes every write when opened.
+    let release: ClockFreeLatch
+    /// The changes so far.
+    private let log = Mutex<[NotificationSettingsChange]>([])
+
+    /// A controller holding its writes at `release`.
+    init(release: ClockFreeLatch) {
+        self.release = release
+    }
+
+    /// The changes applied so far.
+    var changes: [NotificationSettingsChange] {
+        log.withLock { $0 }
+    }
+
+    /// Records the change and answers once the gate opens.
+    func apply(_ change: NotificationSettingsChange) async -> NotificationSettingsOutcome {
+        log.withLock { $0.append(change) }
         await release.pass()
         return .applied
     }

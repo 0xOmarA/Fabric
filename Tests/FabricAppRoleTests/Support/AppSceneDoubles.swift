@@ -1086,6 +1086,16 @@ final class ScriptedPrompts: WindowPrompting {
     private(set) var informations: [String] = []
     /// The titled messages (`inform(_:detail:on:)`), each its title and the detail under it.
     private(set) var titledInformations: [[String]] = []
+    /// Who waits for the window to tell something (`informations(atLeast:)`).
+    private var informationWaiters: [CheckedContinuation<Void, Never>] = []
+    /// Returns once the window has told at least `count` messages: a test that awaits what the window says waits for it
+    /// here, not for a scene at rest, which can come before an answer the scene does not count is said (UNSTABLE-1 and
+    /// UNSTABLE-2, 2026-11-28). The runner's watchdog ends a wait for a message that never comes.
+    func informations(atLeast count: Int) async {
+        while informations.count < count {
+            await withCheckedContinuation { informationWaiters.append($0) }
+        }
+    }
     /// The window each of `informations` was told on, in the same order (nil without one).
     private(set) var informedWindows: [ObjectIdentifier?] = []
     /// The restriction alerts the window showed, in order.
@@ -1267,6 +1277,9 @@ final class ScriptedPrompts: WindowPrompting {
         askedOn.append(window)
         informations.append(message)
         informedWindows.append(window.map(ObjectIdentifier.init))
+        let waiting = informationWaiters
+        informationWaiters = []
+        waiting.forEach { $0.resume() }
         guard holds else {
             return .gone
         }
