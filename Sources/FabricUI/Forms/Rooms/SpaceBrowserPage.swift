@@ -133,7 +133,7 @@ package final class SpaceBrowserPageController: NSViewController {
         add.action = #selector(addConversationsPressed)
         add.isHidden = true
         addConversationsButton = add
-        let footer = FormKit.row([add, FormKit.row([joinAll, joiningProgress], spacing: 0)], spacing: 12)
+        let footer = FormKit.row([add, FormKit.row([joinAll, joiningProgress], spacing: 0)], spacing: SpaceBrowserLayout.footerActionGap)
         let scroll = SpaceBrowserLayout.install(
             in: root, header: makeHeader(), column: column, band: band, rule: HairlineView(), action: footer, windowSize: size)
         hover.follow(scroll)
@@ -520,12 +520,12 @@ package final class SpaceBrowserPageController: NSViewController {
         showAsk(AskToJoinPopoverController { [weak self] message in self?.model.knock(child, message: message) }, sender)
     }
 
-    /// Join All was pressed.
     /// Add Conversations… was pressed.
     @objc private func addConversationsPressed() {
         addConversations?()
     }
 
+    /// Join All was pressed.
     @objc private func joinAllPressed() {
         focusBeforeQuestion = FormKit.window(of: view)?.firstResponder
         model.joinAll()
