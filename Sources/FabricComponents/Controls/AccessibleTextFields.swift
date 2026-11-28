@@ -40,12 +40,12 @@ open class AccessibleTextFieldView: NSTextField {
         return true
     }
 
-    /// Gives the keyboard away and says so first: AppKit's end of editing moves the keyboard on (Tab), and in a window
-    /// whose only field this is it gives the keyboard straight back, which `becomeFirstResponder` says; saying "given
-    /// away" after that left the form without its focus look while the field kept the keyboard (B-95).
+    /// Says whether the field still has the keyboard once AppKit's end of editing is over: Tab moves the keyboard on,
+    /// and in a window whose only field this is AppKit hands it straight back to the field without `becomeFirstResponder`,
+    /// so "given away" alone left the form without its focus look while the field kept the keyboard (B-95).
     override open func textDidEndEditing(_ notification: Notification) {
-        keyboardChanged(false)
         super.textDidEndEditing(notification)
+        keyboardChanged(currentEditor() != nil)
     }
 
     /// The cell an assistive application reaches.
@@ -130,12 +130,12 @@ open class AccessibleSecureFieldView: NSSecureTextField {
         return true
     }
 
-    /// Gives the keyboard away and says so first: AppKit's end of editing moves the keyboard on (Tab), and in a window
-    /// whose only field this is it gives the keyboard straight back, which `becomeFirstResponder` says; saying "given
-    /// away" after that left the form without its focus look while the field kept the keyboard (B-95).
+    /// Says whether the field still has the keyboard once AppKit's end of editing is over: Tab moves the keyboard on,
+    /// and in a window whose only field this is AppKit hands it straight back to the field without `becomeFirstResponder`,
+    /// so "given away" alone left the form without its focus look while the field kept the keyboard (B-95).
     override open func textDidEndEditing(_ notification: Notification) {
-        keyboardChanged(false)
         super.textDidEndEditing(notification)
+        keyboardChanged(currentEditor() != nil)
     }
 
     /// The cell an assistive application reaches.
