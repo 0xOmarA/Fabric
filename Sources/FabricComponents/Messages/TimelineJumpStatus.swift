@@ -52,7 +52,7 @@ package final class TimelineJumpStatusView: NSView {
 
     /// Shows `status`.
     package func show(_ status: TimelineJumpStatus, text: String?) {
-        guard status != self.status else {
+        guard status != self.status || (text ?? "") != label.stringValue else {
             return
         }
         self.status = status
