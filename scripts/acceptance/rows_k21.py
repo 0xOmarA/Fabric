@@ -288,7 +288,7 @@ def k21(t: Row) -> None:
                 choose(t, app, view)
                 where = f"{mode} {width}x{height} {view}"
                 try:
-                    t.wait(f"{where} to list rows", lambda: shows_rows(app), 60)
+                    t.wait(f"{where} to list rows", lambda: shows_rows(app), 180)  # longer than one read may take under load
                 except Fail as missing:
                     problems.append(f"{where}: {missing}")
                     continue

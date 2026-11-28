@@ -1782,6 +1782,7 @@ package final class AccountSession {
     /// longer in sends nothing, and the bar reads the offer again, so it says Join where a press would join.
     private func goToSuccessor(of room: RoomId, mayJoin: Bool, inform: @escaping @MainActor (String) -> Void) {
         let upgrades = surface.upgrades
+        let server = surface.account.userId.server.rawValue
         let access = capabilities.current.tokenAccess
         standingTasks.spawn { [weak self] in
             let navigation = await upgrades.goToSuccessor(from: room, access: access, mayJoin: mayJoin)
@@ -1792,7 +1793,7 @@ package final class AccountSession {
             case .open(.successor(let successor)), .joined(.successor(let successor)):
                 self.open(successor, origin: .keyboard)
             case .refused(let refusal):
-                inform(GuestCopy.joinRefusal(refusal))
+                inform(GuestCopy.joinRefusal(refusal, server: server))
             case .notRecorded:
                 inform(RoomAdminCopy.failure(.storage))
             case .wouldJoin:
