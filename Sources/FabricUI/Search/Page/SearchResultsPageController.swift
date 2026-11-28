@@ -545,14 +545,7 @@ package final class SearchResultsPageController: NSViewController {
         guard shows else {
             return
         }
-        var segments: [SearchResultLinkContent.Segment] = []
-        for (index, sentence) in sentences.enumerated() {
-            segments.append(.init((index > 0 ? " " : "") + sentence.text))
-            if let link = sentence.link {
-                segments.append(.init(" "))
-                segments.append(.init(link.words, link: Self.noteLink(link)))
-            }
-        }
+        let segments = Self.noteSegments(sentences)
         let size = SearchPageMetrics.coverageFont
         let content = SearchResultLinkContent(
             segments,
@@ -562,6 +555,22 @@ package final class SearchResultsPageController: NSViewController {
         note.setAccessibilityElement(true)
         note.setAccessibilityRole(.staticText)
         note.setAccessibilityLabel(content.text.string)
+    }
+
+    /// The note's words: its sentences in order, then their links, each once, after the last sentence and set apart by
+    /// " · ", so no link runs into the sentence after it (a look read "…still downloading. Show Conversations Still
+    /// preparing search: 50%…" as one sentence).
+    static func noteSegments(_ sentences: [SearchCoverageSentence]) -> [SearchResultLinkContent.Segment] {
+        var segments = [SearchResultLinkContent.Segment(sentences.map(\.text).joined(separator: " "))]
+        var links: [SearchCoverageLink] = []
+        for link in sentences.compactMap(\.link) where !links.contains(link) {
+            links.append(link)
+        }
+        for (index, link) in links.enumerated() {
+            segments.append(.init(index == 0 ? " " : " · "))
+            segments.append(.init(link.words, link: noteLink(link)))
+        }
+        return segments
     }
 
     /// The link string of a note's link.
