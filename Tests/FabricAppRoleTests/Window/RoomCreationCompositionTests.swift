@@ -331,9 +331,9 @@ struct RoomCreationCompositionTests {
     }
 
     /// A creation refused for an account limit the server says can be raised (`can_upgrade: true`) says so after the line,
-    /// "You've reached a limit on fabric.test. This limit can be raised.": the queued creation keeps the limit's facts with
-    /// its refusal, which kept only the error code before (DESIGN 3.21.3; C-303 part four). Fails if the second sentence is
-    /// missing.
+    /// "You've reached a limit on fabric.test. This limit can be raised.", and Learn More opens the limit's page: the
+    /// queued creation keeps the limit's facts with its refusal, which kept only the error code before (DESIGN 3.21.3;
+    /// C-303). Fails if the second sentence or Learn More is missing, or Learn More opens anything else.
     @Test func creationRefusedForARaisableLimitSaysItCanBeRaised() async throws {
         // Arrange
         let open = try await Self.launch(capabilities: Self.modern)
@@ -344,6 +344,8 @@ struct RoomCreationCompositionTests {
             body: #"{"errcode":"M_USER_LIMIT_EXCEEDED","error":"You have created too many rooms.","can_upgrade":true,"info_uri":"https://fabric.test/plans"}"#)
         open.window.perform(.newRoom)
         let sheet = try #require(open.window.form?.window.contentViewController as? CreateRoomSheetController)
+        var opened: [URL] = []
+        sheet.openPage = { opened.append($0) }
         var draft = sheet.draft
         draft.name = "Plans"
 
@@ -356,10 +358,13 @@ struct RoomCreationCompositionTests {
         }
         sheet.view.layoutSubtreeIfNeeded()
         let texts = Self.texts(in: sheet.view)
+        let learnMore = Self.buttons(in: sheet.view).first { $0.title == FormsCopy.learnMore }
+        learnMore?.performClick(nil)
         await open.close()
 
         // Assert
         #expect(texts.contains("You've reached a limit on fabric.test. This limit can be raised."), "\(texts)")
+        #expect(learnMore != nil && opened == [URL(string: "https://fabric.test/plans")!], "\(opened)")
     }
 
     /// The words of every text field under `view`.
@@ -369,7 +374,12 @@ struct RoomCreationCompositionTests {
 
     /// The titles of every button under `view`.
     static func buttonTitles(in view: NSView) -> [String] {
-        ((view as? NSButton).map { [$0.title] } ?? []) + view.subviews.flatMap { buttonTitles(in: $0) }
+        buttons(in: view).map(\.title)
+    }
+
+    /// Every button under `view`.
+    static func buttons(in view: NSView) -> [NSButton] {
+        ((view as? NSButton).map { [$0] } ?? []) + view.subviews.flatMap { buttons(in: $0) }
     }
 
     /// Every item of `menu` and its submenus.

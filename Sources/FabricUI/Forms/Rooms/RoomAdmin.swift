@@ -1,5 +1,6 @@
 internal import FabricAPI
 package import FabricCore
+package import Foundation
 package import FabricPresentation
 internal import FabricStrings
 package import FabricWork
@@ -56,6 +57,15 @@ nonisolated package enum RoomAdminCopy {
         case .connection(.refused(let kind)): accountLimit(failure, server: server) ?? refusal(kind)
         case .connection(let notice): AuthCopy.connection(notice)
         }
+    }
+
+    /// The page about the account limit a failure was refused for, an `http` or `https` URL the server sent
+    /// (`info_uri`, DESIGN 3.21.3's Learn More); nil for any other failure or a limit without one.
+    package static func limitPage(_ failure: RoomAdminFailure) -> URL? {
+        guard case .connection(.refused(.userLimitExceeded(let limit))) = failure, case .page(let url) = limit.info else {
+            return nil
+        }
+        return url
     }
 
     /// DESIGN 3.21.3's line for a request the server refused because the account reached a limit

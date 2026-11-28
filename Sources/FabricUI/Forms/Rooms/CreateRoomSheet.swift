@@ -103,6 +103,10 @@ package final class CreateRoomSheetController: FormSheetController {
     package private(set) var stepShown = 1
     /// What was entered.
     package private(set) var draft = NewRoomDraft()
+    /// Opens a page in the default browser: an account limit's Learn More (tests read what it opens).
+    package var openPage: @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
+    /// The page of the account limit the shown refusal was for, which Learn More opens.
+    private var limitPage: URL?
     /// The people search behind step 3's suggestions; nil: only typed Matrix IDs.
     private let people: PeopleSuggestionsModel?
     /// Whether step 3 suggests people from a people search (tests and diagnostics).
@@ -606,9 +610,14 @@ package final class CreateRoomSheetController: FormSheetController {
                 if Self.refusesAddress(failure) {
                     return FormWeatherLine(RoomAdminCopy.failure(failure), buttonTitle: FormsCopy.changeAddress, target: self, action: #selector(changeAddressPressed))
                 }
-                // An account limit is said with the server's name (DESIGN 3.21.3, C-303).
+                // An account limit is said with the server's name, and Learn More opens its page when the server gave an
+                // http(s) one (DESIGN 3.21.3, C-303).
                 if let limit = RoomAdminCopy.accountLimit(failure, server: context.server) {
-                    return FormWeatherLine(limit)
+                    limitPage = RoomAdminCopy.limitPage(failure)
+                    guard limitPage != nil else {
+                        return FormWeatherLine(limit)
+                    }
+                    return FormWeatherLine(limit, buttonTitle: FormsCopy.learnMore, target: self, action: #selector(learnMorePressed))
                 }
                 // Create, under the line, is the one way to send it again: no second, smaller Try Again (V1N-13).
                 return FormWeatherLine(RoomAdminCopy.failure(failure))
@@ -684,6 +693,11 @@ package final class CreateRoomSheetController: FormSheetController {
     /// Change Address was pressed: step 2 with the address field focused.
     @objc private func changeAddressPressed() {
         showStep(2)
+    }
+
+    /// Learn More was pressed: the account limit's page in the default browser.
+    @objc private func learnMorePressed() {
+        limitPage.map(openPage)
     }
 
     /// Next was pressed.
