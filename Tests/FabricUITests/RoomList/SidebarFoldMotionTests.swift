@@ -2,6 +2,7 @@ import AppKit
 import FabricComponents
 import FabricCore
 import FabricPresentation
+import FabricTestScratchTesting
 import FabricTestTime
 import FabricUI
 import Testing
@@ -9,7 +10,7 @@ import Testing
 /// B-24: a person's fold of a sidebar section moves, never snaps: its rows slide and fade over 250 ms and the section's
 /// caret turns through its quarter over 150 ms (DESIGN §2.10); under Reduce Motion both swap at once.
 @MainActor
-@Suite
+@Suite(.serialized, .scratchDirectory)
 struct SidebarFoldMotionTests {
     /// Folding the Rooms section, then unfolding it: each time the list asks the table for its slide over 250 ms and the
     /// header's caret is turning, on a manual clock the test moves, so the turn is seen under way; the fold's turn is
