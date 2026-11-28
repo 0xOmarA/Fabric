@@ -11,7 +11,8 @@ the Mac asks and never the backup key. Nothing here shares code with Fabric or c
 1. Fabric signs in; the first-run page offers Verify this Mac. Use Another Device sends ONE request (`from_device`, a
    millisecond `timestamp` within the spec's window, `m.sas.v1` among the methods). The flow shows as one sheet in
    front of the first-run page, never as a window of its own behind it.
-2. Cancel on that sheet sends `m.key.verification.cancel` with `m.user` to the phone at once.
+2. Cancel on that sheet sends `m.key.verification.cancel` with `m.user` to the phone at once and closes the sheet, showing
+   no failed step (DESIGN 3.14.10).
 3. Skip, then Settings › Privacy & security › Verify This Mac…: one new request; its sheet is on the main window, in
    front. The phone answers ready, the user picks Compare Emoji, the emoji match the phone's, both MACs check, both send
    done; the phone sends the three cross-signing keys only.
@@ -189,9 +190,11 @@ def d9(t: Row) -> None:
     d3.press_in_sheet(t, app, "Cancel")
     cancel = flow.take("m.key.verification.cancel", timeout=30)
     t.check(cancel.get("code") == "m.user", f"Cancel sent m.key.verification.cancel {cancel.get('code')} to the phone")
-    t.wait("the sheet to say the verification was cancelled", lambda: d3.sheet_says(app, "You cancelled"), 30)
-    d3.press_in_sheet(t, app, "Done")
-    t.wait("the verification sheet to close", lambda: not surfaces(app.tree()) or None, 30)
+    # The sheet's own Cancel cancels with m.user and closes the sheet, showing no failed step (DESIGN 3.14.10, as Apple's
+    # sheets do); "You cancelled the verification." is only for a cancel from anywhere other than the open sheet.
+    t.wait("the verification sheet to close on its own Cancel", lambda: not surfaces(app.tree()) or None, 30)
+    t.check(not any("You cancelled" in str(kit.name_of(n) or n.get("value") or "") for n in app.tree()),
+            "no failed step is shown after the sheet's own Cancel")
 
     # 3. Skip, then Settings › Verify This Mac…: one new request, its sheet on the main window, in front.
     steps.skip_first_run(t, app)
