@@ -128,8 +128,7 @@ package final class ReferenceTextView: NSScrollView {
         body.isRichText = false
         body.font = font
         body.autoresizingMask = [.width]
-        let padding = body.textContainer?.lineFragmentPadding ?? 0
-        body.textContainerInset = NSSize(width: Self.textInset - padding, height: Self.textInset)
+        body.textContainerInset = NSSize(width: Self.textInset, height: Self.textInset)
         body.string = body.shown
         body.setAccessibilityLabel(title)
         documentView = body
@@ -142,12 +141,12 @@ package final class ReferenceTextView: NSScrollView {
 
     /// Where the text's first line starts in the view, from its top leading corner (tests read it back).
     package var textStart: CGPoint {
-        CGPoint(x: body.textContainerOrigin.x + (body.textContainer?.lineFragmentPadding ?? 0), y: body.textContainerOrigin.y)
+        body.textContainerOrigin
     }
 
     /// The body's layout, for tests that read where its lines break.
     package var bodyLayout: NSLayoutManager? {
-        body.layoutManager
+        body.layout
     }
 
     /// What a copy of the characters `range` of the shown text writes (tests read it back).
@@ -172,6 +171,13 @@ final class ReferenceSourceBody: NSTextView {
     let source: String
     /// The text shown: `source` with break marks, or `source` itself when it holds a mark of its own.
     let shown: String
+    /// The body's own text system, held here so nothing reads it through AppKit's unowned references: the text, its
+    /// layout, and a container with no line padding, so the inset alone sets where the text starts.
+    let storage = NSTextStorage()
+    /// The layout of `storage` in `container`.
+    let layout = NSLayoutManager()
+    /// The container, as wide as the body.
+    let container: NSTextContainer
 
     /// A body for `source`.
     init(frame: CGRect, source: String) {
@@ -188,7 +194,15 @@ final class ReferenceSourceBody: NSTextView {
             }
             shown = marked
         }
-        super.init(frame: frame)
+        container = NSTextContainer(size: CGSize(width: frame.width, height: .greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container)
+        storage.addLayoutManager(layout)
+        super.init(frame: frame, textContainer: container)
+        isVerticallyResizable = true
+        isHorizontallyResizable = false
+        maxSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
     }
 
     /// Built in code only.
