@@ -209,6 +209,31 @@ struct RoomSettingsAndReportTests {
         #expect(Set(gateways.asked) == ["report Spam", "report Something else"])
     }
 
+    /// A message report offers its reasons as choices (C-161): the chosen one leads the text the server gets, the
+    /// person's own words after it, or alone when they wrote none; a room's or a person's report offers none.
+    @Test func aMessageReportSendsItsChosenReasonFirst() async throws {
+        // Arrange
+        let event = try EventId("$event:example.org")
+        var script = ScriptedRoomGateways.Script()
+        script.report = { _, _ in .sent }
+        let gateways = ScriptedRoomGateways(script)
+        let worded = ReportModel(target: .event(Self.room, event), reporter: gateways, time: ManualTimeSource().timeSource)
+        let bare = ReportModel(target: .event(Self.room, event), reporter: gateways, time: ManualTimeSource().timeSource)
+        let room = ReportModel(target: .room(Self.room), reporter: gateways, time: ManualTimeSource().timeSource)
+
+        // Act
+        worded.send(reason: " it repeats every hour ", choice: 0)
+        await worded.settled()
+        bare.send(reason: "", choice: 1)
+        await bare.settled()
+
+        // Assert
+        let choices = worded.reasonChoices
+        #expect(choices == [RoomCopy.reportReasonSpam, RoomCopy.reportReasonAbuse, RoomCopy.reportReasonHarmful, RoomCopy.reportReasonOther])
+        #expect(room.reasonChoices.isEmpty)
+        #expect(gateways.asked == ["report \(RoomCopy.reportReasonSpam): it repeats every hour", "report \(RoomCopy.reportReasonAbuse)"], "\(gateways.asked)")
+    }
+
     /// A reason that is too long is named without a request, and an empty reason is allowed.
     @Test func tooLongReasonIsNamedAndEmptyReasonIsAllowed() async {
         // Arrange
