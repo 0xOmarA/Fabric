@@ -5,6 +5,7 @@ import FabricJSON
 import FabricPresentation
 import FabricProtocol
 import FabricStore
+import FabricStrings
 import FabricSync
 import FabricUI
 import Testing
@@ -43,6 +44,32 @@ struct DetailsMembersFeedTests {
         #expect(retry != nil)
         #expect(view.readFailure != nil && view.readFailure?.retry == nil)
         #expect(view.loadingRow == nil)
+    }
+
+    /// A member read that failed says so in the tab's own sentence, "Fabric couldn't read this conversation's members.",
+    /// with Try Again when reading again may help and without it when it cannot (C-31: the sentence a person sees, which no
+    /// copy can be made to show from outside). Mistake: the notice drawn with no sentence or another tab's words.
+    @Test func aFailedMemberReadSaysItsSentence() throws {
+        // Arrange
+        let facts = DetailsMemberFacts(own: Self.me, canInvite: true, capabilities: try Self.capabilities(users: [:]), knownJoined: 4)
+        let view = DetailsMembersView { _ in }
+        var retried = 0
+        view.onRetry = { retried += 1 }
+
+        // Act
+        view.show(DetailsMembersFeed.rows(of: .failed(.busy), facts: facts))
+        view.layoutSubtreeIfNeeded()
+        let transient = (view.readFailure?.sentence.stringValue, view.readFailure?.retry?.title)
+        view.readFailure?.retry?.performClick(nil)
+        view.show(DetailsMembersFeed.rows(of: .failed(.corrupt), facts: facts))
+        view.layoutSubtreeIfNeeded()
+        let lasting = (view.readFailure?.sentence.stringValue, view.readFailure?.retry)
+
+        // Assert
+        #expect(transient.0 == L10n.detailsMembersReadFailed() && transient.0?.isEmpty == false)
+        #expect(transient.1 == L10n.detailsTryAgain())
+        #expect(retried == 1)
+        #expect(lasting.0 == L10n.detailsMembersReadFailed() && lasting.1 == nil)
     }
 
     /// The user.
