@@ -187,6 +187,7 @@ def e11(t: Row) -> None:
     alice.call("PUT", f"/_matrix/client/v3/user/{notify.quote(alice.user_id)}/account_data/m.direct",
                {bob.user_id: [direct]})
     badge = lambda: notify.dock_badge(t)  # noqa: E731
+    steps.raise_for_dock(t, app.pid)
     t.wait("the Dock to show the app's tile", lambda: badge() is not None, 20)
     seen = []
 
@@ -580,6 +581,7 @@ def background_unlisted(t: Row, interface, agent: int) -> None:
     t.wait("the runner's agent job to be gone", lambda: kit.job(t.instance.label) is None and not t.agent_pid(), 30)
     own = t.launch(own_agent_job=True)
     tied = t.wait("the copy to load its own agent job and launchd to run it", t.agent_pid, 60)
+    steps.raise_for_dock(t, own.pid)
     t.wait("the Dock to show the copy's tile", lambda: notify.dock_badge(t) is not None, 20)
     time.sleep(10)
     own.quit(timeout=120)
