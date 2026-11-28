@@ -142,6 +142,63 @@ struct InstanceStartupTests {
         #expect(presenceAfter == .notRunning)
     }
 
+    /// B54: a copy started for a suite run (it carries the suite driver) takes the lock and builds its interface while
+    /// still an accessory: it asks to turn regular only once it is active, so it cannot come to the front by itself
+    /// when macOS has just seen real input.
+    @Test func aSuiteCopyStaysAnAccessoryUntilItIsFirstActive() async throws {
+        // Arrange
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "suite-instance"))
+        let policy = RecordedPolicy()
+        var policiesWhenBuilt: [NSApplication.ActivationPolicy] = []
+        let socket = URL(filePath: "/Volumes/Scratch/suite/root/driver/socket", directoryHint: .notDirectory)
+        let activation = InterfaceActivation(driver: .socket(socket, root: URL(filePath: "/Volumes/Scratch/suite/root", directoryHint: .isDirectory)))
+
+        // Act
+        let attempt = await RoleLockTaker(time: ManualTimeSource().timeSource).takeAppLock(paths)
+        let start = InstanceStartup.start(
+            InstanceGate.standing(of: attempt), policy: policy, yielder: RecordedYielder(), signals: RecordedSignals(), recording: RecordedMilestones(),
+            activation: activation
+        ) { lock -> HeldRoleLock in
+            policiesWhenBuilt = policy.policies
+            return lock
+        }
+        if case .interface(let lock) = start { lock.release() }
+
+        // Assert
+        #expect(activation == .onceActive)
+        #expect(policiesWhenBuilt.isEmpty && policy.policies.isEmpty)
+        #expect(policy.waitsForActivation == 1)
+    }
+
+    /// The shipping app's launch is unchanged by B54: a bundle without the suite mark turns regular at check-in even
+    /// when its environment names the suite driver inside the data root it also names, so the suite's condition can
+    /// never reach a person's launch.
+    @Test func theShippingLaunchTurnsRegularAtCheckInWhateverItsEnvironmentSays() async throws {
+        // Arrange
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "shipping-instance"))
+        let environment = ["FABRIC_DATA_ROOT": "/Volumes/Scratch/acceptance/3/A2/root", SuiteDriverChoice.variable: "/Volumes/Scratch/acceptance/3/A2/root/driver/socket"]
+        let shipping = try AppLaunchOptions.read(bundle: Bundle(for: ShippingBundleMarker.self), arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
+        let policy = RecordedPolicy()
+        var policiesWhenBuilt: [NSApplication.ActivationPolicy] = []
+
+        // Act
+        let activation = InterfaceActivation(driver: shipping.driver)
+        let attempt = await RoleLockTaker(time: ManualTimeSource().timeSource).takeAppLock(paths)
+        let start = InstanceStartup.start(
+            InstanceGate.standing(of: attempt), policy: policy, yielder: RecordedYielder(), signals: RecordedSignals(), recording: RecordedMilestones(),
+            activation: activation
+        ) { lock -> HeldRoleLock in
+            policiesWhenBuilt = policy.policies
+            return lock
+        }
+        if case .interface(let lock) = start { lock.release() }
+
+        // Assert
+        #expect(activation == .atCheckIn)
+        #expect(policiesWhenBuilt == [.regular])
+        #expect(policy.waitsForActivation == 0)
+    }
+
     /// Whether `start` is an activator's.
     static func isActivator<Interface>(_ start: InstanceStart<Interface>) -> Bool {
         guard case .activator = start else {
@@ -160,12 +217,23 @@ final class RecordedPolicy: ActivationPolicyControl {
     /// None yet.
     init() {}
 
+    /// How many times the policy was asked to turn regular once the app is active.
+    private(set) var waitsForActivation = 0
+
     /// Records `policy`.
     func setActivationPolicy(_ policy: NSApplication.ActivationPolicy) -> Bool {
         policies.append(policy)
         return true
     }
+
+    /// Records the wait for activation.
+    func becomeRegularOnceActive() {
+        waitsForActivation += 1
+    }
 }
+
+/// A class of this test bundle, whose bundle has no suite mark, as the shipping app's has none.
+private final class ShippingBundleMarker {}
 
 /// Records yields to the running UI; macOS accepts them, for the pid 4242.
 @MainActor

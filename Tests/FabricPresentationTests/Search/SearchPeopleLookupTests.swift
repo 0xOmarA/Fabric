@@ -111,6 +111,25 @@ struct SearchPeopleLookupTests {
         }
     }
 
+    /// Returns once `lookup` lists someone, as its `changed` callback says: the known people land on the main actor after
+    /// their read, which a held pause does not wait for (UNSTABLE.txt 07:35: under load the list was read before they landed).
+    static func listed(_ lookup: SearchPeopleLookup) async {
+        guard lookup.people.isEmpty else {
+            return
+        }
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            var resumed = false
+            lookup.changed = {
+                guard !resumed, !lookup.people.isEmpty else {
+                    return
+                }
+                resumed = true
+                done.resume()
+            }
+        }
+        lookup.changed = {}
+    }
+
     /// Waits until `count` pauses are held.
     static func held(_ count: Int, _ pauses: HeldPauses) async {
         await pauses.untilHeld(count)
@@ -156,6 +175,7 @@ struct SearchPeopleLookupTests {
         // Act
         lookup.ask("ava")
         await Self.held(1, pauses)
+        await Self.listed(lookup)
         let beforeThePause = lookup.people
         await pauses.release()
         await Self.asked(1, source)

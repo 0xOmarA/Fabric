@@ -165,6 +165,7 @@ def a8(t: Row) -> None:
     agent = t.wait("the agent's launchd job to run", t.agent_pid, 30)
     t.wait("the app to hold the account store", lambda: set(t.store_writers()) == {app.pid}, 30)
     t.note(f"before Quit: the app (pid {app.pid}) holds the account store for writing; the agent job runs (pid {agent})")
+    steps.raise_for_dock(t, app.pid)
     running = t.wait("the Dock to show the copy running", lambda: (dock_tile(t) or {}).get("running") and dock_tile(t), 15)
     t.note(f"before Quit the Dock shows the copy's item running ({dock_reading(running)}), read from its own Accessibility "
            f"tree, so the readings after Quit can tell a tile that went from one that never was")
@@ -199,6 +200,7 @@ def a8(t: Row) -> None:
     t.note(f"after the first Quit (the app launched before the agent ran): {readings}")
     second = t.launch()
     t.wait("the relaunched app to hold the account store", lambda: set(t.store_writers()) == {second.pid}, 60)
+    steps.raise_for_dock(t, second.pid)
     shown = t.wait("the Dock to show the relaunched copy running", lambda: (dock_tile(t) or {}).get("running") and dock_tile(t), 15)
     t.note(f"relaunched with the agent (pid {agent}) running: the app (pid {second.pid}) holds the store; the Dock shows "
            f"{dock_reading(shown)}")
@@ -255,6 +257,7 @@ def a14(t: Row) -> None:
            f"({'the agent' if answered == agent else 'the started app' if answered == pid else 'another process'}), "
            f"and an app process (pid {pid}) started")
     t.wait("the opened app to hold the account store", lambda: set(t.store_writers()) == {opened.pid}, 60)
+    steps.raise_for_dock(t, opened.pid)
     shown = t.wait("the Dock to show the copy running", lambda: (dock_tile(t) or {}).get("running") and dock_tile(t), 15)
     t.note(f"setup 1: while the opened app runs the Dock shows {dock_reading(shown)}")
     opened.quit()
@@ -296,6 +299,7 @@ def own_job_evidence(t: Row, identifier: str) -> str:
     own = t.launch(own_agent_job=True)
     tied = t.wait("the copy to load its own agent job and launchd to run it", t.agent_pid, 60)
     t.wait("the copy's own app to hold the account store", lambda: set(t.store_writers()) == {own.pid}, 60)
+    steps.raise_for_dock(t, own.pid)
     running = t.wait("the Dock to show the copy running", lambda: (dock_tile(t) or {}).get("running") and dock_tile(t), 20)
     time.sleep(10)
     own.quit()

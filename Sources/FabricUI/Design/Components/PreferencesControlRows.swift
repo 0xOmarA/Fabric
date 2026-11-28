@@ -356,23 +356,34 @@ package struct PrefsButtonStyle: ButtonStyle {
     package static let radius = SettingsButtonGeometry.text.radius
     /// The kind.
     let kind: PrefsButtonKind
+    /// The least width: 0, or a question's footer button's 80 pt (`dialog`).
+    let minimumWidth: CGFloat
     /// Whether the button can be pressed.
     @Environment(\.isEnabled) private var isEnabled
 
-    /// The style of `kind`.
-    package init(_ kind: PrefsButtonKind = .standard) {
+    /// The style of `kind`, at least `minimumWidth` wide.
+    package init(_ kind: PrefsButtonKind = .standard, minimumWidth: CGFloat = 0) {
         self.kind = kind
+        self.minimumWidth = minimumWidth
+    }
+
+    /// The style of a question's footer button of `kind`: as wide as the app's questions draw theirs (`FormKit.dialogButton`,
+    /// at least 80 pt), so two sheets that ask about the same thing put their buttons alike (B-78).
+    package static func dialog(_ kind: PrefsButtonKind = .standard) -> PrefsButtonStyle {
+        PrefsButtonStyle(kind, minimumWidth: FormKit.dialogButtonMinimumWidth)
     }
 
     /// The button: its face in the state the pointer and the mouse put it in.
     package func makeBody(configuration: Configuration) -> some View {
         PrefsStatefulButton(configuration: configuration) { state, contrast in
-            Self.face(configuration.label, kind: kind, state: state, enabled: isEnabled, contrast: contrast)
+            Self.face(configuration.label, kind: kind, state: state, enabled: isEnabled, contrast: contrast, minimumWidth: minimumWidth)
         }
     }
 
-    /// What a button of `kind` titled `label` draws in `state`.
-    static func face<Label: View>(_ label: Label, kind: PrefsButtonKind, state: ContentButtonState, enabled: Bool, contrast: ContrastSetting) -> some View {
+    /// What a button of `kind` titled `label` draws in `state`, at least `minimumWidth` wide.
+    static func face<Label: View>(
+        _ label: Label, kind: PrefsButtonKind, state: ContentButtonState, enabled: Bool, contrast: ContrastSetting, minimumWidth: CGFloat = 0
+    ) -> some View {
         let geometry = SettingsButtonGeometry.text
         let disabledPrimary = !enabled && kind == .primary
         return label
@@ -380,6 +391,7 @@ package struct PrefsButtonStyle: ButtonStyle {
             .foregroundStyle(colour(disabledPrimary ? .primaryDisabledText : kind == .standard ? .bodyText : .onPrimary, contrast: contrast))
             .lineLimit(1)
             .padding(.horizontal, padding)
+            .frame(minWidth: minimumWidth)
             .frame(height: height)
             .background(
                 ButtonBackground(

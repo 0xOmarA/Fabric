@@ -75,7 +75,7 @@ package enum AppRole {
         }
         let start = InstanceStartup.start(
             InstanceGate.standing(of: attempt), policy: application, yielder: ApplicationLauncher(time: time), signals: DistributedProcessSignals(namespace: options.signalNamespace),
-            recording: recording
+            recording: recording, activation: InterfaceActivation(driver: options.driver)
         ) { lock in
             InterfaceLaunch(lock: lock)
         }
