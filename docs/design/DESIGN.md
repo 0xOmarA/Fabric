@@ -15838,10 +15838,10 @@ person left, the chat grew or the account left: a new one). Still to come: rende
 #### 3.17.2 New Group or Room and Create Space
 
 ⇧⌘N, File > New Group or Room… and New Group or Room… in the rail's + menu (3.3.4) open a sheet in Slack's
-create-modal anatomy (520 pt wide and 440 pt tall throughout the three steps): the title "New group or room" (`sheetTitle`, 22 pt
+create-modal anatomy (520 pt wide and 440 pt tall throughout the three steps): the title "New Group or Room" (`sheetTitle`, 22 pt
 Bold) with the close × at the top trailing corner, 24 pt padding, and a footer with the step ("Step 1 of 3" in 14 pt
 `metaText`) at the leading end and the buttons at the trailing end. Create Space… (File menu and the rail's + menu)
-opens the same sheet in space mode, titled "Create space". Return presses the step's primary button and Escape or ×
+opens the same sheet in space mode, titled "Create Space". Return presses the step's primary button and Escape or ×
 closes the sheet, sending nothing.
 
 - Step 1, Name: "Name" in 15 pt Bold (Slack's dialog label, `channel-management/005`) over a 45.5 pt field (radius 8, 1 pt `controlEdge`, the

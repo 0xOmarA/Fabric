@@ -35,7 +35,7 @@ struct FormsRenders {
             PersonToken(unknown: "carol@"),
         ]
         let cases: [(state: String, step: Int, context: NewRoomContext, outcome: RoomCreationOutcome?, words: [String])] = [
-            ("new-group-step1", 1, NewRoomContext(), nil, ["New group or room", "Step 1 of 3", "Next", "Name"]),
+            ("new-group-step1", 1, NewRoomContext(), nil, ["New Group or Room", "Step 1 of 3", "Next", "Name"]),
             ("new-group-step2-space", 2, NewRoomContext(space: Self.scope), nil, ["Who can join", "People in Fabric Design", "Step 2 of 3", "Add to Fabric Design"]),
             ("new-group-step2-address", 2, NewRoomContext(server: "example.org"), nil, ["Who can join", "Anyone", "Address", "#design-review:example.org"]),
             ("new-group-step3", 3, NewRoomContext(), nil, ["People", "Alice Chen", "Step 3 of 3", "Create"]),
@@ -44,7 +44,7 @@ struct FormsRenders {
                 "new-group-address-taken", 3, NewRoomContext(server: "example.org"), .failed(.connection(.refused(.roomInUse))),
                 ["That address is already taken.", "Change Address", "Step 3 of 3"]
             ),
-            ("create-space-step2", 2, NewRoomContext(isSpace: true), nil, ["Create space", "Who can join", "Step 2 of 3"]),
+            ("create-space-step2", 2, NewRoomContext(isSpace: true), nil, ["Create Space", "Who can join", "Step 2 of 3"]),
         ]
         var outputs: [(RenderOutput, [String])] = []
 

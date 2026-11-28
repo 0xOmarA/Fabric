@@ -122,9 +122,9 @@ nonisolated package enum FormsCopy {
     // MARK: New Group or Room (3.17.2)
 
     /// The create sheet's title.
-    package static let newGroupTitle = "New group or room"
+    package static let newGroupTitle = "New Group or Room"
     /// The create sheet's title in space mode.
-    package static let createSpaceTitle = "Create space"
+    package static let createSpaceTitle = "Create Space"
     /// The name field's label.
     package static let nameLabel = "Name"
     /// The name field's placeholder.
