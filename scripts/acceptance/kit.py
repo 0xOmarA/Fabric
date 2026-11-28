@@ -461,6 +461,12 @@ class Instance:
     def release(self, keep: bool) -> None:
         # The runner's one driver process ends with the instance (`DriverServer`); a later call starts another.
         DRIVER.stop()
+        if self._lock is None:
+            # Never taken (refused because another live run holds the number): the agent job, the processes and the
+            # folder of that number are the other run's, so nothing of theirs is touched. Until 2026-11-28 a refused
+            # runner's clean-up booted out the holder's job, stopped its app and removed its folder: the lead's gate lost
+            # instance 9 under H28 22 s after it took it, to a row job given --instance 9 by mistake.
+            return
         if self.guard is not None:
             self.guard.stop()
             self.guard = None
