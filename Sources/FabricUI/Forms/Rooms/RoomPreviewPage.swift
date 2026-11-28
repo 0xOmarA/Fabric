@@ -101,6 +101,8 @@ package final class RoomPreviewPageController: NSViewController {
     package private(set) var attempt: RoomPreviewJoinAttempt = .none
     /// The footer's line for `attempt`: Joining… with its spinner, or the refusal; nil with no attempt.
     private var attemptLine: NSView?
+    /// Opens a page in the default browser: an account limit's Learn More under a refused Join (tests read what it opens).
+    package var openPage: @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
 
     /// Shows where the Join from this preview stands (DESIGN.md 3.21.1–2): the preview stays while the join is
     /// unsettled and keeps a refusal under the attempted Join.
@@ -331,6 +333,10 @@ package final class RoomPreviewPageController: NSViewController {
             line = FormWeatherLine(text)
             actionButton.title = FormsCopy.tryAgain
             actionButton.isHidden = !retry
+        case .refusedForLimit(let text, _):
+            // An account limit with its page: Learn More after the line, no Try Again (DESIGN 3.21.3, C-303).
+            line = FormWeatherLine(text, buttonTitle: FormsCopy.learnMore, target: self, action: #selector(learnMorePressed))
+            actionButton.isHidden = true
         }
         line.translatesAutoresizingMaskIntoConstraints = false
         band.addSubview(line)
@@ -470,6 +476,11 @@ package final class RoomPreviewPageController: NSViewController {
         }
     }
 
+    /// Learn More under a Join refused for an account limit: its page.
+    @objc private func learnMorePressed() {
+        if case .refusedForLimit(_, let page) = attempt { openPage(page) }
+    }
+
     /// The close button was pressed.
     @objc private func closePressed() {
         close?()
@@ -587,6 +598,9 @@ package enum RoomPreviewJoinAttempt: Equatable {
     case joining
     /// The server refused it: the sentence, and whether the same request may succeed when tried again.
     case refused(String, retry: Bool)
+    /// The server refused it for an account limit with a page about it: the sentence and the page Learn More opens; never
+    /// a Try Again, since the same request would be refused again (DESIGN 3.21.3, C-303).
+    case refusedForLimit(String, page: URL)
 
     /// The refusal of `refusal`: a room's access rule, a ban or a guest refusal offers no Try Again, since the same
     /// request would be refused again; a failure to reach the room does. An account limit says "your server".
@@ -594,9 +608,13 @@ package enum RoomPreviewJoinAttempt: Equatable {
         refused(refusal, server: "")
     }
 
-    /// `refused(_:)`, an account limit naming `server`, the account's.
+    /// `refused(_:)`, an account limit naming `server`, the account's, with its page when the server gave one.
     package static func refused(_ refusal: JoinRefusal, server: String) -> RoomPreviewJoinAttempt {
-        .refused(GuestCopy.joinRefusal(refusal, server: server), retry: offersRetry(refusal))
+        let text = GuestCopy.joinRefusal(refusal, server: server)
+        if case .notGuestSpecific = refusal.guest, let page = RoomAdminCopy.limitPage(RoomAdminFailure(refusal.reason, limit: refusal.limit)) {
+            return .refusedForLimit(text, page: page)
+        }
+        return .refused(text, retry: offersRetry(refusal))
     }
 
     /// Whether the same join may succeed when tried again after `refusal`.
