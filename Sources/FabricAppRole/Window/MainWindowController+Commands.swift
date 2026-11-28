@@ -583,7 +583,8 @@ extension MainWindowController: MenuCommandHandling {
                 case .settings(let settings):
                     .form(
                         RoomSettingsModel(
-                            room: room, settings: settings, joinRules: joinRules, editor: forms.settings, capabilities: session.capabilities, time: parts.time))
+                            room: room, settings: settings, joinRules: joinRules, editor: forms.settings, capabilities: session.capabilities,
+                            server: session.surface.account.userId.server.rawValue, time: parts.time))
                 case .unavailable: .unavailable
                 }
             let actions = RoomInfoActions(
