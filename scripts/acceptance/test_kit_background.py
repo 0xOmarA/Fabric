@@ -123,8 +123,10 @@ class Runner(Scratch):
 
     def ask(self, request: object, client: Path = None) -> int:
         line = request if isinstance(request, str) else json.dumps(request)
+        # 60 s, not 10: a client copied into a new bundle path is checked by macOS at its first launch, which on a loaded
+        # Mac took longer than 10 s (unit run 1128-175328-2e86 at a load of 121); the answer, not its speed, is checked.
         result = subprocess.run([str(client or self.client), str(self.runner.socket), line], capture_output=True,
-                                text=True, timeout=10, stdin=subprocess.DEVNULL)
+                                text=True, timeout=60, stdin=subprocess.DEVNULL)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)["status"]
 
