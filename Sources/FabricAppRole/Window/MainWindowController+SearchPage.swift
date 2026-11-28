@@ -37,6 +37,7 @@ extension MainWindowController {
             readers: surface.readers, own: own, formatter: TimeFormatter(calendar: calendar, locale: parts.locale))
         let page = SearchResultsPageController(model: model, avatars: session.avatars, displayOptions: parts.displayOptions)
         page.showAccountConnection(Self.searchConnection(for: session))
+        page.undecryptableRemedies = timeline.undecryptableRemedies
         let driver = searchField.driver
         page.conversationName = { [weak driver] value in driver?.conversation(value) }
         driver.conversationNamesChanged = { [weak page] in

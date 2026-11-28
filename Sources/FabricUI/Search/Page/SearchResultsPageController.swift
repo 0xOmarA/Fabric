@@ -113,6 +113,9 @@ package final class SearchResultsPageController: NSViewController {
     package let olderMentionNote = searchLabel(FabricFont.font(size: 12.5, weight: .regular, design: .standard))
     /// The coverage note.
     package let note = SearchLinkTextView()
+    /// What the account can do to bring the keys of messages this Mac cannot read, which the coverage menu offers as the
+    /// transcript's unreadable rows do (C-433); the window keeps it current.
+    package var undecryptableRemedies = UndecryptableRemedies.unknown
     /// The correction line.
     package let correction = SearchLinkTextView()
     /// Runs the original query or the optional suggestion, according to the current results.
@@ -626,10 +629,13 @@ package final class SearchResultsPageController: NSViewController {
                 empty = (Self.unresolved(unresolved), "", nil)
                 unresolvedNow = unresolved
             } else if items.isEmpty {
+                // History still downloading, or search still preparing its messages, says "yet" and why, never the
+                // typo advice of a search that read everything (C-399: 'Nothing turned up' beside "89% searchable").
                 let downloading = model.coverage.downloading != nil
+                let preparing = !downloading && model.coverage.indexingPercent != nil
                 empty = (
-                    downloading ? L10n.searchPageNothingYet() : L10n.searchPageNothing(),
-                    downloading ? L10n.searchPageNothingYetHint() : L10n.searchPageNothingHint(),
+                    downloading || preparing ? L10n.searchPageNothingYet() : L10n.searchPageNothing(),
+                    downloading ? L10n.searchPageNothingYetHint() : preparing ? L10n.searchPageNothingYetPreparingHint() : L10n.searchPageNothingHint(),
                     model.text.hasFilters ? L10n.searchPageClearFilters() : nil
                 )
             }
@@ -1534,7 +1540,7 @@ package final class SearchResultsPageController: NSViewController {
     /// The menu Show Conversations opens: every incomplete conversation of the coverage note, each opening it (C4).
     package func incompleteMenu() -> NSMenu {
         SearchCoverageMenu.make(
-            model.coverage.incomplete, now: model.now, calendar: model.calendar, locale: locale, target: self, action: #selector(incompleteChosen(_:)))
+            model.coverage.incomplete, remedies: undecryptableRemedies, now: model.now, calendar: model.calendar, locale: locale, target: self, action: #selector(incompleteChosen(_:)))
     }
 
     /// A conversation of Show Conversations' menu was chosen.

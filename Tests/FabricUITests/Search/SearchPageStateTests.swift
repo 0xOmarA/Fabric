@@ -95,7 +95,8 @@ struct SearchPageStateTests {
     }
 
     /// Mistake: an empty page in other words than the table's, "Nothing turned up" said alone while history still
-    /// downloads (C5, C10), or no way to clear filters that found nothing.
+    /// downloads (C5, C10) or while search still prepares this Mac's messages (C-399), or no way to clear filters that
+    /// found nothing.
     @Test func nothingFoundSaysTheTablesWordsForEachCase() async throws {
         // Arrange
         let calendar = Self.calendar
@@ -104,6 +105,7 @@ struct SearchPageStateTests {
         // Act
         let complete = try await Self.empty("zzqqxx")
         let downloading = try await Self.empty("zzqqxx", coverage: SearchCoverageFacts(downloading: SearchShortHistory(oldest: march, conversations: 3)))
+        let preparing = try await Self.empty("zzqqxx", coverage: SearchCoverageFacts(indexingPercent: 89))
         let filtered = try await Self.empty("zzqqxx has:link")
         let clearOffered = (!filtered.emptyButton.isHidden, filtered.emptyButton.title)
         filtered.emptyButton.performClick(nil)
@@ -119,6 +121,8 @@ struct SearchPageStateTests {
         #expect(downloading.emptyHint.stringValue == "More results will appear as older messages finish downloading.")
         #expect(!downloading.note.isHidden)
         #expect(downloading.note.frame.maxY <= downloading.emptyTitle.frame.minY)
+        #expect(preparing.emptyTitle.stringValue == "Nothing turned up yet.", "C-399: preparing search is not a search that read everything")
+        #expect(preparing.emptyHint.stringValue == "More results will appear as Fabric finishes preparing search.")
         #expect(clearOffered.0)
         #expect(clearOffered.1 == "Clear Filters")
         #expect(filtered.model.text.text == "zzqqxx")

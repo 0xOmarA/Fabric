@@ -5461,6 +5461,15 @@
 /* Line under that header saying what the person can do so those messages can be read and searched. */
 "searchPageIncompleteWaitingHelp" = "Verify this Mac or enter your recovery key to read them.";
 
+/* That line when only verifying this Mac can bring the keys (the account has no recovery that holds them). */
+"searchPageIncompleteWaitingHelpVerify" = "Verify this Mac with another of your devices to read them.";
+
+/* That line when only the recovery key can bring the keys (this Mac is verified, or has no device to verify with). */
+"searchPageIncompleteWaitingHelpRecovery" = "Enter your recovery key to read them.";
+
+/* That line when nothing the person can do here brings the keys: neither verifying this Mac nor a recovery key would. */
+"searchPageIncompleteWaitingHelpNone" = "They'll be searched if their keys reach this Mac.";
+
 /* A conversation's limit in that menu: searched back to a date ("12 March 2024"). */
 /* @args date:text */
 "searchPageIncompleteSearchedBack" = "Searched back to %1$@";
@@ -5495,6 +5504,9 @@
 
 /* Sentence under the title of an empty results page while older history is still downloading. */
 "searchPageNothingYetHint" = "More results will appear as older messages finish downloading.";
+
+/* Sentence under the title of an empty results page while search is still preparing this Mac's messages (C-399). */
+"searchPageNothingYetPreparingHint" = "More results will appear as Fabric finishes preparing search.";
 
 /* Results page when a person filter names nobody (S7). */
 /* @args name:user */

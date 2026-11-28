@@ -75,6 +75,36 @@ package final class SearchLinkTextView: NSView {
         followed(link)
     }
 
+    /// One action per link, named by its words, for VoiceOver and every Accessibility client: the text is one element,
+    /// so without these its links (the coverage note's Show Conversations and Try Again, a closest match's names) could
+    /// not be reached at all. AppKit reads the getter, so it is overridden.
+    override package func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        let actions = links.compactMap(action(following:))
+        return actions.isEmpty ? nil : actions
+    }
+
+    /// The Accessibility action that follows `link` as a click does, named by its words; nil for a link outside the text.
+    private func action(following link: SearchTextLink) -> NSAccessibilityCustomAction? {
+        guard let words = words(of: link) else {
+            return nil
+        }
+        return NSAccessibilityCustomAction(name: words) { [weak self] in
+            guard let self else {
+                return false
+            }
+            followed(link.link)
+            return true
+        }
+    }
+
+    /// The characters of `link`, if it lies inside the text.
+    private func words(of link: SearchTextLink) -> String? {
+        guard link.range.length > 0, NSMaxRange(link.range) <= storage.length else {
+            return nil
+        }
+        return (storage.string as NSString).substring(with: link.range)
+    }
+
     /// The link at `point` in the view, if any.
     private func link(at point: CGPoint) -> SearchTextLink? {
         links.first { link in rects(of: link.range).contains { $0.contains(point) } }
