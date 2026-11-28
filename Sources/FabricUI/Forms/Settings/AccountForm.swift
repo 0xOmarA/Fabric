@@ -99,6 +99,15 @@ nonisolated package enum AccountFormCopy {
     }
     /// Any other failure of the add.
     package static let addressFailed = "Fabric couldn't add this address. Try again."
+    /// The code's `submit_url` named a server Fabric does not send codes to; nothing was sent, and trying again would
+    /// send nothing either.
+    package static func codeAddressUntrusted(_ server: String) -> String {
+        "\(server) asked Fabric to send the code to another server, so nothing was sent."
+    }
+    /// The server refuses more codes for now (429 or `M_LIMIT_EXCEEDED`).
+    package static func codeAttemptsLimited(_ server: String) -> String {
+        "\(server) asks you to wait before trying again."
+    }
     /// The card while the list is read.
     package static let contactsLoading = "Reading your email addresses and phone numbers…"
     /// The card when the list could not be read.

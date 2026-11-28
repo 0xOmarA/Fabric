@@ -1067,8 +1067,10 @@ package final class SettingsAccountModels {
         case .submitted(.validatesByLink):
             form.showContactSheet(.confirming(kind, address: shown, problem: nil))
             return
-        case .submitted:
-            problem = AccountFormCopy.addressFailed
+        case .submitted(.untrustedSubmitURL):
+            problem = AccountFormCopy.codeAddressUntrusted(server)
+        case .submitted(.tooManyAttempts):
+            problem = AccountFormCopy.codeAttemptsLimited(server)
         case .failed(let refusal):
             problem = Self.sentence(refusal, server: server)
         }
