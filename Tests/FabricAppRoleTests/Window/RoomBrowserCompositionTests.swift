@@ -259,9 +259,11 @@ struct RoomBrowserCompositionTests {
         #expect(same)
     }
 
-    /// A knock room offers only the server’s available path, Ask to Join. (Its invite-only case left on 2026-11-28: under
-    /// load the preview came to rest without its caption, UNSTABLE 02:05 and 04:34; ledger line UNSTABLE-9.)
-    @Test(arguments: ["knock"])
+    /// Invite-only and knock rooms each offer only the server’s available path: the invite-only one its caption, the knock
+    /// one Ask to Join. (The invite-only case came to rest without its caption under load, UNSTABLE 02:05 and 04:34,
+    /// because the preview's summary read was a task the scene did not track; restored with that read in the account's
+    /// census, UNSTABLE-9.)
+    @Test(arguments: ["invite", "knock"])
     func previewsHonorTheRoomsJoinRule(_ rule: String) async throws {
         // Arrange
         let open = try await Self.launch(rule: rule)
@@ -286,6 +288,38 @@ struct RoomBrowserCompositionTests {
         #expect(buttonTitle == (rule == "knock" ? FormsCopy.askToJoin : nil))
         #expect(caption == (rule == "invite" ? FormsCopy.needsInvitation : nil))
         #expect(joins == 0 && knocks == 0)
+    }
+
+    /// A summary the server refuses for good (the room is not there, or not for this account) keeps the listed room and
+    /// says why with no Try Again, which could only be refused again; one the server could not answer offers Try Again
+    /// (C-299: a 403 offered Try Again under "You can't preview this conversation"). Fails if a refusal offers Try Again,
+    /// if a failed answer does not, or if the listed room leaves the page.
+    @Test(arguments: [(403, "M_FORBIDDEN", false), (404, "M_NOT_FOUND", false), (503, "M_UNKNOWN", true)])
+    func aRefusedSummaryOffersTryAgainOnlyWhenItMayHelp(_ status: Int, _ code: String, _ retries: Bool) async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let body = #"{"errcode":"\#(code)","error":"refused"}"#
+        open.scene.transport.answerOnce(.get, Self.summaryPath, status: status, body: body)
+        open.scene.transport.answerOnce(.get, Self.unstablePath, status: status, body: body)
+        open.window.perform(.joinRoom)
+        let directory = try #require(open.window.directoryPage)
+        let row = try await Self.firstResult(in: directory, open: open)
+
+        // Act
+        #expect(row.accessibilityPerformPress())
+        let page = try #require(open.window.roomPreviewPage)
+        await open.scene.settle {
+            if case .showing(let preview) = page.model.state { return preview.summaryFailure != nil }
+            return false
+        }
+        open.window.window?.layoutIfNeeded()
+        let kept = page.shownLines.contains("Directory Room")
+        let offered = FirstClickTests.views(of: FormButton.self, in: page.view).contains { $0.title == FormsCopy.tryAgain }
+        await open.close()
+
+        // Assert
+        #expect(kept)
+        #expect(offered == retries, "\(status): Try Again \(offered ? "offered" : "not offered")")
     }
 
     /// Sends Escape through the shell’s ordinary event handler.

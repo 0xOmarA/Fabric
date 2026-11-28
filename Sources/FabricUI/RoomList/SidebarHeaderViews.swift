@@ -110,6 +110,11 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
         chevron.pointsAhead
     }
 
+    /// The caret itself (tests follow its turn).
+    package var caret: SectionCaretView {
+        chevron
+    }
+
     /// Whether the caret shows (tests read it back).
     package var caretShown: Bool {
         !chevron.isHidden
@@ -129,12 +134,13 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
     /// change at once.
     package func configure(_ header: SidebarHeader, listSize: ListSize = .medium, caretTurn: TimeInterval = 0) {
         let turns = caretTurn > 0 && self.header?.section == header.section && self.header?.collapsed != header.collapsed
+        let caretBefore = chevron.turn
         self.header = header
         self.listSize = listSize
         label.stringValue = header.section.title
         restyle()
         if turns {
-            chevron.point(ahead: header.collapsed, turningFor: caretTurn)
+            chevron.point(ahead: header.collapsed, turningFor: caretTurn, from: caretBefore)
         }
     }
 
@@ -671,15 +677,36 @@ package final class ListSwitch: NSControl {
         SidebarHeaderLayout.drawSwitch(
             in: bounds, knob: knobFrame, isOn: state == .on, off: sidebarPalette.color(.listText, in: appearance),
             track: sidebarPalette.color(.listSelected, in: appearance),
-            onKnob: sidebarPalette.color(.listSelectedText, in: appearance))
+            onKnob: sidebarPalette.color(.listSelectedText, in: appearance), pressed: press.isPressed)
     }
 
-    /// Flips the switch on a click.
+    /// The pointer's press: the knob stretches on pointer-down, the switch flips on release inside, and a drag out
+    /// cancels it (DECISIONS rule 6, B-129).
+    private lazy var press = makePress()
+
+    /// A press that redraws the knob as it is held and released, and flips the switch when it completes.
+    private func makePress() -> PressGesture {
+        PressGesture(face: { [weak self] _ in self?.needsDisplay = true }, action: { [weak self] in self?.flip() })
+    }
+
+    /// Whether the switch shows its held look (tests read it back).
+    package var isPressed: Bool {
+        press.isPressed
+    }
+
+    /// A press begins; nothing flips until the release.
     package override func mouseDown(with event: NSEvent) {
-        guard isEnabled else {
-            return
-        }
-        flip()
+        press.mouseDown(event, in: self, enabled: isEnabled)
+    }
+
+    /// A drag out cancels the press.
+    package override func mouseDragged(with event: NSEvent) {
+        press.mouseDragged(event, in: self)
+    }
+
+    /// A release inside flips the switch.
+    package override func mouseUp(with event: NSEvent) {
+        press.mouseUp(event, in: self)
     }
 
     /// Takes keyboard focus while enabled and Keyboard Navigation is on, as the system switch it stands in for and the

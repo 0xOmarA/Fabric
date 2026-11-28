@@ -3041,5 +3041,14 @@
     ],
     "call": "\\bFormRowPlaceholder\\s*\\(",
     "bypass": "\\bstruct\\s+\\w*FormRowPlaceholder\\b"
+  },
+  {
+    "name": "PressGesture",
+    "owners": [
+      "Sources/FabricComponents/Controls/PressGesture.swift",
+      "Sources/FabricComponents/Controls/ClickRelease.swift"
+    ],
+    "call": "\\bPressGesture\\s*\\(",
+    "bypass": "\\b(?:class|struct)\\s+\\w*PressGesture\\s*[:{]"
   }
 ]

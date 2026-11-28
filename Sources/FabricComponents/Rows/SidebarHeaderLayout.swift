@@ -203,7 +203,9 @@ package enum SidebarHeaderLayout {
     }
 
     /// Paints the sidebar switch without changing its native keyboard or activation behavior.
-    package static func drawSwitch(in bounds: CGRect, knob: CGRect, isOn: Bool, off: NSColor, track: NSColor, onKnob: NSColor) {
+    package static func drawSwitch(
+        in bounds: CGRect, knob: CGRect, isOn: Bool, off: NSColor, track: NSColor, onKnob: NSColor, pressed: Bool = false
+    ) {
         if isOn {
             track.setFill()
             fillFocusMask(in: bounds, radius: bounds.height / 2)
@@ -216,6 +218,17 @@ package enum SidebarHeaderLayout {
             path.stroke()
             off.setFill()
         }
-        NSBezierPath(ovalIn: knob).fill()
+        // Held, the knob stretches toward the middle as a macOS switch's does (B-129); it moves on release.
+        let shown = pressed ? pressedKnob(knob, isOn: isOn) : knob
+        NSBezierPath(roundedRect: shown, xRadius: shown.height / 2, yRadius: shown.height / 2).fill()
+    }
+
+    /// How far a held switch's knob stretches toward the middle.
+    package static let pressedKnobStretch: CGFloat = 3
+
+    /// The knob of a held switch: `knob` stretched toward the middle by `pressedKnobStretch`.
+    package static func pressedKnob(_ knob: CGRect, isOn: Bool) -> CGRect {
+        let stretch = pressedKnobStretch
+        return CGRect(x: isOn ? knob.minX - stretch : knob.minX, y: knob.minY, width: knob.width + stretch, height: knob.height)
     }
 }

@@ -506,6 +506,43 @@ struct RoomLinksCompositionTests {
         #expect(stableCount == 0)
     }
 
+    /// A link to a room by its address whose lookup the server then refuses keeps the address the person used under the
+    /// preview's title, never the room ID the address resolved to, and offers no Try Again for the refusal (C-299: the
+    /// failed preview of #refused-room showed '!eHAhp…' as its only identity). Fails if the page names the room by its ID,
+    /// leaves the address out, or offers Try Again.
+    @Test func aRefusedPreviewOfAnAddressKeepsTheAddress() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.recordFacts(versions: ["v1.15"], of: account.key)
+            scene.transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.15"]}"#)
+        }
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        transport.answer(.get, "/_matrix/client/v3/directory/room/#refused:a.example", status: 200,
+                         body: #"{"room_id":"!refusedroom:a.example","servers":["a.example"]}"#)
+        let refusal = #"{"errcode":"M_FORBIDDEN","error":"You may not preview this room."}"#
+        transport.answer(.get, "/_matrix/client/v1/room_summary/!refusedroom:a.example", status: 403, body: refusal)
+        transport.answer(.get, "/_matrix/client/unstable/im.nheko.summary/summary/!refusedroom:a.example", status: 403, body: refusal)
+
+        // Act
+        await open.composition.queue.open(urls: open.composition.takeSignInCallbacks(["matrix:r/refused:a.example"]))
+        await open.scene.settle {
+            guard let page = open.window.roomPreviewPage else { return false }
+            if case .failed = page.model.state { return true }
+            return false
+        }
+        let page = try #require(open.window.roomPreviewPage)
+        open.window.window?.layoutIfNeeded()
+        let lines = page.shownLines
+        let retry = FirstClickTests.views(of: FormButton.self, in: page.view).contains { $0.title == FormsCopy.tryAgain }
+        await open.close()
+
+        // Assert
+        #expect(lines.contains("#refused:a.example"), "\(lines)")
+        #expect(!lines.contains { $0.contains("!refusedroom") }, "\(lines)")
+        #expect(!retry)
+    }
+
     /// The path of every `/sync` request, as the wire sees it.
     static let syncPath = "/_matrix/client/v3/sync"
 

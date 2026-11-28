@@ -50,6 +50,7 @@ struct SharedConversationsCompositionTests {
         open.scene.transport.answerOnce(.get, Self.path, status: 200, body: #"{"joined":["!room0:fabric.test"],"count":2,"next_batch":"more"}"#)
         await open.scene.settle { shared()?.detail?.stringValue == "2" }
         _ = shared()?.accessibilityPerformPress()
+        await open.scene.settle { !panel.pages.isEmpty }
         let page = try #require(panel.pages.last?.cards)
         let local = DetailsCommand.openConversation(open.rooms[0])
         await open.scene.settle { page.cardViews.first?.rowViews.contains { $0.rowCommand == local } == true }

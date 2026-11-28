@@ -299,12 +299,26 @@ def verify_row(app: kit.App) -> Optional[Dict[str, Any]]:
                  and any(l.startswith("Verify ") and l.endswith("…") for l in labels_of(n))), None)
 
 
+
+# What Accessibility may answer to a press whose action replaced the pressed element at once (rows_d5.AMBIGUOUS_PRESS).
+UNCLEAR_PRESS = {"press failed: AXError -25204", "press failed: AXError -25205"}
+
+
 def open_details(t: Row, app: kit.App, name: str) -> None:
     """Opens the shown conversation's Details by pressing the header's title (a button labelled with the conversation's
     name and a fixed target; View > Show Details is dropped by a test copy that is never frontmost)."""
     def press() -> bool:
-        title = next((n for n in app.tree() if n["role"] == "AXButton" and name in labels_of(n)), None)
-        return bool(title) and app.ax("press", f"path={title['path']};role=AXButton", check=False).returncode == 0
+        # The header's title reads the name, then the room's kind and encryption ("bob …, Private room, Not encrypted").
+        title = next((n for n in app.tree() if n["role"] == "AXButton"
+                      and any(l == name or l.startswith(name + ", ") for l in labels_of(n))), None)
+        if not title:
+            return False
+        result = app.ax("press", f"path={title['path']};role=AXButton", check=False)
+        # The title opens Details as a sheet, which replaces the pressed element at once: Accessibility may answer that
+        # press with -25204 or -25205, or late (the driver's status 8), though it happened; the profile steps after it
+        # read whether Details opened (as D5's presses do).
+        return result.returncode == 0 or result.returncode == 8 or (
+            result.returncode == 4 and result.stderr.strip() in UNCLEAR_PRESS)
     t.wait(f"the header title of “{name}” to be pressed", press, 60, interval=0.5)
 
 
@@ -521,9 +535,12 @@ def run_sas(t: Row, app: kit.App, me: matrix.User, mac: str, person: Person, sta
                    "from_device": peer.device_id, "methods": METHODS, "to": me.user_id}
         flow_id = peer.call("send_event", room=person.room, type="m.room.message", content=content)["event_id"]
         flow = PeerFlow(t, peer, me, mac, person.room, flow_id)
-        t.wait(f"{person.name}: the incoming request's sheet", lambda: sheet_says(app, "wants to verify with you"), 90)
+        # The sheet names who asks since the named sheets (11-21): "<name> wants to verify.", or without one "The other
+        # device wants to verify with you."
+        shown = t.wait(f"{person.name}: the incoming request's sheet", lambda: sheet_says(app, "wants to verify"), 90)
+        said = next((s for s in shown if "wants to verify" in s), "")
         t.note(f"{person.name}: {other.user_id}'s m.key.verification.request in the direct chat ({flow_id[:14]}…) "
-               f"opened the “Verify” window: “The other device wants to verify with you.”")
+               f"opened the verification sheet: “{said}”")
         press_in_sheet(t, app, "Accept")
         ready = flow.take("m.key.verification.ready")
         t.check("m.sas.v1" in ready.get("methods", []) and ready.get("from_device") == mac,

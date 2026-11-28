@@ -357,7 +357,9 @@ def press_in(t: Row, app: kit.App, pick: Pick, title: str, timeout: float = 30) 
         raise Fail(f"{failure}; the window ({path or 'none'}) shows {shown[-30:]}") from None
 
 
-VERIFY = titled("Verify")
+# The verification sheet is titled by its subject since the named sheets (C67, 11-21): "Verify <person>", "Verify This
+# Mac", "Verify “<device>”", "Verify Your Other Device"; "Verify" alone only for a flow without one.
+VERIFY: Pick = lambda top, kids: top.get("title") == "Verify" or str(top.get("title") or "").startswith("Verify ")
 SETTINGS = holding(role="AXList", text="Settings sections")
 
 
@@ -462,9 +464,12 @@ def d4(t: Row) -> None:
     expected = [SAS_EMOJI[i] for i in codes["emoji"]]
     t.wait("the sheet's symbols", lambda: any("Check that these symbols are the same" in s
                                               for s in texts_in(app, VERIFY)), 60)
-    shown = [s for s in texts_in(app, VERIFY) if bare(s) in {bare(e) for e, _ in SAS_EMOJI}]
-    t.check([bare(s) for s in shown] == [bare(e) for e, _ in expected],
-            f"the sheet shows {' '.join(shown)}; vodozemac on the phone computes {' '.join(e for e, _ in expected)} "
+    # The sheet hides each emoji from Accessibility and speaks its name under it (VerificationContent), so the symbols
+    # are compared by the names it reads, in order.
+    spoken = {n.lower() for _, n in SAS_EMOJI}
+    shown = [s for s in texts_in(app, VERIFY) if s.lower() in spoken]
+    t.check([s.lower() for s in shown] == [n.lower() for _, n in expected],
+            f"the sheet names {', '.join(shown)}; vodozemac on the phone computes {' '.join(e for e, _ in expected)} "
             f"({', '.join(n for _, n in expected)})")
     names = [s for s in texts_in(app, VERIFY) if s.lower() in {n.lower() for _, n in SAS_EMOJI}]
     t.note(f"the sheet names them {', '.join(names)}" if names else

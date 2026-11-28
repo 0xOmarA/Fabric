@@ -47,8 +47,11 @@ extension MainWindowController {
             if let self, self.mediaViewerSource === source {
                 self.mediaViewerSource = nil
             }
+            // Read on the next turn: the closing viewer is still in the window while it tells it closed.
+            self?.tasks.onNextTurn { [weak self] in self?.toolbarFollowsViewer() }
         }
         source.follow(viewer)
+        toolbarFollowsViewer()
         return true
     }
 
@@ -67,8 +70,16 @@ extension MainWindowController {
             if let self, self.mediaViewerSource === source {
                 self.mediaViewerSource = nil
             }
+            // Read on the next turn: the closing viewer is still in the window while it tells it closed.
+            self?.tasks.onNextTurn { [weak self] in self?.toolbarFollowsViewer() }
         }
         source.follow(viewer)
+        toolbarFollowsViewer()
+    }
+
+    /// The toolbar rests while a media viewer shows in the window and works again once none does (B-120).
+    private func toolbarFollowsViewer() {
+        toolbar.restsUnderViewer = MediaViewer.showing(in: window) != nil
     }
 
     /// The Files tab's open (DESIGN.md 3.13.8): a photo or a video in the media viewer, a document in Quick Look over the

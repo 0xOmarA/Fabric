@@ -120,6 +120,28 @@ struct RecoveryKeyFieldTests {
     }
 }
 
+/// The recovery key's last-group field shows its label above it, not only as its spoken name (C-236: an empty box under
+/// Copy and Save to File… said nothing of what to type).
+@MainActor
+struct RecoveryKeyLastGroupLabelTests {
+    /// The label is drawn as text beside the field it names.
+    @Test func theLastGroupFieldShowsItsLabel() async throws {
+        // Arrange
+        let time = ManualTimeSource().timeSource
+        let actions = SecurityActionModel(
+            account: try AccountKey(String(repeating: "e", count: 32)), gateway: ScriptedSecurityGateway(returning: .cancelledByUser),
+            stages: UIAStageModel(time: time), time: time)
+        let strip = await Hosted(RecoveryKeyConfirmation(key: "EsTc WjQa Rz8p 4kMb", actions: actions))
+
+        // Act
+        let texts = await strip.staticTexts { $0.contains(SecurityCopy.recoveryKeyLastGroup) }
+        strip.close()
+
+        // Assert
+        #expect(texts.contains(SecurityCopy.recoveryKeyLastGroup), "\(texts)")
+    }
+}
+
 /// A view hosted in a window of its own that is never shown, read as VoiceOver reads it.
 @MainActor
 private struct Hosted {
@@ -155,6 +177,20 @@ private struct Hosted {
             }
             host.layoutSubtreeIfNeeded()
             found = nodes().flatMap(\.labels)
+        }
+        return found
+    }
+
+    /// The drawn texts once `done` holds for them, or after `turns` main-queue turns.
+    func staticTexts(until done: ([String]) -> Bool) async -> [String] {
+        var found: [String] = []
+        for _ in 0..<Self.turns {
+            found = nodes().filter { $0.role == "AXStaticText" }.flatMap { [$0.value, $0.label] }.filter { !$0.isEmpty }
+            if done(found) {
+                break
+            }
+            await withCheckedContinuation { (turn: CheckedContinuation<Void, Never>) in DispatchQueue.main.async { turn.resume() } }
+            host.layoutSubtreeIfNeeded()
         }
         return found
     }
