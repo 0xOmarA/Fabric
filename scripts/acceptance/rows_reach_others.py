@@ -547,7 +547,7 @@ def k11(t: Row) -> None:
         key = t.wait("a cross-signing identity on the server, and 10 s after it no password sheet asking to replace it",
                      settled, 100, interval=1.0)
         t.wait("the Create Identity part's sheets to be gone", lambda: secure_field(app) is None
-               and not steps.shows_anywhere(app, "Enter your password to continue"), 30)
+               and not steps.shows_anywhere(app, "Confirm your password"), 30)
         t.note(f"the upload let through{f' and {len(answered)} password sheet(s) answered while no identity existed' if answered else ''}: "
                f"the server holds alice's master key {list((key.get('keys') or {}).values())[:1]}, and no sheet of the "
                f"part is left up")
