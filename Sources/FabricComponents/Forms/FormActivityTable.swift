@@ -114,7 +114,10 @@ package struct FormActivityTable<Row: Identifiable, Cell: View, Reset: View, Mor
         .modifier(FormActivityRowOpen(title: openTitle, open: open))
     }
 
-    /// Fixed columns hold a maximum of two visual lines. Result uses the remainder.
+    /// Every cell keeps to one line, so a row is one line high whatever it holds (V1N-4: a Matrix ID broke mid-word
+    /// and an app's name wrapped, two lines a row): what does not fit ends in "…", in the middle for the Account column's
+    /// Matrix ID so its server stays readable, and the whole text shows on hover; VoiceOver reads the whole row.
+    /// Result uses the remainder.
     private func cells(_ texts: [String], heading: Bool, open: (() -> Void)? = nil) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Metrics.columnGap) {
             ForEach(texts.indices, id: \.self) { index in
@@ -123,10 +126,11 @@ package struct FormActivityTable<Row: Identifiable, Cell: View, Reset: View, Mor
                     if let open, index == Metrics.placeColumn {
                         Button(action: open) { cell(texts[index], heading) }.buttonStyle(.plain).help(openTitle)
                     } else {
-                        cell(texts[index], heading)
+                        cell(texts[index], heading).help(heading ? "" : texts[index])
                     }
                 }
-                    .lineLimit(2)
+                    .lineLimit(1)
+                    .truncationMode(index == Metrics.accountColumn ? .middle : .tail)
                     .frame(width: width, alignment: .leading)
                     .frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
             }
@@ -142,6 +146,8 @@ package struct FormActivityTable<Row: Identifiable, Cell: View, Reset: View, Mor
     private enum Metrics {
         /// The first five columns, with the result in the remaining width.
         static var columns: [CGFloat] { [100, 88, 128, 104, 92] }
+        /// The column naming the account, a Matrix ID.
+        static var accountColumn: Int { 2 }
         /// The column naming the row's place (Conversation), which opens it.
         static var placeColumn: Int { 4 }
         /// The space above and below body text.
