@@ -10,6 +10,58 @@ package typealias SettingsColumnMetrics = SettingsWindowMetrics
 /// A pane's rows as the composition hands them to the column.
 package typealias SettingsPaneBody = AnyView
 
+/// The display options' contrast the Settings window's SwiftUI draws with, following every change of the source (C-355:
+/// no view of the window was told it, so each pane drew its standard inks under Increase Contrast, and Appearance never
+/// said that a brought-in theme gives way to Fabric's high-contrast colours). Without a source it stays standard.
+///
+/// ```swift
+/// let columns = SettingsColumnsController(model: settings, content: content, contrast: SettingsContrast(options: parts.displayOptions)) {}
+/// ```
+@MainActor
+package final class SettingsContrast: Observable {
+    /// The observation of `contrast`.
+    private let registrar = ObservationRegistrar()
+    /// The contrast now.
+    private var stored: ContrastSetting
+    /// The source's calls; its handler holds the follower weakly, so a window that closed leaves only a no-op.
+    private var registration: DisplayOptionsRegistration?
+
+    /// Follows `options`' contrast, standard while there is none.
+    package init(options: DisplayOptionsSource?) {
+        stored = options?.options.contrast ?? .standard
+        registration = options?.observe { [weak self] changed in
+            self?.set(changed.contrast)
+        }
+    }
+
+    /// The display options' contrast.
+    package var contrast: ContrastSetting {
+        registrar.access(self, keyPath: \.contrast)
+        return stored
+    }
+
+    /// Records `contrast` when it changed.
+    private func set(_ contrast: ContrastSetting) {
+        guard contrast != stored else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.contrast) { stored = contrast }
+    }
+}
+
+/// `content` drawn in the Settings window's contrast, redrawn when it changes.
+struct SettingsContrastRoot<Content: View>: View {
+    /// The window's contrast.
+    let contrast: SettingsContrast
+    /// What draws in it.
+    let content: Content
+
+    /// `content` with the contrast in its environment.
+    var body: some View {
+        content.environment(\.fabricContrast, contrast.contrast)
+    }
+}
+
 /// What the content column draws for a pane: the composition supplies each pane's rows. Fabric ships no help book, so
 /// the header has no help button until one exists (owner decision 15: a control that cannot work is left out).
 @MainActor
@@ -36,11 +88,16 @@ package final class SettingsColumnsController: NSViewController {
     package let list: SettingsPaneListController
     /// The content column.
     package let column: NSViewController
+    /// The contrast the column and the window's header draw with.
+    package let contrast: SettingsContrast
 
-    /// The columns over `model` drawing `content`; Add Account… runs `addAccount`.
-    package init(model: SettingsModel, content: SettingsColumnContent, addAccount: @escaping () -> Void) {
+    /// The columns over `model` drawing `content` in `contrast`; Add Account… runs `addAccount`.
+    package init(
+        model: SettingsModel, content: SettingsColumnContent, contrast: SettingsContrast = SettingsContrast(options: nil), addAccount: @escaping () -> Void
+    ) {
         list = SettingsPaneListController(model: model, addAccount: addAccount)
-        let hosting = NSHostingController(rootView: SettingsColumnView(model: model, content: content))
+        self.contrast = contrast
+        let hosting = NSHostingController(rootView: SettingsContrastRoot(contrast: contrast, content: SettingsColumnView(model: model, content: content)))
         hosting.sizingOptions = []
         column = hosting
         super.init(nibName: nil, bundle: nil)
@@ -271,7 +328,8 @@ package final class SettingsModalController: NSViewController {
     /// The header with its close × as it stands.
     private func headerView() -> AnyView {
         let close = close
-        return AnyView(SettingsModalHeader(close: { close() }, closeEnabled: closeEnabled).environment(\.prefsPointerCursor, pointerCursor))
+        let header = SettingsModalHeader(close: { close() }, closeEnabled: closeEnabled).environment(\.prefsPointerCursor, pointerCursor)
+        return AnyView(SettingsContrastRoot(contrast: columns.contrast, content: header))
     }
 
     /// Escape closes the window.

@@ -209,6 +209,41 @@ struct SettingsRenders {
         }
     }
 
+    /// Mistake: the Appearance pane never drawn under Increase Contrast with a brought-in theme chosen (C-355): it shows
+    /// the theme chosen in the pop-up and, under it, the line that Fabric shows its own high-contrast colours, light and
+    /// dark (`appearance-increased-contrast`), at least 8 pt above Import Theme… (it touched the button row).
+    @Test func appearanceSaysIncreaseContrastOverridesTheChosenTheme() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "settings")
+        let source = ##"{"$schema":"fabric-theme-1","version":1,"name":"Harbour","light":{"listSelected":"#E5F3FF"},"dark":{"listSelected":"#1D3B53"}}"##
+        let theme = try #require(ThemeFile.read(Array(source.utf8)).theme)
+        let listing = ThemeListing(id: 7, theme: theme)
+
+        // Act
+        let run = try await DesignScene.run(cloning: .signedIn) { scene, _ in
+            let controller = try #require(scene.composition.window)
+            await scene.operate("themes.show") { controller.themes.model.show([listing], chosen: listing.id) }
+            let window = try await Self.open(.appearance, in: scene)
+            var outputs: [RenderOutput] = []
+            for appearance in RenderSet.c.appearances {
+                let key = try RenderKey(surface: "s24", state: "appearance-increased-contrast", appearance: appearance, contrast: .high, size: Self.size)
+                outputs.append(try await scene.render(RenderRequest(key: key, set: .c), of: window, into: folder))
+            }
+            return outputs
+        }
+
+        // Assert
+        #expect(run.value.count == RenderSet.c.appearances.count)
+        for output in run.value {
+            let words = RenderedText.texts(in: output.sidecar)
+            #expect(RenderedText.contains(ThemePaneCopy.increasedContrast, in: words), "\(words)")
+            #expect(RenderedText.contains("Harbour", in: words), "\(words)")
+            let line = try #require(RenderedText.frames(of: ThemePaneCopy.increasedContrast, in: output.sidecar).first)
+            let button = try #require(RenderedText.buttons(titled: ThemePaneCopy.importTheme, in: output.sidecar).first)
+            #expect(button.y - (line.y + line.height) >= 8, "the line ends \(button.y - line.y - line.height) pt above Import Theme…")
+        }
+    }
+
     /// The Privacy & Security row's dot follows the open account's security overview (`settingsNavBadgesFollowTheirFacts`):
     /// once Fabric reads an identity that has not verified this Mac (Noor's first device published it before Fabric
     /// signed in), the row carries the dot; the render shows it, light and dark.

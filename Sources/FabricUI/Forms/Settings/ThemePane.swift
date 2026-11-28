@@ -156,8 +156,15 @@ struct ThemeRows: View {
             case .unreadable:
                 PrefsStatusLine(ThemePaneCopy.unreadableCatalogue, button: PrefsButton(AccountFormCopy.tryAgain, action: model.retryCatalogue))
             }
-            ForEach(ThemePaneCopy.lines(under: chosen, contrast: contrast), id: \.self) { line in
-                PrefsText(line, role: .prefsHelp, colour: .fixed(.metaText))
+            let lines = ThemePaneCopy.lines(under: chosen, contrast: contrast)
+            if !lines.isEmpty {
+                // The lines about the chosen theme keep the status line's gap above the buttons they sat on (C-355).
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(lines, id: \.self) { line in
+                        PrefsText(line, role: .prefsHelp, colour: .fixed(.metaText))
+                    }
+                }
+                .padding(.bottom, PrefsStatusLine.buttonGap)
             }
             if let notice = model.notice {
                 PrefsErrorLine(notice)

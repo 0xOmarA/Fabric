@@ -42,7 +42,8 @@ extension MainWindowController {
             settingsPending = true
             return
         }
-        let controller = settings ?? SettingsWindowController(model: settingsModel, panes: SettingsPanes(window: settingsParts(process), settings: settingsModel))
+        let controller = settings ?? SettingsWindowController(
+            model: settingsModel, panes: SettingsPanes(window: settingsParts(process), settings: settingsModel), options: parts.displayOptions)
         settings = controller
         // Edit › Spelling and Grammar changes the same choice as Messages & Media › Typing: the row follows it.
         parts.formatting.spelling.observe(controller) { [weak self] in self?.settingsValuesChanged() }

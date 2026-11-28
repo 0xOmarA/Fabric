@@ -41,13 +41,13 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
     /// click meanwhile asks nothing, so one departure never asks twice or runs twice.
     package var departing: Set<AccountKey> = []
 
-    /// A Settings window over `model` whose panes come from `panes`.
-    package init(model: SettingsModel, panes: SettingsPanes) {
+    /// A Settings window over `model` whose panes come from `panes`, drawn in `options`' contrast.
+    package init(model: SettingsModel, panes: SettingsPanes, options: DisplayOptionsSource? = nil) {
         self.model = model
         self.panes = panes
         columns = SettingsColumnsController(
             model: model, content: SettingsColumnContent(pane: { [weak panes] pane in panes?.view(for: pane) ?? SettingsPaneViews.line(SettingsCopy.signInFirst) }),
-            addAccount: { [weak panes] in panes?.addAccount() })
+            contrast: SettingsContrast(options: options), addAccount: { [weak panes] in panes?.addAccount() })
         let window = SettingsWindow(contentRect: SettingsWindowLayout.initialFrame,
             styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
         let modal = SettingsModalController(columns: columns) { [weak window] in window?.performClose(nil) }
