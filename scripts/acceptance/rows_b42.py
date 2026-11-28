@@ -41,14 +41,26 @@ def show_of(tree: List[Dict[str, Any]], line: Dict[str, Any]) -> Optional[Dict[s
 
 
 def tab_texts(tree: List[Dict[str, Any]]) -> List[str]:
-    """The texts of the details' Members tab: the elements of the filter line's window that start at or right of it (the
-    details sit beside the conversation), so a name in the conversation or its header is not read as listed."""
+    """The texts of the details' Members tab: the subtree of the card that holds the filter line, the widest of its
+    ancestors still narrower than three quarters of its window, so a name in the conversation behind the card (the
+    timeline's "… and Carol Wynn joined.") is not read as listed. Since 11-27 the details open as a card over the
+    conversation, so the earlier rule (everything right of the filter line's left edge) took the timeline in too."""
     filter_node = next((n for n in tree if FILTER in kit.name_of(n) or FILTER in str(n.get("value") or "")), None)
     if filter_node is None:
         return []
-    left = (filter_node.get("frame") or [0])[0] - 40
-    window = filter_node["path"].split("/")[0] + "/"
-    inside = [n for n in tree if n["path"].startswith(window) and (n.get("frame") or [-1])[0] >= left]
+    by_path = {n["path"]: n for n in tree}
+    window = by_path.get(filter_node["path"].split("/")[0]) or {}
+    limit = 0.75 * (window.get("frame") or [0, 0, 0, 0])[2]
+    card = filter_node["path"]
+    path = card
+    while path.count("/") > 0:
+        path = path.rsplit("/", 1)[0]
+        node = by_path.get(path)
+        width = (node.get("frame") or [0, 0, 0, 0])[2] if node else 0
+        if node is None or width >= limit:
+            break
+        card = path
+    inside = [n for n in tree if n["path"] == card or n["path"].startswith(card + "/")]
     return kit.tree_texts(inside)
 
 
