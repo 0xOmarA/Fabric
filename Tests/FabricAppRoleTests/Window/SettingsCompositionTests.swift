@@ -58,6 +58,37 @@ struct SettingsCompositionTests {
         #expect(width == 780)
     }
 
+    /// Opening Settings again reads the account's email addresses and phone numbers again, so an address added or
+    /// removed elsewhere since shows (contacts-on-open: the card kept the list read when Settings first opened).
+    @Test func reopeningSettingsReadsTheAddressesAgain() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        let path = "/_matrix/client/v3/account/3pid"
+        let one = #"{"threepids":[{"medium":"email","address":"ada@example.org","validated_at":1,"added_at":1}]}"#
+        let two = #"{"threepids":[{"medium":"email","address":"ada@example.org","validated_at":1,"added_at":1},{"medium":"email","address":"ada@work.example","validated_at":2,"added_at":2}]}"#
+        transport.answer(.get, path, status: 200, body: one)
+        let contacts = open.session.settings.contacts
+        let pane = SettingsPane.account(open.account.key, tab: .accountInformation)
+        open.window.openSettings(pane)
+        await open.scene.settle { if case .loaded(let list) = contacts.contacts { list.count == 1 } else { false } }
+        _ = await open.scene.rest()
+        let before = transport.count(.get, path)
+        transport.answer(.get, path, status: 200, body: two)
+
+        // Act
+        open.window.settings?.window?.close()
+        open.window.openSettings(pane)
+        await open.scene.settle { if case .loaded(let list) = contacts.contacts { list.count == 2 } else { false } }
+        let after: Int = if case .loaded(let list) = contacts.contacts { list.count } else { -1 }
+        let reads = transport.count(.get, path)
+        await open.close()
+
+        // Assert
+        #expect(after == 2 && reads > before, "\(after) \(before) \(reads)")
+    }
+
     /// Settings › Accounts lists the account's sessions as `GET /devices` answers, this device first.
     @Test func sessionsPaneListsTheServersDevicesThisDeviceFirst() async throws {
         // Arrange

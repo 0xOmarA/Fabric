@@ -10,7 +10,7 @@ package enum SidebarActivityState {
         let mark = NSImageView(image: image)
         mark.contentTintColor = FabricColor.color(.fixed(.metaText), contrast: ContrastSetting(appearance))
         let heading = stateLabel(title, role: .listEmptyTitle, colour: .fixed(.nameText), appearance: appearance, lines: 1)
-        let detail = stateLabel(body, role: .listEmptyBody, colour: .fixed(.metaText), appearance: appearance)
+        let detail = stateLabel(ContentStateView.keepingLastWordsTogether(body), role: .listEmptyBody, colour: .fixed(.metaText), appearance: appearance)
         return ContentStateView(placement: .sidebar, spokenText: title + ", " + body, illustration: mark, heading: heading, details: [detail])
     }
 }

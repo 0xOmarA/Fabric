@@ -89,6 +89,17 @@ package final class ContactSettings {
                 tokens: ValidationTokens(sender: sender), identity: identity, stages: stages, hosts: hosts, open: open, user: user))
     }
 
+    /// Follows a change of the account's account data, its `m.identity_server` choice above all (made in Server Settings
+    /// or by another client): what "Let people find me" offers is read again, and whom the identity server finds once
+    /// it newly offers it (V1N-7: the card drew no box after a server was chosen, even when Settings opened again).
+    package func accountDataChanged() async {
+        let before = findMe
+        let offers = await currentOffers()
+        if offers.findMe != before, case .offered = offers.findMe {
+            await readFindable()
+        }
+    }
+
     /// Reads what the server allows and the account's addresses again, then whom the identity server finds.
     package func refresh() async {
         _ = await currentOffers()

@@ -22,6 +22,7 @@ import urllib.parse
 from typing import Any, Callable, Dict, List, Optional
 
 import matrix
+import rows_d5 as d5
 import steps
 from kit import App, Fail, Row, row
 
@@ -192,8 +193,11 @@ def profile_more(app: App) -> Optional[Dict[str, Any]]:
 
 
 def menu_item(app: App, starts: str) -> Optional[Dict[str, Any]]:
+    """The enabled item starting with `starts` of the open menu: an AppKit menu's item names itself by its title, a menu
+    card's (the person's More menu since the menus became cards, 2026-11-27) by its description."""
     for node in app.tree():
-        if node["role"] == "AXMenuItem" and node.get("title", "").startswith(starts) and node.get("enabled", True):
+        name = node.get("title") or node.get("description") or ""
+        if node["role"] == "AXMenuItem" and name.startswith(starts) and node.get("enabled", True):
             return node
     return None
 
@@ -205,7 +209,14 @@ def open_menu(t: Row, app: App, query: str, item: str, timeout: float = 15) -> D
     result = app.ax("press", query, check=False)
     if result.returncode not in (0, 4):
         raise Fail(f"axdrive press {query}: {result.stderr.strip()}")
-    return t.wait(f"the menu item “{item}…”", lambda: menu_item(app, item), timeout)
+    try:
+        return t.wait(f"the menu item “{item}…”", lambda: menu_item(app, item), timeout)
+    except Fail:
+        tree = app.tree()
+        shown = [(n["role"], n.get("title") or n.get("description"), n.get("enabled")) for n in tree
+                 if n["role"] in ("AXMenuItem", "AXMenu") or n.get("identifier") == "fabric.menu-card"][:20]
+        raise Fail(f"the menu item “{item}…” did not show within {timeout:g} s after pressing {query} "
+                   f"(answer {result.returncode}: {result.stderr.strip()[:80]}); menus and items shown: {shown}") from None
 
 
 def person_menu(t: Row, app: App, dm_name: str, item: str) -> Dict[str, Any]:
@@ -274,6 +285,20 @@ def privacy_settings(t: Row, app: App) -> None:
     steps.wait_shows_anywhere(t, app, "Blocked people", timeout=20)
 
 
+def press_opening(t: Row, app: App, selector: str, title: str) -> None:
+    """Presses `selector`, whose action opens a sheet or a form at once; an answer that leaves open whether the press
+    happened (`d5.AMBIGUOUS_PRESS`, -25204 or -25205 from the replaced element) is noted and left to the next step's
+    wait for what the press opens, as D5 does; any other failure fails the row."""
+    result = app.ax("press", selector, check=False, quick=True)
+    if result.returncode == 0:
+        return
+    detail = result.stderr.strip()
+    if result.returncode == 4 and detail in d5.AMBIGUOUS_PRESS:
+        t.note(f"pressing “{title}” answered {detail}; the next step shows whether it was pressed")
+        return
+    raise Fail(f"pressing “{title}”: {detail}")
+
+
 def part_ignore(t: Row, s: Scene, app: App) -> App:
     """Block bob in Settings › Privacy & Security: his messages leave the window and stay away after a relaunch, the
     ignore list is on the server; Unblock brings them back."""
@@ -282,7 +307,7 @@ def part_ignore(t: Row, s: Scene, app: App) -> App:
     steps.wait_transcript_shows(t, app, room, s.bob_old, timeout=30)
     steps.wait_transcript_shows(t, app, room, s.carol_old, timeout=30)
     privacy_settings(t, app)
-    app.press("role=AXButton;label=Block Someone")
+    press_opening(t, app, "role=AXButton;label=Block Someone", "Block Someone…")
     app.wait_for("the Block someone sheet", 15, role="AXTextField", label="@name:example.org")
     app.set("role=AXTextField;label=@name:example.org", s.bob.user_id)
     sheet = app.wait_for("the sheet", 5, role="AXSheet")
@@ -378,10 +403,11 @@ def part_power(t: Row, s: Scene, app: App) -> App:
 
 
 def report_form(t: Row, app: App, reason: str) -> None:
-    app.wait_for("the report form", 20, role="AXButton", exact="Send Report")
+    # The form's words since 2d9a812027 (2026-11-21): the send button reads Report and the confirmation names the server.
+    app.wait_for("the report form", 20, role="AXButton", exact="Report")
     app.set("role=AXTextField;label=Reason", reason)
-    app.press("role=AXButton;exact=Send Report")
-    steps.wait_shows_anywhere(t, app, "Your report was sent to the server's administrators.", timeout=30)
+    app.press("role=AXButton;exact=Report")
+    steps.wait_shows_anywhere(t, app, "Your report was sent to", timeout=30)
     app.press("role=AXButton;exact=Done")
     close_sheets(t, app)
 
@@ -457,11 +483,11 @@ def part_report(t: Row, s: Scene, app: App) -> App:
     except Fail as failure:
         raise Fail(f"{failure}; the server advertises {versions}; the sheet's buttons: {sheet_buttons(app)}") from failure
     room_reason = f"room report {secrets.token_hex(3)}"
-    app.press(f"path={report['path']}")
+    press_opening(t, app, f"path={report['path']}", "Report conversation…")
     report_form(t, app, room_reason)
     expect_report(t, s, f"/_matrix/client/v3/rooms/{s.room}/report", room_reason, "Report conversation…")
     item = person_menu(t, app, s.dm_name, "Report")
-    app.press(f"path={item['path']}")
+    press_opening(t, app, f"path={item['path']}", "Report… on bob")
     user_reason = f"user report {secrets.token_hex(3)}"
     report_form(t, app, user_reason)
     expect_report(t, s, f"/_matrix/client/v3/users/{s.bob.user_id}/report", user_reason, "Report… on bob")

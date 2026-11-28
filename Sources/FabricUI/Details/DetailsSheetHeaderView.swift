@@ -189,12 +189,13 @@ package final class DetailsSheetHeaderView: ConversationDetailsHeader {
         command(.favourite)
     }
 
-    /// The notifications pill opens the notification level menu under it.
+    /// The notifications pill opens the notification level menu under it, leading edges aligned, as the window's menu card
+    /// (every menu of the window is one; an AppKit pop-up showed nothing from VoiceOver in a window that is not active).
     @objc private func notificationsClicked(_ sender: NSButton) {
         guard case .tabs(let content, _) = mode, let level = content.notifications, let menu = menuFor(level) else {
             return
         }
-        menu.popUp(positioning: nil, at: CGPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+        MenuCard.show(menu, from: sender, placement: .belowLeading)
     }
 
     /// The notification menu the pill opens, each item sending its level.
@@ -289,6 +290,13 @@ nonisolated package enum DetailsPillSize: Sendable, Hashable {
 package final class DetailsPillButton: PillAction, PointerHoverable {
     /// Tracks the pointer only where a click would reach the action.
     private let pointerHover = PointerHover(activity: .activeInActiveApp)
+
+    /// VoiceOver's press (and the outside driver's) goes through the same target as a click and answers whether that
+    /// target handled it, as `ContentButton`'s does: AppKit's own answer for this push button was false although its
+    /// action ran, which a client reads as a refused press (B12, 2026-11-27).
+    override package func accessibilityPerformPress() -> Bool {
+        isEnabled && sendAction(action, to: target)
+    }
     /// Shows the pointing hand at the action's actual reach.
     package let pointerHand = PointerHand()
     /// The leading symbol.

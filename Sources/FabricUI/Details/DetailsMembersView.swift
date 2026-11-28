@@ -86,10 +86,15 @@ package final class DetailsMembersView: DetailsMembersSurface {
     /// The member menu of a member (3.13.5), built by the window when a member's ⋯ or a right-click on the member asks for
     /// it; nil, or a builder answering nil, offers none, and the ⋯ then opens the person page.
     package var memberMenu: (@MainActor (UserId) -> NSMenu?)?
-    /// Shows the ⋯'s menu under it and returns once the menu closed: `NSMenu.popUp`; a test records the call instead, as
-    /// no test runs a menu's tracking loop.
+    /// Shows a member's menu as the window's menu card, as every menu of the window opens (an AppKit pop-up showed nothing
+    /// from VoiceOver in a window that is not active): under the ⋯, trailing edges aligned, or with its corner at `point`
+    /// of the table for a row whose ⋯ does not show; a test may record the call instead.
     package var present: @MainActor (NSMenu, CGPoint, NSView) -> Void = { menu, point, view in
-        menu.popUp(positioning: nil, at: point, in: view)
+        if view is NSTableView {
+            MenuCard.show(menu, from: view, placement: .at(view.convert(point, to: nil)))
+        } else {
+            MenuCard.show(menu, from: view, placement: .belowTrailing)
+        }
     }
     /// The pointing hand over a hovered row, through the system cursor or a test's recorder.
     package let cursor = PointerCursor()

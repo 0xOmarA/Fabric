@@ -115,17 +115,19 @@ struct JournalFixture {
     }
 
     /// A journal of this fixture's parts, as a process of `writer`'s role builds it, whose notification removal ends
-    /// as `wipeEnd` says.
+    /// as `wipeEnd` says, and whose servers' reachability `reachability` reports.
     func journal(
         registry other: AccountRegistry? = nil, logouts otherLogouts: PendingServerLogouts? = nil, sender otherSender: ScriptedSender? = nil,
-        signals otherSignals: (any ProcessSignals)? = nil, wipeEnd: NotificationWipeEnd = .completed
+        signals otherSignals: (any ProcessSignals)? = nil, wipeEnd: NotificationWipeEnd = .completed,
+        reachability: any ServerReachabilitySource = UnfollowedReachability()
     ) -> RegistryJournalRunner {
         let planner = StoreServerLogoutPlanner(custody: custody.custody, custodian: custody.custodian, paths: custody.paths, profile: .host)
         return RegistryJournalRunner(
             parts: JournalParts(
                 registry: other ?? registry, logouts: otherLogouts ?? logouts, custodian: custody.custodian, planner: planner,
                 leases: leases, notifications: RecordingNotifications(events: events, leases: leases, directory: directory, end: wipeEnd),
-                sender: otherSender ?? sender, signals: otherSignals ?? signals, paths: custody.paths, time: time.timeSource, jitter: .none))
+                sender: otherSender ?? sender, signals: otherSignals ?? signals, paths: custody.paths, time: time.timeSource, jitter: .none,
+                reachability: reachability))
     }
 
     /// The account's registry stage.

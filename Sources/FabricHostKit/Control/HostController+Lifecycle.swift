@@ -36,7 +36,8 @@ extension HostController {
                 registry: registry, logouts: environment.logouts, custodian: shared.custodian,
                 planner: StoreServerLogoutPlanner(custody: custody, custodian: shared.custodian, paths: shared.paths, profile: ConnectionProfile(.host)),
                 leases: runtime.coordinator, notifications: NotificationWipeAdapter(wipe: NotificationWipe(presenter: shared.presenter, relistingOn: shared.time)),
-                sender: shared.network.sender, signals: environment.signals, paths: shared.paths, time: shared.time, jitter: .random))
+                sender: shared.network.sender, signals: environment.signals, paths: shared.paths, time: shared.time, jitter: .random,
+                reachability: ConnectivityReachability(connectivity: shared.network.connectivity)))
         let row: RegisteredAccount
         do throws(LogoutStartFailure) {
             row = try await confirmation.beginLogout(account, consent: DestructiveConsent(confirming: .account(account)))
