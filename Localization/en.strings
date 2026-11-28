@@ -313,6 +313,20 @@
 
 /* Settings › Agents: the activity sheet's button that reads older activity. */
 "agentsShowMore" = "Show More";
+
+/* Settings › Agents: the activity sheet's search field, which shows only the rows holding its words. */
+"agentsActivitySearch" = "Search activity";
+
+/* Settings › Agents: the activity sheet while its search reads older activity for rows holding the words. */
+"agentsActivitySearching" = "Searching older activity…";
+
+/* Settings › Agents: the activity sheet when no row of the whole log holds the search's words. */
+/* @args words:text */
+"agentsActivityNoMatch" = "No activity matches “%1$@”.";
+
+/* Settings › Agents: the activity sheet when no row read so far holds the search's words and older activity remains for Show More. */
+/* @args words:text */
+"agentsActivityNoMatchSoFar" = "No activity read so far matches “%1$@”.";
 /* An activity row's action that opens the conversation it names (Settings › Agents › Activity). */
 "agentsShowInConversation" = "Show in Conversation";
 
@@ -1710,6 +1724,18 @@
 
 /* Message when the jump to a date could not be done. */
 "jumpToDateFailed" = "Fabric couldn't jump to that day. Try again in a moment.";
+
+/* The transcript's status line while the server looks up the first message of the day the user chose to jump to. */
+/* @args day:text */
+"jumpToDateFinding" = "Finding the first message of %1$@…";
+
+/* The transcript's status line when no message was sent on or after the day the user chose to jump to. */
+/* @args day:text */
+"jumpToDateNothingOnOrAfter" = "There are no messages on or after %1$@.";
+
+/* The transcript's status line, above Try Again, when the jump to the day the user chose failed. */
+/* @args day:text */
+"jumpToDateFailedOn" = "Fabric couldn't jump to %1$@.";
 
 /* Said of a thread with replies the user has not read, in the thread list and to VoiceOver on the replies bar. */
 "threadNewReplies" = "Unread replies";

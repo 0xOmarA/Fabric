@@ -32,7 +32,7 @@ struct NewAccountSidebarCompositionTests {
         window.pane.view.layoutSubtreeIfNeeded()
 
         // Assert
-        #expect(card.bodyLabel?.stringValue == "Start a conversation, or browse public rooms.")
+        #expect(card.bodyLabel?.stringValue.replacingOccurrences(of: "\u{00A0}", with: " ") == "Start a conversation, or browse public rooms.")
         #expect(card.frame == window.pane.body.bounds && card.frame.height > 0)
         #expect(home.buttons.map(\.title) == [L10n.menuNewMessage(), L10n.menuBrowsePublicRooms()])
         #expect(card.buttons.map(\.title) == home.buttons.map(\.title))

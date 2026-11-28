@@ -204,7 +204,7 @@ struct PinsTabCompositionTests {
         let state = window.pinsTab?.stateView as? TextStateView
         state?.layoutSubtreeIfNeeded()
         let title = state?.titleLabel?.stringValue
-        let body = state?.bodyLabel?.stringValue
+        let body = state?.bodyLabel?.stringValue.replacingOccurrences(of: "\u{00A0}", with: " ")
         let placement = state?.placement
         let height = state?.bounds.height ?? 0
         let middle = ((state?.titleLabel?.frame.minY ?? 0) + (state?.bodyLabel?.frame.maxY ?? 0)) / 2

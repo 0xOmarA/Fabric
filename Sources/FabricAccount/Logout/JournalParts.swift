@@ -4,14 +4,15 @@ package import FabricStore
 
 /// What the logout journal of one process works with (EI 1.11): the registry and its pending-logout rows, the
 /// Keychain, the credential reader, the wipe lease and notification removal that FabricRuntime wires in, the
-/// request coordinator, the process signals and the clocks of the server logout's backoff.
+/// request coordinator and the reachability of its servers, the process signals and the clocks of the server logout's
+/// backoff.
 ///
 /// ```swift
 /// let parts = JournalParts(
 ///     registry: registry, logouts: logouts, custodian: custodian,
 ///     planner: StoreServerLogoutPlanner(custody: custody, custodian: custodian, paths: paths, profile: .agent),
 ///     leases: coordinator, notifications: NotificationWipeAdapter(), sender: coordinator, signals: signals,
-///     paths: paths, time: .system, jitter: .random)
+///     paths: paths, time: .system, jitter: .random, reachability: ConnectivityReachability(connectivity: network.connectivity))
 /// ```
 package struct JournalParts: Sendable {
     /// The account registry, opened with this process's writer role.
@@ -36,12 +37,15 @@ package struct JournalParts: Sendable {
     let time: TimeSource
     /// The jitter of that backoff.
     let jitter: JournalJitter
+    /// Whether the server of an owed logout can be reached: a pause after a failed attempt ends when it can again.
+    let reachability: any ServerReachabilitySource
 
     /// Parts from their values.
     package init(
         registry: AccountRegistry, logouts: PendingServerLogouts, custodian: KeyCustodian, planner: any ServerLogoutPlanner,
         leases: any WipeLeaseProvider, notifications: any NotificationWiping, sender: any RequestSender,
-        signals: any ProcessSignals, paths: FabricPaths, time: TimeSource, jitter: JournalJitter
+        signals: any ProcessSignals, paths: FabricPaths, time: TimeSource, jitter: JournalJitter,
+        reachability: any ServerReachabilitySource = UnfollowedReachability()
     ) {
         self.registry = registry
         self.logouts = logouts
@@ -54,6 +58,7 @@ package struct JournalParts: Sendable {
         self.paths = paths
         self.time = time
         self.jitter = jitter
+        self.reachability = reachability
     }
 
     /// The file deletions of the wipe.

@@ -333,7 +333,8 @@ struct MenuReachabilityTests {
     /// A guest's menu bar offers no action that needs a full account (ES 1.4.7): every shown, enabled item is offered to
     /// the guest by its `AccountCapabilities`, or is a fixed control (New Message, New Group or Room…, Create Space…)
     /// that explains that the action needs a full account and sends nothing; the tag, alert, Jump to Date and Forget
-    /// items are hidden.
+    /// items are hidden. The menu adds no intent; one the launch left pending (the first key upload) may finish while it
+    /// runs (2026-11-28: the first read held e2ee.uploadKeys, the second nothing), so no kind may be held more often after.
     @Test func guestAccountOffersNoActionThatNeedsAFullAccount() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1, access: .guest)
@@ -368,7 +369,7 @@ struct MenuReachabilityTests {
         let hidden = Set(swept.filter(\.hidden).map(\.item.title))
         #expect(notOffered == [])
         #expect(Set(explained) == ["New Message", "New Group or Room…", "Create Space…"])
-        #expect(after == before)
+        #expect(after.allSatisfy { kind in after.count { $0 == kind } <= before.count { $0 == kind } }, "\(after) after \(before)")
         #expect(hidden.isSuperset(of: ["Pin", "Hide Alerts", "Move to Low Priority", "Tags", "Jump to Date…", "Forget Conversation…"]), "\(hidden.sorted())")
     }
 

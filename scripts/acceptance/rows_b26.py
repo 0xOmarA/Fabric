@@ -67,10 +67,13 @@ def checked(app: App, label: str) -> Optional[bool]:
 
 
 def activity_row(app: App) -> Optional[Dict[str, Any]]:
-    """The details' Activity row: the element whose title or description starts with "Activity"."""
+    """The details' Activity row: the element whose words are "Activity", or "Activity, <its value>" ("Activity, Same as
+    Settings"). Only the fields a node has are read: the row's title is empty and its words are its description, which
+    the empty title's space before them used to hide (the lander's probe of 2026-11-28, 1128-014453-7280); a room
+    whose name begins with "Activity" ("Activity room …, You joined") is not the row."""
     for node in app.tree():
-        words = " ".join(str(node.get(k) or "") for k in ("title", "description", "label"))
-        if node["role"] in ("AXButton", "AXGroup", "AXCell") and words.startswith("Activity") and "conversation" not in words.split(",")[0]:
+        words = " ".join(str(node.get(k)) for k in ("title", "description", "label") if node.get(k))
+        if node["role"] in ("AXButton", "AXGroup", "AXCell") and (words == "Activity" or words.startswith("Activity, ")):
             return node
     return None
 
@@ -78,7 +81,7 @@ def activity_row(app: App) -> Optional[Dict[str, Any]]:
 def activity_value(app: App) -> str:
     """What the Activity row reads, all its words."""
     node = activity_row(app)
-    return "" if node is None else " ".join(str(node.get(k) or "") for k in ("title", "description", "value"))
+    return "" if node is None else " ".join(str(node.get(k)) for k in ("title", "description", "value") if node.get(k))
 
 
 def part(t: Row, name: str, failures: list, body) -> None:

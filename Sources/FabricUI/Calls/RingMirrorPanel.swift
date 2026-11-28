@@ -42,6 +42,8 @@ package final class RingMirrorPanel {
     private let runScreen: WindowScreenPlacement
     /// The first placement animates. Later placements only move the existing card.
     private var hasPresented = false
+    /// Where the card stands and where its entry slide must end (C-294).
+    private var placement = RingCardPlacement()
     /// The display setting governing the movement of a new invitation.
     private var reducesMotion: Bool { DisplayOptions.reading(.shared).motion == .reduced }
 
@@ -123,7 +125,15 @@ package final class RingMirrorPanel {
     /// Places a card in its assigned slot with the first position left exactly at the anchor.
     private func place(at base: CGPoint, slot: Int, top: CGFloat, goesLeft: Bool) {
         let offset = RingInvitationMetrics.stackOffset(slot: slot, height: max(0, top - base.y), towardLeading: goesLeft)
-        panel.setFrameOrigin(CGPoint(x: base.x + offset.x, y: base.y + offset.y))
+        let origin = CGPoint(x: base.x + offset.x, y: base.y + offset.y)
+        if placement.place(at: origin) {
+            // A new frame animation of the window replaces the slide's, so the slide does not carry the card back.
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0
+                panel.animator().setFrameOrigin(origin)
+            }
+        }
+        panel.setFrameOrigin(origin)
     }
 
     /// Shows the panel in front: of every application in the shipping app, of the app's own windows in a test copy
@@ -143,6 +153,7 @@ package final class RingMirrorPanel {
         let anchor = panel.frame
         panel.setFrameOrigin(CGPoint(x: anchor.minX, y: anchor.minY + offset))
         display.order(panel)
+        placement.startSlide(moving: offset != 0)
         NSAnimationContext.runAnimationGroup { context in
             context.duration = reduced ? MotionToken.quick.seconds : MotionToken.standard.seconds
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
@@ -151,6 +162,17 @@ package final class RingMirrorPanel {
                 animation.setFrame(anchor, display: true)
             }
             animation.alphaValue = 1
+        } completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                self?.endSlide()
+            }
+        }
+    }
+
+    /// The entry slide ended: the card stands where its latest placement put it.
+    private func endSlide() {
+        if let target = placement.endSlide(at: panel.frame.origin) {
+            panel.setFrameOrigin(target)
         }
     }
 
@@ -193,5 +215,38 @@ private final class MirrorPanel: NSPanel, ShortcutWindowDispatching {
         if !isKeyWindow || !takesRegisteredShortcut(event) {
             super.sendEvent(event)
         }
+    }
+}
+
+/// Where a ring card stands and where its entry slide must end: two rings that arrive together place the first card
+/// again while it still slides in, and the slide, aimed at the slot the card had when it first showed, must not carry it
+/// back over the card that took that slot (C-294).
+nonisolated package struct RingCardPlacement: Equatable {
+    /// Where the latest placement put the card.
+    package private(set) var target: CGPoint?
+    /// Whether the entry slide runs.
+    package private(set) var sliding = false
+
+    /// No placement yet.
+    package init() {}
+
+    /// A placement at `origin`; true when a running entry slide must be aimed at it.
+    package mutating func place(at origin: CGPoint) -> Bool {
+        target = origin
+        return sliding
+    }
+
+    /// The entry slide starts, `moving` the card (false when it only fades in).
+    package mutating func startSlide(moving: Bool) {
+        sliding = moving
+    }
+
+    /// The entry slide ended with the card at `origin`: where the card must stand when that is elsewhere, else nil.
+    package mutating func endSlide(at origin: CGPoint) -> CGPoint? {
+        sliding = false
+        guard let target, target != origin else {
+            return nil
+        }
+        return target
     }
 }

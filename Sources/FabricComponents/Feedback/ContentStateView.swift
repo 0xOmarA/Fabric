@@ -162,6 +162,15 @@ open class ContentStateView: NSView {
         return NSAttributedString(string: text, attributes: styled)
     }
 
+    /// `text` with its last two words joined by a no-break space, so a wrapped sentence never leaves one word alone on
+    /// its last line ("here.", V2N-4); a text of one or two words stays as it is.
+    package static func keepingLastWordsTogether(_ text: String) -> String {
+        guard text.split(separator: " ").count >= 3, let last = text.range(of: " ", options: .backwards) else {
+            return text
+        }
+        return text.replacingCharacters(in: last, with: "\u{00A0}")
+    }
+
     /// A wrapping and non-selectable text field in the given presentation role.
     package static func makeLabel(_ text: NSAttributedString, lines: Int = 0, alignment: NSTextAlignment = .center) -> NSTextField {
         let label = NSTextField(wrappingLabelWithString: text.string)

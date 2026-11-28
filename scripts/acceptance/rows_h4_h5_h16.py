@@ -340,7 +340,11 @@ def h4(t: Row) -> None:
         whole = [text for text in mine if holds(text, term) == "whole"]
         labels = settled_results(t, app, f"the results for `{term}`",
                                  lambda current: all(any(text.lower() in l.lower() for l in current) for text in whole))
-        found, notes = judge(term, labels, sent, require_beginnings=True)
+        # A message is found by its whole words and their forms, as Slack's (critique-1124-file-names-by-any-part,
+        # b6b8d3e640, 2026-11-26: "Searching" for `search`, never "searchlight"; file names match by any part, conversation
+        # names at a word's beginning): a message holding the term only at a word's beginning is not required, and one
+        # that is listed stays below the whole words (`judge`'s order rule).
+        found, notes = judge(term, labels, sent)
         listed = [card_of(label, mine) or label[:60] for label in labels]
         tree = app.tree()
         for node in h.results(app) or []:
@@ -360,8 +364,8 @@ def h4(t: Row) -> None:
                        f"through the timeline's row, whose matched words the in-app marks read (text fields only) cannot "
                        f"see; the lists, their order and the panel passed")
     t.note("no listed card or offered conversation holds a term only inside another word; every message holding it as a "
-           "word or at a word's beginning is listed, the whole words first; every card marks the term at a word's start "
-           "and nothing else, for `search`, `art`, `plan` (thread replies) and `port` (an encrypted conversation)")
+           "whole word is listed, before any that holds a form of it; every card marks the term at a word's "
+           "start and nothing else, for `search`, `art`, `plan` (thread replies) and `port` (an encrypted conversation)")
 
 
 # MARK: H5

@@ -160,8 +160,8 @@ struct NotificationSettingsModelTests {
         #expect(time.sleeperCount == 0)
     }
 
-    /// A second change while one is in flight is ignored.
-    @Test func secondChangeWhileOneIsInFlightIsIgnored() async {
+    /// A second change while one is in flight waits its turn and is applied once the first ends (C-74: it was dropped).
+    @Test func secondChangeWhileOneIsInFlightWaitsItsTurn() async {
         // Arrange
         let release = Gate()
         let controller = ScriptedNotificationController {
@@ -178,8 +178,8 @@ struct NotificationSettingsModelTests {
         await model.settled()
 
         // Assert
-        #expect(controller.changes == [.deviceDelivery(.off)])
-        #expect(model.state.pending == nil)
+        #expect(controller.changes == [.deviceDelivery(.off), .privacy(.hidden)])
+        #expect(model.state.pending == nil && model.state.waiting.isEmpty)
     }
 
     /// A newer snapshot replaces what the pane shows without touching the change in flight.

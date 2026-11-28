@@ -54,6 +54,51 @@ struct SheetAtOnceTests {
         #expect(ended.answers == [.OK] && answers == [.OK])
     }
 
+    /// A prompt over the details sheet (a sheet over a sheet) shows at once as that sheet's child, which reads it as its
+    /// attached sheet and takes no press meanwhile, and leaves once with its response (B11, 2026-11-28: an AppKit sheet
+    /// begun on the details sheet as the question before was ending stayed off screen, so a two-step question's second
+    /// step never showed).
+    /// Mistake: the inner sheet handed to AppKit's sheet; the outer sheet not reading it as attached; or its end lost.
+    @Test func aSheetOverASheetComesAndGoesInTheTurnItIsAskedFor() throws {
+        // Arrange
+        let shell = ShellWindow(size: NSSize(width: 1_000, height: 700), movementLog: nil)
+        shell.isReleasedWhenClosed = false
+        let details = SheetWindow(contentRect: NSRect(x: 0, y: 0, width: 580, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
+        details.isReleasedWhenClosed = false
+        details.presentsAtOnce = true
+        details.begin(on: shell)
+        let prompt = SheetWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+        prompt.isReleasedWhenClosed = false
+        prompt.presentsAtOnce = true
+        var answers: [NSApplication.ModalResponse] = []
+        let probe = PressProbe(frame: details.contentView?.bounds ?? .zero)
+        details.contentView?.addSubview(probe, positioned: .below, relativeTo: nil)
+
+        // Act
+        prompt.begin(on: details) { answers.append($0) }
+        let shown = (
+            visible: prompt.isVisible, attached: details.attachedSheet === prompt, child: details.childWindows?.contains { $0 === prompt } == true,
+            role: prompt.accessibilityRole()
+        )
+        let press = try #require(NSEvent.mouseEvent(
+            with: .leftMouseDown, location: NSPoint(x: 50, y: 50), modifierFlags: [], timestamp: 0, windowNumber: details.windowNumber, context: nil,
+            eventNumber: 0, clickCount: 1, pressure: 1))
+        details.sendEvent(press)
+        let pressedUnder = probe.presses
+        details.endSheet(prompt, returnCode: .OK)
+        let ended = (visible: prompt.isVisible, attached: details.attachedSheet)
+        details.endSheet(prompt, returnCode: .cancel)
+        shell.endSheet(details)
+        shell.close()
+
+        // Assert
+        #expect(shown.visible && shown.attached && shown.child, "\(shown)")
+        #expect(shown.role == .sheet)
+        #expect(pressedUnder == 0)
+        #expect(!ended.visible && ended.attached == nil, "\(ended)")
+        #expect(answers == [.OK])
+    }
+
     /// A sheet that does not present at once stays AppKit's: it never becomes the window's child.
     /// Mistake: every sheet shown as a child window, so confirmations lose AppKit's sheet behaviour.
     @Test func anOrdinarySheetStaysAppKits() throws {

@@ -71,6 +71,7 @@ import matrix
 import notify
 import rows_a10_b20 as b20
 import rows_a4_a5 as a5
+import rows_a16 as a16
 import rows_b12 as b12
 import steps
 from kit import Fail, Row, row
@@ -451,11 +452,53 @@ def threepids(user: matrix.User) -> List[Dict[str, Any]]:
 
 
 def add_menu(t: Row, app: kit.App, item: str) -> None:
-    """Add Email or Phone Number › `item`: a SwiftUI menu, built when its button is pressed, so picked with the in-app
-    step for such a menu (`in_app_built_menu`). That an outside assistive client can open it and read its items is
-    row B32's, where the copy may come forward."""
-    app.wait_for(f"the card's {ADD_MENU} menu", 20, label=ADD_MENU)
-    app.in_app_built_menu(f"label={ADD_MENU}", item, f"the {ADD_MENU} menu")
+    """Add Email or Phone Number › `item`, as an assistive client picks it: the menu button is pressed from a process of
+    its own and, while that press is still open, the item is read and pressed in the menu's own window (row A16's
+    `open_menu_items` and `press_menu_item`, through the driver's hit test inside it).
+
+    The button is SwiftUI's `Menu`, which runs its menu in a tracking call of its own that the in-app catch of a built
+    menu (`MenuBuiltAtPress`, AppKit's pop-up calls) never sees, so that catch found no menu although a person sees
+    both items (11-27); and the menu is the child of no window, so the windows' tree never lists it. The press runs
+    the menu's nested event loop and does not return while the menu is open; a menu of a copy the driver never
+    activates can close by itself about a second after it opened, so a menu that closed before its item was pressed is
+    opened again, up to three times. With the in-app driver (a locked screen, where no menu window shows) the in-app
+    step is kept. That the menu also opens and reads right for a client while the copy is in front is row B32's."""
+    button = t.wait(f"the card's {ADD_MENU} menu, enabled", lambda: next(
+        (n for n in app.tree() if kit.named(n, ADD_MENU) and n.get("enabled")), None), 30)
+    if t.driver == kit.backends.IN_APP:
+        app.in_app_built_menu(f"label={ADD_MENU}", item, f"the {ADD_MENU} menu")
+        return
+    last = "the menu never opened"
+    for _ in range(3):
+        press = subprocess.Popen([str(kit.AXDRIVE), "press", str(app.pid), f"path={button['path']}"],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        try:
+            try:
+                t.wait(f"the {ADD_MENU} menu to open", lambda: a16.open_menus(app), 10, interval=0.05)
+            except Fail:
+                continue
+            try:
+                items = a16.open_menu_items(t, app, ADD_MENU)
+            except Fail as failure:
+                last = str(failure)
+                continue
+            titles = [n["title"] for n in items]
+            target = next((n for n in items if n["title"] == item), None)
+            if target is None or not target.get("enabled", True):
+                app.ax("popup-menu", "--cancel", check=False)
+                raise Fail(f"the {ADD_MENU} menu offers no enabled item “{item}”; it offered {items}")
+            if a16.press_menu_item(t, app, target):
+                t.note(f"{ADD_MENU} opened from an outside press, offering {titles}; “{item}” was pressed in it")
+                return
+            last = f"the menu stayed open after “{item}” was pressed"
+        finally:
+            if a16.open_menus(app):
+                app.ax("popup-menu", "--cancel", check=False)
+            try:
+                press.wait(15)
+            except subprocess.TimeoutExpired:
+                press.kill()
+    raise Fail(f"choosing “{item}” in the {ADD_MENU} menu: {last}, three times")
 
 
 def press_when_shown(t: Row, app: kit.App, title: str, timeout: float = 20) -> None:
@@ -543,8 +586,8 @@ def b21(t: Row) -> None:
 
     def email_part() -> None:
         add_menu(t, app, "Add Email Address…")
-        app.wait_for("the Email address field", 20, label="Email address")
-        app.set("label=Email address", address)
+        app.wait_for("the Email address field", 20, role="AXTextField", label="Email address")
+        app.set("role=AXTextField;label=Email address", address)
         sent = len(sink.messages)
         press_when_shown(t, app, "Continue")
         t.wait("Synapse's validation email at the mail sink", lambda: len(sink.messages) > sent, 60)
@@ -592,13 +635,13 @@ def b21(t: Row) -> None:
     def phone_part() -> None:
         number = f"+44 7700 9{secrets.randbelow(90000) + 10000}"
         add_menu(t, app, "Add Phone Number…")
-        app.wait_for("the Phone number field", 20, label="Phone number")
-        app.set("label=Phone number", number)
+        app.wait_for("the Phone number field", 20, role="AXTextField", label="Phone number")
+        app.set("role=AXTextField;label=Phone number", number)
         press_when_shown(t, app, "Continue")
         session = t.wait("Synapse to ask its phone delegate (the front) for a code",
                          lambda: next(iter(front.sessions.values()), None), 45)
-        app.wait_for("the Code field", 20, label="Code")
-        app.set("label=Code", session["code"])
+        app.wait_for("the Code field", 20, role="AXTextField", label="Code")
+        app.set("role=AXTextField;label=Code", session["code"])
         press_when_shown(t, app, "Verify")
         t.wait("the code to reach the front from the app", lambda: session["validated"], 30)
         finish(t, app, alice)
@@ -663,25 +706,34 @@ def choose_identity_server(t: Row, app: kit.App, user: matrix.User, identity: Id
            f"{identity.name}")
 
 
+def find_me_box(app: kit.App, label: str) -> Optional[Dict[str, Any]]:
+    """The address's "Let people find me" box: a checkbox whose name ends with `label`, since the card reads each
+    address's kind before it ("Email, Let people find me by …", C-284)."""
+    return next((n for n in app.tree() if n["role"] == "AXCheckBox"
+                 and (kit.name_of(n) == label or kit.name_of(n).endswith(f", {label}"))), None)
+
+
 def find_me(t: Row, app: kit.App, user: matrix.User, identity: IdentityServer, address: str) -> None:
     """"Let people find me by <address>" on: the identity server's code typed into the sheet and Continue validate the
     address there, Synapse binds it there for the user, and the box reads checked; off: Synapse unbinds it there and
     the box reads unchecked."""
     b20.open_account_information(t, app, user)
     label = f"Let people find me by {address}"
-    box = t.wait(f"the box “{label}”", lambda: app.find(role="AXCheckBox", label=label), 30)
+    box = t.wait(f"the box “{label}”", lambda: find_me_box(app, label), 30)
     t.note(f"the box “{label}” reads {box.get('value')!r} before it is pressed")
     app.press(f"path={box['path']}")
     session = t.wait("the app to ask the identity server to validate the address",
                      lambda: next((v for v in identity.sessions.values() if v["address"] == address.lower()), None), 30)
-    app.wait_for(f"the sheet “Confirm {address}”", 20, label=f"Confirm {address}")
+    # The sheet's name is its title, which a label query (the description) does not read.
+    t.wait(f"the sheet “Confirm {address}”", lambda: next((n for n in app.tree() if n["role"] in ("AXSheet", "AXWindow")
+                                                          and kit.name_of(n) == f"Confirm {address}"), None), 20)
     app.set("role=AXTextField;label=Code", session["code"])
     press_when_shown(t, app, "Continue")
     t.wait("the code to reach the identity server from the app", lambda: session["validated"], 30)
     t.wait("Synapse to bind the address at the identity server",
            lambda: identity.bound.get((address.lower(), "email")) == user.user_id, 45)
     checked = t.wait(f"the box “{label}” to read checked", lambda: (
-        lambda n: n if n and str(n.get("value")) in ("1", "True", "true") else None)(app.find(role="AXCheckBox", label=label)), 30)
+        lambda n: n if n and str(n.get("value")) in ("1", "True", "true") else None)(find_me_box(app, label)), 30)
     t.note(f"{label}: the identity server's code validated the address, Synapse bound it there for {user.user_id} "
            f"(/3pid/bind from Synapse: {[x for x in identity.seen if '/3pid/bind' in x]}), and the box reads "
            f"{checked.get('value')!r}")
@@ -689,7 +741,7 @@ def find_me(t: Row, app: kit.App, user: matrix.User, identity: IdentityServer, a
     t.wait("Synapse to unbind the address at the identity server",
            lambda: (address.lower(), "email") not in identity.bound, 45)
     unchecked = t.wait(f"the box “{label}” to read unchecked", lambda: (
-        lambda n: n if n and str(n.get("value")) in ("0", "False", "false") else None)(app.find(role="AXCheckBox", label=label)), 30)
+        lambda n: n if n and str(n.get("value")) in ("0", "False", "false") else None)(find_me_box(app, label)), 30)
     t.note(f"unchecked: Synapse unbound the address at the identity server "
            f"({[x for x in identity.seen if '/3pid/unbind' in x]}) and the box reads {unchecked.get('value')!r}")
 

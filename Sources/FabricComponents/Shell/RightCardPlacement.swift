@@ -31,6 +31,18 @@ extension RightCardPlacement {
         /// Called after AppKit finishes tracking the gesture.
         package var dividerTrackingEnded: () -> Void = {}
 
+        /// The keyboard stop of the sidebar's divider, which Accessibility reads among the split's children (K7).
+        package weak var dividerStop: NSView?
+
+        /// The split's children for Accessibility, the sidebar divider's stop with them while it shows.
+        override package func accessibilityChildren() -> [Any]? {
+            let own = super.accessibilityChildren() ?? []
+            guard let dividerStop, !dividerStop.isHidden else {
+                return own
+            }
+            return own + [dividerStop]
+        }
+
         /// The divider takes no width: the gutters are the cards' insets.
         override package var dividerThickness: CGFloat {
             0

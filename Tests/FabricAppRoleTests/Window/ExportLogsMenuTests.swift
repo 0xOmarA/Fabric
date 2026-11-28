@@ -39,8 +39,9 @@ struct ExportLogsMenuTests {
         #expect(window.statistics.exportSheetsPresented == 1)
     }
 
-    /// The reporting command reveals only the confirmed saved file and dismisses the sheet.
-    @Test func reportAProblemRevealsTheSavedFile() async throws {
+    /// Report a Problem keeps the saved report in its sheet with what to do next (C-137): nothing opens by itself; Email
+    /// Report… attaches exactly the saved file to a new email and Show in Finder selects it; Export Logs offers neither.
+    @Test func reportAProblemKeepsTheSavedReportWithWaysToSendIt() async throws {
         // Arrange
         let scene = try AppScene()
         let window = MainWindowController(parts: scene.parts)
@@ -52,20 +53,47 @@ struct ExportLogsMenuTests {
         let presentedByUnanswered = window.statistics.exportSheetsPresented
         window.router.perform(.reportProblem, sender: report)
         let sheet = try #require(window.exportSheet)
-        let beforeSave = scene.links.revealed
+        let beforeSave = sheet.savedReport
         sheet.model.begin(chooser: scene.parts.chooser, on: nil)
         await scene.settled { await sheet.model.settled() }
+        let afterSave = (shown: window.exportSheet === sheet, saved: sheet.savedReport, revealed: scene.links.revealed)
+        sheet.emailReport()
+        sheet.showReportInFinder()
+        sheet.closeSheet(nil)
 
         // Assert
         #expect(unanswered.isEmpty)
         #expect(delivered == .noResponder)
         #expect(presentedByUnanswered == 0)
         #expect(sheet.title == LogExportCopy.reportTitle)
-        #expect(beforeSave.isEmpty && scene.exports.destinations == [scene.exportFile])
+        #expect(beforeSave == nil && scene.exports.destinations == [scene.exportFile])
+        #expect(afterSave.shown && afterSave.saved == scene.exportFile && afterSave.revealed.isEmpty)
+        #expect(scene.links.emailed == [scene.exportFile])
         #expect(scene.links.revealed == [scene.exportFile])
         #expect(scene.links.links.isEmpty && scene.links.files.isEmpty)
         #expect(window.exportSheet == nil)
         #expect(window.statistics.exportSheetsPresented == 1)
+    }
+
+    /// Export Logs' sheet has no report actions: a saved export offers neither email nor Finder.
+    @Test func exportLogsOffersNoReportActions() async throws {
+        // Arrange
+        let scene = try AppScene()
+        let window = MainWindowController(parts: scene.parts)
+        let item = try #require(window.menuBar.helpMenu?.items.first { $0.action == FabricMenuAction.exportLogs.selector })
+        window.router.perform(.exportLogs, sender: item)
+        let sheet = try #require(window.exportSheet)
+
+        // Act
+        sheet.model.begin(chooser: scene.parts.chooser, on: nil)
+        await scene.settled { await sheet.model.settled() }
+        let saved = sheet.savedReport
+        sheet.emailReport()
+        sheet.closeSheet(nil)
+
+        // Assert
+        #expect(saved == nil)
+        #expect(scene.links.emailed.isEmpty && scene.links.revealed.isEmpty)
     }
 
     /// Every item of `menu` and its submenus.

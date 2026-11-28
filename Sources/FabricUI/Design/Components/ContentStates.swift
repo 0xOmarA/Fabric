@@ -103,7 +103,7 @@ package final class TextStateView: ContentStateView {
     /// the body alone.
     package init(title: String?, body: String?, actions: [StateAction] = [], appearance: DesignAppearance) {
         titleLabel = title.map { stateLabel($0, role: .emptyTitle, colour: .fixed(.metaText), appearance: appearance, lines: 1) }
-        bodyLabel = body.map { stateLabel($0, role: .emptyBody, colour: .fixed(.metaText), appearance: appearance, lines: 2) }
+        bodyLabel = body.map { stateLabel(ContentStateView.keepingLastWordsTogether($0), role: .emptyBody, colour: .fixed(.metaText), appearance: appearance, lines: 2) }
         var targets: [ClosureButtonTarget] = []
         buttons = actions.prefix(2).map { statePushButton($0, size: .small, appearance: appearance, targets: &targets) }
         self.targets = targets
@@ -172,16 +172,23 @@ package final class ListStateView: ContentStateView {
     }
 
     /// The full form with an illustration and available actions.
-    package init(symbol: SymbolName, title: String, body: String, actions: [StateAction] = [], appearance: DesignAppearance) {
+    package init(
+        symbol: SymbolName, title: String, body: String, actions: [StateAction] = [], appearance: DesignAppearance, palette: SidebarPalette = .workspace
+    ) {
         self.symbol = symbol
         let image = ContentStateView.makeIllustration(
             FabricSymbol.image(SymbolUse(symbol, MetricToken.listEmptySymbol.numbers[0])),
-            color: FabricColor.color(.theme(.listMeta), contrast: ContrastSetting(appearance)))
+            color: palette.drawTimeColor(.listMeta, contrast: ContrastSetting(appearance)))
         image.hideFromVoiceOver()
         let titleLabel = stateLabel(title, role: .listEmptyTitle, colour: .theme(.listTextUnread), appearance: appearance, lines: 1)
-        let bodyLabel = stateLabel(body, role: .listEmptyBody, colour: .theme(.listMeta), appearance: appearance)
+        let bodyLabel = stateLabel(ContentStateView.keepingLastWordsTogether(body), role: .listEmptyBody, colour: .theme(.listMeta), appearance: appearance)
         var targets: [ClosureButtonTarget] = []
-        let tone = PaneTone.listPane(in: appearance)
+        // The DMs' own slate (V2N-2), resolved at draw time as the workspace's roles are; its buttons in its tone.
+        if palette != .workspace {
+            ContentStateView.recolour(titleLabel, ink: palette.drawTimeColor(.listTextUnread, contrast: ContrastSetting(appearance)))
+            ContentStateView.recolour(bodyLabel, ink: palette.drawTimeColor(.listMeta, contrast: ContrastSetting(appearance)))
+        }
+        let tone = palette.paneTone(in: appearance)
         buttons = actions.map { action in
             let button = statePushButton(action, size: .small, appearance: tone.controlDesignAppearance(contrast: appearance), targets: &targets)
             button.appearance = tone.controlAppearance(contrast: appearance)

@@ -5,7 +5,8 @@ internal import FabricPresentation
 internal import SwiftUI
 
 /// C67's report form, with the report subject, receiving server and C68 message preview when reporting a message.
-/// The optional reason uses the shared text area. Cancel and Report use the standard form footer. While the model
+/// A message report offers its reasons as a radio group above the optional words (C-161), the chosen one leading what
+/// the server is sent. The optional reason uses the shared text area. Cancel and Report use the standard form footer. While the model
 /// sends, the progress row explains that the report can't be taken back once sent and that closing does not stop it, with
 /// no button that claims to; then the result. When the server has not answered in time the form says the report is
 /// still on its way and offers Close and Don't Send, which takes it back only while nothing of it has left this Mac and
@@ -28,6 +29,8 @@ struct ReportView: View {
     var block: (title: String, run: () -> Void)? = nil
     /// The reason field.
     @State private var reason = ""
+    /// The chosen reason of a message report, an index of the model's `reasonChoices`; -1 while none is chosen.
+    @State private var choice = -1
 
     /// The reason's fewest and most lines.
     static let reasonLines = 3...6
@@ -40,6 +43,9 @@ struct ReportView: View {
                 PrefsText(subject.explanation, role: .prefsDescription, colour: .fixed(.metaText))
                 if let message = subject.message, case .event(let room, _) = model.target {
                     ReportMessageTarget(message: message, room: room, avatars: avatars)
+                }
+                if !model.reasonChoices.isEmpty {
+                    PrefsRadioGroup(RoomCopy.reportReasonQuestion, options: model.reasonChoices.map { PrefsRadioOption($0) }, selection: $choice)
                 }
                 PrefsTextArea(RoomCopy.reasonField, text: $reason, lines: Self.reasonLines.lowerBound, maxLines: Self.reasonLines.upperBound)
                 if let problem {
@@ -69,7 +75,7 @@ struct ReportView: View {
             switch model.state {
             case .editing:
                 button(RoomCopy.cancel) { close() }.keyboardShortcut(.cancelAction)
-                button(RoomCopy.reportButton, kind: .primary, reach: .others) { model.send(reason: reason) }.keyboardShortcut(.defaultAction)
+                button(RoomCopy.reportButton, kind: .primary, reach: .others) { model.send(reason: reason, choice: choice >= 0 ? choice : nil) }.keyboardShortcut(.defaultAction)
             case .sending, .withdrawing:
                 EmptyView()
             case .sent:

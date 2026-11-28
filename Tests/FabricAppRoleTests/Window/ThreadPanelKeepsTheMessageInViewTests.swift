@@ -269,6 +269,33 @@ struct ThreadPanelKeepsTheMessageInViewTests {
         #expect(tops.allSatisfy { top in top.map { abs($0 - before) <= 1 } ?? false }, "the root began at \(before) and read \(tops)")
     }
 
+    /// C-435: in a 760 by 480 pt window the thread opened from the conversation shows its root whole at its top, author
+    /// line and picture included. Mistake: the root's top cut above the card's content edge, a question with no asker.
+    @Test func aThreadInASmallWindowShowsItsRootWhole() async throws {
+        // Arrange
+        let open = try await Self.launch(after: 4)
+        let window = open.window
+        let host = try #require(window.window)
+        SearchWindowTests.resize(host, to: NSSize(width: 760, height: 480))
+        let key = TimelineKey(account: open.account.key, room: Self.room, thread: .main)
+
+        // Act
+        await open.scene.settled { window.openThread(Self.root, in: key) }
+        await open.scene.settle { window.threadCard.timeline.displayed.count >= 2 }
+        await open.scene.settle { true }
+        host.contentView?.layoutSubtreeIfNeeded()
+        let thread = window.threadCard.timeline
+        let rootIndex = thread.displayed.firstIndex { $0.id == .item(.event(Self.root)) }
+        let rootRow = rootIndex.flatMap { thread.table.rowView(atRow: $0, makeIfNecessary: false) }
+        let rootFrame = rootRow.map { $0.convert($0.bounds, to: nil) }
+        let visible = thread.scrollView.contentView.convert(thread.scrollView.contentView.bounds, to: nil)
+        await open.close()
+
+        // Assert
+        #expect(rootFrame != nil, "the root has no row in view")
+        #expect(rootFrame.map { $0.maxY <= visible.maxY + 0.5 } == true, "the root's top \(String(describing: rootFrame?.maxY)) above the card's edge \(visible.maxY)")
+    }
+
     /// The reading anchor also holds as the independently sized Home and DM lists trade places.
     @Test func changingListWidthKeepsTheConversationReadingAnchor() async throws {
         // Arrange

@@ -263,11 +263,6 @@ package final class TabStripView: NSView {
         }
     }
 
-    /// AppKit exposes each tab by the title and selection it already binds.
-    override package func accessibilityChildren() -> [Any]? {
-        buttons
-    }
-
     /// Installs a native tab once for its stable identity.
     private func addTab(_ id: String) -> StripTabButton {
         let tab = StripTabButton(style: style, colours: colours)
