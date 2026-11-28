@@ -98,9 +98,13 @@ package struct DeviceListFrame<Content: View>: View {
         .accessibilityHidden(true)
     }
 
-    /// Gives a refusal the same minimum card height in either placement.
+    /// Gives a refusal the same minimum card height in either placement, its words at the card's leading edge (the
+    /// caller insets them as a row's tile) and a row inset above and below them, so neither the line nor its button
+    /// meets the card's edge (C-25: the words were centred as a block and touched the top).
     package static func refusal<Words: View>(@ViewBuilder words: () -> Words) -> some View {
-        words().frame(maxWidth: .infinity, minHeight: DeviceListMetrics.failureHeight)
+        words()
+            .padding(.vertical, DeviceListMetrics.rowInset)
+            .frame(maxWidth: .infinity, minHeight: DeviceListMetrics.failureHeight, alignment: .leading)
     }
 }
 

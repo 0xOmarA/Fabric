@@ -132,6 +132,11 @@ package enum FormHosting {
         FormSheetHostingController(rootView: VerifyThisMacSheet(choices: choices, close: close, choose: choose), title: VerifyThisMacCopy.title)
     }
 
+    /// The progress and result of the action an encryption sheet began, over the same window (C-429).
+    package static func encryptionProgress(actions: SecurityActionModel, title: String, close: @escaping () -> Void) -> NSViewController {
+        FormSheetHostingController(rootView: EncryptionProgressSheet(actions: actions, title: title, close: close), title: title)
+    }
+
     /// One of Privacy & Security's encryption input sheets (Enter Recovery Key…, Import Keys…, Set Up Recovery…) over the
     /// account's security actions, for a sheet of the main window: the sheet an unreadable message's fix and the foot's
     /// reminder open where they were pressed, the same sheet as the pane's (the lead's decision of 2026-11-18).

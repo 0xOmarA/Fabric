@@ -79,6 +79,27 @@ struct SetupStagePagesTests {
         #expect(sheet.footer.leading?.action == .cancel && sheet.footer.leading?.title == SetupCopy.cancelButton)
     }
 
+    /// Each operation's password stage says whose password it asks for and what it is for, the account in bold, so a
+    /// deactivation and a routine device change never look alike once the question that led there is hidden (C-174:
+    /// every flow but Deactivate said "Enter your password to continue."); registration keeps its plain sentence.
+    @Test func eachOperationsPasswordStageNamesItsAccountAndWhatItIsFor() {
+        // Arrange
+        let flows = StageFlow.allCases.filter { $0 != .registration }
+
+        // Act
+        let sentences = flows.map { AuthCopy.stage(Self.password, form: .sheet(Self.server), flow: $0) }
+        let pages = flows.map { flow in
+            SetupStagePages.page(Self.password, accepted: [], busy: false, form: .sheet(Self.server), problem: nil, context: SetupContext(serverName: "example.org"), flow: flow)
+        }
+        let registering = AuthCopy.stage(Self.password, form: .registration(Self.server), flow: .registration)
+
+        // Assert
+        #expect(Set(sentences).count == flows.count, "\(sentences)")
+        #expect(sentences.allSatisfy { $0.contains("noor") }, "\(sentences)")
+        #expect(pages.allSatisfy { if case .accountDetails = $0.body { true } else { false } }, "\(pages.map(\.body))")
+        #expect(registering == "Enter your password to continue.")
+    }
+
     /// A refused password stage says what the server said (fourth audit S-C2): only `M_FORBIDDEN` reads as a wrong
     /// password and shakes the field; too many tries, a deactivated, locked or suspended account and any other code each
     /// have their own sentence and leave the field still.

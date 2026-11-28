@@ -690,6 +690,15 @@ def d5_steps(t: Row) -> None:
     press_titled(t, second_mac, "Choose File…", 30, role="AXButton", within="sheet")
     t.wait(f"the sheet to name the chosen file {nio_export.name}",
            lambda: node_titled(second_mac, nio_export.name, "AXButton", within="sheet"), 30)
+    # A wrong passphrase first: the sheet stays with its file and says the passphrase does not open it (C-238), then
+    # the right one is typed into the same sheet.
+    secure = t.wait("the passphrase field of the import sheet", lambda: secure_field_in_sheet(second_mac), 30)
+    second_mac.set(f"path={secure['path']}", import_passphrase + "x")
+    press_titled(t, second_mac, "Continue", 30, role="AXButton", within="sheet")
+    t.wait("the import sheet to say the passphrase does not open the file",
+           lambda: steps.shows_anywhere(second_mac, "passphrase doesn't open this key export"), 120)
+    t.check(sheet_path(second_mac) is not None and node_titled(second_mac, nio_export.name, "AXButton", within="sheet") is not None,
+            f"a wrong passphrase leaves the Import message keys sheet open with {nio_export.name} still chosen")
     secure = t.wait("the passphrase field of the import sheet", lambda: secure_field_in_sheet(second_mac), 30)
     second_mac.set(f"path={secure['path']}", import_passphrase)
     press_titled(t, second_mac, "Continue", 30, role="AXButton", within="sheet")

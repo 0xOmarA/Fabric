@@ -128,17 +128,18 @@ package struct SecurityInputSheetView: View {
         }
     }
 
-    /// Whether `sheet` stays open while its action runs, so that a key the storage refuses is said in the sheet, over the
-    /// entry it keeps, rather than closing it before any answer and putting a generic refusal above the encryption card
-    /// (C-232): Enter Recovery Key. Import Keys says its result under Message keys (C-238).
+    /// Whether `sheet` stays open while its action runs, so that what the action refuses is said in the sheet, over the
+    /// entry it keeps, rather than closing it before any answer and putting a refusal above the encryption card: Enter
+    /// Recovery Key (C-232) and Import Keys, whose wrong passphrase or wrong file keeps the file chosen and the
+    /// passphrase typed (C-238: it closed the form, so both had to be given again).
     package static func waitsForTheResult(_ sheet: SecurityInputSheet) -> Bool {
-        sheet == .enterRecovery
+        sheet == .enterRecovery || sheet == .importKeys
     }
 
     /// Whether `result` refuses what the person typed or chose, which they can correct in the sheet.
     package static func refusesTheEntry(_ result: SecurityResult) -> Bool {
         switch result {
-        case .refused(.recoveryInputWrong), .refused(.recoveryKeyMalformed), .refused(.keyFileRejected): true
+        case .refused(.recoveryInputWrong), .refused(.recoveryKeyMalformed), .refused(.keyFileRejected), .refused(.keyPassphraseWrong): true
         default: false
         }
     }

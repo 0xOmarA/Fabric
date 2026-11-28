@@ -102,7 +102,7 @@ struct FindMeAddressRow: View {
             HStack(spacing: SettingsRowGlyphMetrics.gap) {
                 if let symbol {
                     // One slot for every kind's symbol, so an email's and a phone's words start at one place (V1N-5).
-                    PrefsKindSymbol(symbol, colour: .fixed(.metaText)).frame(width: Self.symbolSlot)
+                    PrefsKindSymbol(symbol, colour: .fixed(.metaText)).frame(width: SettingsRowGlyphMetrics.slot)
                 }
                 PrefsText(shown, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1).truncationMode(.middle).help(shown)
             }
@@ -115,9 +115,6 @@ struct FindMeAddressRow: View {
     private var shown: String {
         AccountFormCopy.shown(address, kind: kind)
     }
-
-    /// The width every kind's symbol takes before its address.
-    private static let symbolSlot: CGFloat = 17
 
     /// The symbol of the address's kind.
     private var symbol: SymbolName? {

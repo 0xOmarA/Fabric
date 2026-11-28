@@ -9,6 +9,7 @@ import FabricCrypto
 import FabricE2EE
 import FabricJSON
 import FabricNotify
+import FabricPlatform
 import FabricPresentation
 import FabricRuntime
 import FabricSearch
@@ -58,8 +59,48 @@ struct SettingsCompositionTests {
         #expect(width == 780)
     }
 
-    /// Opening Settings again reads the account's email addresses and phone numbers again, so an address added or
-    /// removed elsewhere since shows (contacts-on-open: the card kept the list read when Settings first opened).
+    /// While a sheet is over Settings (the identity server's leave question waiting on the server), Settings does not
+    /// close: its header's close reads as off to an assistive client and pressing it leaves the window up; once the sheet
+    /// ends, the close is on again and closes (C-183: the press took both down mid-leave). The sheet begins and ends as
+    /// AppKit's notices say it does: a window never shown takes no real sheet, so File › Close's refusal under a real
+    /// attached sheet is AppKit's `attachedSheet`, read at the close.
+    @Test func settingsStaysUpWhileASheetIsOverIt() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.window.openSettings(.notifications)
+        let settings = try #require(open.window.settings?.window)
+        AssistiveClient.announce()
+        defer { AssistiveClient.withdraw() }
+        _ = await SwiftUIFormsAccessibilityTests.treesBuilt(in: settings)
+        let close = { SwiftUIFormsAccessibilityTests.find(in: settings) { $0.role == "AXButton" && $0.label == SettingsCopy.close } }
+        let closes = Mutex(0)
+        let watch = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: settings, queue: nil) { _ in
+            closes.withLock { $0 += 1 }
+        }
+        defer { NotificationCenter.default.removeObserver(watch) }
+        NotificationCenter.default.post(name: NSWindow.willBeginSheetNotification, object: settings)
+        await open.scene.settle { close()?.enabled == false }
+
+        // Act
+        let offUnderTheSheet = close()?.enabled == false
+        _ = close()?.perform("AXPress")
+        await open.scene.settle { true }
+        let closesUnderTheSheet = closes.withLock { $0 }
+        NotificationCenter.default.post(name: NSWindow.didEndSheetNotification, object: settings)
+        await open.scene.settle { close()?.enabled == true }
+        let onAfterTheSheet = close()?.enabled == true
+        settings.performClose(nil)
+        await open.scene.settle { closes.withLock { $0 } > 0 }
+        let closesAfter = closes.withLock { $0 }
+        await open.close()
+
+        // Assert
+        #expect(offUnderTheSheet)
+        #expect(closesUnderTheSheet == 0, "Settings closed under its sheet")
+        #expect(onAfterTheSheet)
+        #expect(closesAfter == 1)
+    }
+
     @Test func reopeningSettingsReadsTheAddressesAgain() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)

@@ -111,7 +111,8 @@ private struct PrefsChoiceTitle: View {
         ChoiceRowTitle(press: press) {
             HStack(spacing: SettingsRowGlyphMetrics.gap) {
                 if let symbol {
-                    PrefsKindSymbol(symbol.name, colour: symbol.colour)
+                    // One slot for every kind's symbol, as the card's plain rows keep it (V1N-5).
+                    PrefsKindSymbol(symbol.name, colour: symbol.colour).frame(width: SettingsRowGlyphMetrics.slot)
                 }
                 PrefsText(title, role: .prefsBody, colour: colour)
             }

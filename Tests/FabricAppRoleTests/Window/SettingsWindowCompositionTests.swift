@@ -508,6 +508,47 @@ struct SettingsWindowCompositionTests {
         #expect(afterATurn?.search == "")
     }
 
+    /// A settings write that lands while the activity sheet's first page is being read leaves that read current: the page
+    /// shows when it comes (C-277: every kept write moved the activity read on, and the sheet stayed on "Reading…" for
+    /// good, with nothing to try again).
+    @Test func aSettingsWriteWhileTheActivityIsReadKeepsItsFirstPage() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.window.openSettings(.agents(request: nil))
+        let panes = try #require(open.window.settings?.panes)
+        let agents = panes.agents
+        let held = HeldFirstPass()
+        panes.activityPage = { _, _ in
+            await held.pass()
+            let entry = AgentActivityEntry(
+                id: 42, at: nil, app: "First App", account: AgentActivityCopy.noAccount, action: "List accounts",
+                conversation: AgentActivityCopy.noConversation, result: "Done")
+            return AgentActivityPage(entries: [entry], more: false, apps: [])
+        }
+        let base = panes.agentChanges
+        var written = 0
+        panes.agentChanges = SettingsAgentParts(
+            access: base.access, keepAccess: base.keepAccess, apps: base.apps, setScope: { _, _ in
+                written += 1
+                return true
+            })
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        agents.perform(.showActivity(nil))
+        await open.scene.settle { held.gate.waiting == 1 }
+
+        // Act
+        agents.perform(.setScope("first-app", .readOnly))
+        await open.scene.settle { written == 1 && !agents.facts.changeFailed }
+        held.gate.release()
+        await open.scene.settle { agents.facts.activity?.entries.map(\.id) == [42] }
+        let shown = agents.facts.activity
+        await open.close()
+
+        // Assert
+        #expect(written == 1)
+        #expect(shown?.entries.map(\.id) == [42], "the sheet stayed on \(String(describing: shown?.rows))")
+    }
+
     /// A cache measurement already in progress stops being current as soon as a new measurement starts.
     @Test func mediaMeasurementRejectsEarlierOutstandingReads() {
         // Arrange

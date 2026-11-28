@@ -182,6 +182,17 @@ package enum KeyImportFailure: Error, Sendable, Equatable {
     case fileChanged
 }
 
+extension KeyImportFailure {
+    /// Whether the file is a key export whose passphrase did not open it: its MAC did not match, which a wrong passphrase
+    /// and an altered file read alike. Every other `notAnIntactExport` is a file that is no key export (C-238).
+    package var passphraseRejected: Bool {
+        if case .notAnIntactExport(.badMac) = self {
+            return true
+        }
+        return false
+    }
+}
+
 /// The per-session outcomes of an import: every session of the file is in exactly one count.
 package struct KeyImportCounts: Sendable, Equatable {
     /// Sessions stored, or improving or authenticating the copy this Mac held.
