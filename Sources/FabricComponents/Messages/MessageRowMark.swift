@@ -16,8 +16,8 @@ package final class MessageRowMark: NSView {
     private static let focusWidth: CGFloat = 2
     /// The focus outline's two-point inset.
     private static let focusInset: CGFloat = 2
-    /// The focus outline's continuous corner.
-    private static let focusRadius: CGFloat = 6
+    /// The focus outline's continuous corner, also the corner of the ring around the whole message list (N28F-5).
+    package static let focusRadius: CGFloat = 6
     /// Keyboard selection is the narrower leading stripe.
     private static let selectionWidth: CGFloat = 2
     /// A jump or open thread uses the same wider stripe.

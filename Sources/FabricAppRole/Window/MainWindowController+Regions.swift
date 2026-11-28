@@ -237,8 +237,17 @@ extension MainWindowController {
             owner = nil
         }
         if let owner, focus.focus(owner) == .focused, window?.firstResponder === view {
+            markArrival(in: region)
             return
         }
         window?.makeFirstResponder(view)
+        markArrival(in: region)
+    }
+
+    /// The transcript shows it holds the keyboard F6 or Tab just gave it (N28F-5).
+    private func markArrival(in region: FocusRegion) {
+        if region == .conversation {
+            timeline.showKeyboardArrival()
+        }
     }
 }

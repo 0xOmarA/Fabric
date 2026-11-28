@@ -38,6 +38,14 @@ struct TimelineClickSelectionTests {
             isARepeat: false, keyCode: 125)
     }
 
+    /// The up arrow, as the keyboard sends it.
+    static func upArrow(in window: NSWindow) -> NSEvent? {
+        NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.function, .numericPad], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+            characters: String(UnicodeScalar(NSUpArrowFunctionKey)!), charactersIgnoringModifiers: String(UnicodeScalar(NSUpArrowFunctionKey)!),
+            isARepeat: false, keyCode: 126)
+    }
+
     /// `window`'s timeline in the main window's own content view, a flipped `FieldView`, under a 52 pt band where the
     /// real window has its header; the window stays off screen.
     static func hostInTheMainWindowsField(_ window: TimelineWindow) -> FieldView {
@@ -126,6 +134,45 @@ struct TimelineClickSelectionTests {
         #expect(focusedSelection.count == 1 && focusedDrawn == focusedSelection, "\(focusedSelection) drawn \(focusedDrawn)")
         #expect(unfocusedSelection == focusedSelection && unfocusedDrawn.isEmpty, "\(unfocusedSelection) drawn \(unfocusedDrawn)")
         #expect(movedSelection.count == 1 && movedSelection != focusedSelection && ring == true, "\(movedSelection)")
+    }
+
+    /// The keyboard arriving in the message list by F6 or Tab with no message chosen shows a focus ring around the list,
+    /// so a keyboard user sees where the keyboard went; an arrow then chooses a message, whose own ring takes over, and
+    /// the list's ring goes, as it goes when the keyboard leaves. Focus given back to the list some other way (a thread
+    /// closing) draws nothing new (N28F-5: after F6 the list held the keyboard and nothing on screen showed it).
+    /// Mistake: no ring after F6; the ring kept beside a chosen message or after the keyboard left; a ring on any focus.
+    @Test func theKeyboardArrivingInTheListShowsARingAroundIt() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Clicks", members: [ListsStore.alice])
+        try await store.sync(Self.events())
+        let window = TimelineWindow(store: store)
+        let model = await window.show(Self.room)
+        await window.run { model.backward == .idle && window.scheduler.state == .paused }
+        let timeline = window.timeline
+        let table = timeline.table
+        let ring = timeline.keyboardArrivalRing
+        let up = try #require(Self.upArrow(in: window.window))
+
+        // Act
+        window.window.makeFirstResponder(table)
+        let plainFocus = ring.isHidden
+        timeline.showKeyboardArrival()
+        let arrived = (shown: !ring.isHidden, frame: ring.frame, list: table.enclosingScrollView?.frame)
+        table.keyDown(with: up)
+        let chosen = (ringHidden: ring.isHidden, selected: table.selectedRow)
+        table.deselectAll(nil)
+        timeline.showKeyboardArrival()
+        window.window.makeFirstResponder(nil)
+        let left = ring.isHidden
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(plainFocus)
+        #expect(arrived.shown && arrived.frame == arrived.list, "\(arrived)")
+        #expect(chosen.ringHidden && chosen.selected >= 0, "\(chosen)")
+        #expect(left)
     }
 
     /// The mounted transcript shows its C40 tint after an arrow key, with readable body and sender ink.
