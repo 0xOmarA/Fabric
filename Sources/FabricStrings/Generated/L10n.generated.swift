@@ -3929,6 +3929,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Button shown when new messages arrived below the part of the timeline the user reads.
     case timelineNewMessages
 
+    /// A conversation row's preview when its latest event is another person's video call: the call first, so a long name cut at the row's end never takes the words away (DESIGN.md 3.4.4, N28F-9).
+    case roomListVideoCallFrom
+
+    /// A conversation row's preview when its latest event is another person's voice call: the call first, as the video one.
+    case roomListCallFrom
+
     /// Timeline row of a voice call started by the sender.
     case timelineCallStarted
 
@@ -13727,6 +13733,16 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineNewMessages:
             return L10nTemplate(segments: [
                 .literal("New messages"),
+            ])
+        case .roomListVideoCallFrom:
+            return L10nTemplate(segments: [
+                .literal("Video call from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .roomListCallFrom:
+            return L10nTemplate(segments: [
+                .literal("Call from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .timelineCallStarted:
             return L10nTemplate(segments: [
@@ -30997,6 +31013,24 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineNewMessages(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineNewMessages, arguments: [])
+    }
+
+    /// A conversation row's preview when its latest event is another person's video call: the call first, so a long name cut at the row's end never takes the words away (DESIGN.md 3.4.4, N28F-9).
+    ///
+    /// - Parameters:
+    ///   - caller: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomListVideoCallFrom(caller: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomListVideoCallFrom, arguments: [.user(caller)])
+    }
+
+    /// A conversation row's preview when its latest event is another person's voice call: the call first, as the video one.
+    ///
+    /// - Parameters:
+    ///   - caller: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomListCallFrom(caller: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomListCallFrom, arguments: [.user(caller)])
     }
 
     /// Timeline row of a voice call started by the sender.
