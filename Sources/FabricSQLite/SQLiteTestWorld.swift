@@ -119,6 +119,15 @@ package final class SQLiteTestWorld: Sendable {
         readsRefused.store(true, ordering: .sequentiallyConsistent)
     }
 
+    /// The next `count` writes to files of the world whose path ends with `name` (`inbox.sqlite-journal`) each fail
+    /// with an I/O error, whatever their ordinals: a store whose first opens fail, where the ordinal of an open is not
+    /// known beforehand (a composition's own sign-in writes first). Later writes to the file go through.
+    package func failNextWrites(_ count: Int = 1, toFileNamed name: String) {
+        state.withLock { state in
+            state.failingWrite = count > 0 ? (name, count) : nil
+        }
+    }
+
     /// Ends `refuseReads()`: the next transaction reads as before.
     package func allowReads() {
         readsRefused.store(false, ordering: .sequentiallyConsistent)
@@ -189,6 +198,13 @@ package final class SQLiteTestWorld: Sendable {
             state.nextOrdinal = ordinal.next
             if state.observed.contains(ordinal) {
                 state.observer(ordinal, SQLiteWorldInstant(root: rootPrefix, unsynced: state.unsynced, tracking: tracking))
+            }
+            if case .write = operation, let (name, left) = state.failingWrite, file.relativePath.hasSuffix(name) {
+                state.failingWrite = left > 1 ? (name, left - 1) : nil
+                state.events.append(SQLiteIOEvent(
+                    ordinal: ordinal, file: file.relativePath, role: file.role, operation: operation, outcome: .failed(code: operation.ioErrorCode)))
+                errno = EIO
+                return operation.ioErrorCode
             }
             switch state.decide(operation, at: ordinal) {
             case .kill:
@@ -384,6 +400,8 @@ struct WorldState: ~Copyable {
     var nextOrdinal = SQLiteIOOrdinal.first
     /// Armed faults by ordinal.
     var rules: [SQLiteIOOrdinal: SQLiteIOFault] = [:]
+    /// The file whose next writes fail, and how many more (`failNextWrites(_:toFileNamed:)`).
+    var failingWrite: (name: String, left: Int)?
     /// The kill handler.
     var onKill: @Sendable (SQLiteWorldInstant) -> Void = { _ in }
     /// The calls an observer sees the world before.
