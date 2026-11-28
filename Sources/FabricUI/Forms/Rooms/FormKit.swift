@@ -690,10 +690,13 @@ package final class FormWeatherLine: NSStackView {
         button?.action = action
         button?.refusesFirstClick = reach == .others
         super.init(frame: .zero)
+        // The whole reason, on as many lines as it needs, the mark and the remedy on its first line (C-300: two lines
+        // and a mark centred on the whole block cut the reason the button exists for).
         FormFeedbackStyle.refusal.install(
             in: self, mark: FormKit.symbol(symbol, size: FormFeedbackStyle.refusalMarkSide, ink: .metaText),
-            words: FormKit.label(text, font: FormKit.metaFont, ink: .metaText, lines: 2), action: button
+            words: FormKit.label(text, font: FormKit.metaFont, ink: .metaText, lines: 0), action: button
         )
+        alignment = .firstBaseline
     }
 
     /// Lines are never decoded from archives.
