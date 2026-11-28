@@ -2,6 +2,7 @@ package import FabricCore
 package import FabricNotify
 package import Foundation
 package import UserNotifications
+internal import Synchronization
 internal import os
 
 /// The bundle's `NotificationPresenter` over `UNUserNotificationCenter` (PN 1.8.6), off the main thread (PN Law 12).
@@ -227,6 +228,8 @@ package struct NotificationPermission {
     package let sounds: NotificationSounds
     /// Where the permission is read and asked for.
     private let center: any NotificationPermissionCenter
+    /// Whether this process asked again for the options a decided permission never recorded (the Dock badge).
+    private let addedOptions = AddedOptionsRequest()
 
     /// The permission of the process whose main bundle is `bundle`, over `center`.
     package init(of bundle: Bundle, center: any NotificationPermissionCenter) {
@@ -234,9 +237,28 @@ package struct NotificationPermission {
         self.center = center
     }
 
-    /// The permission, read now.
+    /// The permission, read now. In the shipping app, a permission the person already allowed but whose Dock badge macOS
+    /// never recorded (an account allowed while Fabric asked for alerts and sounds alone, before 2026-11-28) is asked
+    /// again once per process through `request()`: macOS shows its prompt only while the permission is undecided, so
+    /// this asks nothing of the person, and it answers at once. A suite bundle never asks; its badge comes with the
+    /// owner's one grant to the test identity, whose request carries the badge (E11).
     package func read() async -> PresenterAuthorization {
-        await center.standing()
+        let standing = await center.standing()
+        switch standing {
+        case .authorized, .alertsOff:
+            let badge = await center.badgeSetting()
+            if addedOptions.noteOnce() {
+                Log.notifications.notice("the Dock badge is \(badge.rawValue, privacy: .public) for this permission")
+            }
+            if badge == .neverAsked, sounds.asksForPermission, addedOptions.claim() {
+                Log.notifications.notice("the Dock badge was never asked for; asking again for every option, which shows no prompt")
+                let outcome = await request()
+                Log.notifications.notice("the request for the Dock badge answered \(cases: outcome)")
+            }
+        case .denied, .notDetermined:
+            break
+        }
+        return standing
     }
 
     /// Asks for alerts and sounds in the shipping app (F-PN20); a suite bundle reads the permission instead and answers
@@ -267,11 +289,48 @@ package struct NotificationPermission {
     }
 }
 
+/// The Dock badge's setting for a bundle's notifications, as macOS records it.
+package enum BadgeSetting: String, Sendable, Equatable {
+    /// The badge shows.
+    case on
+    /// The person, or macOS, switched it off.
+    case off
+    /// Never asked for (`notSupported`): Fabric asked without the badge.
+    case neverAsked
+}
+
+/// Whether a process already asked again for the options a decided permission never recorded: once per process, shared
+/// by every copy of its `NotificationPermission`.
+final class AddedOptionsRequest: Sendable {
+    /// Whether the request was made.
+    private let made = Mutex(false)
+    /// Whether the badge setting was logged.
+    private let noted = Mutex(false)
+
+    /// True the first time only: the badge setting is logged once per process.
+    func noteOnce() -> Bool {
+        noted.withLock { noted in
+            defer { noted = true }
+            return !noted
+        }
+    }
+
+    /// True the first time only.
+    func claim() -> Bool {
+        made.withLock { made in
+            defer { made = true }
+            return !made
+        }
+    }
+}
+
 /// Where a bundle's notification permission is read and asked for: the bundle's `UNUserNotificationCenter`
 /// (`CenterPermission`), a recorder in tests.
 package protocol NotificationPermissionCenter {
     /// The permission as it stands.
     func standing() async -> PresenterAuthorization
+    /// The Dock badge's setting as macOS records it: on, off, or never asked for (`notSupported`).
+    func badgeSetting() async -> BadgeSetting
     /// Asks the user to allow `options`, showing the system prompt while the permission is `notDetermined`; `answer` is
     /// called once, when the person answered (or at once when the permission is already decided), on any thread. The
     /// caller's wait for it ends on cancellation (`NotificationPermission.request()`), so `answer` may come after nobody
@@ -301,6 +360,23 @@ package struct CenterPermission: NotificationPermissionCenter {
                             status: settings.authorizationStatus, alerts: settings.alertSetting,
                             center: settings.notificationCenterSetting)
                     })
+            }
+        }
+    }
+
+    /// Reads `notificationSettings()`' badge setting.
+    package func badgeSetting() async -> BadgeSetting {
+        let center = center
+        return await ExternalWait.wait(on: "notify.center.badge") { (resumer: TrackedResumer<BadgeSetting, Never>) in
+            center.getNotificationSettings { settings in
+                let setting: BadgeSetting =
+                    switch settings.badgeSetting {
+                    case .enabled: .on
+                    case .disabled: .off
+                    case .notSupported: .neverAsked
+                    @unknown default: .neverAsked
+                    }
+                resumer.resume(returning: setting)
             }
         }
     }

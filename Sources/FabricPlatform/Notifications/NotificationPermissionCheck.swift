@@ -35,13 +35,13 @@ package actor NotificationPermissionCheck: NotificationPermissionChecking {
                     returning: autoreleasepool {
                         NotificationPermissionReading(
                             status: Self.name(of: settings.authorizationStatus), alerts: Self.name(of: settings.alertSetting),
-                            alertStyle: Self.name(of: settings.alertStyle))
+                            alertStyle: Self.name(of: settings.alertStyle), badge: Self.name(of: settings.badgeSetting))
                     })
             }
         }
     }
 
-    /// Asks for alerts alone, as a suite bundle's presenter would (`NotificationSounds.silent`): macOS shows its prompt
+    /// Asks for alerts and the badge, as a suite bundle's presenter would (`NotificationSounds.silent`): macOS shows its prompt
     /// while the status is `notDetermined` and answers at once otherwise. Returns whether it was granted.
     package func request() async -> AuthorizationRequestOutcome {
         let permission = CenterPermission(center)
@@ -102,11 +102,14 @@ package struct NotificationPermissionReading: Sendable, Equatable {
     package let alerts: String
     /// `none`, `banner` or `alert`.
     package let alertStyle: String
+    /// Whether the Dock badge is on: `enabled`, `disabled`, or `notSupported` while it was never asked for.
+    package let badge: String
 
     /// A reading of its parts.
-    package init(status: String, alerts: String, alertStyle: String) {
+    package init(status: String, alerts: String, alertStyle: String, badge: String = "notSupported") {
         self.status = status
         self.alerts = alerts
         self.alertStyle = alertStyle
+        self.badge = badge
     }
 }
