@@ -70,7 +70,7 @@ package struct CallSurfaceDependencies {
             ?? {
                 switch display {
                 case .onScreen, .amongOwnWindows: SheetCallAlerts()
-                case .held: RecordedCallAlerts()
+                case .held, .rehearsed: RecordedCallAlerts()
                 }
             }()
     }
@@ -90,12 +90,15 @@ nonisolated package enum SurfaceDisplay: Sendable, Equatable {
     case amongOwnWindows
     /// Windows and panels are built and kept off screen.
     case held
+    /// Windows and panels make their entrance as on screen (the ring card's start, fade and travel) but are never ordered
+    /// on screen: the tests that read an entrance.
+    case rehearsed
 
     /// Whether windows and panels go on screen.
     package var isOnScreen: Bool {
         switch self {
         case .onScreen, .amongOwnWindows: true
-        case .held: false
+        case .held, .rehearsed: false
         }
     }
 
@@ -108,7 +111,7 @@ nonisolated package enum SurfaceDisplay: Sendable, Equatable {
             (window as? NSPanel)?.isFloatingPanel = false
             window?.level = .normal
             window?.orderFront(nil)
-        case .held: break
+        case .held, .rehearsed: break
         }
     }
 }

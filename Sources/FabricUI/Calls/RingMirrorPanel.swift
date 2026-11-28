@@ -139,7 +139,7 @@ package final class RingMirrorPanel {
     /// Shows the panel in front: of every application in the shipping app, of the app's own windows in a test copy
     /// (`SurfaceDisplay.order(_:)`); a panel that is only built (`SurfaceDisplay.held`) stays off screen.
     package func present(_ display: SurfaceDisplay) {
-        guard display.isOnScreen else {
+        guard display.isOnScreen || display == .rehearsed else {
             panel.alphaValue = 1
             return
         }
