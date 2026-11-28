@@ -18,7 +18,7 @@ nonisolated package enum HealthLineMetrics {
     /// The start of the sentence and the stacked action.
     static let textLeading: CGFloat = 42
     /// The reserve at the end of the sentence or action.
-    static let trailing: CGFloat = 16
+    package static let trailing: CGFloat = 16
     /// The gap between the sentence and a trailing action.
     static let inlineGap: CGFloat = 8
     /// The padding above and below a wrapped group.
