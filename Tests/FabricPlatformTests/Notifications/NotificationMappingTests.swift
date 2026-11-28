@@ -150,11 +150,11 @@ struct NotificationMappingTests {
         let shipping = try NotificationFixture.bundle(in: root, named: "Fabric.app", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier])
         let suite = try NotificationFixture.bundle(
             in: root, named: "Suite.app", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier, NotificationSounds.suiteKey: "gui"])
-        let allowed = PermissionCenter(standing: .authorized, answer: .granted, badge: false)
-        let suiteAllowed = PermissionCenter(standing: .alertsOff, answer: .granted, badge: false)
-        let recorded = PermissionCenter(standing: .authorized, answer: .granted, badge: true)
-        let undecided = PermissionCenter(standing: .notDetermined, answer: .granted, badge: false)
-        let denied = PermissionCenter(standing: .denied, answer: .granted, badge: false)
+        let allowed = PermissionCenter(standing: .authorized, answer: .granted, badge: .neverAsked)
+        let suiteAllowed = PermissionCenter(standing: .alertsOff, answer: .granted, badge: .neverAsked)
+        let recorded = PermissionCenter(standing: .authorized, answer: .granted, badge: .off)
+        let undecided = PermissionCenter(standing: .notDetermined, answer: .granted, badge: .neverAsked)
+        let denied = PermissionCenter(standing: .denied, answer: .granted, badge: .neverAsked)
 
         // Act
         let permission = NotificationPermission(of: shipping, center: allowed)
@@ -322,8 +322,8 @@ struct NotificationMappingTests {
 final class PermissionCenter: NotificationPermissionCenter, Sendable {
     /// The permission as it stands.
     let standingAuthorization: PresenterAuthorization
-    /// Whether macOS recorded a choice for the Dock badge.
-    let badge: Bool
+    /// The Dock badge's setting.
+    let badge: BadgeSetting
     /// The answer to a request, nil when a request waits for the test.
     let answer: AuthorizationRequestOutcome?
     /// The reads and requests, in order, and the reply of a request still waiting.
@@ -334,7 +334,7 @@ final class PermissionCenter: NotificationPermissionCenter, Sendable {
     private let asking: AsyncStream<Void>.Continuation
 
     /// A center whose permission is `standing`, answering a request with `answer`, or leaving it waiting when nil.
-    init(standing: PresenterAuthorization, answer: AuthorizationRequestOutcome?, badge: Bool = true) {
+    init(standing: PresenterAuthorization, answer: AuthorizationRequestOutcome?, badge: BadgeSetting = .on) {
         standingAuthorization = standing
         self.answer = answer
         self.badge = badge
@@ -353,7 +353,7 @@ final class PermissionCenter: NotificationPermissionCenter, Sendable {
     }
 
     /// Records the read of the badge setting.
-    func badgeRecorded() async -> Bool {
+    func badgeSetting() async -> BadgeSetting {
         state.withLock { $0.calls.append("badge") }
         return badge
     }
