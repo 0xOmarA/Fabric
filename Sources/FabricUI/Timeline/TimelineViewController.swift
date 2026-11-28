@@ -1796,7 +1796,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let clip = scrollView.contentView
         unreadLandingRows = unreadLandingRange()
         guard let last = unreadLandingRows?.last else {
-            unreadInkCover.isHidden = true
+            placeUnreadBandCover()
             return
         }
         let height = table.rect(ofRow: last).maxY - clip.documentVisibleRect.minY
@@ -1811,6 +1811,24 @@ package final class TimelineViewController: NSViewController, FrameClient {
         } else {
             unreadInkCover.notch = .null
         }
+    }
+
+    /// Where no landing cover applies (the person scrolled, or the list rests elsewhere) while the bar shows, covers only
+    /// the band from the list's top to the bar's foot, hiding no row: a row cut by the bar no longer shows a sliver in the
+    /// gap above it or through its glass (N28F-4); the rows below it draw as at any scrolling edge.
+    private func placeUnreadBandCover() {
+        // A row an assistive application focuses shows whole: no band over it.
+        let assisted = if case .accessibility = focus { true } else { false }
+        guard !unreadBar.isHidden, !assisted else {
+            unreadInkCover.isHidden = true
+            return
+        }
+        let clip = scrollView.contentView
+        let viewport = view.convert(clip.bounds, from: clip).intersection(view.bounds)
+        let band = NewMessagesCapsule.gapBelowHeader + UnreadSinceBar.height
+        unreadInkCover.frame = UnreadBannerClearance.coverFrame(in: viewport, height: band, flipped: view.isFlipped)
+        unreadInkCover.notch = .null
+        unreadInkCover.isHidden = unreadInkCover.frame.isEmpty
     }
 
     /// How far below the bar's band a row under it may run and still be covered whole: a message line or two; a taller
