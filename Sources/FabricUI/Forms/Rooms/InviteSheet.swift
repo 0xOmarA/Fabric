@@ -34,6 +34,8 @@ package final class InviteSheetController: FormSheetController {
     package let roomTitle: InviteTitle?
     /// The account's server, named while its user directory is read.
     package let server: String
+    /// Opens a page in the default browser: an account limit's Learn More in a result row (tests read what it opens).
+    package var openPage: @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// Closes the sheet.
     private let close: () -> Void
     /// The account's photo source for the suggestions and chips.
@@ -220,7 +222,7 @@ package final class InviteSheetController: FormSheetController {
             let model = model
             row = InviteResultRow(
                 result, name: name, hint: invitee.user.map(model.hints.hint(for:)) ?? .none, photo: avatar, avatars: avatars, room: model.room,
-                server: server
+                server: server, openPage: { [weak self] page in self?.openPage(page) }
             ) { model.retryFailed(invitee) }
         case .pending(let active):
             row = InviteResultRow(pending: invitee, active: active, name: name, photo: avatar, avatars: avatars, room: model.room)
@@ -325,11 +327,17 @@ package final class InviteSheetController: FormSheetController {
 private final class InviteResultRow: NSView {
     /// Retries the single person this row represents.
     private let retry: (() -> Void)?
+    /// The page of the account limit this row's invitation was refused for, which Learn More opens.
+    private var limitPage: URL?
+    /// Opens `limitPage`.
+    private var openPage: ((URL) -> Void)?
 
-    /// A row for `result`; an account limit names `server`, the account's (DESIGN 3.21.3).
+    /// A row for `result`; an account limit names `server`, the account's, and offers Learn More through `openPage` when
+    /// the server gave its page (DESIGN 3.21.3).
     init(_ result: InviteResult, name: String?, hint: InviteHint, photo: MxcUri?, avatars: (any RoomAvatarImages)?, room: RoomId,
-         server: String, retry: @escaping () -> Void) {
+         server: String, openPage: @escaping (URL) -> Void, retry: @escaping () -> Void) {
         self.retry = retry
+        self.openPage = openPage
         super.init(frame: .zero)
         var trailing: [NSView] = []
         switch result.outcome {
@@ -352,6 +360,13 @@ private final class InviteResultRow: NSView {
             // An account limit would be met again: its line alone, naming the server, no Try Again (DESIGN 3.21.3, C-303).
             let limit = RoomAdminCopy.accountLimit(failure, server: server) ?? RoomAdminCopy.failure(failure)
             trailing = [FormKit.label(limit, font: FormKit.metaFont, ink: .metaText, lines: 2)]
+            limitPage = RoomAdminCopy.limitPage(failure)
+            if limitPage != nil {
+                let button = FormKit.button(FormsCopy.learnMore, style: .smallOutlined, height: InviteResultRowLayout.retryHeight)
+                button.target = self
+                button.action = #selector(learnMorePressed)
+                trailing.append(button)
+            }
         case .failed(let failure)?:
             let button = FormKit.button(FormsCopy.tryAgain, style: .smallOutlined, height: InviteResultRowLayout.retryHeight)
             button.refusesFirstClick = true
@@ -384,6 +399,11 @@ private final class InviteResultRow: NSView {
 
     /// Retries the action for this row's person only.
     @objc private func retryRow() { retry?() }
+
+    /// Learn More: the account limit's page.
+    @objc private func learnMorePressed() {
+        if let limitPage { openPage?(limitPage) }
+    }
 
     /// Rows are never decoded from archives.
     required init?(coder: NSCoder) {

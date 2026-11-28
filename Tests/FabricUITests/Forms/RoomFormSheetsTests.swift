@@ -284,6 +284,36 @@ struct RoomFormSheetsTests {
         #expect(words.contains("You've reached a limit on example.org."), "the account's server is named: \(words)")
     }
 
+    /// An invitation refused for an account limit the server says can be raised, with its page, says "This limit can be
+    /// raised." in the person's row and offers Learn More, which opens that page and nothing else (DESIGN 3.21.3; C-303).
+    /// Fails if the second sentence or Learn More is missing or opens another page.
+    @Test func anInvitationRefusedForARaisableLimitOffersLearnMore() async throws {
+        // Arrange
+        let page = try #require(URL(string: "https://example.org/plans"))
+        let limit = RoomAdminFailure.connection(.refused(.userLimitExceeded(UserLimit(info: .page(page), upgrade: .raisable))))
+        var script = ScriptedRoomGateways.Script()
+        script.invite = { _ in .failed(limit) }
+        let gateways = ScriptedRoomGateways(script)
+        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
+        let sheet = InviteSheetController(model: model, title: InviteTitle(name: "lobby", glyph: .number), server: "example.org") {}
+        var opened: [URL] = []
+        sheet.openPage = { opened.append($0) }
+        _ = NSWindow(contentViewController: sheet)
+
+        // Act
+        sheet.prefill([PersonToken(user: try UserId("@ava:example.org"), name: "Ava")])
+        sheet.add()
+        await model.settled()
+        sheet.view.layoutSubtreeIfNeeded()
+        let words = Self.words(in: sheet.view)
+        let learnMore = Self.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.learnMore }
+        learnMore?.performClick(nil)
+
+        // Assert
+        #expect(words.contains("You've reached a limit on example.org. This limit can be raised."), "\(words)")
+        #expect(learnMore != nil && opened == [page], "\(opened)")
+    }
+
     /// Suggestions show the user ID only for people whose name another suggestion shares, and for people with no name
     /// (3.17.1).
     @Test func suggestionsShowTheUserIDOnlyWhereNamesCollide() throws {
