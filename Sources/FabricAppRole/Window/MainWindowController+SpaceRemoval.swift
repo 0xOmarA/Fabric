@@ -4,17 +4,20 @@ internal import FabricSync
 internal import FabricUI
 
 /// Remove from Space in the space browser (DESIGN.md 3.16.5): offered on each row's context menu to people whose power
-/// allows `m.space.child` in the space, it clears the child's edge (and the child's `m.space.parent` where the account
+/// allows `m.space.child` in the space, who also find Add Conversations… in its footer (C-156), it clears the child's edge (and the child's `m.space.parent` where the account
 /// may send it) through `SpacePlacement`, at once and without a question, because the room can be added back.
 extension MainWindowController {
-    /// Gives `page`, the browser of `space`, its Remove from Space once the account's power in the space is read; a
-    /// person below the space's `m.space.child` level never sees it.
+    /// Gives `page`, the browser of `space`, its Remove from Space and its Add Conversations… once the account's power in
+    /// the space is read; a person below the space's `m.space.child` level sees neither.
     func offerRemoval(from space: RoomId, on page: SpaceBrowserPageController, in session: AccountSession) {
         let forms = session.surface.forms
         let placement = session.surface.admin.spacePlacement
         session.ui.spawn { [weak self, weak page] ui in
             guard await forms.mayAddRooms(to: space), let page else {
                 return
+            }
+            page.addConversations = { [weak self] in
+                self?.openSpaceDetails(space, then: .addConversations)
             }
             page.remove = { [weak self, weak page] child in
                 ui.spawn { ui in

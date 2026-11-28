@@ -85,7 +85,7 @@ extension MainWindowController {
     }
 
     /// Opens the details sheet of `space` on `tab`, then runs `command` on it (Add Conversations… pushes its page).
-    private func openSpaceDetails(_ space: RoomId, tab: DetailsTab = .about, then command: DetailsCommand? = nil) {
+    func openSpaceDetails(_ space: RoomId, tab: DetailsTab = .about, then command: DetailsCommand? = nil) {
         guard let session else {
             return
         }
