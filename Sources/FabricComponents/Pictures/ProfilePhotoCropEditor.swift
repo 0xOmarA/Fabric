@@ -54,6 +54,10 @@ package struct ProfilePhotoCropEditor: View {
     private let move: (CGSize) -> Void
     /// The drag under way, applied as it moves.
     @State private var dragged = CGSize.zero
+    /// The hands over the picture, shown through the system cursor.
+    @State private var own = CropCursor()
+    /// A test's cursor, or nil for the crop's own.
+    @Environment(\.cropCursor) private var shared
 
     /// Displays and adjusts an existing draft crop; the caller keeps its offset and upload data.
     package init(image: CGImage, size: CGSize, offset: CGSize, zoom: Binding<CGFloat>, zooms: ClosedRange<CGFloat>,
@@ -87,16 +91,24 @@ package struct ProfilePhotoCropEditor: View {
             .frame(width: Self.viewportSide, height: Self.viewportSide)
             .clipShape(Circle())
             .contentShape(Circle())
-            // The open hand shows the picture can be dragged (B-99).
-            .overlay(CropDragCursorArea().allowsHitTesting(false))
+            // The open hand over the picture, the closed one while it is dragged (B-99), set from the region's own
+            // tracking events as the Settings controls set their hand: a cursor rect under the SwiftUI host showed the arrow.
+            .overlay(
+                ControlHoverRegion(enabled: true) { over, _ in
+                    (shared ?? own).pointer(over: over)
+                })
             .gesture(
                 // The picture follows from the first point the pointer moves, never after a 10 pt dead zone (B-99).
                 DragGesture(minimumDistance: 0)
                     .onChanged { drag in
+                        (shared ?? own).dragMoved()
                         move(CGSize(width: drag.translation.width - dragged.width, height: drag.translation.height - dragged.height))
                         dragged = drag.translation
                     }
-                    .onEnded { _ in dragged = .zero }
+                    .onEnded { _ in
+                        dragged = .zero
+                        (shared ?? own).dragEnded()
+                    }
             )
             .accessibilityElement()
             .accessibilityLabel(copy.position)
@@ -126,33 +138,47 @@ package struct ProfilePhotoCropEditor: View {
     }
 }
 
-/// The crop's drag surface for the pointer: the open hand over the picture (B-99). It takes no clicks; the drag is the
-/// picture's own gesture.
-package struct CropDragCursorArea: NSViewRepresentable {
-    /// The area.
+/// The cursor the photo crop shows its hands through (B-99): `show` sets the system cursor, and a test replaces it to
+/// read the shapes, so no test sets the real one.
+@MainActor
+package final class CropCursor {
+    /// Shows a cursor.
+    package var show: (NSCursor) -> Void = { $0.set() }
+    /// Whether the pointer is over the picture, as its tracking region last told.
+    private var over = false
+    /// Whether a drag of the picture is under way.
+    private var dragging = false
+
+    /// A cursor showing through the system.
     package init() {}
 
-    /// A view that sets the open hand over its bounds.
-    package func makeNSView(context: Context) -> CropDragCursorView {
-        CropDragCursorView()
+    /// The pointer came over the picture or left it: the open hand over it, the arrow off it; a drag keeps its closed
+    /// hand until it ends.
+    package func pointer(over: Bool) {
+        self.over = over
+        if !dragging {
+            show(over ? .openHand : .arrow)
+        }
     }
 
-    /// Nothing to update.
-    package func updateNSView(_ view: CropDragCursorView, context: Context) {}
+    /// The drag moved the picture: the closed hand from its first point.
+    package func dragMoved() {
+        guard !dragging else {
+            return
+        }
+        dragging = true
+        show(.closedHand)
+    }
+
+    /// The drag ended: the open hand while the pointer is still over the picture, else the arrow.
+    package func dragEnded() {
+        dragging = false
+        show(over ? .openHand : .arrow)
+    }
 }
 
-/// The view under `CropDragCursorArea`.
-package final class CropDragCursorView: NSView {
-    /// The pointer over the picture.
-    package let cursor = NSCursor.openHand
-
-    /// The open hand over the whole area.
-    override package func resetCursorRects() {
-        addCursorRect(bounds, cursor: cursor)
-    }
-
-    /// Clicks pass to the picture.
-    override package func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
+/// The cursor of the photo crop.
+extension EnvironmentValues {
+    /// The cursor the photo crop shows its open and closed hand through: a test's recorder, or nil for the crop's own.
+    @Entry package var cropCursor: CropCursor? = nil
 }
