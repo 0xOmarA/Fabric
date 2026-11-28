@@ -351,7 +351,13 @@ package final class WindowHealth {
     ) -> [HealthLine] {
         var lines = others.map { HealthLine.of($0, wording: wording, reason: reason) }
         if let line = RoomListText.freshnessLine(standing, wording: wording), !lines.contains(line) {
-            lines.append(line)
+            // A server out of reach leads the lines: it says why nothing new arrives, which a setting's reminder does
+            // not, so it never folds under "N more…" behind one (N28L-5).
+            if case .serverUnreachable = standing {
+                lines.insert(line, at: 0)
+            } else {
+                lines.append(line)
+            }
         }
         if let progress = tiers.catchingUp {
             lines.append(HealthLine.catchingUp(progress))
