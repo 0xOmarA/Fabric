@@ -44,6 +44,20 @@ nonisolated package enum SidebarPalette: Sendable, Equatable {
         return DirectMessagesPalette.color(ink, dark: appearance.isDark, increasedContrast: appearance.isHighContrast)
     }
 
+    /// The same sidebar role as a colour resolved at draw time, in whatever appearance draws it, for words and glyphs
+    /// that stay on screen across an appearance change: the theme's own dynamic colour on the workspace, the Direct
+    /// Messages ink, named apart per role and contrast as `FabricColor.color(_:contrast:)` names its own, otherwise.
+    package func drawTimeColor(_ role: ThemeColourRole, contrast: ContrastSetting) -> NSColor {
+        guard case .directMessages(let own) = self, Self.directMessagesInk(role) != nil else {
+            return FabricColor.color(.theme(role), contrast: contrast)
+        }
+        let palette = self
+        let name = "directMessages." + role.rawValue + (own == .increased ? "@increasedContrast" : "")
+        return NSColor(name: NSColor.Name(name)) { native in
+            palette.color(role, in: palette.appearance(native, contrast: contrast))
+        }
+    }
+
     /// Adapts existing row and control roles so their painters remain shared with Home.
     private static func directMessagesInk(_ role: ThemeColourRole) -> DirectMessagesInk? {
         switch role {

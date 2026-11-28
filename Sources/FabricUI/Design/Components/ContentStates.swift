@@ -178,14 +178,16 @@ package final class ListStateView: ContentStateView {
         self.symbol = symbol
         let image = ContentStateView.makeIllustration(
             FabricSymbol.image(SymbolUse(symbol, MetricToken.listEmptySymbol.numbers[0])),
-            color: palette.color(.listMeta, in: appearance))
+            color: palette.drawTimeColor(.listMeta, contrast: ContrastSetting(appearance)))
         image.hideFromVoiceOver()
         let titleLabel = stateLabel(title, role: .listEmptyTitle, colour: .theme(.listTextUnread), appearance: appearance, lines: 1)
         let bodyLabel = stateLabel(ContentStateView.keepingLastWordsTogether(body), role: .listEmptyBody, colour: .theme(.listMeta), appearance: appearance)
         var targets: [ClosureButtonTarget] = []
-        // The list's own palette: the workspace's purple, or the DMs' slate (V2N-2), its words and buttons in its tone.
-        Self.recolour(titleLabel, palette.color(.listTextUnread, in: appearance))
-        Self.recolour(bodyLabel, palette.color(.listMeta, in: appearance))
+        // The DMs' own slate (V2N-2), resolved at draw time as the workspace's roles are; its buttons in its tone.
+        if palette != .workspace {
+            ContentStateView.recolour(titleLabel, ink: palette.drawTimeColor(.listTextUnread, contrast: ContrastSetting(appearance)))
+            ContentStateView.recolour(bodyLabel, ink: palette.drawTimeColor(.listMeta, contrast: ContrastSetting(appearance)))
+        }
         let tone = palette.paneTone(in: appearance)
         buttons = actions.map { action in
             let button = statePushButton(action, size: .small, appearance: tone.controlDesignAppearance(contrast: appearance), targets: &targets)
@@ -194,13 +196,6 @@ package final class ListStateView: ContentStateView {
         }
         self.targets = targets
         super.init(placement: .sidebar, spokenText: title + ", " + body, illustration: image, heading: titleLabel, details: [bodyLabel], actions: buttons)
-    }
-
-    /// Gives `label`'s words `colour`, keeping their font and paragraph.
-    private static func recolour(_ label: NSTextField, _ colour: NSColor) {
-        let words = NSMutableAttributedString(attributedString: label.attributedStringValue)
-        words.addAttribute(.foregroundColor, value: colour, range: NSRange(location: 0, length: words.length))
-        label.attributedStringValue = words
     }
 
     /// The list state starts at the kit's sidebar inset.
