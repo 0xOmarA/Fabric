@@ -3742,6 +3742,9 @@
 /* Status line under the account's newest message while the account is suspended; it sends by itself when the suspension lifts (DESIGN 3.12.2). */
 "timelineWaitingSuspended" = "Waiting · Account suspended";
 
+/* Second line of a conversation's sidebar row when its latest message is the account's own, waiting its turn behind a message of the conversation that was not sent (DESIGN 3.12.2, C-244). */
+"roomPreviewWaitingBehindNotSent" = "Waiting · A message above wasn't sent";
+
 /* Status line under the account's newest message while the keychain can't be written (DESIGN 3.12). */
 "timelineWaitingKeychain" = "Waiting for the keychain";
 

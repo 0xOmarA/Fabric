@@ -124,9 +124,9 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                     peerAside = try PersonAsides.lookAlike(of: peer, in: row.room, own: own.user, snapshot: snapshot)?.server
                 }
             }
-            var suspended = false
+            var outgoingWait: OutgoingListWait?
             if case .summarised(let record) = summary, case .outgoing(let transaction) = record.latest {
-                suspended = try OutgoingParking.waitsForSuspension(transaction, in: row.room, snapshot: snapshot)
+                outgoingWait = try OutgoingParking.wait(of: transaction, in: row.room, snapshot: snapshot)
             }
             entries.append(
                 RoomListEntry(
@@ -134,7 +134,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                     inviter: inviter, standing: knocked ? .knocked : row.standing, directPeer: people.peer, groupLead: people.lead,
                     personAvatar: people.avatar, directOthers: people.others, peerAside: peerAside, face: face,
                     directMessageDate: dates[row.room],
-                    outgoingSuspended: suspended, stack: people.stack))
+                    outgoingWait: outgoingWait, stack: people.stack))
         }
         return RoomListPage(entries: entries, continuation: page.continuation,
                             scope: try Self.scope(of: parameters.filter, facts: facts, in: snapshot), accountTags: tags)
@@ -310,7 +310,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             return RoomListItem(
                 id: row.room, section: row.section, title: RoomTitle(summary.displayName, locale: locale),
                 avatar: summary.avatar.map(RoomAvatar.media) ?? .none,
-                preview: entry.standing == .knocked ? .requestSent : preview(of: summary, latest: entry.latest, inviter: entry.inviter, suspended: entry.outgoingSuspended),
+                preview: entry.standing == .knocked ? .requestSent : preview(of: summary, latest: entry.latest, inviter: entry.inviter, wait: entry.outgoingWait),
                 badge: RoomBadge(row.unread),
                 directness: summary.directness, encryption: summary.encryption, sendQueue: row.sendQueue, health: row.health, kind: summary.kind,
                 access: entry.access, alerts: entry.alerts, userTags: userTags(of: summary.tags), activity: summary.activity.timestamp,
@@ -352,13 +352,18 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
 
     /// The second line of a summarised room: who invited the account, for a pending invitation; never the text or
     /// media of a message from a device its owner has not cross-signed; what a latest membership change or call says.
-    private static func preview(of summary: RoomSummaryRecord, latest: LatestMessageSource, inviter: InviterName?, suspended: Bool = false) -> RoomPreview {
+    private static func preview(
+        of summary: RoomSummaryRecord, latest: LatestMessageSource, inviter: InviterName?, wait: OutgoingListWait? = nil
+    ) -> RoomPreview {
         if let inviter {
             return .invitation(from: inviter)
         }
-        // A send a suspension holds says it waits, whatever it says (C-244).
-        if suspended, case .outgoing(let transaction) = summary.latest {
-            return .waitingSuspended(transaction)
+        // A send that waits says why, whatever it says: for a suspension, or behind a message not sent (C-244).
+        if let wait, case .outgoing(let transaction) = summary.latest {
+            switch wait {
+            case .suspended: return .waitingSuspended(transaction)
+            case .behindNotSent: return .waitingBehindNotSent(transaction)
+            }
         }
         switch latest {
         case .refused: return .undecryptable
@@ -547,8 +552,8 @@ nonisolated package struct RoomListEntry: Sendable {
     package var face: ConversationFace = .room
     /// The timestamp selected by the DMs page query.
     package var directMessageDate: DirectMessageDate? = nil
-    /// Whether the room's own latest message waits only because the account is suspended (C-244).
-    package var outgoingSuspended = false
+    /// Why the room's own latest message waits, when it waits for a suspension or behind a message not sent (C-244).
+    package var outgoingWait: OutgoingListWait? = nil
     /// A group direct conversation's two stacked members (C-142).
     package var stack: [StackMember] = []
 }
