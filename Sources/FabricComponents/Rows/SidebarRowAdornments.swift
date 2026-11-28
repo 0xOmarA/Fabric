@@ -36,36 +36,76 @@ package final class RowLabel: NSTextField {
 package final class SectionCaretView: NSView {
     /// The square the caret is centred in.
     nonisolated package static let side: CGFloat = 10
-    /// Whether the caret points toward the name (a collapsed section); setting it turns the caret at once.
+    /// Whether the caret points toward the name (a collapsed section); a new direction turns the caret at once, ending a
+    /// turn under way, and the same direction again leaves a turn under way to go on.
     package var pointsAhead = false {
-        didSet { turn = pointsAhead ? 1 : 0 }
+        didSet {
+            guard pointsAhead != oldValue else {
+                return
+            }
+            turning?.cancel()
+            turning = nil
+            turn = pointsAhead ? 1 : 0
+        }
     }
-    /// How far the caret has turned from pointing down (0) to pointing toward the name (1); AppKit's animator moves it
-    /// through the turn.
-    @objc package dynamic var turn: CGFloat = 0 {
+    /// How far the caret has turned from pointing down (0) to pointing toward the name (1); a gallery sets it to draw
+    /// a moment of the turn.
+    package var turn: CGFloat = 0 {
         didSet { needsDisplay = true }
+    }
+    /// How the turn waits between its steps, on its owner's clock (the sidebar's, or a test's manual one); with none
+    /// given the caret swaps at once.
+    package var pause: (@MainActor (Duration) async throws -> Void)?
+    /// The turn under way, if any.
+    private var turning: Task<Void, Never>?
+
+    /// Whether the caret is turning now (tests read it back).
+    package var isTurning: Bool {
+        turning != nil
+    }
+
+    /// How many steps a turn of `duration` seconds takes: one a display frame, at 60 a second.
+    nonisolated package static func steps(for duration: TimeInterval) -> Int {
+        max(1, Int((duration * 60).rounded(.up)))
     }
 
     /// Points the caret toward the name or down, turning through 90° over `duration` seconds (DESIGN §2.10's 150 ms
-    /// for a person's fold, B-24); zero, as Reduce Motion asks, swaps it at once.
-    package func point(ahead: Bool, turningFor duration: TimeInterval) {
-        guard duration > 0 else {
-            pointsAhead = ahead
+    /// for a person's fold, B-24), easing out, one step a display frame; zero, as Reduce Motion asks, swaps it at once.
+    /// The turn starts where the caret is, or at `start` when its owner read the caret before giving it the new
+    /// direction (the sidebar header restyles before it asks for the turn); a caret already pointing the new way does not
+    /// turn. `ended` runs when the caret points its new way.
+    package func point(
+        ahead: Bool, turningFor duration: TimeInterval, from start: CGFloat? = nil, ended: @escaping @MainActor () -> Void = {}
+    ) {
+        let target: CGFloat = ahead ? 1 : 0
+        let from = start ?? turn
+        turning?.cancel()
+        turning = nil
+        pointsAhead = ahead
+        turn = target
+        guard duration > 0, from != target, let pause else {
+            ended()
             return
         }
-        pointsAhead = ahead
-        let target = turn
-        turn = ahead ? 0 : 1
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = duration
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            animator().turn = target
+        turn = from
+        let steps = Self.steps(for: duration)
+        let step = Duration.seconds(duration / Double(steps))
+        turning = ComponentTask.start { [weak self] in
+            for index in 1...steps {
+                do {
+                    try await pause(step)
+                } catch {
+                    return
+                }
+                guard let self, !Task.isCancelled else {
+                    return
+                }
+                let progress = Double(index) / Double(steps)
+                self.turn = from + (target - from) * CGFloat(1 - (1 - progress) * (1 - progress))
+            }
+            self?.turning = nil
+            ended()
         }
-    }
-
-    /// `turn` animates through AppKit's animator.
-    package override class func defaultAnimation(forKey key: NSAnimatablePropertyKey) -> Any? {
-        key == "turn" ? CABasicAnimation() : super.defaultAnimation(forKey: key)
     }
     /// The direction changed: a collapsed caret points the other way.
     package override var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
