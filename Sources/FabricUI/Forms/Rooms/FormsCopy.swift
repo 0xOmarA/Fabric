@@ -1,3 +1,4 @@
+internal import FabricStrings
 internal import Foundation
 
 /// The words of revision 3's room forms (DESIGN.md 3.15 to 3.18): New Message, New Group or Room, Add People, Browse
@@ -102,6 +103,8 @@ nonisolated package enum FormsCopy {
     package static let savingSettings = "Saving changes…"
     /// Try Again.
     package static let tryAgain = "Try Again"
+    /// The button that opens an account limit's page (DESIGN 3.21.3), the words the transcript's fixes use.
+    package static var learnMore: String { L10n.timelineFixLearnMore() }
     /// Edit.
     package static let edit = "Edit"
     /// Join.

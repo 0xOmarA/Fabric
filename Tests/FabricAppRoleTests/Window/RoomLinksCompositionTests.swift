@@ -198,6 +198,58 @@ struct RoomLinksCompositionTests {
         #expect(!retry)
     }
 
+    /// A join refused for an account limit the server says can be raised (`can_upgrade: true`) adds "This limit can be
+    /// raised." under Join: the queued join keeps the limit's facts with its refusal (DESIGN 3.21.3; C-303). Fails if the
+    /// second sentence is missing.
+    @Test func previewJoinRefusedForARaisableLimitSaysItCanBeRaised() async throws {
+        // Arrange
+        let open = try await Self.previewOfElsewhere(joinAnswer: (403, #"{"errcode":"M_USER_LIMIT_EXCEEDED","error":"Too many rooms.","can_upgrade":true}"#))
+        let preview = Self.preview(in: open)
+
+        // Act
+        preview?.actionButton.performClick(nil)
+        await open.scene.settle {
+            if case .refused? = preview?.attempt { true } else { false }
+        }
+        let attempt = preview?.attempt
+        let server = open.account.userId.server.rawValue
+        await open.close()
+
+        // Assert
+        #expect(attempt == .refused("You've reached a limit on \(server). This limit can be raised.", retry: false), "\(String(describing: attempt))")
+    }
+
+    /// A join refused for an account limit with an http(s) page offers Learn More under Join, which opens that page,
+    /// and no Try Again (DESIGN 3.21.3; C-303). Fails if Learn More is missing, opens another page, or Try Again shows.
+    @Test func previewJoinRefusedForALimitWithAPageOffersLearnMore() async throws {
+        // Arrange
+        let open = try await Self.previewOfElsewhere(
+            joinAnswer: (403, Self.limitWithPageAnswer))
+        let preview = Self.preview(in: open)
+        var opened: [URL] = []
+        preview?.openPage = { opened.append($0) }
+
+        // Act
+        preview?.actionButton.performClick(nil)
+        await open.scene.settle {
+            switch preview?.attempt {
+            case .refused?, .refusedForLimit?: true
+            default: false
+            }
+        }
+        let learnMore = preview.map { Self.buttons(in: $0.view) }?.first { $0.title == FormsCopy.learnMore }
+        learnMore?.performClick(nil)
+        let retry = preview?.actionButton.isHidden == false
+        await open.close()
+
+        // Assert
+        #expect(learnMore != nil && opened == [URL(string: "https://a.example/limits")!], "\(opened)")
+        #expect(!retry)
+    }
+
+    /// A join refused for an account limit with its page.
+    static let limitWithPageAnswer = #"{"errcode":"M_USER_LIMIT_EXCEEDED","error":"Too many rooms.","can_upgrade":false,"info_uri":"https://a.example/limits"}"#
+
     /// The join path of the previewed room.
     static let elsewhereJoin = "/_matrix/client/v3/join/!elsewhere:a.example"
 
@@ -669,5 +721,12 @@ struct LinkMark {
         questions = open.scene.prompts.confirmations.count
         notices = open.scene.prompts.informations.count
         answers = open.window.statistics.linkJoinAnswers.count
+    }
+}
+
+extension RoomLinksCompositionTests {
+    /// Every button under `view`.
+    static func buttons(in view: NSView) -> [NSButton] {
+        ((view as? NSButton).map { [$0] } ?? []) + view.subviews.flatMap { buttons(in: $0) }
     }
 }

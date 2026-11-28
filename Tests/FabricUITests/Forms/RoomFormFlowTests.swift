@@ -637,6 +637,37 @@ struct RoomFormFlowTests {
         #expect(panels.windows.count == 1 && panels.windows.first === window)
     }
 
+    /// A save the server refuses for an account limit with a page (a room photo over a storage quota, the spec's first
+    /// example) says the limit, "This limit can be raised." when the server says so, and Learn More, which opens the
+    /// page, with no Try Again, since saving again would be refused again (DESIGN 3.21.3; C-303). Fails if Try Again
+    /// shows, Learn More is missing or opens another page.
+    @Test func aSaveRefusedForAnAccountLimitOffersLearnMoreNotTryAgain() async throws {
+        // Arrange
+        let page = try #require(URL(string: "https://example.org/storage"))
+        let settings = RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
+        let model = RoomSettingsModel(room: Self.room, settings: settings, editor: LimitEditor(page: page), time: ManualTimeSource().timeSource)
+        let sheet = SettingsEditSheet(model: model, kind: .name)
+        var opened: [URL] = []
+        sheet.openPage = { opened.append($0) }
+        let sheetWindow = ShownWindow.holding(sheet)
+        sheet.prefill(settings.with(name: "Garden"))
+        let save = try #require(Self.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges })
+
+        // Act
+        Self.press(save)
+        await model.settled()
+        sheet.view.layoutSubtreeIfNeeded()
+        let problem = sheet.saveProblem
+        let titles = Self.views(of: FormButton.self, in: sheet.view).map(\.title)
+        Self.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.learnMore }.map(Self.press)
+        sheetWindow.close()
+
+        // Assert
+        #expect(problem?.hasSuffix("You've reached a limit on your server. This limit can be raised.") == true, "\(String(describing: problem))")
+        #expect(!titles.contains(FormsCopy.tryAgain) && titles.contains(FormsCopy.learnMore), "\(titles)")
+        #expect(opened == [page], "\(opened)")
+    }
+
     /// A save while another runs is never dropped (second audit S7): Save Changes keeps the Name sheet with the name
     /// typed and says another change is still being saved, and the Allow Guests box goes back to what the room keeps
     /// instead of showing a value that was not saved.
@@ -954,6 +985,17 @@ private actor PhotoGate {
 }
 
 /// A room settings editor that answers whether the room lets the account set its photo.
+/// A room settings editor that refuses every change for an account limit the server says can be raised, with `page`.
+private struct LimitEditor: RoomSettingsEditing {
+    /// The limit's page.
+    let page: URL
+
+    /// Refused for the limit.
+    func apply(_ change: RoomSettingChange, in room: RoomId) async -> RoomSettingOutcome {
+        .failed(.connection(.refused(.userLimitExceeded(UserLimit(info: .page(page), upgrade: .raisable)))))
+    }
+}
+
 private struct PhotoPermission: RoomSettingsEditing {
     /// Whether the photo may be set.
     let allowed: Bool

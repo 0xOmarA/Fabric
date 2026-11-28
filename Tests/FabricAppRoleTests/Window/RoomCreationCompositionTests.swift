@@ -330,6 +330,47 @@ struct RoomCreationCompositionTests {
         #expect(!retry)
     }
 
+    /// A creation refused for an account limit the server says can be raised (`can_upgrade: true`) says so after the line,
+    /// "You've reached a limit on fabric.test. This limit can be raised.", and Learn More opens the limit's page: the
+    /// queued creation keeps the limit's facts with its refusal, which kept only the error code before (DESIGN 3.21.3;
+    /// C-303). Fails if the second sentence or Learn More is missing, or Learn More opens anything else.
+    @Test func creationRefusedForARaisableLimitSaysItCanBeRaised() async throws {
+        // Arrange
+        let open = try await Self.launch(capabilities: Self.modern)
+        await open.waitUntilOwned()
+        open.scene.transport.answer(.get, "/_matrix/client/v3/joined_rooms", status: 200, body: #"{"joined_rooms":[]}"#)
+        open.scene.transport.answer(
+            .post, "/_matrix/client/v3/createRoom", status: 403,
+            body: Self.raisableLimitAnswer)
+        open.window.perform(.newRoom)
+        let sheet = try #require(open.window.form?.window.contentViewController as? CreateRoomSheetController)
+        var opened: [URL] = []
+        sheet.openPage = { opened.append($0) }
+        var draft = sheet.draft
+        draft.name = "Plans"
+
+        // Act
+        sheet.prefill(draft, step: 3)
+        await open.scene.settled { sheet.createPressed() }
+        await open.scene.settle {
+            if case .editing(_, let failure) = sheet.model.state { return failure != nil }
+            return false
+        }
+        sheet.view.layoutSubtreeIfNeeded()
+        let texts = Self.texts(in: sheet.view)
+        let learnMore = Self.buttons(in: sheet.view).first { $0.title == FormsCopy.learnMore }
+        learnMore?.performClick(nil)
+        await open.close()
+
+        // Assert
+        #expect(texts.contains("You've reached a limit on fabric.test. This limit can be raised."), "\(texts)")
+        #expect(learnMore != nil && opened == [URL(string: "https://fabric.test/plans")!], "\(opened)")
+    }
+
+    /// A creation refused for an account limit that can be raised, with its page.
+    static let raisableLimitAnswer =
+        #"{"errcode":"M_USER_LIMIT_EXCEEDED","error":"You have created too many rooms.","can_upgrade":true,"info_uri":"https://fabric.test/plans"}"#
+
     /// The words of every text field under `view`.
     static func texts(in view: NSView) -> [String] {
         ((view as? NSTextField).map { [$0.stringValue] } ?? []) + view.subviews.flatMap { texts(in: $0) }
@@ -337,7 +378,12 @@ struct RoomCreationCompositionTests {
 
     /// The titles of every button under `view`.
     static func buttonTitles(in view: NSView) -> [String] {
-        ((view as? NSButton).map { [$0.title] } ?? []) + view.subviews.flatMap { buttonTitles(in: $0) }
+        buttons(in: view).map(\.title)
+    }
+
+    /// Every button under `view`.
+    static func buttons(in view: NSView) -> [NSButton] {
+        ((view as? NSButton).map { [$0] } ?? []) + view.subviews.flatMap { buttons(in: $0) }
     }
 
     /// Every item of `menu` and its submenus.

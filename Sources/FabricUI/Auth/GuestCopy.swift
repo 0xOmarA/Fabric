@@ -37,7 +37,7 @@ nonisolated package enum GuestCopy {
 
     /// `joinRefusal(_:)`, an account limit naming `server`, the account's, where the caller knows it.
     package static func joinRefusal(_ refusal: JoinRefusal, server: String) -> String {
-        joinFailure(refusal.guest) ?? RoomAdminCopy.failure(RoomAdminFailure(refusal.reason), server: server)
+        joinFailure(refusal.guest) ?? RoomAdminCopy.failure(RoomAdminFailure(refusal.reason, limit: refusal.limit), server: server)
     }
 
     /// The line that takes the composer's place in a room the account left (DESIGN C14, ES 1.4.7): the room stopping

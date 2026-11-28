@@ -42,3 +42,52 @@ package enum ServerRefusalWords {
         }
     }
 }
+
+/// What a server said about the account limit it refused a request for (`M_USER_LIMIT_EXCEEDED`'s `can_upgrade` and
+/// `info_uri`), as plain facts a store can keep: the queued work that sent the request keeps them with its end, so a form
+/// can say "This limit can be raised." and offer the limit's page after the work ended (DESIGN 3.21.3, C-303).
+nonisolated package struct RefusalLimit: Sendable, Hashable {
+    /// Whether the server says the limit can be raised.
+    package let raisable: Bool
+    /// The server's page about the limit, as it gave it; nil when it gave none.
+    package let info: String?
+
+    /// A limit from its facts.
+    package init(raisable: Bool, info: String?) {
+        self.raisable = raisable
+        self.info = info
+    }
+}
+
+/// The account limits servers refused requests for, kept in this process by the request's trace as `ServerRefusalWords`
+/// keeps the words, until the work that sent the request settles its end.
+///
+/// ```swift
+/// ServerRefusalLimits.record(RefusalLimit(raisable: true, info: "https://example.org/plans"), for: trace)
+/// ServerRefusalLimits.take(trace)  // the limit, then nil
+/// ```
+package enum ServerRefusalLimits {
+    /// The kept limits, oldest first.
+    private static let kept = Mutex<[(trace: TraceID, limit: RefusalLimit)]>([])
+
+    /// Keeps `limit` for `trace`, in place of any kept for it before.
+    package static func record(_ limit: RefusalLimit, for trace: TraceID) {
+        kept.withLock { table in
+            table.removeAll { $0.trace == trace }
+            table.append((trace, limit))
+            if table.count > ServerRefusalWords.capacity {
+                table.removeFirst(table.count - ServerRefusalWords.capacity)
+            }
+        }
+    }
+
+    /// The limit kept for `trace`, forgotten here as it is returned; nil when none was kept.
+    package static func take(_ trace: TraceID) -> RefusalLimit? {
+        kept.withLock { table in
+            guard let index = table.firstIndex(where: { $0.trace == trace }) else {
+                return nil
+            }
+            return table.remove(at: index).limit
+        }
+    }
+}

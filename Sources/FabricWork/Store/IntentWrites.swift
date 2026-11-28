@@ -131,8 +131,14 @@ enum IntentWrites {
     ) throws(StoreFailure) {
         // A refusal keeps what the server said with its code, which FabricNet kept by the request's trace (C-426).
         let words: UserText? = if case .rejected(let code) = reason { ServerRefusalWords.take(header.trace, code: code.rawValue) } else { nil }
+        // An account limit's facts go with its refusal too (C-303), only for that code.
+        let limit: RefusalLimit? = if case .rejected(let code) = reason, code.rawValue == "M_USER_LIMIT_EXCEEDED" {
+            ServerRefusalLimits.take(header.trace)
+        } else {
+            nil
+        }
         try txn.execute(
-            IntentFailStatement.fail, Parameters(StoredReasonText.text(reason.jsonValue(saying: words)), header.id.bytes),
+            IntentFailStatement.fail, Parameters(StoredReasonText.text(reason.jsonValue(saying: words, limit: limit)), header.id.bytes),
             effect: visibleEffect(header.lane))
         try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
         try IntentTransmission.forget(header.id, in: &txn)

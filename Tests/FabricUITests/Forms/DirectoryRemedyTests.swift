@@ -69,8 +69,12 @@ struct DirectoryRemedyTests {
         #expect(page.searchBox?.text == "unsubmitted draft")
     }
 
-    /// A guest-only refusal has a plain explanation and does not offer an action the directory cannot honour.
-    @Test func guestRefusalExplainsWhyWithoutAnAccountAction() async throws {
+    /// A guest's refused directory says why, centred in 13 pt, with Create Account… under it when the window can open
+    /// the upgrade, and no button when it cannot (DESIGN 3.16.1's guest state; C-20: the refusal omitted Create Account,
+    /// its fix of 11-22 had kept it out). Fails if the button is missing with an upgrade to open, shown without one, or
+    /// does not open it.
+    @Test(arguments: [true, false])
+    func guestRefusalExplainsWhyAndOffersCreateAccountWhenItCan(canUpgrade: Bool) async throws {
         // Arrange
         let server = try ServerName("private.example.org")
         var script = ScriptedRoomGateways.Script()
@@ -78,7 +82,8 @@ struct DirectoryRemedyTests {
         let capabilities = LiveCapabilities(AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded)))
         let model = DirectoryModel(directory: ScriptedRoomGateways(script), capabilities: capabilities, time: ManualTimeSource().timeSource)
         let page = DirectoryPageController(model: model, server: server.rawValue, placement: .window(CGSize(width: 820, height: 640)))
-        page.createAccount = {}
+        var upgrades = 0
+        page.createAccount = canUpgrade ? { upgrades += 1 } : nil
         let window = DirectoryPointerTests.window(for: page)
         defer { window.close() }
         await model.settled()
@@ -87,11 +92,12 @@ struct DirectoryRemedyTests {
         DirectoryPointerTests.apply(page, in: window)
         let fields = DirectoryPointerTests.views(of: NSTextField.self, in: page.view)
         let text = try #require(fields.first { $0.stringValue == RoomCopy.notice(.hiddenFromGuests(server)) })
-        let actions = DirectoryPointerTests.views(of: FormButton.self, in: page.view)
+        let upgrade = DirectoryPointerTests.views(of: FormButton.self, in: page.view).first { $0.title == FormsCopy.createAccount }
+        upgrade?.performClick(nil)
 
         // Assert
         #expect(text.font?.pointSize == 13 && text.alignment == .center)
-        #expect(actions.allSatisfy { $0.title != FormsCopy.createAccount })
+        #expect((upgrade != nil) == canUpgrade && upgrades == (canUpgrade ? 1 : 0))
         #expect(DirectoryPointerTests.views(of: FormWeatherLine.self, in: page.view).isEmpty)
     }
 

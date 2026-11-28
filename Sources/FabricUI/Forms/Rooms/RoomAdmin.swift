@@ -1,5 +1,6 @@
 internal import FabricAPI
-internal import FabricCore
+package import FabricCore
+package import Foundation
 package import FabricPresentation
 internal import FabricStrings
 package import FabricWork
@@ -25,6 +26,17 @@ nonisolated package enum RoomAdminFailure: Sendable, Equatable {
         case .localFault, .concurrentEditing, .preconditionFailed, .notConfirmed: self = .connection(.internalFault)
         }
     }
+
+    /// `init(_:)`, with the account limit the server refused for when the queued work kept it (C-303): its refusal then
+    /// keeps whether the limit can be raised and its page, so the forms can say so.
+    package init(_ reason: TerminalReason, limit: RefusalLimit?) {
+        guard case .rejected(let code) = reason, code.rawValue == "M_USER_LIMIT_EXCEEDED", let limit else {
+            self.init(reason)
+            return
+        }
+        let info = limit.info.map(LimitInfo.init(text:)) ?? .absent
+        self = .connection(.refused(.userLimitExceeded(UserLimit(info: info, upgrade: limit.raisable ? .raisable : .hard))))
+    }
 }
 
 /// The sentences for the failures of the room forms (ES 1.8.11).
@@ -45,6 +57,15 @@ nonisolated package enum RoomAdminCopy {
         case .connection(.refused(let kind)): accountLimit(failure, server: server) ?? refusal(kind)
         case .connection(let notice): AuthCopy.connection(notice)
         }
+    }
+
+    /// The page about the account limit a failure was refused for, an `http` or `https` URL the server sent
+    /// (`info_uri`, DESIGN 3.21.3's Learn More); nil for any other failure or a limit without one.
+    package static func limitPage(_ failure: RoomAdminFailure) -> URL? {
+        guard case .connection(.refused(.userLimitExceeded(let limit))) = failure, case .page(let url) = limit.info else {
+            return nil
+        }
+        return url
     }
 
     /// DESIGN 3.21.3's line for a request the server refused because the account reached a limit
