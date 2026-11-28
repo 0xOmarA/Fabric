@@ -115,7 +115,7 @@ struct LogExportRows: View {
             case .exporting:
                 PrefsStatusLine(LogExportCopy.exporting)
             case .finished(let url, .written) where purpose == .report:
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: PrefsStatusLine.buttonGap) {
                     PrefsStatusLine(LogExportCopy.reportSaved(file: url.lastPathComponent))
                     if let report {
                         PrefsButtonRow([
