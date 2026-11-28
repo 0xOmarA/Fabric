@@ -180,16 +180,22 @@ struct FormsRenders {
     }
 
     /// Browse Public Rooms as a page in the conversation card of the main window (3.16.1): the listing with every kind
-    /// of row, a search with no results, and a guest's page without the search field, light and dark; each render
-    /// reads the page's title, chip and band and what its state shows.
+    /// of row, a search with no results, a guest's page without the search field, and the first read's failures no
+    /// picture showed before (C-159: the server out of reach, a server error, a server that hides its directory from
+    /// guests), light and dark; each render reads the page's title, chip and band and what its state shows.
     @Test func directoryPageRendersInTheConversationCard() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "forms")
         let rooms = FormsRenderFixtures.directoryRooms()
-        let cases: [(state: String, guest: Bool, search: String, words: [String])] = [
-            ("directory-list", false, "", ["Browse Public Rooms", "on example.org", "Climbing Club", "1,204 members", "Ask to Join", "View", "Have an address?"]),
-            ("directory-no-results", false, "zzz", ["Browse Public Rooms", "No Results", "Check the spelling or try a new search."]),
-            ("directory-guest", true, "", ["Browse Public Rooms", "on example.org", "Guest", "Have an address?"]),
+        let server = try ServerName("example.org")
+        let cases: [(state: String, guest: Bool, search: String, failure: DirectoryAnswer?, words: [String])] = [
+            ("directory-list", false, "", nil, ["Browse Public Rooms", "on example.org", "Climbing Club", "1,204 members", "Ask to Join", "View", "Have an address?"]),
+            ("directory-no-results", false, "zzz", nil, ["Browse Public Rooms", "No Results", "Check the spelling or try a new search."]),
+            ("directory-guest", true, "", nil, ["Browse Public Rooms", "on example.org", "Guest", "Have an address?"]),
+            ("directory-offline", false, "", .failed(.connection(.offline)), ["Browse Public Rooms", RoomAdminCopy.failure(.connection(.offline))]),
+            ("directory-failed", false, "", .failed(.connection(.serverUnavailable)),
+             ["Browse Public Rooms", RoomAdminCopy.failure(.connection(.serverUnavailable))]),
+            ("directory-guest-hidden", true, "", .hiddenFromGuests(server), ["Browse Public Rooms", GuestCopy.directoryHidden(server)]),
         ]
 
         // Act
@@ -199,7 +205,7 @@ struct FormsRenders {
             for entry in cases {
                 let access = AccountCapabilities(access: entry.guest ? .guest : .member, versions: .unknown(.notYetLoaded))
                 let model = DirectoryModel(
-                    directory: FormsRenderFixtures.Directory(rooms: entry.search.isEmpty ? rooms : []), capabilities: LiveCapabilities(access),
+                    directory: FormsRenderFixtures.Directory(rooms: entry.search.isEmpty ? rooms : [], failure: entry.failure), capabilities: LiveCapabilities(access),
                     time: scene.time.timeSource)
                 await scene.operate("scene.browse") {
                     let page = DirectoryPageController(model: model, server: "example.org")
@@ -511,14 +517,17 @@ enum FormsRenderFixtures {
         ]
     }
 
-    /// A directory listing `rooms` for an empty search and nothing for a search with terms; joins and knocks succeed.
+    /// A directory listing `rooms` for an empty search and nothing for a search with terms, or answering every search
+    /// with `failure`; joins and knocks succeed.
     struct Directory: RoomDirectorySearching {
         /// The rooms listed.
         let rooms: [PublicRoomSummary]
+        /// The answer to every search instead of a page, when given.
+        var failure: DirectoryAnswer?
 
-        /// The rooms for an empty search, none otherwise.
+        /// The rooms for an empty search, none otherwise, or the failure.
         func search(_ query: DirectoryQuery, since: String?) async -> DirectoryAnswer {
-            .page(DirectoryPage(rooms: query.text.isEmpty ? rooms : [], nextBatch: query.text.isEmpty ? "next" : nil))
+            failure ?? .page(DirectoryPage(rooms: query.text.isEmpty ? rooms : [], nextBatch: query.text.isEmpty ? "next" : nil))
         }
 
         /// Joined, or knocked for a knock room.
