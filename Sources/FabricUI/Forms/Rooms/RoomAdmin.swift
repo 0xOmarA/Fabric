@@ -32,12 +32,17 @@ nonisolated package enum RoomAdminFailure: Sendable, Equatable {
 /// The server's refusals that a room form can explain get their own sentence; every other failure falls back to the
 /// general sentence of `AuthCopy.connection`.
 nonisolated package enum RoomAdminCopy {
-    /// What a failure says.
+    /// What a failure says; an account limit says "your server".
     package static func failure(_ failure: RoomAdminFailure) -> String {
+        Self.failure(failure, server: "")
+    }
+
+    /// What a failure says; an account limit names `server`, the account's, where the caller knows it.
+    package static func failure(_ failure: RoomAdminFailure, server: String) -> String {
         switch failure {
         case .storage: "Fabric could not save this on your Mac."
         case .heldNoConnection: L10n.roomAdminHeldNoConnection()
-        case .connection(.refused(let kind)): accountLimit(failure, server: "") ?? refusal(kind)
+        case .connection(.refused(let kind)): accountLimit(failure, server: server) ?? refusal(kind)
         case .connection(let notice): AuthCopy.connection(notice)
         }
     }

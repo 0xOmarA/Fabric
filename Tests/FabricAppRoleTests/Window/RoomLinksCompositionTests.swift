@@ -175,9 +175,10 @@ struct RoomLinksCompositionTests {
     }
 
     /// A join the server refuses because the account reached a limit (`M_USER_LIMIT_EXCEEDED`) says so under the
-    /// attempted Join, with no Try Again, which would be refused again (DESIGN 3.21.3; C-303: a general refusal with Try
-    /// Again). Fails if the general sentence shows or Try Again is offered.
-    @Test func previewJoinRefusedForAnAccountLimitSaysSoWithoutTryAgain() async throws {
+    /// attempted Join, naming the account's server, with no Try Again, which would be refused again (DESIGN 3.21.3;
+    /// C-303: a general refusal with Try Again). Fails if the general sentence or "your server" shows or Try Again is
+    /// offered.
+    @Test func previewJoinRefusedForAnAccountLimitNamesTheServerWithoutTryAgain() async throws {
         // Arrange
         let open = try await Self.previewOfElsewhere(joinAnswer: (403, #"{"errcode":"M_USER_LIMIT_EXCEEDED","error":"Too many rooms.","can_upgrade":false}"#))
         let preview = Self.preview(in: open)
@@ -189,10 +190,11 @@ struct RoomLinksCompositionTests {
         }
         let attempt = preview?.attempt
         let retry = preview?.actionButton.isHidden == false
+        let server = open.account.userId.server.rawValue
         await open.close()
 
         // Assert
-        #expect(attempt == .refused("You've reached a limit on your server.", retry: false), "\(String(describing: attempt))")
+        #expect(attempt == .refused("You've reached a limit on \(server).", retry: false), "\(String(describing: attempt))")
         #expect(!retry)
     }
 

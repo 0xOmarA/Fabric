@@ -229,17 +229,17 @@ struct RoomFormSheetsTests {
         #expect(gateways.asked == ["invite @ava:example.org"])
     }
 
-    /// An invitation the server refuses because the account reached a limit says so in the person's result row, with no
-    /// Try Again, which would be refused again (DESIGN 3.21.3; C-303); any other failure keeps its Try Again. Fails if the
-    /// limit's row offers Try Again or says the general refusal.
-    @Test func anInvitationRefusedForAnAccountLimitOffersNoTryAgain() async throws {
+    /// An invitation the server refuses because the account reached a limit says so in the person's result row, naming
+    /// the account's server, with no Try Again, which would be refused again (DESIGN 3.21.3; C-303); any other failure
+    /// keeps its Try Again. Fails if the limit's row offers Try Again, says the general refusal or says "your server".
+    @Test func anInvitationRefusedForAnAccountLimitNamesTheServerAndOffersNoTryAgain() async throws {
         // Arrange
         let limit = RoomAdminFailure.connection(.refused(.unrecognizedCode(try ErrorCode("M_USER_LIMIT_EXCEEDED"))))
         var script = ScriptedRoomGateways.Script()
         script.invite = { _ in .failed(limit) }
         let gateways = ScriptedRoomGateways(script)
         let model = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
-        let sheet = InviteSheetController(model: model, title: InviteTitle(name: "lobby", glyph: .number)) {}
+        let sheet = InviteSheetController(model: model, title: InviteTitle(name: "lobby", glyph: .number), server: "example.org") {}
         _ = NSWindow(contentViewController: sheet)
 
         // Act
@@ -252,7 +252,7 @@ struct RoomFormSheetsTests {
 
         // Assert
         #expect(!titles.contains(FormsCopy.tryAgain), "\(titles)")
-        #expect(words.contains { $0.hasPrefix("You've reached a limit on") }, "\(words)")
+        #expect(words.contains("You've reached a limit on example.org."), "the account's server is named: \(words)")
     }
 
     /// Suggestions show the user ID only for people whose name another suggestion shares, and for people with no name

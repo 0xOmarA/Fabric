@@ -215,7 +215,8 @@ package final class InviteSheetController: FormSheetController {
         case .result(let result):
             let model = model
             row = InviteResultRow(
-                result, name: name, hint: invitee.user.map(model.hints.hint(for:)) ?? .none, photo: avatar, avatars: avatars, room: model.room
+                result, name: name, hint: invitee.user.map(model.hints.hint(for:)) ?? .none, photo: avatar, avatars: avatars, room: model.room,
+                server: server
             ) { model.retryFailed(invitee) }
         case .pending(let active):
             row = InviteResultRow(pending: invitee, active: active, name: name, photo: avatar, avatars: avatars, room: model.room)
@@ -321,9 +322,9 @@ private final class InviteResultRow: NSView {
     /// Retries the single person this row represents.
     private let retry: (() -> Void)?
 
-    /// A row for `result`.
+    /// A row for `result`; an account limit names `server`, the account's (DESIGN 3.21.3).
     init(_ result: InviteResult, name: String?, hint: InviteHint, photo: MxcUri?, avatars: (any RoomAvatarImages)?, room: RoomId,
-         retry: @escaping () -> Void) {
+         server: String, retry: @escaping () -> Void) {
         self.retry = retry
         super.init(frame: .zero)
         var trailing: [NSView] = []
@@ -343,9 +344,10 @@ private final class InviteResultRow: NSView {
             trailing = [FormKit.label(RoomCopy.emailRefusal(refusal), font: FormKit.metaFont, ink: .metaText, lines: 2), button]
         case .alreadyMember?:
             trailing = [FormKit.label(FormsCopy.alreadyMember, font: FormKit.metaFont, ink: .metaText)]
-        case .failed(let failure)? where RoomAdminCopy.accountLimit(failure, server: "") != nil:
-            // An account limit would be met again: its line alone, no Try Again (DESIGN 3.21.3, C-303).
-            trailing = [FormKit.label(RoomAdminCopy.failure(failure), font: FormKit.metaFont, ink: .metaText, lines: 2)]
+        case .failed(let failure)? where RoomAdminCopy.accountLimit(failure, server: server) != nil:
+            // An account limit would be met again: its line alone, naming the server, no Try Again (DESIGN 3.21.3, C-303).
+            let limit = RoomAdminCopy.accountLimit(failure, server: server) ?? RoomAdminCopy.failure(failure)
+            trailing = [FormKit.label(limit, font: FormKit.metaFont, ink: .metaText, lines: 2)]
         case .failed(let failure)?:
             let button = FormKit.button(FormsCopy.tryAgain, style: .smallOutlined, height: InviteResultRowLayout.retryHeight)
             button.refusesFirstClick = true
