@@ -359,7 +359,8 @@ struct WindowHeaderPeopleTests {
 
     /// The profile menu's presence line and Show When I'm Online follow the choice as read: shown is "Online" and
     /// checked, hidden "Offline" and unchecked, and a choice not read yet or unreadable claims neither, its item unchecked
-    /// and disabled.
+    /// and disabled; an unreadable one says so in the presence line, in Settings' words (C-287: the disabled item stood
+    /// with nothing saying why).
     @Test func profileMenuClaimsNoPresenceItHasNotRead() {
         // Arrange
         let visibilities: [OnlineVisibility] = [.shown, .hidden, .notRead, .unreadable]
@@ -371,7 +372,7 @@ struct WindowHeaderPeopleTests {
         #expect(shown[0] == ProfileMenuPresence(line: "Online", checked: true, isKnown: true))
         #expect(shown[1] == ProfileMenuPresence(line: "Offline", checked: false, isKnown: true))
         #expect(shown[2] == ProfileMenuPresence(line: nil, checked: false, isKnown: false))
-        #expect(shown[3] == ProfileMenuPresence(line: nil, checked: false, isKnown: false))
+        #expect(shown[3] == ProfileMenuPresence(line: AccountFormCopy.presenceUnreadable, checked: false, isKnown: false))
     }
 
     /// The rail's own avatar shows the account's presence as Slack's does (3.3.4): online while the account shows its
