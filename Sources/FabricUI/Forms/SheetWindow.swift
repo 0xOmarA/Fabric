@@ -33,6 +33,10 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
     private var presentedScrim: ModalScrimView?
     /// Follows the main window's size while the sheet shows at once.
     private var presentedResize: NotificationObservation?
+    /// The dim over this sheet's page while a form shows over it as AppKit's sheet (Add People over the details sheet).
+    private var formScrim: ModalScrimView?
+    /// The forms shown over this sheet as AppKit's sheets, shown or queued: the dim stays while any is.
+    private var dimmedFor: [ObjectIdentifier] = []
 
     /// Routes a configured key to the active sheet's controls.
     override package func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -104,15 +108,40 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
             present(over: parent, ended: ended)
             return
         }
-        guard let ended else {
-            parent.beginSheet(self)
-            return
-        }
-        parent.beginSheet(self) { response in
+        // A form over a sheet dims the sheet under it, as that sheet dims the main window: in dark the two cards are a
+        // few levels apart, so the form's edge was hard to find over the details page (C-430).
+        let under = parent as? SheetWindow
+        under?.dim(for: self)
+        let key = ObjectIdentifier(self)
+        parent.beginSheet(self) { [weak under] response in
             MainActor.assumeIsolated {
-                ended(response)
+                under?.undim(for: key)
+                ended?(response)
             }
         }
+    }
+
+    /// Dims this sheet's page for `sheet`, a form shown over it as AppKit's sheet.
+    private func dim(for sheet: NSWindow) {
+        dimmedFor.append(ObjectIdentifier(sheet))
+        guard formScrim == nil, let page = contentView else {
+            return
+        }
+        let scrim = ModalScrimView()
+        scrim.frame = page.bounds
+        scrim.autoresizingMask = [.width, .height]
+        page.addSubview(scrim, positioned: .above, relativeTo: nil)
+        formScrim = scrim
+    }
+
+    /// Takes the dim away once no form it was for shows over this sheet.
+    private func undim(for sheet: ObjectIdentifier) {
+        dimmedFor.removeAll { $0 == sheet }
+        guard dimmedFor.isEmpty else {
+            return
+        }
+        formScrim?.removeFromSuperview()
+        formScrim = nil
     }
 
     /// Shows the sheet over `shell` in this turn: the dim over the whole window (title bar and toolbar too), then the sheet as its child, centred
@@ -192,6 +221,7 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
             shown.dismissPresented(returnCode)
             return
         }
+        undim(for: ObjectIdentifier(sheet))
         super.endSheet(sheet, returnCode: returnCode)
     }
 
