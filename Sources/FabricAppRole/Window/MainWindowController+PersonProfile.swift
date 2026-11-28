@@ -390,11 +390,12 @@ extension MainWindowController {
         let landing = profileCardRead
         let me = session.surface.account.userId
         let account = session.capabilities.current
-        let report = session.surface.ephemeral.snapshot().presence[user]
+        let relay = session.surface.ephemeral
         let readers = session.surface.readers
         let links = session.surface.links
         let guest = account.tokenAccess == .guest
         let room = clicked ?? session.shownRoom
+        let extras = askCardExtras(of: user, in: session, guest: guest)
         session.ui.spawn { [weak self, weak session, weak host] ui in
             // Read again once when the store was busy for a moment: a failed read shows the bare user ID and no seal (Y-57).
             let read = await StoreReadRetry.once {
@@ -423,8 +424,13 @@ extension MainWindowController {
                 name = shown
             }
             let photo = stored?.photo.uri
+            await self.waitForTheCardsExtras(extras)
+            guard self.session === session, self.details.cardReading == reading, session.shownRoom == origin.room else {
+                return
+            }
+            let report = relay.snapshot().presence[user]
             let presence = Self.presenceMark(of: report, guest: guest)
-            let local = self.details.owner === session ? self.localTime(of: user)?.time : nil
+            let local = Self.localTime(in: extras.zone, at: TimeFormatter.date(of: self.parts.echoClock.now()), locale: self.parts.locale)?.time
             // The person's role in the conversation the card opened from, as the Members list words it (C-431).
             let role: String? =
                 switch read?.2 {
@@ -485,6 +491,52 @@ extension MainWindowController {
     /// The steps of the profile card's wait for its photo, and each step's length: the loading wait at most (C38,
     /// 150 ms), after which the card shows with the default avatar and takes the photo when it comes.
     static let cardPhotoWait = (steps: 15, step: Duration.milliseconds(10))
+
+    /// Asks, as the card of `user` opens, for what the window does not hold yet: their presence when sync never reported
+    /// it (none for a guest's account, PN 10) and the time zone their profile shares when no open details read it (C-431,
+    /// C-337); the card waits for both as long as for its photo, and a later card finds them held.
+    private func askCardExtras(of user: UserId, in session: AccountSession, guest: Bool) -> ProfileCardExtras {
+        let extras = ProfileCardExtras()
+        let reads = session.surface.presence
+        if guest || session.surface.ephemeral.snapshot().presence[user] != nil {
+            extras.presenceAnswered = true
+        } else {
+            session.ui.spawn { _ in
+                _ = await reads.refresh(user)
+                extras.presenceAnswered = true
+            }
+        }
+        if details.owner === session, let zone = details.timeZones[user] {
+            extras.zone = zone
+            extras.zoneAnswered = true
+        } else {
+            session.ui.spawn { [weak self, weak session] _ in
+                if let session, case .found(let zone) = await session.sharedTimeZone(of: user) {
+                    extras.zone = zone
+                    if let self, self.details.owner === session {
+                        self.details.timeZones[user] = zone
+                    }
+                }
+                extras.zoneAnswered = true
+            }
+        }
+        return extras
+    }
+
+    /// Waits until both of the card's reads in `extras` were answered, for `cardPhotoWait` at most.
+    private func waitForTheCardsExtras(_ extras: ProfileCardExtras) async {
+        let clock = OpenedClock.continuous(of: parts.time)
+        for _ in 0..<Self.cardPhotoWait.steps {
+            if extras.presenceAnswered, extras.zoneAnswered {
+                return
+            }
+            do throws(CancellationError) {
+                try await clock.sleep(for: Self.cardPhotoWait.step)
+            } catch {
+                return
+            }
+        }
+    }
 
     /// Waits until `card` shows its person's photo, for `cardPhotoWait` at most.
     private func waitForTheCardsPhoto(_ card: ProfileCardController) async {
@@ -751,4 +803,16 @@ struct PrefetchedPerson {
 final class PhotoArrival {
     /// The first image delivered, if any.
     var image: CGImage?
+}
+
+/// What a profile card asked for as it opened (`askCardExtras`): whether the presence read was answered, and the time
+/// zone the person's profile shares once read.
+@MainActor
+private final class ProfileCardExtras {
+    /// Whether the person's presence is held or was asked and answered.
+    var presenceAnswered = false
+    /// Whether the time zone was found held or was asked and answered.
+    var zoneAnswered = false
+    /// The time zone the person's profile shares, when one was found.
+    var zone: SharedTimeZone?
 }
