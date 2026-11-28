@@ -86,6 +86,8 @@ package struct EngineVideoSurfaces: CallVideoSurfaces {
             let layer = AVCaptureVideoPreviewLayer(session: capture)
             layer.videoGravity = .resizeAspectFill
             return layer
+        case .frames(let layer):
+            return layer
         case .unavailable:
             return nil
         }
