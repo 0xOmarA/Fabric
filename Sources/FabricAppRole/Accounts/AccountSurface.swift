@@ -130,10 +130,11 @@ nonisolated package struct AccountSurface: Sendable {
     }
 
     /// A preview of rooms the account has not joined (ES 1.8.1, `room_previews.md`): summaries and peeks through the
-    /// account's directory reader, whose summary request follows the server's versions, held in memory only.
+    /// account's directory reader, whose summary request follows the server's versions, held in memory only; its reads
+    /// count in the account's census.
     @MainActor
     package func makeRoomPreview() -> RoomPreviewModel {
-        RoomPreviewModel(source: DirectoryReaderPreviews(reader: links.directory), time: time)
+        RoomPreviewModel(source: DirectoryReaderPreviews(reader: links.directory), time: time, census: feed.census)
     }
 
     /// The rooms the account shares with `user` (Shared Conversations, ES 1.8.1, `mutual_rooms.md`; R045, R091): the store's
