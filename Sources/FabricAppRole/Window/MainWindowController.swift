@@ -4,7 +4,7 @@ package import FabricCore
 package import FabricPresentation
 internal import FabricAPI
 internal import FabricMedia
-internal import FabricRuntime
+package import FabricRuntime
 internal import FabricRichText
 internal import FabricStore
 internal import FabricStrings
@@ -108,7 +108,7 @@ package final class MainWindowController: NSWindowController {
         }
     }
     /// Each signed-in account's Dock badge value as the Dock last read it, which the account tile's menu shows (3.19).
-    var accountBadges: [AccountKey: BadgeValue] = [:]
+    package var accountBadges: [AccountKey: BadgeValue] = [:]
     /// Each open account's own photo as its profile names it: the subscription to its picture and the picture once
     /// decoded, which the rail's own avatar and the account and profile menus show (3.3.4, 3.19).
     package internal(set) var ownPhotos: [AccountKey: OwnPhotoShown] = [:]
