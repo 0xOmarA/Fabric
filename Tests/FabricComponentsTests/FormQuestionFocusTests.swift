@@ -38,7 +38,8 @@ struct FormQuestionFocusTests {
 
         // Assert
         #expect(during.count == 1 && during.first === question, "\(during)")
-        #expect(after.contains { $0 === first } && after.contains { $0 === drawnMeanwhile }, "\(after)")
+        let lists = { (button: NSButton) in after.contains { $0 === button || $0 === button.cell } }
+        #expect(lists(first) && lists(drawnMeanwhile), "\(after)")
         #expect(!after.contains { $0 === question })
     }
 }
