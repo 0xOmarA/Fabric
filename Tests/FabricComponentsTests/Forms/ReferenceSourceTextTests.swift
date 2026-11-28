@@ -20,13 +20,22 @@ struct ReferenceSourceTextTests {
         layout.ensureLayout(for: container)
         let shown = view.shownText as NSString
         var endings: [String] = []
-        layout.enumerateLineFragments(forGlyphRange: layout.glyphRange(for: container)) { _, _, _, glyphs, _ in
-            var index = layout.characterIndexForGlyph(at: glyphs.upperBound - 1)
+        func character(before glyph: Int) -> String {
+            var index = layout.characterIndexForGlyph(at: glyph - 1)
             while index > 0, shown.substring(with: NSRange(location: index, length: 1)) == "\u{200B}" {
                 index -= 1
             }
-            endings.append(shown.substring(with: NSRange(location: index, length: 1)))
+            return shown.substring(with: NSRange(location: index, length: 1))
         }
+        var lineTop: CGFloat?
+        for glyph in 0..<layout.numberOfGlyphs {
+            let top = layout.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container).minY
+            if let lineTop, top > lineTop {
+                endings.append(character(before: glyph))
+            }
+            lineTop = top
+        }
+        endings.append(character(before: layout.numberOfGlyphs))
         let copied = view.copied(NSRange(location: 0, length: shown.length))
 
         // Assert
