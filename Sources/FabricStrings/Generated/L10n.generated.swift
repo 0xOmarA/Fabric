@@ -8052,6 +8052,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Keyboard Shortcuts Settings group for commands available across the app.
     case shortcutScopeApplication
 
+    /// The sidebar's notice when a space's conversations could not be read: the list stays on what was open. The space's name as the rail shows it (N28M-18).
+    case roomListSpaceNotLoaded
+
+    /// The sidebar's notice when a space's conversations could not be read and the space has no name yet.
+    case roomListThisSpaceNotLoaded
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -19689,6 +19695,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutScopeApplication:
             return L10nTemplate(segments: [
                 .literal("Application"),
+            ])
+        case .roomListSpaceNotLoaded:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("’s conversations couldn’t be loaded. The list shows what you had open."),
+            ])
+        case .roomListThisSpaceNotLoaded:
+            return L10nTemplate(segments: [
+                .literal("This space’s conversations couldn’t be loaded. The list shows what you had open."),
             ])
         }
     }
@@ -42340,5 +42355,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutScopeApplication(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutScopeApplication, arguments: [])
+    }
+
+    /// The sidebar's notice when a space's conversations could not be read: the list stays on what was open. The space's name as the rail shows it (N28M-18).
+    ///
+    /// - Parameters:
+    ///   - space: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomListSpaceNotLoaded(space: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomListSpaceNotLoaded, arguments: [.user(space)])
+    }
+
+    /// The sidebar's notice when a space's conversations could not be read and the space has no name yet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomListThisSpaceNotLoaded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomListThisSpaceNotLoaded, arguments: [])
     }
 }

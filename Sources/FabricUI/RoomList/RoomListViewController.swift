@@ -81,6 +81,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package var displayedChanged: () -> Void = {}
     /// The current account's Explore Space action when it is available.
     package var exploreUnjoined: (RoomId) -> (() -> Void)? = { _ in nil }
+    /// The name a space goes by on the rail, for a notice about a space the list does not show (N28M-18).
+    package var spaceName: (RoomId) -> String? = { _ in nil }
     /// The observation of the clip view's scrolling, ended with the controller.
     private var scrollObservation: NotificationObservation?
     /// The observations of the table's and the clip view's frames, which recheck the mentions capsule.
@@ -878,6 +880,12 @@ package final class RoomListViewController: NSViewController, FrameClient {
         loadingRows = nil
     }
 
+    /// The notice's sentence when `space`'s conversations could not be read: the space by the name the rail gives it, or
+    /// "This space" before it has one (N28M-18: under a header naming the server, "this space" read as Home failing).
+    package func failedSpaceSentence(for space: RoomId) -> String {
+        spaceName(space).map { L10n.roomListSpaceNotLoaded(space: UserText($0)) } ?? L10n.roomListThisSpaceNotLoaded()
+    }
+
     /// Keeps the previous results usable and puts the retry above them when the requested space fails.
     private func updateScopedRetry(_ space: RoomId?) {
         guard isViewLoaded, failedScope?.space != space else { return }
@@ -889,9 +897,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
                 model?.refresh()
             }
             // On the sidebar in the list's own ink (N28M-11: the card's grey was barely readable on the purple pane); the
-            // list keeps what was open, and the sentence says so, since the rail stays on it too.
+            // list keeps what was open, and the sentence says so, since the rail stays on it too. The sentence names the
+            // space, as the header above names what is shown instead (N28M-18).
             let notice = makeInlineRetryNotice(
-                sentence: "This space’s conversations couldn’t be loaded. The list shows what you had open.", retry: retry,
+                sentence: failedSpaceSentence(for: space), retry: retry,
                 appearance: DesignAppearance(view.effectiveAppearance), ink: .theme(.listText))
             failedScope = (space, notice)
             view.addSubview(notice)
