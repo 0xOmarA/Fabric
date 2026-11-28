@@ -1,6 +1,7 @@
 import AppKit
 @testable import FabricAppRole
 import FabricCore
+import FabricPlatform
 import FabricPresentation
 import FabricSync
 import FabricTestScratchTesting
@@ -75,6 +76,38 @@ struct UnreadableFixSheetsCompositionTests {
         #expect(restore)
         #expect(setUp)
         #expect(settings == nil)
+    }
+
+    /// Set Up Recovery… from the foot, once its Continue started the action, shows the action's progress and result (the
+    /// new recovery key) in a sheet over the same window; Settings stays closed (C-429: the key appeared mid-page in a
+    /// separate Privacy & Security window, the main window giving up its keyboard).
+    @Test func setUpRecoveryFromTheFootEndsOverTheSameWindow() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let actions = try #require(open.composition.bannerActions)
+        actions.perform(.setUpRecovery)
+        await open.scene.settle { Self.shows(.setUpRecovery, in: open.window) }
+        let sheet = try #require(open.window.form?.window)
+        AssistiveClient.announce()
+        defer { AssistiveClient.withdraw() }
+        _ = await SwiftUIFormsAccessibilityTests.treesBuilt(in: sheet)
+
+        // Act
+        let pressed = SwiftUIFormsAccessibilityTests.find(in: sheet) { $0.role == "AXButton" && $0.label == SecurityCopy.confirm }?.perform("AXPress") ?? false
+        await open.scene.settle { if case .encryptionProgress? = open.window.form?.kind { true } else { false } }
+        let form = open.window.form
+        let settings = open.window.settings
+        await open.close()
+
+        // Assert
+        #expect(pressed)
+        guard case .encryptionProgress? = form?.kind else {
+            Issue.record("no progress sheet followed Continue: \(String(describing: form?.kind))")
+            return
+        }
+        #expect(form?.parent === open.window.window)
+        #expect(settings == nil, "Set Up Recovery's result was sent to Settings")
     }
 
     /// With New Group or Room's form up, Import Keys… opens nothing over it, which would replace it, and the window says so.

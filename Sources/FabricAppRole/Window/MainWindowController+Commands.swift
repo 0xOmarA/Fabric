@@ -857,6 +857,9 @@ package enum PresentedFormKind {
     /// An encryption input sheet (Enter Recovery Key…, Import Keys…, Set Up Recovery…) opened from an unreadable message's
     /// fix or the foot's reminder.
     case encryption(EncryptionSheet)
+    /// The progress and result of the action an encryption sheet began (a new recovery key among them), over the window
+    /// where it began (C-429).
+    case encryptionProgress
     /// Tags › New Tag… of a conversation (DESIGN 3.4.6).
     case newTag(room: RoomId)
 
@@ -869,15 +872,16 @@ package enum PresentedFormKind {
         case .invite: AppCopy.quitLosesInvitations
         case .report: AppCopy.quitLosesReport
         case .authentication, .reauthentication, .addAccount: AppCopy.quitCancelsAuthentication
-        case .activityLines, .managePacks, .encryption, .serverSupport, .newTag: nil
+        case .activityLines, .managePacks, .encryption, .encryptionProgress, .serverSupport, .newTag: nil
         }
     }
 
     /// Whether the form holds what the person typed or chose and would lose it if closed under them (New Room, Invite
-    /// People, Report): another sheet waits for it instead of closing it (S-B1).
+    /// People, Report), or shows what they must not miss (a new recovery key, C-429): another sheet waits for it instead
+    /// of closing it (S-B1).
     var holdsTypedText: Bool {
         switch self {
-        case .createRoom, .invite, .report, .addAccount: true
+        case .createRoom, .invite, .report, .addAccount, .encryptionProgress: true
         case .authentication, .reauthentication, .activityLines, .managePacks, .encryption, .serverSupport, .newTag: false
         }
     }
