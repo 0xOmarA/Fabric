@@ -313,6 +313,20 @@
 
 /* Settings › Agents: the activity sheet's button that reads older activity. */
 "agentsShowMore" = "Show More";
+
+/* Settings › Agents: the activity sheet's search field, which shows only the rows holding its words. */
+"agentsActivitySearch" = "Search activity";
+
+/* Settings › Agents: the activity sheet while its search reads older activity for rows holding the words. */
+"agentsActivitySearching" = "Searching older activity…";
+
+/* Settings › Agents: the activity sheet when no row of the whole log holds the search's words. */
+/* @args words:text */
+"agentsActivityNoMatch" = "No activity matches “%1$@”.";
+
+/* Settings › Agents: the activity sheet when no row read so far holds the search's words and older activity remains for Show More. */
+/* @args words:text */
+"agentsActivityNoMatchSoFar" = "No activity read so far matches “%1$@”.";
 /* An activity row's action that opens the conversation it names (Settings › Agents › Activity). */
 "agentsShowInConversation" = "Show in Conversation";
 

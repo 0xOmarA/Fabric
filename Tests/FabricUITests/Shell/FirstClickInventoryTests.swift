@@ -281,7 +281,7 @@ struct FirstClickInventoryTests {
         "AccountDepartureSheet.swift": (10, 3, "Sign Out of All Devices or Deactivate, the guest's Continue and Create New refuse; Cancel, Cancel Request, OK and Done take it"),
         "AccountForm.swift": (10, 5, "Sign Out or Remove Guest, Sign Out of All Devices, Deactivate, the password's Continue and Create Account refuse; Change Password…, Manage Account…, Try Again, Done and Cancel take it"),
         "AddContactSheet.swift": (5, 1, "the sheet's default button (send the code, verify the address others find you by) refuses; Add Email, Add Phone, Cancel and Resend take it"),
-        "AgentActivitySheet.swift": (8, 0, "Show Activity, Remove (asks first), Clear History (asks first), Done, Show More, Try Again and the system dialog's buttons: none acts for others"),
+        "AgentActivitySheet.swift": (9, 0, "Show Activity, Remove (asks first), Clear History (asks first), Done, Show More (under the rows, and beside a search that matched nothing yet), Try Again and the system dialog's buttons: none acts for others"),
         "AgentStepsSection.swift": (2, 1, "the ask card's Allow, which lets a connected program take a step for the person, refuses; Don't Allow takes it"),
         "AgentsPane.swift": (7, 1, "Allow for a connected program refuses; Don't Allow, Copy Setup, Review, Forget All (asks first) and Try Again take it"),
         "ConversationActivitySheet.swift": (3, 0, "Reset to Settings, Cancel and Save Changes: a conversation's activity choices are the account's own data, which nobody else sees"),
