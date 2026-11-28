@@ -252,7 +252,7 @@ package struct NotificationPermission {
             if badge == .neverAsked, addedOptions.claim() {
                 Log.notifications.notice("the Dock badge was never asked for; asking again for every option, which shows no prompt")
                 center.ask(for: sounds.authorizationOptions) { outcome in
-                    Log.notifications.notice("the request for the Dock badge answered \(String(describing: outcome), privacy: .public)")
+                    Log.notifications.notice("the request for the Dock badge answered \(cases: outcome)")
                 }
             }
         case .denied, .notDetermined:
