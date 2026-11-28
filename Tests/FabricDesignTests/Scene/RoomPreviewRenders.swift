@@ -138,8 +138,14 @@ private final class StatePreviews: RoomPreviewing {
     /// The answers.
     private let answers: Mutex<(summary: Result<RoomPreviewSummary, NetworkFailure>?, peek: Result<RoomPeek, NetworkFailure>?)>
 
+    /// A stream that never yields: a follow waits on it until the preview's task is cancelled.
+    private let quiet: AsyncStream<Void>
+    /// Keeps `quiet` open.
+    private let keepsQuiet: AsyncStream<Void>.Continuation
+
     init(summary: Result<RoomPreviewSummary, NetworkFailure>?, peek: Result<RoomPeek, NetworkFailure>?) {
         answers = Mutex((summary, peek))
+        (quiet, keepsQuiet) = AsyncStream<Void>.makeStream()
     }
 
     func summary(of target: RoomOrAlias, via: [ServerName]) async throws(NetworkFailure) -> RoomPreviewSummary {
@@ -155,7 +161,7 @@ private final class StatePreviews: RoomPreviewing {
 
     /// Nothing new arrives while the picture is taken; the wait ends when the preview closes.
     func peekNext(_ room: RoomId, from token: String) async throws(NetworkFailure) -> RoomPeek {
-        try? await Task.sleep(for: .seconds(3600))
+        for await _ in quiet {}
         throw .rejected(.notFound, status: 404)
     }
 }
