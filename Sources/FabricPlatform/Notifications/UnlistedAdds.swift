@@ -51,6 +51,15 @@ package struct UnlistedAdds: Sendable {
         return listed + adds.values.map(\.notification).sorted { $0.identifier.rawValue < $1.identifier.rawValue }
     }
 
+    /// Whether an add of `identifier` younger than `grace` still waits for the center to list it at `now`: a replacement
+    /// of it given to the center before that listing is lost with the first add (C-221).
+    package func awaitsListing(_ identifier: NotificationIdentifier, at now: ClockReading) -> Bool {
+        guard let pending = adds[identifier] else {
+            return false
+        }
+        return pending.at.duration(to: now) < Self.grace
+    }
+
     /// How many adds wait to be listed (tests and diagnostics).
     package var count: Int {
         adds.count
