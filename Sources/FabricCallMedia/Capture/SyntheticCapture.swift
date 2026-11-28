@@ -3,7 +3,6 @@ internal import FabricVoIP
 internal import Foundation
 internal import os
 internal import QuartzCore
-internal import VideoToolbox
 internal import WebRTC
 
 /// Synthetic call video for tests and the host (ES 1.6.5 `VideoCapture.synthetic`): 30 frames a second of the
@@ -123,8 +122,7 @@ final class SyntheticCapture {
         let frame = RTCVideoFrame(buffer: RTCCVPixelBuffer(pixelBuffer: buffer), rotation: ._0, timeStampNs: timestamp)
         source.capturer(capturer, didCapture: frame)
         // A layer draws a picture, not a pixel buffer: the frame becomes one for the self view.
-        var picture: CGImage?
-        if VTCreateCGImageFromCVPixelBuffer(buffer, options: nil, imageOut: &picture) == noErr {
+        if let picture = SyntheticFrameSource.picture(of: buffer) {
             previewLayer.contents = picture
         }
         framesProduced += 1

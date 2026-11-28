@@ -1,4 +1,6 @@
+internal import CoreGraphics
 internal import CoreVideo
+internal import VideoToolbox
 internal import WebRTC
 
 /// The unsafe island of FabricCallMedia (backbone 1.6, ES E4): drawing the frame-counter picture into a new
@@ -62,6 +64,16 @@ enum SyntheticFrameSource {
             }
         }
         return buffer
+    }
+
+    /// The picture of `buffer` for the self view's layer, which draws pictures and not pixel buffers (A76); nil when
+    /// VideoToolbox cannot make one. Its out-parameter is written through an address, so it lives on this island.
+    static func picture(of buffer: CVPixelBuffer) -> CGImage? {
+        var picture: CGImage?
+        guard unsafe VTCreateCGImageFromCVPixelBuffer(buffer, options: nil, imageOut: &picture) == noErr else {
+            return nil
+        }
+        return picture
     }
 
     /// The counter shown by an I420 frame: the mean luma of a 3 × 3 patch at each cell's centre against the
