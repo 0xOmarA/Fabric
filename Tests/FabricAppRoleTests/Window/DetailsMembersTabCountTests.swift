@@ -1,4 +1,5 @@
 import FabricCore
+import FabricSync
 @testable import FabricAppRole
 import FabricUI
 import Testing
