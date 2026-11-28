@@ -191,14 +191,14 @@ nonisolated package enum TimelineRowMetrics {
     /// Measures the row and its reaction strip at the column width used by the text.
     package static func measure(
         of item: TimelineItem, textHeight: Double, textWidth: CGFloat, intro: TranscriptIntroState = .unknown, locale: Locale = .autoupdatingCurrent,
-        previews: CGFloat = 0, historyKeys: HistoryKeysLine? = nil, scale: TranscriptScale = .standard
+        previews: CGFloat = 0, historyKeys: HistoryKeysLine? = nil, scale: TranscriptScale = .standard, pollVoting: PollVoting = .denied
     ) -> TimelineRowMeasurement {
         let reactions = reactionLayout(of: item, textWidth: textWidth)
         let interactions = interactionsHeight(of: item, reactions: reactions)
         let blocks = interactions + failureBlock(of: item, textWidth: textWidth)
         let measured = heightOfRow(
             of: item, textHeight: textHeight, textWidth: textWidth, intro: intro, locale: locale, previews: previews, historyKeys: historyKeys,
-            blocks: blocks, interactions: interactions, scale: scale)
+            blocks: blocks, interactions: interactions, scale: scale, pollVoting: pollVoting)
         return TimelineRowMeasurement(height: measured, textWidth: textWidth, blocksHeight: blocks, reactions: reactions)
     }
 
@@ -213,7 +213,7 @@ nonisolated package enum TimelineRowMetrics {
     /// The body and the measured footer together give the row's total height.
     private static func heightOfRow(
         of item: TimelineItem, textHeight: Double, textWidth: CGFloat, intro: TranscriptIntroState, locale: Locale, previews: CGFloat,
-        historyKeys: HistoryKeysLine?, blocks: CGFloat, interactions: CGFloat, scale: TranscriptScale
+        historyKeys: HistoryKeysLine?, blocks: CGFloat, interactions: CGFloat, scale: TranscriptScale, pollVoting: PollVoting
     ) -> CGFloat {
         switch kind(of: item) {
         case .message:
@@ -246,7 +246,7 @@ nonisolated package enum TimelineRowMetrics {
             guard case .poll(let poll) = item.content else {
                 return eventHeight(of: item, body: noticeHeight, blocks: blocks, scale: scale)
             }
-            return eventHeight(of: item, body: mediaAbove + PollCard.height(of: poll, textWidth: textWidth), blocks: blocks, scale: scale)
+            return eventHeight(of: item, body: mediaAbove + PollCard.height(of: poll, textWidth: textWidth, voting: pollVoting), blocks: blocks, scale: scale)
         case .compact:
             if case .call(let call) = item.content, isCallStart(call) {
                 // A call's start is Slack's call row: its 36 pt tile from the avatar's top, as a run's first row.
