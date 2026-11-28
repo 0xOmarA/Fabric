@@ -46,6 +46,7 @@ suite ActionsRenders
 suite SendStatesRenders
 suite DockMenuRenders
 suite AccessibilityRenders
+suite DisplaySettingsRenders
 suite ThreadImageFitRenders
 suite SmallestTileRenders
 suite ComposerRenders
@@ -101,3 +102,4 @@ screen dock-menu/dock-menu.* The Dock menu: Not Delivered and Mentions at their 
 screen dock-menu/dock-menu-accounts.* The Dock menu's account submenu, an unreadable account dimmed with its reason
 screen s32/design-review.* Design Review with its message box at the smallest (11 pt) and the largest (30 pt) text step
 screen s32/design-review-thread.* Its thread in the right card at the smallest and the largest text step
+screen s3/shell-reduce-transparency.*,s3/shell-reduce-motion.*,s3/shell-differentiate-without-colour.* The main window under Reduce Transparency, Reduce Motion and Differentiate Without Colour, each alone
