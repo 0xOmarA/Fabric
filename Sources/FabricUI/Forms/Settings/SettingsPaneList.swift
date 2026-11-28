@@ -200,7 +200,9 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
         }
         table.committedChoice = chosen
         let next = SettingsListRow.rows(accounts: accounts, readable: readable, notices: notices)
-        if next != rows || accounts != self.accounts || badges != self.badges {
+        if next == rows, accounts == self.accounts, badges != self.badges {
+            redraw(badgesChangedFrom: self.badges, to: badges)
+        } else if next != rows || accounts != self.accounts || badges != self.badges {
             rows = next
             table.rows = next
             self.accounts = accounts
@@ -214,6 +216,25 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
             reloading = true
             table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
             reloading = false
+        }
+    }
+
+    /// Draws again only the pane rows whose badge changed from `old` to `new`, keeping every other row's view and its
+    /// hover (B-35: a count change reloaded the whole list).
+    private func redraw(badgesChangedFrom old: SettingsBadges, to new: SettingsBadges) {
+        badges = new
+        let indexes = IndexSet(rows.indices.filter { index in
+            if case .pane(let kind) = rows[index] { old.badge(of: kind) != new.badge(of: kind) } else { false }
+        })
+        guard !indexes.isEmpty, isViewLoaded else {
+            return
+        }
+        reloading = true
+        table.reloadData(forRowIndexes: indexes, columnIndexes: IndexSet(integer: 0))
+        reloading = false
+        // The row view is the row's accessibility element and keeps its own label, which the cell's reload leaves.
+        for index in indexes {
+            (table.rowView(atRow: index, makeIfNecessary: false) as? SettingsPaneRowView)?.read(as: rows[index], label: accessibilityLabel(of: rows[index]))
         }
     }
 
