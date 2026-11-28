@@ -1026,6 +1026,9 @@
 /* The text when the download failed on the network. */
 "mediaOpenNetwork" = "The file could not be downloaded. Check your connection and try again.";
 
+/* The text when the server says the file is gone (404 M_NOT_FOUND): fetching it again cannot help. */
+"mediaOpenGone" = "This file is no longer on the server.";
+
 /* The text when the server refused the file's size. */
 "mediaOpenTooLarge" = "The server refused the file because it is too large";
 

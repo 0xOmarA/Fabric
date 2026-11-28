@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricComponents
 package import AVKit
+internal import FabricAPI
 internal import FabricCallMedia
 package import FabricCore
 internal import FabricMedia
@@ -1043,6 +1044,7 @@ extension MediaOpenFailure {
         switch self {
         case .unavailable(let failure):
             switch failure {
+            case .network(.rejected(.notFound, status: _)): false
             case .network, .notYetUploaded, .awaitingUserAction, .storage: true
             case .tooLarge, .hashMismatch, .decryptionFailed, .unsupportedFormat, .tooManyPixels, .largerThanAllowed: false
             }
