@@ -591,24 +591,8 @@ struct SidebarListTests {
         #expect(views[0].titleColor == text && views[2].titleColor == text)
     }
 
-    /// Mistake (N28F-9): a call from a long name previewed as the transcript's sentence, both lines on the caller's name and
-    /// "started a video call" cut away at the row's end.
-    @Test func aCallFromALongNameSaysTheCallFirst() {
-        // Arrange
-        let caller = UserText("Bartholomew Montgomery-Fitzgerald of the Northern Office")
-
-        // Act
-        let video = RoomListText.preview(.event(.callStarted(.named(caller), video: true)))
-        let voice = RoomListText.preview(.event(.callStarted(.named(caller), video: false)))
-
-        // Assert
-        #expect(video.hasPrefix("Video call from "), "\(video)")
-        #expect(voice.hasPrefix("Call from "), "\(voice)")
-    }
-
     /// A latest membership change or call reads in the row's preview as its transcript row says it (DESIGN.md 3.4.4):
-    /// the account's own user as "You", anyone else by name, a call by its media; another person's call says the call
-    /// first, so a long name cut at the row's end never takes the words away (N28F-9).
+    /// the account's own user as "You", anyone else by name, a call by its media.
     @Test func latestEventLinesReadAsTheTranscriptSaysThem() {
         // Arrange
         let lines: [LatestEventLine] = [
@@ -623,7 +607,7 @@ struct SidebarListTests {
         #expect(
             previews == [
                 "\u{2068}You\u{2069} joined", "\u{2068}You\u{2069} left", "\u{2068}Ben Ortiz\u{2069} was invited",
-                "Video call from \u{2068}Ava Chen\u{2069}", "\u{2068}You\u{2069} started a call",
+                "\u{2068}Ava Chen\u{2069} started a video call", "\u{2068}You\u{2069} started a call",
             ])
     }
 

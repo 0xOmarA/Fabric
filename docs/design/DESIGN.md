@@ -9195,9 +9195,7 @@ from this conversation", with the reason on the second line in quotation
 marks, truncated at the tail), and a latest event the summary previews as
 nothing (DC 10.3), said as its transcript row says it: a member's join, an own
 leave, someone else's invitation and an unencrypted call invite ("You joined",
-"Ben Ortiz was invited", "You started a video call"; another person's call says
-the call first, "Video call from Ava Chen", so a long name cut at the row's end
-never takes the words away), so a conversation
+"Ben Ortiz was invited", "Ava Chen started a video call"), so a conversation
 with no message yet keeps its preview line, as every row of Slack's DMs list
 has (sidebar/009, 011). Check: `membershipChangesAndCallsAreDescribedInTheRoomList`,
 `latestEventLinesReadAsTheTranscriptSaysThem`.

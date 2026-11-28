@@ -72,17 +72,14 @@ nonisolated package enum RoomListText {
     }
 
     /// What a latest membership change or call says, as its transcript row does: "You joined", "Ben Ortiz was
-    /// invited", "You started a video call"; another person's call says the call first, "Video call from Ava Chen".
+    /// invited", "Ava Chen started a video call".
     package static func line(_ line: LatestEventLine) -> String {
         switch line {
         case .joined(let person): L10n.memberJoinedRoom(member: name(of: person))
         case .left(let person): L10n.memberLeftRoom(member: name(of: person))
         case .invited(let person): L10n.memberInvited(member: name(of: person))
-        case .callStarted(.you, video: false): L10n.timelineCallStarted(sender: name(of: .you))
-        case .callStarted(.you, video: true): L10n.timelineVideoCallStarted(sender: name(of: .you))
-        // Another person's call says the call first: a long name cut at the row's end keeps the words (N28F-9).
-        case .callStarted(.named(let caller), video: false): L10n.roomListCallFrom(caller: caller)
-        case .callStarted(.named(let caller), video: true): L10n.roomListVideoCallFrom(caller: caller)
+        case .callStarted(let person, video: false): L10n.timelineCallStarted(sender: name(of: person))
+        case .callStarted(let person, video: true): L10n.timelineVideoCallStarted(sender: name(of: person))
         case .verification(let request): VerificationLineText.sentence(of: request)
         }
     }
