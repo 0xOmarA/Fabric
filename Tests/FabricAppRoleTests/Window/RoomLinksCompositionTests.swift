@@ -224,7 +224,7 @@ struct RoomLinksCompositionTests {
     @Test func previewJoinRefusedForALimitWithAPageOffersLearnMore() async throws {
         // Arrange
         let open = try await Self.previewOfElsewhere(
-            joinAnswer: (403, #"{"errcode":"M_USER_LIMIT_EXCEEDED","error":"Too many rooms.","can_upgrade":false,"info_uri":"https://a.example/limits"}"#))
+            joinAnswer: (403, Self.limitWithPageAnswer))
         let preview = Self.preview(in: open)
         var opened: [URL] = []
         preview?.openPage = { opened.append($0) }
@@ -246,6 +246,9 @@ struct RoomLinksCompositionTests {
         #expect(learnMore != nil && opened == [URL(string: "https://a.example/limits")!], "\(opened)")
         #expect(!retry)
     }
+
+    /// A join refused for an account limit with its page.
+    static let limitWithPageAnswer = #"{"errcode":"M_USER_LIMIT_EXCEEDED","error":"Too many rooms.","can_upgrade":false,"info_uri":"https://a.example/limits"}"#
 
     /// The join path of the previewed room.
     static let elsewhereJoin = "/_matrix/client/v3/join/!elsewhere:a.example"

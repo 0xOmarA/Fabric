@@ -341,7 +341,7 @@ struct RoomCreationCompositionTests {
         open.scene.transport.answer(.get, "/_matrix/client/v3/joined_rooms", status: 200, body: #"{"joined_rooms":[]}"#)
         open.scene.transport.answer(
             .post, "/_matrix/client/v3/createRoom", status: 403,
-            body: #"{"errcode":"M_USER_LIMIT_EXCEEDED","error":"You have created too many rooms.","can_upgrade":true,"info_uri":"https://fabric.test/plans"}"#)
+            body: Self.raisableLimitAnswer)
         open.window.perform(.newRoom)
         let sheet = try #require(open.window.form?.window.contentViewController as? CreateRoomSheetController)
         var opened: [URL] = []
@@ -366,6 +366,10 @@ struct RoomCreationCompositionTests {
         #expect(texts.contains("You've reached a limit on fabric.test. This limit can be raised."), "\(texts)")
         #expect(learnMore != nil && opened == [URL(string: "https://fabric.test/plans")!], "\(opened)")
     }
+
+    /// A creation refused for an account limit that can be raised, with its page.
+    static let raisableLimitAnswer =
+        #"{"errcode":"M_USER_LIMIT_EXCEEDED","error":"You have created too many rooms.","can_upgrade":true,"info_uri":"https://fabric.test/plans"}"#
 
     /// The words of every text field under `view`.
     static func texts(in view: NSView) -> [String] {
