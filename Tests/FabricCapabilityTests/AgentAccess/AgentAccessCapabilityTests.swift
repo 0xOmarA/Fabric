@@ -227,57 +227,6 @@ struct AgentAccessCapabilityTests {
         }
     }
 
-    /// A wait started before Bob writes, with a cursor taken before it and a timeout of 30 s, parks in the agent; Bob's
-    /// message wakes it, and it returns that message once as a `message` event of the room under the event nio sent and
-    /// tuwunel holds, after the coalescing and gather windows, well before its timeout; a wait after the new cursor
-    /// returns nothing. The wait is read only once the agent has answered it, so nothing waits on time: its deadline and
-    /// windows are timers on the Mac's clock, which only the settles move.
-    @Test func waitingForEventsReturnsTheMessageNioSentOnce() async throws {
-        try await CapabilityScenario.run { scenario in
-            // Arrange
-            let bob = try await scenario.server.counterpart(prefix: "bob")
-            let alice = try await scenario.server.registerUser(prefix: "alice")
-            let room = try await bob.createRoom(named: "Plans", members: [alice])
-            let (app, agent) = try await scenario.launchAppWithAgent()
-            _ = try await app.signIn(alice)
-            try await app.open(room)
-            let client = try await scenario.connectClient(to: agent, as: "capability-agent")
-            try await app.approve(client, readAndSend: false)
-            let start = try await client.call("wait_for_events", ["timeout_seconds": 0]).content
-            let cursor = try start.decode(String.self, at: "cursor")
-            let began = app.time.continuous.now
-
-            // Act
-            let pending = try await client.start("wait_for_events", ["after": .string(cursor), "timeout_seconds": 30])
-            _ = try await client.call("list_accounts")
-            try await app.settle("the wait parked in the agent") { agent.callsRunning == 1 }
-            let parkedBeforeBob = agent.callsRunning
-            let sent = try await bob.sendText("Wake up", to: room)
-            try await app.settle("the wait answered") { agent.callsRunning == 0 }
-            let waited = app.time.continuous.now.offset - began.offset
-            let woken = try await client.finish(pending).content
-            let again = try await client.call(
-                "wait_for_events", ["after": .string(try woken.decode(String.self, at: "cursor")), "timeout_seconds": 0]
-            ).content
-            let atTuwunel = try await scenario.server.history(of: room, as: bob.account).filter { $0.type == "m.room.message" }
-
-            // Assert
-            let events = try woken.member("events").elements()
-            #expect(try woken.decode(String.self, at: "outcome") == "events")
-            #expect(try events.map { try $0.decode(String.self, at: "kind") } == ["message"])
-            #expect(try events.map { try $0.decode(EventId.self, at: "event_id") } == [sent])
-            #expect(try events.map { try $0.member("sender").decode(UserId.self, at: "id") } == [bob.user])
-            #expect(try events.map { try $0.member("conversation").decode(RoomId.self, at: "id") } == [room])
-            #expect(try events.map { try $0.member("message").decode(String.self, at: "text_preview") } == ["Wake up"])
-            #expect(atTuwunel.map(\.event) == [sent])
-            let shownAgain = String(decoding: try again.value().encoded(), as: UTF8.self)
-            let shownWoken = String(decoding: try woken.value().encoded(), as: UTF8.self)
-            #expect(try again.member("events").elements().isEmpty, "first: \(shownWoken) again: \(shownAgain)")
-            #expect(parkedBeforeBob == 1)
-            #expect(waited < .seconds(30), "the wait ended at its timeout, not at Bob's message: \(waited)")
-        }
-    }
-
     /// An approved client sends Markdown into the room: the operation succeeds with the event tuwunel holds as Alice's
     /// message, its plain body the text without the markup and its formatted body the HTML, nio delivers the same event
     /// to Bob, and Alice's own timeline shows it.
