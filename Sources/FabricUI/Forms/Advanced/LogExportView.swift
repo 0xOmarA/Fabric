@@ -86,15 +86,22 @@ struct LogExportRows: View {
     let purpose: LogExportPurpose
     /// What a saved report's buttons do; Report a Problem only.
     let report: LogReportActions?
+    /// Whether the save button stands in the sheet's footer beside Close (`LogExportFooterAction`), as the Help sheets
+    /// draw it, rather than above the explanation, as Settings › Advanced does.
+    let actionInFooter: Bool
     /// The window the rows are in, which the save panel is a sheet on.
     @State private var host = HostWindow()
 
     /// Keeps the same save flow in Settings and in both Help commands.
-    init(model: LogExportModel, chooser: any FileChoosing, purpose: LogExportPurpose = .export, report: LogReportActions? = nil) {
+    init(
+        model: LogExportModel, chooser: any FileChoosing, purpose: LogExportPurpose = .export, report: LogReportActions? = nil,
+        actionInFooter: Bool = false
+    ) {
         self.model = model
         self.chooser = chooser
         self.purpose = purpose
         self.report = report
+        self.actionInFooter = actionInFooter
     }
 
     /// The export's disclosure, followed on Report a Problem by what the report is for until a report is saved, whose own
@@ -110,6 +117,8 @@ struct LogExportRows: View {
     var body: some View {
         FormExplainedControl(placement: placement) {
             switch model.state {
+            case .idle where actionInFooter:
+                EmptyView()
             case .idle:
                 PrefsButtonRow([PrefsButton(purpose == .report ? LogExportCopy.reportButton : LogExportCopy.button) { model.begin(chooser: chooser, on: host.window) }])
             case .exporting(_, let share):
@@ -138,7 +147,31 @@ struct LogExportRows: View {
 
     /// The initial action includes its own lower inset.
     private var placement: FormExplainedControlPlacement {
-        model.state == .idle ? .action : .status
+        model.state == .idle && !actionInFooter ? .action : .status
+    }
+}
+
+/// The Help sheets' save button in their footer, after Close (C-137): the sheet reads its title, its words, then its
+/// buttons together at the trailing end, as every sheet of the app does. It shows while nothing was saved yet; the
+/// result's own actions then stand under its line.
+struct LogExportFooterAction: View {
+    /// The model whose state decides whether the button shows.
+    let model: LogExportModel
+    /// Picks the file.
+    let chooser: any FileChoosing
+    /// Which command opened the sheet.
+    let purpose: LogExportPurpose
+    /// The window the save panel is a sheet on.
+    @State private var host = HostWindow()
+
+    /// The button while the form waits for it.
+    var body: some View {
+        if model.state == .idle {
+            let title = purpose == .report ? LogExportCopy.reportButton : LogExportCopy.button
+            Button(title) { model.begin(chooser: chooser, on: host.window) }
+                .buttonStyle(PrefsButtonStyle.dialog(.primary)).fixedSize().accessibilityLabel(title)
+                .readFormWindow(host)
+        }
     }
 }
 

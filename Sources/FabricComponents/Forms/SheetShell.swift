@@ -139,7 +139,7 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
                 content.frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, SheetShellMetrics.exportRowInset)
                     .frame(width: size.width)
-                    .frame(minHeight: SheetShellMetrics.exportBodyHeight)
+                    .frame(minHeight: SheetShellMetrics.exportBodyHeight, alignment: .top)
             } else {
                 fittedBody(spacing: SheetShellMetrics.dialogSpacing)
                     .padding(.top, size == .verification ? SheetShellMetrics.verificationSubjectGap : SheetShellMetrics.dialogBodyGap)
@@ -196,6 +196,16 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
             } close: {
                 close
             }
+        } else if size == .logExport {
+            // The Help sheets draw their title too, at the rows' inset (C-137: an attached sheet shows no window title, so
+            // the title reached Accessibility only).
+            FormTitleBar(style: .sheet) {
+                heading
+            } close: {
+                close
+            }
+            .padding(.horizontal, SheetShellMetrics.exportRowInset)
+            .padding(.top, SheetShellMetrics.exportRowInset)
         }
     }
 }
