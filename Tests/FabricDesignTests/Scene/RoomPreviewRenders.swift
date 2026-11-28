@@ -4,18 +4,21 @@ import FabricCore
 import FabricPresentation
 import FabricProtocol
 import FabricStrings
+import FabricStore
 import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricTestTime
 import FabricUI
+import FabricWork
 import Observation
 import Synchronization
 import Testing
 
 /// The room preview page in the states no picture showed (C-102): the summary on its way, a room that is not
-/// world-readable, a peek that found no messages, a peek that failed, a room the account is banned from, and a summary
-/// that could not be read; light and dark, each sidecar reading the page's words.
+/// world-readable, a peek that found no messages, a peek that failed, a room the account is banned from, a summary
+/// that could not be read, and a Join refused for an account limit with and without the server's page (C-306); light
+/// and dark, each sidecar reading the page's words.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RoomPreviewRenders {
@@ -47,6 +50,9 @@ struct RoomPreviewRenders {
                 model.open(.room(Self.room), via: [])
                 if state.name != "loading" {
                     await Self.until { state.settled(model.state) }
+                }
+                if let attempt = state.attempt {
+                    page.show(attempt)
                 }
                 window.layoutIfNeeded()
                 page.view.layoutSubtreeIfNeeded()
@@ -81,9 +87,11 @@ struct RoomPreviewRenders {
         let shows: [String]
         let hides: [String]
         let offersJoin: Bool
+        /// The Join the page shows as pressed and answered, where the state has one.
+        var attempt: RoomPreviewJoinAttempt? = nil
     }
 
-    /// The six states.
+    /// The eight states.
     static var states: [State] {
         let closed = summary(worldReadable: false)
         let open = summary(worldReadable: true)
@@ -108,7 +116,26 @@ struct RoomPreviewRenders {
             State(name: "banned", summary: .success(banned), peek: nil, settled: shown, shows: [FormsCopy.banned], hides: peekLines, offersJoin: false),
             State(name: "summary-failed", summary: .failure(.rejected(.notFound, status: 404)), peek: nil, settled: failed,
                   shows: [], hides: peekLines, offersJoin: false),
+            // The same account limit refusing the Join, at the place it was pressed, with then without the server's
+            // page about it (C-306): Learn More beside the line only when the server sent one, and no Try Again in either:
+            // the action button stays hidden (`offersJoin`), though its hidden title may read "Try Again".
+            State(name: "join-refused-limit-learn-more", summary: .success(closed), peek: nil, settled: shown,
+                  shows: [limitLine, FormsCopy.learnMore], hides: [], offersJoin: false,
+                  attempt: .refused(limitRefusal(page: "https://example.org/plans"), server: "example.org")),
+            State(name: "join-refused-limit", summary: .success(closed), peek: nil, settled: shown,
+                  shows: [limitLine], hides: [FormsCopy.learnMore], offersJoin: false,
+                  attempt: .refused(limitRefusal(page: nil), server: "example.org")),
         ]
+    }
+
+    /// The line an account limit that can be raised says, naming the account's server.
+    static let limitLine = "You've reached a limit on example.org. This limit can be raised."
+
+    /// A join refused for an account limit that can be raised, with the server's page about it when `page` is given.
+    static func limitRefusal(page: String?) -> JoinRefusal {
+        JoinRefusal(
+            intent: .random(), reason: .rejected(try! ErrorCode("M_USER_LIMIT_EXCEEDED")), guest: .notGuestSpecific,
+            limit: RefusalLimit(raisable: true, info: page))
     }
 
     /// A summary of the room, world-readable or not, with the account's membership when it has one.
