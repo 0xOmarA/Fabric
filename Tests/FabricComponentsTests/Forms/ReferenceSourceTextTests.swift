@@ -21,9 +21,11 @@ struct ReferenceSourceTextTests {
         let shown = view.shownText as NSString
         var endings: [String] = []
         layout.enumerateLineFragments(forGlyphRange: layout.glyphRange(for: container)) { _, _, _, glyphs, _ in
-            let characters = layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
-            let line = shown.substring(with: characters).replacingOccurrences(of: "\u{200B}", with: "")
-            endings.append(String(line.suffix(1)))
+            var index = layout.characterIndexForGlyph(at: glyphs.upperBound - 1)
+            while index > 0, shown.substring(with: NSRange(location: index, length: 1)) == "\u{200B}" {
+                index -= 1
+            }
+            endings.append(shown.substring(with: NSRange(location: index, length: 1)))
         }
         let copied = view.copied(NSRange(location: 0, length: shown.length))
 
