@@ -6142,6 +6142,10 @@
 /* @args name:user */
 "detailsVerifyPerson" = "Verify %1$@…";
 
+/* The person page's row when the person's identity changed, after the account verified them or since it first saw them; the warning shield, no control beside it (Verify… follows). */
+/* @args name:user */
+"detailsIdentityChanged" = "%1$@'s identity changed.";
+
 /* The person page's row when one of their devices failed the check of its keys (EI 1.14); no control beside it. */
 "detailsWronglyListedOne" = "One of their devices has keys that don't check out, so it can't read what you send. Signing in again on it fixes it.";
 

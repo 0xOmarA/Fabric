@@ -1612,13 +1612,18 @@ package enum DetailsPlan {
             userID: peer.rawValue, isVerified: trust.isVerified, presence: presence, status: status, localTime: localTime, buttons: buttons, cards: cards)
     }
 
-    /// The person rows every profile of another person holds: Verify… while the account has not verified them, the
+    /// The person rows every profile of another person holds: a row saying their identity changed when it did (after
+    /// the account verified them or since it first saw them), Verify… while the account has not verified them, the
     /// static Verified row with the seal once it has (no second verification is offered), a row saying how many of their
     /// devices their server lists wrongly when it lists any (EI 1.14; nothing to press), and Shared Conversations.
     package static func personCards(
         name: String, account: AccountCapabilities, trust: PersonTrust = .unverified, serverUnavailable: Bool = false
     ) -> [DetailsCard] {
         var rows: [DetailsRow] = []
+        if trust.standing == .changed || trust.standing == .verificationBroken {
+            // Said as the composer and the timeline say it; nothing to press here, Verify… follows.
+            rows.append(.staticValue(symbol: .exclamationmarkShield, title: L10n.detailsIdentityChanged(name: UserText(name)), value: nil))
+        }
         if trust.isVerified {
             rows.append(.staticValue(symbol: .checkmarkSealFill, title: L10n.detailsVerified(), value: nil))
         } else if account.availability(of: .verifyOtherDevice) == .offered {
