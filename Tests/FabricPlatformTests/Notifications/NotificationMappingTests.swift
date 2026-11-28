@@ -114,8 +114,8 @@ struct NotificationMappingTests {
 
     /// A suite bundle's presenter never asks for the notification permission, which would raise the system prompt (no
     /// test raises one, docs/TESTING.md 2 "Devices"): its permission reads the center and answers from the permission as
-    /// it stands, granted while authorised, asking the center nothing. Only the shipping app's asks, for alerts and
-    /// sounds.
+    /// it stands, granted while authorised, asking the center nothing. Only the shipping app's asks, for alerts, sounds
+    /// and the Dock badge (E11: without the badge, macOS hides the badge once notifications are allowed).
     @Test func suiteBundleNeverAsksForThePermissionAndAnswersFromItsStanding() async throws {
         // Arrange
         let root = try TestScratch.newFolder(named: "bundles")
@@ -137,7 +137,7 @@ struct NotificationMappingTests {
         #expect(suiteAnswers == [.granted, .granted, .notGranted, .notGranted])
         #expect(suiteCenters.map(\.calls) == Array(repeating: ["standing"], count: 4))
         #expect(shippingAnswer == .notGranted)
-        #expect(shippingCenter.calls == ["ask alert, sound"])
+        #expect(shippingCenter.calls == ["ask alert, sound, badge"])
     }
 
     /// A request whose alert the person has not answered ends the moment its task is cancelled (a quit, a log out, a
@@ -159,7 +159,7 @@ struct NotificationMappingTests {
         let outcome = await asking.value
 
         // Assert
-        #expect(center.calls == ["ask alert, sound"])
+        #expect(center.calls == ["ask alert, sound, badge"])
         #expect(outcome == .abandoned)
     }
 
