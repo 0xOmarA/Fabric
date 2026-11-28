@@ -229,6 +229,35 @@ struct RoomFormSheetsTests {
         #expect(gateways.asked == ["invite @ava:example.org"])
     }
 
+    /// Add People's footer is an outlined Cancel, then Add in green, as the neighbouring creation sheets' footers (DESIGN
+    /// 3.17.3; C-84: Add stood alone, the title's × the only way out by pointer); Cancel closes the sheet and invites
+    /// nobody. Fails if Cancel is missing, comes after Add, is not outlined, or invites someone or leaves the sheet open.
+    @Test func addPeopleOffersCancelBesideAdd() async throws {
+        // Arrange
+        let gateways = ScriptedRoomGateways()
+        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
+        var closed = 0
+        let sheet = InviteSheetController(model: model, title: InviteTitle(name: "lobby", glyph: .number)) { closed += 1 }
+        _ = NSWindow(contentViewController: sheet)
+        sheet.prefill([PersonToken(user: try UserId("@ava:example.org"), name: "Ava")])
+        sheet.view.layoutSubtreeIfNeeded()
+        let buttons = Self.views(of: FormButton.self, in: sheet.view)
+        let cancel = try #require(buttons.first { $0.title == FormsCopy.cancel }, "\(buttons.map(\.title))")
+        let add = try #require(buttons.first { $0.title == FormsCopy.add })
+        let cancelX = cancel.convert(cancel.bounds, to: sheet.view).minX
+        let addX = add.convert(add.bounds, to: sheet.view).minX
+
+        // Act
+        cancel.performClick(nil)
+        await model.settled()
+
+        // Assert
+        #expect(cancelX < addX, "Cancel at \(cancelX), Add at \(addX)")
+        #expect(cancel.style == .outlined && add.style == .green)
+        #expect(closed == 1)
+        #expect(gateways.asked.isEmpty)
+    }
+
     /// Suggestions show the user ID only for people whose name another suggestion shares, and for people with no name
     /// (3.17.1).
     @Test func suggestionsShowTheUserIDOnlyWhereNamesCollide() throws {
