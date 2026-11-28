@@ -36,6 +36,8 @@ package struct CaptureAuthorizer: Sendable {
             return CapturePlan(audio: .receiveOnly, video: Self.deviceFree(plan.video))
         case .syntheticMicrophone:
             return CapturePlan(audio: plan.audio, video: Self.deviceFree(plan.video))
+        case .standInFeed:
+            return CapturePlan(audio: plan.audio, video: Self.standIn(plan.video))
         case .requestWhenNeeded:
             switch plan.audio {
             case .microphone: try await authorize(.microphone)
@@ -46,6 +48,16 @@ package struct CaptureAuthorizer: Sendable {
             case .screen, .synthetic, .none: break
             }
             return plan
+        }
+    }
+
+    /// The stand-in feed's video: a camera becomes the frame counter's frames, a screen the drawn bright window.
+    private static func standIn(_ video: VideoCapture) -> VideoCapture {
+        switch video {
+        case .camera: .synthetic(.frameCounter)
+        case .screen: .synthetic(.sharedScreen)
+        case .synthetic(let pattern): .synthetic(pattern)
+        case .none: .none
         }
     }
 

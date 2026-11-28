@@ -552,6 +552,38 @@ struct DirectoryAndSpaceTests {
         #expect(model.runningTasks == 0)
     }
 
+    /// After Join All, VoiceOver hears a joined row as joined, as the row draws it ("✓ Joined"), and a row whose join is
+    /// only queued without it (N28M-9). Mistake: the label kept the unjoined words after the row was drawn Joined.
+    @Test func aJoinedRowSaysJoinedToVoiceOver() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        var script = ScriptedRoomGateways.Script()
+        script.children = { _ in .page(SpaceChildrenPage(children: [Self.child(1), Self.child(2)], nextBatch: nil)) }
+        script.join = { room in room.rawValue == "!c1:example.org" ? .queued : .joined }
+        let model = SpaceExplorerModel(space: Self.id("!space:example.org"), browser: ScriptedRoomGateways(script), time: time.timeSource)
+        let page = SpaceBrowserPageController(model: model, spaceName: "Work", topic: nil)
+        _ = page.view
+        model.load()
+        await model.settled()
+        page.view.layoutSubtreeIfNeeded()
+        let before = try #require(page.roomRows.first { $0.room == "!c2:example.org" }?.accessibilityLabel())
+
+        // Act
+        model.joinAll()
+        await model.settled()
+        model.confirmJoinAll()
+        await model.settled()
+        await time.settle()
+        page.view.layoutSubtreeIfNeeded()
+        let queued = try #require(page.roomRows.first { $0.room == "!c1:example.org" }?.accessibilityLabel())
+        let joined = try #require(page.roomRows.first { $0.room == "!c2:example.org" }?.accessibilityLabel())
+
+        // Assert
+        #expect(!before.contains(FormsCopy.joined), "\(before)")
+        #expect(joined.contains(FormsCopy.joined), "\(joined)")
+        #expect(!queued.contains(FormsCopy.joined), "\(queued)")
+    }
+
     /// After Join All, a row says Joined only when the server answered its join: a join queued behind the server's
     /// limit says "Will be joined shortly" and offers no Join, as the report under the list counts it (C-153).
     @Test func aQueuedJoinIsNeverDrawnAsJoined() async throws {
@@ -656,6 +688,35 @@ struct DirectoryAndSpaceTests {
         #expect(!member.shown && !member.add, "\(member)")
         #expect(moderator.shown && moderator.add, "\(moderator)")
         #expect(asked == 1)
+    }
+
+    /// Join All's report is marked as what it says: "Joined 2 rooms." with a check mark, never the warning triangle of a
+    /// failure; a report naming a room that could not be joined keeps the triangle (N28M-2). Mistake: every report drawn
+    /// with the triangle, a success looking like a failure.
+    @Test(arguments: [false, true])
+    func joinAllsReportIsMarkedAsWhatItSays(oneFails: Bool) async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        var script = ScriptedRoomGateways.Script()
+        script.children = { _ in .page(SpaceChildrenPage(children: [Self.child(1), Self.child(2)], nextBatch: nil)) }
+        script.join = { room in oneFails && room.rawValue == "!c2:example.org" ? .failed(.connection(.refused(.forbidden))) : .joined }
+        let model = SpaceExplorerModel(space: Self.id("!space:example.org"), browser: ScriptedRoomGateways(script), time: time.timeSource)
+        let page = SpaceBrowserPageController(model: model, spaceName: "Work", topic: nil)
+        _ = page.view
+        model.load()
+        await model.settled()
+
+        // Act
+        model.joinAll()
+        await model.settled()
+        model.confirmJoinAll()
+        await model.settled()
+        await time.settle()
+        page.view.layoutSubtreeIfNeeded()
+        let line = try #require(DirectoryPointerTests.views(of: FormWeatherLine.self, in: page.view).first)
+
+        // Assert
+        #expect(line.symbol == (oneFails ? .exclamationmarkTriangle : .checkmark), "\(line.symbol)")
     }
 
     /// A failed load keeps the children and names the reason, and nothing is left running.

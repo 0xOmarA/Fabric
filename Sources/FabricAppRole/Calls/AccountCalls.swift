@@ -990,7 +990,7 @@ package final class WebRTCMedia: CallMediaMaking {
     /// The engine, once made.
     private var made: WebRTCCallEngine?
     /// The screen picker over the engine, once made.
-    private var picker: SystemScreenPicker?
+    private var picker: (any ScreenSharePicking)?
     /// The clocks the engine's statistics samples and synthetic frames tick on.
     private let time: TimeSource
     /// The devices and capture policy of the engine.
@@ -1006,9 +1006,17 @@ package final class WebRTCMedia: CallMediaMaking {
     package func media() -> CallMediaParts {
         let engine = made ?? WebRTCCallEngine(configuration: configuration, time: time)
         made = engine
-        let picker = picker ?? SystemScreenPicker(engine: engine)
+        let picker = picker ?? Self.picker(over: engine, configuration: configuration)
         self.picker = picker
         return CallMediaParts(engine: engine, surfaces: EngineVideoSurfaces(engine: engine), screens: EngineScreenContent(engine: engine), picker: picker)
+    }
+
+    /// The stand-in feed's picker in a copy launched with it, else the system's.
+    private static func picker(over engine: WebRTCCallEngine, configuration: CallMediaConfiguration) -> any ScreenSharePicking {
+        guard configuration.captureAccess == .standInFeed else {
+            return SystemScreenPicker(engine: engine)
+        }
+        return StandInScreenPicker(engine: engine)
     }
 }
 
@@ -1065,3 +1073,6 @@ package protocol ScreenSharePicking: AnyObject {
 
 /// The app's picker over `SCContentSharingPicker` is the one the account's calls open.
 extension SystemScreenPicker: ScreenSharePicking {}
+
+/// The stand-in feed's picker is the one a suite copy with the stand-in feed opens.
+extension StandInScreenPicker: ScreenSharePicking {}

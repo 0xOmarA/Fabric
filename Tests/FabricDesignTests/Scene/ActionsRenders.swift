@@ -4,6 +4,7 @@ import FabricJSON
 import FabricComponents
 import FabricAppRole
 import FabricCore
+import FabricE2EE
 import FabricPresentation
 import FabricStore
 import FabricSync
@@ -25,6 +26,56 @@ struct ActionsRenders {
     /// The corpus parts the renders seed: design-review's relations (the thread, the reactions, the edits and the rich
     /// reply) and row 11's account data, whose `m.recent_emoji` the hover bar's emoji come from.
     nonisolated static let parts: [CorpusPart] = [.designReview(.relations), .row(.accountData)]
+
+    /// Why? on a message this Mac cannot read, as its popover draws it (C-50: no render showed it), light and dark: the
+    /// sentence for a message sent before this Mac signed in, with Restore from Recovery Key where the account keeps its
+    /// keys, and for a key that has not arrived on an unverified Mac of an account without key storage, with its fix; each
+    /// on the card's own fill, as the popover draws it.
+    /// Mistake: an empty sentence, or the two causes worded alike.
+    @Test func whyPopoverRendersEachFix() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "actions-why")
+        let cases: [(String, UndecryptableReason, UndecryptableRemedies)] = [
+            ("why-restore", .sentBeforeThisDevice, UndecryptableRemedies(thisMac: .verified, keyStorage: true)),
+            ("why-not-received", .keyNotYetReceived, UndecryptableRemedies(thisMac: .unverified, keyStorage: false, noKeyStorage: true)),
+        ]
+
+        // Act
+        let run = try await DesignScene.run { scene in
+            var outputs: [RenderOutput] = []
+            var sentences: [String] = []
+            for (state, reason, remedies) in cases {
+                let why = UnreadableWhy(
+                    sentence: UndecryptableText.sentence(of: reason, remedies: remedies), fixes: UndecryptableText.fixes(of: reason, remedies: remedies))
+                sentences.append(why.sentence)
+                let content = UnreadableWhyController(why) { _ in }
+                content.view.layoutSubtreeIfNeeded()
+                let fitted = content.preferredContentSize == .zero ? content.view.fittingSize : content.preferredContentSize
+                let host = NSWindow(contentRect: NSRect(origin: .zero, size: fitted), styleMask: [.borderless], backing: .buffered, defer: true)
+                host.isReleasedWhenClosed = false
+                host.contentViewController = content
+                for appearance in RenderSet.a.appearances {
+                    await scene.operate("why.appearance") {
+                        host.appearance = NSAppearance(named: RenderAppearance.name(for: appearance, contrast: .standard))
+                        content.view.wantsLayer = true
+                        content.view.layer?.backgroundColor = FabricColor.resolved(.cardBackground, in: DesignAppearance(content.view.effectiveAppearance)).color.cgColor
+                        host.contentView?.layoutSubtreeIfNeeded()
+                    }
+                    let key = try RenderKey(
+                        surface: "s8", state: state, appearance: appearance,
+                        size: DesignSize(width: Int(fitted.width.rounded()), height: Int(fitted.height.rounded())))
+                    outputs.append(try await scene.render(RenderRequest(key: key), of: host, into: folder))
+                }
+                host.close()
+            }
+            return (outputs, sentences)
+        }
+
+        // Assert
+        let (outputs, sentences) = run.value
+        #expect(outputs.count == 4)
+        #expect(sentences.allSatisfy { !$0.isEmpty } && Set(sentences).count == 2, "\(sentences)")
+    }
 
     /// The conversation around the thread root, then the hover bar over the message with reactions, then the thread card
     /// open, light and dark: the pills, the replies bar and the hover bar's cells are drawn where the renders show them,

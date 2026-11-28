@@ -765,7 +765,9 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
         setAccessibilityElement(true)
         setAccessibilityRole(.row)
         let kind = direct ? nil : content.glyph == .number ? "public room" : "private room"
-        setAccessibilityLabel(([content.name, kind, FormsCopy.members(content.memberCount)].compactMap { $0 } + [content.topic, content.caption].compactMap { $0 }).joined(separator: ", "))
+        // A joined room says so as the row draws it ("✓ Joined"), after its name and kind (N28M-9).
+        let joined = content.joined ? FormsCopy.joined : nil
+        setAccessibilityLabel(([content.name, kind, joined, FormsCopy.members(content.memberCount)].compactMap { $0 } + [content.topic, content.caption].compactMap { $0 }).joined(separator: ", "))
         addSubview(focusRing)
     }
 

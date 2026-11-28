@@ -57,6 +57,13 @@ open class DetailsSectionTab: ActionButtonView {
         didSet { needsDisplay = true }
     }
 
+    /// The tab's cell takes a click anywhere in the tab's frame (B-118): a borderless button's own cell takes only its
+    /// title's ink, so a click on the underline's place, inside the tab, chose nothing.
+    override open class var cellClass: AnyClass? {
+        get { WholeFrameTabCell.self }
+        set {}
+    }
+
     /// Creates the measured tab from a gated section's name and status facts.
     package init(
         title: String, count: String?, upgrade: NSImage?, requestsWait: Bool, font: NSFont, countFont: NSFont,
@@ -140,5 +147,13 @@ open class DetailsSectionTab: ActionButtonView {
     override public func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         needsLayout = true
+    }
+}
+
+/// A tab's cell: a click anywhere in the cell's frame is on it and tracks, as on a bordered button.
+final class WholeFrameTabCell: NSButtonCell {
+    /// The whole frame is the content and the tracking area.
+    override func hitTest(for event: NSEvent, in cellFrame: NSRect, of controlView: NSView) -> NSCell.HitResult {
+        cellFrame.contains(controlView.convert(event.locationInWindow, from: nil)) ? [.contentArea, .trackableArea] : []
     }
 }

@@ -1,6 +1,9 @@
 package import AppKit
 
-/// The Files tab's 120–160 pt tile fit, including the vertical anchor used when the column count changes.
+/// The Files tab's tile grid: tiles keep their 160 pt side and the grid wraps, a column added only when another whole tile
+/// fits, so widening the tab never shrinks a tile (B-30: a fit stretched between 120 and 160 pt shrank them from 160 to
+/// 120 pt for one point of width); a tab narrower than one tile shows one tile its width. Includes the vertical anchor
+/// used when the column count changes.
 nonisolated package struct FileGridGeometry: Equatable {
     /// The calculated number of columns.
     package let columns: Int
@@ -10,16 +13,10 @@ nonisolated package struct FileGridGeometry: Equatable {
     /// Fits the grid inside the tab's two insets.
     package init(width: CGFloat) {
         let gap = FileEntryMetrics.gap
-        let range = FileEntryMetrics.tileSides
-        let available = max(width - 2 * FileEntryMetrics.tabInset, range.lowerBound)
-        var count = max(Int(((available + gap) / (range.upperBound + gap)).rounded(.up)), 1)
-        var measure = (available - gap * CGFloat(count - 1)) / CGFloat(count)
-        while measure < range.lowerBound, count > 1 {
-            count -= 1
-            measure = (available - gap * CGFloat(count - 1)) / CGFloat(count)
-        }
-        columns = count
-        side = min(measure.rounded(.down), range.upperBound)
+        let tile = FileEntryMetrics.tileSides.upperBound
+        let available = max(width - 2 * FileEntryMetrics.tabInset, 1)
+        columns = max(Int(((available + gap) / (tile + gap)).rounded(.down)), 1)
+        side = min(tile, available.rounded(.down))
     }
 
     /// The vertical pitch, including the gap after each row.

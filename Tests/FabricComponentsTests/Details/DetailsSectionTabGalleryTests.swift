@@ -38,4 +38,35 @@ struct DetailsSectionTabGalleryTests {
         #expect(badge?.isHidden == !requests)
         #expect([rest, hover, selected].allSatisfy { $0.pixelsHigh == 44 })
     }
+
+    /// A details tab takes a click anywhere in its frame, which reaches down to the hairline: on its title, above it, and
+    /// on the underline's place at its foot (B-118). Mistake: a borderless button's cell taking only its title's ink, so a
+    /// click on the underline chose nothing.
+    @Test func aTabTakesAClickAnywhereInItsFrame() throws {
+        // Arrange
+        let tab = DetailsSectionTab(
+            title: "About", count: nil, upgrade: nil, requestsWait: false, font: .systemFont(ofSize: 13), countFont: .systemFont(ofSize: 13)
+        ) { _ in
+            DetailsSectionTab.Palette(normal: .gray, active: .black, detail: .gray, badge: .systemBlue)
+        }
+        let frame = CGRect(x: 20, y: 10, width: tab.fittingWidth, height: 32)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 60), styleMask: [.borderless], backing: .buffered, defer: true)
+        tab.frame = frame
+        window.contentView?.addSubview(tab)
+        let cell = try #require(tab.cell)
+        let heights: [CGFloat] = [1, 3, frame.height / 2, frame.height - 3]
+
+        // Act
+        let hits = try heights.map { height in
+            let point = CGPoint(x: frame.midX, y: frame.minY + height)
+            let event = try #require(NSEvent.mouseEvent(
+                with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            return cell.hitTest(for: event, in: tab.bounds, of: tab).contains(.contentArea)
+        }
+        withExtendedLifetime(window) {}
+
+        // Assert
+        #expect(hits == [true, true, true, true], "\(hits) at heights \(heights) of \(frame)")
+    }
 }

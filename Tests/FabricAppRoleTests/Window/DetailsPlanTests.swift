@@ -252,6 +252,30 @@ struct DetailsPlanTests {
         #expect(!Self.titles(none).contains { $0 == L10n.detailsWronglyListedOne() || $0 == L10n.detailsWronglyListedMany(count: 2) })
     }
 
+    /// A person whose identity changed, after the account verified them or since it first saw them, has a page that says
+    /// so above Verify…, with the warning shield and nothing to press; a person whose identity never changed has no such row
+    /// (the composer and the timeline say it too; the page said nothing, so a broken verification read as never verified).
+    @Test func aPersonsPageSaysTheirIdentityChanged() {
+        // Arrange
+        let account = Self.account()
+        let changed = L10n.detailsIdentityChanged(name: UserText("Bob"))
+
+        // Act
+        let broken = DetailsPlan.personCards(name: "Bob", account: account, trust: PersonTrust(standing: .verificationBroken))
+        let unacknowledged = DetailsPlan.personCards(name: "Bob", account: account, trust: PersonTrust(standing: .changed))
+        let unverified = DetailsPlan.personCards(name: "Bob", account: account, trust: PersonTrust(standing: .unverified))
+        let verified = DetailsPlan.personCards(name: "Bob", account: account, trust: PersonTrust(standing: .verified))
+        let rows = broken.flatMap(\.rows).filter { row in
+            if case .staticValue(.exclamationmarkShield, let title, nil) = row { title == changed } else { false }
+        }
+
+        // Assert
+        #expect(rows.count == 1)
+        #expect(Array(Self.titles(broken).prefix(2)) == [changed, L10n.detailsVerifyPerson(name: UserText("Bob"))])
+        #expect(Self.titles(unacknowledged).first == changed)
+        #expect(!Self.titles(unverified).contains(changed) && !Self.titles(verified).contains(changed))
+    }
+
     /// The switches show what the conversation holds: Send Read Receipts off in the sheet and in the profile panel when the
     /// switches say so; Show Joins and Leaves is no row of the details any more (the Activity row took its place, DESIGN
     /// 3.8.8.5).
