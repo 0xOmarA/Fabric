@@ -33,6 +33,17 @@ extension EncryptionService {
         context.waits.onlineElapsed(.roomState, of: send, online: context.onlineTime())
     }
 
+    /// How long, in time online, `send` has waited at `encrypt` for its key shares to settle; the first call starts the
+    /// clock and `endSettlementWait(of:)` ends it (UNSTABLE-10: a share parked or never answered held the send for good).
+    package func settlementWait(of send: IntentID) -> Duration {
+        context.waits.onlineElapsed(.shareSettlement, of: send, online: context.onlineTime())
+    }
+
+    /// Ends `send`'s waits: its shares settled and it encrypts, or it gave up.
+    package func endSettlementWait(of send: IntentID) {
+        context.waits.finish(send)
+    }
+
     /// The bound of `serverWait(of:)`: the wait for the server's time.
     package var serverWaitBound: Duration {
         context.bounds.serverTime

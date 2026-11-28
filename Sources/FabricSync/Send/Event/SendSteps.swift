@@ -168,14 +168,21 @@ struct SendSteps {
             try showPhase(.waiting(.custodyMirrorWritable), of: record, in: &txn)
             return .next(.encrypt, payload)
         }
-        switch try ShareSettlement.of(shares.dependencies, in: txn) {
-        case .settled:
-            break
-        case .pending:
+        let progress = try ShareSettlement.of(shares.dependencies, in: txn)
+        let waited = progress == .pending ? context.encryption.settlementWait(of: record.intent) : .zero
+        switch ShareSettlement.step(progress, waited: waited, bound: context.encryption.serverWaitBound) {
+        case .proceed:
+            context.encryption.endSettlementWait(of: record.intent)
+        case .wait:
             try showPhase(.waiting(.keyShares), of: record, in: &txn)
             return .next(.encrypt, payload)
-        case .failed:
+        case .prepareAgain:
             return .next(.prepareShares, payload.at(.fresh))
+        case .giveUp:
+            Log.sync.notice("an encrypted send gave up: its key shares did not settle within the server bound")
+            context.encryption.endSettlementWait(of: record.intent)
+            try OutgoingRows.setPhase(.failed(.serverNotAnswering), of: record, in: &txn)
+            return .failed(.gaveUp)
         }
         let plaintext = OutgoingContent(eventType: payload.eventType, content: try Self.frozenContent(of: record, payload, in: txn))
         let encrypted: EncryptedContent
