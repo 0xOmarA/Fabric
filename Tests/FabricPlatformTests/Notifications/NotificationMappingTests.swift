@@ -74,7 +74,7 @@ struct NotificationMappingTests {
     }
 
     /// A suite bundle's notifications make no sound (ES 1.6.6, E5): every request, the ring and the standard sound
-    /// included, maps to content without a sound, and its presenter asks for alerts alone; the shipping app's keep their
+    /// included, maps to content without a sound, and its presenter asks for alerts and the badge; the shipping app's keep their
     /// sounds and ask for both, each with the Dock badge (E11).
     @Test func suiteBundleNotificationsCarryNoSound() throws {
         // Arrange
