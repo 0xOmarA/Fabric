@@ -86,7 +86,7 @@ struct AccountInformationReadingTests {
         #expect(mixed.count == 1, "\(states)")
         #expect(mixed.first?.contains(Self.email) == true, "\(states)")
         #expect(states.contains { $0.key.contains(other) && $0.value == .on }, "\(states)")
-        #expect(states.contains { $0.key.contains(Self.phone) && $0.value == .off }, "\(states)")
+        #expect(states.contains { $0.key.contains(AccountFormCopy.shown(Self.phone, kind: .phone)) && $0.value == .off }, "\(states)")
     }
 
     /// An assistive client reads each Find Me box as a checkbox with its state, wherever it meets it: 1 checked, 0
@@ -128,7 +128,7 @@ struct AccountInformationReadingTests {
 
         // Assert
         #expect(labels.contains { $0.hasPrefix(AccountFormCopy.emailKind + ", ") && $0.contains(Self.email) }, "\(labels)")
-        #expect(labels.contains { $0.hasPrefix(AccountFormCopy.phoneKind + ", ") && $0.contains(Self.phone) }, "\(labels)")
+        #expect(labels.contains { $0.hasPrefix(AccountFormCopy.phoneKind + ", ") && $0.contains(AccountFormCopy.shown(Self.phone, kind: .phone)) }, "\(labels)")
     }
 }
 

@@ -25,4 +25,7 @@ package enum SettingsRowGlyphMetrics {
     package static let size: CGFloat = 13
     /// The gap between the symbol and the words.
     package static let gap: CGFloat = 6
+    /// The width every kind's symbol takes before an address, so an email's and a phone's words start at one place
+    /// whatever the glyph's width (V1N-5).
+    package static let slot: CGFloat = 17
 }
