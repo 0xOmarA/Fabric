@@ -19,7 +19,7 @@ package final class ComposerReplyRow: ComposerBandView {
     /// An empty reply row.
     package init() {
         content = ComposerReplyContent(
-            close: close, quoteFont: FabricFont.font(.composerReplyQuote), quoteInk: FabricColor.color(.metaText),
+            close: close, quoteFont: FabricFont.font(.composerReplyQuote), quoteInk: FabricColor.color(.bodyText),
             glyphInk: FabricColor.color(.composerGlyph))
         super.init(ruled: true)
         addSubview(content)
@@ -50,7 +50,8 @@ package final class ComposerReplyRow: ComposerBandView {
         let glyph = FabricSymbol.image(SymbolUse(glyphName, ComposerReplyMetrics.glyphSide))
         if let sender = preview.sender {
             let sentence = inThread ? L10n.composerReplyingInThread(name: sender) : L10n.composerReplyingTo(name: sender)
-            text = NSMutableAttributedString(string: sentence, attributes: [.font: font, .foregroundColor: FabricColor.color(.glassLabel)])
+            // The lead is the quieter context and the quote below it the message's words (A19).
+            text = NSMutableAttributedString(string: sentence, attributes: [.font: font, .foregroundColor: FabricColor.color(.metaText)])
             let name = (sentence as NSString).range(of: sender.revealForDisplay())
             if name.location != NSNotFound {
                 text.addAttribute(.font, value: nameFont, range: name)

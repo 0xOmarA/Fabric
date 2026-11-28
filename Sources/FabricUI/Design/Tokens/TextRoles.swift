@@ -94,8 +94,9 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case composerFillRow
     /// composerFillQuote: 13 regular, one line ([C56]).
     case composerFillQuote
-    /// composerReplyQuote: 14 regular, one line, `metaText`: the quoted message under "Replying to" in the reply row,
-    /// larger than that 12.5 pt line and readable on the glass at 4.5:1 or more ([C56], ledger A19).
+    /// composerReplyQuote: 14 regular, one line, `bodyText`: the quoted message under "Replying to" in the reply row, in the
+    /// message ink, never the empty box's placeholder grey, larger than the quieter `metaText` line above it and readable on
+    /// the glass at 4.5:1 or more ([C56], ledger A19).
     case composerReplyQuote
     /// typingLine: 12 regular, one line; names 12 semibold ([C59]; [SM48]).
     case typingLine
@@ -519,7 +520,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .composerText: .role(.fixed(.glassLabel))
         case .composerFillRow: .role(.fixed(.glassLabel))
         case .composerFillQuote: .role(.fixed(.glassSecondary))
-        case .composerReplyQuote: .role(.fixed(.metaText))
+        case .composerReplyQuote: .role(.fixed(.bodyText))
         case .typingLine: .role(.fixed(.metaText))
         case .returnHint: .role(.fixed(.composerGlyph))
         case .barText: .role(.fixed(.metaText))
