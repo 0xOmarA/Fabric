@@ -396,8 +396,8 @@ struct ContactFindMeCompositionTests {
     }
 
     /// The validation sheet is still open when the account's owner stops (the window closed): finishing with the typed
-    /// code waits for an owner for `OwnerAccess.ownerWait` of the scene's clock, then is `ownerUnavailable`, and neither
-    /// the code nor a bind is sent.
+    /// code is `ownerUnavailable` at once, the quit having ended every wait for an owner (UNSTABLE-4; it waited out
+    /// `OwnerAccess.ownerWait` before), and neither the code nor a bind is sent.
     @Test func findMeFinishedAfterTheOwnerStoppedIsOwnerUnavailableAndSendsNothing() async throws {
         // Arrange
         let clock = ManualTimeSource()
@@ -422,8 +422,6 @@ struct ContactFindMeCompositionTests {
         // Act
         await open.close()
         let finishing = open.scene.time.activity.root("test.finishFindMe") { await contacts.finishFindMe(session, code: "123456", terms: terms) }
-        await open.scene.waitForSleeper(ahead: OwnerAccess.ownerWait)
-        await clock.advance(by: OwnerAccess.ownerWait)
         let finished = await finishing.value
         let codes = transport.count(.post, "/_matrix/identity/v2/validate/email/submitToken")
         let binds = transport.count(.post, "/_matrix/client/v3/account/3pid/bind")

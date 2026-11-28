@@ -214,6 +214,10 @@ nonisolated package enum RoomPreview: Sendable, Hashable {
     /// The user's own message waiting only because the account is suspended: "Waiting · Account suspended", the
     /// transcript's words, never "Sending" and never a failure mark (DESIGN §3.12.2, C-244).
     case waitingSuspended(TransactionId)
+    /// The user's own message waiting its turn behind a message of the conversation that was not sent: "Waiting · A
+    /// message above wasn't sent", as its transcript row says it waits; the row keeps its not-delivered mark, since the
+    /// message above needs the person (C-244).
+    case waitingBehindNotSent(TransactionId)
     /// A pending invitation: "Sam Taylor (@sam:example.org) invited you", with the inviter's name and always their user
     /// ID, since the name is theirs to choose (DESIGN.md C34; hostile-input A6).
     case invitation(from: InviterName)

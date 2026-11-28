@@ -743,12 +743,18 @@ package final class DetailsRowView: DetailsRowFace {
         }
     }
 
-    /// VoiceOver's press on a disclosure or action row.
+    /// VoiceOver's press on a disclosure or action row: answered first, the command sent on the next turn of the main
+    /// queue. A command that opens a sheet whose field takes the keyboard (Report conversation…'s reason) inside the press
+    /// made AppKit answer the client AXError -25205, VoiceOver's "failed", in some runs although the sheet opened (B12).
+    /// The command is held, not the row, which the details may rebuild before the turn comes.
     override package func accessibilityPerformPress() -> Bool {
         guard let action = rowCommand else {
             return false
         }
-        command(action)
+        let command = command
+        DispatchQueue.main.async {
+            command(action)
+        }
         return true
     }
 

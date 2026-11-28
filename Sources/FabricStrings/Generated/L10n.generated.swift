@@ -3547,6 +3547,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Status line under the account's newest message while the account is suspended; it sends by itself when the suspension lifts (DESIGN 3.12.2).
     case timelineWaitingSuspended
 
+    /// Second line of a conversation's sidebar row when its latest message is the account's own, waiting its turn behind a message of the conversation that was not sent (DESIGN 3.12.2, C-244).
+    case roomPreviewWaitingBehindNotSent
+
     /// Status line under the account's newest message while the keychain can't be written (DESIGN 3.12).
     case timelineWaitingKeychain
 
@@ -13120,6 +13123,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineWaitingSuspended:
             return L10nTemplate(segments: [
                 .literal("Waiting · Account suspended"),
+            ])
+        case .roomPreviewWaitingBehindNotSent:
+            return L10nTemplate(segments: [
+                .literal("Waiting · A message above wasn't sent"),
             ])
         case .timelineWaitingKeychain:
             return L10nTemplate(segments: [
@@ -29922,6 +29929,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineWaitingSuspended(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineWaitingSuspended, arguments: [])
+    }
+
+    /// Second line of a conversation's sidebar row when its latest message is the account's own, waiting its turn behind a message of the conversation that was not sent (DESIGN 3.12.2, C-244).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewWaitingBehindNotSent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewWaitingBehindNotSent, arguments: [])
     }
 
     /// Status line under the account's newest message while the keychain can't be written (DESIGN 3.12).
