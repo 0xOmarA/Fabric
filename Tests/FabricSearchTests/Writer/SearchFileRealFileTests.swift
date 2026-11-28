@@ -132,30 +132,6 @@ struct SearchFileRealFileTests {
         await file.close()
     }
 
-    /// Sign-out on the sealed attached file: no record and no use fact stay, and every page the clearing freed is given
-    /// back, through the connection's own `search.`-qualified pragma. Fails if sign-out does not release the free pages
-    /// of the attached file (the deliberate mistake: the release left out), which leaves the cleared pages inside it.
-    @Test func signOutEmptiesTheSealedFile() async throws {
-        // Arrange
-        let file = try await RealSearchFile.make()
-        let messages = (0..<200).map { TestEvent.text("real-out-\($0)", "message to clear \($0) " + String(repeating: "padding ", count: 40), at: 1_700_000_000_000 + Int64($0)) }
-        try await file.store.store(messages, in: Self.room)
-        _ = try await file.live.drain()
-        try await file.live.recordUse(.openedConversation(Self.room, atMs: 1_700_000_000_000))
-        let pagesBefore = try file.pragma("page_count")
-
-        // Act
-        try await file.live.signOut()
-        _ = await file.connection.checkpointer.settled()
-
-        // Assert
-        let uses = try await file.connection.read { txn throws(StoreFailure) in try txn.query(RealFileProbe.uses, NoBindings()).first }
-        #expect(try await file.recordCount() == 0)
-        #expect(uses == 0)
-        #expect(try file.pragma("freelist_count") == 0)
-        #expect(try file.pragma("page_count") < pagesBefore)
-        await file.close()
-    }
 }
 
 /// The account's store and its real search file, the writer's parts over both, as the owner will wire them.

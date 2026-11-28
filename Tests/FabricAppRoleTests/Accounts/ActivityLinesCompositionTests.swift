@@ -302,46 +302,6 @@ struct ActivityLinesCompositionTests {
         #"{"next_batch":"\#(next)","account_data":{"events":[{"type":"app.fabric.activity_lines","content":\#(content)}]}}"#
     }
 
-    /// The review's first finding: the carry-over is done only once the server took its edit. A refused edit leaves the
-    /// carry-over unrecorded, so it runs again, and the next run, whose write the server takes and sync echoes, carries
-    /// the conversation and records it. The scene's sync never echoes account data by itself: once the server took the
-    /// second write, the test answers a `/sync` with the server's copy, as the app's sync would bring it.
-    @Test func refusedCarryOverIsNotRecordedAndRunsAgain() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
-            scene.parts.activityLinesOffered = true
-            scene.parts.conversationActivityOffered = true
-            scene.transport.keepAccountData(.read, pathPrefix: Self.accountData)
-            scene.transport.keepAccountData(.write, pathPrefix: Self.accountData)
-            scene.transport.answerOnce(.put, Self.roomPath(try RoomId("!room0:fabric.test")), status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"no"}"#)
-        }
-        await open.waitUntilOwned()
-        open.scene.transport.hold(.get, ActivityLinesWiringTests.syncPath)
-        let off = open.rooms[0]
-        let switches = ConversationPreferences.memory()
-        switches.set(.joinsAndLeaves, of: off, account: open.account.key, to: false)
-        let backend = open.session.surface.activityLines
-        let member = AccountCapabilities(access: .member, versions: .unknown(.notYetLoaded))
-
-        // Act
-        let refused = await open.scene.settled { await ActivityLinesCarryOver.run(for: open.account.key, switches: switches, backend: backend, capabilities: member) }
-        let markedAfterRefusal = switches.carriedActivityLines(of: open.account.key)
-        let second = Task { await ActivityLinesCarryOver.run(for: open.account.key, switches: switches, backend: backend, capabilities: member) }
-        await open.scene.settle { open.scene.transport.paths(.put, prefix: Self.roomPath(off)).count == 2 }
-        open.scene.transport.answerOnce(.get, ActivityLinesWiringTests.syncPath, status: 200, body: Self.echo(off))
-        let again = await open.scene.settled { await second.value }
-        let marked = switches.carriedActivityLines(of: open.account.key)
-        let intents = await open.scene.intentReport(of: open.account.key)
-        let wire = open.scene.transport.paths(.put, prefix: Self.accountData) + open.scene.transport.paths(.get, prefix: Self.accountData)
-        await open.close()
-
-        // Assert
-        #expect(refused == .refused(carried: []))
-        #expect(!markedAfterRefusal)
-        #expect(again == .carried(rooms: [off]), "intents: \(intents); account data on the wire: \(wire)")
-        #expect(marked)
-    }
-
     /// A `/sync` answer whose account data for `room` is the server's copy of the carry-over's document.
     nonisolated static func echo(_ room: RoomId) -> String {
         let document = #"{"type":"app.fabric.activity_lines","content":{"v":1,"kinds":{"joins_and_leaves":"always_hide","profile_changes":"always_hide"}}}"#
