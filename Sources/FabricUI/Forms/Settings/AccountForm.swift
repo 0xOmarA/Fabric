@@ -232,6 +232,8 @@ nonisolated package enum AccountFormCopy {
     package static let showOnlineFailed = "Fabric couldn't change whether people see you online."
     /// Online status when whether people see the account online could not be read.
     package static let presenceUnreadable = "Fabric couldn't read whether people see you online."
+    /// The account's own status could not be read from the server.
+    package static let statusUnreadable = "Fabric couldn't read your status."
     /// What VoiceOver reads before an email address of the card.
     package static let emailKind = "Email"
     /// What VoiceOver reads before a phone number of the card.
@@ -448,6 +450,8 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     /// Whether whether people see the account online could not be read from its store: Online status says so with Try
     /// Again, in place of its checkbox and Status field, rather than leaving the section out (C-287).
     package var presenceUnreadable: Bool
+    /// Whether the account's own status could not be read: the Status field gives way to the line saying so.
+    package var statusUnreadable = false
     /// Share my time zone, when the server offers `m.tz` (full accounts, v1.16 or later).
     package var shareTimeZone: Bool?
     /// The email and phone card, when the account may have addresses (full accounts); nil while absent.
@@ -993,7 +997,9 @@ struct AccountInformationTab: View {
                         AccountFormCopy.showOnline, help: AccountFormCopy.showOnlineHelp,
                         isOn: Binding(get: { showOnline }, set: { model.perform(.showOnline($0)) }))
                     failureLine(facts, .showOnline)
-                    if let status = facts.status {
+                    if facts.statusUnreadable {
+                        PrefsErrorLine(AccountFormCopy.statusUnreadable, retry: { model.perform(.readPresence) })
+                    } else if let status = facts.status {
                         StatusFieldRow(value: status, enabled: showOnline, settings: settings) { model.perform(.setStatus($0)) }
                             .id(facts.failure(of: .status)?.attempt ?? 0)
                         failureLine(facts, .status)

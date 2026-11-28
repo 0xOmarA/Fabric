@@ -465,7 +465,7 @@ package final class SettingsAccountModels {
             contacts: contacts, password: password, signOut: true, createAccount: guest && parts.guestUpgrades.isFilled,
             signOutAll: departures && actions.signOutEverywhere == .native,
             deactivate: departures && actions.deactivation != .unknown && Self.offered(actions.deactivation),
-            status: guest || presenceOff ? nil : settings.presence.statusMessage, failures: formFailures,
+            status: guest || presenceOff || settings.presence.statusUnread ? nil : settings.presence.statusMessage, failures: formFailures,
             addsContacts: !guest && Self.offered(settings.contacts.changes) && contacts != .loading && settings.contacts.contactsStale == nil,
             removalBlocked: guest && upgradeRunning,
             asksCurrentPassword: session.signIn != .withoutPassword, photoEditable: photo.editable, photoManaged: photo.managed,
@@ -473,6 +473,7 @@ package final class SettingsAccountModels {
             removesContacts: !guest && settings.contacts.changes == .native && settings.contacts.contactsStale == nil, presenceOff: presenceOff,
             presenceUnreadable: settings.presence.showOnline == .unreadable,
             passwordLine: guest ? nil : passwordLine)
+        facts.statusUnreadable = !guest && !presenceOff && settings.presence.statusUnread
         facts.contactChanges = Self.contactChanges(settings.contacts.changes)
         if !guest, let stale = settings.contacts.contactsStale, facts.failures[.contacts] == nil {
             // The list read before stays, with why it may be out of date and a local Try Again (C-283).
@@ -812,6 +813,7 @@ package final class SettingsAccountModels {
             findMe.cancel()
         case .readPresence:
             session.settings.presence.reread()
+            session.settings.presence.recheck()
         case .readContacts:
             refreshForm()
             tasks.spawn { await settings.contacts.refresh() }
