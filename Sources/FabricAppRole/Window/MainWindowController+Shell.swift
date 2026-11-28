@@ -966,13 +966,15 @@ extension MainWindowController: MenuBarFacts {
 
     /// What the profile menu shows of the Show When I'm Online choice as last read: shown is "Online" and checked,
     /// hidden "Offline" and unchecked; a choice not read yet or unreadable claims neither, and its item is disabled (a
-    /// fact not yet known, 3.29.2) and unchecked. On a server that has presence switched off the menu has no presence
-    /// line, no Status… and no Show When I'm Online.
+    /// fact not yet known, 3.29.2) and unchecked, an unreadable one saying so in the presence line in Settings' words
+    /// (C-287). On a server that has presence switched off the menu has no presence line, no Status… and no Show When
+    /// I'm Online.
     package static func profilePresence(_ visibility: OnlineVisibility) -> ProfileMenuPresence {
         switch visibility {
         case .shown: ProfileMenuPresence(line: L10n.profileMenuOnline(), checked: true, isKnown: true)
         case .hidden: ProfileMenuPresence(line: L10n.profileMenuOffline(), checked: false, isKnown: true)
-        case .notRead, .unreadable: ProfileMenuPresence(line: nil, checked: false, isKnown: false)
+        case .notRead: ProfileMenuPresence(line: nil, checked: false, isKnown: false)
+        case .unreadable: ProfileMenuPresence(line: AccountFormCopy.presenceUnreadable, checked: false, isKnown: false)
         case .notKeptByServer: ProfileMenuPresence(line: nil, checked: false, isKnown: false, offered: false)
         }
     }
