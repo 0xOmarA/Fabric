@@ -151,7 +151,10 @@ enum AgentMain {
         let relay = ActivationRelay(store: process.agentStore, signals: process.signals, launcher: system.launcher, time: options.time)
         let router = NotificationResponseRouter(
             routing: .headless(relay), resolver: StoreDestinationResolver(readers: runtimes.accounts), submitters: runtimes.accounts)
-        await system.responses.install(NotificationResponseDelegate(router: router))
+        // The center holds its delegate weakly: the role keeps it for its whole life, or a banner's click or Reply
+        // macOS hands to this process would be answered with nothing done (E4, E5).
+        let responses = NotificationResponseDelegate(router: router)
+        await system.responses.install(responses)
         let lifecycle = AgentLifecycle(parts: process.lifecycleParts(runtimes: runtimes, lock: lock))
         let access = await AgentAccessComposition.service(process: process, runtimes: runtimes, events: events)
         var companions = companions(process: process, system: system, relay: relay, events: events)
@@ -165,6 +168,7 @@ enum AgentMain {
                (a test) has the role's tasks cancelled and waited for instead. */
             system.exit.exit()
         }
+        withExtendedLifetime(responses) {}
         return EXIT_SUCCESS
     }
 

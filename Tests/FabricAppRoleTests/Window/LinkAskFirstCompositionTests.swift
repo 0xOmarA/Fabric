@@ -38,6 +38,27 @@ struct LinkAskFirstCompositionTests {
         await open.composition.queue.open(urls: open.composition.takeSignInCallbacks(urls))
     }
 
+    /// A link to a room by an ID that names no server (newer room versions' IDs have none) asks with the address it
+    /// names and never says "another server" for a conversation that may well be on the account's own (C-96: the
+    /// question named no room and called the account's server another).
+    @Test func aLinkToARoomIDWithNoServerNamesItAndNoOtherServer() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.scene.prompts.confirmation = .cancelled
+
+        // Act
+        open.window.pane.navigate(DestinationParser.resolve("matrix:roomid/unseen7", in: open.account.key))
+        await open.scene.settle { open.window.statistics.linkLookUpsCancelled == 1 }
+        let asked = open.scene.prompts.confirmations
+        await open.close()
+
+        // Assert
+        let words = asked.map { $0.message + " " + $0.detail }.joined(separator: " | ")
+        #expect(asked.count == 1, "\(words)")
+        #expect(!words.contains("another server"), "\(words)")
+        #expect(words.contains("!unseen7"), "\(words)")
+    }
+
     @Test func anUnknownAddressAsksFirstAndCancelAsksNobody() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)

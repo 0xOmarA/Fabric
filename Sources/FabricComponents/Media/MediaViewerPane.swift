@@ -519,6 +519,7 @@ open class MediaViewerPane: NSView {
         for button in [saveButton, copyButton, shareButton, moreButton, closeButton, previousButton, nextButton, zoomOutButton, fitButton, zoomInButton] {
             button.contentTintColor = ink
         }
+        inkRetry(ink)
         let top = safeAreaInsets.top
         let width = bounds.width
         let headerMid = top + MediaViewerMetrics.headerHeight / 2
@@ -563,6 +564,22 @@ open class MediaViewerPane: NSView {
         spinner.frame = CGRect(x: area.midX - spinnerSide / 2, y: area.midY - spinnerSide / 2, width: spinnerSide, height: spinnerSide)
         placeFailure(in: area)
         placeOpaqueShapes(colours)
+    }
+
+    /// Gives Try Again the viewer's text colour, its words as well as its tint: its title is words, not a symbol, and
+    /// kept the default ink otherwise, black on the dark stage (N28L-1).
+    private func inkRetry(_ ink: NSColor) {
+        retryButton.contentTintColor = ink
+        let centred = NSMutableParagraphStyle()
+        centred.alignment = .center
+        var attributes: [NSAttributedString.Key: Any] = [.foregroundColor: ink, .paragraphStyle: centred]
+        if let font = retryButton.font {
+            attributes[.font] = font
+        }
+        let title = NSAttributedString(string: retryButton.title, attributes: attributes)
+        if retryButton.attributedTitle != title {
+            retryButton.attributedTitle = title
+        }
     }
 
     /// Fits the full reason at its actual width before placing the retry control.

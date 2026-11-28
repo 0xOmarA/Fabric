@@ -297,4 +297,37 @@ struct BannedPeopleCompositionTests {
         #expect(rows.isEmpty)
     }
 
+    /// The server refuses Bob's unban (403 `M_FORBIDDEN`; after a refusal the app reads his membership back, still
+    /// `ban`, so the refusal stands): the window says so once the server answered, and the refused unban leaves the
+    /// room's lane (no intent stays in state 5, `IntentState.failed`). The test awaits the window's message itself,
+    /// never a scene at rest (UNSTABLE-1: the scene could rest before the refusal was said).
+    @Test func anUnbanTheServerRefusesIsSaid() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(
+            rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#), Self.ban(Self.bob, name: "Bob Stone", reason: nil)]]
+        ) { scene, _ in
+            scene.transport.answer(.post, Self.unbanPath, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"no"}"#)
+            scene.transport.answer(.get, "/_matrix/client/v3/rooms/!room0:fabric.test/state/m.room.member/@bob:fabric.test", status: 200, body: #"{"membership":"ban"}"#)
+        }
+        let tab = try await Self.openSettings(of: open)
+        let card = try #require(Self.card(in: tab))
+        let row = try #require(Self.rows(of: card).first)
+        let button = try #require(row.button, "\(row.accessibilityLabel() ?? "")")
+
+        // Act
+        button.performClick(nil)
+        await open.scene.prompts.informations(atLeast: 1)
+        let said = open.scene.prompts.informations
+        let titled = open.scene.prompts.titledInformations
+        let states = try await open.scene.waitForIntentStates(MembershipKind.id.rawValue, of: open.account.key, feed: open.session.surface.feed) {
+            !$0.contains(5)
+        }
+        await open.close()
+
+        // Assert
+        let reason = RoomAdminCopy.failure(.connection(.refused(.forbidden))) + " " + L10n.moderationRefusedNextStep()
+        #expect(said == [MainWindowController.refusal(.unban, of: UserText("Bob Stone"), invitation: false, because: reason)], "\(said)")
+        #expect(titled == [[L10n.moderationRefusedUnban(name: UserText("Bob Stone")), reason]], "the refusal names the action and person in its title (C-425): \(titled)")
+        #expect(!states.contains(5), "the refused unban stayed failed on the room's lane: \(states)")
+    }
 }

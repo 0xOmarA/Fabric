@@ -33,13 +33,37 @@ extension TimelineJumpStatus {
 extension TimelineViewController {
     /// Shows what the transcript says about the linked message it was opened at (`TimelineJumpStatus`).
     func updateJumpStatus(of model: TimelineModel) {
+        if let date = Self.dateJumpStatus(model.dateJump, day: model.dateJumpDay, formatter: model.formatter) {
+            jumpStatus.show(date.status, text: date.text)
+            return
+        }
         let shown = Set(displayed.compactMap(\.shownEvent))
         let status = TimelineJumpStatus.of(model.focus) { shown.contains($0) }
         jumpStatus.show(status, text: status.text)
     }
 
-    /// Try Again under a linked message that could not be loaded: asks for it once more.
+    /// What the transcript says about a jump to a date, and which status shows it (C-164): the day being looked up, a day
+    /// with no message on or after it, or a failed jump with Try Again; nil when no jump to a date is to be said.
+    static func dateJumpStatus(_ jump: DateJump, day: Date?, formatter: TimeFormatter) -> (status: TimelineJumpStatus, text: String)? {
+        let words = day.map { formatter.day(of: ServerInstant(milliseconds: Int64(($0.timeIntervalSince1970 * 1_000).rounded()))) }
+        switch jump {
+        case .resolving, .waitingForOwner:
+            return (.loading, words.map { L10n.jumpToDateFinding(day: $0) } ?? L10n.timelineJumpLoading())
+        case .noEventInDirection:
+            return (.notFound, words.map { L10n.jumpToDateNothingOnOrAfter(day: $0) } ?? L10n.jumpToDateNothingAfter())
+        case .failed:
+            return (.failed, words.map { L10n.jumpToDateFailedOn(day: $0) } ?? L10n.jumpToDateFailed())
+        case .idle, .landed, .outsideRange, .notOffered:
+            return nil
+        }
+    }
+
+    /// Try Again under a linked message, or a jump to a date, that failed: asks for it once more.
     @objc func retryJump(_ sender: Any?) {
-        model?.retryFocus()
+        if case .failed = model?.dateJump {
+            model?.retryDateJump()
+        } else {
+            model?.retryFocus()
+        }
     }
 }

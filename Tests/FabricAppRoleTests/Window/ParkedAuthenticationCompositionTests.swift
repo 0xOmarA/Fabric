@@ -471,12 +471,12 @@ struct ParkedAuthenticationCompositionTests {
         #expect(Self.auth(of: bodies.last) == ["type": "m.login.terms", "session": "terms"])
     }
 
-    /// A device sign-out whose server asks for the password shows the stage as a sign-in page (`SetupStageController`,
-    /// headed by the account's server) in a sheet on the Settings window, where the sign-out started (DESIGN 3.22.10),
-    /// not in a window of its own: titled only to be a sheet, with no title bar buttons, not resizable, 520 pt wide and
-    /// exactly as large as the page asks. The password typed into the page and its Continue answer the stage, the sheet
+    /// A device sign-out whose server asks for the password shows the stage as a Settings sheet (`SetupStageController`
+    /// in the sheet layout, no server tile, V1N-2) on the Settings window, where the sign-out started (DESIGN 3.22.10),
+    /// not in a window of its own: titled only to be a sheet, with no title bar buttons, not resizable, the compact
+    /// sheets' 420 pt wide and exactly as large as the page asks. The password typed into the page and its Continue answer the stage, the sheet
     /// ends and the device is signed out.
-    @Test func aPasswordStageIsASignInPageInASheetOnTheSettingsWindow() async throws {
+    @Test func aPasswordStageIsASettingsSheetOnTheSettingsWindow() async throws {
         // Arrange
         let open = try await Self.launch()
         let transport = open.scene.transport
@@ -490,7 +490,6 @@ struct ParkedAuthenticationCompositionTests {
         await open.scene.settle { Self.showsAuthenticationSheet(open.window.form, of: stages) || sessions.state.notice != nil }
         let form = try #require(open.window.form)
         let page = try #require(form.window.contentViewController as? SetupStageController)
-        let server = SetupServer(name: open.account.userId.server.rawValue)
         let shown = (
             Self.showsAuthenticationSheet(form, of: stages), form.sheetParent === settingsWindow, form.window.styleMask,
             form.window.titlebarAppearsTransparent, form.window.frame.size, page.preferredContentSize, page.pageView.page.header,
@@ -512,8 +511,8 @@ struct ParkedAuthenticationCompositionTests {
         #expect(shown.1)
         #expect(shown.2 == [.titled, .fullSizeContentView])
         #expect(shown.3)
-        #expect(shown.4 == shown.5 && shown.5.width == SetupStageController.width, "window \(shown.4), page \(shown.5)")
-        #expect(shown.6 == .serverTile(server))
+        #expect(shown.4 == shown.5 && shown.5.width == SetupStageController.sheetWidth, "window \(shown.4), page \(shown.5)")
+        #expect(shown.6 == SetupHeader.none)
         #expect(shown.7 == SetupCopy.confirmPasswordTitle)
         #expect(rested == .resting)
         #expect(ended)

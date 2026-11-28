@@ -390,7 +390,7 @@ nonisolated private struct HierarchyBrowser: SpaceBrowsing {
                 joined: memberships.joined.contains(room.roomId), via: entry.via.isEmpty ? stored[room.roomId] ?? [] : entry.via,
                 joinRule: room.joinRule.map(JoinRule.init(wireValue:)), allowedRooms: allowedRooms,
                 inAllowedRoom: others.contains { memberships.joined.contains($0) }, allowedName: others.lazy.compactMap { names[$0] }.first,
-                knocked: memberships.knocked.contains(room.roomId), face: look?.face, photo: look?.photo)
+                knocked: memberships.knocked.contains(room.roomId), face: look?.face, photo: look?.photo, parent: entry.parent.room)
         }
         let next: String? =
             switch pages.continuation {
@@ -570,6 +570,14 @@ nonisolated enum HierarchyParent: Sendable {
     case parent(RoomId)
     /// No listed edge reached it (the root, or a room the server returned without an edge to it).
     case unreached
+
+    /// The space that listed it, nil when none did.
+    var room: RoomId? {
+        switch self {
+        case .parent(let room): room
+        case .unreached: nil
+        }
+    }
 }
 
 /// The rooms of a space's `/hierarchy` pages in the order the explorer lists them: depth-first from the space, each

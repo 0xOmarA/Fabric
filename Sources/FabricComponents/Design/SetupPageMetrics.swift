@@ -20,6 +20,8 @@ nonisolated package enum SetupPageMetrics {
     package static let stepLeadingInset: CGFloat = 77
     /// The least space under the column's last row.
     package static let columnMargin: CGFloat = 32
+    /// A sheet page's inset on every side, as every Settings sheet's (`sheetPadding`, V1N-2).
+    package static let sheetInset: CGFloat = 24
     /// The clearance below device sign-in's visible Cancel action.
     package static let deviceGrantBottomMargin: CGFloat = 16
     /// The smallest readable QR plate in a short device sign-in page.
@@ -107,6 +109,22 @@ nonisolated package enum SetupPageMetrics {
     /// (`states/012` at 1x): the kicker's capitals 46 pt over the title's, the lead's capitals 29 pt under the title's
     /// baseline, and the next part 30 pt under the lead's baseline.
     package static func stepGap(before kind: SetupRowKind, after previous: SetupRowKind?) -> CGFloat {
+        stepGapOnStep(before: kind, after: previous)
+    }
+
+    /// The space above a row of this kind under a row of `previous` on a sheet page, as the Settings sheets space their
+    /// title, body, fields and buttons (`FormSheet`): 8 pt under the title, 16 pt between parts, 20 pt over the buttons.
+    package static func sheetGap(before kind: SetupRowKind, after previous: SetupRowKind?) -> CGFloat {
+        switch (previous, kind) {
+        case (nil, _): 0
+        case (.title, .body): 8
+        case (_, .buttons): 20
+        default: 16
+        }
+    }
+
+    /// `stepGap`'s measures.
+    private static func stepGapOnStep(before kind: SetupRowKind, after previous: SetupRowKind?) -> CGFloat {
         switch (previous, kind) {
         case (nil, _): 0
         case (.kicker, .title): 28

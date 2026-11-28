@@ -32,7 +32,9 @@ struct ShortcutRecorder: View {
 }
 
 /// Captures a key in the Settings window's normal event path.
-package final class ShortcutRecorderButton: ActionButtonView {
+package final class ShortcutRecorderButton: ActionButtonView, NativeControlSizing {
+    /// Set by its form container: the title sets the recorder's width, so a new title has the container measure it again.
+    package var sizeChanged: (() -> Void)?
     /// Whether activation has opened the recording session.
     private var recording = false
     /// The label to restore after recording.
@@ -58,6 +60,19 @@ package final class ShortcutRecorderButton: ActionButtonView {
 
     /// Builds views in code only.
     package required init?(coder: NSCoder) { nil }
+
+    /// VoiceOver's press: answered first, recording started on the next turn of the main queue. Starting to record makes the
+    /// recorder the first responder, and doing that inside the press made AppKit answer the client AXError -25205 in some
+    /// runs; the override also has AppKit list the press among the recorder's actions, where K6 found none.
+    override package func accessibilityPerformPress() -> Bool {
+        guard isEnabled else {
+            return false
+        }
+        DispatchQueue.main.async {
+            self.performClick(nil)
+        }
+        return true
+    }
 
     /// Recording can take focus even with system keyboard navigation turned off.
     override package var acceptsFirstResponder: Bool { true }
@@ -86,6 +101,7 @@ package final class ShortcutRecorderButton: ActionButtonView {
         let spoken = commandName + " " + title
         setAccessibilityLabel(spoken)
         cell?.setAccessibilityLabel(spoken)
+        sizeChanged?()
     }
 
     /// Starts recording with this button as the first responder.

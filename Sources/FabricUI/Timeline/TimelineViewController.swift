@@ -1091,6 +1091,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         withObservationTracking {
             _ = model.backward
             _ = model.focus
+            _ = model.dateJump
             _ = model.freshness
             _ = model.capabilities.current
             _ = model.roomCapabilities.current
@@ -1276,7 +1277,16 @@ package final class TimelineViewController: NSViewController, FrameClient {
         return TimelineRowMetrics.measure(
             of: item, textHeight: text, textWidth: CGFloat(width.points), intro: intro ?? rowContext.intro, locale: environment.locale,
             previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), historyKeys: (historyKeys ?? rowContext.historyKeys).flatMap { $0.row == item.id ? $0 : nil },
-            scale: previewScale)
+            scale: previewScale, pollVoting: Self.pollVoting(of: item, context: rowContext))
+    }
+
+    /// Whether the reader may vote in `item`'s poll, which its row is measured with: the choice marks a voter sees take
+    /// room from the answers' words (N28F-2); `.denied` for any other row.
+    static func pollVoting(of item: TimelineItem, context: TimelineRowContext) -> PollVoting {
+        guard case .poll(let poll) = item.content else {
+            return .denied
+        }
+        return PollCard.voting(of: poll, context: context)
     }
 
     /// The height of the link preview cards `item`'s row shows under its text in a column `textWidth` wide: zero without

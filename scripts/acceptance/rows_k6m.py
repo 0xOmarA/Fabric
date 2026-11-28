@@ -184,6 +184,9 @@ def k6m(t: Row) -> None:
     pill = t.wait("the room pill again",
                   lambda: part(app, link_text, lambda n: n["role"] == "AXLink" and link_text not in words(n)), 15)
     answer = act(app, "press", f"path={pill['path']}")
-    app.wait_for(f"“{target_name}” to open after pressing its pill", 15, role="AXButton", exact=target_name)
+    # The conversation header names it by its heading; its title button reads the name with the room's kind and
+    # encryption ("Pill target …, Private room, Not encrypted") since the header's title says them (the lander's probe
+    # on develop 836bfe35f6, 1128-022934-2f1f).
+    app.wait_for(f"“{target_name}” to open after pressing its pill", 15, role="AXHeading", exact=target_name)
     t.note(f"pressed the room pill “{words(pill).strip()}” from outside ({answer}); the conversation “{target_name}” opened")
 

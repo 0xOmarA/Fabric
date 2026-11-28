@@ -73,12 +73,27 @@ def permalink(room: str, event: str) -> str:
 
 def send_link(sender: matrix.User, room: str, href: str, words: str) -> str:
     """Sends a message whose only link is `href`, its text `words` both before the link and as the link's own words.
-    Since join-link-confirms (555ac6d6f) a link to a conversation reads the name this Mac knows for it (or its bare ID),
-    never the sender's words, so the words outside the link are what the transcript shows of the sender's text."""
+    Since 11-19 (05dab0bba5) such a link reads the sender's words, with the conversation's name beside it on its pill
+    (join-link-confirms, 555ac6d6f, had it read the conversation's name in place of the words)."""
     content = {"msgtype": "m.text", "body": f"{words}: {href}", "format": "org.matrix.custom.html",
                "formatted_body": f'{words}: <a href="{href}">{words}</a>'}
     return sender.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/m.room.message/{uuid.uuid4().hex}",
                        content)["event_id"]
+
+
+def message_names(app: kit.App, words: str, name: str) -> bool:
+    """Whether the transcript's message holding `words` names `name` in its label or in an element inside it (the
+    link's pill)."""
+    tree = app.tree()
+    table = transcript(tree)
+    if table is None:
+        return False
+    cell = next((n for n in tree if n["path"].startswith(table + "/") and words in (n.get("description") or "")
+                 and n["role"] != "AXRow"), None)
+    if cell is None:
+        return False
+    inside = [n for n in tree if n["path"] == cell["path"] or n["path"].startswith(cell["path"] + "/")]
+    return any(name in steps.plain_name(n.get(k) or "") for n in inside for k in ("description", "title", "value"))
 
 
 def transcript(tree: List[dict]) -> Optional[str]:
@@ -304,8 +319,11 @@ def open_permalink(t: Row, app: kit.App, bob: matrix.User, tag: str, names: Dict
         raise kit.Fail(f"{failure}: the message's row exposes no child for its link to the vault message, so the "
                        f"link cannot be pressed through Accessibility") from None
     read = steps.plain_name(link.get("description") or link.get("title") or "")
-    t.check(read == names["vault"], f"the link in the message reads “{read}”, the name this Mac knows for the vault "
-                                    f"room (“{names['vault']}”), not the sender's words “{words}”")
+    # Since 11-19 (05dab0bba5, MentionShape.wordsAndPill) a message link the sender gave words reads those words, and
+    # the conversation it leads to is named beside them by its pill (the name this Mac knows for it).
+    t.check(read == words, f"the link in the message reads the sender's words “{words}” (it reads “{read}”)")
+    t.check(message_names(app, words, names["vault"]),
+            f"the message names the vault conversation “{names['vault']}” beside the link")
     # The transcript may lay out again between the read and the press: the link is found again for the press.
     link = t.wait(f"the link inside the message “{words}”", link_element, 30)
     kit.act_on_message(app, f"the press on the link inside “{words}”", link_element, lambda query, _: app.press(query),

@@ -45,7 +45,8 @@ struct SidebarListControllerTests {
         list.rows.compactMap { $0.item?.id }
     }
 
-    /// The empty Direct Messages pane's New Message button takes the pane's own tone: Aqua on the light DMs pane in light
+    /// The empty Direct Messages pane is drawn as Home's (V2N-2: it was a grey line and a button): the glyph, the title,
+    /// the sentence and New Message, whose button takes the pane's own tone: Aqua on the light DMs pane in light
     /// mode (it took the purple list's Dark Aqua and drew a white title on the light pane), Dark Aqua on the dark one.
     @Test(arguments: [false, true])
     func emptyDirectMessagesButtonFollowsThePanesTone(dark: Bool) async throws {
@@ -57,16 +58,16 @@ struct SidebarListControllerTests {
         window.window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let list = window.list
         list.emptyAccountActions = { [StateAction(title: "New Message") {}] }
-        func state() -> SidebarEmptyFilterView? {
-            list.view.subviews.compactMap { $0 as? SidebarEmptyFilterView }.first
+        func state() -> ListStateView? {
+            list.view.subviews.compactMap { $0 as? ListStateView }.first
         }
         await window.run { Self.drawn(list).contains(room) && window.scheduler.state == .paused }
 
         // Act
         list.sidebarPalette = .directMessages(contrast: .standard)
         window.model.setFilter(.people)
-        await window.run { state()?.accessibilityLabel() == "No Direct Messages" }
-        let button = state()?.button
+        await window.run { state()?.accessibilityLabel()?.hasPrefix("No Direct Messages") == true }
+        let button = state()?.buttons.first
 
         // Assert
         #expect(button?.title == "New Message")
@@ -86,13 +87,13 @@ struct SidebarListControllerTests {
         let window = RoomListWindow(store: store)
         let list = window.list
         list.emptyAccountActions = { [StateAction(title: "New Message") {}] }
-        func states() -> [SidebarEmptyFilterView] {
-            list.view.subviews.compactMap { $0 as? SidebarEmptyFilterView }
+        func states() -> [ListStateView] {
+            list.view.subviews.compactMap { $0 as? ListStateView }
         }
         await window.run { Self.drawn(list).contains(room) && window.scheduler.state == .paused }
         list.sidebarPalette = .directMessages(contrast: .standard)
         window.model.setFilter(.people)
-        await window.run { states().first?.accessibilityLabel() == "No Direct Messages" }
+        await window.run { states().first?.accessibilityLabel()?.hasPrefix("No Direct Messages") == true }
 
         // Act
         window.model.setFilter(.all)
@@ -155,6 +156,9 @@ struct SidebarListControllerTests {
         func state() -> SidebarEmptyFilterView? {
             list.view.subviews.compactMap { $0 as? SidebarEmptyFilterView }.first
         }
+        func directMessagesState() -> ListStateView? {
+            list.view.subviews.compactMap { $0 as? ListStateView }.first
+        }
         await window.run { Self.drawn(list).contains(room) && window.scheduler.state == .paused }
 
         // Act
@@ -169,7 +173,7 @@ struct SidebarListControllerTests {
 
         list.setFilter(.init())
         window.model.setFilter(.people)
-        await window.run { state()?.accessibilityLabel() == "No Direct Messages" }
+        await window.run { directMessagesState()?.accessibilityLabel()?.hasPrefix("No Direct Messages") == true }
         list.setFilter(.init(unread: true))
         await window.run { state()?.accessibilityLabel() == "No Unread Direct Messages" }
         #expect(state()?.button == nil)

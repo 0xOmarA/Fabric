@@ -142,11 +142,13 @@ nonisolated package enum NotificationSounds: Sendable, Equatable {
         self = .played
     }
 
-    /// What the presenter asks the user to allow: alerts and sounds in the shipping app, alerts alone in a suite bundle.
+    /// What the presenter asks the user to allow: alerts, sounds and the Dock badge in the shipping app, alerts and the
+    /// badge in a suite bundle. Without the badge among them, macOS hides the app's Dock badge once notifications are
+    /// allowed (E11, 2026-11-28: the unread count never showed on the notification test identity).
     package var authorizationOptions: UNAuthorizationOptions {
         switch self {
-        case .played: [.alert, .sound]
-        case .silent: [.alert]
+        case .played: [.alert, .sound, .badge]
+        case .silent: [.alert, .badge]
         }
     }
 

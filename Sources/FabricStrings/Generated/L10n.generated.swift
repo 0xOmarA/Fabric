@@ -267,6 +267,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Settings › Agents: the activity sheet's button that reads older activity.
     case agentsShowMore
 
+    /// Settings › Agents: the activity sheet's search field, which shows only the rows holding its words.
+    case agentsActivitySearch
+
+    /// Settings › Agents: the activity sheet while its search reads older activity for rows holding the words.
+    case agentsActivitySearching
+
+    /// Settings › Agents: the activity sheet when no row of the whole log holds the search's words.
+    case agentsActivityNoMatch
+
+    /// Settings › Agents: the activity sheet when no row read so far holds the search's words and older activity remains for Show More.
+    case agentsActivityNoMatchSoFar
+
     /// An activity row's action that opens the conversation it names (Settings › Agents › Activity).
     case agentsShowInConversation
 
@@ -1629,6 +1641,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Message when the jump to a date could not be done.
     case jumpToDateFailed
+
+    /// The transcript's status line while the server looks up the first message of the day the user chose to jump to.
+    case jumpToDateFinding
+
+    /// The transcript's status line when no message was sent on or after the day the user chose to jump to.
+    case jumpToDateNothingOnOrAfter
+
+    /// The transcript's status line, above Try Again, when the jump to the day the user chose failed.
+    case jumpToDateFailedOn
 
     /// Said of a thread with replies the user has not read, in the thread list and to VoiceOver on the replies bar.
     case threadNewReplies
@@ -8435,6 +8456,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Show More"),
             ])
+        case .agentsActivitySearch:
+            return L10nTemplate(segments: [
+                .literal("Search activity"),
+            ])
+        case .agentsActivitySearching:
+            return L10nTemplate(segments: [
+                .literal("Searching older activity…"),
+            ])
+        case .agentsActivityNoMatch:
+            return L10nTemplate(segments: [
+                .literal("No activity matches “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”."),
+            ])
+        case .agentsActivityNoMatchSoFar:
+            return L10nTemplate(segments: [
+                .literal("No activity read so far matches “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”."),
+            ])
         case .agentsShowInConversation:
             return L10nTemplate(segments: [
                 .literal("Show in Conversation"),
@@ -10308,6 +10349,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .jumpToDateFailed:
             return L10nTemplate(segments: [
                 .literal("Fabric couldn't jump to that day. Try again in a moment."),
+            ])
+        case .jumpToDateFinding:
+            return L10nTemplate(segments: [
+                .literal("Finding the first message of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("…"),
+            ])
+        case .jumpToDateNothingOnOrAfter:
+            return L10nTemplate(segments: [
+                .literal("There are no messages on or after "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
+            ])
+        case .jumpToDateFailedOn:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn't jump to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
             ])
         case .threadNewReplies:
             return L10nTemplate(segments: [
@@ -20912,6 +20971,40 @@ package enum L10n {
         resolver.render(.agentsShowMore, arguments: [])
     }
 
+    /// Settings › Agents: the activity sheet's search field, which shows only the rows holding its words.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsActivitySearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsActivitySearch, arguments: [])
+    }
+
+    /// Settings › Agents: the activity sheet while its search reads older activity for rows holding the words.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsActivitySearching(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsActivitySearching, arguments: [])
+    }
+
+    /// Settings › Agents: the activity sheet when no row of the whole log holds the search's words.
+    ///
+    /// - Parameters:
+    ///   - words: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsActivityNoMatch(words: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsActivityNoMatch, arguments: [.plain(words)])
+    }
+
+    /// Settings › Agents: the activity sheet when no row read so far holds the search's words and older activity remains for Show More.
+    ///
+    /// - Parameters:
+    ///   - words: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsActivityNoMatchSoFar(words: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsActivityNoMatchSoFar, arguments: [.plain(words)])
+    }
+
     /// An activity row's action that opens the conversation it names (Settings › Agents › Activity).
     ///
     /// - Parameters:
@@ -24589,6 +24682,33 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func jumpToDateFailed(resolver: L10nResolver = .main) -> String {
         resolver.render(.jumpToDateFailed, arguments: [])
+    }
+
+    /// The transcript's status line while the server looks up the first message of the day the user chose to jump to.
+    ///
+    /// - Parameters:
+    ///   - day: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func jumpToDateFinding(day: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.jumpToDateFinding, arguments: [.plain(day)])
+    }
+
+    /// The transcript's status line when no message was sent on or after the day the user chose to jump to.
+    ///
+    /// - Parameters:
+    ///   - day: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func jumpToDateNothingOnOrAfter(day: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.jumpToDateNothingOnOrAfter, arguments: [.plain(day)])
+    }
+
+    /// The transcript's status line, above Try Again, when the jump to the day the user chose failed.
+    ///
+    /// - Parameters:
+    ///   - day: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func jumpToDateFailedOn(day: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.jumpToDateFailedOn, arguments: [.plain(day)])
     }
 
     /// Said of a thread with replies the user has not read, in the thread list and to VoiceOver on the replies bar.

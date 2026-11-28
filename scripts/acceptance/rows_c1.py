@@ -598,15 +598,33 @@ def add_menu(t: Row, app: Any) -> None:
             f"the composer's Add button opens a menu of {', '.join(titles)}; dismissed it without choosing")
 
 
+def try_again_offer(app: Any, body: str) -> Optional[Tuple[str, str]]:
+    """Where the window offers Try Again for the message `body`: (path, AX action) of its cell's own Try Again action,
+    which VoiceOver reads on the message (TimelineRowDescription's fixes), or of a Try Again button; None when neither.
+    The lander's probe of 2026-11-28 (1128-005837-fdd2): the failed upload's cell offers "Name:Try Again", and C1 passed
+    whole once it was pressed; the row had looked only for a button of that name."""
+    for node in app.tree():
+        if body in " ".join(str(node.get(k) or "") for k in ("description", "title", "label")):
+            action = next((a for a in node.get("actions", [])
+                           if a == "Name:Try Again" or a.startswith("Name:Try Again\n")), None)
+            if action:
+                return node["path"], action
+    button = app.find(role="AXButton", exact="Try Again")
+    return (button["path"], "AXPress") if button else None
+
+
 def failure_shown(t: Row, app: Any, stopped: float) -> str:
     """With the server stopped (at `stopped`), waits for the window to say so: the message's failure line, or the
     notice that the server cannot be reached (Fabric keeps trying a server it cannot reach, by design); returns its
     words, how long it took and whether Try Again is offered."""
     said = t.wait("the window to say the server or the message did not get through", lambda: told(app), 240)
-    again = app.find(role="AXButton", exact="Try Again")
+    again = any(try_again_offer(app, name) for name in RETRIED)
     return (f"the window says “{said[0]}” {time.monotonic() - stopped:.1f} s after the server stopped"
             + (", with Try Again" if again else ", with no Try Again"))
 
+
+# The files whose upload the row cuts and retries: failure_shown looks for their Try Again.
+RETRIED = ("retry.bin",)
 
 # Seconds after a resent message landed during which no second copy may arrive.
 RESEND_QUIET = 15
@@ -618,9 +636,10 @@ def try_again(t: Row, app: Any, sender: matrix.User, viewer: matrix.User, room: 
     landed = named(viewer, room, sender.user_id, body)
     if landed:
         t.note(f"“{body}” reached the room by itself once the server was back, before Try Again")
-    elif app.find(role="AXButton", exact="Try Again"):
-        app.press("role=AXButton;exact=Try Again")
-        t.note("pressed Try Again")
+    elif try_again_offer(app, body):
+        path, action = try_again_offer(app, body)
+        app.ax("action", f"path={path}", action)
+        t.note(f"pressed Try Again ({action.split(chr(10))[0]} on {path})")
     else:
         landed = [{"by itself": True}]
         t.note("the window offers no Try Again; waiting for the app's own resend")

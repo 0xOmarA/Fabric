@@ -197,6 +197,7 @@ nonisolated extension LaunchMilestone {
             object["status"] = .string(reading.status)
             object["alerts"] = .string(reading.alerts)
             object["alertStyle"] = .string(reading.alertStyle)
+            object["badge"] = .string(reading.badge)
         case .signedIn(let account, let device):
             object["account"] = .string(account.rawValue)
             object["deviceId"] = .string(device.rawValue)
