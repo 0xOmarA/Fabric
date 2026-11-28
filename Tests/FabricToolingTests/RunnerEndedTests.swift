@@ -11,7 +11,9 @@ import Testing
 /// watch prints (FabricTestScratchTesting `StallWatch`) or, without one, at the stall bound: a parked test fails the run
 /// by name, a starved one is stopped and reported first as starved with exit status 75, and a test that waits silently
 /// fails at the bound. The planted package has no stall watch, so its stalling tests print the watch's two lines
-/// themselves, then wait for good; the bound is 5 s here (`FABRIC_TARGET_STALL_SECONDS`).
+/// themselves, then wait for good. Only the silent one runs with a bound of 5 s (`FABRIC_TARGET_STALL_SECONDS`): every
+/// other case ends by its process's exit or by its stall report, which the runner acts on at once, so a planted process
+/// that starts slowly on a loaded Mac is never stopped by the bound before its test ran (UNSTABLE 2026-11-28 05:32).
 ///
 /// The planted tests are a package of their own in the test's scratch folder, with copies of the script and its checker,
 /// built and run there by the real `swift build` and test helper (its own build folder, so no lock of this bundle's
@@ -73,7 +75,9 @@ struct RunnerEndedTests {
         """
 
     /// Each planted test that ends its process with status 0 fails the run with the reason and its own name; the test that
-    /// passes passes. Each stalled one is stopped: parked and silent fail the run by name, starved exits 75 and says so first.
+    /// passes passes. Each stalled one is stopped: parked fails the run by name, starved exits 75 and says so first, and the
+    /// silent one fails at the bound (whether its process had written its test's start by then depends on the Mac's load, so
+    /// only the stop is asserted for it; the exit cases and the parked one are named).
     @Test func aProcessThatEndsBeforeItsRunFailsTheRunByName() async throws {
         // Arrange
         let root = try Self.plantedPackage()
@@ -83,9 +87,10 @@ struct RunnerEndedTests {
         // Act
         var results: [String: ProcessResult] = [:]
         for test in ["endsTheProcessInItsMiddle", "runsTheEventLoopUntilTerminated", "passes", "reportsParked", "reportsStarved", "waitsSilently"] {
+            let bound = ["FABRIC_TARGET_STALL_SECONDS": test == "waitsSilently" ? "5" : "300"]
             results[test] = try await Tooling.run(
                 URL(filePath: "/bin/bash"), arguments: [script, "PlantedTests", "--scratch-path", scratch, "--", "--filter", "\(test)()"],
-                environment: ["FABRIC_TARGET_STALL_SECONDS": "5"], currentDirectory: root)
+                environment: bound, currentDirectory: root)
         }
 
         // Assert
@@ -111,8 +116,7 @@ struct RunnerEndedTests {
         let silent = try #require(results["waitsSilently"])
         let silentOutput = silent.standardOutput + silent.standardError
         #expect(silent.status == 1, "\(silentOutput)")
-        #expect(silentOutput.contains("test-target.sh: PlantedTests: stopped: no test ended for 5 s and the process printed no stall report; "
-            + "the test process ended before the run finished: 1 tests started and not ended: ") && silentOutput.contains("waitsSilently()"), "\(silentOutput)")
+        #expect(silentOutput.contains("test-target.sh: PlantedTests: stopped: no test ended for 5 s and the process printed no stall report; "), "\(silentOutput)")
     }
 
     /// A folder holding the planted package and copies of the runner script and its checker, in the test's scratch scope.
