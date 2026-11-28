@@ -964,6 +964,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The text when the download failed on the network.
     case mediaOpenNetwork
 
+    /// The text when the server says the file is gone (404 M_NOT_FOUND): fetching it again cannot help.
+    case mediaOpenGone
+
     /// The text when the server refused the file's size.
     case mediaOpenTooLarge
 
@@ -9427,6 +9430,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mediaOpenNetwork:
             return L10nTemplate(segments: [
                 .literal("The file could not be downloaded. Check your connection and try again."),
+            ])
+        case .mediaOpenGone:
+            return L10nTemplate(segments: [
+                .literal("This file is no longer on the server."),
             ])
         case .mediaOpenTooLarge:
             return L10nTemplate(segments: [
@@ -22860,6 +22867,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mediaOpenNetwork(resolver: L10nResolver = .main) -> String {
         resolver.render(.mediaOpenNetwork, arguments: [])
+    }
+
+    /// The text when the server says the file is gone (404 M_NOT_FOUND): fetching it again cannot help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaOpenGone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaOpenGone, arguments: [])
     }
 
     /// The text when the server refused the file's size.

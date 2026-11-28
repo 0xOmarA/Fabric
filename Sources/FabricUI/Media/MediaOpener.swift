@@ -106,6 +106,7 @@ nonisolated extension MediaOpenFailure {
     /// The explanation of a repository failure.
     private static func explanation(of failure: MediaFailure) -> String {
         switch failure {
+        case .network(.rejected(.notFound, status: _)): MediaStrings.openGone
         case .network: MediaStrings.openNetwork
         case .tooLarge: MediaStrings.openTooLarge
         case .notYetUploaded, .awaitingUserAction: MediaStrings.openNotReady

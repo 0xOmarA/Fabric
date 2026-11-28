@@ -101,8 +101,8 @@ struct MediaCompositionTests {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.document("$late:fabric.test", media: "late")])
         let path = "/_matrix/client/v1/media/download/fabric.test/late"
-        let notFound = #"{"errcode":"M_NOT_FOUND","error":"Not found"}"#
-        open.scene.transport.answerOnce(.get, path, status: 404, body: notFound)
+        let refused = #"{"errcode":"M_FORBIDDEN","error":"Refused"}"#
+        open.scene.transport.answerOnce(.get, path, status: 403, body: refused)
         open.scene.transport.answer(.get, pathPrefix: path, status: 200, bytes: Array(Self.png))
         open.scene.prompts.retryAnswer = .tryAgain
         try await open.showRoomWithRows(open.rooms[0])
@@ -120,6 +120,33 @@ struct MediaCompositionTests {
         #expect(offers.count == 1)
         #expect(open.window.statistics.mediaOpenFailures == 1)
         #expect(open.window.statistics.mediaRetries == 1)
+    }
+
+    /// A document the server says is gone (404 `M_NOT_FOUND`) is said as gone, once, with no Try Again, which could
+    /// never succeed (N28L-7). Mistake: a gone file offered Try Again with the connection sentence.
+    @Test func aGoneDocumentIsSaidWithoutTryAgain() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, extra: [Self.document("$gone:fabric.test", media: "gone")])
+        let path = "/_matrix/client/v1/media/download/fabric.test/gone"
+        open.scene.transport.answer(.get, pathPrefix: path, status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"Not found"}"#)
+        open.scene.prompts.retryAnswer = .tryAgain
+        try await open.showRoomWithRows(open.rooms[0])
+        let row = try #require(open.window.timeline.displayed.first { if case .media = $0.content { true } else { false } })
+        let connection = MediaOpenFailure.unavailable(.network(.serverUnavailable(status: 503))).explanation
+
+        // Act
+        open.window.pane.openRow(row, in: open.timelineKey)
+        await open.scene.settle { open.window.statistics.mediaOpenFailures == 1 }
+        let asked = open.scene.transport.paths.filter { $0.contains("/media/download/fabric.test/gone") }.count
+        let said = open.scene.prompts.informations
+        let offers = open.scene.prompts.retryOffers
+        await open.close()
+
+        // Assert
+        #expect(asked == 1)
+        #expect(offers.isEmpty)
+        #expect(said.count == 1 && said.first != connection && said.first?.isEmpty == false)
+        #expect(open.window.statistics.mediaRetries == 0)
     }
 
     /// A file pasted into the composer is sent with Return: it is staged as ciphertext (never its plaintext) and its

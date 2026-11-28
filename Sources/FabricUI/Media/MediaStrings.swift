@@ -76,6 +76,8 @@ nonisolated enum MediaStrings {
     static var openNoFile: String { L10n.mediaOpenNoFile() }
     /// The text when the download failed on the network.
     static var openNetwork: String { L10n.mediaOpenNetwork() }
+    /// The text when the server says the file is gone.
+    static var openGone: String { L10n.mediaOpenGone() }
     /// The text when the server refused the file's size.
     static var openTooLarge: String { L10n.mediaOpenTooLarge() }
     /// The text when the sender has not finished uploading the file.

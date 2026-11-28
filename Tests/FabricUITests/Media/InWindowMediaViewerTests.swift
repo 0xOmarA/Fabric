@@ -68,6 +68,30 @@ struct InWindowMediaViewerTests {
         #expect(shown == (false, false, true))
     }
 
+    /// An original the server says is gone (404 `M_NOT_FOUND`) says so and offers no Try Again, which could never succeed;
+    /// it is not told as a connection problem (N28L-7).
+    /// Mistake: a gone file read as a network failure, with the connection sentence and a Try Again.
+    @Test func aGoneOriginalSaysItIsGoneWithoutTryAgain() async throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: Self.image(side: 40))
+        let failure = MediaOpenFailure.unavailable(.network(.rejected(.notFound, status: 404)))
+
+        // Act
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
+        let arrivals = Self.arrivals(of: viewer)
+        await source.asked.until(1)
+        source.answer(.failure(failure))
+        await arrivals.until(1)
+        let shown = (viewer.view.phase, viewer.view.failureReason.stringValue, viewer.view.retry.isHidden)
+        viewer.close()
+
+        // Assert
+        #expect(shown.0 == .failed(reason: failure.explanation, canRetry: false))
+        #expect(shown.1 == failure.explanation && shown.1 != L10n.mediaOpenNetwork())
+        #expect(shown.2)
+    }
+
     /// An original that cannot be had says why in plain words with Try Again, which asks again and shows the original once
     /// it comes; Save…, Copy and Share wait for the original.
     @Test func aFailedOriginalSaysWhyAndTriesAgain() async throws {

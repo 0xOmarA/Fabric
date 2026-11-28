@@ -133,7 +133,7 @@ struct MediaViewerTests {
         let failures: [MediaOpenFailure] = [
             .noSource, .unavailable(.network(.localFault(.unclassifiedTransportOutcome))), .unavailable(.tooLarge),
             .unavailable(.notYetUploaded), .unavailable(.hashMismatch), .unavailable(.decryptionFailed(.malformedKey)),
-            .unavailable(.storage(.full)), .interrupted,
+            .unavailable(.storage(.full)), .interrupted, .unavailable(.network(.rejected(.notFound, status: 404))),
         ]
 
         // Act
