@@ -606,6 +606,10 @@ package final class CreateRoomSheetController: FormSheetController {
                 if Self.refusesAddress(failure) {
                     return FormWeatherLine(RoomAdminCopy.failure(failure), buttonTitle: FormsCopy.changeAddress, target: self, action: #selector(changeAddressPressed))
                 }
+                // An account limit is said with the server's name (DESIGN 3.21.3, C-303).
+                if let limit = RoomAdminCopy.accountLimit(failure, server: context.server) {
+                    return FormWeatherLine(limit)
+                }
                 // Create, under the line, is the one way to send it again: no second, smaller Try Again (V1N-13).
                 return FormWeatherLine(RoomAdminCopy.failure(failure))
             }

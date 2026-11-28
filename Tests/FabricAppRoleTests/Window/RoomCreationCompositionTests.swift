@@ -295,6 +295,51 @@ struct RoomCreationCompositionTests {
         #expect(requests == 1)
     }
 
+    /// A creation the server refuses because the account reached a limit (`M_USER_LIMIT_EXCEEDED`) says so beside the
+    /// control that failed, "You've reached a limit on fabric.test.", in place of the general refusal, and offers no Try
+    /// Again, since the same request would be refused again (DESIGN 3.21.3; C-303: the form said only "The server refused
+    /// the request."). Fails if the general sentence shows, the server is not named, or a Try Again is offered.
+    @Test func creationRefusedForAnAccountLimitSaysSoWithoutTryAgain() async throws {
+        // Arrange
+        let open = try await Self.launch(capabilities: Self.modern)
+        await open.waitUntilOwned()
+        open.scene.transport.answer(.get, "/_matrix/client/v3/joined_rooms", status: 200, body: #"{"joined_rooms":[]}"#)
+        open.scene.transport.answer(
+            .post, "/_matrix/client/v3/createRoom", status: 403,
+            body: #"{"errcode":"M_USER_LIMIT_EXCEEDED","error":"You have created too many rooms.","can_upgrade":true}"#)
+        open.window.perform(.newRoom)
+        let sheet = try #require(open.window.form?.window.contentViewController as? CreateRoomSheetController)
+        var draft = sheet.draft
+        draft.name = "Plans"
+
+        // Act
+        sheet.prefill(draft, step: 3)
+        await open.scene.settled { sheet.createPressed() }
+        await open.scene.settle {
+            if case .editing(_, let failure) = sheet.model.state { return failure != nil }
+            return false
+        }
+        sheet.view.layoutSubtreeIfNeeded()
+        let texts = Self.texts(in: sheet.view)
+        let retry = Self.buttonTitles(in: sheet.view).contains(FormsCopy.tryAgain)
+        await open.close()
+
+        // Assert
+        #expect(texts.contains { $0.hasPrefix("You've reached a limit on fabric.test.") }, "\(texts)")
+        #expect(!texts.contains("The server refused the request."), "\(texts)")
+        #expect(!retry)
+    }
+
+    /// The words of every text field under `view`.
+    static func texts(in view: NSView) -> [String] {
+        ((view as? NSTextField).map { [$0.stringValue] } ?? []) + view.subviews.flatMap { texts(in: $0) }
+    }
+
+    /// The titles of every button under `view`.
+    static func buttonTitles(in view: NSView) -> [String] {
+        ((view as? NSButton).map { [$0.title] } ?? []) + view.subviews.flatMap { buttonTitles(in: $0) }
+    }
+
     /// Every item of `menu` and its submenus.
     static func items(of menu: NSMenu) -> [NSMenuItem] {
         menu.items.flatMap { item in [item] + (item.submenu.map { items(of: $0) } ?? []) }

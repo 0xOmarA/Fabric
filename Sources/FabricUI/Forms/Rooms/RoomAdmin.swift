@@ -32,13 +32,40 @@ nonisolated package enum RoomAdminFailure: Sendable, Equatable {
 /// The server's refusals that a room form can explain get their own sentence; every other failure falls back to the
 /// general sentence of `AuthCopy.connection`.
 nonisolated package enum RoomAdminCopy {
-    /// What a failure says.
+    /// What a failure says; an account limit says "your server".
     package static func failure(_ failure: RoomAdminFailure) -> String {
+        Self.failure(failure, server: "")
+    }
+
+    /// What a failure says; an account limit names `server`, the account's, where the caller knows it.
+    package static func failure(_ failure: RoomAdminFailure, server: String) -> String {
         switch failure {
         case .storage: "Fabric could not save this on your Mac."
         case .heldNoConnection: L10n.roomAdminHeldNoConnection()
-        case .connection(.refused(let kind)): refusal(kind)
+        case .connection(.refused(let kind)): accountLimit(failure, server: server) ?? refusal(kind)
         case .connection(let notice): AuthCopy.connection(notice)
+        }
+    }
+
+    /// DESIGN 3.21.3's line for a request the server refused because the account reached a limit
+    /// (`M_USER_LIMIT_EXCEEDED`), naming `server` ("your server" when it is not known), with "This limit can be raised."
+    /// when the server says so; nil for any other failure. The line takes the place of the general refusal and its Try
+    /// Again, since the same request would be refused again (C-303).
+    package static func accountLimit(_ failure: RoomAdminFailure, server: String) -> String? {
+        guard case .connection(.refused(let kind)) = failure, let raisable = Self.accountLimit(kind) else {
+            return nil
+        }
+        let reached = "You've reached a limit on \(server.isEmpty ? "your server" : server)."
+        return raisable ? reached + " This limit can be raised." : reached
+    }
+
+    /// Whether `kind` is an account limit, and whether the server says it can be raised; nil when it is not one. A
+    /// refusal read back from a queued command keeps its code alone, so its limit cannot say whether it can be raised.
+    private static func accountLimit(_ kind: MatrixErrorKind) -> Bool? {
+        switch kind {
+        case .userLimitExceeded(let limit): limit.upgrade == .raisable
+        case .unrecognizedCode(let code) where code.rawValue == "M_USER_LIMIT_EXCEEDED": false
+        default: nil
         }
     }
 

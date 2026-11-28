@@ -18,6 +18,7 @@ extension MainWindowController {
         let upgrades = session.surface.upgrades
         let access = session.capabilities.current.tokenAccess
         let ui = session.ui
+        let server = session.surface.account.userId.server.rawValue
         tasks.spawn { [weak self, weak session] in
             let navigation = await upgrades.goToPredecessor(from: room, access: access, mayJoin: mayJoin)
             guard let self, let session, self.session === session else {
@@ -30,7 +31,7 @@ extension MainWindowController {
                 }
                 session.show(earlier, anchor: Self.anchor(of: target), thread: .main, focusConversation: true)
             case .refused(let refusal):
-                ui.inform(GuestCopy.joinRefusal(refusal), on: self.window)
+                ui.inform(GuestCopy.joinRefusal(refusal, server: server), on: self.window)
             case .notRecorded:
                 ui.inform(RoomAdminCopy.failure(.storage), on: self.window)
             case .wouldJoin:

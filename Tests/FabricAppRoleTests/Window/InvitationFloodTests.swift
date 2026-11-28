@@ -314,6 +314,58 @@ struct InvitationFloodTests {
         #expect(confirmations.isEmpty && declines == 0)
     }
 
+    /// A decline the server refuses for good during Decline All keeps the invitation in the list with its refused mark and
+    /// says so once, also when the server then refuses the copy's read of its own membership, as a real server does for
+    /// a room the account is only invited to, with 403 or with 404 (N28L-9, C-266: on 404 the invitation vanished with no
+    /// mark while the server still held it). The two declines the server accepted leave by sync, as they do on a real server. Fails if the refused
+    /// invitation leaves the list, loses its mark, or no summary is said.
+    @Test(arguments: [403, 404])
+    func aRefusedDeclineKeepsItsInvitationWhenTheMembershipCannotBeRead(readStatus: Int) async throws {
+        // Arrange
+        let rooms = try (0..<3).map { try RoomId("!kept-decline\($0):example.org") }
+        let failed = try checked(1, of: rooms, "the three invitations")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            for room in rooms {
+                try await scene.invite(to: room, stripped: Self.stripped(from: "@river:example.org", name: "Garden Club"), in: account.key)
+            }
+        }
+        let transport = open.scene.transport
+        let path = { (room: RoomId) in "/_matrix/client/v3/rooms/\(room.rawValue)/leave" }
+        for room in rooms { transport.answer(.post, path(room), status: 200, body: "{}") }
+        transport.answer(.post, path(failed), status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"You cannot leave this room."}"#)
+        let member = "/_matrix/client/v3/rooms/\(failed.rawValue)/state/m.room.member/\(AppScene.me.rawValue)"
+        let refusedRead = readStatus == 404 ? #"{"errcode":"M_NOT_FOUND","error":"Event not found."}"# : #"{"errcode":"M_FORBIDDEN","error":"User not in room."}"#
+        transport.answer(.get, member, status: readStatus, body: refusedRead)
+        open.scene.prompts.holds = true
+        await open.waitUntilOwned()
+        await open.scene.settle { open.session.list.displayed.filter { $0.section == .invites }.count == 3 }
+
+        // Act
+        open.session.declineAllInvitations()
+        let confirmation = L10n.invitationsDeclineAllQuestion(count: 3)
+        await open.scene.settle { !open.scene.prompts.open(confirmation).isEmpty }
+        try #require(open.scene.prompts.open(confirmation).first).answer(.confirmed)
+        let summary = "Fabric couldn’t decline one invitation."
+        await open.scene.settle { !open.scene.prompts.open(summary).isEmpty }
+        await open.scene.settled { await open.session.standingActionsSettled() }
+        for room in rooms where room != failed {
+            Self.answerInvitationSync(in: open.scene, room: room, stripped: nil)
+        }
+        await open.scene.settle { !open.session.list.displayed.contains { $0.section == .invites && $0.id != failed } }
+        let listed = open.session.list.displayed.filter { $0.section == .invites }.map(\.id)
+        let rowIndex = open.session.list.row(of: failed)
+        let row = rowIndex.flatMap { open.session.list.table.rowView(atRow: $0, makeIfNecessary: true) as? RoomListRowView }
+        let said = open.scene.prompts.open(summary).count
+        let reads = transport.count(.get, member)
+        let leaves = rooms.map { transport.count(.post, path($0)) }
+        await open.close()
+
+        // Assert
+        #expect(listed == [failed], "\(listed); own member reads of the refused room \(reads); leaves sent \(leaves)")
+        #expect(row?.invitationDeclineStatus == .refused)
+        #expect(said == 1)
+    }
+
     /// The failed member of a batch retains its row and only that invitation is retried.
     @Test(arguments: [false, true])
     func retriesOnlyTheInvitationsThatTheBatchCouldNotDecline(useSummary: Bool) async throws {
