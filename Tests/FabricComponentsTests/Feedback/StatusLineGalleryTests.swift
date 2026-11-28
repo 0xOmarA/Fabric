@@ -116,12 +116,13 @@ struct StatusLineGalleryTests {
                         #expect(action.minY == frame.label.maxY + 2)
                         #expect(action.maxY + 7 == frame.bounds.height)
                     } else if frame.bounds.width == 600 {
-                        #expect(action.maxX == frame.bounds.maxX - 16)
+                        // The action ends where the close's corner begins (N28L-3), or at the trailing inset.
+                        #expect(action.maxX == frame.bounds.maxX - 16 - (frame.close == nil ? 0 : 16 + 4))
                     }
                 }
                 if let close = frame.close {
                     #expect(frame.bounds.contains(close) && close.size == CGSize(width: 16, height: 16))
-                    #expect(close.maxX + 4 == action.minX && !frame.label.intersects(close))
+                    #expect(action.maxX + 4 <= close.minX && close.maxX == frame.bounds.maxX - 16 && !frame.label.intersects(close))
                 }
             }
         }
@@ -169,7 +170,8 @@ struct StatusLineGalleryTests {
         #expect(subpercent == (track * 0.421).rounded())
     }
 
-    /// Focus and pointer uncover Dismiss without moving the remedy. VoiceOver uses the same dismiss callback.
+    /// Dismiss shows at rest and under focus and pointer alike (N28L-3), without moving the remedy. VoiceOver uses the same
+    /// dismiss callback.
     @Test func dismissAndRemedyKeepTheirSeparateActions() throws {
         // Arrange
         var pressed: [String] = []
@@ -179,7 +181,7 @@ struct StatusLineGalleryTests {
         let size = CGSize(width: 200, height: row.rowHeight(forWidth: 200))
         _ = try #require(ComponentGallery.bitmap(size: size, appearance: placement.appearance) { _ in row })
         let atRest = fixture.close?.frame
-        let hiddenAtRest = !row.showsDismiss
+        let shownAtRest = row.showsDismiss
         let ax = try #require(row.accessibilityCustomActions()?.first)
 
         // Act
@@ -195,7 +197,7 @@ struct StatusLineGalleryTests {
         row.setHovered(false)
 
         // Assert
-        #expect(hiddenAtRest && focused && !blurred && hovered && !row.showsDismiss)
+        #expect(shownAtRest && focused && blurred && hovered && row.showsDismiss)
         #expect(fixture.close?.frame == atRest)
         #expect(pressed == ["fix", "dismiss", "dismiss"])
     }
