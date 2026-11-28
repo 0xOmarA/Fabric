@@ -11,12 +11,13 @@ the Mac asks and never the backup key. Nothing here shares code with Fabric or c
 1. Fabric signs in; the first-run page offers Verify this Mac. Use Another Device sends ONE request (`from_device`, a
    millisecond `timestamp` within the spec's window, `m.sas.v1` among the methods). The flow shows as one sheet in
    front of the first-run page, never as a window of its own behind it.
-2. Cancel on that sheet sends `m.key.verification.cancel` with `m.user` to the phone at once.
-3. Skip, then Settings › Privacy & security › Verify This Mac…: one new request; its sheet is on the main window, in
+2. Cancel on that sheet sends `m.key.verification.cancel` with `m.user` to the phone at once and closes the sheet, showing
+   no failed step (DESIGN 3.14.10).
+3. Skip, then Settings › Privacy & security › Verify This Mac… › Use Another Device: one new request; its sheet is on the main window, in
    front. The phone answers ready, the user picks Compare Emoji, the emoji match the phone's, both MACs check, both send
    done; the phone sends the three cross-signing keys only.
-4. The sheet ends within seconds, saying this Mac is verified and that the recovery key restores older messages from
-   the backup; it does not wait for the backup key. The server lists the Mac signed by alice's self-signing key, and
+4. The sheet ends within seconds with "Verified.": the backup key is fetched apart from the flow, so the sheet never
+   waits for it. The server lists the Mac signed by alice's self-signing key, and
    Settings says This Mac is verified.
 """
 
@@ -35,9 +36,13 @@ import steps
 from kit import Row, row
 
 REQUEST = "m.key.verification.request"
-WAITING = "Waiting for the other device to accept"
+# The waiting line names the other device since the named verification sheets (11-21, 11-23): "Waiting for your other
+# device to accept…", or "Waiting for “<its name>” to accept…".
+WAITING = ("Waiting for ", " to accept")
 CHOOSE = "Choose how to verify"
 NO_BACKUP_KEY = "This Mac is verified. Your other device didn't send the key to your key backup"
+# How the sheet ends once the cross-signing keys are in (VerificationCopy.end(.verified)).
+VERIFIED = "Verified."
 CROSS_SIGNING = ("m.cross_signing.master", "m.cross_signing.self_signing", "m.cross_signing.user_signing")
 BACKUP = "m.megolm_backup.v1"
 # The spec's window for a request's timestamp: no more than ten minutes old and five minutes in the future.
@@ -76,14 +81,17 @@ def settled_requests(peer: d3.NioPeer, user: matrix.User, mac: str) -> int:
 
 def surfaces(tree: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Every verification surface in one tree read: sheets and windows named "Verify"."""
-    return [n for n in tree if n.get("role") in ("AXSheet", "AXWindow") and n.get("title") == steps.VERIFICATION_TITLE]
+    # Named by its subject since the named sheets (11-21): "Verify This Mac", "Verify “<device>”"; "Verify" alone
+    # without one.
+    return [n for n in tree if n.get("role") in ("AXSheet", "AXWindow")
+            and (n.get("title") == steps.VERIFICATION_TITLE or str(n.get("title") or "").startswith(steps.VERIFICATION_TITLE + " "))]
 
 
 def first_run_sheet(tree: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     """The sheet holding a first-run page, by the page titles it shows."""
     for sheet in (n for n in tree if n.get("role") == "AXSheet"):
         inside = [n for n in tree if n["path"].startswith(sheet["path"] + "/")]
-        if any((n.get("value") or n.get("title")) in steps.FIRST_RUN_TITLES for n in inside):
+        if any((n.get("value") or n.get("title")) in steps.FIRST_RUN_SKIP for n in inside):
             return sheet
     return None
 
@@ -122,6 +130,13 @@ def requests_of(phone: d3.NioPeer, alice: matrix.User, mac: str) -> List[Dict[st
     return to_device(phone, "m.secret.request", alice.user_id, mac)
 
 
+
+def waiting_shown(app: kit.App) -> Optional[List[str]]:
+    """The verification sheet's texts while it waits for the other device to accept (`WAITING`), else None."""
+    texts = d3.sheet_texts(d3.sheet_nodes(app))
+    return texts if any(s.startswith(WAITING[0]) and WAITING[1] in s for s in texts) else None
+
+
 @row("D9", "Verify this Mac with another device from first run and from Settings: one request, in front, ends at once",
      unlocked=True)
 def d9(t: Row) -> None:
@@ -155,11 +170,14 @@ def d9(t: Row) -> None:
             and -REQUEST_WINDOW_MS[1] <= age <= REQUEST_WINDOW_MS[0],
             f"Use Another Device sent m.key.verification.request from {request.get('from_device')} offering "
             f"{request.get('methods')}, timestamp {age} ms old, transaction {str(request.get('transaction_id'))[:12]}…")
-    t.wait("the verification sheet waiting for the other device", lambda: d3.sheet_says(app, WAITING), 60)
+    t.wait("the verification sheet waiting for the other device", lambda: waiting_shown(app), 60)
     seen = placement(app)
-    t.check(seen["count"] == 1 and seen["roles"] == ["AXSheet"] and seen["on_pages"],
-            f"first run: one verification surface ({seen['roles']}) on the first-run page's sheet {seen['pages']}, in "
-            f"front of it (paths {seen['paths']}); no window of its own")
+    # First run shows inline in the window after the first sign-in since 11-27 (rows-k6n-first-run-inline): the
+    # surface is a sheet on the first-run pages' sheet where there is one, else on the front window.
+    on_front = bool(seen["paths"]) and seen["paths"][0].startswith(seen["front_path"] + "/")
+    t.check(seen["count"] == 1 and seen["roles"] == ["AXSheet"] and (seen["on_pages"] or (seen["pages"] is None and on_front)),
+            f"first run: one verification surface ({seen['roles']}) on the first-run page's sheet {seen['pages']} or, "
+            f"first run being inline, on the front window “{seen['front']}” (paths {seen['paths']}); no window of its own")
     try:
         app.press("role=AXButton;exact=Use Another Device")  # Accessibility reaches the page's button under the sheet
     except kit.Fail as failure:
@@ -174,9 +192,11 @@ def d9(t: Row) -> None:
     d3.press_in_sheet(t, app, "Cancel")
     cancel = flow.take("m.key.verification.cancel", timeout=30)
     t.check(cancel.get("code") == "m.user", f"Cancel sent m.key.verification.cancel {cancel.get('code')} to the phone")
-    t.wait("the sheet to say the verification was cancelled", lambda: d3.sheet_says(app, "You cancelled"), 30)
-    d3.press_in_sheet(t, app, "Done")
-    t.wait("the verification sheet to close", lambda: not surfaces(app.tree()) or None, 30)
+    # The sheet's own Cancel cancels with m.user and closes the sheet, showing no failed step (DESIGN 3.14.10, as Apple's
+    # sheets do); "You cancelled the verification." is only for a cancel from anywhere other than the open sheet.
+    t.wait("the verification sheet to close on its own Cancel", lambda: not surfaces(app.tree()) or None, 30)
+    t.check(not any("You cancelled" in str(kit.name_of(n) or n.get("value") or "") for n in app.tree()),
+            "no failed step is shown after the sheet's own Cancel")
 
     # 3. Skip, then Settings › Verify This Mac…: one new request, its sheet on the main window, in front.
     steps.skip_first_run(t, app)
@@ -189,12 +209,16 @@ def d9(t: Row) -> None:
     t.check(any(s.startswith("This Mac isn't verified") for s in before) and "This Mac is verified." not in before,
             f"before the verification Privacy & security says “{before[0]}”")
     d7.press_in_settings(t, app, "Verify This Mac…")
+    # Verify This Mac… first asks how (Use Another Device, Use Recovery Key, Cancel) where the account has a recovery key.
+    other = t.wait("Verify This Mac's choice of Use Another Device", lambda: next(
+        (n for n in app.tree() if n.get("role") == "AXButton" and kit.name_of(n) == "Use Another Device" and n.get("enabled", True)), None), 30)
+    app.press(f"path={other['path']}")
     second = t.wait("a new request at the phone", lambda: (lambda all_: all_[1:] or None)(requests_from(phone, alice, mac)), 90)
     count = settled_requests(phone, alice, mac) - 1
     t.check(count == 1, f"Verify This Mac… sent one request ({count} new, counted {REQUEST_QUIET_S} s and several "
                         f"phone syncs after the first arrived)")
     request = second[0]
-    t.wait("the verification sheet on the main window", lambda: d3.sheet_says(app, WAITING), 60)
+    t.wait("the verification sheet on the main window", lambda: waiting_shown(app), 60)
     seen = placement(app)
     t.check(seen["count"] == 1 and seen["roles"] == ["AXSheet"] and seen["paths"][0].startswith(seen["front_path"] + "/"),
             f"Settings: one verification surface ({seen['roles']}) on the front window “{seen['front']}” "
@@ -247,12 +271,13 @@ def d9(t: Row) -> None:
     names = answer_secrets(t, phone, alice, mac)
     answered = time.monotonic()
     t.check(set(CROSS_SIGNING) <= set(names), f"the Mac asked the phone for {names}")
-    words = t.wait("the sheet to say this Mac is verified without the backup key",
-                   lambda: d3.sheet_says(app, NO_BACKUP_KEY), 60, interval=0.5)
+    # Self-verification asks for the three cross-signing keys only; the backup key is fetched by its own job with its own
+    # lifetime (VerificationMachine+Completion.requestingSecrets, since 16afefe921, 11-19), so the sheet ends "Verified."
+    # as soon as the cross-signing keys are in, never waiting for the backup key.
+    words = t.wait("the sheet to say Verified.", lambda: d3.sheet_says(app, VERIFIED), 60, interval=0.5)
     took = time.monotonic() - answered
-    sentence = next(w for w in words if NO_BACKUP_KEY in w)
-    t.check(took < 20 and "recovery key" in sentence,
-            f"{took:.1f} s after the phone's last key the sheet says “{sentence}” (it no longer waits for the backup key)")
+    t.check(took < 20 and not any(NO_BACKUP_KEY in w for w in words),
+            f"{took:.1f} s after the phone's last key the sheet says {words} (it does not wait for the backup key)")
     # The signature itself, checked with vodozemac under the published self-signing key (rows_d4.identity), not only a
     # signature labelled with that key's ID.
     vodozemac = d4.Oracle(t)
