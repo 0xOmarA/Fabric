@@ -175,6 +175,8 @@ struct SettingsAccountHeaderView: View {
 struct SettingsModalHeader: View {
     /// Closes the window.
     let close: () -> Void
+    /// Whether the close × can close the window: not while a sheet is over it, which must end first (C-183).
+    var closeEnabled = true
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
@@ -188,6 +190,7 @@ struct SettingsModalHeader: View {
         } close: {
             FormTitleCloseButton(SettingsCopy.close, glyph: FabricSymbol.image(Self.closeSymbol) ?? NSImage(),
                                  ink: colour(.bodyText), style: PrefsPlainButtonStyle(), close: close)
+            .disabled(!closeEnabled)
         }
     }
 
@@ -230,15 +233,45 @@ package final class SettingsModalController: NSViewController {
     /// The header's height with its hairline.
     package static var headerHeight: CGFloat { SettingsWindowMetrics.headerHeight }
 
+    /// The header, kept to redraw its close × as a sheet comes and goes.
+    private var header: NSHostingView<AnyView>?
+    /// Whether the close × is on: not while a sheet is over the window (C-183).
+    private var closeEnabled = true
+    /// The window's sheet notices.
+    private var sheetObservations: [NotificationObservation] = []
+
     /// The header on top and the columns filling the rest.
     override package func loadView() {
         let root = NSView(frame: SettingsWindowLayout.initialFrame)
-        let close = close
-        let header = NSHostingView(rootView: SettingsModalHeader(close: { close() }).environment(\.prefsPointerCursor, pointerCursor))
+        let header = NSHostingView(rootView: headerView())
         header.sizingOptions = []
+        self.header = header
         addChild(columns)
         SettingsWindowLayout.installTitle(header, above: columns.view, in: root)
         view = root
+    }
+
+    /// Follows `window`'s sheets: while one is over it the header's close × is off, as the window refuses to close under
+    /// it (a leave of the identity server still waiting for the server, C-183). Each notice says which way the sheet
+    /// went: the one that a sheet begins can come before AppKit names it the window's attached sheet.
+    package func followSheets(of window: NSWindow) {
+        sheetObservations = [(NSWindow.willBeginSheetNotification, false), (NSWindow.didEndSheetNotification, true)].map { name, enabled in
+            NotificationObservation(center: .default, names: [name], object: window, delivery: .duringPost) { [weak self] in
+                self?.showClose(enabled: enabled)
+            }
+        }
+    }
+
+    /// Redraws the header's close × on or off.
+    private func showClose(enabled: Bool) {
+        closeEnabled = enabled
+        header?.rootView = headerView()
+    }
+
+    /// The header with its close × as it stands.
+    private func headerView() -> AnyView {
+        let close = close
+        return AnyView(SettingsModalHeader(close: { close() }, closeEnabled: closeEnabled).environment(\.prefsPointerCursor, pointerCursor))
     }
 
     /// Escape closes the window.
