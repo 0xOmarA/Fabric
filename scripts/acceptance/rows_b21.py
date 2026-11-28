@@ -586,8 +586,8 @@ def b21(t: Row) -> None:
 
     def email_part() -> None:
         add_menu(t, app, "Add Email Address…")
-        app.wait_for("the Email address field", 20, label="Email address")
-        app.set("label=Email address", address)
+        app.wait_for("the Email address field", 20, role="AXTextField", label="Email address")
+        app.set("role=AXTextField;label=Email address", address)
         sent = len(sink.messages)
         press_when_shown(t, app, "Continue")
         t.wait("Synapse's validation email at the mail sink", lambda: len(sink.messages) > sent, 60)
@@ -635,13 +635,13 @@ def b21(t: Row) -> None:
     def phone_part() -> None:
         number = f"+44 7700 9{secrets.randbelow(90000) + 10000}"
         add_menu(t, app, "Add Phone Number…")
-        app.wait_for("the Phone number field", 20, label="Phone number")
-        app.set("label=Phone number", number)
+        app.wait_for("the Phone number field", 20, role="AXTextField", label="Phone number")
+        app.set("role=AXTextField;label=Phone number", number)
         press_when_shown(t, app, "Continue")
         session = t.wait("Synapse to ask its phone delegate (the front) for a code",
                          lambda: next(iter(front.sessions.values()), None), 45)
-        app.wait_for("the Code field", 20, label="Code")
-        app.set("label=Code", session["code"])
+        app.wait_for("the Code field", 20, role="AXTextField", label="Code")
+        app.set("role=AXTextField;label=Code", session["code"])
         press_when_shown(t, app, "Verify")
         t.wait("the code to reach the front from the app", lambda: session["validated"], 30)
         finish(t, app, alice)
