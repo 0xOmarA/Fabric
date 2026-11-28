@@ -108,7 +108,8 @@ struct AccountInformationReadingTests {
         // Assert
         let values = { (address: String) in boxes.filter { $0.label.contains(address) }.map(\.value) }
         #expect(!values(other).isEmpty && values(other).allSatisfy { $0 == "1" }, "\(boxes)")
-        #expect(!values(Self.phone).isEmpty && values(Self.phone).allSatisfy { $0 == "0" }, "\(boxes)")
+        let phone = AccountFormCopy.shown(Self.phone, kind: .phone)
+        #expect(!values(phone).isEmpty && values(phone).allSatisfy { $0 == "0" }, "\(boxes)")
         #expect(!values(Self.email).isEmpty && values(Self.email).allSatisfy { $0 == L10n.findMeNotChecked() }, "\(boxes)")
     }
 
