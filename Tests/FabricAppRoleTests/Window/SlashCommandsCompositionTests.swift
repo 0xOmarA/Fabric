@@ -174,6 +174,32 @@ struct SlashCommandsCompositionTests {
         #expect(memberships.map(\.action) == [.join(via: [])])
     }
 
+    /// `/join` of a room the server refuses because the account reached a limit (`M_USER_LIMIT_EXCEEDED`) says so in its
+    /// sheet, naming the account's server (DESIGN 3.21.3; C-303); after the refusal the app reads the membership back (not
+    /// a member) before it says so. Fails if the sheet says "your server" or the general refusal.
+    @Test func joinCommandRefusedForAnAccountLimitNamesTheServer() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            scene.transport.answer(
+                .post, "/_matrix/client/v3/join/!elsewhere:fabric.test", status: 403,
+                body: #"{"errcode":"M_USER_LIMIT_EXCEEDED","error":"Too many rooms.","can_upgrade":false}"#)
+            scene.transport.answer(
+                .get, "/_matrix/client/v3/rooms/!elsewhere:fabric.test/state/m.room.member/\(account.userId.rawValue)", status: 404,
+                body: #"{"errcode":"M_NOT_FOUND","error":"not a member"}"#)
+        }
+        await open.openRoom(open.rooms[0])
+        let server = open.account.userId.server.rawValue
+
+        // Act
+        await open.sendInComposer("/join !elsewhere:fabric.test")
+        await open.scene.prompts.informations(atLeast: 1)
+        let told = open.scene.prompts.informations
+        await open.close()
+
+        // Assert
+        #expect(told == ["You've reached a limit on \(server)."], "\(told)")
+    }
+
     /// `/leave` asks as Room › Leave does: cancelled it records nothing; confirmed it sends the leave of the composer's
     /// room and the window stops showing it once the server took it (the succeeded intent is deleted at once, so the
     /// request the wire saw is what counts).

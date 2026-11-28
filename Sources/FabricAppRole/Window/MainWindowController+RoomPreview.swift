@@ -208,13 +208,14 @@ extension MainWindowController {
         let links = session.surface.links
         let access = session.capabilities.current.tokenAccess
         let account = session.surface.key
+        let server = session.surface.account.userId.server.rawValue
         let known: KnownGuestAccess = guests ? .canJoin : .otherOrUnknown
         session.ui.spawn { [weak self] ui in
             switch await links.join(room, via: via, access: access, known: known) {
             case .joined:
                 self?.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
             case .refused(let refusal):
-                ui.inform(GuestCopy.joinRefusal(refusal), on: self?.window)
+                ui.inform(GuestCopy.joinRefusal(refusal, server: server), on: self?.window)
             case .notRecorded:
                 ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
             case .stoppedWaiting:
@@ -234,6 +235,7 @@ extension MainWindowController {
         let links = session.surface.links
         let access = session.capabilities.current.tokenAccess
         let account = session.surface.key
+        let server = session.surface.account.userId.server.rawValue
         let room = preview.summary.id
         let known: KnownGuestAccess = preview.summary.guestsCanJoin ? .canJoin : .otherOrUnknown
         session.ui.spawn { [weak self, weak page] _ in
@@ -243,7 +245,7 @@ extension MainWindowController {
             switch answer {
             case .joined:
                 self.showJoinedPreview(room, of: account)
-            case .refused(let refusal): page.show(.refused(refusal))
+            case .refused(let refusal): page.show(.refused(refusal, server: server))
             case .notRecorded:
                 page.show(.none)
                 page.actionNotice = RoomAdminCopy.failure(.storage)
@@ -286,7 +288,7 @@ extension MainWindowController {
             switch result {
             case .knocked: page.requestSent = true
             case .joined: self.showJoinedPreview(room, of: account)
-            case .refused(let refusal): page.actionNotice = GuestCopy.joinRefusal(refusal)
+            case .refused(let refusal): page.actionNotice = GuestCopy.joinRefusal(refusal, server: user.server.rawValue)
             case .stoppedWaiting: break
             }
         }

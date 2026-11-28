@@ -104,14 +104,15 @@ extension MainWindowController {
         let account = session.surface.key
         let access = session.capabilities.current.tokenAccess
         let ui = session.ui
+        let server = session.surface.account.userId.server.rawValue
         switch target {
         case .room(let room):
-            joinAndShow(room, via: [], links: links, account: account, access: access, in: ui)
+            joinAndShow(room, via: [], links: links, account: account, access: access, server: server, in: ui)
         case .alias(let alias):
             tasks.spawn { [weak self] in
                 switch await links.resolve(alias) {
                 case .room(let room, let via):
-                    self?.joinAndShow(room, via: via, links: links, account: account, access: access, in: ui)
+                    self?.joinAndShow(room, via: via, links: links, account: account, access: access, server: server, in: ui)
                 case .unresolved:
                     self?.statistics.unresolvedLinks += 1
                     self?.tell(AppCopy.aliasUnknown, in: ui)
@@ -121,14 +122,16 @@ extension MainWindowController {
     }
 
     /// Shows `room` of `account`, joining it through `via` first unless the store already shows it joined; a refused
-    /// join is said in a sheet, worded for the account's `access` (ES 1.4.7).
-    private func joinAndShow(_ room: RoomId, via: [ServerName], links: RoomLinks, account: AccountKey, access: TokenAccess, in ui: AccountUIScope) {
+    /// join is said in a sheet, worded for the account's `access` (ES 1.4.7), an account limit naming its `server`.
+    private func joinAndShow(
+        _ room: RoomId, via: [ServerName], links: RoomLinks, account: AccountKey, access: TokenAccess, server: String, in ui: AccountUIScope
+    ) {
         tasks.spawn { [weak self] in
             if case .notJoined = await links.membership(of: room) {
                 switch await links.join(room, via: via, access: access) {
                 case .joined: break
                 case .refused(let refusal):
-                    self?.tell(GuestCopy.joinRefusal(refusal), in: ui)
+                    self?.tell(GuestCopy.joinRefusal(refusal, server: server), in: ui)
                     return
                 case .notRecorded:
                     self?.tell(RoomAdminCopy.failure(.storage), in: ui)
