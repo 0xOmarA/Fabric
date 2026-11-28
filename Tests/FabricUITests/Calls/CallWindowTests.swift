@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricProtocol
 import FabricStrings
@@ -125,6 +126,36 @@ struct CallWindowTests {
         #expect(audio.controller.statusText == "Couldn't share your screen")
         #expect(audio.controller.nameCapsuleText.hasPrefix("Call with"))
         #expect(audio.controller.content.layout == .audio && video.controller.content.layout == .video)
+    }
+
+    /// A failure's words cross-fade into the title, also while the video controls are hidden (C-296): the caption's
+    /// layer takes the quick fade the moment the failure shows. Fails if the words cut in outside any transition.
+    @Test func aFailureCrossFadesIntoTheTitle() async throws {
+        // Arrange
+        let video = makeWindow(CallFacts.test(.connected(.good), media: .video, streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true)))
+        video.controller.loadViewIfNeeded()
+        video.controller.setControlsShown(false)
+        let before = Self.captionFades(in: video.controller.view)
+
+        // Act
+        video.controller.showFailure("Couldn't share your screen")
+        let after = Self.captionFades(in: video.controller.view)
+
+        // Assert
+        #expect(before.isEmpty)
+        #expect(after.count == 1, "\(after.count) caption fades")
+        #expect(after.allSatisfy { $0.type == .fade && $0.duration == MotionToken.quick.seconds })
+        #expect(video.controller.nameCapsuleText == "Couldn't share your screen")
+    }
+
+    /// The caption fades scheduled on the call window's overlay layers.
+    private static func captionFades(in view: NSView) -> [CATransition] {
+        ([view] + Self.subviews(of: view)).compactMap { ($0 as? CallOverlayView)?.layer?.animation(forKey: CallOverlayView.captionFadeKey) as? CATransition }
+    }
+
+    /// Every view under `view`, depth first.
+    private static func subviews(of view: NSView) -> [NSView] {
+        view.subviews.flatMap { [$0] + subviews(of: $0) }
     }
 
     /// A muted microphone reads "Unmute", and pressing it asks for the microphone to send again.
