@@ -193,10 +193,20 @@ nonisolated package enum AppCopy {
     /// The question before a link to a conversation no account on this Mac is in is looked up (the owner's rule: nothing
     /// another party can see happens because someone opened something): it names the server that would be asked; for a
     /// link from another app it says so, with the address as the link gave it, and what the link would do.
-    package static func lookUpQuestion(server: String, address: String, action: LinkAction, origin: LinkOrigin) -> Confirmation {
-        Confirmation(
+    /// `server` is the server the link names, nil when it names none (a room ID of a newer room version has no server
+    /// part): the question then says no server at all rather than "another server", which the account's own may well be
+    /// (C-96). The detail always names the address the link gives, so the question says which conversation it is.
+    package static func lookUpQuestion(server: String?, address: String, action: LinkAction, origin: LinkOrigin) -> Confirmation {
+        let named = origin == .window ? ["The link names \(address)."] : []
+        guard let server else {
+            return Confirmation(
+                message: "This link points to a conversation you are not in. Look it up?",
+                detail: (outsideLines(address: address, origin: origin) + named + [linkDoes(action)]).joined(separator: "\n"),
+                confirmTitle: "Look Up", defaultButton: .cancel)
+        }
+        return Confirmation(
             message: "This link points to a conversation on \(server) that you are not in. Look it up?",
-            detail: (outsideLines(address: address, origin: origin) + [linkDoes(action), lookUpTells(server)]).joined(separator: "\n"),
+            detail: (outsideLines(address: address, origin: origin) + named + [linkDoes(action), lookUpTells(server)]).joined(separator: "\n"),
             confirmTitle: "Look Up", defaultButton: .cancel)
     }
     /// The question before a link opens when more than one account on this Mac is in its conversation.
