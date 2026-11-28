@@ -145,6 +145,7 @@ package enum AppRole {
             signIn: options.signIn,
             call: options.call,
             scenario: scenario)
+        composition.ordersWindowAtLaunchEnd = InterfaceActivation(driver: options.driver).ordersWindowAtLaunchEnd
         let interface = AppInterface(composition: composition)
         application.delegate = interface.delegate
         (application as? FabricApplication)?.quitPreparation = composition

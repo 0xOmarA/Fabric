@@ -250,6 +250,8 @@ package final class MainWindowController: NSWindowController {
     /// Whether the launch's first frame is drawn: the recent emoji and the unreadable rows' remedies are read only after
     /// it, so their reads never delay the launch (ES 1.9, ES-B1's fixed list of statements before the first frame).
     private(set) var launchFrameShown = false
+    /// Whether the window was made and placed but waits for the launch's end to be ordered in (B54).
+    package private(set) var orderInWaitsForLaunchEnd = false
     /// The automatic download limit the timeline and the galleries fetch under (Settings › Media).
     package let downloadLimit: AutomaticDownloadLimit
     /// The shell's own responder of the menu bar.
@@ -787,7 +789,13 @@ package final class MainWindowController: NSWindowController {
     /// system attaches to the window for it (the text input bubble beside the insertion point, a child window, a
     /// popover) opens where AppKit believes the window is; unplaced, that is the main display, which the person running
     /// the tests works on (2026-11-13).
-    package func present() {
+    /// With `orderingIn` false the window is made and placed but ordered in only by `orderInAtLaunchEnd()`: a copy
+    /// started for a suite run (B54) must not have a window on screen while AppKit is still launching it, because
+    /// AppKit's end of launch (the window restore before `applicationDidFinishLaunching`) makes an app that already shows
+    /// a window the front process, an accessory or not, whenever macOS has just seen real input. An Accessibility
+    /// request that arrives during the launch brings a window ordered in earlier onto the screen at once (gate 104, run
+    /// 7 of B54: the row's first request 38 ms before the launch's end, the copy in front 0.5 ms after it).
+    package func present(orderingIn: Bool = true) {
         guard let window else {
             return
         }
@@ -803,14 +811,29 @@ package final class MainWindowController: NSWindowController {
         }
         input?.start()
         parts.screen.place(window)
+        orderInWaitsForLaunchEnd = !orderingIn
         switch parts.presentation {
         case .onScreen:
-            window.makeKeyAndOrderFront(nil)
+            if orderingIn {
+                window.makeKeyAndOrderFront(nil)
+            }
         case .offscreen:
             window.layoutIfNeeded()
         }
         split.splitView.layoutSubtreeIfNeeded()
         split.splitView.setPosition(MainSplitViewController.listWidth, ofDividerAt: 0)
+    }
+
+    /// Orders in the window `present(orderingIn: false)` left out, once AppKit has finished launching the app; nothing
+    /// when it was ordered in already.
+    package func orderInAtLaunchEnd() {
+        guard orderInWaitsForLaunchEnd, let window else {
+            return
+        }
+        orderInWaitsForLaunchEnd = false
+        if case .onScreen = parts.presentation {
+            window.makeKeyAndOrderFront(nil)
+        }
     }
 
     /// The parts every account session of this window uses.

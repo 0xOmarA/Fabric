@@ -23,6 +23,7 @@ Sources/FabricAppRole/Window/MainWindowController+Reauthentication.swift:explain
 Sources/FabricAppRole/Window/MainWindowController+Settings.swift:showSettingsWindow  # app: the Settings window, whose account rows follow the registry (SettingsPanes.showAccounts)
 Sources/FabricAppRole/Window/MainWindowController+UnsentReply.swift:sayReplyNotKept  # app: a notification reply the store could not place, said with its own text while no conversation of it can open; nothing else of an account shows
 Sources/FabricAppRole/Window/MainWindowController+Settings.swift:refuseLeaving  # app: says on the Settings window that an account is not signed in or that the accounts cannot be read, and names no account
+Sources/FabricAppRole/Window/MainWindowController.swift:orderInAtLaunchEnd  # app: the main window of a suite copy, ordered in once AppKit has finished launching it (B54)
 Sources/FabricAppRole/Window/MainWindowController.swift:present  # app: the main window at launch
 Sources/FabricAppRole/Window/MainWindowController.swift:presentExportLogs  # app: Export Logs, which collects the process's log
 Sources/FabricAppRole/Window/MainWindowController.swift:refuseSignedOut  # app: says that an account is not signed in on this Mac and names nothing of it
