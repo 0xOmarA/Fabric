@@ -86,6 +86,9 @@ package final class RoomPreviewPageController: NSViewController {
     private let column = FormKit.column([], spacing: 12)
     /// The footer band.
     private let band = FormSurfaceView(fill: .cardBackground, edge: nil, radius: 0)
+    /// The address the person asked for when the preview reads the room by the ID it resolved to (a link by alias), shown
+    /// when the lookup fails (C-299).
+    package var requestedAddress: String?
     /// The card's avatar.
     private let avatar = AvatarView(side: 48, surface: .card)
     /// The picture subscription, released when the page goes or the room changes.
@@ -210,12 +213,14 @@ package final class RoomPreviewPageController: NSViewController {
             views.append(Self.skeleton(rows: 1))
             showFooter(nil)
         case .failed(let target, let failure):
-            // The lookup failed before any summary: the address or ID it was for stays under the title (C-299).
+            // The lookup failed before any summary: the address the person used, else the ID it was for, stays under
+            // the title, never an ID an address resolved to (C-299).
+            let asked = requestedAddress ?? target.rawValue
             titleLabel.stringValue = L10n.roomPreviewTitle()
-            subtitle.stringValue = target.rawValue
-            lines.append(target.rawValue)
+            subtitle.stringValue = asked
+            lines.append(asked)
             let line = Self.words(failure)
-            views.append(retryLine(line))
+            views.append(failureLine(failure))
             lines.append(line)
             showFooter(nil)
         case .showing(let preview):
@@ -259,7 +264,7 @@ package final class RoomPreviewPageController: NSViewController {
             }
             if let failure = preview.summaryFailure {
                 let line = Self.words(failure)
-                views.append(retryLine(line))
+                views.append(failureLine(failure))
                 lines.append(line)
             } else if preview.followFailed {
                 let line = L10n.roomPreviewMessagesUnavailable()
@@ -429,6 +434,16 @@ package final class RoomPreviewPageController: NSViewController {
         case .notAllowed: L10n.roomPreviewNotAllowed()
         case .unavailable: L10n.roomPreviewLookupUnreachable()
         case .refused: L10n.roomPreviewLookupRefused()
+        }
+    }
+
+    /// The line saying why the room's lookup failed: with Try Again when trying again may help (the server could not
+    /// answer, or answered with another refusal), without it when the server said the room is not there or not for this
+    /// account, which a retry could only hear again (C-299).
+    private func failureLine(_ failure: RoomPreviewFailure) -> FormWeatherLine {
+        switch failure {
+        case .unavailable, .refused: retryLine(Self.words(failure))
+        case .notFound, .notAllowed: FormWeatherLine(Self.words(failure))
         }
     }
 
