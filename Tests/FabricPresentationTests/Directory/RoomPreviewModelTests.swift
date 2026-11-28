@@ -45,6 +45,36 @@ struct RoomPreviewModelTests {
         #expect(previews.peekedRooms == [Self.first])
     }
 
+    /// A summary still on its way is a task of the census the model is given, so a composition on a manual clock, whose
+    /// activity that census tracks, waits for its answer instead of resting before it (UNSTABLE-9: the room preview of
+    /// an invite-only room came to rest without its caption on loaded runs, the summary's request on the wire and no
+    /// tracked task waiting for it). Once answered the census is back where it started. Fails if the model's reads
+    /// count in a census of their own.
+    @Test func aSummaryOnItsWayCountsInTheCensusTheModelIsGiven() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let census = ResourceCensus(activity: time.activity)
+        let live = CensusMeasure.live(CensusName("tasks.modelTasks"))
+        let previews = ScriptedPreviews()
+        previews.answer(.room(Self.first), summary: .success(PreviewSamples.summary(Self.first, worldReadable: false)), held: true)
+        let model = RoomPreviewModel(source: previews, time: time.timeSource, census: census)
+        let before = census.snapshot()[live]
+
+        // Act
+        model.open(.room(Self.first), via: [])
+        await previews.untilHeld()
+        let reading = census.snapshot()[live]
+        previews.release()
+        await untilChanged({ model.state.label }, from: "loading")
+        await time.settle()
+        let after = census.snapshot()[live]
+
+        // Assert
+        #expect(reading == before + 1, "\(before) before, \(reading) while the summary was held")
+        #expect(after == before, "\(after) after the answer")
+        #expect(model.state.label == "notPeekable", "\(model.state.label)")
+    }
+
     /// A room that is not world-readable is never peeked: its summary stays alone.
     @Test func notWorldReadableRoomIsNotPeeked() async throws {
         // Arrange
