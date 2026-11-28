@@ -203,6 +203,41 @@ struct WindowAccountSwitchTests {
         #expect(MainWindowController.accountSubtitle(user: user, named: false, guest: true) == "Guest")
     }
 
+    /// Another account chosen in the account menu whose session takes longer than the loading delay to open covers the
+    /// sidebar and the conversation with their skeletons, each pane's content hidden, so nothing of the account being
+    /// left can be pressed meanwhile (C-134: nothing showed until the opener answered); nothing covers them before the
+    /// delay, and the cover goes once the account opens.
+    @Test func aSlowAccountOpeningCoversThePanesUntilItOpens() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let window = open.window
+        try await open.showHeader(of: open.rooms[0])
+        let held = Self.holdFirstOpening(of: window)
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        let item = try #require(window.accountMenu().items.first { $0.representedObject as? String == AppScene.secondAccount.rawValue })
+        func covered() -> Bool {
+            window.sidebar.body.isHidden && window.pane.body.isHidden
+                && window.sidebar.view.subviews.contains { $0 is SkeletonView } && window.pane.view.subviews.contains { $0 is SkeletonView }
+        }
+
+        // Act
+        _ = NSApplication.shared.sendAction(try #require(item.action), to: item.target, from: item)
+        await open.scene.settle { held.gate.waiting == 1 }
+        let beforeTheDelay = covered()
+        await open.scene.time.advance(by: MotionToken.loadingDelay.duration)
+        let afterTheDelay = covered()
+        held.gate.release()
+        await open.scene.settle { held.firstLanded && window.session?.surface.key == AppScene.secondAccount }
+        _ = await open.scene.rest()
+        let afterOpening = (covered(), window.sidebar.body.isHidden, window.pane.body.isHidden)
+        await open.close()
+
+        // Assert
+        #expect(!beforeTheDelay)
+        #expect(afterTheDelay)
+        #expect(!afterOpening.0 && !afterOpening.1 && !afterOpening.2)
+    }
+
     /// A destination in another account (a notification's click, a link) switches the window to that account and shows
     /// the conversation it names, with no conversation of the first account left on screen (3.19).
     @Test func destinationInAnotherAccountSwitchesTheWindow() async throws {
