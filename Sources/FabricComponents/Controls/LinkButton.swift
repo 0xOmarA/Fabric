@@ -158,6 +158,9 @@ package final class LinkButtonPresentation {
         button.attributedTitle = NSAttributedString(string: title, attributes: [.font: font, .foregroundColor: ink, .paragraphStyle: paragraph])
     }
 
+    /// The thin space and the attachment character a trailing image adds after the words.
+    static let chevronJoin = "\u{2009}\u{FFFC}"
+
     /// Resolves title and image roles in the current appearance and updates the native title.
     package func refresh(_ button: NSButton) {
         guard !applyingLook else {
@@ -170,13 +173,16 @@ package final class LinkButtonPresentation {
         if isUnderlined && button.isEnabled {
             attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
         }
-        let line = NSMutableAttributedString(string: button.title, attributes: attributes)
+        // The native title holds the last refresh's thin space and chevron (U+FFFC); the words are built again without
+        // them, or each refresh would add one more chevron and push the words off centre (V2N-27).
+        let words = trailingImage == nil ? button.title : button.title.replacingOccurrences(of: Self.chevronJoin, with: "")
+        let line = NSMutableAttributedString(string: words, attributes: attributes)
         if let image = trailingImage?(colour) {
             let attachment = NSTextAttachment()
             attachment.image = image
             attachment.bounds = CGRect(
                 x: 0, y: ((titleFont.capHeight - image.size.height) / 2).rounded(), width: image.size.width, height: image.size.height)
-            line.append(NSAttributedString(string: "\u{2009}", attributes: [.font: titleFont]))
+            line.append(NSAttributedString(string: Self.chevronJoin.prefix(1).description, attributes: [.font: titleFont]))
             line.append(NSAttributedString(attachment: attachment))
         }
         button.attributedTitle = line
