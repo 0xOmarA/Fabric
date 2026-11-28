@@ -4179,6 +4179,14 @@
 /* Button shown when new messages arrived below the part of the timeline the user reads. */
 "timelineNewMessages" = "New messages";
 
+/* A conversation row's preview when its latest event is another person's video call: the call first, so a long name cut at the row's end never takes the words away (DESIGN.md 3.4.4, N28F-9). */
+/* @args caller:user */
+"roomListVideoCallFrom" = "Video call from %1$@";
+
+/* A conversation row's preview when its latest event is another person's voice call: the call first, as the video one. */
+/* @args caller:user */
+"roomListCallFrom" = "Call from %1$@";
+
 /* Timeline row of a voice call started by the sender. */
 /* @args sender:user */
 "timelineCallStarted" = "%1$@ started a call";
