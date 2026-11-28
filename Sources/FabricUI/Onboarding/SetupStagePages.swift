@@ -107,7 +107,7 @@ nonisolated package enum SetupStagePages {
         let sentence = AuthCopy.stage(request, form: form, flow: flow)
         switch request.step {
         case .collectPassword(let identifier):
-            let body: SetupBody = if flow == .deactivateAccount, case .user(let account) = identifier {
+            let body: SetupBody = if let flow, flow != .registration, case .user(let account) = identifier {
                 .accountDetails(SetupCopy.runs(sentence, emphasising: account))
             } else {
                 .plain(sentence)
