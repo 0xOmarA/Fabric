@@ -6,11 +6,11 @@ nothing and invites nobody, even with text typed in the draft, and the first mes
 the person and reaches the server encrypted.
 
 The nio peer helper (`NioHost`, `NioPeer`) is a trimmed copy of the one in rows_d1_d2.py: it runs
-Tests/Peers/nio/peer_host.py in the tools' Python environment with the EI and sync extensions. Fabric's default
-sharing choice ("Devices their owners verified", owner decision 15, the spec's SHOULD) gives room keys only to devices
-their owner cross-signed, so bob and carol publish a cross-signing identity and sign their nio device (the EI driver's
-`ext_ei_verify_identity`), as a person with verification set up has; dave does not, and his part checks the other way
-round: his device gets `m.room_key.withheld` with `m.unverified` and never the key.
+Tests/Peers/nio/peer_host.py in the tools' Python environment with the EI and sync extensions. Bob and carol publish
+a cross-signing identity and sign their nio device (the EI driver's `ext_ei_verify_identity`), as a person with
+verification set up has; dave does not. Fabric's default sharing choice is every device of every member
+(SharingPolicy.accountDefault = .allDevices since 2026-11-19, 01ad71ae75), so dave's unsigned device gets the key too and
+reads the message, with no `m.room_key.withheld`.
 """
 
 from __future__ import annotations
@@ -154,8 +154,20 @@ def new_group_or_room(t: Row, app: kit.App, name: str, topic: str, anyone: bool,
     app.press("role=AXButton;exact=Next")
     app.wait_for("step 2's encryption switch", 20, role="AXCheckBox", label="End-to-end encryption")
     if anyone:
-        app.press("role=AXRadioButton;label=Anyone")
-        app.wait_for("the address field Anyone adds", 20, role="AXTextField", label="e.g. design-review")
+        # Each choice reads its name and then its explanation ("People who ask to join, Anyone can ask to join.",
+        # "Anyone, Anyone who finds it can join."), so the choice is the radio whose words begin with its name: a label
+        # that only contains "Anyone" chose "People who ask to join" (the lander's probe on develop 836bfe35f6,
+        # 1128-023944-7a91).
+        anyone = t.wait("the choice Anyone", lambda: next(
+            (n for n in app.tree() if n["role"] == "AXRadioButton"
+             and (kit.name_of(n) or "").startswith("Anyone,")), None), 20)
+        app.press(f"path={anyone['path']}")
+        # The address box reads its label's words, "Address", or its example placeholder (FormKit.labelled, DESIGN.md
+        # 3.32.3).
+        t.wait("the address field Anyone adds", lambda: next(
+            (n for n in app.tree() if n["role"] == "AXTextField"
+             and ("Address" in (n.get("title"), n.get("description")) or n.get("placeholder") == "e.g. design-review")),
+            None), 20)
     shown = toggle_value(app, "End-to-end encryption")
     if (shown == "1") != encrypted:
         app.press("role=AXCheckBox;label=End-to-end encryption")
@@ -363,22 +375,19 @@ def b10(t: Row) -> None:
     t.check("not encrypted" not in words, f"the window says of “{group}”: “{words}” (no “not encrypted”)")
     both_ways(t, app, alice, gid, group, [bobs, carols], encrypted=True)
 
-    # A direct chat with dave, whose device no identity of his signs: under the default sharing choice it gets no key.
+    # A direct chat with dave, whose device no identity of his signs: the account's default sharing choice is every
+    # device of every member (SharingPolicy.accountDefault = .allDevices since 2026-11-19, 01ad71ae75), so his device
+    # gets the key and reads the message, and no withheld notice comes.
     text = f"from the Mac to dave {secrets.token_hex(3)}"
     ddm = first_message_creates(t, app, alice, dave, daves, text)
     daves.wait_invited(t, ddm)
     daves.call("join", room=ddm)
     t.wait("dave's join of the direct chat", lambda: alice.membership(ddm, dave.user_id) == "join", 30)
-    notice = t.wait("dave's nio to receive a withheld notice for the chat's room key",
-                    lambda: (daves.sync() is not None and daves.withheld(ddm)) or None, 60, interval=0.5)[0]
-    locked = t.wait("dave's nio to receive the Mac's message, which it cannot decrypt",
-                    lambda: (daves.sync() is not None and daves.received_undecryptable(ddm)) or None, 60, interval=0.5)[0]
-    session = locked.get("source", {}).get("content", {}).get("session_id")
-    t.check(notice.get("code") == "m.unverified" and notice.get("session_id") == session
-            and not any(m.get("body") == text for m in daves.received_messages(ddm)),
-            f"Mac -> {dave.user_id} (device not cross-signed): nio got m.room_key.withheld with code "
-            f"“{notice.get('code')}” for session {session}, the session of the Mac's message {locked.get('event_id')}, "
-            f"and never its text")
+    got = daves.wait_text(t, ddm, text, alice.user_id)
+    t.check(bool(got.get("decrypted")) and not daves.withheld(ddm),
+            f"Mac -> {dave.user_id} (device not cross-signed): under the default sharing choice (every device) nio read "
+            f"the Mac's message “{text}” decrypted ({got['event_id']}, from {got['read_from']}) and got no "
+            f"m.room_key.withheld for the chat")
     cell = next((n for n in app.tree() if n["role"] == "AXCell" and text in (n.get("title", "") + n.get("description", ""))), None)
     shown = [] if cell is None else [f"{n['role']} “{n.get('description') or n.get('title') or n.get('value') or ''}”"
                                      for n in app.tree() if n["path"].startswith(cell["path"])]

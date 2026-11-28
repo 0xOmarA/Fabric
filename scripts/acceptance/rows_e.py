@@ -484,9 +484,14 @@ def e6(t: Row) -> None:
     # (FabricSettingsRow): choose Notifications in the sidebar, as K6S does.
     app.wait_for("the Settings sidebar's Notifications row", 20, role="AXCell", exact="Notifications")
     app.press("role=AXCell;exact=Notifications")
-    # “Mentions and keywords only” is a radio drawn by an NSButton, which Accessibility gives as AXCheckBox.
-    app.wait_for("the Notifications settings", 15, role="AXCheckBox", exact="Mentions and keywords only")
-    app.press("role=AXCheckBox;exact=Mentions and keywords only")
+    # “Mentions and keywords only” is a radio of the form kit's choice group, which Accessibility gives as
+    # AXRadioButton (it was an NSButton read as AXCheckBox before the forms moved onto components; the lander's probe on
+    # develop 836bfe35f6, 1128-050404-0e28): the choice is found by its words under either role.
+    import kit
+    choice = t.wait("the Notifications settings' choice “Mentions and keywords only”", lambda: next(
+        (n for n in app.tree() if n["role"] in ("AXRadioButton", "AXCheckBox")
+         and kit.name_of(n) == "Mentions and keywords only"), None), 15)
+    app.press(f"path={choice['path']}")
     # The keywords area is a SwiftUI text field: a value set from outside never reaches its binding, so the word is
     # typed through the field editor (`insert`) and Return's commit asked for with AXConfirm.
     app.ax("insert", "role=AXTextField;exact=Keywords", keyword)
@@ -623,8 +628,11 @@ def e4(t: Row) -> None:
         t.check(post.banner, f"{phase}: {log.describe(post, sent)}")
         banner_action(t, text, "press")
         if phase == "agent only":
-            pid = t.wait("the click to start the interface",
-                         lambda: next((p for p in interfaces(t) if p not in running and p != agent), None), 30)
+            # The new interface is the process that opens a window: macOS may also start the bundle for the click
+            # itself, a process that a test copy ends at once (it has no data root of its own; the shipping app's
+            # yields to the interface as an activator), so the first new process is not always the interface.
+            pid = t.wait("the click to start an interface with a window",
+                         lambda: next((p for p in interfaces(t) if p not in running and p != agent and windows_on_screen(p) > 0), None), 30)
             command = t_run(["/bin/ps", "-o", "command=", "-p", str(pid)]).strip()
             t.check(t.agent_pid() == agent and "--fabric-role=agent" not in command and windows_on_screen(agent) == 0,
                     f"point 1: the click started a new interface process (pid {pid}, not running before the click); "

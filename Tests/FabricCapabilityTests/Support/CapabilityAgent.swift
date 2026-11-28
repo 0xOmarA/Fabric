@@ -275,23 +275,32 @@ final class ListenerStarts: Sendable {
     }
 }
 
-/// UserNotifications' response delegate, kept so a test clicks a notification the agent posted as the user would.
+/// UserNotifications' response delegate, held weakly as `UNUserNotificationCenter.delegate` holds it, so a test clicks a
+/// notification the agent posted as the user would and reaches the delegate only while the agent itself keeps it
+/// (E4, E5: the agent made its delegate inline and kept nothing, so the center lost it and a banner's click or Reply
+/// macOS handed to the agent was answered with nothing done).
 final class KeptResponseDelegate: AgentResponseInstalling {
-    /// The installed delegate.
-    private let delegate = Mutex<NotificationResponseDelegate?>(nil)
+    /// The installed delegate, weakly.
+    private let delegate = Mutex<WeakResponseDelegate>(WeakResponseDelegate())
 
     /// None yet.
     init() {}
 
-    /// Keeps `delegate`.
+    /// Holds `delegate` weakly, as the center does.
     func install(_ delegate: NotificationResponseDelegate) async {
-        self.delegate.withLock { $0 = delegate }
+        self.delegate.withLock { $0 = WeakResponseDelegate(value: delegate) }
     }
 
-    /// The installed delegate, once installed.
+    /// The installed delegate, while something keeps it.
     var installed: NotificationResponseDelegate? {
-        delegate.withLock { $0 }
+        delegate.withLock { $0.value }
     }
+}
+
+/// A weak reference to a response delegate.
+struct WeakResponseDelegate: Sendable {
+    /// The delegate, while something keeps it.
+    weak var value: NotificationResponseDelegate?
 }
 
 /// `NSWorkspace.openApplication`: records each launch of a fresh UI instance and reports it launched.

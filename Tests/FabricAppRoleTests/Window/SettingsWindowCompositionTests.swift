@@ -406,6 +406,108 @@ struct SettingsWindowCompositionTests {
         #expect(afterPaging?.entries.map(\.app) == ["second", "second"])
     }
 
+    /// An older page that cannot be read leaves every row already shown where it was, says so under them, and keeps
+    /// Show More, which reads the same older page again and adds it under the rows (C-186: one failed page replaced the
+    /// rows with the sheet's read error, and Try Again started again from the newest page).
+    @Test func aFailedOlderPageKeepsTheRowsShownAndShowMoreReadsItAgain() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.window.openSettings(.agents(request: nil))
+        let panes = try #require(open.window.settings?.panes)
+        let agents = panes.agents
+        let apps = [AgentActivityApp(id: "first", name: "First App")]
+        var reads: [AgentActivityRequest] = []
+        panes.activityPage = { request, _ in
+            reads.append(request)
+            if request.before != .max, reads.count == 2 { return nil }
+            let id: Int64 = request.before == .max ? 25 : 9
+            let entry = AgentActivityEntry(
+                id: id, at: nil, app: "first", account: AgentActivityCopy.noAccount, action: "List accounts",
+                conversation: AgentActivityCopy.noConversation, result: "Done")
+            return AgentActivityPage(entries: [entry], more: request.before == .max, apps: apps)
+        }
+        agents.perform(.showActivity("first"))
+        await open.scene.settle { agents.facts.activity?.entries.map(\.id) == [25] }
+
+        // Act
+        agents.perform(.moreActivity)
+        await open.scene.settle { agents.facts.activity?.failedMore == true }
+        let afterTheFailure = agents.facts.activity
+        agents.perform(.moreActivity)
+        await open.scene.settle { agents.facts.activity?.entries.map(\.id) == [25, 9] }
+        let afterShowMore = agents.facts.activity
+        await open.close()
+
+        // Assert
+        #expect(afterTheFailure?.entries.map(\.id) == [25])
+        #expect(afterTheFailure?.cursorForMore == 25)
+        #expect(reads.map(\.before) == [.max, 25, 25])
+        #expect(afterShowMore?.failedMore == false)
+    }
+
+    /// Words typed in the activity sheet's search show only the rows whose cells hold them; while no row read so far
+    /// does, the sheet reads older pages by itself, so a conversation used once long ago is found without paging by
+    /// hand; clearing the words shows every row again (C-278: an app pop-up and no search).
+    @Test func aSearchReadsOlderActivityUntilARowHoldsItsWords() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.window.openSettings(.agents(request: nil))
+        let panes = try #require(open.window.settings?.panes)
+        let agents = panes.agents
+        var reads: [AgentActivityRequest] = []
+        panes.activityPage = { request, _ in
+            reads.append(request)
+            let newest = request.before == .max
+            let entry = AgentActivityEntry(
+                id: newest ? 25 : 9, at: nil, app: "first", account: AgentActivityCopy.noAccount, action: "Read messages",
+                conversation: newest ? "Lobby" : "Budget review", result: "Done")
+            return AgentActivityPage(entries: [entry], more: newest, apps: [AgentActivityApp(id: "first", name: "First App")])
+        }
+        agents.perform(.showActivity(nil))
+        await open.scene.settle { agents.facts.activity?.entries.map(\.id) == [25] }
+
+        // Act
+        agents.perform(.searchActivity("budget"))
+        await open.scene.settle { agents.facts.activity?.shown.map(\.id) == [9] && agents.facts.activity?.loadingMore == false }
+        let found = agents.facts.activity
+        agents.perform(.searchActivity(""))
+        let cleared = agents.facts.activity?.shown.map(\.id)
+        await open.close()
+
+        // Assert
+        #expect(reads.map(\.before) == [.max, 25])
+        #expect(found?.shown.map(\.conversation) == ["Budget review"])
+        #expect(found?.searchedPages == 1)
+        #expect(cleared == [25, 9])
+    }
+
+    /// Show Activity… is answered before the activity sheet opens, which it does on the next turn of the main queue, with
+    /// an empty search even after an earlier search (F5: the sheet's search field taking the keyboard inside an assistive
+    /// press made AppKit answer it as failed).
+    @Test func showActivityOpensTheSheetAfterThePressIsAnswered() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.window.openSettings(.agents(request: nil))
+        let panes = try #require(open.window.settings?.panes)
+        let agents = panes.agents
+        panes.activityPage = { _, _ in AgentActivityPage(entries: [], more: false, apps: []) }
+        agents.perform(.showActivity(nil))
+        await open.scene.settle { agents.facts.activity?.rows == .listed([], more: false) }
+        agents.perform(.searchActivity("budget"))
+        agents.perform(.closeActivity)
+
+        // Act
+        agents.perform(.showActivity(nil))
+        let duringThePress = agents.facts.activity
+        await open.scene.settle { agents.facts.activity != nil }
+        let afterATurn = agents.facts.activity
+        await open.close()
+
+        // Assert
+        #expect(duringThePress == nil)
+        #expect(afterATurn?.search == "")
+    }
+
     /// A cache measurement already in progress stops being current as soon as a new measurement starts.
     @Test func mediaMeasurementRejectsEarlierOutstandingReads() {
         // Arrange

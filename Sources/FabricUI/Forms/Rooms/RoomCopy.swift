@@ -332,6 +332,16 @@ nonisolated package enum RoomCopy {
 
     /// Label of the reason field.
     package static let reasonField = "Reason (Optional)"
+    /// The message report's question above its reasons (C-161).
+    package static let reportReasonQuestion = "Why are you reporting this message?"
+    /// A message report's reason: unwanted or repeated messages.
+    package static let reportReasonSpam = "Spam"
+    /// A message report's reason: harassment or hateful words.
+    package static let reportReasonAbuse = "Harassment or hate"
+    /// A message report's reason: illegal or harmful content.
+    package static let reportReasonHarmful = "Illegal or harmful content"
+    /// A message report's reason: anything else, which the person's words say.
+    package static let reportReasonOther = "Something else"
     /// The send button.
     package static let reportButton = "Report"
     /// While the report is on its way.

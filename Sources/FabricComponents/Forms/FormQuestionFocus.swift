@@ -49,7 +49,11 @@ package final class FormQuestionFocus {
     package func present(_ question: NSView, cancel: NSButton, confirm: NSButton?) {
         self.cancel = cancel
         self.confirm = confirm
-        page?.setAccessibilityChildren([question])
+        if let surface = page as? AppKitFormSurface {
+            surface.accessibilityCover = question
+        } else {
+            page?.setAccessibilityChildren([question])
+        }
         window?.makeFirstResponder(cancel)
     }
 
@@ -74,7 +78,11 @@ package final class FormQuestionFocus {
     package func end() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
-        page?.setAccessibilityChildren(nil)
+        if let surface = page as? AppKitFormSurface {
+            surface.accessibilityCover = nil
+        } else {
+            page?.setAccessibilityChildren(nil)
+        }
         guard let window, let content = window.contentView, let view = previous as? NSView,
               view.isDescendant(of: content), !view.isHiddenOrHasHiddenAncestor
         else {

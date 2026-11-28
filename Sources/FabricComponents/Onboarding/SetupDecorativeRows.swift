@@ -74,11 +74,13 @@ package enum SetupDecorativeRows {
         }
     }
 
-    /// Fits native buttons in reading order, with a new row when the next button reaches the column's edge.
+    /// Fits native buttons in reading order, with a new row when the next button reaches the column's edge; with
+    /// `trailing`, each row of buttons ends at the column's trailing edge, as a sheet's footer does.
     package static func actions(
-        _ actions: [SetupActionSlot], width: CGFloat, lineHeight: CGFloat
+        _ actions: [SetupActionSlot], width: CGFloat, lineHeight: CGFloat, trailing: Bool = false
     ) -> SetupRow {
         var positions: [CGPoint] = []
+        var rowOf: [CGFloat] = []
         var x: CGFloat = 0
         var row: CGFloat = 0
         for (index, item) in actions.enumerated() {
@@ -89,10 +91,20 @@ package enum SetupDecorativeRows {
             } else {
                 x += gap
             }
+            rowOf.append(row)
             positions.append(CGPoint(x: x, y: row * (lineHeight + wrappedActionGap) + ((lineHeight - item.size.height) / 2).rounded()))
             x += item.size.width
         }
         let height = (row + 1) * lineHeight + row * wrappedActionGap
+        if trailing {
+            var ends: [CGFloat: CGFloat] = [:]
+            for (index, item) in actions.enumerated() {
+                ends[rowOf[index]] = max(ends[rowOf[index]] ?? 0, positions[index].x + item.size.width)
+            }
+            for index in positions.indices {
+                positions[index].x += width - (ends[rowOf[index]] ?? width)
+            }
+        }
         let origins = positions
         return SetupRow(kind: .buttons, height: height, views: actions.map(\.view)) { frame in
             for (item, origin) in zip(actions, origins) {

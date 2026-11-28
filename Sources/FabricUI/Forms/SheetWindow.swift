@@ -24,8 +24,9 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
     /// AppKit's sheets fade in over about 110 ms and, told not to animate, hold the sheet off screen for the length of
     /// the fade (B-11, measured 2026-11-27). The main window treats it as its attached sheet (`ShellWindow`).
     package var presentsAtOnce = false
-    /// The main window this sheet shows over at once, while it does.
-    package private(set) weak var presentedOver: ShellWindow?
+    /// The window this sheet shows over at once, while it does: the main window, or a sheet shown on it (a prompt over the
+    /// details sheet).
+    package private(set) weak var presentedOver: NSWindow?
     /// Hears the response of the sheet shown at once, once.
     private var presentedEnded: (@MainActor (NSApplication.ModalResponse) -> Void)?
     /// The dim over the main window's content while the sheet shows at once.
@@ -44,8 +45,23 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
 
     /// Routes keys AppKit delivers directly to the sheet.
     override package func sendEvent(_ event: NSEvent) {
+        // A sheet shown at once over this one keeps presses and keys from it, as an AppKit sheet keeps them from its window.
+        if presentedSheet != nil, Self.isHeldInput(event) {
+            return
+        }
         if !takesRegisteredShortcut(event) {
             super.sendEvent(event)
+        }
+    }
+
+    /// Whether `event` is a press, drag, scroll or key a window does not take while a sheet is up over it.
+    private static func isHeldInput(_ event: NSEvent) -> Bool {
+        switch event.type {
+        case .leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp, .rightMouseDragged, .otherMouseDown,
+            .otherMouseUp, .otherMouseDragged, .scrollWheel, .keyDown, .keyUp, .magnify, .swipe, .rotate:
+            true
+        default:
+            false
         }
     }
 
@@ -84,8 +100,8 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
     /// `SheetNamingGuardTests` refuses a raw `beginSheet` or `beginSheetModal` anywhere else, so no unnamed sheet can be
     /// attached.
     package func begin(on parent: NSWindow, ended: (@MainActor (NSApplication.ModalResponse) -> Void)? = nil) {
-        if presentsAtOnce, let shell = parent as? ShellWindow {
-            present(over: shell, ended: ended)
+        if presentsAtOnce, parent is ShellWindow || parent is SheetWindow {
+            present(over: parent, ended: ended)
             return
         }
         guard let ended else {
@@ -101,11 +117,11 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
 
     /// Shows the sheet over `shell` in this turn: the dim over the whole window (title bar and toolbar too), then the sheet as its child, centred
     /// under the toolbar where AppKit places a sheet, taking the keyboard; `ended` hears the response.
-    private func present(over shell: ShellWindow, ended: (@MainActor (NSApplication.ModalResponse) -> Void)?) {
+    private func present(over shell: NSWindow, ended: (@MainActor (NSApplication.ModalResponse) -> Void)?) {
         animationBehavior = .none
         presentedOver = shell
         presentedEnded = ended
-        if let host = shell.frameView ?? shell.contentView {
+        if let host = (shell as? ShellWindow)?.frameView ?? shell.contentView {
             let scrim = ModalScrimView()
             scrim.frame = host.bounds
             scrim.autoresizingMask = [.width, .height]
@@ -122,8 +138,8 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
         makeKeyAndOrderFront(nil)
     }
 
-    /// Centres the sheet across `shell`, its top at the toolbar's foot.
-    private func placeOver(_ shell: ShellWindow) {
+    /// Centres the sheet across `shell`, its top at the toolbar's foot (a sheet's own top where it has none).
+    private func placeOver(_ shell: NSWindow) {
         let top = shell.frame.minY + shell.contentLayoutRect.maxY
         setFrameOrigin(NSPoint(x: (shell.frame.midX - frame.width / 2).rounded(), y: (top - frame.height).rounded()))
     }
@@ -146,6 +162,42 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
         let listener = presentedEnded
         presentedEnded = nil
         listener?(response)
+    }
+
+    /// The sheet shown over this sheet as its child in one frame (a prompt over the details sheet), if one shows.
+    package var presentedSheet: SheetWindow? {
+        childWindows?.lazy.compactMap { $0 as? SheetWindow }.first { $0.presentedOver === self }
+    }
+
+    /// AppKit's attached sheet, else the sheet shown at once over this one, as `ShellWindow` answers: a prompt over the
+    /// details sheet shows at once, since an AppKit sheet begun on it as the one before was ending stayed off screen
+    /// (B11, 2026-11-28).
+    override package var attachedSheet: NSWindow? {
+        super.attachedSheet ?? presentedSheet
+    }
+
+    /// AppKit's sheets, and the sheet shown at once over this one.
+    override package var sheets: [NSWindow] {
+        super.sheets + (presentedSheet.map { [$0] } ?? [])
+    }
+
+    /// The sheet shown at once first among the Accessibility children, where AppKit lists its own sheet.
+    override package func accessibilityChildren() -> [Any]? {
+        (presentedSheet.map { [$0] } ?? []) + (super.accessibilityChildren() ?? [])
+    }
+
+    /// Ends `sheet`: the sheet shown at once leaves in this turn, AppKit's own as AppKit ends it.
+    override package func endSheet(_ sheet: NSWindow, returnCode: NSApplication.ModalResponse) {
+        if let shown = presentedSheet, shown === sheet {
+            shown.dismissPresented(returnCode)
+            return
+        }
+        super.endSheet(sheet, returnCode: returnCode)
+    }
+
+    /// Ends `sheet` with AppKit's default response.
+    override package func endSheet(_ sheet: NSWindow) {
+        endSheet(sheet, returnCode: .stop)
     }
 
     /// A sheet shown at once belongs to its main window for Accessibility, as AppKit's sheets do.

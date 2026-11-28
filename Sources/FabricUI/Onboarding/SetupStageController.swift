@@ -192,17 +192,22 @@ final class SetupStageDriver {
 }
 
 /// The interactive-authentication sheet of an account operation (DESIGN 3.22.10, 3.22.12): each stage as a page of the
-/// sign-in window (`SetupStagePages`), drawn by `SetupPageView` in a 520 pt sheet as tall as its page, so a password,
-/// terms, an address, a number, its code or a browser step look like Slack's sign-in steps in light and dark. Cancel at
-/// the column's foot ends the exchange, and Escape presses it wherever the focus is. A change of the model's state
+/// sign-in window's kinds (`SetupStagePages`), drawn by `SetupPageView` in the sheet layout (`SetupLayout.sheet`) in a
+/// compact 420 pt sheet as tall as its page, so a password, terms, an address, a number, its code or a browser step look
+/// like every other Settings sheet in light and dark: the 22 pt title and 13 pt body at the leading edge, Cancel and the
+/// compact primary at the trailing edge (V1N-2: it was the sign-in page dropped into a sheet). Cancel ends the exchange,
+/// and Escape presses it wherever the focus is. A change of the model's state
 /// marks the view for layout, and the page is worked out again before the next layout pass.
 ///
 /// ```swift
 /// let sheet = SetupStageController(model: stages, server: "example.org", options: window.options)
 /// ```
 package final class SetupStageController: NSViewController {
-    /// The sheet's width: Slack's sign-in column with 60 pt beside it.
+    /// The width of a sheet that shows a sign-in page (Add Account, Sign In Again): Slack's sign-in column with 60 pt
+    /// beside it.
     package static let width = SetupPageMetrics.authenticationSheetWidth
+    /// A stage sheet's width: every compact Settings sheet's (V1N-2: the sign-in sheet's 520 pt made it a sign-in page).
+    package static let sheetWidth = SheetShellSize.compact.width
     /// The stage model.
     package let model: UIAStageModel
     /// The page view.
@@ -240,7 +245,7 @@ package final class SetupStageController: NSViewController {
     override package func loadView() {
         SetupPageHost.install(pageView, in: self)
         refresh()
-        SetupSheetSize.fit(pageView, width: Self.width, in: self)
+        SetupSheetSize.fit(pageView, width: Self.sheetWidth, in: self)
     }
 
     /// Works the page out again when the model changed.

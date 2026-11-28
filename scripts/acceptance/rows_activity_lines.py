@@ -61,6 +61,19 @@ def transcript(app: kit.App) -> List[str]:
     return [steps.plain_name(x) for x in steps.conversation(app).texts]
 
 
+def shown_plain(app: kit.App, room: str, texts: List[str], anchor: str) -> List[str]:
+    """`steps.transcript_shown_of` read on the transcript's words without their direction marks: a line such as "Bob
+    changed the topic to ⁨a new topic⁩" isolates the topic, so its raw text never holds " changed the topic to a new
+    topic" (the lander's probe on develop 836bfe35f6, 1128-014733-4115: the four lines were back, the topic counted
+    missing)."""
+    seen = steps.conversation(app)
+    if not seen.is_of(room) or not any(anchor in steps.plain_name(found) for found in seen.texts):
+        raise Fail(f"a read of the open conversation did not show “{anchor}” in the transcript of “{room}”, so it "
+                   f"proves nothing absent: {seen.describe()}")
+    plain = [steps.plain_name(found) for found in seen.texts]
+    return [x for x in texts if any(x in found for found in plain)]
+
+
 def shows_line(app: kit.App, name: str, anchor: str, words: str) -> bool:
     """Whether the open conversation `name`'s transcript shows a line holding `words`, in a read that shows `anchor`."""
     return bool(steps.transcript_shown_of(app, name, [words], anchor))
@@ -117,7 +130,7 @@ def b27(t: Row) -> None:
     app.select(f"role=AXCell;label={watched}")
     steps.wait_open(t, app, watched, 30)
     words = [JOINED, PROFILE, TOPIC + topic, REMOVED]
-    shown = steps.transcript_shown_of(app, watched, words, anchor)
+    shown = shown_plain(app, watched, words, anchor)
     new_line = [x for x in transcript(app) if x == "New"]
     t.check(not shown and not new_line, f"opened, “{watched}” shows none of the hidden lines ({shown or 'none'}) and no "
                                         f"New line ({new_line or 'none'}) after “{anchor}”")
@@ -125,7 +138,7 @@ def b27(t: Row) -> None:
     since = time.monotonic()
     write_doc(alice, {})
     t.wait("every hidden line back in the transcript", lambda: not set(words) - set(
-        steps.transcript_shown_of(app, watched, words, anchor)), 60)
+        shown_plain(app, watched, words, anchor)), 60)
     asked = [r["path"] for r in proxy.seen(since) if room in urllib.parse.unquote(r["path"])
              and any(p in r["path"] for p in ("/messages", "/context/", "/event/"))]
     t.check(not asked, f"showing the kinds again brought every line back without asking the server's history "

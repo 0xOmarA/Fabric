@@ -216,15 +216,41 @@ nonisolated package enum NotificationNoticePlace: Sendable, Hashable {
 nonisolated package struct NotificationSettingsState: Sendable, Equatable {
     /// The account's settings as last read.
     package let snapshot: NotificationSettingsSnapshot
-    /// The change in flight; the controls wait while there is one.
+    /// The change in flight: its row shows the value asked for, locked, with "Saving…" under it.
     package let pending: NotificationSettingsChange?
     /// What went wrong with the last change.
     package let notice: NotificationSettingsNotice?
+    /// The changes made while another was in flight, in the order they were made: each waits its turn and its row shows
+    /// the value asked for meanwhile.
+    package let waiting: [NotificationSettingsChange]
+
+    /// The pane's state.
+    package init(
+        snapshot: NotificationSettingsSnapshot, pending: NotificationSettingsChange?, notice: NotificationSettingsNotice?,
+        waiting: [NotificationSettingsChange] = []
+    ) {
+        self.snapshot = snapshot
+        self.pending = pending
+        self.notice = notice
+        self.waiting = waiting
+    }
+
+    /// The value the pane shows for a row: the last change asked for it, in flight or waiting, else the snapshot's.
+    package func shown<Value>(_ read: Value, _ pick: (NotificationSettingsChange) -> Value?) -> Value {
+        ([pending].compactMap { $0 } + waiting).reversed().lazy.compactMap(pick).first ?? read
+    }
+
+    /// Whether a change of the row at `place` is in flight or waiting, so its row says "Saving…".
+    package func saving(_ place: NotificationNoticePlace) -> Bool {
+        ([pending].compactMap { $0 } + waiting).contains { NotificationNoticePlace($0) == place }
+    }
 }
 
-/// The model of the notification pane (ES 1.8.11, PN 1.12): one change at a time, each ending in `applied`, a typed
-/// failure or a timeout, never in a switch that moved without the setting changing. The pane always shows the
-/// snapshot the app reads back, not what the user clicked, so a change that did not take effect is visibly not applied.
+/// The model of the notification pane (ES 1.8.11, PN 1.12): one change in flight at a time, each ending in `applied`, a
+/// typed failure or a timeout, never in a switch that moved without the setting changing; a change made meanwhile waits
+/// its turn instead of being dropped (C-74). While a change is in flight or waiting its row shows the value asked for
+/// with "Saving…"; once it ends the pane shows the snapshot the app reads back, so a change that did not take effect is
+/// visibly not applied.
 ///
 /// ```swift
 /// let model = NotificationSettingsModel(snapshot: snapshot, controller: controller)
@@ -240,8 +266,8 @@ package final class NotificationSettingsModel: StateModel<NotificationSettingsSt
     private let runner: AttemptRunner<NotificationSettingsOutcome>
     /// What the account may do: a guest changes only this Mac's preferences (ES 1.4.7, PN 1.3.7).
     private let capabilities: LiveCapabilities
-    /// The keyword edits waiting for the change in flight, in the order they were made.
-    private var waitingKeywords: [NotificationSettingChoice] = []
+    /// The changes waiting for the change in flight, keyword edits and rows alike, in the order they were made.
+    private var waiting: [NotificationSettingsChange] = []
 
     /// A pane showing `snapshot`, applying changes through `controller`, for an account of `capabilities` (a full
     /// account's unless said otherwise), its change counted in `census` (the account's composition's when the
@@ -269,7 +295,7 @@ package final class NotificationSettingsModel: StateModel<NotificationSettingsSt
 
     /// Shows the newer settings the app read back.
     package func update(_ snapshot: NotificationSettingsSnapshot) {
-        move(to: NotificationSettingsState(snapshot: snapshot, pending: state.pending, notice: state.notice))
+        move(to: NotificationSettingsState(snapshot: snapshot, pending: state.pending, notice: state.notice, waiting: waiting))
     }
 
     /// The account action a change is: push-rule choices are the server's rules, receipts are sent to the server, and
@@ -296,20 +322,20 @@ package final class NotificationSettingsModel: StateModel<NotificationSettingsSt
     /// Applies the keyword field's edits in order (3.24.5): an edit made while another change is in flight waits for it
     /// instead of being dropped, so pasting two keywords or deleting two tokens keeps every edit.
     package func applyKeywords(_ edits: [NotificationSettingChoice]) {
-        waitingKeywords.append(contentsOf: edits)
-        startWaitingKeywords()
+        waiting.append(contentsOf: edits.map { .rule($0) })
+        startWaiting()
     }
 
     /// The number of keyword edits still waiting (tests and diagnostics).
     package var waitingKeywordEdits: Int {
-        waitingKeywords.count
+        waiting.filter { NotificationNoticePlace($0) == .keywords }.count
     }
 
-    /// Starts the next waiting keyword edit while nothing is in flight; an edit the account is not offered ends at once
-    /// with its notice, and the next one follows.
-    private func startWaitingKeywords() {
-        while state.pending == nil, !waitingKeywords.isEmpty {
-            apply(.rule(waitingKeywords.removeFirst()))
+    /// Starts the next waiting change while nothing is in flight; a change the account is not offered ends at once with
+    /// its notice, and the next one follows.
+    private func startWaiting() {
+        while state.pending == nil, !waiting.isEmpty {
+            start(waiting.removeFirst())
         }
     }
 
@@ -345,16 +371,29 @@ package final class NotificationSettingsModel: StateModel<NotificationSettingsSt
         return { [weak self] in self?.apply(change) }
     }
 
-    /// Applies `change`, unless another is in flight or the account is not offered it.
+    /// Applies `change`, or, while another is in flight, keeps it waiting its turn in place of an earlier waiting change
+    /// of the same row (keyword edits each keep their own turn); a change the account is not offered ends with its notice.
     package func apply(_ change: NotificationSettingsChange) {
         guard state.pending == nil else {
+            let place = NotificationNoticePlace(change)
+            if place != .keywords {
+                waiting.removeAll { NotificationNoticePlace($0) == place }
+            }
+            waiting.append(change)
+            move(to: NotificationSettingsState(snapshot: state.snapshot, pending: state.pending, notice: state.notice, waiting: waiting))
             return
         }
+        start(change)
+    }
+
+    /// Sends `change`, unless the account is not offered it.
+    private func start(_ change: NotificationSettingsChange) {
         guard case .offered = availability(of: change) else {
-            move(to: NotificationSettingsState(snapshot: state.snapshot, pending: nil, notice: .needsFullAccount(Self.action(of: change))))
+            move(to: NotificationSettingsState(
+                snapshot: state.snapshot, pending: nil, notice: .needsFullAccount(Self.action(of: change)), waiting: waiting))
             return
         }
-        move(to: NotificationSettingsState(snapshot: state.snapshot, pending: change, notice: nil))
+        move(to: NotificationSettingsState(snapshot: state.snapshot, pending: change, notice: nil, waiting: waiting))
         let controller = controller
         runner.start(limit: Self.limit, operation: { await controller.apply(change) }) { [weak self] end in
             self?.ended(change, end)
@@ -377,7 +416,7 @@ package final class NotificationSettingsModel: StateModel<NotificationSettingsSt
             case .finished(.failed(let failure)): .failed(change, failure)
             case .timedOut: .timedOut(change)
             }
-        move(to: NotificationSettingsState(snapshot: state.snapshot, pending: nil, notice: notice))
-        startWaitingKeywords()
+        move(to: NotificationSettingsState(snapshot: state.snapshot, pending: nil, notice: notice, waiting: waiting))
+        startWaiting()
     }
 }

@@ -26,6 +26,19 @@ open class AppKitFormSurface: NSView {
     private let fillLayer = CAShapeLayer()
     /// The halo, shown while `showsFocusHalo`.
     private let haloLayer = ComponentFocusHaloLayer()
+    /// A question shown over the surface (the space browser's Join All card), which is then its only part for assistive
+    /// clients; nil gives the surface its own parts back, as AppKit lists them now (N28M-1: setting the children to nil
+    /// left the page with none, so the rows were gone after Join All).
+    package weak var accessibilityCover: NSView?
+
+    /// The question while one covers the surface, else the surface's own parts.
+    override open func accessibilityChildren() -> [Any]? {
+        if let accessibilityCover {
+            return [accessibilityCover]
+        }
+        return super.accessibilityChildren()
+    }
+
     /// Whether the focus halo shows.
     package var showsFocusHalo = false {
         didSet { if showsFocusHalo != oldValue { needsDisplay = true } }

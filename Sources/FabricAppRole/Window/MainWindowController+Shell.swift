@@ -805,12 +805,14 @@ extension MainWindowController: MenuBarFacts {
             return
         }
         let opener = openAccount
+        beginAccountSwitchCover()
         tasks.spawn { [weak self] in
             let opened: AccountSession
             let opening = await opener(row.key)
             guard self?.isLatestNavigation(ticket) != false else {
                 return
             }
+            self?.endAccountSwitchCover()
             switch opening {
             case .opened(let session):
                 opened = session
@@ -834,6 +836,35 @@ extension MainWindowController: MenuBarFacts {
             self.show(session: opened)
             self.statistics.accountSwitches += 1
         }
+    }
+
+    /// Covers the sidebar and the conversation with their skeletons once the loading delay passes while another account
+    /// opens (C-134); a switch answered sooner shows nothing in between.
+    private func beginAccountSwitchCover() {
+        endAccountSwitchCover()
+        let cover = AccountSwitchCover(
+            sidebar: (sidebar.view, sidebar.body), pane: (pane.view, pane.body), contrast: shell.options.options.contrast)
+        accountSwitchCover = cover
+        let clock = OpenedClock.continuous(of: parts.time)
+        accountSwitchCoverDelay = tasks.spawnCancellable { [weak self, weak cover] in
+            do {
+                try await clock.sleep(for: MotionToken.loadingDelay.duration)
+            } catch {
+                return
+            }
+            guard let self, let cover, accountSwitchCover === cover, storePage == nil else {
+                return
+            }
+            cover.show()
+        }
+    }
+
+    /// Ends the switch's cover, whatever the switch's answer, or when the person goes elsewhere first.
+    func endAccountSwitchCover() {
+        accountSwitchCoverDelay?.cancel()
+        accountSwitchCoverDelay = nil
+        accountSwitchCover?.end()
+        accountSwitchCover = nil
     }
 
     /// Add Account…: the sign-in window for another account (3.19, [S22]), as Settings' Add Account… row opens it.
