@@ -61,6 +61,19 @@ package final class ShortcutRecorderButton: ActionButtonView, NativeControlSizin
     /// Builds views in code only.
     package required init?(coder: NSCoder) { nil }
 
+    /// VoiceOver's press: answered first, recording started on the next turn of the main queue. Starting to record makes the
+    /// recorder the first responder, and doing that inside the press made AppKit answer the client AXError -25205 in some
+    /// runs; the override also has AppKit list the press among the recorder's actions, where K6 found none.
+    override package func accessibilityPerformPress() -> Bool {
+        guard isEnabled else {
+            return false
+        }
+        DispatchQueue.main.async {
+            self.performClick(nil)
+        }
+        return true
+    }
+
     /// Recording can take focus even with system keyboard navigation turned off.
     override package var acceptsFirstResponder: Bool { true }
 
