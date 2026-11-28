@@ -140,7 +140,9 @@ struct InvitationFloodTests {
         }
     }
 
-    /// A block the server does not answer (500 each time) says so after a while and offers Decline Without Blocking,
+    /// A block the server keeps failing (500 each time, which the queue sends again) says after a while that it is taking
+    /// longer and that Fabric keeps trying, never that the server has not answered, since it answered with an error each
+    /// time (N28M-10), and offers Decline Without Blocking,
     /// which declines alone (V3N-9: "Blocking @moss…" stayed with its clock and nothing to do after 23 attempts in 20 s).
     @Test func aBlockTheServerDoesNotAnswerOffersToDeclineWithoutIt() async throws {
         // Arrange
@@ -175,7 +177,8 @@ struct InvitationFloodTests {
 
         // Assert
         #expect(early.buttons.isEmpty && early.pending, "\(early)")
-        #expect(slow.buttons == [.declineWithoutBlocking] && slow.line.contains(inviter) && slow.line.contains("hasn’t answered"), "\(slow)")
+        #expect(slow.buttons == [.declineWithoutBlocking] && slow.line.contains(inviter) && slow.line.contains("Fabric keeps trying")
+                && !slow.line.contains("hasn’t answered"), "\(slow)")
         #expect(declines == 1)
     }
 

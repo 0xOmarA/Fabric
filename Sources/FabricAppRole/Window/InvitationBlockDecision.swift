@@ -7,9 +7,10 @@ internal import FabricUI
 nonisolated enum InvitationBlockDecision: Equatable {
     /// The block is recorded or being sent. Decline has not started.
     case blocking(UserId)
-    /// The block is still being sent `InvitationBlockDecision.slowAfter` after the press, the server not having answered
-    /// (V3N-9: a server answering 500 left "Blocking…" with nothing to do): the bar says so and offers Decline Without
-    /// Blocking while the block goes on.
+    /// The block is still being sent `InvitationBlockDecision.slowAfter` after the press, the server not having taken it
+    /// (V3N-9: a server answering 500 left "Blocking…" with nothing to do): the bar says it is taking longer and that
+    /// Fabric keeps trying, never that the server has not answered, which an error answer would belie (N28M-10), and
+    /// offers Decline Without Blocking while the block goes on.
     case blockingSlowly(UserId)
     /// The block did not take effect. The invitation still has both choices.
     case blockRefused(UserId, RoomAdminFailure)
@@ -48,7 +49,7 @@ nonisolated enum InvitationBlockDecision: Equatable {
         let identifier = inviter.rawValue
         switch self {
         case .blocking: return "Blocking \(identifier)…"
-        case .blockingSlowly: return "Blocking \(identifier)… The server hasn’t answered yet."
+        case .blockingSlowly: return "Blocking \(identifier)… This is taking longer than usual. Fabric keeps trying."
         case .blockRefused(_, let refusal):
             return "Couldn’t block \(identifier). The invitation is still open. \(RoomAdminCopy.failure(refusal))"
         case .declining(_, let blocked):
