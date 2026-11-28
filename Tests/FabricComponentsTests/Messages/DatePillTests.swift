@@ -117,6 +117,9 @@ struct DatePillTests {
     }
 
     /// The 24 pt floating treatment crossfades, then stays put for 1.5 s before a 150 ms departure.
+    /// Each step of the linger says itself before it sleeps, and every linger ends hidden, fade or no fade: the test reads
+    /// only steps that must follow, so a date that never fades shows "hidden" where "departing" belongs and fails at once
+    /// instead of parking the run (N28F-7).
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func floatingDateLingersAndFadesWithoutMovingTheButton(appearance: ComponentGalleryAppearance) async throws {
         // Arrange
@@ -125,9 +128,9 @@ struct DatePillTests {
         pill.menuSource = { [[.init("Jump to Latest") {}]] }
         let layout = pill.measure(label: "Wednesday", top: 8)
         let clock = ManualClock()
-        let actions = AsyncStream<String>.makeStream()
+        let steps = AsyncStream<String>.makeStream()
         let start = clock.now
-        var next = actions.stream.makeAsyncIterator()
+        var next = steps.stream.makeAsyncIterator()
 
         // Act
         pill.showFloating(layout, material: .glass, fadeSeconds: 0.15)
@@ -146,13 +149,17 @@ struct DatePillTests {
             return panel
         })
         pill.linger(
-            wait: { try await clock.sleep(until: start.advanced(by: .milliseconds(1500)), tolerance: nil) },
+            wait: {
+                steps.continuation.yield("lingering")
+                try await clock.sleep(until: start.advanced(by: .milliseconds(1500)), tolerance: nil)
+            },
             fade: {
-                actions.continuation.yield("departing")
+                steps.continuation.yield("departing")
                 try await clock.sleep(until: start.advanced(by: .milliseconds(1650)), tolerance: nil)
             },
             fadeSeconds: 0.15,
-            ended: { actions.continuation.yield("hidden") })
+            ended: { steps.continuation.yield("hidden") })
+        let lingering = await next.next()
         await clock.sleepers(atLeast: 1)
         await clock.advance(by: .milliseconds(1499))
         let visibleBeforeLingerEnds = !pill.isHidden && pill.menuButton?.frame == initialTarget
@@ -160,9 +167,13 @@ struct DatePillTests {
         let departing = await next.next()
         let exit = pill.layer?.animation(forKey: "opacity") as? CABasicAnimation
         let displayedDuringDeparture = !pill.isHidden && pill.menuButton == nil && pill.isDeparting
-        await clock.advance(by: .milliseconds(150))
-        let hidden = await next.next()
-        actions.continuation.finish()
+        var hidden = departing
+        if departing == "departing" {
+            await clock.sleepers(atLeast: 1)
+            await clock.advance(by: .milliseconds(150))
+            hidden = await next.next()
+        }
+        steps.continuation.finish()
 
         // Assert
         try MessageGalleryPictures.save(bitmap, as: "floating-date-motion-\(appearance)")
@@ -170,6 +181,7 @@ struct DatePillTests {
         #expect(glass.frame == layout.frame)
         #expect(entry?.duration == 0.15 && fill?.duration == 0.15)
         #expect(visibleBeforeLingerEnds)
+        #expect(lingering == "lingering")
         #expect(departing == "departing" && displayedDuringDeparture && exit?.duration == 0.15)
         #expect(hidden == "hidden" && pill.isHidden)
     }
