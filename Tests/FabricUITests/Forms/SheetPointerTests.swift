@@ -6,6 +6,7 @@ import FabricE2EE
 import FabricPresentation
 import FabricProtocol
 import FabricRuntime
+import FabricTestScratchTesting
 import FabricTestTime
 import SwiftUI
 import Testing
@@ -116,6 +117,35 @@ struct SheetPointerTests {
         #expect(openers[3] === quit.buttons.last)
         #expect(quitWhileTyping == false && quitAgain == true)
         #expect(greenAfterTab == nil || greenAfterTab == false)
+    }
+
+    /// Slack's one-button alert opens with its OK unringed (`states/058`), unlike its questions, whose primary opens ringed
+    /// (`states/046`): a failure told with OK alone, such as a ban the server refused, opens with no ring and nothing of
+    /// the sheet holding the keyboard, and Return still answers OK (C-425: the refused ban's OK opened wearing the ring).
+    /// An alert with a second button is a question and opens with its OK ringed. Fails if a one-button alert or message
+    /// opens ringed or with OK holding the keyboard, if Return stops answering it, or if the question loses its ring.
+    @Test func aOneButtonAlertOpensWithItsOKUnringed() async throws {
+        // Arrange
+        let alert = PromptSheet(alert: "Fabric couldn’t ban Field Reviewer.", detail: "You are not allowed to do that here.", ok: "OK", other: nil)
+        let message = PromptSheet(message: "Fabric couldn’t open the link.", ok: "OK")
+        let question = PromptSheet(alert: "Open the link?", detail: "", ok: "Open", other: "Cancel")
+        var answers: [NSApplication.ModalResponse] = []
+        alert.onEnd = { answers.append($0) }
+
+        // Act
+        let windows = [alert.window, message.window, question.window].map { Self.laidOut($0) }
+        windows.forEach { $0.makeFirstResponder($0.initialFirstResponder) }
+        let rings = [alert, message, question].map { $0.confirmButton?.drawsFocusRing }
+        let holders = zip(windows, [alert, message]).map { window, sheet in window.firstResponder === sheet.confirmButton }
+        let alertWindow = try checked(0, of: windows, "the one-button alert's window")
+        let returned = alertWindow.performKeyEquivalent(with: try ProfilePhotoTests.key("\r", code: 36))
+        await ProfilePhotoTests.mainQueueTurn()
+        windows.forEach { $0.close() }
+
+        // Assert
+        #expect(rings == [false, false, true], "\(rings)")
+        #expect(holders == [false, false], "\(holders)")
+        #expect(returned && answers == [.alertFirstButtonReturn], "\(returned) \(answers)")
     }
 
     /// A choice row's radio and its words (a click on them presses the radio) show the hand while the radio is enabled

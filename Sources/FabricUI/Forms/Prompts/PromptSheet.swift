@@ -228,8 +228,9 @@ package final class PromptSheet: FormSheetController {
         }
         // Slack's dialog opens with its green primary button focused, drawn with Slack's focus ring (`states/048`,
         // `states/051`); a field takes the keyboard instead where the sheet has one, and a red action never opens focused,
-        // as Return never presses it.
-        if let primary = buttons.first(where: { $0.keyEquivalent == "\r" }) {
+        // as Return never presses it. Slack's one-button alert opens with its OK unringed (`states/058`, C-425): Return
+        // still answers it, and Tab gives it the keyboard.
+        if !opensUnringed, let primary = buttons.first(where: { $0.keyEquivalent == "\r" }) {
             primary.ringFollowsFocus = true
         }
         show(FormSheetView(width: contentWidth ?? Self.width, title: title, body: body, buttons: buttons, closeLabel: closeLabel), firstResponder: openingResponder)
@@ -248,9 +249,19 @@ package final class PromptSheet: FormSheetController {
         }
     }
 
-    /// What takes the keyboard when the sheet shows: the field asked for, else the green primary button.
+    /// What takes the keyboard when the sheet shows: the field asked for, else the green primary button, except a
+    /// one-button alert's OK.
     private var openingResponder: NSView? {
-        firstField ?? controlFocus ?? buttons.first { $0.keyEquivalent == "\r" }
+        firstField ?? controlFocus ?? (opensUnringed ? nil : buttons.first { $0.keyEquivalent == "\r" })
+    }
+
+    /// Whether the sheet tells something with OK alone, which Slack opens with no button focused (`states/058`).
+    private var opensUnringed: Bool {
+        switch kind {
+        case .message: true
+        case .alert(_, _, _, let other): other == nil
+        default: false
+        }
     }
 
     /// The field that takes the focus when the sheet shows.
