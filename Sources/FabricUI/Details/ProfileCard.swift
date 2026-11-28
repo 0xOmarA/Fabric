@@ -174,7 +174,9 @@ package final class ProfileCardButton: PillAction, PointerHoverable {
         let edge = InsideEdgeLayer()
         super.init(
             placement: .profilePopover, words: detailsLabel(title, font: DetailsType.link),
-            height: ProfilePopoverMetrics.actionHeight, radius: PillActionMetrics.compactRadius, outlined: !primary, edge: edge,
+            // The face is shaped as an outlined one even when filled (as `DetailsPillButton` does), so Message is rounded as
+            // View Profile is; the palette alone decides fill and outline.
+            height: ProfilePopoverMetrics.actionHeight, radius: PillActionMetrics.compactRadius, outlined: true, edge: edge,
             placeEdge: { rect, radius, width, colour in edge.place(in: rect, radius: radius, width: width, colour: colour) },
             palette: { native, state, enabled in
                 DetailsPillButton.colours(in: native, state: state, enabled: enabled, symbol: .bodyText, outlined: !primary, primary: primary)
