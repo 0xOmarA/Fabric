@@ -211,8 +211,8 @@ nonisolated package enum AuthCopy {
     /// Title and instruction of one interactive stage, drawn in `form` (an account operation's sheet when not given).
     package static func stage(_ request: UIAStageRequest, form: SetupStageForm? = nil, flow: StageFlow? = nil) -> String {
         switch request.step {
-        case .collectPassword(.user(let account)) where flow == .deactivateAccount:
-            "Enter the password for \(account) to deactivate it."
+        case .collectPassword(.user(let account)):
+            passwordFor(account, flow: flow)
         case .collectPassword:
             "Enter your password to continue."
         case .acceptTerms: "Read and accept the terms to continue."
@@ -232,6 +232,23 @@ nonisolated package enum AuthCopy {
             }
         case .submitDummy, .submitTerms, .unsupported: "Continue in the browser."
         case .invalidParameters(.terms): "The server sent terms Fabric can't show, so this can't continue. Try again later or contact the server's administrator."
+        }
+    }
+
+    /// A password stage's sentence for `account`: whose password and what the operation that asked is for (C-174), so a
+    /// deactivation and a routine device change never read alike once the question that led there is hidden; during
+    /// registration, or for a flow nothing names, the plain sentence.
+    static func passwordFor(_ account: String, flow: StageFlow?) -> String {
+        switch flow {
+        case .securityAction?: "Enter the password for \(account) to change how its messages are kept safe."
+        case .signOutDevices?: "Enter the password for \(account) to sign out the devices you chose."
+        case .signInCode?: "Enter the password for \(account) to get a sign-in code for another device."
+        case .changePassword?: "Enter the current password for \(account) to change it."
+        case .signOutEverywhere?: "Enter the password for \(account) to sign it out of every device."
+        case .deactivateAccount?: "Enter the password for \(account) to deactivate it."
+        case .contacts?: "Enter the password for \(account) to change its email addresses and phone numbers."
+        case .guestUpgrade?: "Enter the password you chose for \(account) to finish creating the account."
+        case .registration?, nil: "Enter your password to continue."
         }
     }
 

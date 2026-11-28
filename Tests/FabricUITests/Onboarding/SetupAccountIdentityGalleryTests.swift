@@ -40,7 +40,8 @@ struct SetupAccountIdentityGalleryTests {
         #expect(pages.first?.body != pages.last?.body)
     }
 
-    /// The destructive action's password prompt names the account and action; a routine control stays generic.
+    /// Every operation's password prompt names the account and what it is for, the destructive one and a routine one
+    /// alike, and both keep the same field and footer (C-174).
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func deactivationPasswordNamesTheAccountAndOperation(_ appearance: ComponentGalleryAppearance) async throws {
         // Arrange
@@ -58,7 +59,7 @@ struct SetupAccountIdentityGalleryTests {
         // Assert
         #expect(pixels)
         #expect(deactivation.body?.words == "Enter the password for @noor:example.org to deactivate it.")
-        #expect(routine.body?.words == "Enter your password to continue.")
+        #expect(routine.body?.words == "Enter the password for @noor:example.org to sign out the devices you chose.")
         #expect(deactivation.fields == routine.fields && deactivation.footer == routine.footer)
     }
 
