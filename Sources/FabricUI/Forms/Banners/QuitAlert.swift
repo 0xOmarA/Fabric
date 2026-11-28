@@ -277,8 +277,11 @@ package final class QuitCheckbox: NSView {
     package let words: NSTextField
     /// Told after each turn.
     package var onToggle: () -> Void = {}
-    /// The pointing hand over the square.
+    /// The pointing hand over the whole control: the square, the gap and the words (B-17).
     package let pointerHand = PointerHand()
+    /// The pointer's press on any part of the control: the square shows held, a release inside turns it, a drag off
+    /// cancels, as every control does (B-17: the words turned it at mouse-down while the square waited for the release).
+    private lazy var press = makePress()
 
     /// A checkbox reading `title`, off.
     package init(title: String) {
@@ -289,7 +292,7 @@ package final class QuitCheckbox: NSView {
         box.translatesAutoresizingMaskIntoConstraints = false
         box.target = self
         box.action = #selector(boxTurned)
-        pointerHand.install(on: box)
+        pointerHand.install(on: self) { [weak self] in self?.box.isEnabled ?? false }
         addSubview(box)
         addSubview(words)
         words.hideFromVoiceOver()
@@ -316,9 +319,41 @@ package final class QuitCheckbox: NSView {
         set { box.isOn = newValue }
     }
 
-    /// A click on the words turns the box, as a click on the square does.
+    /// The square, the gap and the words take the pointer as one control; VoiceOver and the keyboard still press the
+    /// square itself.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        super.hitTest(point) == nil ? nil : self
+    }
+
+    /// A press on any part holds the square; nothing turns until the release.
     override package func mouseDown(with event: NSEvent) {
+        press.mouseDown(event, in: self, enabled: box.isEnabled)
+    }
+
+    /// A drag off the control cancels the press.
+    override package func mouseDragged(with event: NSEvent) {
+        press.mouseDragged(event, in: self)
+    }
+
+    /// A release inside turns the square.
+    override package func mouseUp(with event: NSEvent) {
+        press.mouseUp(event, in: self)
+    }
+
+    /// Whether the square shows its held look (tests read it back).
+    package var isHeld: Bool {
+        press.isPressed
+    }
+
+    /// A press that holds the square while down and turns it on a release inside.
+    private func makePress() -> PressGesture {
+        PressGesture(face: { [weak self] held in self?.box.isHighlighted = held }, action: { [weak self] in self?.turn() })
+    }
+
+    /// Turns the square and tells the owner.
+    private func turn() {
         box.isOn.toggle()
+        box.needsDisplay = true
         onToggle()
     }
 

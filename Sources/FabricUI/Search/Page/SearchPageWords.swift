@@ -109,10 +109,10 @@ nonisolated package enum SearchPageWords {
             case .unsupported: false
             }
             if canUseOfflineCoverage {
-                sentences.append(SearchCoverageSentence(text: L10n.searchPageCoverageOffline(server: connection.server), link: nil))
+                sentences.append(SearchCoverageSentence(text: L10n.searchPageCoverageOffline(server: connection.server), link: nil, warns: true))
                 server = .notNeeded
             } else {
-                sentences.append(SearchCoverageSentence(text: connection.summary, link: nil))
+                sentences.append(SearchCoverageSentence(text: connection.summary, link: nil, warns: true))
             }
         }
         if let downloading = facts.downloading {
@@ -141,8 +141,9 @@ nonisolated package enum SearchPageWords {
         switch server {
         case .notNeeded: break
         case .searching(let server): sentences.append(SearchCoverageSentence(text: L10n.searchPageCoverageServerSearching(server: server), link: nil, spinner: true))
-        case .failed(let server): sentences.append(SearchCoverageSentence(text: L10n.searchPageCoverageServerFailed(server: server), link: .tryAgain))
-        case .offline(let server): sentences.append(SearchCoverageSentence(text: L10n.searchPageCoverageOffline(server: server), link: nil))
+        case .failed(let server):
+            sentences.append(SearchCoverageSentence(text: L10n.searchPageCoverageServerFailed(server: server), link: .tryAgain, warns: true))
+        case .offline(let server): sentences.append(SearchCoverageSentence(text: L10n.searchPageCoverageOffline(server: server), link: nil, warns: true))
         case .unsupported(let server, let before, let count):
             sentences.append(
                 SearchCoverageSentence(
@@ -234,12 +235,29 @@ nonisolated package struct SearchCoverageSentence: Sendable, Hashable {
     package let link: SearchCoverageLink?
     /// Whether the arc spinner leads the note in place of the shield.
     package let spinner: Bool
+    /// Whether the sentence says something is out of reach or failed, so the note leads with the warning sign, never the
+    /// shield and check, which reads as safe or done (N28L-4).
+    package let warns: Bool
 
     /// A sentence of these parts.
-    package init(text: String, link: SearchCoverageLink?, spinner: Bool = false) {
+    package init(text: String, link: SearchCoverageLink?, spinner: Bool = false, warns: Bool = false) {
         self.text = text
         self.link = link
         self.spinner = spinner
+        self.warns = warns
+    }
+}
+
+/// The coverage note's leading glyph.
+nonisolated package enum SearchCoverageGlyph: Sendable, Hashable {
+    /// The shield and check: every sentence says how far search reached, none that something is out of reach.
+    case shield
+    /// The warning sign: a sentence says the server is out of reach or a search failed.
+    case warning
+
+    /// The glyph of a note of `sentences`; a filter that failed while results stay warns too.
+    package static func of(_ sentences: [SearchCoverageSentence], failedFilter: Bool = false) -> SearchCoverageGlyph {
+        failedFilter || sentences.contains(where: \.warns) ? .warning : .shield
     }
 }
 

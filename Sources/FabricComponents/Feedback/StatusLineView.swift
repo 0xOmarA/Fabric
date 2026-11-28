@@ -190,9 +190,10 @@ open class StatusLineView: NSView {
         (dismissControl?.alphaValue ?? 0) > 0
     }
 
-    /// Keep the hit area and key stop in place when the line is at rest.
+    /// The close ✕ shows at rest too, so a person sees the line can be closed (N28L-3); the pointer and keyboard focus
+    /// light its plate.
     private func showDismiss() {
-        dismissControl?.alphaValue = isHovered || dismissFocused ? 1 : 0
+        dismissControl?.alphaValue = 1
     }
 
     /// The remedy or overflow disclosure the host supplied.
@@ -251,9 +252,10 @@ open class StatusLineView: NSView {
         let glyphFrame = CGRect(
             x: (metrics.glyphCentre - glyphSize.width / 2).rounded(), y: ((Self.height - glyphSize.height) / 2).rounded(),
             width: glyphSize.width, height: glyphSize.height)
-        let dismissesWithoutAction = button == nil && dismissControl != nil
-        let dismissReserve = dismissesWithoutAction ? Self.dismissSide + Self.dismissGap : 0
-        let textWidth = max(width - metrics.textLeading - metrics.trailing - dismissReserve, 0)
+        // A close ✕ keeps the band's trailing corner for itself, on the line's first row, whatever else the line holds
+        // (N28L-3: it sat before the action, which put it in the middle of a line whose action wrapped).
+        let closeReserve = dismissControl == nil ? 0 : Self.dismissSide + Self.dismissGap
+        let textWidth = max(width - metrics.textLeading - metrics.trailing - closeReserve, 0)
         let textHeight = font.boundingRectForFont.height.rounded(.up)
         let labelFrame = CGRect(x: metrics.textLeading, y: ((Self.height - textHeight) / 2).rounded(), width: textWidth, height: textHeight)
         var result = Geometry(height: bar == nil ? Self.height : Self.progressHeight, glyph: glyphFrame, label: labelFrame)
@@ -266,26 +268,21 @@ open class StatusLineView: NSView {
                 return result
             }
 
-            let closeReserve = dismissControl == nil ? 0 : Self.dismissSide + Self.dismissGap
             let natural = label.attributedStringValue.size().width.rounded(.up)
-            let stacks = natural + metrics.inlineGap + closeReserve + size.width > textWidth
+            let stacks = natural + metrics.inlineGap + size.width > textWidth
             if stacks {
                 result.label.origin.y = metrics.wrappedInset
                 result.label.size.height = wrappedTextHeight(width: textWidth)
                 result.button = CGRect(
-                    x: metrics.textLeading + closeReserve, y: result.label.maxY + metrics.stackedGap,
-                    width: min(size.width, max(textWidth - closeReserve, 0)), height: size.height)
+                    x: metrics.textLeading, y: result.label.maxY + metrics.stackedGap, width: min(size.width, textWidth), height: size.height)
                 result.glyph.origin.y = firstLineGlyphY(label: result.label, glyph: glyphFrame, font: font)
                 result.height = result.button.maxY + metrics.wrappedInset
             } else {
-                result.button = CGRect(x: width - metrics.trailing - size.width, y: y, width: size.width, height: size.height)
-                result.label.size.width = max(result.button.minX - closeReserve - metrics.inlineGap - metrics.textLeading, 0)
+                result.button = CGRect(x: width - metrics.trailing - closeReserve - size.width, y: y, width: size.width, height: size.height)
+                result.label.size.width = max(result.button.minX - metrics.inlineGap - metrics.textLeading, 0)
             }
             if dismissControl != nil {
-                let link = result.button
-                result.dismiss = CGRect(
-                    x: link.minX - Self.dismissGap - Self.dismissSide, y: (link.midY - Self.dismissSide / 2).rounded(),
-                    width: Self.dismissSide, height: Self.dismissSide)
+                result.dismiss = trailingDismissFrame(width: width, glyph: result.glyph)
             }
             if stacks {
                 return result
@@ -304,12 +301,17 @@ open class StatusLineView: NSView {
             result.glyph.origin.y = firstLineGlyphY(label: result.label, glyph: glyphFrame, font: font)
             result.height = result.label.maxY + metrics.wrappedInset
         }
-        if dismissesWithoutAction {
-            result.dismiss = CGRect(
-                x: width - metrics.trailing - Self.dismissSide, y: (result.glyph.midY - Self.dismissSide / 2).rounded(),
-                width: Self.dismissSide, height: Self.dismissSide)
+        if dismissControl != nil {
+            result.dismiss = trailingDismissFrame(width: width, glyph: result.glyph)
         }
         return result
+    }
+
+    /// The close ✕'s frame: at the band's trailing edge, centred on the line's first row (its glyph's).
+    private func trailingDismissFrame(width: CGFloat, glyph: CGRect) -> CGRect {
+        CGRect(
+            x: width - HealthLineMetrics.trailing - Self.dismissSide, y: (glyph.midY - Self.dismissSide / 2).rounded(),
+            width: Self.dismissSide, height: Self.dismissSide)
     }
 
     /// Aligns the glyph with the first text line when a row wraps.

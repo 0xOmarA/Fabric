@@ -22,13 +22,20 @@ final class CapabilityMCPClient: Sendable {
         let peer = try await MCPClientPeer.start()
         do {
             try await peer.connect(
-                .relay(host: try FabricHostExecutable.url(), port: agent.port, identity: identity, channel: channel), era: channel ? .legacy : .modern)
+                .relay(host: try FabricHostExecutable.url(), port: agent.port, identity: identity, channel: channel), era: channel ? .legacy : .modern,
+                readTimeout: requestPatience)
         } catch {
             await peer.stop()
             throw error
         }
         return CapabilityMCPClient(peer: peer, identity: identity)
     }
+
+    /// How long the SDK waits for any one answer: longer than the runner's own hang watch (no test ended for 300 s), so on
+    /// a loaded Mac a slow answer is waited for and a real hang is the watch's, with its pending waits, never the SDK's
+    /// 60 s default read timeout, which failed a correct run (N28L-14: AgentAccessCapabilityTests' wait for events in a
+    /// whole run of 1,214 s). Nothing in a test waits on this: every answer a test reads, the agent gave once settled.
+    static let requestPatience = Duration.seconds(900)
 
     /// A client over `peer`.
     private init(peer: MCPClientPeer, identity: String) {

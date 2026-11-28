@@ -37,6 +37,9 @@ nonisolated package struct DetailsMembersContent: Sendable, Hashable {
     package let count: Int
     /// The requests to join waiting, loaded or not.
     package let requests: Int
+    /// The joined members, loaded or not: the Members tab's number, as the header's "N members" (N28L-6: the number took a
+    /// person still asking to join for a member).
+    package let joined: Int
     /// The pending invitations by email, listed in the Invited group after the invited members.
     package let pendingInvites: [DetailsPendingInvite]
     /// Whether the tab lists only the people with devices that are not verified (the composer's Show People…).
@@ -58,6 +61,7 @@ nonisolated package struct DetailsMembersContent: Sendable, Hashable {
         self.groups = groups.filter { !$0.members.isEmpty }.sorted { (order.firstIndex(of: $0.kind) ?? 0) < (order.firstIndex(of: $1.kind) ?? 0) }
         count = groups.reduce(0) { $0 + $1.total } + pendingInvites.count
         requests = groups.filter { $0.kind == .askedToJoin }.reduce(0) { $0 + $1.total }
+        joined = groups.filter { $0.kind == .joined }.reduce(0) { $0 + $1.total }
     }
 
     /// The table's rows, top to bottom.

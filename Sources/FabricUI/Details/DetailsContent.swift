@@ -91,7 +91,7 @@ nonisolated package enum DetailsTab: Sendable, Hashable, CaseIterable {
 
 /// The Members tab's count and requests (3.13.2): everyone the tab lists, and the requests to join that add the dot.
 nonisolated package struct DetailsMembersTab: Sendable, Hashable {
-    /// Joined members, invited people, pending invitations and requests to join.
+    /// The joined members (N28L-6); invited people and requests to join are not members yet.
     package let count: Int
     /// Requests to join waiting.
     package let requests: Int

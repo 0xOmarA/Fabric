@@ -87,11 +87,17 @@ nonisolated package enum RoomListText {
         }
     }
 
-    /// The name a latest event line gives `person`: "You" for the account's own user.
+    /// The longest name a latest event line gives a person, in characters, the ellipsis included: a longer one is cut,
+    /// so the line's own words ("started a video call", "joined") always fit in the row's two lines (look A87, 11-28).
+    package static let eventNameLimit = 24
+
+    /// The name a latest event line gives `person`: "You" for the account's own user; a name longer than
+    /// `eventNameLimit` characters cut there with "…".
     private static func name(of person: PreviewPerson) -> UserText {
         switch person {
         case .you: UserText(L10n.timelineYou())
-        case .named(let name): name
+        case .named(let name):
+            name.revealForDisplay().count <= eventNameLimit ? name : UserText(String(name.revealForDisplay().prefix(eventNameLimit - 1)) + "…")
         }
     }
 

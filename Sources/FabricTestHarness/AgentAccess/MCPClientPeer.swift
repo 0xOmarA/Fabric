@@ -36,12 +36,16 @@ package struct MCPClientPeer: Sendable {
     /// `clientInfo` and its elicitation; nothing beyond the SDK's defaults when `nil`.
     @discardableResult
     package func connect(
-        _ server: MCPServerCommand, era: MCPClientEra, pausing: Int32? = nil, declaring: MCPClientDeclaration? = nil
+        _ server: MCPServerCommand, era: MCPClientEra, pausing: Int32? = nil, declaring: MCPClientDeclaration? = nil,
+        readTimeout: Duration? = nil
     ) async throws(HarnessFailure) -> String {
         var arguments: JSONObject = [
             "command": .string(server.executable.path(percentEncoded: false)), "args": .array(server.arguments.map { .string($0) }),
             "era": .string(era.rawValue), "label": .string(server.label),
         ]
+        if let readTimeout {
+            arguments["read_timeout_seconds"] = .number(JSONNumber(Int(readTimeout.components.seconds)))
+        }
         if let pausing {
             arguments["pause_pid"] = .string(String(pausing))
         }
