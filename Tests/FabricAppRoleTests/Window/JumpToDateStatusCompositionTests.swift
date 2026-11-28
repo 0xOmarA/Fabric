@@ -46,9 +46,11 @@ struct JumpToDateStatusCompositionTests {
         await open.scene.transport.waitForRequests(1, .get, prefix: Self.lookUp)
         await open.scene.settle { status.status == TimelineJumpStatus.loading }
         let waiting = (shown: !status.isHidden, words: status.label.stringValue, retry: !status.retry.isHidden)
-        open.scene.transport.answer(.get, pathPrefix: Self.lookUp, status: 500, body: #"{"errcode":"M_UNKNOWN","error":"down"}"#)
+        let held = try #require(open.scene.transport.paths(.get, prefix: Self.lookUp).first)
+        open.scene.transport.answer(.get, pathPrefix: Self.lookUp, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"no"}"#)
+        open.scene.transport.answerOnce(.get, held, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"no"}"#)
         await open.scene.settle { status.status == TimelineJumpStatus.failed }
-        let failed = (shown: !status.isHidden, words: status.label.stringValue, retry: !status.retry.isHidden)
+        let failed = (shown: !status.isHidden, words: status.label.stringValue, retry: !status.retry.isHidden, jump: model.dateJump)
         status.retry.performClick(nil)
         await open.scene.transport.waitForRequests(2, .get, prefix: Self.lookUp)
         let asked = open.scene.transport.paths(.get, prefix: Self.lookUp).count
