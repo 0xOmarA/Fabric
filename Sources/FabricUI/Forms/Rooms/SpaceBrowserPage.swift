@@ -56,6 +56,20 @@ package final class SpaceBrowserPageController: NSViewController {
             draw(model.state)
         }
     }
+    /// Opens the space's Add Conversations picker: set for people whose power allows `m.space.child` in the space, who
+    /// then find Add Conversations… in the footer, also when nothing is left to join and when the space is empty (C-156).
+    package var addConversations: (() -> Void)? {
+        didSet {
+            guard isViewLoaded else {
+                return
+            }
+            showFooter(for: model.state.activity, hasJoinableRooms: !model.joinable.isEmpty)
+        }
+    }
+    /// Add Conversations… in the footer, while `addConversations` is set.
+    package private(set) var addConversationsButton: FormButton?
+    /// Whether the footer band shows.
+    package var footerShows: Bool { !band.isHidden }
     /// Shows Ask to Join's popover under a row's button; tests replace it to hold the popover instead.
     package var showAsk: (AskToJoinPopoverController, NSView) -> Void = { content, anchor in FormPopovers.show(content, from: anchor) }
     /// The groups' column.
@@ -114,7 +128,12 @@ package final class SpaceBrowserPageController: NSViewController {
         joinAll.action = #selector(joinAllPressed)
         let size: CGSize? = if case .window(let size) = placement { size } else { nil }
         joiningProgress.isHidden = true
-        let footer = FormKit.row([joinAll, joiningProgress], spacing: 0)
+        let add = FormKit.dialogButton(L10n.detailsAddConversations(), style: .outlined)
+        add.target = self
+        add.action = #selector(addConversationsPressed)
+        add.isHidden = true
+        addConversationsButton = add
+        let footer = FormKit.row([add, FormKit.row([joinAll, joiningProgress], spacing: 0)], spacing: 12)
         let scroll = SpaceBrowserLayout.install(
             in: root, header: makeHeader(), column: column, band: band, rule: HairlineView(), action: footer, windowSize: size)
         hover.follow(scroll)
@@ -304,10 +323,12 @@ package final class SpaceBrowserPageController: NSViewController {
             band.isHidden = false
         } else {
             joiningProgress.isHidden = true
-            joinAll.isHidden = false
+            // Join All shows only while a row offers Join; Add Conversations… whenever the reader may add (C-156).
+            joinAll.isHidden = !hasJoinableRooms && addConversations != nil
             joinAll.isEnabled = hasJoinableRooms && activity == .idle
-            band.isHidden = !hasJoinableRooms
+            band.isHidden = !hasJoinableRooms && addConversations == nil
         }
+        addConversationsButton?.isHidden = addConversations == nil
     }
 
     /// Shows Join All's card over the page while its pages load or it asks, and takes it down otherwise.
@@ -500,6 +521,11 @@ package final class SpaceBrowserPageController: NSViewController {
     }
 
     /// Join All was pressed.
+    /// Add Conversations… was pressed.
+    @objc private func addConversationsPressed() {
+        addConversations?()
+    }
+
     @objc private func joinAllPressed() {
         focusBeforeQuestion = FormKit.window(of: view)?.firstResponder
         model.joinAll()
