@@ -29,4 +29,19 @@ struct HoverInAnyWindowTests {
         // Assert
         #expect(keyOnly.isEmpty, "listening only in the key window, or not at all: \(keyOnly)")
     }
+
+    /// A poll answer's hover face listens in any window state too, as the message around it does (N28F-6: with Fabric not
+    /// key, the pointer over an answer showed no face while it did over the message).
+    /// Mistake: the answer's tracking area left on `.activeInKeyWindow`.
+    @Test func aPollAnswerListensInAnyWindow() {
+        // Arrange
+        let answer = PollOptionButton(frame: NSRect(x: 0, y: 0, width: 300, height: 32))
+
+        // Act
+        answer.updateTrackingAreas()
+        let areas = answer.trackingAreas
+
+        // Assert
+        #expect(!areas.isEmpty && areas.allSatisfy { $0.options.contains(.activeAlways) }, "\(areas.map(\.options))")
+    }
 }
