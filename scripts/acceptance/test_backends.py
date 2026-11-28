@@ -102,6 +102,35 @@ class MeasurementChecks(unittest.TestCase):
                 app.in_app_menu("label=Space", "Browse Conversations", "Space menu")
         ran.assert_not_called()
 
+    def test_a_tree_read_that_outlasts_its_bound_is_a_failed_read(self) -> None:
+        import subprocess
+        from unittest import mock
+        import kit
+        row = mock.Mock(driver=backends.OUTSIDE, comparison=None, driver_check=None, in_app_steps=[], measures=False, id="K21")
+        app = kit.App(row, 4242)
+        late = subprocess.TimeoutExpired(["axdrive", "tree", "4242", "60"], 60)
+        with mock.patch.object(kit, "drive", side_effect=late):
+            with self.assertRaises(kit.ReadFailed) as failed:
+                app.tree()
+        self.assertEqual(failed.exception.status, 5)
+        self.assertIn("no answer within 60 s", str(failed.exception))
+
+    def test_a_wait_reads_again_after_a_read_that_outlasted_its_bound(self) -> None:
+        import json
+        import subprocess
+        from unittest import mock
+        import kit
+        row = mock.Mock(driver=backends.OUTSIDE, comparison=None, driver_check=None, in_app_steps=[], measures=False, id="K21")
+        app = kit.App(row, 4242)
+        cell = node("0/1", "AXCell", "General")
+        answers = [subprocess.TimeoutExpired(["axdrive", "tree", "4242", "60"], 60),
+                   subprocess.CompletedProcess([], 0, json.dumps(cell) + "\n", "")]
+        waiter = mock.Mock(spec=kit.Row)
+        with mock.patch.object(kit, "drive", side_effect=answers) as drive:
+            found = kit.Row.wait(waiter, "a row listed", lambda: [n for n in app.tree() if n["role"] == "AXCell"], 5, interval=0)
+        self.assertEqual(found, [cell])
+        self.assertEqual(drive.call_count, 2)
+
     def test_the_three_measurements_are_marked(self) -> None:
         import kit
         spec = kit.RowSpec("I5", "Idle wakeups", lambda t: None, notifications=False, unlocked=True)
