@@ -1,3 +1,4 @@
+import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
@@ -6,6 +7,7 @@ import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
+import FabricWork
 import Foundation
 import Testing
 
