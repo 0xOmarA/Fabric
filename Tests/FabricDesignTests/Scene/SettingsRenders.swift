@@ -114,7 +114,9 @@ struct SettingsRenders {
 
     /// Mistake: the Devices pane drawn only once its list arrived (C-25): with `GET /devices` held the pane shows its
     /// skeleton rows and "Loading sessions…" (`devices-first-wait`); once the server refuses the read it shows why, with
-    /// Try Again, and no loading line (`devices-read-failed`), light and dark.
+    /// Try Again, and no loading line (`devices-read-failed`), light and dark. The failure's line starts 12 pt inside the
+    /// card, as a device row's tile does, and sits at least 22 pt under the section title (the title's gap and the card's
+    /// 12 pt top inset): it was centred as a block 145 pt in and touched the card's top edge.
     @Test func devicesPaneShowsItsFirstWaitAndAFailedRead() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "settings")
@@ -152,6 +154,12 @@ struct SettingsRenders {
             #expect(FileManager.default.fileExists(atPath: output.png.path(percentEncoded: false)))
             #expect(RenderedText.contains("Loading sessions…", in: words) == (state == "wait"), "\(state): \(words)")
             #expect(RenderedText.contains("Try Again", in: words) == (state == "failed"), "\(state): \(words)")
+        }
+        for (_, output) in run.value.filter({ $0.state == "failed" }) {
+            let title = try #require(RenderedText.frames(of: "Devices", in: output.sidecar).filter { $0.x > 220 }.min { $0.x < $1.x })
+            let line = try #require(RenderedText.frames(of: "The server refused the request.", in: output.sidecar).first)
+            #expect(abs(line.x - title.x - 12) <= 1.5, "the line starts \(line.x - title.x) pt inside the card")
+            #expect(line.y - (title.y + title.height) >= 22, "the line sits \(line.y - title.y - title.height) pt under the title")
         }
     }
 
