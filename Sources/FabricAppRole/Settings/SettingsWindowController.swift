@@ -272,6 +272,8 @@ package final class SettingsPanes {
     private var activityReads = 0
     /// The current activity page source, supplied by the window.
     package var activityPage: (AgentActivityRequest, [RegisteredAccount]) async -> AgentActivityPage?
+    /// Where the Agents pane's changes are written, the window's agent parts (a test writes through its own).
+    package var agentChanges: SettingsAgentParts
     /// The most recent request for the device cache’s usage.
     private var mediaReads = ReadOrder()
     /// The Review… reads started, so only the newest one's sheet is shown: the sheet names its program, and a review of
@@ -313,6 +315,7 @@ package final class SettingsPanes {
         self.window = window
         self.settings = settings
         activityPage = window.agents.activity
+        agentChanges = window.agents
         tasks = ModelTasks(census: ResourceCensus(activity: window.time.activity))
         showAccounts()
         measure()
@@ -1054,7 +1057,7 @@ package final class SettingsPanes {
     private func change(
         _ write: @escaping (SettingsAgentParts, [AccountKey]) async -> Bool, then edit: @escaping (inout AgentsFacts) -> Void = { _ in }
     ) {
-        let parts = window.agents
+        let parts = agentChanges
         let accounts = window.accounts
         showAgents { $0.changeFailed = false }
         tasks.spawn { [weak self] in
