@@ -134,23 +134,24 @@ struct CallWindowTests {
         // Arrange
         let video = makeWindow(CallFacts.test(.connected(.good), media: .video, streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true)))
         video.controller.loadViewIfNeeded()
+        let overlays = ([video.controller.view] + Self.subviews(of: video.controller.view)).compactMap { $0 as? CallOverlayView }
+        let layers = overlays.map { overlay in
+            let layer = AnimationRecordingLayer()
+            overlay.layer = layer
+            return layer
+        }
         video.controller.setControlsShown(false)
-        let before = Self.captionFades(in: video.controller.view)
+        let before = layers.compactMap { $0.added[CallOverlayView.captionFadeKey] }
 
         // Act
         video.controller.showFailure("Couldn't share your screen")
-        let after = Self.captionFades(in: video.controller.view)
+        let after = layers.compactMap { $0.added[CallOverlayView.captionFadeKey] as? CATransition }
 
         // Assert
         #expect(before.isEmpty)
-        #expect(after.count == 1, "\(after.count) caption fades")
+        #expect(after.count == 1, "\(after.count) caption fades over \(overlays.count) overlays")
         #expect(after.allSatisfy { $0.type == .fade && $0.duration == MotionToken.quick.seconds })
         #expect(video.controller.nameCapsuleText == "Couldn't share your screen")
-    }
-
-    /// The caption fades scheduled on the call window's overlay layers.
-    private static func captionFades(in view: NSView) -> [CATransition] {
-        ([view] + Self.subviews(of: view)).compactMap { ($0 as? CallOverlayView)?.layer?.animation(forKey: CallOverlayView.captionFadeKey) as? CATransition }
     }
 
     /// Every view under `view`, depth first.
@@ -594,6 +595,25 @@ struct CallWindowTests {
         #expect(reopened.first { $0.title == first1 }?.isChecked == false)
         #expect(reopened.first { $0.title == "System default camera" }?.isChecked == false)
     }
+
+    /// A pinned camera that is no longer connected (C-255): the menu checks System Default, the camera the call falls
+    /// back to, and says the saved camera is disconnected, so the user sees which camera applies. Fails if no item is
+    /// checked, a connected camera is, or the menu says nothing of the missing one.
+    @Test func aPinnedCameraThatIsGoneChecksSystemDefault() throws {
+        // Arrange
+        let choice = CallDeviceChoice()
+        choice.select(.pinned(uniqueID: "cam-gone"))
+        let desk = CameraDescription(uniqueID: "cam-4", name: "Desk Camera")
+        let menu = CallDeviceMenu(listing: FixedCameras(list: [desk]), choice: choice)
+
+        // Act
+        let entries = menu.makeMenu().items.map { MenuEntry(title: $0.title, isChecked: $0.state == .on, isEnabled: $0.isEnabled) }
+
+        // Assert
+        #expect(entries.filter(\.isChecked).map(\.title) == ["System default camera"], "\(entries)")
+        #expect(entries.contains { $0.title == L10n.callSavedCameraDisconnected() })
+        #expect(choice.camera == .pinned(uniqueID: "cam-gone"), "the saved choice stays for when the camera returns")
+    }
 }
 
 /// A call window and the doubles it was built over.
@@ -679,5 +699,19 @@ private final class StreamingPoster: AccessibilityPosting {
     /// Announcements made and not yet taken by `next()`.
     var pending: Int {
         made
+    }
+}
+
+/// A layer that keeps every animation added to it by key, as the call window's caption overlay submits its fades.
+private final class AnimationRecordingLayer: CALayer {
+    /// The animations added, by key.
+    private(set) var added: [String: CAAnimation] = [:]
+
+    /// Records the animation where the view submits it.
+    override func add(_ anim: CAAnimation, forKey key: String?) {
+        if let key {
+            added[key] = anim
+        }
+        super.add(anim, forKey: key)
     }
 }
