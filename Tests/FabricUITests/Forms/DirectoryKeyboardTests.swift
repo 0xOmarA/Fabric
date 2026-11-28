@@ -105,6 +105,31 @@ struct DirectoryKeyboardTests {
         #expect(joinedByItsButton.1 == a && joinedByItsButton.2, "\(joinedByItsButton)")
     }
 
+    /// The search field stands in the results' column, its edges on the column's at a wide and at the narrowest window,
+    /// as Slack's channel browser's does (`channel-management/042`; A113: the field started at the card's edge and
+    /// stopped short of the centred 760 pt column, lining up with nothing). Fails if either edge leaves the column's.
+    @Test(arguments: [CGSize(width: 1180, height: 700), CGSize(width: 760, height: 480)])
+    func theSearchFieldStandsInTheResultsColumn(size: CGSize) async throws {
+        // Arrange
+        var script = ScriptedRoomGateways.Script()
+        script.search = { _, _ in .page(DirectoryPage(rooms: [Self.room("alpha", worldReadable: false)], nextBatch: nil)) }
+        let model = DirectoryModel(directory: ScriptedRoomGateways(script), time: ManualTimeSource().timeSource)
+        let page = DirectoryPageController(model: model, server: "example.org", placement: .window(size))
+        let window = DirectoryPointerTests.window(for: page)
+        await model.settled()
+
+        // Act
+        DirectoryPointerTests.apply(page, in: window)
+        let search = try #require(page.searchBox)
+        let field = search.convert(search.alignmentRect(forFrame: search.bounds), to: page.view)
+        let column = page.resultsColumn.convert(page.resultsColumn.bounds, to: page.view)
+        window.close()
+
+        // Assert
+        #expect(column.width > 0 && !page.roomRows.isEmpty)
+        #expect(abs(field.minX - column.minX) <= 0.5 && abs(field.maxX - column.maxX) <= 0.5, "field \(field), column \(column)")
+    }
+
     /// The space browser's loop runs Close, the group header, then each row followed by its buttons, then Join All. The
     /// header takes focus with its ring; ↓ moves to the first row and ↑ back; Return on the header collapses the group
     /// and keeps focus on the header, → expands it again; Return on a row that offers Join sends nothing, and on a

@@ -73,6 +73,8 @@ package final class DirectoryPageController: NSViewController {
     private var unsizedRelinks = 0
     /// The rows' column.
     private let column = FormKit.column([], spacing: 12)
+    /// The centred column the results stand in, which the search field shares (tests and renders).
+    package var resultsColumn: NSView { column }
     /// The rows' one hover (3.16.1: `rowHover` on the row under the pointer, and its Join or Ask to Join green).
     package let hover = RoomRowsHover(container: .directory)
     /// Follows the model.
@@ -135,6 +137,12 @@ package final class DirectoryPageController: NSViewController {
         hover.follow(scroll)
         if let bandRow {
             bandRow.leadingAnchor.constraint(equalTo: column.leadingAnchor).isActive = true
+        }
+        if let searchBox {
+            NSLayoutConstraint.activate([
+                searchBox.leadingAnchor.constraint(equalTo: column.leadingAnchor),
+                searchBox.trailingAnchor.constraint(equalTo: column.trailingAnchor),
+            ])
         }
         if case .window(let size) = placement {
             root.widthAnchor.constraint(equalToConstant: size.width).isActive = true
@@ -250,14 +258,9 @@ package final class DirectoryPageController: NSViewController {
             search.onDown = { [weak self] in self?.focusRow(at: 0) ?? false }
             header.addSubview(search)
             searchBox = search
-            let wide = search.widthAnchor.constraint(equalToConstant: 560)
-            wide.priority = .defaultHigh
-            NSLayoutConstraint.activate([
-                search.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 20),
-                search.trailingAnchor.constraint(lessThanOrEqualTo: header.trailingAnchor, constant: -20),
-                search.topAnchor.constraint(equalTo: header.topAnchor, constant: 44),
-                wide,
-            ])
+            // Its edges join the results' column once the column is installed (`loadView`), as Slack's channel
+            // browser's search stands over its list (A113).
+            search.topAnchor.constraint(equalTo: header.topAnchor, constant: 44).isActive = true
         }
         return header
     }
