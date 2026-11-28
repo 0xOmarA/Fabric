@@ -81,6 +81,42 @@ struct PollCardTests {
         return row
     }
 
+    /// A poll is measured with the choice marks it draws: in a narrow thread an answer that fits without its mark wraps
+    /// beside it, and the card and the row grow with it, so the total line stays inside the card (N28F-2: measured as if
+    /// no mark were drawn, the 320 pt thread drew "3 votes" under the reply box).
+    /// Mistake: the card or the row measured without the marks a person who may vote sees.
+    @Test func aPollIsMeasuredWithTheChoiceMarksItDraws() throws {
+        // Arrange
+        guard case .poll(var poll) = try Self.poll(tally: Self.tally([1, 1, 1])).content else {
+            Issue.record("no poll")
+            return
+        }
+        poll.answers = [("tue", "Tuesday afternoon in the long room"), ("wed", "Wednesday morning by the window"), ("thu", "Thursday")]
+            .map { PollItemAnswer(id: $0.0, text: UserText($0.1)) }
+        let item = TimelineItem(id: .item(.event(Self.event)), content: .poll(poll))
+        let widths = stride(from: 160, through: 360, by: 2).map { CGFloat($0) }
+        let card = PollCard(item: poll, voting: .offered, locale: Locale(identifier: "en_US"))
+
+        // Act
+        let outside = widths.filter { width in
+            var drawing = RowDrawing()
+            card.draw(top: 0, textWidth: width, into: &drawing)
+            guard let box = drawing.marks.first?.frame, let total = drawing.lines.first(where: { $0.text == card.footer })?.frame else {
+                return true
+            }
+            return total.maxY > box.maxY
+        }
+        let rowsFollowTheCard = widths.allSatisfy { width in
+            let grown = TimelineRowMetrics.measure(of: item, textHeight: 0, textWidth: width, pollVoting: .offered).height
+                - TimelineRowMetrics.measure(of: item, textHeight: 0, textWidth: width, pollVoting: .denied).height
+            return grown == PollCard.height(of: poll, textWidth: width, voting: .offered) - PollCard.height(of: poll, textWidth: width, voting: .denied)
+        }
+
+        // Assert
+        #expect(outside.isEmpty, "the total line lies under the card at widths \(outside)")
+        #expect(rowsFollowTheCard)
+    }
+
     /// An open disclosed poll shows the question, "Choose one", each answer with its count and a share bar in proportion
     /// to its voters, the account's choice filled `accent` and Semibold, and "3 votes"; the card fits the 420 pt widest.
     @Test func openDisclosedPollShowsCountsBarsAndTheChoice() throws {
