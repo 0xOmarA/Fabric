@@ -451,7 +451,12 @@ package final class ContentButtonCell: NSButtonCell {
         guard !isEnabled, let button = controlView as? ContentButtonView, button.keepsInkWhenDisabled else {
             return super.drawTitle(title, withFrame: frame, in: controlView)
         }
-        button.attributedTitle.draw(with: frame, options: [.usesLineFragmentOrigin, .usesFontLeading])
-        return frame
+        // Centred in the frame as AppKit centres an enabled title (N28F-1: drawn from the frame's top, a disabled Save's
+        // word stood 6 pt above Cancel's); AppKit's own drawing would dim the kept ink again.
+        let title = button.attributedTitle
+        let height = title.boundingRect(with: CGSize(width: frame.width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading]).height
+        let line = CGRect(x: frame.minX, y: frame.minY + ((frame.height - height) / 2).rounded(), width: frame.width, height: height)
+        title.draw(with: line, options: [.usesLineFragmentOrigin, .usesFontLeading])
+        return line
     }
 }
