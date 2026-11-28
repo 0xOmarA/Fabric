@@ -118,6 +118,45 @@ def edit_of(app: App, label: str) -> Optional[dict]:
                  and "Edit" in (n.get("title"), n.get("description"))), None)
 
 
+def card_edit(app: App, label: str) -> Optional[dict]:
+    """The Edit of the card holding the label row of `label` (the Permissions card's one Edit, on its heading)."""
+    found = setting_row(app, label)
+    if not found:
+        return None
+    card = found["path"].rsplit("/", 1)[0]
+    return next((n for n in app.tree() if n["path"].startswith(card + "/") and n["role"] == "AXButton"
+                 and "Edit" in (n.get("title"), n.get("description"))), None)
+
+
+def choose_in_prompt(t: Row, app: App, option: str, what: str) -> None:
+    """Chooses `option` in the open prompt: from its pop-up, or by pressing the option itself; when neither shows, the
+    failure names the prompt's elements."""
+    def sheet_nodes() -> List[dict]:
+        tree = app.tree()
+        sheets = [n["path"] for n in tree if n["role"] == "AXSheet"]
+        inner = max(sheets, key=lambda p: p.count("/")) if sheets else None
+        return [n for n in tree if inner and n["path"].startswith(inner + "/")]
+
+    def found() -> Optional[dict]:
+        nodes = sheet_nodes()
+        popup = next((n for n in nodes if n["role"] == "AXPopUpButton"), None)
+        if popup is not None:
+            return popup
+        return next((n for n in nodes if option == (n.get("title") or n.get("description") or "").split(",")[0]
+                     and "AXPress" in (n.get("actions") or [])), None)
+    try:
+        node = t.wait(f"{what} in the prompt", found, 15)
+    except Fail:
+        tree = app.tree()
+        windows = [(n["path"], n.get("subrole"), n.get("title")) for n in tree if "/" not in n["path"]]
+        sheets = [(n["path"], n.get("title") or n.get("description")) for n in tree if n["role"] == "AXSheet"]
+        raise Fail(f"{what}: no prompt offers a pop-up or “{option}” to press; windows {windows}, sheets {sheets}") from None
+    if node["role"] == "AXPopUpButton":
+        app.in_app_menu(f"path={node['path']}", option, f"the prompt's {what}")
+    else:
+        app.press_found(f"“{option}” in the prompt", found)
+
+
 def guests_box(app: App) -> Optional[dict]:
     return next((n for n in app.tree() if n["role"] == "AXCheckBox" and "Allow guests" in
                  (n.get("title", ""), n.get("description", ""))), None)
@@ -448,31 +487,39 @@ def run_b11(t: Row) -> None:
                 f"{'the chosen file byte for byte' if same else 'not byte for byte the chosen file'})")
 
     def app_permission() -> None:
+        # Since the Permissions card's one Edit (on its heading): Edit asks which permission, Next, then its level.
         label = "Invite people"
         current = levels_of(bob, room).get("invite", 0)
         target, words = (50, "Moderators and admins") if current != 50 else (100, "Admins only")
-        edit = t.wait(f"Edit on the {label} row", lambda: edit_of(app, label), 20)
+        edit = t.wait("Edit on the Permissions card", lambda: card_edit(app, label), 20)
         t.note(f"the Permissions card reads “{setting_value(app, label)}” for {label} (the server's invite level is "
                f"{current})")
         app.press(f"path={edit['path']}")
-        app.wait_for(f"the {label} prompt's choice", 15, role="AXPopUpButton", exact=label)
-        app.in_app_menu(f"role=AXPopUpButton;exact={label}", words, f"the {label} prompt's choice")
+        choose_in_prompt(t, app, label, "the permission to change")
+        answer_prompt(t, app, "Next")
+        choose_in_prompt(t, app, words, f"the {label} level")
         answer_prompt(t, app)
         t.wait(f"m.room.power_levels on the server to hold invite {target}",
                lambda: levels_of(bob, room).get("invite") == target, 20)
         t.wait(f"the {label} row to read “{words}”", lambda: (setting_value(app, label) or "").startswith(words), 20)
-        t.note(f"{label}: Edit, “{words}”, Save Changes: the server's m.room.power_levels holds invite {target} and "
-               f"the card reads “{setting_value(app, label)}”")
+        t.note(f"{label}: Edit, {label}, Next, “{words}”, Save Changes: the server's m.room.power_levels holds invite "
+               f"{target} and the card reads “{setting_value(app, label)}”")
 
     def app_roles() -> None:
         grant = t.wait("Make Someone a Moderator or Admin… in the Roles card",
                        lambda: app.find(role="AXButton", exact="Make Someone a Moderator or Admin…"), 20)
         app.press(f"path={grant['path']}")
-        app.wait_for("the prompt's field for a Matrix ID", 15, role="AXTextField", exact="Who should get a role?")
-        app.set("role=AXTextField;exact=Who should get a role?", carol.user_id)
+        # Since 2800802297 the question is a member picker: Carol is found by her ID and chosen from its list.
+        app.wait_for("the prompt's member field", 15, role="AXTextField", label="Find a room member")
+        app.set("role=AXTextField;label=Find a room member", carol.user_id)
+
+        def carol_offered() -> Optional[dict]:
+            return next((n for n in app.tree() if n["role"] == "AXButton" and carol.user_id in (n.get("description") or "")
+                         and "AXPress" in (n.get("actions") or [])), None)
+        t.wait(f"{carol.user_id} among the prompt's members", carol_offered, 15)
+        app.press_found(f"{carol.user_id} in the prompt's members", carol_offered)
         answer_prompt(t, app, "Next")
-        app.wait_for("the role's choice", 15, role="AXPopUpButton", label="'s role")
-        app.in_app_menu("role=AXPopUpButton;label='s role", "Moderator", "the role prompt's choice")
+        choose_in_prompt(t, app, "Moderator", "the role prompt's choice")
         answer_prompt(t, app)
         t.wait(f"m.room.power_levels on the server to give {carol.user_id} 50",
                lambda: levels_of(bob, room).get("users", {}).get(carol.user_id) == 50, 20)
@@ -480,10 +527,16 @@ def run_b11(t: Row) -> None:
                      lambda: group_with(app, carol.user_id, "Moderator"), 20)
         t.note(f"Make Someone a Moderator or Admin…, {carol.user_id}, Moderator: the server gives her 50 and the "
                f"Roles card reads “{row['description']}”")
-        change = t.wait("Change on carol's row", lambda: button_in(app, row, "Change"), 15)
-        app.press(f"path={change['path']}")
-        app.wait_for("the role's choice", 15, role="AXPopUpButton", label="'s role")
-        app.in_app_menu("role=AXPopUpButton;label='s role", "Member", "the role prompt's choice")
+        # The role row is one element; its Change is the row's named action, as VoiceOver reaches it (SettingsPersonRowView).
+        def carol_change() -> Optional[tuple]:
+            found = group_with(app, carol.user_id, "Moderator")
+            name = next((a for a in ((found or {}).get("actions") or []) if a.startswith("Name:Change")), None)
+            return (found, name) if found and name else None
+        found, name = t.wait("Change on carol's row", carol_change, 15)
+        result = app.ax("action", f"path={found['path']}", name, check=False)
+        if result.returncode not in (0, 4):
+            raise Fail(f"Change on carol's row: {result.stderr.strip()}")
+        choose_in_prompt(t, app, "Member", "the role prompt's choice")
         answer_prompt(t, app)
         default = levels_of(bob, room).get("users_default", 0)
         t.wait(f"m.room.power_levels on the server to put {carol.user_id} back at the default",
