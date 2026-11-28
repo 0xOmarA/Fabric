@@ -763,6 +763,45 @@ struct SessionsAndLogExportTests {
         #expect(model.state == .idle)
     }
 
+    /// The form follows how much of the log the export has read (V1N-14: a long read showed one still line for
+    /// minutes): no share until the read reports, then the share it reported, read on the form's own clock, and the
+    /// typed result when it ends.
+    @Test func theFormFollowsHowMuchOfTheLogIsRead() async {
+        // Arrange
+        let target = URL(filePath: "/logs.txt")
+        let reported = Gate()
+        let release = Gate()
+        let time = ManualTimeSource()
+        let start = Date(timeIntervalSince1970: 0)
+        let exporter = ScriptedLogExporter {
+            await reported.wait()
+            LogExportReach.current?.reached(start.addingTimeInterval(40), from: start, to: start.addingTimeInterval(100))
+            await release.wait()
+            return .written(LogExportSummary(scope: .allProcesses, entries: 3))
+        }
+        let model = LogExportModel(exporter: exporter, time: time.timeSource)
+        model.begin(chooser: FixedFileChooser(destination: target, source: nil), on: nil)
+        await model.awaitHeld(at: reported)
+        await time.settle()
+
+        // Act
+        await time.advance(by: LogExportModel.readingStep)
+        await time.settle()
+        let before = model.state
+        reported.open()
+        await model.awaitHeld(at: release)
+        await time.advance(by: LogExportModel.readingStep)
+        await time.settle()
+        let after = model.state
+        release.open()
+        await model.settled()
+
+        // Assert
+        #expect(before == .exporting(target, share: nil))
+        #expect(after == .exporting(target, share: 0.4))
+        #expect(model.state == .finished(target, .written(LogExportSummary(scope: .allProcesses, entries: 3))))
+    }
+
     /// A failed export names the error, and a silent one times out at the limit.
     @Test func failedAndSilentExportsEndTyped() async {
         // Arrange

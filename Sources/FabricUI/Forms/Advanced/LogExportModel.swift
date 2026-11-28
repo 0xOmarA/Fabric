@@ -51,8 +51,9 @@ nonisolated package enum LogExportResult: Sendable, Equatable {
 nonisolated package enum LogExportState: Sendable, Equatable {
     /// Nothing runs.
     case idle
-    /// The file is being written.
-    case exporting(URL)
+    /// The file is being written; `share` is how much of the period is read (nil until the read reports, or where the
+    /// export cannot tell: the merged export of a user who is not an administrator).
+    case exporting(URL, share: Double? = nil)
     /// It ended; the user dismisses the result.
     case finished(URL, LogExportResult)
 }
@@ -66,6 +67,8 @@ nonisolated package enum LogExportState: Sendable, Equatable {
 package final class LogExportModel: StateModel<LogExportState> {
     /// How long an export may take before the form says so.
     package static let limit = Duration.seconds(300)
+    /// How often the form reads how far the export has got.
+    package static let readingStep = Duration.milliseconds(250)
     /// The suggested name of the file.
     package static let suggestedName = "fabric-logs.txt"
 
@@ -73,6 +76,12 @@ package final class LogExportModel: StateModel<LogExportState> {
     private let exporter: any LogExporting
     /// Bounds the export.
     private let runner: AttemptRunner<LogExportOutcome>
+    /// Follows the running export's reach; cancelled when it ends, so `settled()` never waits for it.
+    private let following = ModelTasks()
+    /// The clock the reach is read on.
+    private let clock: OpenedClock
+    /// The activity the reading counts in, as the deadline's does, so a test's clock waits for it.
+    private let activity: Activity
     /// Where the outcome is announced.
     private let poster: any AccessibilityPosting
     /// Whether VoiceOver runs, read before the announcement.
@@ -93,6 +102,8 @@ package final class LogExportModel: StateModel<LogExportState> {
         self.screenReader = screenReader
         self.written = written
         runner = AttemptRunner(time: time)
+        clock = .continuous(of: time)
+        activity = time.activity
         super.init(.idle)
         settles(on: runner)
     }
@@ -128,7 +139,11 @@ package final class LogExportModel: StateModel<LogExportState> {
         }
         move(to: .exporting(destination))
         let exporter = exporter
-        runner.start(limit: Self.limit, operation: { await exporter.export(to: destination) }) { [weak self] end in
+        let reach = LogExportReach()
+        follow(reach, writing: destination)
+        runner.start(limit: Self.limit, operation: {
+            await LogExportReach.$current.withValue(reach) { await exporter.export(to: destination) }
+        }) { [weak self] end in
             switch end {
             case .finished(.written(let summary)): self?.finish(destination, .written(summary))
             case .finished(.failed(let error)): self?.finish(destination, .failed(error))
@@ -142,12 +157,36 @@ package final class LogExportModel: StateModel<LogExportState> {
     /// the control VoiceOver was on is gone, and without the announcement a VoiceOver user would never hear whether the
     /// file was written.
     private func finish(_ destination: URL, _ result: LogExportResult) {
+        following.cancelAll()
         move(to: .finished(destination, result))
         if screenReader.state == .running {
             poster.announce(LogExportCopy.result(result, file: destination.lastPathComponent), priority: .medium, from: NSApplication.shared)
         }
         if case .written = result {
             written(self, destination)
+        }
+    }
+
+    /// Reads `reach` every `readingStep` while the export to `destination` runs, so the form's bar moves as the log is
+    /// read (V1N-14).
+    private func follow(_ reach: LogExportReach, writing destination: URL) {
+        following.cancelAll()
+        let clock = clock
+        following.spawn(tracked: activity, "logExport.reach") { [weak self] in
+            while !Task.isCancelled {
+                do {
+                    try await clock.sleep(for: Self.readingStep)
+                } catch {
+                    return
+                }
+                guard let self, case .exporting(destination, let shown) = state else {
+                    return
+                }
+                let share = reach.share
+                if share != shown {
+                    move(to: .exporting(destination, share: share))
+                }
+            }
         }
     }
 

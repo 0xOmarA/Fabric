@@ -83,6 +83,10 @@ nonisolated package enum SheetShellMetrics {
     fileprivate static let exportBodyHeight: CGFloat = 212
     /// The native Close control's footprint in the Export Logs footer.
     package static let exportCloseSize = CGSize(width: 92, height: 28)
+    /// The gap between "Writing the log…" and its progress bar.
+    package static let exportBarGap: CGFloat = 8
+    /// The widest the export's progress bar grows.
+    package static let exportBarWidth: CGFloat = 280
 }
 
 /// A content-fitted SwiftUI sheet with one accessible window title. The caller supplies the styled heading and
