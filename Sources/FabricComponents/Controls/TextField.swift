@@ -102,8 +102,12 @@ package final class TextFieldEditor: NSObject, NSTextFieldDelegate {
         keyboard(true)
     }
 
-    /// The editor released focus.
+    /// The editor released focus, unless the field already holds the keyboard again: AppKit tells the end of editing
+    /// after Tab moved the keyboard on, and in a window whose only field this is the keyboard is back (B-95).
     package func controlTextDidEndEditing(_ notification: Notification) {
+        if let field = notification.object as? NSTextField, field.currentEditor() != nil {
+            return
+        }
         keyboard(false)
     }
 
