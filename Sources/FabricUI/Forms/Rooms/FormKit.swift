@@ -678,6 +678,8 @@ package final class FormToggle: FormSwitchControl {
 package final class FormWeatherLine: NSStackView {
     /// The button, when the line has one.
     package let button: FormButton?
+    /// The mark before the sentence: the warning triangle, or a check mark for a line that reports a success.
+    package let symbol: SymbolName
 
     /// A line reading `text`, with `buttonTitle` when given, sending `action` to `target`; a button whose action `reach`es
     /// others (a Try Again that creates a room) refuses the first click from another app.
@@ -689,6 +691,7 @@ package final class FormWeatherLine: NSStackView {
         button?.target = target
         button?.action = action
         button?.refusesFirstClick = reach == .others
+        self.symbol = symbol
         super.init(frame: .zero)
         FormFeedbackStyle.refusal.install(
             in: self, mark: FormKit.symbol(symbol, size: FormFeedbackStyle.refusalMarkSide, ink: .metaText),
