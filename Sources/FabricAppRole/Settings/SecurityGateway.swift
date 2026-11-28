@@ -657,6 +657,7 @@ nonisolated package struct SecurityGateway: SecurityOperating {
         case .some(.imported(let counts)): .completed(.imported(counts))
         case .some(.failed(.file, let before)) where before == KeyImportCounts(): .failed(.file)
         case .some(.failed(.file, let before)): .failed(.importStopped(.fileUnreadable, importedBefore: before))
+        case .some(.failed(let failure, _)) where failure.passphraseRejected: .refused(.keyPassphraseWrong)
         case .some(.failed(.notAnIntactExport, _)): .refused(.keyFileRejected)
         case .some(.failed(.fileChanged, let before)): .failed(.importStopped(.fileChanged, importedBefore: before))
         case .none: .timedOut

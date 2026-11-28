@@ -43,8 +43,11 @@ nonisolated package enum SecurityRefusal: Sendable, Equatable {
     case noVerifierAvailable
     /// The device or user to verify is not known yet.
     case peerUnknown
-    /// The file is not a key export, or the passphrase does not open it.
+    /// The file is not a key export Fabric can read.
     case keyFileRejected
+    /// The file is a key export, and the passphrase typed does not open it (or the file was altered since: the two read
+    /// alike).
+    case keyPassphraseWrong
     /// The account has no cross-signing identity, which the action needs.
     case noIdentity
     /// This Mac's new cross-signing identity was not published within the wait Set Up Recovery gives it

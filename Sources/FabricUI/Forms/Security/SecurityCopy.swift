@@ -206,7 +206,8 @@ nonisolated package enum SecurityCopy {
         case .recoverySecretsUseOtherKey: "That key is valid, but your secrets are protected by another key."
         case .noVerifierAvailable: "None of your devices can verify this one. Use your recovery key instead."
         case .peerUnknown: "Fabric does not know that device yet. Try again in a moment."
-        case .keyFileRejected: "That file is not a key export, or the passphrase is wrong."
+        case .keyFileRejected: "That file is not a key export. Choose the file you exported your message keys to."
+        case .keyPassphraseWrong: "That passphrase doesn't open this key export. Type the passphrase it was exported with."
         case .noIdentity: "Your account has no identity yet."
         case .noKeptRecoveryKey: "There is no recovery key to show: it was confirmed or replaced."
         case .identityStillPublishing:
