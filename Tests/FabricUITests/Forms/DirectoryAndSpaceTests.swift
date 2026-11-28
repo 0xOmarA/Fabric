@@ -690,6 +690,35 @@ struct DirectoryAndSpaceTests {
         #expect(asked == 1)
     }
 
+    /// Join All's report is marked as what it says: "Joined 2 rooms." with a check mark, never the warning triangle of a
+    /// failure; a report naming a room that could not be joined keeps the triangle (N28M-2). Mistake: every report drawn
+    /// with the triangle, a success looking like a failure.
+    @Test(arguments: [false, true])
+    func joinAllsReportIsMarkedAsWhatItSays(oneFails: Bool) async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        var script = ScriptedRoomGateways.Script()
+        script.children = { _ in .page(SpaceChildrenPage(children: [Self.child(1), Self.child(2)], nextBatch: nil)) }
+        script.join = { room in oneFails && room.rawValue == "!c2:example.org" ? .failed(.connection(.refused(.forbidden))) : .joined }
+        let model = SpaceExplorerModel(space: Self.id("!space:example.org"), browser: ScriptedRoomGateways(script), time: time.timeSource)
+        let page = SpaceBrowserPageController(model: model, spaceName: "Work", topic: nil)
+        _ = page.view
+        model.load()
+        await model.settled()
+
+        // Act
+        model.joinAll()
+        await model.settled()
+        model.confirmJoinAll()
+        await model.settled()
+        await time.settle()
+        page.view.layoutSubtreeIfNeeded()
+        let line = try #require(DirectoryPointerTests.views(of: FormWeatherLine.self, in: page.view).first)
+
+        // Assert
+        #expect(line.symbol == (oneFails ? .exclamationmarkTriangle : .checkmark), "\(line.symbol)")
+    }
+
     /// A failed load keeps the children and names the reason, and nothing is left running.
     @Test func failedSpaceLoadNamesTheReasonOnAManualClock() async {
         // Arrange
