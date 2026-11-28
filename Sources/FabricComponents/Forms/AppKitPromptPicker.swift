@@ -40,7 +40,7 @@ package final class AppKitPromptPicker: NSStackView {
     private let leading: Int
 
     /// Builds a native menu from the supplied options and a label styled for the prompt. With `placeholder`, the menu
-    /// starts on that line, which is no choice and cannot be chosen again, until the user picks one.
+    /// starts on that line, which is no choice and leaves the menu once the user picks one.
     package init(
         _ choices: [AppKitPromptChoice], selected: Int? = nil, placeholder: String? = nil, label: String, font: NSFont, caption: NSTextField? = nil
     ) {
@@ -57,10 +57,11 @@ package final class AppKitPromptPicker: NSStackView {
         popUp.font = font
         popUp.setAccessibilityLabel(label)
         if let placeholder {
+            // Enabled, so the pop-up's title reads in its normal ink and the control the person must use first does not
+            // look disabled (N28M-7); it leaves the menu once a choice is made (`selectionChanged`), so it cannot be
+            // picked again.
             popUp.autoenablesItems = false
-            let item = NSMenuItem(title: placeholder, action: nil, keyEquivalent: "")
-            item.isEnabled = false
-            popUp.menu?.addItem(item)
+            popUp.menu?.addItem(NSMenuItem(title: placeholder, action: nil, keyEquivalent: ""))
         }
         for choice in choices {
             popUp.menu?.addItem(NSMenuItem(title: choice.menuTitle, action: nil, keyEquivalent: ""))
@@ -92,6 +93,9 @@ package final class AppKitPromptPicker: NSStackView {
     /// Reports the complete distinguishing value beside the current choice.
     @objc private func selectionChanged() {
         let index = selectedIndex
+        if leading == 1, index >= 0 {
+            popUp.item(at: 0)?.isHidden = true
+        }
         let identity = choices.indices.contains(index) ? choices[index].identity : nil
         caption?.stringValue = identity ?? ""
         caption?.isHidden = identity == nil
