@@ -70,17 +70,18 @@ struct SelfTestTests {
     }
 
     /// The permission's report line has the members the acceptance runner reads before every notification row
-    /// (`kit.Row.notification_permission`): `event` `notificationPermission`, `status`, `alerts` and `alertStyle`.
+    /// (`kit.Row.notification_permission`): `event` `notificationPermission`, `status`, `alerts` and `alertStyle`, and the
+    /// Dock badge's setting `badge` (E11).
     @Test func thePermissionReportLineCarriesWhatTheRunnerReads() {
         // Arrange
         let milestone = LaunchMilestone.notificationPermission(
-            NotificationPermissionReading(status: "authorized", alerts: "enabled", alertStyle: "banner"))
+            NotificationPermissionReading(status: "authorized", alerts: "enabled", alertStyle: "banner", badge: "disabled"))
 
         // Act
         let line = milestone.json
 
         // Assert
-        #expect(line == ["event": "notificationPermission", "status": "authorized", "alerts": "enabled", "alertStyle": "banner"])
+        #expect(line == ["event": "notificationPermission", "status": "authorized", "alerts": "enabled", "alertStyle": "banner", "badge": "disabled"])
     }
 
     /// A bundle without the ring sound, and a "ring sound" that is no media at all, each fail the media self-test with
