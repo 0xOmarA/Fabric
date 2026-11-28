@@ -21,8 +21,10 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kit  # noqa: E402
@@ -157,6 +159,23 @@ class Guard(unittest.TestCase):
         process.wait(10)
         time.sleep(1.0)
         self.assertTrue(loaded(self.label), "a guard whose token changed acted anyway")
+
+    def test_a_runner_refused_an_instance_in_use_leaves_the_holder_s_job_and_folder(self) -> None:
+        # The runner's own setup path: acquire refused, then release(keep=False) as `run.py` calls it on a SetupError.
+        process, _ = self.runner()
+        folder = self.root / str(self.number)
+        self.assertTrue((folder / "job.plist").exists())
+        second = kit.Instance.__new__(kit.Instance)
+        with mock.patch.object(kit, "SCRATCH", self.root), mock.patch.object(kit, "MAX_INSTANCE", 99999), \
+                mock.patch.object(kit, "DRIVER", types.SimpleNamespace(stop=lambda: None)):
+            second.__init__(self.number)
+            with self.assertRaises(kit.SetupError) as refused:
+                second.acquire()
+            second.release(keep=False)
+        self.assertIn("is in use", str(refused.exception))
+        self.assertTrue(loaded(self.label), "a refused runner booted out the holder's agent job")
+        self.assertTrue((folder / "job.plist").exists(), "a refused runner removed the holder's folder")
+        self.assertIsNone(process.poll(), "the holder ended when another runner was refused its instance")
 
     def test_a_label_that_is_not_an_instance_s_is_never_guarded(self) -> None:
         instance = kit.Instance(7)
