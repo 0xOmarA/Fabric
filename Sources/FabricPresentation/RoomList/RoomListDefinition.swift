@@ -6,6 +6,7 @@ package import FabricProtocol
 package import FabricStore
 package import FabricSync
 package import Foundation
+internal import Synchronization
 
 /// The room list's live query (ES 1.8.4; DC 10.6): one snapshot reads the page of list rows in `RoomListOrder`
 /// order, filtered, with each row's summary; the builder makes the cells' items and the diff by room ID.
@@ -73,12 +74,31 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             }
         case .section(let section): rows = try snapshot.query(KeyedRoomListQuery.section, FabricStore.Parameters(section.rawValue, probe))
         case .space(let space):
+            try Self.reachScopedRead()
             guard case .interned(let nid) = try snapshot.lookup(space) else {
                 return RoomListPage(entries: [], continuation: .end, scope: .space(space, name: nil, topic: nil, sections: SpaceSectionsRead(children: [], subspaces: [])), accountTags: tags)
             }
             rows = try snapshot.query(KeyedRoomListQuery.space, FabricStore.Parameters(nid.value, probe))
         }
         return try read(rows: rows, extra: unreadDirect, dates: dates, parameters: parameters, limit: limit, tags: tags, snapshot: snapshot)
+    }
+
+    /// The crash point a space's list read reaches, indexed by the reads of the process (C-143): a debug copy launched
+    /// with `FABRIC_CRASH_POINTS=roomList.scopedRead(0)=fail` fails its first space read as the store would, so a look
+    /// sees the space's notice and Try Again; release builds never arm it.
+    package static let scopedReadPoint = "roomList.scopedRead"
+
+    /// How many space reads the process has reached, the index of the next.
+    private static let scopedReads = Atomic<Int>(0)
+
+    /// Reaches `roomList.scopedRead(k)` for the process's `k`-th space read; an armed `fail` rule throws a
+    /// `storeInvariant` constraint naming the point, as a failed store read would.
+    package static func reachScopedRead() throws(StoreFailure) {
+        let point = CrashPoint(scopedReadPoint, index: scopedReads.add(1, ordering: .relaxed).oldValue)
+        guard case .fail = point.reach() else {
+            return
+        }
+        throw .constraint(ConstraintName(kind: .storeInvariant, detail: "injected failure at \(point.text)"))
     }
 
     /// Reads the summaries and row details for the page in the same snapshot as its dates.
