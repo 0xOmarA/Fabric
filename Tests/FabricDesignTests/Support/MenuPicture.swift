@@ -5,7 +5,8 @@ import ImageIO
 /// A drawing of an `NSMenu` as macOS 26 draws it open, for a render to show what a menu holds beside the window it opens
 /// from: an open menu is the system's own window and cannot be rendered offscreen (DESIGN.md 5.4), so this draws the
 /// menu's items (symbols and images, titles and attributed titles with their tab stops, subtitles, key equivalents,
-/// submenu chevrons, separators, disabled rows in the tertiary ink, one highlighted row) on the system menu's rounded
+/// submenu chevrons, separators, disabled rows in the tertiary ink, one highlighted row, an on item's checkmark in a
+/// column of its own, each line of a subtitle and an item's badge at the trailing edge) on the system menu's rounded
 /// panel. It shows contents, order and row anatomy, not the system's material.
 @MainActor
 final class MenuPicture: NSView {
@@ -23,6 +24,23 @@ final class MenuPicture: NSView {
     static let padding: CGFloat = 5
     /// The panel's corner radius.
     static let radius: CGFloat = 10
+    /// The checkmark column's width, before images and titles, while any item is on.
+    static let stateColumn: CGFloat = 14
+    /// A subtitle line's height.
+    static let subtitleLine: CGFloat = 16
+
+    /// A row's height: one line for the title and one for each line of its subtitle.
+    static func height(of item: NSMenuItem) -> CGFloat {
+        guard let subtitle = item.subtitle else {
+            return rowHeight
+        }
+        return subtitledHeight + CGFloat(max(subtitle.split(separator: "\n", omittingEmptySubsequences: false).count - 1, 0)) * subtitleLine
+    }
+
+    /// How far images and titles move right for the checkmark column: only when an item of `menu` is on.
+    static func stateShift(of menu: NSMenu) -> CGFloat {
+        menu.items.contains { $0.state == .on } ? stateColumn : 0
+    }
 
     /// The menu drawn.
     private let shownMenu: NSMenu
@@ -39,7 +57,7 @@ final class MenuPicture: NSView {
         let width = Self.width(of: menu)
         var y = Self.padding
         for item in menu.items where !item.isHidden {
-            let height = item.isSeparatorItem ? Self.separatorHeight : (item.subtitle == nil ? Self.rowHeight : Self.subtitledHeight)
+            let height = item.isSeparatorItem ? Self.separatorHeight : Self.height(of: item)
             rowFrames.append(NSRect(x: 0, y: y, width: width, height: height))
             y += height
         }
@@ -78,6 +96,7 @@ final class MenuPicture: NSView {
         let label = dark ? NSColor(white: 1, alpha: 0.88) : NSColor(white: 0, alpha: 0.85)
         let secondary = dark ? NSColor(white: 1, alpha: 0.55) : NSColor(white: 0, alpha: 0.5)
         let tertiary = dark ? NSColor(white: 1, alpha: 0.3) : NSColor(white: 0, alpha: 0.28)
+        let shift = Self.stateShift(of: shownMenu)
         for (position, item) in visible.enumerated() {
             let row = rowFrames[position]
             if item.isSeparatorItem {
@@ -93,19 +112,32 @@ final class MenuPicture: NSView {
             }
             let ink = isHighlighted ? NSColor.white : (item.isEnabled ? label : tertiary)
             let titleTop = row.minY + (item.subtitle == nil ? (row.height - 17) / 2 : 4)
+            if item.state == .on {
+                NSAttributedString(string: "✓", attributes: [.font: NSFont.menuFont(ofSize: 13), .foregroundColor: ink]).draw(at: NSPoint(x: 9, y: titleTop))
+            }
             if let image = item.image {
                 let side = min(image.size.height, 20)
-                let rect = NSRect(x: Self.imageInset + (16 - side) / 2, y: row.minY + (Self.rowHeight - side) / 2 + (item.subtitle == nil ? 0 : 2), width: side, height: side)
+                let rect = NSRect(x: shift + Self.imageInset + (16 - side) / 2, y: row.minY + (Self.rowHeight - side) / 2 + (item.subtitle == nil ? 0 : 2), width: side, height: side)
                 if image.isTemplate {
                     Self.tinted(image, ink).draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
                 } else {
                     image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: item.isEnabled ? 1 : 0.5, respectFlipped: true, hints: nil)
                 }
             }
-            Self.title(of: item, ink: ink, keepColours: !isHighlighted && item.isEnabled).draw(at: NSPoint(x: Self.titleInset, y: titleTop))
+            Self.title(of: item, ink: ink, keepColours: !isHighlighted && item.isEnabled).draw(at: NSPoint(x: shift + Self.titleInset, y: titleTop))
             if let subtitle = item.subtitle {
-                NSAttributedString(string: subtitle, attributes: [.font: NSFont.menuFont(ofSize: 11), .foregroundColor: isHighlighted ? NSColor.white : secondary])
-                    .draw(at: NSPoint(x: Self.titleInset, y: titleTop + 18))
+                for (line, text) in subtitle.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+                    NSAttributedString(string: String(text), attributes: [.font: NSFont.menuFont(ofSize: 11), .foregroundColor: isHighlighted ? NSColor.white : secondary])
+                        .draw(at: NSPoint(x: shift + Self.titleInset, y: titleTop + 18 + CGFloat(line) * Self.subtitleLine))
+                }
+            }
+            if let badge = Self.badgeText(of: item) {
+                let text = NSAttributedString(string: badge, attributes: [.font: NSFont.menuFont(ofSize: 11), .foregroundColor: NSColor.white])
+                let size = text.size()
+                let capsule = NSRect(x: row.maxX - 14 - size.width - 12, y: row.minY + (Self.rowHeight - 18) / 2, width: size.width + 12, height: 18)
+                NSColor.systemRed.setFill()
+                NSBezierPath(roundedRect: capsule, xRadius: 9, yRadius: 9).fill()
+                text.draw(at: NSPoint(x: capsule.minX + 6, y: capsule.midY - size.height / 2))
             }
             let trailing: String? = item.submenu != nil ? "›" : Self.keyText(of: item)
             if let trailing {
@@ -162,9 +194,21 @@ final class MenuPicture: NSView {
             let subtitle = item.subtitle.map { NSAttributedString(string: $0, attributes: [.font: NSFont.menuFont(ofSize: 11)]).size().width } ?? 0
             let key = keyText(of: item).map { NSAttributedString(string: $0, attributes: [.font: NSFont.menuFont(ofSize: 13)]).size().width + 24 } ?? 0
             let arrow: CGFloat = item.submenu == nil ? 0 : 24
-            widest = max(widest, max(title.size().width, tabEnd, subtitle) + key + arrow)
+            let badge = badgeText(of: item).map { NSAttributedString(string: $0, attributes: [.font: NSFont.menuFont(ofSize: 11)]).size().width + 24 } ?? 0
+            widest = max(widest, max(title.size().width, tabEnd, subtitle) + key + arrow + badge)
         }
-        return max(ceil(titleInset + widest + 18), 200)
+        return max(ceil(stateShift(of: menu) + titleInset + widest + 18), 200)
+    }
+
+    /// The words of `item`'s badge, if it has one: its string, or its count.
+    static func badgeText(of item: NSMenuItem) -> String? {
+        guard let badge = item.badge else {
+            return nil
+        }
+        if let string = badge.stringValue, !string.isEmpty {
+            return string
+        }
+        return badge.itemCount > 0 ? String(badge.itemCount) : nil
     }
 
     /// A key equivalent as a menu writes it (⌘T, ⇧⌘R).

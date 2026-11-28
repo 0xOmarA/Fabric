@@ -586,8 +586,8 @@ def b21(t: Row) -> None:
 
     def email_part() -> None:
         add_menu(t, app, "Add Email Address…")
-        app.wait_for("the Email address field", 20, label="Email address")
-        app.set("label=Email address", address)
+        app.wait_for("the Email address field", 20, role="AXTextField", label="Email address")
+        app.set("role=AXTextField;label=Email address", address)
         sent = len(sink.messages)
         press_when_shown(t, app, "Continue")
         t.wait("Synapse's validation email at the mail sink", lambda: len(sink.messages) > sent, 60)
@@ -635,13 +635,13 @@ def b21(t: Row) -> None:
     def phone_part() -> None:
         number = f"+44 7700 9{secrets.randbelow(90000) + 10000}"
         add_menu(t, app, "Add Phone Number…")
-        app.wait_for("the Phone number field", 20, label="Phone number")
-        app.set("label=Phone number", number)
+        app.wait_for("the Phone number field", 20, role="AXTextField", label="Phone number")
+        app.set("role=AXTextField;label=Phone number", number)
         press_when_shown(t, app, "Continue")
         session = t.wait("Synapse to ask its phone delegate (the front) for a code",
                          lambda: next(iter(front.sessions.values()), None), 45)
-        app.wait_for("the Code field", 20, label="Code")
-        app.set("label=Code", session["code"])
+        app.wait_for("the Code field", 20, role="AXTextField", label="Code")
+        app.set("role=AXTextField;label=Code", session["code"])
         press_when_shown(t, app, "Verify")
         t.wait("the code to reach the front from the app", lambda: session["validated"], 30)
         finish(t, app, alice)
@@ -706,25 +706,34 @@ def choose_identity_server(t: Row, app: kit.App, user: matrix.User, identity: Id
            f"{identity.name}")
 
 
+def find_me_box(app: kit.App, label: str) -> Optional[Dict[str, Any]]:
+    """The address's "Let people find me" box: a checkbox whose name ends with `label`, since the card reads each
+    address's kind before it ("Email, Let people find me by …", C-284)."""
+    return next((n for n in app.tree() if n["role"] == "AXCheckBox"
+                 and (kit.name_of(n) == label or kit.name_of(n).endswith(f", {label}"))), None)
+
+
 def find_me(t: Row, app: kit.App, user: matrix.User, identity: IdentityServer, address: str) -> None:
     """"Let people find me by <address>" on: the identity server's code typed into the sheet and Continue validate the
     address there, Synapse binds it there for the user, and the box reads checked; off: Synapse unbinds it there and
     the box reads unchecked."""
     b20.open_account_information(t, app, user)
     label = f"Let people find me by {address}"
-    box = t.wait(f"the box “{label}”", lambda: app.find(role="AXCheckBox", label=label), 30)
+    box = t.wait(f"the box “{label}”", lambda: find_me_box(app, label), 30)
     t.note(f"the box “{label}” reads {box.get('value')!r} before it is pressed")
     app.press(f"path={box['path']}")
     session = t.wait("the app to ask the identity server to validate the address",
                      lambda: next((v for v in identity.sessions.values() if v["address"] == address.lower()), None), 30)
-    app.wait_for(f"the sheet “Confirm {address}”", 20, label=f"Confirm {address}")
+    # The sheet's name is its title, which a label query (the description) does not read.
+    t.wait(f"the sheet “Confirm {address}”", lambda: next((n for n in app.tree() if n["role"] in ("AXSheet", "AXWindow")
+                                                          and kit.name_of(n) == f"Confirm {address}"), None), 20)
     app.set("role=AXTextField;label=Code", session["code"])
     press_when_shown(t, app, "Continue")
     t.wait("the code to reach the identity server from the app", lambda: session["validated"], 30)
     t.wait("Synapse to bind the address at the identity server",
            lambda: identity.bound.get((address.lower(), "email")) == user.user_id, 45)
     checked = t.wait(f"the box “{label}” to read checked", lambda: (
-        lambda n: n if n and str(n.get("value")) in ("1", "True", "true") else None)(app.find(role="AXCheckBox", label=label)), 30)
+        lambda n: n if n and str(n.get("value")) in ("1", "True", "true") else None)(find_me_box(app, label)), 30)
     t.note(f"{label}: the identity server's code validated the address, Synapse bound it there for {user.user_id} "
            f"(/3pid/bind from Synapse: {[x for x in identity.seen if '/3pid/bind' in x]}), and the box reads "
            f"{checked.get('value')!r}")
@@ -732,7 +741,7 @@ def find_me(t: Row, app: kit.App, user: matrix.User, identity: IdentityServer, a
     t.wait("Synapse to unbind the address at the identity server",
            lambda: (address.lower(), "email") not in identity.bound, 45)
     unchecked = t.wait(f"the box “{label}” to read unchecked", lambda: (
-        lambda n: n if n and str(n.get("value")) in ("0", "False", "false") else None)(app.find(role="AXCheckBox", label=label)), 30)
+        lambda n: n if n and str(n.get("value")) in ("0", "False", "false") else None)(find_me_box(app, label)), 30)
     t.note(f"unchecked: Synapse unbound the address at the identity server "
            f"({[x for x in identity.seen if '/3pid/unbind' in x]}) and the box reads {unchecked.get('value')!r}")
 

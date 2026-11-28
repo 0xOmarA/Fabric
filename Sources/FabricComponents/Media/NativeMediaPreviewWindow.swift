@@ -29,10 +29,13 @@ package final class NativeMediaPreviewWindow: NSWindow {
         isReleasedWhenClosed = false
     }
 
-    /// Unhandled keys follow AppKit's native behavior.
-    override package func keyDown(with event: NSEvent) {
-        if !onKey(event) {
-            super.keyDown(with: event)
+    /// A plain key goes to the document series first, before the view that holds the keyboard: Quick Look's own view
+    /// keeps the arrow keys (it scrolls a text file), so a series that heard only the keys no view took never stepped
+    /// (C-127). A key with ⌘, ⌥ or ⌃, and a key the series does not take, follow AppKit's native behaviour.
+    override package func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, event.modifierFlags.isDisjoint(with: [.command, .option, .control]), onKey(event) {
+            return
         }
+        super.sendEvent(event)
     }
 }

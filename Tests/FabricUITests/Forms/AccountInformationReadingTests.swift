@@ -3,6 +3,7 @@ import FabricComponents
 import FabricCore
 import FabricPlatform
 import FabricPresentation
+import FabricStrings
 import FabricUI
 import SwiftUI
 import Testing
@@ -88,6 +89,29 @@ struct AccountInformationReadingTests {
         #expect(states.contains { $0.key.contains(Self.phone) && $0.value == .off }, "\(states)")
     }
 
+    /// An assistive client reads each Find Me box as a checkbox with its state, wherever it meets it: 1 checked, 0
+    /// unchecked, and "not checked yet" for one not asked; an empty value given to a known box hid both states from
+    /// VoiceOver and from B21 out of process (in process the empty value reads as none, so B21 is the failing check).
+    @Test func aFindMeBoxReadsItsStateToAnAssistiveClient() async throws {
+        // Arrange
+        let other = "noor@example.org"
+        let model = AccountFormModel(facts: try Self.facts { facts in
+            facts.contacts = .listed([Self.email, other, Self.phone], kinds: [Self.email: .email, other: .email, Self.phone: .phone])
+            facts.findMe = FindMeFacts(server: "vector.im", boxes: [Self.email: .unknown, other: .checked, Self.phone: .unchecked])
+        }) { _ in }
+
+        // Act
+        let form = await HostedForm(model)
+        let boxes = await form.checkboxes(count: 3)
+        form.close()
+
+        // Assert
+        let values = { (address: String) in boxes.filter { $0.label.contains(address) }.map(\.value) }
+        #expect(!values(other).isEmpty && values(other).allSatisfy { $0 == "1" }, "\(boxes)")
+        #expect(!values(Self.phone).isEmpty && values(Self.phone).allSatisfy { $0 == "0" }, "\(boxes)")
+        #expect(!values(Self.email).isEmpty && values(Self.email).allSatisfy { $0 == L10n.findMeNotChecked() }, "\(boxes)")
+    }
+
     /// Each address is read with its kind first, with Find Me boxes and without (C-284).
     @Test(arguments: [false, true])
     func addressesAreReadWithTheirKind(findMe: Bool) async throws {
@@ -146,6 +170,20 @@ private struct HostedForm {
             await Self.turn()
             host.layoutSubtreeIfNeeded()
             found = nodes().flatMap(\.labels)
+        }
+        return found
+    }
+
+    /// The checkboxes' labels and values once `count` of them are drawn, or after `turns` main-queue turns.
+    func checkboxes(count: Int) async -> [(label: String, value: String)] {
+        var found: [(label: String, value: String)] = []
+        for _ in 0..<Self.turns {
+            found = nodes().filter { $0.role == "AXCheckBox" }.map { ($0.label, $0.value) }
+            if found.count >= count {
+                break
+            }
+            await Self.turn()
+            host.layoutSubtreeIfNeeded()
         }
         return found
     }

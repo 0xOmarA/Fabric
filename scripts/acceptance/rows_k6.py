@@ -648,8 +648,10 @@ SURFACES: List[Surface] = [
                                            press_button("Set Up Recovery…", {"text": "Set up recovery"})(ctx)),
             {"text": "Set up recovery"}, cancel_sheet),
     # Privacy & security offers Verify This Mac… only while another device of the account can verify this one: alice's
-    # phone, which holds the account's cross-signing identity (`k6`). The recovery sheet left the pane showing.
-    Surface("verification sheet", press_button("Verify This Mac…", {"text": "Verify"}), {"text": "Verify"},
+    # phone, which holds the account's cross-signing identity (`k6`). The recovery sheet left the pane showing. Since
+    # 11-23 the press opens the sheet that asks how (Use Another Device, Use Recovery Key), titled "Verify This Mac"
+    # without the button's ellipsis; the row waited for an element read exactly "Verify", which no sheet shows any more.
+    Surface("verification sheet", press_button("Verify This Mac…", {"text": "Verify This Mac"}), {"text": "Verify This Mac"},
             cancel_sheet),
     Surface("call window", start_voice_call, CALL_WINDOW, leave_call),
 ]
