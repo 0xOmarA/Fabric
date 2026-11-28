@@ -5493,6 +5493,9 @@
 /* Sentence under the title of an empty results page while older history is still downloading. */
 "searchPageNothingYetHint" = "More results will appear as older messages finish downloading.";
 
+/* Sentence under the title of an empty results page while search is still preparing this Mac's messages (C-399). */
+"searchPageNothingYetPreparingHint" = "More results will appear as Fabric finishes preparing search.";
+
 /* Results page when a person filter names nobody (S7). */
 /* @args name:user */
 "searchPageNoPerson" = "No person named “%1$@”";

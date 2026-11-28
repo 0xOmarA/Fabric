@@ -5103,6 +5103,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Sentence under the title of an empty results page while older history is still downloading.
     case searchPageNothingYetHint
 
+    /// Sentence under the title of an empty results page while search is still preparing this Mac's messages (C-399).
+    case searchPageNothingYetPreparingHint
+
     /// Results page when a person filter names nobody (S7).
     case searchPageNoPerson
 
@@ -15513,6 +15516,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .searchPageNothingYetHint:
             return L10nTemplate(segments: [
                 .literal("More results will appear as older messages finish downloading."),
+            ])
+        case .searchPageNothingYetPreparingHint:
+            return L10nTemplate(segments: [
+                .literal("More results will appear as Fabric finishes preparing search."),
             ])
         case .searchPageNoPerson:
             return L10nTemplate(segments: [
@@ -34319,6 +34326,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchPageNothingYetHint(resolver: L10nResolver = .main) -> String {
         resolver.render(.searchPageNothingYetHint, arguments: [])
+    }
+
+    /// Sentence under the title of an empty results page while search is still preparing this Mac's messages (C-399).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageNothingYetPreparingHint(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageNothingYetPreparingHint, arguments: [])
     }
 
     /// Results page when a person filter names nobody (S7).
