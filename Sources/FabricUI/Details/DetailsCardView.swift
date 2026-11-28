@@ -299,7 +299,8 @@ package final class DetailsRowView: DetailsRowFace {
             choices.removeItem(at: 0)
             select = DetailsSelectBox(choice: level.title, choices: choices, label: text)
         case .staticValue(let glyph, let text, let value):
-            title = detailsLabel(text, font: DetailsType.label)
+            // A statement with no value wraps rather than cutting its last word ("…'s identity changed", N28F-11).
+            title = detailsLabel(text, font: DetailsType.label, lines: value == nil ? 0 : 1)
             detail = value.map { detailsLabel($0, font: DetailsType.row) }
             symbol = glyph.map { Self.glyph($0) }
         case .action(let text, let glyph, _, _):
