@@ -12,7 +12,9 @@ struct QuitCheckboxPressTests {
     @Test func theWholeCheckboxTurnsOnReleaseInsideOnly() throws {
         // Arrange
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 80), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
         let checkbox = QuitCheckbox(title: "Don’t ask again")
+        checkbox.translatesAutoresizingMaskIntoConstraints = true
         window.contentView?.addSubview(checkbox)
         checkbox.frame = NSRect(x: 20, y: 20, width: 240, height: 20)
         window.contentView?.layoutSubtreeIfNeeded()
@@ -28,7 +30,7 @@ struct QuitCheckboxPressTests {
 
         // Act
         let targets = [words, gap].map { window.contentView?.hitTest($0) === checkbox }
-        let hands = [words, gap].map { checkbox.pointerHand.shape(at: checkbox.convert($0, from: nil)) }
+        let hands = [words, gap].map { checkbox.pointerHand.shape(at: $0) }
         checkbox.mouseDown(with: try event(.leftMouseDown, words))
         let held = (checkbox.isHeld, checkbox.isOn, turns)
         checkbox.mouseUp(with: try event(.leftMouseUp, words))
