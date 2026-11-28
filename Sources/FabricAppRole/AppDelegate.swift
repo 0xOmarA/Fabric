@@ -73,6 +73,14 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVali
         }
     }
 
+    /// AppKit has finished launching the app, its window restore and launch activation done: a suite copy's window goes on
+    /// screen now (B54).
+    package func applicationDidFinishLaunching(_ notification: Notification) {
+        autoreleasepool {
+            composition.launchEnded()
+        }
+    }
+
     /// URLs opened with the app: `x-fabric-open:` activations go to the activation queue.
     package func application(_ application: NSApplication, open urls: [URL]) {
         autoreleasepool {

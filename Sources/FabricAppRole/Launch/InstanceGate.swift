@@ -65,6 +65,12 @@ nonisolated package enum InterfaceActivation: Sendable, Equatable {
     /// and menu bar.
     case onceActive
 
+    /// Whether the window shell waits for AppKit's end of launch to be ordered in (`AppComposition.ordersWindowAtLaunchEnd`):
+    /// a copy that must never take the front by itself has no window on screen while AppKit launches it.
+    package var ordersWindowAtLaunchEnd: Bool {
+        self == .onceActive
+    }
+
     /// The activation of a launch whose suite driver choice is `driver`: only a suite bundle's run with its own driver
     /// socket waits; the shipping app's options never carry one (`AppLaunchOptions.read`).
     package init(driver: SuiteDriverChoice) {
