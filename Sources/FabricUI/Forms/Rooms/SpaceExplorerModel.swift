@@ -38,13 +38,17 @@ nonisolated package struct SpaceChild: Sendable, Equatable {
     package let face: ConversationFace?
     /// The photo that face shows, when there is one.
     package let photo: MxcUri?
+    /// The space whose `m.space.child` listed it first in the walk below the browsed space (the browsed space for its own
+    /// children, a subspace for that subspace's), nil when no listed edge reached it.
+    package let parent: RoomId?
 
     /// A child of its parts.
     package init(
         id: RoomId, name: UserText?, topic: UserText?, memberCount: Int, isSpace: Bool, joined: Bool, via: [ServerName] = [], joinRule: JoinRule? = nil,
         allowedRooms: [RoomId] = [], inAllowedRoom: Bool = false, allowedName: UserText? = nil, knocked: Bool = false, face: ConversationFace? = nil,
-        photo: MxcUri? = nil
+        photo: MxcUri? = nil, parent: RoomId? = nil
     ) {
+        self.parent = parent
         self.face = face
         self.photo = photo
         self.id = id

@@ -31,8 +31,12 @@ package final class SpaceBrowserPageController: NSViewController {
     package var openJoined: ((RoomId) -> Void)?
     /// Where the rows' photos come from: the account's pictures, as the sidebar's.
     package var avatars: (any RoomAvatarImages)?
-    /// The group's header drawn now, a keyboard stop.
-    private(set) var groupHeaderView: GroupHeaderView?
+    /// The first group's header drawn now (the space's own), a keyboard stop.
+    var groupHeaderView: GroupHeaderView? { groupHeaders.first }
+    /// The groups' headers drawn now, top to bottom: the space's own, then each subspace's (C-155), each a keyboard stop.
+    package private(set) var groupHeaders: [GroupHeaderView] = []
+    /// The headers and rows drawn now in reading order, which ↑ and ↓ step through (3.16.6).
+    private var stepStops: [NSView] = []
     /// The rows drawn, top to bottom: ↑ and ↓ move keyboard focus between the header and them (3.16.6).
     package private(set) var roomRows: [RoomRowView] = []
     /// The stops the page linked last, in a window of its own.
@@ -64,8 +68,8 @@ package final class SpaceBrowserPageController: NSViewController {
     private let joiningCaption = FormKit.label("", font: FormKit.metaFont, ink: .metaText)
     /// The footer's progress state, seated in the action's existing slot.
     private lazy var joiningProgress = AppKitFormLayout.submissionProgress(indicator: SlackSpinnerView(), sentence: joiningCaption)
-    /// Whether the group is collapsed.
-    private var collapsed = false
+    /// The groups collapsed, by the space each lists.
+    private var collapsed: Set<RoomId> = []
     /// Follows the model.
     private var follower: FormFollower?
     /// The state last drawn.
@@ -163,7 +167,7 @@ package final class SpaceBrowserPageController: NSViewController {
 
     /// ↑ or ↓ from the group header or a row: between the header and the rows, top to bottom.
     private func step(_ step: RowStep, from view: NSView) -> Bool {
-        let stops: [NSView] = (groupHeaderView.map { [$0] } ?? []) + roomRows
+        let stops = stepStops
         guard let index = stops.firstIndex(where: { $0 === view }), let window = FormKit.window(of: self.view) else {
             return false
         }
@@ -221,7 +225,8 @@ package final class SpaceBrowserPageController: NSViewController {
         var views: [NSView] = []
         var hoverable: [any RoomRowsHoverable] = []
         defer { hover.show(hoverable) }
-        groupHeaderView = nil
+        groupHeaders = []
+        stepStops = []
         roomRows = []
         let joinable = model.joinable
         if state.activity == .loading && state.children.isEmpty {
@@ -235,20 +240,26 @@ package final class SpaceBrowserPageController: NSViewController {
             ])
             views.append(empty)
         } else if !state.children.isEmpty {
-            let header = groupHeader(spaceName.isEmpty ? FormsCopy.conversationsTitle : spaceName, count: state.children.count)
-            views.append(header)
-            hoverable.append(header)
-            groupHeaderView = header
-            header.onStep = { [weak self, weak header] down in
-                guard let self, let header else {
-                    return false
+            let groups = SpaceBrowserGroup.groups(of: state.children, in: model.space, named: spaceName.isEmpty ? FormsCopy.conversationsTitle : spaceName)
+            for (index, group) in groups.enumerated() {
+                let header = groupHeader(group.title, for: group.space)
+                views.append(header)
+                hoverable.append(header)
+                groupHeaders.append(header)
+                stepStops.append(header)
+                header.onStep = { [weak self, weak header] down in
+                    guard let self, let header else {
+                        return false
+                    }
+                    return self.step(down ? .down : .up, from: header)
                 }
-                return self.step(down ? .down : .up, from: header)
-            }
-            if !collapsed {
-                let roomRows = state.children.map { row($0, state: state) }
+                guard !collapsed.contains(group.space) else {
+                    continue
+                }
+                let roomRows = group.children.map { row($0, state: state) }
                 hoverable += roomRows
-                self.roomRows = roomRows
+                self.roomRows += roomRows
+                stepStops += roomRows
                 for row in roomRows {
                     row.onStep = { [weak self, weak row] step in
                         guard let self, let row else {
@@ -258,13 +269,13 @@ package final class SpaceBrowserPageController: NSViewController {
                     }
                 }
                 var rows: [NSView] = roomRows
-                if state.activity == .loading {
+                if state.activity == .loading, index == groups.count - 1 {
                     rows += (0..<3).map { _ in makeDirectoryLoadingRow() }
                 }
                 views.append(DirectoryPageController.container(rows: rows))
-                if state.hasMore, state.activity == .idle {
-                    views.append(loadMoreButton())
-                }
+            }
+            if state.hasMore, state.activity == .idle {
+                views.append(loadMoreButton())
             }
         }
         if let notice = state.notice {
@@ -375,12 +386,14 @@ package final class SpaceBrowserPageController: NSViewController {
         model.loadMore()
     }
 
-    /// The group's header ([C33]): a 9.5 pt chevron and the space's name in 13 pt Semibold, 28 pt; a click collapses it.
-    private func groupHeader(_ title: String, count: Int) -> GroupHeaderView {
-        let chevron = FormKit.symbol(collapsed ? .chevronRight : .chevronDown, size: SpaceBrowserLayout.chevronSize, weight: .semibold, ink: .metaText)
+    /// A group's header ([C33]): a 9.5 pt chevron and the name of the space it lists in 13 pt Semibold, 28 pt; a click
+    /// collapses that group alone.
+    private func groupHeader(_ title: String, for space: RoomId) -> GroupHeaderView {
+        let isCollapsed = collapsed.contains(space)
+        let chevron = FormKit.symbol(isCollapsed ? .chevronRight : .chevronDown, size: SpaceBrowserLayout.chevronSize, weight: .semibold, ink: .metaText)
         let label = FormKit.label(title, font: FabricFont.font(size: SpaceBrowserLayout.groupTitleSize, weight: .semibold, design: .standard), ink: .bodyText)
         let row = FormKit.row([chevron, label], spacing: SpaceBrowserLayout.disclosureGap)
-        let button = GroupHeaderView(row: row, title: title, collapsed: collapsed)
+        let button = GroupHeaderView(row: row, title: title, collapsed: isCollapsed)
         button.onClick = { [weak self, weak button] in
             guard let self else {
                 return
@@ -388,11 +401,14 @@ package final class SpaceBrowserPageController: NSViewController {
             // The header is drawn anew: keyboard focus that was on it stays on the new one.
             let window = FormKit.window(of: self.view)
             let focused = button != nil && window?.firstResponder === button
-            self.collapsed.toggle()
+            let index = self.groupHeaders.firstIndex { $0 === button }
+            if !self.collapsed.insert(space).inserted {
+                self.collapsed.remove(space)
+            }
             self.drawn = nil
             self.draw(self.model.state)
-            if focused, let header = self.groupHeaderView {
-                window?.makeFirstResponder(header)
+            if focused, let index, self.groupHeaders.indices.contains(index) {
+                window?.makeFirstResponder(self.groupHeaders[index])
             }
         }
         return button
@@ -633,5 +649,49 @@ package final class JoinAllQuestionCard: FormSurfaceView {
     /// Join was pressed.
     @objc private func joinPressed() {
         onJoin()
+    }
+}
+
+/// A group of the space browser: the space's own children, or a subspace's (C-155).
+struct SpaceBrowserGroup: Equatable {
+    /// The space whose children the group lists.
+    let space: RoomId
+    /// The group's name: the space's, or the subspace's after the names of the subspaces above it ("Research › Papers").
+    let title: String
+    /// Its children in the walk's order.
+    let children: [SpaceChild]
+
+    /// The groups of `children` below `space` (named `name`): the space's own children first, then each subspace's in
+    /// the order the walk reaches it. A child whose parent is not a subspace listed here sits in the space's own group.
+    static func groups(of children: [SpaceChild], in space: RoomId, named name: String) -> [SpaceBrowserGroup] {
+        let subspaces = Dictionary(children.filter(\.isSpace).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var order: [RoomId] = [space]
+        var members: [RoomId: [SpaceChild]] = [space: []]
+        for child in children {
+            let key = child.parent.flatMap { subspaces[$0] != nil && $0 != child.id ? $0 : nil } ?? space
+            if members[key] == nil {
+                order.append(key)
+                members[key] = []
+            }
+            members[key, default: []].append(child)
+        }
+        return order.compactMap { key in
+            guard let listed = members[key], key == space || !listed.isEmpty else {
+                return nil
+            }
+            return SpaceBrowserGroup(space: key, title: key == space ? name : path(of: key, in: subspaces, below: space), children: listed)
+        }
+    }
+
+    /// The names of `subspace` and the subspaces above it, outermost first, joined by " › ".
+    private static func path(of subspace: RoomId, in subspaces: [RoomId: SpaceChild], below space: RoomId) -> String {
+        var names: [String] = []
+        var seen: Set<RoomId> = []
+        var current: RoomId? = subspace
+        while let id = current, id != space, let child = subspaces[id], seen.insert(id).inserted {
+            names.insert(child.name?.revealForDisplay() ?? L10n.roomTitleUnnamed(), at: 0)
+            current = child.parent
+        }
+        return names.joined(separator: " › ")
     }
 }
