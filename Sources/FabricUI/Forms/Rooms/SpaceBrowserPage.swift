@@ -34,7 +34,7 @@ package final class SpaceBrowserPageController: NSViewController {
     /// The first group's header drawn now (the space's own), a keyboard stop.
     var groupHeaderView: GroupHeaderView? { groupHeaders.first }
     /// The groups' headers drawn now, top to bottom: the space's own, then each subspace's (C-155), each a keyboard stop.
-    package private(set) var groupHeaders: [GroupHeaderView] = []
+    private(set) var groupHeaders: [GroupHeaderView] = []
     /// The headers and rows drawn now in reading order, which ↑ and ↓ step through (3.16.6).
     private var stepStops: [NSView] = []
     /// The rows drawn, top to bottom: ↑ and ↓ move keyboard focus between the header and them (3.16.6).
