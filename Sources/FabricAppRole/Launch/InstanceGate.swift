@@ -35,14 +35,42 @@ nonisolated package enum InstanceGate {
         }
     }
 
-    /// Switches the activation policy for `standing`: `.regular` for the UI, untouched (`.accessory`) otherwise.
+    /// Switches the activation policy for `standing`: `.regular` for the UI, at once or, for a copy started for a suite
+    /// run, once it first becomes active (`activation`); untouched (`.accessory`) otherwise.
     @MainActor
-    package static func enter(_ standing: InstanceStanding, policy: any ActivationPolicyControl) {
+    package static func enter(_ standing: InstanceStanding, policy: any ActivationPolicyControl, activation: InterfaceActivation = .atCheckIn) {
         switch standing {
         case .interface:
-            _ = policy.setActivationPolicy(.regular)
+            switch activation {
+            case .atCheckIn:
+                _ = policy.setActivationPolicy(.regular)
+            case .onceActive:
+                policy.becomeRegularOnceActive()
+            }
         case .activator, .lockUnavailable:
             break
+        }
+    }
+}
+
+/// When the UI's activation policy becomes `.regular` (B54). A process that turns `.regular` while macOS has just seen
+/// real input (`allDisabled=1` at its check-in) is brought to the front by macOS about 300 ms later, whatever it asked
+/// at launch; a person launching Fabric wants exactly that, a copy a suite starts in the background must never take the
+/// front by itself.
+nonisolated package enum InterfaceActivation: Sendable, Equatable {
+    /// At check-in, as every launch of the shipping app, and a suite bundle started without the suite driver.
+    case atCheckIn
+    /// The first time the app becomes active: a copy started for a suite run (it carries the suite driver) stays an
+    /// accessory until a row brings it forward or macOS activates it (a notification's click), then gains its Dock tile
+    /// and menu bar.
+    case onceActive
+
+    /// The activation of a launch whose suite driver choice is `driver`: only a suite bundle's run with its own driver
+    /// socket waits; the shipping app's options never carry one (`AppLaunchOptions.read`).
+    package init(driver: SuiteDriverChoice) {
+        switch driver {
+        case .none: self = .atCheckIn
+        case .socket: self = .onceActive
         }
     }
 }
@@ -77,9 +105,9 @@ package enum InstanceStartup {
     /// Enters `standing` and builds the UI only for the process that holds `app.lock`.
     package static func start<Interface>(
         _ standing: InstanceStanding, policy: any ActivationPolicyControl, yielder: any InterfaceYielding, signals: any ProcessSignals,
-        recording: any LaunchRecording, interface: (HeldRoleLock) -> Interface
+        recording: any LaunchRecording, activation: InterfaceActivation = .atCheckIn, interface: (HeldRoleLock) -> Interface
     ) -> InstanceStart<Interface> {
-        InstanceGate.enter(standing, policy: policy)
+        InstanceGate.enter(standing, policy: policy, activation: activation)
         switch standing {
         case .interface(let lock):
             recording.record(.interface(pid: ProcessInfo.processInfo.processIdentifier))
@@ -133,10 +161,28 @@ nonisolated package struct RoleLockTaker: AppLockTaking {
 package protocol ActivationPolicyControl: AnyObject {
     /// Sets the policy; true when AppKit accepted it.
     func setActivationPolicy(_ policy: NSApplication.ActivationPolicy) -> Bool
+    /// Sets the policy to `.regular` the first time the app is active (now, if it already is).
+    func becomeRegularOnceActive()
 }
 
 /// The application object sets its own policy.
-extension NSApplication: ActivationPolicyControl {}
+extension NSApplication: ActivationPolicyControl {
+    /// Turns `.regular` when the app first becomes active: a row's raise or macOS's activation for a notification's
+    /// click (B54); later activations find it regular already.
+    package func becomeRegularOnceActive() {
+        guard !isActive else {
+            _ = setActivationPolicy(.regular)
+            return
+        }
+        _ = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: self, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                let application = NSApplication.shared
+                guard application.activationPolicy() != .regular else { return }
+                _ = application.setActivationPolicy(.regular)
+            }
+        }
+    }
+}
 
 /// The activator of PN 1.8.7 step 3 (warm path): a UI-role process that found `app.lock` held never becomes a regular
 /// application; it hands activation to the running UI (`yieldActivation(to:)`, then `activate(from:options:)`, the
