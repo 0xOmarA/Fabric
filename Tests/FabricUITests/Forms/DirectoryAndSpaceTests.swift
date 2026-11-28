@@ -608,12 +608,14 @@ struct DirectoryAndSpaceTests {
         _ = page.view
         model.load()
         await model.settled()
+        page.view.layoutSubtreeIfNeeded()
         let groups = { page.groupHeaders.map { $0.accessibilityLabel() ?? "" } }
         let rows = { page.roomRows.map(\.room) }
 
         // Act
         let drawn = (groups: groups(), rows: rows())
-        page.groupHeaders[1].onClick?()
+        let researchGroup = try #require(page.groupHeaders.dropFirst().first, "\(drawn)")
+        researchGroup.onClick?()
         let researchCollapsed = (groups: groups(), rows: rows())
 
         // Assert
