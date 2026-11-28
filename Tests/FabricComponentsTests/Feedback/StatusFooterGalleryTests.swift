@@ -151,7 +151,8 @@ struct StatusFooterGalleryTests {
         #expect(presses == (recoverable ? ["retry", "dismiss"] : ["dismiss"]))
         if let retry {
             #expect(row.bounds.contains(retry.frame) && retry.frame.minY == row.label.frame.maxY + 2)
-            #expect(close.frame.maxX + StatusLineView.dismissGap == retry.frame.minX)
+            #expect(close.frame.maxX == width - 16, "the close keeps the trailing corner (N28L-3): \(close.frame)")
+            #expect(retry.frame.minX == row.label.frame.minX && !retry.frame.intersects(close.frame))
         } else {
             #expect(close.frame.maxX == width - 16 && close.frame.minX >= row.label.frame.maxX + StatusLineView.dismissGap)
         }

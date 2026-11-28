@@ -1311,7 +1311,7 @@ package enum DetailsPlan {
         let star: HeaderStar = joined && !facts.isSpace && account.availability(of: .tagRoom) == .offered ? (facts.favourite ? .on : .off) : .absent
         let level = facts.notifications.map(notifications)
         let notifies = joined && !facts.isSpace && account.availability(of: .setRoomNotificationLevel) == .offered
-        let membersTab = facts.isSpace ? nil : DetailsMembersTab(count: members?.count ?? facts.joinedCount, requests: members?.requests ?? 0)
+        let membersTab = facts.isSpace ? nil : DetailsMembersTab(count: members?.joined ?? facts.joinedCount, requests: members?.requests ?? 0)
         let about =
             facts.isSpace
             ? spaceCards(name: name, room: room, facts: facts, account: account, photo: photo)

@@ -380,6 +380,10 @@ package final class AccountSession {
                 owner?.presentSpaceExplorer(of: space)
             }
         }
+        list.spaceName = { [weak self] space in
+            guard let self, let item = self.rail.displayed.first(where: { $0.id == space }) else { return nil }
+            return RoomListText.title(item.title, locale: self.services.locale)
+        }
         list.show(listModel)
         followPresence()
         migration = MigrationProgressModel(readers: surface.readers, feed: surface.feed) { [weak self] progress in

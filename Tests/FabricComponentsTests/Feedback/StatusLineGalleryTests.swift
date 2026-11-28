@@ -116,12 +116,12 @@ struct StatusLineGalleryTests {
                         #expect(action.minY == frame.label.maxY + 2)
                         #expect(action.maxY + 7 == frame.bounds.height)
                     } else if frame.bounds.width == 600 {
-                        #expect(action.maxX == frame.bounds.maxX - 16)
+                        #expect(action.maxX == frame.bounds.maxX - 16 - (frame.close == nil ? 0 : 16 + 4))
                     }
                 }
                 if let close = frame.close {
                     #expect(frame.bounds.contains(close) && close.size == CGSize(width: 16, height: 16))
-                    #expect(close.maxX + 4 == action.minX && !frame.label.intersects(close))
+                    #expect(action.maxX + 4 <= close.minX && close.maxX == frame.bounds.maxX - 16 && !frame.label.intersects(close))
                 }
             }
         }
@@ -169,7 +169,8 @@ struct StatusLineGalleryTests {
         #expect(subpercent == (track * 0.421).rounded())
     }
 
-    /// Focus and pointer uncover Dismiss without moving the remedy. VoiceOver uses the same dismiss callback.
+    /// Dismiss shows at rest and under focus and pointer alike (N28L-3), without moving the remedy. VoiceOver uses the same
+    /// dismiss callback.
     @Test func dismissAndRemedyKeepTheirSeparateActions() throws {
         // Arrange
         var pressed: [String] = []
@@ -179,7 +180,7 @@ struct StatusLineGalleryTests {
         let size = CGSize(width: 200, height: row.rowHeight(forWidth: 200))
         _ = try #require(ComponentGallery.bitmap(size: size, appearance: placement.appearance) { _ in row })
         let atRest = fixture.close?.frame
-        let hiddenAtRest = !row.showsDismiss
+        let shownAtRest = row.showsDismiss
         let ax = try #require(row.accessibilityCustomActions()?.first)
 
         // Act
@@ -195,7 +196,7 @@ struct StatusLineGalleryTests {
         row.setHovered(false)
 
         // Assert
-        #expect(hiddenAtRest && focused && !blurred && hovered && !row.showsDismiss)
+        #expect(shownAtRest && focused && blurred && hovered && row.showsDismiss)
         #expect(fixture.close?.frame == atRest)
         #expect(pressed == ["fix", "dismiss", "dismiss"])
     }
@@ -235,6 +236,34 @@ struct StatusLineGalleryTests {
             #expect(result.button.frame.minY == result.row.label.frame.maxY + 2)
             #expect(result.row.bounds.contains(result.button.frame) && result.button.keyEquivalent.isEmpty)
         }
+    }
+
+    /// N28L-3: a dismissible line whose action wraps under its sentence keeps its ✕ in the band's trailing corner, on the
+    /// first row and clear of the words, and its action at the sentence's start, where the ✕ sat before the action in the
+    /// middle of the notice; the ✕ shows at rest.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func theCloseKeepsTheTrailingCornerWhenTheActionWraps(_ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let width: CGFloat = 260
+        let font = NSFont.systemFont(ofSize: 12.5)
+        let oneLine = NSLayoutManager().defaultLineHeight(for: font)
+        let palette = Self.colours(Placement(appearance: appearance, surface: .sidebar))
+        let button = NSButton(title: "Turn On…", target: nil, action: nil)
+        let close = NSButton(title: "", target: nil, action: nil)
+        let row = StatusLineView(
+            text: "Notifications are off for Fabric, so you will miss what people send you", glyph: .waiting, attributes: [.font: font],
+            font: font, wrapsFullText: true, button: button, dismissButton: close, look: { _ in palette }, reducesMotion: { true })
+
+        // Act
+        let size = CGSize(width: width, height: row.rowHeight(forWidth: width))
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in row })
+
+        // Assert
+        #expect(close.frame.maxX == width - HealthLineMetrics.trailing, "the ✕ is at the trailing edge: \(close.frame)")
+        #expect(close.frame.midY < row.label.frame.minY + oneLine, "the ✕ is on the first row: \(close.frame), words \(row.label.frame)")
+        #expect(!close.frame.intersects(row.label.frame) && !close.frame.intersects(button.frame))
+        #expect(button.frame.minX == row.label.frame.minX && button.frame.minY >= row.label.frame.maxY)
+        #expect(row.showsDismiss)
     }
 
     /// A link line is one line at the narrowest sidebar: its words are the button, standing where a sentence starts, no
