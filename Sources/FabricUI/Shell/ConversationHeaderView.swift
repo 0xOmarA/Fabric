@@ -630,6 +630,10 @@ package final class ConversationHeaderView: NSView {
         seal.imageScaling = .scaleNone
         seal.setVoiceOverRole(.image)
         seal.isHidden = true
+        // The badge belongs to the title (B-119): its clicks reach the title's button, and the button speaks its words
+        // ("Not encrypted" in its label), so it is not an element of its own that offers nothing.
+        badge.passesClicks = true
+        badge.setAccessibilityElement(false)
         for view in [star, titleHover, kindGlyph, kindMark, kindAvatar, name, chevron, titleButton, seal, badge, topic, facepileBox, callBox, bell, find, more]
             as [NSView]
         {
@@ -1011,6 +1015,14 @@ package final class ConversationHeaderView: NSView {
             x += FabricMetric[.headerBadgeGap]
             badge.frame = CGRect(x: x, y: centre - 10, width: badge.fittingWidth, height: 20)
             x = badge.frame.maxX
+            // The badge is part of the title (B-119): the title's button, its hover and its pointer reach over it, so a
+            // click on the words opens the details where they are explained, as a click on the name does.
+            if offersDetails {
+                titleButton.frame.size.width = badge.frame.maxX + 4 - titleButton.frame.minX
+                titleHover.frame = titleButton.frame
+            }
+            // With no title button (a preview offers no details) the badge says its words itself.
+            badge.setAccessibilityElement(!offersDetails)
         }
         layoutTopic(after: x, before: trailingStart, cardWidth: width)
         layoutTabs(content: content, width: width)
