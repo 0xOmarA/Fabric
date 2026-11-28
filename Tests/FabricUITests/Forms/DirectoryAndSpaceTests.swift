@@ -5,6 +5,7 @@ import FabricCore
 import FabricPresentation
 import FabricProtocol
 import FabricStore
+import FabricStrings
 import FabricSync
 import FabricWork
 import FabricTestTime
@@ -622,6 +623,37 @@ struct DirectoryAndSpaceTests {
         #expect(researchCollapsed.groups == ["Work, expanded", "Research, collapsed", "Research › Papers, expanded"], "\(researchCollapsed.groups)")
         #expect(researchCollapsed.rows == ["!general:example.org", "!research:example.org", "!random:example.org", "!drafts:example.org"],
                 "\(researchCollapsed.rows)")
+    }
+
+    /// A person who may add conversations to the space finds Add Conversations… in the browser's footer, also when no
+    /// row offers Join and when the space has no conversations yet, and pressing it asks for the space's picker; anyone
+    /// else sees no such button, and no footer when nothing can be joined (C-156: the browser offered Remove from Space
+    /// but no way to add, and a moderator of a space with nothing to join had no footer at all).
+    /// Mistake: the button missing for a moderator, shown to others, hidden with the footer when nothing is joinable, or
+    /// pressing it doing nothing.
+    @Test func aModeratorFindsAddConversationsInTheFooter() async throws {
+        // Arrange
+        let space = Self.id("!space:example.org")
+        var script = ScriptedRoomGateways.Script()
+        script.children = { _ in .page(SpaceChildrenPage(children: [Self.child(1, joined: true)], nextBatch: nil)) }
+        let model = SpaceExplorerModel(space: space, browser: ScriptedRoomGateways(script), time: ManualTimeSource().timeSource)
+        let page = SpaceBrowserPageController(model: model, spaceName: "Work", topic: nil)
+        _ = page.view
+        model.load()
+        await model.settled()
+        var asked = 0
+        let footer = { (shown: page.footerShows, add: page.addConversationsButton.map { !$0.isHidden && $0.title == L10n.detailsAddConversations() } ?? false) }
+
+        // Act
+        let member = footer()
+        page.addConversations = { asked += 1 }
+        let moderator = footer()
+        page.addConversationsButton?.performClick(nil)
+
+        // Assert
+        #expect(!member.shown && !member.add, "\(member)")
+        #expect(moderator.shown && moderator.add, "\(moderator)")
+        #expect(asked == 1)
     }
 
     /// A failed load keeps the children and names the reason, and nothing is left running.
