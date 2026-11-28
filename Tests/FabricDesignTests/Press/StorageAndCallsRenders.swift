@@ -93,6 +93,59 @@ struct StorageAndCallsRenders {
         }
     }
 
+    /// Mistake: a damaged file's Recover Drafts and Remove… as tall as their row, their edges on the card's top and
+    /// bottom border (C-280's render, 2026-11-28): beside Recover Drafts the card's border lies at least 6 pt above and
+    /// below the button, light and dark.
+    @Test func aDamagedFilesButtonsKeepClearOfTheCardsEdges() async throws {
+        // Arrange
+        DrawnTextReader.enable()
+        let folder = try DesignRenders.folder(named: "settings")
+        let damaged = DamagedUIFile(url: URL(filePath: "/stores/ui-state-2.sqlite"), name: "ui-state-2.sqlite", byteCount: 262_144)
+        let model = StorageSettingsModel(access: KeptFiles(files: [damaged]), drafts: NoRestore(), time: ManualTimeSource().timeSource)
+        model.load()
+        await model.settled()
+        let ava = StorageAccountFigures(account: StoragePanePressTests.ava, store: .measured(StorageRetentionFacts(usedBytes: 48_234_496, encryptedBytes: 12_582_912)))
+        let window = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .storage) { _ in
+            SettingsPaneViews.storage(model, accounts: [ava])
+        }
+        defer { window.close() }
+
+        // Act
+        var clearances: [(above: Double, below: Double)] = []
+        for appearance in RenderSet.a.appearances {
+            let output = try Self.render(window, state: "storage-damaged-row", appearance: appearance, into: folder)
+            let button = try #require(RenderedText.buttons(titled: StorageCopy.recover, in: output.sidecar).first)
+            let pixels = try #require(PNGPixels.read(output.png, scale: 2))
+            clearances.append(try Self.clearance(of: button, in: pixels))
+        }
+
+        // Assert
+        #expect(clearances.count == 2)
+        for clearance in clearances {
+            #expect(clearance.above >= 6 && clearance.below >= 6, "\(clearances)")
+        }
+    }
+
+    /// The points between `button` and the card's border above and below it, read 6 pt to the button's left, where
+    /// only the card's own fill lies between them: the first pixel up and down that differs from the fill beside the
+    /// button's middle is the border.
+    static func clearance(of button: DesignRect, in pixels: RenderPixels) throws -> (above: Double, below: Double) {
+        let scale = 2
+        let x = Int((button.x - 6) * Double(scale))
+        let middle = Int((button.y + button.height / 2) * Double(scale))
+        let fill = try #require(pixels.colour(x: x, y: middle))
+        let edge = { (step: Int) -> Int in
+            var y = middle
+            while let colour = pixels.colour(x: x, y: y + step), colour.deltaE(to: fill) < 2 {
+                y += step
+            }
+            return y
+        }
+        let top = Double(edge(-1)) / Double(scale)
+        let bottom = Double(edge(1)) / Double(scale)
+        return (above: button.y - top, below: bottom - (button.y + button.height))
+    }
+
     /// `window` in `appearance`, laid out again, rendered as `state` of the Settings surface.
     static func render(
         _ window: SettingsPressWindow, state: String, appearance: FabricTestHarness.DesignAppearance, into folder: RenderRunFolder

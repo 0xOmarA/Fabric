@@ -262,9 +262,14 @@ struct StoragePane: View {
                             .focused($focusedButton, equals: .remove(file.name))
                     }
                 }
+                // The row's buttons are as tall as the card's 36 pt row; this keeps them clear of its edges.
+                .padding(.vertical, Self.actionRowInset)
             }
         }
     }
+
+    /// The space above and below a damaged file's buttons inside its row.
+    static let actionRowInset: CGFloat = 8
 
     /// The progress words of `file`'s row while an operation runs on it; nil for every other row and while nothing runs.
     static func progress(of activity: StorageActivity, on file: DamagedUIFile) -> String? {
