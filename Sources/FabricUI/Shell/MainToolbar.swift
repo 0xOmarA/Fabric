@@ -43,10 +43,26 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
     /// at the system's disabled opacity.
     package var isLocked = false {
         didSet {
-            searchField.isEnabled = !isLocked
-            searchField.alphaValue = isLocked ? RailView.lockedAlpha : 1
-            applyNavigation()
+            applyRest()
         }
+    }
+
+    /// While the media viewer shows, the toolbar rests under it (B-120): the search field, Back, Forward and Help take
+    /// no click, as Slack's picture viewer owns its window, so a click there neither opens search over the picture nor
+    /// closes the picture; ⌘F, a command, still closes the viewer and opens search.
+    package var restsUnderViewer = false {
+        didSet {
+            applyRest()
+        }
+    }
+
+    /// Enables the search field, Back, Forward and Help for the account's lock and the viewer.
+    private func applyRest() {
+        let resting = isLocked || restsUnderViewer
+        searchField.isEnabled = !resting
+        searchField.alphaValue = resting ? RailView.lockedAlpha : 1
+        band.help.isEnabled = !restsUnderViewer
+        applyNavigation()
     }
 
     /// The band: Back and Forward, the search field and Help.
@@ -141,8 +157,8 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
 
     /// Back and Forward's enabled states; a disabled arrow draws at 42 percent.
     private func applyNavigation() {
-        band.back.isEnabled = !isLocked && navigation.back == .enabled
-        band.forward.isEnabled = !isLocked && navigation.forward == .enabled
+        band.back.isEnabled = !isLocked && !restsUnderViewer && navigation.back == .enabled
+        band.forward.isEnabled = !isLocked && !restsUnderViewer && navigation.forward == .enabled
     }
 
     // MARK: NSToolbarDelegate

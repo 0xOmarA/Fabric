@@ -193,31 +193,32 @@ struct MediaViewerWindowTests {
         #expect(afterCommand == nil && viewerDetached)
     }
 
-    /// A click into the search field while the viewer shows closes the viewer, as ⌘F does, and leaves the keyboard in the
-    /// field, so search never stacks over the picture and one Escape closes only the suggestions (B-120). Fails if the
-    /// suggestions open over the viewer, or the closing viewer takes the keyboard back to the conversation.
-    @Test func theSearchFieldTakesTheWindowFromTheViewer() async throws {
+    /// While the media viewer shows, the toolbar rests under it (B-120): the search field, Back, Forward and Help take
+    /// no click, so a click there neither opens search over the picture nor closes the picture, and they work again
+    /// once the viewer closes. Fails if the search field still takes a click while the picture shows (the 11-28 look:
+    /// a click on the field closed the viewer) or if the toolbar stays resting after the viewer closed.
+    @Test func theToolbarRestsWhileTheViewerShows() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.media("$beach:fabric.test", name: "beach", type: "m.image")])
         try await open.showRoomWithRows(open.rooms[0])
         let window = try #require(open.window.window)
         let index = try #require(Self.row("$beach:fabric.test", in: open.window))
-        _ = try Self.click(at: index, in: open.window)
-        _ = try #require(MediaViewer.showing(in: window))
-        let field = open.window.searchField
+        let toolbar = open.window.toolbar
+        let before = (toolbar.searchField.isEnabled, toolbar.band.help.isEnabled)
 
         // Act
-        window.makeFirstResponder(field.field)
-        field.noteFocus()
-        await open.scene.settle { MediaViewer.showing(in: window) == nil }
-        await open.scene.settled {}
-        let viewerAfter = MediaViewer.showing(in: window)
-        let fieldHasKeyboard = field.focused
+        _ = try Self.click(at: index, in: open.window)
+        _ = try #require(MediaViewer.showing(in: window))
+        let resting = (toolbar.searchField.isEnabled, toolbar.band.back.isEnabled, toolbar.band.forward.isEnabled, toolbar.band.help.isEnabled)
+        MediaViewer.showing(in: window)?.close()
+        await open.scene.settle { toolbar.searchField.isEnabled }
+        let after = (toolbar.searchField.isEnabled, toolbar.band.help.isEnabled, MediaViewer.showing(in: window) == nil)
         await open.close()
 
         // Assert
-        #expect(viewerAfter == nil)
-        #expect(fieldHasKeyboard)
+        #expect(before.0 && before.1)
+        #expect(!resting.0 && !resting.1 && !resting.2 && !resting.3)
+        #expect(after.0 && after.1 && after.2)
     }
 
     /// While the viewer shows, VoiceOver reaches only the viewer in the window's field, never the conversation behind it.
