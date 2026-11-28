@@ -585,7 +585,8 @@ package enum RoomPreviewJoinAttempt: Equatable {
             return false
         }
         switch refusal.reason {
-        case .rejected(let code): return code.rawValue != "M_FORBIDDEN"
+        // A refusal or an account limit (DESIGN 3.21.3, C-303) would be met again: no Try Again.
+        case .rejected(let code): return code.rawValue != "M_FORBIDDEN" && code.rawValue != "M_USER_LIMIT_EXCEEDED"
         case .notPermittedByServer, .cancelled: return false
         case .gaveUp, .localFault, .concurrentEditing, .preconditionFailed, .notConfirmed: return true
         }

@@ -343,6 +343,9 @@ private final class InviteResultRow: NSView {
             trailing = [FormKit.label(RoomCopy.emailRefusal(refusal), font: FormKit.metaFont, ink: .metaText, lines: 2), button]
         case .alreadyMember?:
             trailing = [FormKit.label(FormsCopy.alreadyMember, font: FormKit.metaFont, ink: .metaText)]
+        case .failed(let failure)? where RoomAdminCopy.accountLimit(failure, server: "") != nil:
+            // An account limit would be met again: its line alone, no Try Again (DESIGN 3.21.3, C-303).
+            trailing = [FormKit.label(RoomAdminCopy.failure(failure), font: FormKit.metaFont, ink: .metaText, lines: 2)]
         case .failed(let failure)?:
             let button = FormKit.button(FormsCopy.tryAgain, style: .smallOutlined, height: InviteResultRowLayout.retryHeight)
             button.refusesFirstClick = true
