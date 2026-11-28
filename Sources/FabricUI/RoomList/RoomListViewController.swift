@@ -888,8 +888,11 @@ package final class RoomListViewController: NSViewController, FrameClient {
                 guard let self, model?.failedSpace == space else { return }
                 model?.refresh()
             }
-            let notice = makeInlineRetryNotice(sentence: "Conversations in this space couldn’t be loaded.", retry: retry,
-                appearance: DesignAppearance(view.effectiveAppearance))
+            // On the sidebar in the list's own ink (N28M-11: the card's grey was barely readable on the purple pane); the
+            // list keeps what was open, and the sentence says so, since the rail stays on it too.
+            let notice = makeInlineRetryNotice(
+                sentence: "This space’s conversations couldn’t be loaded. The list shows what you had open.", retry: retry,
+                appearance: DesignAppearance(view.effectiveAppearance), ink: .theme(.listText))
             failedScope = (space, notice)
             view.addSubview(notice)
         }
