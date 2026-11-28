@@ -160,10 +160,10 @@ package struct AccountDepartureSheet: View {
         switch state {
         case .asking(let facts):
             let destructive = facts.action == .signOutOfAllDevices ? L10n.departureSignOutAllButton() : L10n.departureDeactivateButton()
-            Button(L10n.departureCancel()) { model.perform(.closeDepartureSheet) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+            Button(L10n.departureCancel()) { model.perform(.closeDepartureSheet) }.buttonStyle(PrefsButtonStyle.dialog()).fixedSize()
                 .keyboardShortcut(.defaultAction).accessibilityLabel(L10n.departureCancel())
             Button(destructive) { model.perform(.confirmDeparture(facts.action, erase: facts.offersErasure && erase)) }
-                .buttonStyle(PrefsButtonStyle(.destructive)).fixedSize().accessibilityLabel(destructive).firstClick(.others)
+                .buttonStyle(PrefsButtonStyle.dialog(.destructive)).fixedSize().accessibilityLabel(destructive).firstClick(.others)
         case .running(let action, let cancellable):
             FormFeedbackLine(.progress) {
                 SlackSpinner().frame(width: FormFeedbackStyle.progressSide, height: FormFeedbackStyle.progressSide)
@@ -174,15 +174,15 @@ package struct AccountDepartureSheet: View {
                 EmptyView()
             }
             if cancellable {
-                Button(L10n.departureCancel()) { model.perform(.cancelDeparture) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+                Button(L10n.departureCancel()) { model.perform(.cancelDeparture) }.buttonStyle(PrefsButtonStyle.dialog()).fixedSize()
                     .keyboardShortcut(.cancelAction).accessibilityLabel(L10n.departureCancel())
             }
         case .outcome(_, _, let cancelRequest):
             if cancelRequest {
-                Button(L10n.departureCancelRequest()) { model.perform(.cancelDepartureRequest) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+                Button(L10n.departureCancelRequest()) { model.perform(.cancelDepartureRequest) }.buttonStyle(PrefsButtonStyle.dialog()).fixedSize()
                     .accessibilityLabel(L10n.departureCancelRequest())
             }
-            Button(L10n.departureOK()) { model.perform(.closeDepartureSheet) }.buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+            Button(L10n.departureOK()) { model.perform(.closeDepartureSheet) }.buttonStyle(PrefsButtonStyle.dialog(.primary)).fixedSize()
                 .keyboardShortcut(.defaultAction).accessibilityLabel(L10n.departureOK())
         }
     }
