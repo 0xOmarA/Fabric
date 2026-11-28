@@ -2,7 +2,10 @@
 line did not say who; on `trust-line-names-its-people`).
 
 The conversation of row B39: bob's nio device is cross-signed by his identity, then bob signs in on a second device his
-identity does not sign; carol is in the conversation with no such device. Checked, through Accessibility:
+identity does not sign; carol is in the conversation with no such device. As in B39, alice first chooses "Devices Their
+Owners Verified" in Settings: under the default, every device, such a device gets the room's keys and the composer says
+nothing of it by design (`ConversationTrust`), so the line never came and the row read it as a fault (11-28). Checked,
+through Accessibility:
 (a) the line offers "Show Devices…" (found again just before the press);
 (b) pressing it opens the conversation's Members tab filtered to the people the line is about: it says "People with
     devices they haven't verified", offers "Show Everyone", lists bob with the device he has not verified ("Not
@@ -19,6 +22,7 @@ import kit
 import matrix
 import nio_peers
 import rows_b39 as b39
+from rows_owner_1116 import choose_sharing
 import steps
 from kit import Fail, Row, row
 
@@ -37,14 +41,26 @@ def show_of(tree: List[Dict[str, Any]], line: Dict[str, Any]) -> Optional[Dict[s
 
 
 def tab_texts(tree: List[Dict[str, Any]]) -> List[str]:
-    """The texts of the details' Members tab: the elements of the filter line's window that start at or right of it (the
-    details sit beside the conversation), so a name in the conversation or its header is not read as listed."""
+    """The texts of the details' Members tab: the subtree of the card that holds the filter line, the widest of its
+    ancestors still narrower than three quarters of its window, so a name in the conversation behind the card (the
+    timeline's "… and Carol Wynn joined.") is not read as listed. Since 11-27 the details open as a card over the
+    conversation, so the earlier rule (everything right of the filter line's left edge) took the timeline in too."""
     filter_node = next((n for n in tree if FILTER in kit.name_of(n) or FILTER in str(n.get("value") or "")), None)
     if filter_node is None:
         return []
-    left = (filter_node.get("frame") or [0])[0] - 40
-    window = filter_node["path"].split("/")[0] + "/"
-    inside = [n for n in tree if n["path"].startswith(window) and (n.get("frame") or [-1])[0] >= left]
+    by_path = {n["path"]: n for n in tree}
+    window = by_path.get(filter_node["path"].split("/")[0]) or {}
+    limit = 0.75 * (window.get("frame") or [0, 0, 0, 0])[2]
+    card = filter_node["path"]
+    path = card
+    while path.count("/") > 0:
+        path = path.rsplit("/", 1)[0]
+        node = by_path.get(path)
+        width = (node.get("frame") or [0, 0, 0, 0])[2] if node else 0
+        if node is None or width >= limit:
+            break
+        card = path
+    inside = [n for n in tree if n["path"] == card or n["path"].startswith(card + "/")]
     return kit.tree_texts(inside)
 
 
@@ -77,6 +93,7 @@ def b42(t: Row) -> None:
     app = t.launch(agent=False)
     device = steps.sign_in(t, app, server, alice)
     t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
+    choose_sharing(t, app, "Devices Their Owners Verified")
     room = bob.create_room(name, invite=[alice.user_id, carol.user_id], encrypted=True)
     alice.join(room)
     carol.join(room)
