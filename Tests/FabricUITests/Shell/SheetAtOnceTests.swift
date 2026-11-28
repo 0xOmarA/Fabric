@@ -99,6 +99,39 @@ struct SheetAtOnceTests {
         #expect(answers == [.OK])
     }
 
+    /// A form over the details sheet (Add People, a sheet over a sheet) dims the details sheet under it while it shows, as
+    /// the details sheet dims the main window and a prompt over it dims it: in dark the form's card and the details page
+    /// are a few levels apart, so undimmed the form's edge is hard to find (C-430). The form stays AppKit's sheet.
+    /// Mistake: the details sheet left at full strength under the form; the dim not covering it; or the dim left behind
+    /// once the form ended.
+    @Test func aFormOverASheetDimsTheSheetUnderIt() throws {
+        // Arrange
+        let shell = ShellWindow(size: NSSize(width: 1_000, height: 700), movementLog: nil)
+        shell.isReleasedWhenClosed = false
+        let details = SheetWindow(contentRect: NSRect(x: 0, y: 0, width: 580, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
+        details.isReleasedWhenClosed = false
+        details.presentsAtOnce = true
+        details.begin(on: shell)
+        let form = SheetWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+        form.isReleasedWhenClosed = false
+        let page = try #require(details.contentView)
+        let scrims = { page.subviews.filter { $0 is ModalScrimView } }
+
+        // Act
+        form.begin(on: details)
+        let shown = (dim: scrims().count, covers: scrims().first?.frame == page.bounds, top: page.subviews.last is ModalScrimView,
+                     child: details.childWindows?.contains { $0 === form } == true)
+        details.endSheet(form)
+        let ended = scrims().count
+        shell.endSheet(details)
+        shell.close()
+
+        // Assert
+        #expect(shown.dim == 1 && shown.covers && shown.top, "\(shown)")
+        #expect(!shown.child)
+        #expect(ended == 0)
+    }
+
     /// A sheet that does not present at once stays AppKit's: it never becomes the window's child.
     /// Mistake: every sheet shown as a child window, so confirmations lose AppKit's sheet behaviour.
     @Test func anOrdinarySheetStaysAppKits() throws {
