@@ -463,13 +463,21 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
 
     // MARK: - Coverage
 
+    /// The share of messages searchable while search prepares, below 100: nil when nothing prepares or when every message
+    /// is searchable already, so a small account searched whole never reads "99% of messages are searchable so far"
+    /// (N28S-1).
+    package static func indexingPercent(of preparing: SearchPreparing?) -> Int? {
+        guard let preparing, preparing.total > 0, preparing.searchable < preparing.total else {
+            return nil
+        }
+        return min(99, preparing.searchable * 100 / preparing.total)
+    }
+
     /// The coverage note's facts of an answer's coverage, every incomplete conversation named from the store: Show
     /// Conversations lists them all, never a sample (C4).
     func facts(of report: SearchCoverageReport) async -> SearchCoverageFacts {
         var facts = SearchCoverageFacts()
-        if let preparing = report.preparing, preparing.total > 0 {
-            facts.indexingPercent = min(99, preparing.searchable * 100 / preparing.total)
-        }
+        facts.indexingPercent = Self.indexingPercent(of: report.preparing)
         let waiting = report.incomplete.filter { $0.waitingForKeys + $0.queued > 0 }
         if !waiting.isEmpty {
             facts.waitingForKeys = SearchUnreadMessages(messages: waiting.reduce(0) { $0 + $1.waitingForKeys + $1.queued }, conversations: waiting.count)

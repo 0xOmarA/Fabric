@@ -38,7 +38,8 @@ struct ReferenceWindowGalleryTests {
         }
     }
 
-    /// View Source displays the stored JSON as-is and keeps it selectable.
+    /// View Source displays the stored JSON as-is and keeps it selectable: its text is the stored text with only the
+    /// zero-width break marks that let it wrap between tokens (N28M-12), and a copy of it all is the stored text.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func sourceKeepsItsOriginalText(_ appearance: ComponentGalleryAppearance) throws {
         // Arrange
@@ -59,7 +60,8 @@ struct ReferenceWindowGalleryTests {
         try SetupGalleryPNG.write(image, name: "reference-source-\(appearance)")
 
         // Assert
-        #expect(shown.string == original && shown.isSelectable && !shown.isEditable)
+        #expect(shown.string.replacingOccurrences(of: "\u{200B}", with: "") == original && shown.isSelectable && !shown.isEditable)
+        #expect(view.copied(NSRange(location: 0, length: (shown.string as NSString).length)) == original)
         #expect(shown.accessibilityLabel() == "Event source")
     }
 

@@ -94,7 +94,7 @@ struct ShellPlacementGalleryTests {
         #expect(compact.accountNotice == nil && compact.split.maxY == bounds.height)
         #expect(compact.split.height - withAccountBand.split.height == 48)
         #expect(status.frame.maxY == sidebar.bounds.height - 8)
-        #expect(status.showsDismiss && close.frame.maxX < link.frame.minX)
+        #expect(status.showsDismiss && link.frame.maxX < close.frame.minX)
         #expect(opened == 1 && dismissed == 1)
         #expect(mirrored.rail.minX == bounds.width - 72 && mirrored.split.minX == 0)
         #expect(mirrored.split.maxY + 4 == mirrored.accountNotice?.minY)

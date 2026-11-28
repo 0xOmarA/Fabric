@@ -535,7 +535,11 @@ package final class SearchResultsPageController: NSViewController {
         }
         let shows = !sentences.isEmpty
         note.isHidden = !shows
-        noteGlyph.image = FabricSymbol.image(SymbolUse(failedFilter ? .exclamationmarkTriangle : .checkmarkShield, 13))
+        let glyph: SymbolName = switch SearchCoverageGlyph.of(sentences, failedFilter: failedFilter) {
+        case .shield: .checkmarkShield
+        case .warning: .exclamationmarkTriangle
+        }
+        noteGlyph.image = FabricSymbol.image(SymbolUse(glyph, 13))
         noteGlyph.isHidden = !shows || sentences.contains(where: \.spinner)
         noteSpinner.isHidden = !shows || !sentences.contains(where: \.spinner)
         guard shows else {

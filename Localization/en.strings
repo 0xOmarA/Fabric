@@ -8567,3 +8567,10 @@
 
 /* Keyboard Shortcuts Settings group for commands available across the app. */
 "shortcutScopeApplication" = "Application";
+
+/* The sidebar's notice when a space's conversations could not be read: the list stays on what was open. The space's name as the rail shows it (N28M-18). */
+/* @args space:user */
+"roomListSpaceNotLoaded" = "%1$@’s conversations couldn’t be loaded. The list shows what you had open.";
+
+/* The sidebar's notice when a space's conversations could not be read and the space has no name yet. */
+"roomListThisSpaceNotLoaded" = "This space’s conversations couldn’t be loaded. The list shows what you had open.";
