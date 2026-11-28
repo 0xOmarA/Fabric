@@ -18,9 +18,11 @@ extension MainWindowController {
         session.capabilities.availability(of: .preview) == .offered
     }
 
-    /// Presents a read-only preview. Only the page's action or a confirmed join link can change membership.
+    /// Presents a read-only preview. Only the page's action or a confirmed join link can change membership. `address` is
+    /// what the person asked for when `target` is the ID it resolved to, said if the lookup fails.
     func presentRoomPreview(
-        _ target: RoomOrAlias, via: [ServerName], in session: AccountSession, intent: LinkIntent = .open, listed: PublicRoomSummary? = nil
+        _ target: RoomOrAlias, via: [ServerName], in session: AccountSession, intent: LinkIntent = .open, listed: PublicRoomSummary? = nil,
+        address: RoomOrAlias? = nil
     ) {
         if self.session !== session, !show(session: session, restoring: true) { return }
         guard session.drawsInWindow else { return }
@@ -29,6 +31,7 @@ extension MainWindowController {
             mayJoin: session.capabilities.availability(of: .joinRoom) == .offered,
             mayKnock: session.capabilities.availability(of: .knock) == .offered)
         let page = RoomPreviewPageController(model: model, photos: session.avatars, offers: offers)
+        page.requestedAddress = address?.rawValue
         page.showAsk = { [presentation = parts.presentation] in presentation.showPopover($0, from: $1) }
         page.resolveOffer = { _ in .nothing }
         page.close = { [weak self] in self?.leaveRoomBrowserPage() }
