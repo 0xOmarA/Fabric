@@ -149,6 +149,25 @@ struct WindowHealthTests {
         #expect(promoted.lines.isEmpty)
     }
 
+    /// With the server out of reach, "Can't reach …" leads the window's foot lines, before a notification reminder or
+    /// recovery's, so the two-row footer shows it and folds the reminders (N28L-5: it folded under "2 more…" behind the
+    /// notifications reminder, and no visible word said the server could not be reached).
+    @Test func anUnreachableServerLeadsTheFootLines() {
+        // Arrange
+        let notifications = HealthBanner.delivery(.notificationsNotAuthorized(.notDetermined))
+        let tiers = HealthTiers(card: nil, lines: [notifications, .recoveryNotSetUp], catchingUp: nil)
+
+        // Act
+        let drawn = WindowHealth.drawn(
+            tiers: tiers, restriction: .unrestricted, notices: [], dismissedNotices: [], migration: .none, wording: Self.wording,
+            standing: .serverUnreachable)
+        let shown = HealthLine.footerRows(drawn.lines, limit: 2)
+
+        // Assert
+        #expect(drawn.lines.first == HealthLine.serverUnreachable(Self.wording))
+        #expect(shown.shown.first == HealthLine.serverUnreachable(Self.wording))
+    }
+
     /// The lock keeps one reachability explanation and notification permission while hiding recovery in both placements.
     @Test func lockKeepsReachabilityAndPermissionWithoutOfferingRecovery() {
         // Arrange
