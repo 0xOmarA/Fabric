@@ -119,6 +119,8 @@ enum WaitPhase: Sendable, Hashable {
     case identityGate
     /// Waiting for a room expected encrypted to show its encryption and invitations (DC's `SendGate`).
     case roomState
+    /// Waiting, at `encrypt`, for the key shares the send depends on to settle (UNSTABLE-10).
+    case shareSettlement
 }
 
 /// Whether a send issued its claims.

@@ -10,7 +10,7 @@ internal import FabricWork
 /// |------|-----------|
 /// | `awaitPrerequisites` after it found one unmet | a commit after which the prerequisites read differently on a snapshot, the custody mirror writable again, or 30 s |
 /// | `prepareShares` after EI answered `waiting` | a commit after the step's own that changed more than outgoing rows, seen from the step's commit on by the send's latch (`ShareWaitWatches`), which keeps no record and ends when the send leaves the step; or EI's recheck time (at most 10 s) |
-/// | `encrypt` | the custody mirror writable and the identity gate confirmed (EI 1.7), then the key-share intents settled, each at most 60 s |
+/// | `encrypt` | the custody mirror writable and the identity gate confirmed (EI 1.7), then the key-share intents settled, each at most 60 s; shares still pending after the encrypted send's server bound in time online end the send not sent (`ShareSettlement.step`) |
 /// | `transmit` of ciphertext | `CustodyMirror.ensure(atLeast:)` with the committed watermark (DC 12.2) |
 ///
 /// A wait that ends without its condition lets the step run again, which looks again and waits again; nothing

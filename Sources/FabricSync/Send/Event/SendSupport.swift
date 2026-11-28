@@ -93,6 +93,16 @@ enum ShareSettlement {
         return progress
     }
 
+    /// What the encrypt step does with `progress` after waiting `waited` in time online: a pending settlement past
+    /// `bound` gives up, so an encrypted send never waits for its key shares without end (UNSTABLE-10).
+    static func step(_ progress: ShareProgress, waited: Duration, bound: Duration) -> SettlementStep {
+        switch progress {
+        case .settled: .proceed
+        case .failed: .prepareAgain
+        case .pending: waited < bound ? .wait : .giveUp
+        }
+    }
+
     /// The settlement of `dependencies` in a snapshot.
     static func of(_ dependencies: [IntentID], in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ShareProgress {
         var progress = ShareProgress.settled
@@ -134,4 +144,16 @@ enum EventTransactionQuery: StoreQuery {
     var sql: StaticString { "SELECT event_nid FROM event_txn WHERE txn_id = ?1" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
+}
+
+/// What the encrypt step does with its key shares' settlement.
+enum SettlementStep: Sendable, Equatable {
+    /// Every share settled: encrypt.
+    case proceed
+    /// A share failed: prepare the shares again.
+    case prepareAgain
+    /// Shares are pending within the bound: wait.
+    case wait
+    /// Shares stayed pending past the bound: the send fails as not sent, with Try Again.
+    case giveUp
 }
