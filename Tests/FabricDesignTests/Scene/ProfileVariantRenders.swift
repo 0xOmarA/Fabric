@@ -98,6 +98,29 @@ struct ProfileVariantRenders {
         #expect(!run.value.3.contains(L10n.detailsMessage()))
     }
 
+    /// The profile card of a person with a short Matrix ID beside one with a 90-character ID on a long server name, light
+    /// and dark (C-341: no scene compared long IDs): the long ID is shortened in its middle on one line, so both cards
+    /// keep one size.
+    /// Mistake: the long ID wrapping or widening the card.
+    @Test func aLongMatrixIDKeepsTheCardsSize() throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "details")
+        let ids = ["@ava:example.org", "@ava-chen-design-systems-and-review-lead:matrix.example-university-of-long-names.example.org"]
+        let cards = try ids.map { id in
+            ProfileCardContent(
+                name: "Ava Chen", userID: id, avatar: .defaultAvatar(userID: try UserId(id)), isVerified: false, presence: .online,
+                status: nil, localTime: nil, offersMessage: true, isYou: false, role: nil)
+        }
+
+        // Act
+        let short = try Self.renderCard(cards[0], menu: nil, state: "person-card-short-id", into: folder)
+        let long = try Self.renderCard(cards[1], menu: nil, state: "person-card-long-id", into: folder)
+
+        // Assert
+        #expect(short.count == 2 && long.count == 2)
+        #expect(short.map(\.sidecar.render.size) == long.map(\.sidecar.render.size), "\(short.map(\.sidecar.render.size)) against \(long.map(\.sidecar.render.size))")
+    }
+
     /// Places the same app card beside a picture of its native member menu, when present.
     private static func renderCard(_ content: ProfileCardContent, menu: NSMenu?, state: String, into folder: RenderRunFolder) throws
         -> [RenderOutput]
