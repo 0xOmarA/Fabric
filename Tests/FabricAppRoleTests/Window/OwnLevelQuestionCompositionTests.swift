@@ -76,7 +76,9 @@ struct OwnLevelQuestionCompositionTests {
     }
 
     /// An admin (100) with Alice a moderator (50): the Roles card's Change on Alice, answered Admin, asks the same question;
-    /// Cancel sends the server nothing, Make Admin writes the levels with Alice at 100.
+    /// Cancel sends the server nothing, Make Admin writes the levels with Alice at 100. The card may draw its rows again
+    /// after the cancelled question, so Alice's Change is found again before the second press, which then reaches the
+    /// button the card shows (UNSTABLE.txt 02:10: the second press wrote nothing once).
     @Test func rolesCardAsksBeforeGivingTheAccountsOwnLevel() async throws {
         // Arrange
         let open = try await Self.launch(users: #"{"@me:fabric.test":100,"@alice:fabric.test":50}"#)
@@ -94,7 +96,9 @@ struct OwnLevelQuestionCompositionTests {
         let offered = open.scene.prompts.optionQuestions.last?.options ?? []
         let writesAfterCancel = Self.levelWrites(open)
         open.scene.prompts.confirmation = .confirmed
-        change.performClick(nil)
+        let again = try #require(ServerACLCardsCompositionTests.card(L10n.roomAdminRolesTitle(), in: tab))
+        let current = try #require(BannedPeopleCompositionTests.rows(of: again).first { $0.user == AppScene.alice.rawValue }?.button)
+        current.performClick(nil)
         await open.scene.settle { Self.levelWrites(open) > 0 }
         let writesAfterConfirm = Self.levelWrites(open)
         let bodies = open.scene.transport.requests(.put, under: Self.levelsPath).map { String(decoding: $0.body, as: UTF8.self) }
