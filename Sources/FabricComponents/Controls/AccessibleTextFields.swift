@@ -40,10 +40,12 @@ open class AccessibleTextFieldView: NSTextField {
         return true
     }
 
-    /// Gives the keyboard away and says so.
+    /// Gives the keyboard away and says so first: AppKit's end of editing moves the keyboard on (Tab), and in a window
+    /// whose only field this is it gives the keyboard straight back, which `becomeFirstResponder` says; saying "given
+    /// away" after that left the form without its focus look while the field kept the keyboard (B-95).
     override open func textDidEndEditing(_ notification: Notification) {
-        super.textDidEndEditing(notification)
         keyboardChanged(false)
+        super.textDidEndEditing(notification)
     }
 
     /// The cell an assistive application reaches.
@@ -128,10 +130,12 @@ open class AccessibleSecureFieldView: NSSecureTextField {
         return true
     }
 
-    /// Gives the keyboard away and says so.
+    /// Gives the keyboard away and says so first: AppKit's end of editing moves the keyboard on (Tab), and in a window
+    /// whose only field this is it gives the keyboard straight back, which `becomeFirstResponder` says; saying "given
+    /// away" after that left the form without its focus look while the field kept the keyboard (B-95).
     override open func textDidEndEditing(_ notification: Notification) {
-        super.textDidEndEditing(notification)
         keyboardChanged(false)
+        super.textDidEndEditing(notification)
     }
 
     /// The cell an assistive application reaches.
