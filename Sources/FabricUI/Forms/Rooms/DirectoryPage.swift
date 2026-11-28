@@ -30,7 +30,7 @@ nonisolated package enum DirectoryPlacement: Sendable, Equatable {
 }
 
 /// Browse Public Rooms (DESIGN.md 3.16.1, Slack's channel browser `channel-management/040`, `042`): a page with the
-/// 78 pt header (the title, the server chip and the close button in the title row, the search field in the second),
+/// 78 pt header (the title, the server it lists and the close button in the title row, the search field in the second),
 /// the rooms in one bordered container in a centred column of at most 760 pt, Load More under it, and the address band
 /// along the bottom. A guest has no search field and a 44 pt header.
 ///
@@ -40,7 +40,7 @@ nonisolated package enum DirectoryPlacement: Sendable, Equatable {
 package final class DirectoryPageController: NSViewController {
     /// The model whose state is shown.
     package let model: DirectoryModel
-    /// The account's server, which the chip and the search field name.
+    /// The account's server, which the header and the search field name.
     package let server: String
     /// How the page sits.
     package let placement: DirectoryPlacement
@@ -60,8 +60,9 @@ package final class DirectoryPageController: NSViewController {
     package var close: (() -> Void)?
     /// The search field.
     package private(set) var searchBox: FormTextBox?
-    /// The server chip, a keyboard stop whose menu Space, Return and ↓ open (3.16.6).
-    package private(set) var serverChip: FilterChip?
+    /// The server the page lists, "on example.org": words, not a control, since the account's server is the only one it can
+    /// list (C-151: a chip's chevron opened a menu of that one server; Slack's channel browser has no server chooser).
+    package private(set) var serverWords: NSTextField?
     /// The rows drawn, top to bottom: ↑ and ↓ move keyboard focus between them (3.16.6).
     package private(set) var roomRows: [RoomRowView] = []
     /// The stops the page linked last, in a window of its own.
@@ -215,15 +216,14 @@ package final class DirectoryPageController: NSViewController {
     private func makeHeader() -> NSView {
         let header = FormSurfaceView(fill: nil, edge: nil, radius: 0)
         let title = FormKit.label(FormsCopy.browseTitle, font: FabricFont.font(.headerTitle), ink: .nameText)
-        let chip = FilterChip(title: FormsCopy.onServer(server))
-        chip.menu = serverMenu()
-        serverChip = chip
-        chip.isHidden = server.isEmpty
+        let serverLine = FormKit.label(FormsCopy.onServer(server), font: FormKit.metaFont, ink: .metaText)
+        serverWords = serverLine
+        serverLine.isHidden = server.isEmpty
         closeButton.translatesAutoresizingMaskIntoConstraints = false
         closeButton.target = self
         closeButton.action = #selector(closePressed)
         let rule = HairlineView()
-        for view in [title, chip, closeButton, rule] as [NSView] {
+        for view in [title, serverLine, closeButton, rule] as [NSView] {
             header.addSubview(view)
         }
         let offersSearch = model.offersSearch
@@ -235,9 +235,9 @@ package final class DirectoryPageController: NSViewController {
             closeButton.heightAnchor.constraint(equalToConstant: 28),
             closeButton.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -12),
             closeButton.centerYAnchor.constraint(equalTo: title.centerYAnchor),
-            chip.trailingAnchor.constraint(equalTo: closeButton.leadingAnchor, constant: -8),
-            chip.centerYAnchor.constraint(equalTo: title.centerYAnchor),
-            title.trailingAnchor.constraint(lessThanOrEqualTo: chip.leadingAnchor, constant: -12),
+            serverLine.trailingAnchor.constraint(equalTo: closeButton.leadingAnchor, constant: -12),
+            serverLine.centerYAnchor.constraint(equalTo: title.centerYAnchor),
+            title.trailingAnchor.constraint(lessThanOrEqualTo: serverLine.leadingAnchor, constant: -12),
             rule.leadingAnchor.constraint(equalTo: header.leadingAnchor),
             rule.trailingAnchor.constraint(equalTo: header.trailingAnchor),
             rule.bottomAnchor.constraint(equalTo: header.bottomAnchor),
@@ -291,16 +291,6 @@ package final class DirectoryPageController: NSViewController {
             wide,
         ])
         return band
-    }
-
-    /// The server chip's menu: the account's server first.
-    private func serverMenu() -> NSMenu {
-        let menu = NSMenu()
-        let own = NSMenuItem(title: server, action: #selector(ownServerChosen), keyEquivalent: "")
-        own.target = self
-        own.state = .on
-        menu.addItem(own)
-        return menu
     }
 
     /// Draws `state`: rows, skeletons, an empty state or a notice.
@@ -435,11 +425,6 @@ package final class DirectoryPageController: NSViewController {
 
     /// Searches for the field's text on the account's server.
     @objc private func searchPressed() {
-        model.search(text: searchBox?.text ?? "", server: nil)
-    }
-
-    /// The account's server was chosen in the chip's menu.
-    @objc private func ownServerChosen() {
         model.search(text: searchBox?.text ?? "", server: nil)
     }
 
@@ -1024,124 +1009,6 @@ package final class HairlineView: FormSurfaceView {
     /// Hairlines are never decoded from archives.
     package required init?(coder: NSCoder) {
         nil
-    }
-}
-
-/// Slack's outlined filter chip (`channel-management/040`): 28 pt, radius 6, a 1 pt `controlEdge`, 10 pt side
-/// padding, the label in 13 pt Semibold `bodyText` and a 9 pt `chevron.down` 6 pt after it; hover fills it with
-/// `rowHover` where a click would reach it (`PointerHover`) and the pointing hand shows there, and a click opens its menu
-/// under it. Slack's chip has no system control, so it is Fabric's own view; its menu is a system `NSMenu`.
-package final class FilterChip: FormSurfaceView, PointerHoverable {
-    /// The label.
-    package let label: NSTextField
-    /// The hover: only where the pointer is over the chip and a click there would reach it.
-    private let pointerHover = PointerHover(activity: .activeInActiveApp)
-    /// The pointing hand over the chip while it has a menu to open.
-    package let pointerHand = PointerHand()
-    /// Whether the chip shows its hover.
-    package private(set) var isHovered = false
-    /// Opens the chip's menu under it; a test replaces it to record the menu, never popping one up.
-    package var presentMenu: (NSMenu, NSView) -> Void = { menu, chip in
-        menu.popUp(positioning: nil, at: CGPoint(x: 0, y: chip.bounds.height + 4), in: chip)
-    }
-    /// The 2 pt `focusRing` ring along the chip's shape, shown while it holds keyboard focus (3.16.6).
-    package let focusRing = KeyFocusRingView(radius: 6)
-
-    /// A chip reading `title`.
-    package init(title: String) {
-        label = FormKit.label(title, font: FabricFont.font(size: 13, weight: .semibold, design: .standard), ink: .bodyText)
-        super.init(fill: .cardBackground, edge: .controlEdge, radius: 6)
-        let chevron = FormKit.symbol(.chevronDown, size: 9, weight: .semibold, ink: .bodyText)
-        chevron.hideFromVoiceOver()
-        let row = FormKit.row([label, chevron], spacing: 6)
-        addSubview(row)
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 28),
-            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
-            row.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
-        pointerHover.install(on: self)
-        pointerHand.install(on: self) { [weak self] in self?.menu != nil }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.popUpButton)
-        setAccessibilityLabel(title)
-        addSubview(focusRing)
-    }
-
-    /// The ring along the chip's edge.
-    override package func layout() {
-        super.layout()
-        focusRing.frame = bounds
-    }
-
-    /// The chip is a keyboard stop (3.16.6: the chips' menus are keyboard menus).
-    override package var acceptsFirstResponder: Bool {
-        menu != nil
-    }
-
-    /// Keyboard focus arrived: the ring shows.
-    override package func becomeFirstResponder() -> Bool {
-        let accepted = super.becomeFirstResponder()
-        if accepted {
-            focusRing.isHidden = false
-        }
-        return accepted
-    }
-
-    /// Keyboard focus left: the ring goes.
-    override package func resignFirstResponder() -> Bool {
-        let accepted = super.resignFirstResponder()
-        if accepted {
-            focusRing.isHidden = true
-        }
-        return accepted
-    }
-
-    /// Space, Return, Enter and ↓ open the menu, as on a pop-up button.
-    override package func keyDown(with event: NSEvent) {
-        let plain = event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
-        let opens = event.charactersIgnoringModifiers == " " || [.carriageReturn, .enter, .downArrow].contains(event.specialKey)
-        if plain, opens, openMenu() {
-            return
-        }
-        super.keyDown(with: event)
-    }
-
-    /// VoiceOver's press opens the menu.
-    override package func accessibilityPerformPress() -> Bool {
-        openMenu()
-    }
-
-    /// VoiceOver's Show Menu opens the menu.
-    override package func accessibilityPerformShowMenu() -> Bool {
-        openMenu()
-    }
-
-    /// Opens the menu under the chip; false without one.
-    @discardableResult
-    private func openMenu() -> Bool {
-        guard let menu else {
-            return false
-        }
-        presentMenu(menu, self)
-        return true
-    }
-
-    /// Chips are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Hover fills the chip; it ends with the pointer leaving or something lying over the chip.
-    package func pointerHoverChanged(_ hovered: Bool) {
-        isHovered = hovered
-        fill = hovered ? .rowHover : .cardBackground
-    }
-
-    /// A click opens the menu under the chip.
-    override package func mouseDown(with event: NSEvent) {
-        openMenu()
     }
 }
 

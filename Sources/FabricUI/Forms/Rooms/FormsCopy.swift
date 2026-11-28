@@ -309,7 +309,7 @@ nonisolated package enum FormsCopy {
         "Only members of \(name ?? "another space") can join this conversation"
     }
 
-    /// The server chip, "on example.org".
+    /// The server the directory lists, "on example.org", in its header.
     package static func onServer(_ server: String) -> String {
         "on \(server)"
     }
