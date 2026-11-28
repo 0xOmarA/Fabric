@@ -321,11 +321,11 @@ package final class DirectoryPageController: NSViewController {
             let denial = Self.centered([text])
             // Create Account…, 28 pt outlined, 12 pt under the sentence (DESIGN 3.16.1's guest state).
             if createAccount != nil {
-                let upgrade = FormKit.button(FormsCopy.createAccount, style: .outlined, height: 28)
+                let upgrade = FormKit.button(FormsCopy.createAccount, style: .outlined, height: DirectoryGuestMetrics.createAccountHeight)
                 upgrade.target = self
                 upgrade.action = #selector(createAccountPressed)
                 denial.addArrangedSubview(upgrade)
-                denial.setCustomSpacing(12, after: text)
+                denial.setCustomSpacing(DirectoryGuestMetrics.createAccountGap, after: text)
             }
             views.append(denial)
         } else if state.activity == .searching && state.rooms.isEmpty {
