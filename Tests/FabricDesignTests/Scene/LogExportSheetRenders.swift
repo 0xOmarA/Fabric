@@ -14,7 +14,8 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct LogExportSheetRenders {
-    /// The sheet fits its idle, writing, failed, successful and timed-out content above the same footer.
+    /// The sheet fits its idle, writing (with its moving bar, then with the share read: V1N-14), failed, successful and
+    /// timed-out content above the same footer.
     @Test func exportLogOutcomesKeepTheExplanationAndClose() throws {
         // Arrange
         DrawnTextReader.enable()
@@ -24,6 +25,7 @@ struct LogExportSheetRenders {
         let samples: [(String, LogExportState, String, Bool)] = [
             ("idle", .idle, "Export Logs", false),
             ("writing", .exporting(location), "Writing the log", false),
+            ("writing-share", .exporting(location, share: 0.4), "Writing the log", false),
             ("destination-failed", .finished(location, .failed(.destinationUnwritable)), "Choose another place", true),
             ("long-filename", .finished(location, .written(LogExportSummary(scope: .thisProcess, entries: 19))), "Wrote 19 log lines", true),
             ("timed-out", .finished(location, .timedOut), "taking longer than expected", true),
@@ -46,7 +48,7 @@ struct LogExportSheetRenders {
         }
 
         // Assert
-        #expect(renders.count == 10)
+        #expect(renders.count == 12)
         for (output, text, expected, done) in renders {
             #expect(output.sidecar.render.size.width == 480)
             #expect(output.sidecar.render.size.height >= 260)

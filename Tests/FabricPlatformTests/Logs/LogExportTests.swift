@@ -102,6 +102,29 @@ struct LogExportTests {
         #expect(lines.map(\.message) == ["entry 5", "entry 4", "entry 2", "entry 1"])
     }
 
+    /// The reach of an export (V1N-14) is the share of its period behind the last entry read: nothing before the first
+    /// entry, an entry's place in the period after it, never less than an earlier entry's (a late entry of another
+    /// process does not move the bar back), and clamped to the period at both ends.
+    @Test func theReachIsTheShareOfThePeriodReadAndNeverGoesBack() {
+        // Arrange
+        let start = Date(timeIntervalSince1970: 1_000)
+        let end = start.addingTimeInterval(200)
+        let reach = LogExportReach()
+        var shares: [Double?] = [reach.share]
+
+        // Act
+        for offset in [50.0, 20.0, 150.0, 400.0] {
+            reach.reached(start.addingTimeInterval(offset), from: start, to: end)
+            shares.append(reach.share)
+        }
+        let early = LogExportReach()
+        early.reached(start.addingTimeInterval(-30), from: start, to: end)
+
+        // Assert
+        #expect(shares == [nil, 0.25, 0.25, 0.75, 1])
+        #expect(early.share == 0)
+    }
+
     /// The store query keeps an entry only when its subsystem is the exporter's exactly: not a longer or shorter
     /// subsystem, not one differing in case, not an entry without one, and quotes and format specifiers in the
     /// subsystem are matched as text, not read as predicate syntax.
