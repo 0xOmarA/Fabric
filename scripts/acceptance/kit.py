@@ -2200,7 +2200,14 @@ class App:
         check = self.row.driver_check if outside and depth == 60 else None
         read = lambda: self.ax("tree", str(depth), check=False, backend=backend)  # noqa: E731
         for _ in range(PARTIAL_TREE_READS):
-            result, wanted = check.bracket(self, read) if check else (read(), None)
+            try:
+                result, wanted = check.bracket(self, read) if check else (read(), None)
+            except subprocess.TimeoutExpired as error:
+                # A copy that answers no read within the driver's bound is too busy to read, as status 5 says: a failed
+                # read, which `Row.wait` reads again until its own bound, never a row ended by a stray exception (K21,
+                # 2026-11-28: one read outlasted 60 s at a load of 47 inside the row's wait for list rows).
+                raise ReadFailed(f"tree {depth}{'' if outside else ', in-app'}", 5,
+                                 f"no answer within {error.timeout:g} s") from None
             if result.returncode != PARTIAL_TREE:
                 break
         if result.returncode != 0:
