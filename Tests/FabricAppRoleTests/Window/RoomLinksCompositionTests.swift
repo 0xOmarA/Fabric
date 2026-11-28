@@ -198,6 +198,27 @@ struct RoomLinksCompositionTests {
         #expect(!retry)
     }
 
+    /// A join refused for an account limit the server says can be raised (`can_upgrade: true`) adds "This limit can be
+    /// raised." under Join: the queued join keeps the limit's facts with its refusal (DESIGN 3.21.3; C-303). Fails if the
+    /// second sentence is missing.
+    @Test func previewJoinRefusedForARaisableLimitSaysItCanBeRaised() async throws {
+        // Arrange
+        let open = try await Self.previewOfElsewhere(joinAnswer: (403, #"{"errcode":"M_USER_LIMIT_EXCEEDED","error":"Too many rooms.","can_upgrade":true}"#))
+        let preview = Self.preview(in: open)
+
+        // Act
+        preview?.actionButton.performClick(nil)
+        await open.scene.settle {
+            if case .refused? = preview?.attempt { true } else { false }
+        }
+        let attempt = preview?.attempt
+        let server = open.account.userId.server.rawValue
+        await open.close()
+
+        // Assert
+        #expect(attempt == .refused("You've reached a limit on \(server). This limit can be raised.", retry: false), "\(String(describing: attempt))")
+    }
+
     /// The join path of the previewed room.
     static let elsewhereJoin = "/_matrix/client/v3/join/!elsewhere:a.example"
 

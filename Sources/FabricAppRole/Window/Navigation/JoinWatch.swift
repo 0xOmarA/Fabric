@@ -95,7 +95,8 @@ nonisolated package struct JoinWatch: Sendable {
                 }
                 return .refused(
                     try JoinRefusals.refusal(
-                        of: FailedJoin(intent: intent, reason: reason), in: room, own: own, access: access, known: known, snapshot: snapshot))
+                        of: FailedJoin(intent: intent, reason: reason, limit: header.refusalLimit), in: room, own: own, access: access, known: known,
+                        snapshot: snapshot))
             }.value
         } catch {
             Log.ui.error("a join could not be read: \(cases: error)")

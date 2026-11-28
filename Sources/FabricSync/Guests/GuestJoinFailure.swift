@@ -203,7 +203,7 @@ nonisolated package enum FailedJoins {
             else {
                 continue
             }
-            return .failed(FailedJoin(intent: id, reason: reason))
+            return .failed(FailedJoin(intent: id, reason: reason, limit: header.refusalLimit))
         }
         return .none
     }
@@ -223,11 +223,14 @@ nonisolated package struct FailedJoin: Sendable, Equatable {
     package let intent: IntentID
     /// Why it failed.
     package let reason: TerminalReason
+    /// The account limit the server refused it for, when the intent kept one (C-303).
+    package let limit: RefusalLimit?
 
     /// A failed join from its parts.
-    package init(intent: IntentID, reason: TerminalReason) {
+    package init(intent: IntentID, reason: TerminalReason, limit: RefusalLimit? = nil) {
         self.intent = intent
         self.reason = reason
+        self.limit = limit
     }
 }
 
