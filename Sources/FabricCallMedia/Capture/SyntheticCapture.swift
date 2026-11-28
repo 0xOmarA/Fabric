@@ -44,6 +44,8 @@ final class SyntheticCapture {
     let previewLayer: CALayer = {
         let layer = CALayer()
         layer.contentsGravity = .resizeAspectFill
+        // The drawn frame's alpha is its grey: on black its dark cells read dark, as the receiving side shows them.
+        layer.backgroundColor = CGColor(gray: 0, alpha: 1)
         return layer
     }()
 
