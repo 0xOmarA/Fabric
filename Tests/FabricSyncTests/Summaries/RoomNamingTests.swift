@@ -33,6 +33,30 @@ struct RoomNamingTests {
         #expect(audit.isEmpty, "\(row): \(audit)")
     }
 
+    /// An invitation that ends before the user joined (withdrawn or declined) keeps naming its room by the name its
+    /// stripped state gave: the conversation still shown once it ended reads its name, not an opaque ID (C-380: the
+    /// invite's stripped state was deleted on the way out of invited, and a room never joined has no stored name).
+    @Test func aWithdrawnInvitationKeepsTheRoomsName() async throws {
+        // Arrange
+        let fixture = try await SummaryFixture.make()
+        let room = RoomID.make("withdrawn")
+        try await fixture.invite(
+            room,
+            stripped: [
+                #"{"type":"m.room.name","state_key":"","sender":"@bob:example.org","content":{"name":"Budget review"}}"#,
+                #"{"type":"m.room.member","state_key":"@me:example.org","sender":"@bob:example.org","content":{"membership":"invite"}}"#,
+            ])
+        let invited = try await fixture.summary(room)
+
+        // Act
+        try await fixture.leave(room, [try SummaryState.member(TestMember("@me:example.org", "leave", name: "Me"), in: room)])
+        let left = try await fixture.summary(room)
+
+        // Assert
+        #expect(invited?.displayName == .named(UserText("Budget review")), "\(String(describing: invited?.displayName))")
+        #expect(left?.displayName == .named(UserText("Budget review")), "\(String(describing: left?.displayName))")
+    }
+
     /// A former direct room the user is invited to again has neither a name nor an avatar, and its other member
     /// is still stored: the invitation names the room, and the other member's avatar is the room's, because the
     /// members are read whenever no name or alias names the room.
