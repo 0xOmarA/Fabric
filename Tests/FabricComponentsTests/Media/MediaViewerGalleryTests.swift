@@ -318,6 +318,33 @@ struct MediaViewerGalleryTests {
         }
     }
 
+    /// Try Again in the failure state takes the viewer's text colour, as its other controls do, so its words read on the
+    /// dark stage in light and dark (N28L-1: its title kept the default ink and was drawn black on the stage, 1.9:1).
+    /// Mistake: Try Again left out of the controls the viewer inks; its title drawn in another colour.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func tryAgainReadsOnTheDarkStage(_ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let viewer = Self.makeViewer()
+        viewer.frame = CGRect(x: 0, y: 0, width: 760, height: 480)
+        viewer.increasesContrast = appearance.increasedContrast
+        let content = MediaViewerContent(
+            name: "picture.png", subtitle: "Aster · 09:00", accessibilityLabel: "Picture viewer", caption: nil, size: CGSize(width: 616, height: 440),
+            isImage: true, failureTitle: "Couldn't load this picture", actions: [.save], zoomLabel: { _ in "Fitted" }, placeLabel: { "\($0) of \($1)" })
+
+        // Act
+        viewer.show(content, preview: nil, position: 1, count: 1, hasPrevious: false, hasNext: false)
+        viewer.display(.failed(reason: Self.explanation, canRetry: true))
+        viewer.layoutSubtreeIfNeeded()
+        let button = viewer.retryButton
+        let title = try AttributedString(button.attributedTitle, including: \.appKit)
+        let titleInk = title.runs.first?.appKit.foregroundColor
+
+        // Assert
+        #expect(!viewer.retry.isHidden)
+        #expect(button.contentTintColor == .white, "\(String(describing: button.contentTintColor))")
+        #expect(titleInk == .white, "\(String(describing: titleInk))")
+    }
+
     /// Installs the production view with neutral render inputs and the C71 failure veil token.
     static func makeViewer() -> MediaViewerPane {
         MediaViewerPane(

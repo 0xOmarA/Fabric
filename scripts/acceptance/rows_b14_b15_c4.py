@@ -366,6 +366,16 @@ def b14(t: Row) -> None:
             t.wait(f"the space browser's row of “{name}”", lambda: row_named(app, name), 60)
         t.note(f"the space browser lists the space's room “{child_name}”, its subspace “{sub_name}” and the "
                f"subspace's room “{grand_name}”, as the server's hierarchy does")
+        # The subspace's room sits under a group named after the subspace, below the space's own rows (C-155).
+        groups = [n for n in app.tree() if n["role"] == "AXDisclosureTriangle"]
+        sub_group = next((n for n in groups if label_of(n).startswith(f"{sub_name},")), None)
+        t.check(sub_group is not None, f"the space browser draws a group named after the subspace “{sub_name}”; its groups: "
+                f"{[label_of(n) for n in groups]}")
+        grand_row, child_row = row_named(app, grand_name), row_named(app, child_name)
+        if sub_group and grand_row and child_row and all(n.get("frame") for n in (sub_group, grand_row, child_row)):
+            t.check(child_row["frame"][1] < sub_group["frame"][1] < grand_row["frame"][1],
+                    f"“{grand_name}” sits under the group “{sub_name}”, and the space's own “{child_name}” above it "
+                    f"(tops {child_row['frame'][1]}, {sub_group['frame'][1]}, {grand_row['frame'][1]})")
         t.check(bob.membership(child, alice.user_id) is None,
                 f"before Join the server shows no membership of alice in “{child_name}”")
         press_in_row(t, app, child_name, "Join")

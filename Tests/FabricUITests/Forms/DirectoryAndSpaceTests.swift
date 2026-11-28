@@ -5,6 +5,7 @@ import FabricCore
 import FabricPresentation
 import FabricProtocol
 import FabricStore
+import FabricStrings
 import FabricSync
 import FabricWork
 import FabricTestTime
@@ -581,6 +582,80 @@ struct DirectoryAndSpaceTests {
         #expect(queued.trailingTitles.isEmpty, "\(queued.trailingTitles)")
         #expect(joined.metaText.contains(FormsCopy.joined), "\(joined.metaText)")
         #expect(model.state.notice == .joinedAll(JoinAllReport(joined: 1, queued: 1)))
+    }
+
+    /// A subspace's rooms sit under a group of their own named after the subspace, after the space's own group (a deeper
+    /// one named with the subspaces above it); the subspace itself stays a row of its parent's group, and collapsing one
+    /// group leaves the others drawn (C-155: every child sat under the space's one group, so a subspace's rooms read as
+    /// the space's own and the subspace as a plain row).
+    /// Mistake: a subspace's rooms under the space's group; no group for a subspace, or one without its parents' names;
+    /// collapsing one group hiding another's rooms.
+    @Test func aSubspacesRoomsSitUnderAGroupOfTheirOwn() async throws {
+        // Arrange
+        let space = Self.id("!space:example.org")
+        let research = Self.id("!research:example.org")
+        let child = { (id: String, name: String, parent: RoomId, isSpace: Bool) in
+            SpaceChild(id: Self.id("!\(id):example.org"), name: UserText(name), topic: nil, memberCount: 2, isSpace: isSpace, joined: false, parent: parent)
+        }
+        let walk = [
+            child("general", "General", space, false), child("research", "Research", space, true), child("lab", "Lab", research, false),
+            child("papers", "Papers", research, true), child("drafts", "Drafts", Self.id("!papers:example.org"), false), child("random", "Random", space, false),
+        ]
+        var script = ScriptedRoomGateways.Script()
+        script.children = { _ in .page(SpaceChildrenPage(children: walk, nextBatch: nil)) }
+        let model = SpaceExplorerModel(space: space, browser: ScriptedRoomGateways(script), time: ManualTimeSource().timeSource)
+        let page = SpaceBrowserPageController(model: model, spaceName: "Work", topic: nil)
+        _ = page.view
+        model.load()
+        await model.settled()
+        page.view.layoutSubtreeIfNeeded()
+        let groups = { page.groupHeaders.map { $0.accessibilityLabel() ?? "" } }
+        let rows = { page.roomRows.map(\.room) }
+
+        // Act
+        let drawn = (groups: groups(), rows: rows())
+        let researchGroup = try #require(page.groupHeaders.dropFirst().first, "\(drawn)")
+        researchGroup.onClick?()
+        let researchCollapsed = (groups: groups(), rows: rows())
+
+        // Assert
+        #expect(drawn.groups == ["Work, expanded", "Research, expanded", "Research › Papers, expanded"], "\(drawn.groups)")
+        #expect(drawn.rows == ["!general:example.org", "!research:example.org", "!random:example.org", "!lab:example.org", "!papers:example.org",
+                               "!drafts:example.org"], "\(drawn.rows)")
+        #expect(researchCollapsed.groups == ["Work, expanded", "Research, collapsed", "Research › Papers, expanded"], "\(researchCollapsed.groups)")
+        #expect(researchCollapsed.rows == ["!general:example.org", "!research:example.org", "!random:example.org", "!drafts:example.org"],
+                "\(researchCollapsed.rows)")
+    }
+
+    /// A person who may add conversations to the space finds Add Conversations… in the browser's footer, also when no
+    /// row offers Join and when the space has no conversations yet, and pressing it asks for the space's picker; anyone
+    /// else sees no such button, and no footer when nothing can be joined (C-156: the browser offered Remove from Space
+    /// but no way to add, and a moderator of a space with nothing to join had no footer at all).
+    /// Mistake: the button missing for a moderator, shown to others, hidden with the footer when nothing is joinable, or
+    /// pressing it doing nothing.
+    @Test func aModeratorFindsAddConversationsInTheFooter() async throws {
+        // Arrange
+        let space = Self.id("!space:example.org")
+        var script = ScriptedRoomGateways.Script()
+        script.children = { _ in .page(SpaceChildrenPage(children: [Self.child(1, joined: true)], nextBatch: nil)) }
+        let model = SpaceExplorerModel(space: space, browser: ScriptedRoomGateways(script), time: ManualTimeSource().timeSource)
+        let page = SpaceBrowserPageController(model: model, spaceName: "Work", topic: nil)
+        _ = page.view
+        model.load()
+        await model.settled()
+        var asked = 0
+        let footer = { (shown: page.footerShows, add: page.addConversationsButton.map { !$0.isHidden && $0.title == L10n.detailsAddConversations() } ?? false) }
+
+        // Act
+        let member = footer()
+        page.addConversations = { asked += 1 }
+        let moderator = footer()
+        page.addConversationsButton?.performClick(nil)
+
+        // Assert
+        #expect(!member.shown && !member.add, "\(member)")
+        #expect(moderator.shown && moderator.add, "\(moderator)")
+        #expect(asked == 1)
     }
 
     /// A failed load keeps the children and names the reason, and nothing is left running.

@@ -110,6 +110,9 @@ nonisolated package enum SetupLayout: Sendable, Equatable {
     /// header; the kicker, the title and the lead at the column's leading edge; the buttons on one row at the leading
     /// edge, the primary first and the leading button ("Skip this step") last.
     case step
+    /// The sheet of an operation in Settings (V1N-2), drawn as every other Settings sheet: no header, the sheet's 22 pt
+    /// title and 13 pt body at the leading edge, and Cancel and a compact primary on one row at the trailing edge.
+    case sheet
 }
 
 /// What a page shows over its title (3.22.2): the app icon on step 1, the server's tile on every later page about a

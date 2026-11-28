@@ -105,10 +105,11 @@ nonisolated package struct PollCard: Equatable {
         return TimelineRowLines.measure(item.question.revealForDisplay(), font: RowLineStyle.pollQuestion.font) > available ? 2 : 1
     }
 
-    /// The card's height in a text column of `textWidth`.
-    package static func height(of item: PollItem, textWidth: CGFloat) -> CGFloat {
+    /// The card's height in a text column of `textWidth` for a reader whose `voting` it is: the answers' choice marks a
+    /// reader who may vote sees narrow their words, which may wrap where they would not without them (N28F-2).
+    package static func height(of item: PollItem, textWidth: CGFloat, voting: PollVoting = .denied) -> CGFloat {
         let width = width(in: textWidth)
-        let card = PollCard(item: item, voting: .denied, locale: .current)
+        let card = PollCard(item: item, voting: voting, locale: .current)
         let options = item.answers.reduce(CGFloat(0)) { height, answer in
             height + card.resultRow(answer.id, text: answer.text.revealForDisplay(), inner: width - 2 * padding).layout.height
         } + CGFloat(max(item.answers.count - 1, 0)) * optionGap
@@ -121,7 +122,7 @@ nonisolated package struct PollCard: Equatable {
     package func draw(top: CGFloat, textWidth: CGFloat, into drawing: inout RowDrawing) {
         let leading = TimelineRowMetrics.textLeading
         let width = Self.width(in: textWidth)
-        let box = NSRect(x: leading, y: top, width: width, height: Self.height(of: item, textWidth: textWidth))
+        let box = NSRect(x: leading, y: top, width: width, height: Self.height(of: item, textWidth: textWidth, voting: voting))
         drawing.marks.append(RowMark(frame: box, shape: .rounded(radius: 8, fill: .cardBackground, edge: .hairline)))
         let inner = box.width - 2 * Self.padding
         let x = box.minX + Self.padding

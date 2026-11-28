@@ -2,8 +2,22 @@ internal import FabricComponents
 internal import FabricPlatform
 internal import FabricPresentation
 internal import FabricStrings
-internal import Foundation
+package import Foundation
 internal import SwiftUI
+
+/// What a saved report's buttons do (C-137): attach it to a new email, or show it in Finder.
+package struct LogReportActions {
+    /// Opens a new email with the file attached.
+    let email: (URL) -> Void
+    /// Selects the file in Finder.
+    let reveal: (URL) -> Void
+
+    /// Actions of their parts.
+    package init(email: @escaping (URL) -> Void, reveal: @escaping (URL) -> Void) {
+        self.email = email
+        self.reveal = reveal
+    }
+}
 
 /// The menu action that opened the log form.
 nonisolated package enum LogExportPurpose: Equatable, Sendable {
@@ -24,8 +38,19 @@ nonisolated package enum LogExportCopy {
     package static let title = "Export Logs"
     /// The name of the reporting sheet.
     package static let reportTitle = "Report a Problem"
-    /// Explains what happens after the report file is saved.
-    package static let reportContinuation = "After saving, review the file in Finder. You choose whether and where to share it."
+    /// What Report a Problem is for and what follows the save (C-137).
+    package static let reportContinuation = "Save a report, then email it to whoever helps you with Fabric and say what you were doing when it went wrong. You choose whether and where to send it."
+    /// Report a Problem's button.
+    package static let reportButton = "Save Report…"
+    /// Email Report…: a new email with the saved report attached.
+    package static let emailReport = "Email Report…"
+    /// Show in Finder: the saved report selected in Finder.
+    package static let showInFinder = "Show in Finder"
+
+    /// What a saved report says, with what to do next.
+    package static func reportSaved(file: String) -> String {
+        "Saved \(file). Email it to whoever helps you with Fabric and say what you were doing when it went wrong."
+    }
     /// Explanation of what is exported: the period, and what the file can and cannot hold.
     package static var explanation: String { L10n.settingsLogExportExplanation() }
     /// Progress text.
@@ -59,20 +84,26 @@ struct LogExportRows: View {
     let chooser: any FileChoosing
     /// Which command opened the form.
     let purpose: LogExportPurpose
+    /// What a saved report's buttons do; Report a Problem only.
+    let report: LogReportActions?
     /// The window the rows are in, which the save panel is a sheet on.
     @State private var host = HostWindow()
 
     /// Keeps the same save flow in Settings and in both Help commands.
-    init(model: LogExportModel, chooser: any FileChoosing, purpose: LogExportPurpose = .export) {
+    init(model: LogExportModel, chooser: any FileChoosing, purpose: LogExportPurpose = .export, report: LogReportActions? = nil) {
         self.model = model
         self.chooser = chooser
         self.purpose = purpose
+        self.report = report
     }
 
-    /// Pairs the export's disclosure with the reporting command's Finder continuation.
+    /// The export's disclosure, followed on Report a Problem by what the report is for until a report is saved, whose own
+    /// line then says it, so the sentence never shows twice.
     private var explanation: String {
         let disclosure = LogExportCopy.explanation
-        return purpose == .report ? disclosure + " " + LogExportCopy.reportContinuation : disclosure
+        guard purpose == .report else { return disclosure }
+        if case .finished(_, .written) = model.state { return disclosure }
+        return disclosure + " " + LogExportCopy.reportContinuation
     }
 
     /// Fits the same disclosure under the current action or its result.
@@ -80,11 +111,21 @@ struct LogExportRows: View {
         FormExplainedControl(placement: placement) {
             switch model.state {
             case .idle:
-                PrefsButtonRow([PrefsButton(LogExportCopy.button) { model.begin(chooser: chooser, on: host.window) }])
+                PrefsButtonRow([PrefsButton(purpose == .report ? LogExportCopy.reportButton : LogExportCopy.button) { model.begin(chooser: chooser, on: host.window) }])
             case .exporting(_, let share):
                 VStack(alignment: .leading, spacing: SheetShellMetrics.exportBarGap) {
                     PrefsStatusLine(LogExportCopy.exporting)
                     LogExportBar(share: share)
+                }
+            case .finished(let url, .written) where purpose == .report:
+                VStack(alignment: .leading, spacing: PrefsStatusLine.buttonGap) {
+                    PrefsStatusLine(LogExportCopy.reportSaved(file: url.lastPathComponent))
+                    if let report {
+                        PrefsButtonRow([
+                            PrefsButton(LogExportCopy.emailReport) { report.email(url) },
+                            PrefsButton(LogExportCopy.showInFinder) { report.reveal(url) },
+                        ])
+                    }
                 }
             case .finished(let url, let result):
                 PrefsStatusLine(LogExportCopy.result(result, file: url.lastPathComponent), button: PrefsButton(LogExportCopy.done) { model.dismiss() })

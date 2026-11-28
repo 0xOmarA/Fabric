@@ -528,7 +528,7 @@ extension MentionsListViewController: NSTableViewDataSource, NSTableViewDelegate
             askForMore()
             let end = MentionsEndCell(
                 line: line, font: footerFont, ink: FabricColor.color(.metaText),
-                retryTitle: serverRetryAvailable ? L10n.mentionsOlderRetry() : nil)
+                retryTitle: serverRetryAvailable ? L10n.mentionsOlderRetry() : nil, retryInk: FabricColor.color(.link))
             end.retry.target = self
             end.retry.action = #selector(retryOlder(_:))
             return end

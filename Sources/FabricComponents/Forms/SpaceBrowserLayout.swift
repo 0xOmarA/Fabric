@@ -7,6 +7,8 @@ package enum SpaceBrowserLayout {
     package static let flatRadius: CGFloat = 0
     /// Gap between the page's group, notice and pagination rows.
     package static let groupGap: CGFloat = 12
+    /// The gap between Add Conversations… and Join All in the footer band (C-156).
+    package static let footerActionGap: CGFloat = 12
     /// The grouped list's standard row height.
     package static let rowHeight: CGFloat = 28
     /// The group's continuous selection corners.

@@ -206,7 +206,8 @@ package final class FieldView: WindowFieldSurface, FieldDrawer {
         if let scrim = subviews.last(where: { $0 is ModalScrimView || $0 is MediaViewerView }) {
             return [scrim]
         }
-        return super.accessibilityChildren()
+        // A split divider's stop is read inside its split group (K7), not beside it.
+        return super.accessibilityChildren()?.filter { ($0 as? SplitDividerFocusStop)?.accessibilityHost == nil }
     }
 
     /// A view placed above or below another while a page covers the field waits under the page in that place among the

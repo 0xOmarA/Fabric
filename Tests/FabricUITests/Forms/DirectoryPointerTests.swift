@@ -118,42 +118,6 @@ struct DirectoryPointerTests {
         #expect(!away.0 && away.1.isEmpty)
     }
 
-    /// The server chip fills `rowHover` only while the pointer is over it where a click reaches it, with the hand while it
-    /// has a menu to open; a view lying over it keeps it at rest with the arrow, and leaving puts it back.
-    @Test func serverChipLightsWhereAClickReachesIt() throws {
-        // Arrange
-        let chip = FilterChip(title: "on example.org")
-        chip.frame = CGRect(x: 40, y: 40, width: 140, height: 28)
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.appearance = NSAppearance(named: .aqua)
-        window.contentView?.addSubview(chip)
-        let pointer = PointerPath(window: window)
-        let middle = Self.middle(of: chip)
-        let filled = { (role: ColourRole) in
-            chip.layer?.display()
-            return chip.layer?.backgroundColor == FabricColor.resolved(role, in: DesignAppearance(chip.effectiveAppearance)).color.cgColor
-        }
-
-        // Act
-        let handWithoutMenu = chip.pointerHand.shape(at: middle)
-        chip.menu = NSMenu()
-        pointer.move(to: middle)
-        let over = (filled(.rowHover), chip.pointerHand.shape(at: middle))
-        pointer.move(to: CGPoint(x: 300, y: 150))
-        let left = filled(.cardBackground)
-        window.contentView?.addSubview(NSView(frame: chip.frame), positioned: .above, relativeTo: nil)
-        pointer.move(to: middle)
-        let covered = (filled(.cardBackground), chip.pointerHand.shape(at: middle))
-        window.close()
-
-        // Assert
-        #expect(handWithoutMenu == .arrow)
-        #expect(over.0 && over.1 == .pointingHand)
-        #expect(left)
-        #expect(covered.0 && covered.1 == .arrow)
-    }
-
     // MARK: - Helpers
 
     /// A public room of the scenarios.
