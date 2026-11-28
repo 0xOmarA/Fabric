@@ -288,6 +288,38 @@ struct RoomBrowserCompositionTests {
         #expect(joins == 0 && knocks == 0)
     }
 
+    /// A summary the server refuses for good (the room is not there, or not for this account) keeps the listed room and
+    /// says why with no Try Again, which could only be refused again; one the server could not answer offers Try Again
+    /// (C-299: a 403 offered Try Again under "You can't preview this conversation"). Fails if a refusal offers Try Again,
+    /// if a failed answer does not, or if the listed room leaves the page.
+    @Test(arguments: [(403, "M_FORBIDDEN", false), (404, "M_NOT_FOUND", false), (503, "M_UNKNOWN", true)])
+    func aRefusedSummaryOffersTryAgainOnlyWhenItMayHelp(_ status: Int, _ code: String, _ retries: Bool) async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let body = #"{"errcode":"\#(code)","error":"refused"}"#
+        open.scene.transport.answerOnce(.get, Self.summaryPath, status: status, body: body)
+        open.scene.transport.answerOnce(.get, Self.unstablePath, status: status, body: body)
+        open.window.perform(.joinRoom)
+        let directory = try #require(open.window.directoryPage)
+        let row = try await Self.firstResult(in: directory, open: open)
+
+        // Act
+        #expect(row.accessibilityPerformPress())
+        let page = try #require(open.window.roomPreviewPage)
+        await open.scene.settle {
+            if case .showing(let preview) = page.model.state { return preview.summaryFailure != nil }
+            return false
+        }
+        open.window.window?.layoutIfNeeded()
+        let kept = page.shownLines.contains("Directory Room")
+        let offered = FirstClickTests.views(of: FormButton.self, in: page.view).contains { $0.title == FormsCopy.tryAgain }
+        await open.close()
+
+        // Assert
+        #expect(kept)
+        #expect(offered == retries, "\(status): Try Again \(offered ? "offered" : "not offered")")
+    }
+
     /// Sends Escape through the shell’s ordinary event handler.
     private static func pressEscape(in window: NSWindow) {
         let event = NSEvent.keyEvent(

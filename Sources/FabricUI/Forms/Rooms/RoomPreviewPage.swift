@@ -215,7 +215,7 @@ package final class RoomPreviewPageController: NSViewController {
             subtitle.stringValue = target.rawValue
             lines.append(target.rawValue)
             let line = Self.words(failure)
-            views.append(retryLine(line))
+            views.append(failureLine(failure))
             lines.append(line)
             showFooter(nil)
         case .showing(let preview):
@@ -259,7 +259,7 @@ package final class RoomPreviewPageController: NSViewController {
             }
             if let failure = preview.summaryFailure {
                 let line = Self.words(failure)
-                views.append(retryLine(line))
+                views.append(failureLine(failure))
                 lines.append(line)
             } else if preview.followFailed {
                 let line = L10n.roomPreviewMessagesUnavailable()
@@ -429,6 +429,16 @@ package final class RoomPreviewPageController: NSViewController {
         case .notAllowed: L10n.roomPreviewNotAllowed()
         case .unavailable: L10n.roomPreviewLookupUnreachable()
         case .refused: L10n.roomPreviewLookupRefused()
+        }
+    }
+
+    /// The line saying why the room's lookup failed: with Try Again when trying again may help (the server could not
+    /// answer, or answered with another refusal), without it when the server said the room is not there or not for this
+    /// account, which a retry could only hear again (C-299).
+    private func failureLine(_ failure: RoomPreviewFailure) -> FormWeatherLine {
+        switch failure {
+        case .unavailable, .refused: retryLine(Self.words(failure))
+        case .notFound, .notAllowed: FormWeatherLine(Self.words(failure))
         }
     }
 
