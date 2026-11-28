@@ -559,13 +559,17 @@ def background_unlisted(t: Row, interface, agent: int) -> None:
 
     - While the interface the click started runs, LaunchServices lists no application for the background part.
     - The interface quits; with the background part running on alone, LaunchServices still lists none for it.
-    - The Dock, with the agent job tied the way the shipping app ties it: the runner's job is stopped and the copy is
-      launched to load its own (`Row.launch(own_agent_job=True)`); it runs 10 s, quits, and with that agent running on,
-      the Dock's tree holds no item of the bundle within 10 s. The job is then stopped at once, well before macOS
-      records a copy whose agent outlives it by about 30 s as an app with background activity. (A job the runner loads,
-      as every row's is, never keeps the tile, and neither does a copy that quits about a second after its launch,
-      before its agent has started: neither can measure the fix. Measured on test copies on 2026-11-13: runner's job,
-      tile gone at Quit 2 of 2; own job quit at once, gone 3 of 3; own job after 10 s, kept 10 s of 10, 4 of 4.)
+    - The Dock, with the background part's job loaded by another process than the interface, as Service Management
+      loads the shipping app's (the runner's job, every row's): within 10 s of the interface's Quit, with that agent
+      running on, the Dock's tree holds no item of the bundle.
+    - Evidence only, never a condition (the lead's decision of 2026-11-13, `.build/acceptance-defects/
+      e4-requirement-agent-no-application.md`; the frame helper's of 2026-11-28, DECISIONS.md "Frame E4 point 3"): the
+      runner's job is stopped and the copy is launched to load its own with `launchctl` from its own process
+      (`Row.launch(own_agent_job=True)`), a path only a test copy takes; it runs 10 s and quits, and the Dock is read for
+      10 s with that agent running on. A job loaded by the interface's own process is tied to it, and the Dock kept the
+      tile for as long as that agent ran (2026-11-13: kept 10 s of 10, 4 of 4; 2026-11-28: 1128-065908-7933). The job
+      is then stopped at once, well before macOS records a copy whose agent outlives it by about 30 s as an app with
+      background activity.
 
     Fails on the app as of 2026-11-13: LaunchServices lists the background part as BackgroundOnly, and with the copy's
     own agent job the Dock kept the bundle's tile "running" after Quit for as long as the agent ran (test copies with
@@ -574,6 +578,11 @@ def background_unlisted(t: Row, interface, agent: int) -> None:
     import kit
     beside = launch_services_type(agent)
     took = interface.quit(timeout=120)
+    quit_at = time.monotonic()
+    runner_tile = True
+    while runner_tile and time.monotonic() - quit_at < 10:
+        time.sleep(1)
+        runner_tile = notify.dock_badge(t) is not None
     t.wait("the background part to hold the account store alone", lambda: set(t.store_writers()) == {agent}, 60)
     alone = launch_services_type(agent)
     kit.bootout(t.instance.label)
@@ -592,13 +601,17 @@ def background_unlisted(t: Row, interface, agent: int) -> None:
     tied_runs = t.agent_pid() == tied
     kit.bootout(t.instance.label)
     stopped = time.monotonic() - quit_at
-    t.check(not beside and not alone and not tied_type and not tile,
+    t.note(f"point 3, evidence only (a job the copy's own process loaded, a path only test copies take): with that job "
+           f"(pid {tied}, {'running' if tied_runs else 'gone'}) the Dock's tree "
+           f"{'still held an item of the bundle 10 s after Quit' if tile else 'held no item of the bundle after Quit'}"
+           f" (job stopped {stopped:.0f} s after the quit)")
+    t.check(not beside and not alone and not tied_type and not runner_tile,
             f"point 3: LaunchServices lists the background part (pid {agent}) as “{beside or 'no application'}” beside "
             f"the interface and as “{alone or 'no application'}” alone after the interface quit {took:.1f} s after "
-            f"Quit; with the copy's own agent job (pid {tied}, {'running' if tied_runs else 'gone'}, listed as "
-            f"“{tied_type or 'no application'}”) the Dock's tree "
-            f"{'still held an item of the bundle 10 s after Quit' if tile else 'held no item of the bundle after Quit'}"
-            f" (job stopped {stopped:.0f} s after the quit); expected: no application listed and no item")
+            f"Quit, and the copy's own job's agent (pid {tied}) as “{tied_type or 'no application'}”; with the runner's "
+            f"job running on, the Dock's tree "
+            f"{'still held an item of the bundle 10 s after Quit' if runner_tile else 'held no item of the bundle within 10 s of Quit'}"
+            f"; expected: no application listed and no item")
 
 
 @row("E4", "A click opens the room, also when only the agent runs: the click starts a new interface, which opens the "
