@@ -26,6 +26,8 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct SendStatesRenders {
     /// Noor's message the others read.
+    /// The later own message nobody has read (C-120's zero-receipt end state).
+    static let unseenText = "One more note before I go"
     static let sentText = "Pushed the new sidebar spacing, have a look when you can"
     /// Noor's message the server refuses.
     static let failedText = "Notes from the review are in the doc"
@@ -106,10 +108,11 @@ struct SendStatesRenders {
                 window.closeThread()
             }
 
+            let unseen = try await sends.sendAndPlace(Self.unseenText, thread: .main, shownIn: window.timeline)
             let other = try #require(Self.otherMessage(before: sent, in: window.timeline))
             var menus: [MenuRun] = []
             var menuUsedUp = false
-            for (event, state) in [(sent, "menu-own"), (other, "menu-others")] {
+            for (event, state) in [(sent, "menu-own"), (other, "menu-others"), (unseen, "menu-own-unseen")] {
                 await scene.operate("scene.hover") {
                     ActionsRenders.row(of: event, in: window.timeline)?.setHovering(true)
                 }
@@ -204,7 +207,9 @@ struct SendStatesRenders {
         }
 
         // Assert
-        #expect(run.value.outputs.count == 7 * RenderSet.a.appearances.count)
+        #expect(run.value.outputs.count == 8 * RenderSet.a.appearances.count)
+        let unseenMenu = run.value.menus.count > 2 ? run.value.menus[2].lastSection : []
+        #expect(unseenMenu.last?.title == L10n.actionsMenuNotSeenYet(), "\(unseenMenu.map(\.title))")
         #expect(run.value.menuUsedUp)
         for output in run.value.outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
@@ -236,7 +241,7 @@ struct SendStatesRenders {
             #expect(!shown.contains { $0.hasPrefix("Delivered") || $0.hasPrefix("Read ") || $0 == L10n.timelineSending() }, "\(shown)")
         }
         let own = run.value.menus.first?.lastSection ?? []
-        let others = run.value.menus.last?.lastSection ?? []
+        let others = run.value.menus.count > 1 ? run.value.menus[1].lastSection : []
         let ownTitles = own.map { Self.withoutIsolates($0.title) }
         let otherTitles = others.map(\NSMenuItem.title)
         #expect(ownTitles.first?.hasPrefix("Delivered ") == true, "\(ownTitles)")
