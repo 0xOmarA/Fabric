@@ -195,6 +195,28 @@ struct ConversationHeaderViewTests {
     }
 
     /// Choosing Threads keeps Threads selected while the same conversation is shown again, and another conversation
+    /// Below 480 pt the tabs draw their glyphs alone, named by their tooltips, but a lone Messages tab (an invitation, a
+    /// conversation that offers no other tab) keeps its word, as there is room for it (N28M-5: a black round glyph under
+    /// the title naming nothing).
+    /// Mistake: the lone tab drawn as a glyph alone at a narrow width.
+    @Test func aLoneTabKeepsItsWordWhereSeveralWouldBeGlyphs() {
+        // Arrange
+        let lone = ConversationHeaderView()
+        lone.frame = CGRect(x: 0, y: 0, width: 400, height: ConversationHeaderView.height)
+        let several = ConversationHeaderView()
+        several.frame = CGRect(x: 0, y: 0, width: 400, height: ConversationHeaderView.height)
+
+        // Act
+        lone.show(Self.room("!invite", tabs: .messagesOnly))
+        lone.layoutSubtreeIfNeeded()
+        several.show(Self.room("!room"))
+        several.layoutSubtreeIfNeeded()
+
+        // Assert
+        #expect(lone.tabs[0].toolTip == nil, "the lone Messages tab is drawn as a glyph named only by its tooltip")
+        #expect(several.tabs[0].toolTip != nil, "several tabs below 480 pt draw their glyphs alone")
+    }
+
     /// shows its Messages tab; a header offering only Messages (an invite) selects Messages, with the underline under it.
     @Test func headerTabsGoBackToMessagesForAnotherConversation() throws {
         // Arrange

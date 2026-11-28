@@ -17,6 +17,9 @@ nonisolated package struct MenuCardViewport {
     /// The furthest scroll: the first row top at or past the overflow, so the list's top edge falls between two rows at
     /// the end too; the overflow itself when no row tops were given.
     private let end: CGFloat
+    /// The top of the last row that scrolls (not the pinned action), while the list overflows: revealing it scrolls to
+    /// `end`, so no fade says more rows lie below it.
+    private let lastScrollingTop: CGFloat?
 
     /// A viewport for the measured rows. A final action can pin together with its separator when the list overflows, and
     /// so can the rows above `pinnedHead` at the top (the lead's decision of 2026-11-24: a submenu shown in place keeps
@@ -56,6 +59,7 @@ nonisolated package struct MenuCardViewport {
             }
         }
         self.end = end
+        lastScrollingTop = overflows ? rowTops.filter { $0 < (pinned ?? listHeight) }.max() : nil
     }
 
     /// The portion of the host below the toolbar, in the host's own coordinates.
@@ -189,6 +193,8 @@ nonisolated package struct MenuCardViewport {
     /// The least scroll that reveals the entire row selected by keyboard.
     package func offset(revealing row: CGRect, from current: CGFloat) -> CGFloat {
         guard !isPinned(row) else { return offset(current) }
+        // The last row is revealed at the list's end, past its bottom padding, so the fade below goes (N28F-3).
+        if let lastScrollingTop, abs(row.minY - lastScrollingTop) <= 0.5 { return end }
         let clip = listClip
         if row.minY - clip.minY < current { return offset(row.minY - clip.minY) }
         return offset(max(current, row.maxY - clip.maxY))

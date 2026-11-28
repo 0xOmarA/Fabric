@@ -1205,7 +1205,9 @@ package final class ConversationHeaderView: NSView {
             }
             let selected = tab == markedTab
             (button as? HeaderTabButton)?.glyph = tab.glyph(selected: selected)
-            let compact = width < ConversationHeaderChrome.symbolOnlyTabWidth
+            // Below the width the tabs draw their glyphs alone, unless one tab shows by itself, whose word has room
+            // (N28M-5: a lone glyph under the title named nothing).
+            let compact = width < ConversationHeaderChrome.symbolOnlyTabWidth && HeaderTab.allCases.filter(shows).count > 1
             (button.cell as? HeaderTabCell)?.symbolOnly = compact
             button.toolTip = compact ? tab.label : nil
             button.sizeToFit()

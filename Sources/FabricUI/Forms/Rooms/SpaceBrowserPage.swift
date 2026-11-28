@@ -298,7 +298,7 @@ package final class SpaceBrowserPageController: NSViewController {
             }
         }
         if let notice = state.notice {
-            views.append(FormWeatherLine(RoomCopy.notice(notice)))
+            views.append(FormWeatherLine(RoomCopy.notice(notice), symbol: Self.mark(of: notice)))
         }
         for item in views {
             column.addArrangedSubview(item)
@@ -484,6 +484,15 @@ package final class SpaceBrowserPageController: NSViewController {
             row.menu = menu
         }
         return row
+    }
+
+    /// The mark of `notice`'s line: a check mark for a Join All that joined, or queued, every room it asked for, the
+    /// warning triangle for anything else (N28M-2: "Joined 5 rooms." under a triangle read as a failure).
+    static func mark(of notice: SpaceExplorerNotice) -> SymbolName {
+        guard case .joinedAll(let report) = notice, report.failed.isEmpty, report.unfinished.isEmpty else {
+            return .exclamationmarkTriangle
+        }
+        return .checkmark
     }
 
     /// A row's Remove from Space was chosen.

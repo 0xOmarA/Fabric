@@ -1207,7 +1207,7 @@ enum RecoveryKeySaveWords {
 
 /// The status strip above the encryption card: the confirmation with what the action loses and Cancel and Continue,
 /// "Working…" with Slack's spinner, or the result with Done.
-private struct EncryptionStatusStrip: View {
+struct EncryptionStatusStrip: View {
     /// What the strip says.
     let status: EncryptionStatus
     /// The running action's model.

@@ -844,6 +844,41 @@ struct ProfileCardCompositionTests {
         #expect(!intents.contains("sync.openDM"))
     }
 
+    /// A card opened for someone whose presence sync never reported and whose profile panel was never opened asks for both
+    /// as it opens: it shows the presence, the status message and the local time the server holds for them (C-431, C-337).
+    /// Mistake: the card drawn from what the window happens to hold, with no presence, status or Local Time.
+    @Test func cardAsksForPresenceAndLocalTimeItDoesNotHold() async throws {
+        // Arrange
+        let facts = try AccountPolicyCompositionTests.facts(versions: ["v1.16"])
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try ServerFactsRecord.record(facts, in: &txn)
+            }
+            try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
+        }
+        await open.waitUntilOwned()
+        open.scene.transport.answer(.get, "/_matrix/client/v3/profile/@alice:fabric.test", status: 200, body: #"{"displayname":"Alice Liddell","m.tz":"Asia/Tokyo"}"#)
+        open.scene.transport.answer(
+            .get, "/_matrix/client/v3/presence/@alice:fabric.test/status", status: 200, body: #"{"presence":"online","status_msg":"At the lake"}"#)
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        let tokyo = try #require(TimeZone(identifier: "Asia/Tokyo"))
+        let heldBefore = open.session.surface.ephemeral.snapshot().presence[AppScene.alice]
+
+        // Act
+        window.showProfileCard(of: AppScene.alice, in: open.session, at: CGPoint(x: 200, y: 300))
+        await open.scene.settle { window.details.card != nil }
+        let card = window.details.card?.content
+        let expected = MainWindowController.localTime(in: .shared(tokyo), at: TimeFormatter.date(of: window.parts.echoClock.now()), locale: window.parts.locale)
+        await open.close()
+
+        // Assert
+        #expect(heldBefore == nil)
+        #expect(card?.presence == .online)
+        #expect(card?.status == "At the lake")
+        #expect(card?.localTime != nil && card?.localTime == expected?.time)
+    }
+
     /// A guest receives no presence (owner decision 13): Alice's online report shows no dot and no status on the
     /// guest's card, which offers no Message either.
     @Test func guestCardShowsNoPresence() async throws {

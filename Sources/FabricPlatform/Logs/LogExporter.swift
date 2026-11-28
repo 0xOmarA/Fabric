@@ -1,6 +1,7 @@
 internal import FabricCore
 package import Foundation
 package import OSLog
+internal import Synchronization
 
 /// "Export Logs…" (backbone 7.6, PN 1.14): the subsystem's entries of the last 24 hours from the unified log,
 /// scanned for secrets and streamed to a file one line at a time, so memory stays bounded however many entries
@@ -69,6 +70,8 @@ package struct OSLogExporter: Sendable {
     /// `start`'s position, and every entry dated before `start` is still left out: the current process's store hands
     /// out all of the process's entries wherever the position is.
     @concurrent package func export(_ scope: LogScope, since start: Date, to destination: URL) async throws(LogExportError) -> LogExportSummary {
+        let reach = LogExportReach.current
+        let end = Date()
         let store = try Self.store(scope)
         let entries: AnySequence<OSLogEntry>
         do {
@@ -78,6 +81,7 @@ package struct OSLogExporter: Sendable {
         }
         return try LogExportFile.write(entries, scope: scope, to: destination) { entry in
             guard let log = entry as? OSLogEntryLog, log.date >= start else { return nil }
+            reach?.reached(log.date, from: start, to: end)
             return LogExportEntry(log)
         }
     }
@@ -244,6 +248,41 @@ package enum LogExportFile {
         }
         try writer.finish()
         return LogExportSummary(scope: scope, entries: count)
+    }
+}
+
+/// How far an export has read through its period, for the form's progress bar (V1N-14: a long read showed one still
+/// line for minutes). The store hands out entries in time order, so the date of the last entry read says what share of
+/// the period lies behind it. The export records into the reach of its task (`current`); the form reads `share` on its
+/// own clock.
+///
+/// ```swift
+/// let reach = LogExportReach()
+/// let outcome = await LogExportReach.$current.withValue(reach) { await exporter.export(to: file) }
+/// ```
+package final class LogExportReach: Sendable {
+    /// The reach the export running in this task records into, if a form follows it.
+    @TaskLocal package static var current: LogExportReach?
+
+    /// The share read, from 0 to 1, or nil before the first entry.
+    private let read = Mutex<Double?>(nil)
+
+    /// A reach with nothing read.
+    package init() {}
+
+    /// The share of the period read so far, nil before the first entry.
+    package var share: Double? {
+        read.withLock { $0 }
+    }
+
+    /// Records that the entries up to `date` of the period from `start` to `end` are read; the share never goes back.
+    package func reached(_ date: Date, from start: Date, to end: Date) {
+        let span = end.timeIntervalSince(start)
+        guard span > 0 else {
+            return
+        }
+        let share = min(max(date.timeIntervalSince(start) / span, 0), 1)
+        read.withLock { $0 = max($0 ?? 0, share) }
     }
 }
 

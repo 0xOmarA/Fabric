@@ -28,8 +28,9 @@ enum SyntheticFrameSource {
     /// Bytes per BGRA pixel.
     private static let bytesPerPixel = 4
 
-    /// A BGRA frame of `size` showing `counter` in the frame-counter picture.
-    static func pixelBuffer(counter: UInt16, size: FrameSize) throws(SyntheticFrameFailure) -> CVPixelBuffer {
+    /// A BGRA frame of `size` showing `counter` in the frame-counter picture, the bands that carry no bits filled with
+    /// `field`: grey, or white for the stand-in feed's bright shared window.
+    static func pixelBuffer(counter: UInt16, size: FrameSize, field: SyntheticField = .grey) throws(SyntheticFrameFailure) -> CVPixelBuffer {
         var created: CVPixelBuffer?
         let status = unsafe CVPixelBufferCreate(
             kCFAllocatorDefault, size.width, size.height, kCVPixelFormatType_32BGRA, nil, &created)
@@ -50,7 +51,7 @@ enum SyntheticFrameSource {
             let row = unsafe base.advanced(by: y * stride)
             let band = FrameCounterCode.band(ofRow: y, height: size.height)
             guard band < FrameCounterCode.codedBands else {
-                unsafe row.initializeMemory(as: UInt8.self, repeating: grey, count: size.width * bytesPerPixel)
+                unsafe row.initializeMemory(as: UInt8.self, repeating: field == .bright ? white : grey, count: size.width * bytesPerPixel)
                 continue
             }
             for column in 0..<FrameCounterCode.columns {
@@ -97,10 +98,20 @@ struct FrameSize: Sendable, Equatable {
     /// The size of synthetic call video: small enough that WebRTC sends it at full resolution from the first
     /// frame on loopback.
     static let synthetic = FrameSize(width: 320, height: 240)
+    /// The stand-in feed's shared window.
+    static let sharedScreen = FrameSize(width: 960, height: 600)
 }
 
 /// Why a synthetic frame could not be made.
 enum SyntheticFrameFailure: Error, Sendable, Equatable {
     /// Core Video refused to create or lock the buffer, with this status.
     case bufferUnavailable(CVReturn)
+}
+
+/// The field of a synthetic frame outside its coded bands.
+enum SyntheticField {
+    /// Mid grey: the frame counter's picture.
+    case grey
+    /// White: the stand-in feed's bright shared window.
+    case bright
 }

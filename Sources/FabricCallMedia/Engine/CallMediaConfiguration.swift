@@ -47,12 +47,17 @@ package struct CallMediaConfiguration: Sendable, Equatable {
     /// A bundle assembled for a test suite: no prompt, no device, no sound; the microphone is the silent device's tone.
     package static let suiteBundle = CallMediaConfiguration(captureAccess: .syntheticMicrophone, audio: .silent)
 
+    /// A suite bundle launched with the stand-in feed (`FABRIC_SUITE_FEED=stand-in`): as `suiteBundle`, and its camera and
+    /// screen send drawn frames instead of no video, so a look can see a call with video and a shared screen on one Mac
+    /// without a camera, a microphone, screen recording or a prompt.
+    package static let standInFeed = CallMediaConfiguration(captureAccess: .standInFeed, audio: .silent)
+
     /// Whether the engine would open the Mac's own devices: its speakers and microphone, or a camera or screen it asks
     /// access for.
     var opensSystemDevices: Bool {
         switch (audio, captureAccess) {
         case (.system, _), (_, .requestWhenNeeded): true
-        case (.silent, .neverRequest), (.silent, .syntheticMicrophone): false
+        case (.silent, .neverRequest), (.silent, .syntheticMicrophone), (.silent, .standInFeed): false
         }
     }
 }
@@ -80,6 +85,10 @@ package enum CaptureAccessPolicy: Sendable, Hashable {
     /// recording is a synthetic tone, so a sending audio track reads no microphone. Camera and screen become no video. A
     /// suite bundle's policy, whose calls must be heard by the suite's peer.
     case syntheticMicrophone
+    /// As `syntheticMicrophone`, and a camera becomes the frame counter's frames and a screen a drawn bright window
+    /// (`SyntheticPattern.sharedScreen`): a suite bundle with the stand-in feed, which never opens a camera, a microphone
+    /// or the screen and never asks.
+    case standInFeed
 }
 
 /// The audio devices a `WebRTCCallEngine`'s factory plays and records through (ES 1.6.6).

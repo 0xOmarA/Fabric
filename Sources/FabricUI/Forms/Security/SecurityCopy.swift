@@ -69,6 +69,8 @@ nonisolated package enum SecurityCopy {
     package static let copyRecoveryKey = "Copy"
     /// The field under a shown recovery key in which the person types its last group to confirm they saved it.
     package static let recoveryKeyLastGroup = "Last group of the key"
+    /// The title over a new recovery key shown in the main window's sheet (C-429).
+    package static let recoveryKeyShownTitle = "Your recovery key"
     /// Confirms the shown recovery key was saved; on once the field holds its last group.
     package static let recoveryKeySaved = "I Saved It"
     /// Under the last-group field once a whole group was typed that is not the key's last one (C-236).
@@ -204,7 +206,8 @@ nonisolated package enum SecurityCopy {
         case .recoverySecretsUseOtherKey: "That key is valid, but your secrets are protected by another key."
         case .noVerifierAvailable: "None of your devices can verify this one. Use your recovery key instead."
         case .peerUnknown: "Fabric does not know that device yet. Try again in a moment."
-        case .keyFileRejected: "That file is not a key export, or the passphrase is wrong."
+        case .keyFileRejected: "That file is not a key export. Choose the file you exported your message keys to."
+        case .keyPassphraseWrong: "That passphrase doesn't open this key export. Type the passphrase it was exported with."
         case .noIdentity: "Your account has no identity yet."
         case .noKeptRecoveryKey: "There is no recovery key to show: it was confirmed or replaced."
         case .identityStillPublishing:

@@ -240,10 +240,11 @@ nonisolated package enum AccountFormCopy {
     /// An address as the card shows it: a phone number, which the server lists as its international digits, with the
     /// "+" that makes it read as one (V1N-5: "447700900123"); an email as it is.
     package static func shown(_ address: String, kind: ContactKind?) -> String {
-        guard kind == .phone, !address.hasPrefix("+"), address.allSatisfy(\.isNumber) else {
+        let digits = address.hasPrefix("+") ? String(address.dropFirst()) : address
+        guard kind == .phone, !digits.isEmpty, digits.allSatisfy(\.isNumber) else {
             return address
         }
-        return "+" + address
+        return PhoneGrouping.grouped(digits)
     }
 
     /// What VoiceOver reads before an address of `kind`.

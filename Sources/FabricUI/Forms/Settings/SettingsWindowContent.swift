@@ -10,6 +10,58 @@ package typealias SettingsColumnMetrics = SettingsWindowMetrics
 /// A pane's rows as the composition hands them to the column.
 package typealias SettingsPaneBody = AnyView
 
+/// The display options' contrast the Settings window's SwiftUI draws with, following every change of the source (C-355:
+/// no view of the window was told it, so each pane drew its standard inks under Increase Contrast, and Appearance never
+/// said that a brought-in theme gives way to Fabric's high-contrast colours). Without a source it stays standard.
+///
+/// ```swift
+/// let columns = SettingsColumnsController(model: settings, content: content, contrast: SettingsContrast(options: parts.displayOptions)) {}
+/// ```
+@MainActor
+package final class SettingsContrast: Observable {
+    /// The observation of `contrast`.
+    private let registrar = ObservationRegistrar()
+    /// The contrast now.
+    private var stored: ContrastSetting
+    /// The source's calls; its handler holds the follower weakly, so a window that closed leaves only a no-op.
+    private var registration: DisplayOptionsRegistration?
+
+    /// Follows `options`' contrast, standard while there is none.
+    package init(options: DisplayOptionsSource?) {
+        stored = options?.options.contrast ?? .standard
+        registration = options?.observe { [weak self] changed in
+            self?.set(changed.contrast)
+        }
+    }
+
+    /// The display options' contrast.
+    package var contrast: ContrastSetting {
+        registrar.access(self, keyPath: \.contrast)
+        return stored
+    }
+
+    /// Records `contrast` when it changed.
+    private func set(_ contrast: ContrastSetting) {
+        guard contrast != stored else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.contrast) { stored = contrast }
+    }
+}
+
+/// `content` drawn in the Settings window's contrast, redrawn when it changes.
+struct SettingsContrastRoot<Content: View>: View {
+    /// The window's contrast.
+    let contrast: SettingsContrast
+    /// What draws in it.
+    let content: Content
+
+    /// `content` with the contrast in its environment.
+    var body: some View {
+        content.environment(\.fabricContrast, contrast.contrast)
+    }
+}
+
 /// What the content column draws for a pane: the composition supplies each pane's rows. Fabric ships no help book, so
 /// the header has no help button until one exists (owner decision 15: a control that cannot work is left out).
 @MainActor
@@ -36,11 +88,16 @@ package final class SettingsColumnsController: NSViewController {
     package let list: SettingsPaneListController
     /// The content column.
     package let column: NSViewController
+    /// The contrast the column and the window's header draw with.
+    package let contrast: SettingsContrast
 
-    /// The columns over `model` drawing `content`; Add Account… runs `addAccount`.
-    package init(model: SettingsModel, content: SettingsColumnContent, addAccount: @escaping () -> Void) {
+    /// The columns over `model` drawing `content` in `contrast`; Add Account… runs `addAccount`.
+    package init(
+        model: SettingsModel, content: SettingsColumnContent, contrast: SettingsContrast = SettingsContrast(options: nil), addAccount: @escaping () -> Void
+    ) {
         list = SettingsPaneListController(model: model, addAccount: addAccount)
-        let hosting = NSHostingController(rootView: SettingsColumnView(model: model, content: content))
+        self.contrast = contrast
+        let hosting = NSHostingController(rootView: SettingsContrastRoot(contrast: contrast, content: SettingsColumnView(model: model, content: content)))
         hosting.sizingOptions = []
         column = hosting
         super.init(nibName: nil, bundle: nil)
@@ -175,6 +232,8 @@ struct SettingsAccountHeaderView: View {
 struct SettingsModalHeader: View {
     /// Closes the window.
     let close: () -> Void
+    /// Whether the close × can close the window: not while a sheet is over it, which must end first (C-183).
+    var closeEnabled = true
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
@@ -188,6 +247,7 @@ struct SettingsModalHeader: View {
         } close: {
             FormTitleCloseButton(SettingsCopy.close, glyph: FabricSymbol.image(Self.closeSymbol) ?? NSImage(),
                                  ink: colour(.bodyText), style: PrefsPlainButtonStyle(), close: close)
+            .disabled(!closeEnabled)
         }
     }
 
@@ -230,15 +290,46 @@ package final class SettingsModalController: NSViewController {
     /// The header's height with its hairline.
     package static var headerHeight: CGFloat { SettingsWindowMetrics.headerHeight }
 
+    /// The header, kept to redraw its close × as a sheet comes and goes.
+    private var header: NSHostingView<AnyView>?
+    /// Whether the close × is on: not while a sheet is over the window (C-183).
+    private var closeEnabled = true
+    /// The window's sheet notices.
+    private var sheetObservations: [NotificationObservation] = []
+
     /// The header on top and the columns filling the rest.
     override package func loadView() {
         let root = NSView(frame: SettingsWindowLayout.initialFrame)
-        let close = close
-        let header = NSHostingView(rootView: SettingsModalHeader(close: { close() }).environment(\.prefsPointerCursor, pointerCursor))
+        let header = NSHostingView(rootView: headerView())
         header.sizingOptions = []
+        self.header = header
         addChild(columns)
         SettingsWindowLayout.installTitle(header, above: columns.view, in: root)
         view = root
+    }
+
+    /// Follows `window`'s sheets: while one is over it the header's close × is off, as the window refuses to close under
+    /// it (a leave of the identity server still waiting for the server, C-183). Each notice says which way the sheet
+    /// went: the one that a sheet begins can come before AppKit names it the window's attached sheet.
+    package func followSheets(of window: NSWindow) {
+        sheetObservations = [(NSWindow.willBeginSheetNotification, false), (NSWindow.didEndSheetNotification, true)].map { name, enabled in
+            NotificationObservation(center: .default, names: [name], object: window, delivery: .duringPost) { [weak self] in
+                self?.showClose(enabled: enabled)
+            }
+        }
+    }
+
+    /// Redraws the header's close × on or off.
+    private func showClose(enabled: Bool) {
+        closeEnabled = enabled
+        header?.rootView = headerView()
+    }
+
+    /// The header with its close × as it stands.
+    private func headerView() -> AnyView {
+        let close = close
+        let header = SettingsModalHeader(close: { close() }, closeEnabled: closeEnabled).environment(\.prefsPointerCursor, pointerCursor)
+        return AnyView(SettingsContrastRoot(contrast: columns.contrast, content: header))
     }
 
     /// Escape closes the window.

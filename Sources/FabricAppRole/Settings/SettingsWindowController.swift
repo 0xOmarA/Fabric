@@ -41,17 +41,18 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
     /// click meanwhile asks nothing, so one departure never asks twice or runs twice.
     package var departing: Set<AccountKey> = []
 
-    /// A Settings window over `model` whose panes come from `panes`.
-    package init(model: SettingsModel, panes: SettingsPanes) {
+    /// A Settings window over `model` whose panes come from `panes`, drawn in `options`' contrast.
+    package init(model: SettingsModel, panes: SettingsPanes, options: DisplayOptionsSource? = nil) {
         self.model = model
         self.panes = panes
         columns = SettingsColumnsController(
             model: model, content: SettingsColumnContent(pane: { [weak panes] pane in panes?.view(for: pane) ?? SettingsPaneViews.line(SettingsCopy.signInFirst) }),
-            addAccount: { [weak panes] in panes?.addAccount() })
+            contrast: SettingsContrast(options: options), addAccount: { [weak panes] in panes?.addAccount() })
         let window = SettingsWindow(contentRect: SettingsWindowLayout.initialFrame,
             styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
         let modal = SettingsModalController(columns: columns) { [weak window] in window?.performClose(nil) }
         window.contentViewController = modal
+        modal.followSheets(of: window)
         SettingsWindowLayout.configure(window, autosaveName: "FabricSettingsWindow")
         super.init(window: window)
         modal.didLayout = { [weak window] in
@@ -219,8 +220,13 @@ final class SettingsWindow: NSWindow, ShortcutWindowDispatching {
         }
     }
 
-    /// Closes the window, asking its delegate first as the close button would.
+    /// Closes the window, asking its delegate first as the close button would. Never while a sheet is over it: the sheet
+    /// ends first, so an operation it waits on (leaving the identity server while the server unbinds) is never closed
+    /// away with nothing to say how it ended (C-183: VoiceOver's press on the header's close took both down).
     override func performClose(_ sender: Any?) {
+        if attachedSheet != nil {
+            return
+        }
         if let delegate, delegate.windowShouldClose?(self) == false {
             return
         }
@@ -272,6 +278,8 @@ package final class SettingsPanes {
     private var activityReads = 0
     /// The current activity page source, supplied by the window.
     package var activityPage: (AgentActivityRequest, [RegisteredAccount]) async -> AgentActivityPage?
+    /// Where the Agents pane's changes are written, the window's agent parts (a test writes through its own).
+    package var agentChanges: SettingsAgentParts
     /// The most recent request for the device cache’s usage.
     private var mediaReads = ReadOrder()
     /// The Review… reads started, so only the newest one's sheet is shown: the sheet names its program, and a review of
@@ -313,6 +321,7 @@ package final class SettingsPanes {
         self.window = window
         self.settings = settings
         activityPage = window.agents.activity
+        agentChanges = window.agents
         tasks = ModelTasks(census: ResourceCensus(activity: window.time.activity))
         showAccounts()
         measure()
@@ -1054,7 +1063,7 @@ package final class SettingsPanes {
     private func change(
         _ write: @escaping (SettingsAgentParts, [AccountKey]) async -> Bool, then edit: @escaping (inout AgentsFacts) -> Void = { _ in }
     ) {
-        let parts = window.agents
+        let parts = agentChanges
         let accounts = window.accounts
         showAgents { $0.changeFailed = false }
         tasks.spawn { [weak self] in

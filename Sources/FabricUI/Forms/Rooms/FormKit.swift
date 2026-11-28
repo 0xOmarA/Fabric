@@ -268,8 +268,10 @@ package class FormButton: ContentButtonView, PointerHoverable {
         style = .plain
         self.ink = ink
         titleFont = ContentButtonStyle.plain.font
+        // Keyboard focus rings the button's square, as on its text buttons, never the glyph's own shape, which drew a
+        // page's focused Close × as a heavy blurred cross (N28M-3, N28M-6).
         super.init(
-            .icon(FabricSymbol.image(symbol), label), metrics: Self.metrics(.plain),
+            .icon(FabricSymbol.image(symbol), label), metrics: Self.metrics(.plain, ringsItsFace: true),
             palette: ContentButtonPalette(Self.palette(style: .plain, ink: ink, litByRow: false))
         )
         configurePointer()
@@ -279,10 +281,10 @@ package class FormButton: ContentButtonView, PointerHoverable {
     package required init?(coder: NSCoder) { nil }
 
     /// Conveys the app's C67 measurements to the shared button.
-    private static func metrics(_ style: ContentButtonStyle) -> ContentButtonMetrics {
+    private static func metrics(_ style: ContentButtonStyle, ringsItsFace: Bool = false) -> ContentButtonMetrics {
         ContentButtonMetrics(
             height: style.height, radius: style.radius, padding: style.padding, outlineWidth: style.edgeWidth,
-            fixedWidth: style == .plain ? style.height : nil
+            fixedWidth: style == .plain ? style.height : nil, followsFaceFocusShape: ringsItsFace
         )
     }
 
@@ -678,6 +680,8 @@ package final class FormToggle: FormSwitchControl {
 package final class FormWeatherLine: NSStackView {
     /// The button, when the line has one.
     package let button: FormButton?
+    /// The mark before the sentence: the warning triangle, or a check mark for a line that reports a success.
+    package let symbol: SymbolName
 
     /// A line reading `text`, with `buttonTitle` when given, sending `action` to `target`; a button whose action `reach`es
     /// others (a Try Again that creates a room) refuses the first click from another app.
@@ -689,11 +693,15 @@ package final class FormWeatherLine: NSStackView {
         button?.target = target
         button?.action = action
         button?.refusesFirstClick = reach == .others
+        self.symbol = symbol
         super.init(frame: .zero)
+        // The whole reason, on as many lines as it needs, the mark and the remedy on its first line (C-300: two lines
+        // and a mark centred on the whole block cut the reason the button exists for).
         FormFeedbackStyle.refusal.install(
             in: self, mark: FormKit.symbol(symbol, size: FormFeedbackStyle.refusalMarkSide, ink: .metaText),
-            words: FormKit.label(text, font: FormKit.metaFont, ink: .metaText, lines: 2), action: button
+            words: FormKit.label(text, font: FormKit.metaFont, ink: .metaText, lines: 0), action: button
         )
+        alignment = .firstBaseline
     }
 
     /// Lines are never decoded from archives.

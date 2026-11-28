@@ -38,6 +38,26 @@ package struct CaptureParts {
     package static func silent() -> CaptureParts {
         CaptureParts(cameras: NoCameras(), access: NoCaptureAccess(), qrCameras: AbsentQRCodeCameras())
     }
+
+    /// The stand-in feed's parts (`FABRIC_SUITE_FEED=stand-in`): one stand-in camera, present and allowed, whose video
+    /// the engine draws; still no device opened and nothing asked.
+    package static func standIn() -> CaptureParts {
+        CaptureParts(cameras: StandInCameras(), access: StandInCaptureAccess(), qrCameras: AbsentQRCodeCameras())
+    }
+}
+
+/// The stand-in feed's one camera, whose frames the engine draws.
+package struct StandInCameras: CameraListing {
+    /// The stand-in camera's identifier.
+    package static let uniqueID = "fabric.stand-in.camera"
+
+    /// One camera.
+    package init() {}
+
+    /// The stand-in camera.
+    package func cameras() -> [CameraDescription] {
+        [CameraDescription(uniqueID: Self.uniqueID, name: "Stand-in Camera")]
+    }
 }
 
 /// A Mac without cameras.

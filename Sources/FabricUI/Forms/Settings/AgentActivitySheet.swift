@@ -1,4 +1,4 @@
-internal import FabricComponents
+package import FabricComponents
 package import FabricCore
 internal import FabricStrings
 package import Foundation
@@ -56,6 +56,16 @@ nonisolated package enum AgentActivityCopy {
     package static var noAccount: String { L10n.agentsNoAccount() }
     /// The conversation of a row that involved none.
     package static var noConversation: String { L10n.agentsNoConversation() }
+
+    /// The ink of a cell of `kind`: headings in body text, values in description text, and a conversation the row opens
+    /// in link ink, so it reads as what it does (C-279).
+    package static func ink(_ kind: FormActivityCell) -> ColourRole {
+        switch kind {
+        case .heading: .bodyText
+        case .value: .prefsDescriptionText
+        case .link: .link
+        }
+    }
 
     /// What VoiceOver reads for one row: every column, labelled, in the table's order.
     package static func spoken(_ entry: AgentActivityEntry, locale: Locale) -> String {
@@ -407,8 +417,8 @@ package struct AgentActivitySheet: View {
                     values: values, accessibleRow: { AgentActivityCopy.spoken($0, locale: locale) },
                     open: { entry in entry.place.map { place in { model.perform(.showInConversation(place)) } } },
                     openTitle: AgentActivityCopy.showInConversation
-                ) { text, heading in
-                    PrefsText(text, role: heading ? .prefsLabel : .prefsDescription, colour: .fixed(heading ? .bodyText : .prefsDescriptionText))
+                ) { text, kind in
+                    PrefsText(text, role: kind == .heading ? .prefsLabel : .prefsDescription, colour: .fixed(AgentActivityCopy.ink(kind)))
                 } reset: {
                     PrefsText(AgentActivityCopy.historyReset, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                 } more: {

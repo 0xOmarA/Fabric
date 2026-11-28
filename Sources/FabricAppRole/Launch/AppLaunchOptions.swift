@@ -37,6 +37,7 @@ package import Foundation
 /// | `FABRIC_SUITE_CHOOSE=<folder>` (environment) | no open or save panel: an open request answers the folder's files sorted by name, a save request the folder with the suggested name (`FilePanels.folder`) |
 /// | `FABRIC_SUITE_LOCATION=<latitude>,<longitude>[,<accuracy>]`, `denied` or `unavailable` (environment) | the position a location message reads, never Core Location; unset, location is restricted (`SuiteLocationChoice`) |
 /// | `FABRIC_SUITE_SYSTEM_EVENTS=<prefix>` (environment) | the runner's stand-ins for sleep, wake and the network path, distributed notes under a prefix of the test namespace, come in beside the system's own (`SuiteSystemEvents`; rows E14 and G8); the agent's launchd job is given it too |
+/// | `FABRIC_SUITE_FEED=stand-in` (environment) | the camera and the screen send drawn frames (`AppDevices.standInFeed`): one stand-in camera, present and allowed, the frame counter's video, and Share My Screen picks a drawn bright window at once; still no device opened, no prompt, no sound; unset or any other value keeps the silent stand-ins |
 /// | `FABRIC_SUITE_HISTORY_FETCH=on\|off` (environment) | the history sync runs (`HistoryFetchChoice`, read once here into `RuntimeEnvironment.historyFetch`); unset or any other value keeps it off in a test copy (production always runs it) |
 /// | `FABRIC_SUITE_SEARCH_ENGINE=blind-index\|search-file` (environment) | overrides the Advanced search preference for this launch; the agent's launchd job is given it too |
 /// | `FABRIC_SUITE_WINDOW_CAP=<count>` (environment) | a conversation's window grows to that many stored events while they draw too few rows, instead of `TimelineRows.storedCap` (10,000; never under the 400 a window reads), so a row reaches a window's ends ("Older messages", "Newer messages") with a stretch it can seed in seconds; anything but a positive whole number keeps the shipped cap |
@@ -224,9 +225,11 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             case .channel: .bundleItem
             }
         let frames = SuiteFramesChoice(environment[SuiteFramesChoice.variable])
+        // The stand-in feed is a suite bundle's choice alone, read here on the suite path (never by the shipping app).
+        let devices: AppDevices = environment[AppDevices.feedVariable] == "stand-in" ? .standInFeed : .silent
         return AppLaunchOptions(
             root: root, keychain: keychain, registration: registration, report: report, scenario: scenario, selfTest: selfTest(in: arguments),
-            signIn: signIn, call: call, devices: .silent, attendance: attendance, agentJob: agentJob, browser: browser,
+            signIn: signIn, call: call, devices: devices, attendance: attendance, agentJob: agentJob, browser: browser,
             frames: frames, driver: SuiteDriverChoice(environment[SuiteDriverChoice.variable], root: root),
             files: files(in: environment), attention: SuiteAttentionChoice(environment[SuiteAttendance.variable], root: root),
             activation: WindowScreenRequest.allowsActivation(environment) ? .activates : .withinApp, links: links(in: root),

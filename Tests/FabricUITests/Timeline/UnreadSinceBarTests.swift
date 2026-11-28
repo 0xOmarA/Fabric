@@ -96,7 +96,8 @@ struct UnreadSinceBarTests {
         #expect(placed)
     }
 
-    /// A41 covers a preceding wrapped message as a unit and releases it as soon as the reader scrolls.
+    /// A41 covers a preceding wrapped message as a unit and releases it as soon as the reader scrolls; after the scroll only
+    /// the band from the list's top to the bar's foot stays covered (N28F-4), and none while VoiceOver focuses a row.
     @Test func theNarrowUnreadLandingKeepsPrecedingWordsClearOfTheBar() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -137,7 +138,7 @@ struct UnreadSinceBarTests {
         previousView.setAccessibilityFocused(false)
         let afterFocus = (shown: !surface.isHidden, frame: surface.frame)
         timeline.scroll(toY: viewport.minY - 16)
-        let afterScroll = (visible: !surface.isHidden, frame: timeline.table.rect(ofRow: previous))
+        let afterScroll = (covered: timeline.isCoveredByUnreadLanding(previous), height: surface.frame.height, frame: timeline.table.rect(ofRow: previous))
         window.close()
         await store.release()
 
@@ -149,7 +150,8 @@ struct UnreadSinceBarTests {
         #expect(afterHover.shown && afterHover.frame == landing.mask)
         #expect(whileFocused && afterFocus.shown && afterFocus.frame == landing.mask)
         #expect(!markerInk.isEmpty && !markerInk.contains { $0.intersects(cover) })
-        #expect(!afterScroll.visible && afterScroll.frame == frame)
+        #expect(!afterScroll.covered && afterScroll.frame == frame)
+        #expect(abs(afterScroll.height - (NewMessagesCapsule.gapBelowHeader + UnreadSinceBar.height)) <= 0.5, "after a scroll only the bar's band stays covered (N28F-4)")
     }
 
     /// B-56 covers the read words even when a short unread tail makes the New line land further down.
@@ -228,8 +230,10 @@ struct UnreadSinceBarTests {
     }
 
     /// A conversation with unread messages opened at a search result rests on the result with its New line far above:
-    /// the lines under the bar and its gap are covered, so none prints through the glass, and the person's own scroll
-    /// lets them show again (A41, reopened 2026-11-23: "150 new messages" printed over "message 135").
+    /// the lines under the bar and its gap are covered, so none prints through the glass (A41, reopened 2026-11-23:
+    /// "150 new messages" printed over "message 135"). After the person's own scroll no row is hidden any more, but the
+    /// band from the list's top to the bar's foot stays covered, so no cut sliver of a row shows in the gap above the bar
+    /// or through it (N28F-4). Mistake: the cover released on scroll, leaving half a sender's name above the bar.
     @Test func aConversationOpenedAtASearchResultKeepsLinesOutOfTheBar() async throws {
         // Arrange
         let store = try await Self.storeReadUpTo("$m10")
@@ -253,7 +257,10 @@ struct UnreadSinceBarTests {
         let lineOnScreen = timeline.index(of: .readMarker).map { visible.intersects(timeline.table.rect(ofRow: $0)) } ?? false
         timeline.table.onReadingScroll()
         timeline.scroll(toY: visible.minY - 40)
-        let releasedOnScroll = timeline.unreadInkCover.isHidden
+        let cover = timeline.unreadInkCover
+        let bandAfterScroll = (shown: !cover.isHidden, covers: cover.frame.contains(timeline.unreadBar.frame),
+                               height: cover.frame.height, rowsHidden: window.rowViews().keys.contains { timeline.isCoveredByUnreadLanding($0) })
+        let barBand = NewMessagesCapsule.gapBelowHeader + UnreadSinceBar.height
         window.close()
         await store.release()
 
@@ -261,7 +268,9 @@ struct UnreadSinceBarTests {
         #expect(barShown && !lineOnScreen, "bar shown \(barShown), New line on screen \(lineOnScreen)")
         #expect(!under.isEmpty && drawn.isEmpty, "rows under the bar \(under.keys.sorted()), drawn through it \(drawn.sorted())")
         #expect(coversGlass)
-        #expect(releasedOnScroll)
+        #expect(bandAfterScroll.shown && bandAfterScroll.covers, "\(bandAfterScroll)")
+        #expect(abs(bandAfterScroll.height - barBand) <= 0.5, "the cover after a scroll is the bar's band, \(bandAfterScroll.height) against \(barBand)")
+        #expect(!bandAfterScroll.rowsHidden, "no row is hidden after the person's own scroll")
     }
 
     /// While the person reads the window (key and visible), reading some of the unread messages (the receipt moves to

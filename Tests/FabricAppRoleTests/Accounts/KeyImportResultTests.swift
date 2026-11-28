@@ -1,4 +1,5 @@
 import FabricAppRole
+import FabricCrypto
 import FabricE2EE
 import FabricUI
 import Testing
@@ -27,5 +28,25 @@ struct KeyImportResultTests {
         #expect(unreadableAtOnce == .failed(.file))
         #expect(sentence.contains("12 keys were imported before it stopped"), "\(sentence)")
         #expect(!sentence.contains("inside Fabric"))
+    }
+
+    /// A key export the passphrase does not open is refused as a wrong passphrase, and a file that is no key export as
+    /// a wrong file, each in its own words, and the import sheet keeps both for another try (C-238: one sentence named
+    /// both causes and the sheet closed).
+    @Test func aWrongPassphraseAndAWrongFileAreToldApartAndKeepTheSheet() {
+        // Arrange
+        let nothingMerged = KeyImportCounts()
+
+        // Act
+        let passphrase = SecurityGateway.result(of: .failed(.notAnIntactExport(.badMac), mergedBefore: nothingMerged))
+        let file = SecurityGateway.result(of: .failed(.notAnIntactExport(.missingHeader), mergedBefore: nothingMerged))
+
+        // Assert
+        #expect(passphrase == .refused(.keyPassphraseWrong))
+        #expect(file == .refused(.keyFileRejected))
+        #expect(SecurityCopy.result(passphrase).contains("passphrase") && !SecurityCopy.result(passphrase).contains(" or "))
+        #expect(!SecurityCopy.result(file).contains("passphrase"))
+        #expect(SecurityInputSheetView.waitsForTheResult(.importKeys))
+        #expect(SecurityInputSheetView.refusesTheEntry(passphrase) && SecurityInputSheetView.refusesTheEntry(file))
     }
 }

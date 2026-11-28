@@ -33,6 +33,36 @@ import Testing
         #expect(access.queries.isEmpty)
     }
 
+    /// The stand-in feed's policy keeps the microphone (the silent device's tone), turns a camera into the frame counter's
+    /// frames and a picked screen into the drawn bright window, and never asks the system anything, so a look sees a
+    /// call's video and a shared screen on one Mac without a device or a prompt (A13, A52, C-293).
+    /// Mistake: a camera or a screen narrowed to no video under the stand-in feed; the system asked.
+    @Test func standInFeedPolicyDrawsTheCameraAndTheScreenWithoutAskingTheSystem() async throws {
+        // Arrange
+        let access = TableAccess(presence: .present, authorization: .notDetermined, answer: .granted)
+        let authorizer = CaptureAuthorizer(policy: .standInFeed, access: access)
+        let plans = [
+            CapturePlan(audio: .microphone, video: .camera(.systemDefault)),
+            CapturePlan(audio: .microphone, video: .screen(ScreenShareSelection(contentID: "stand-in"))),
+            CapturePlan(audio: .receiveOnly, video: .none),
+        ]
+
+        // Act
+        var resolved: [CapturePlan] = []
+        for plan in plans {
+            resolved.append(try await authorizer.resolve(plan))
+        }
+
+        // Assert
+        #expect(
+            resolved == [
+                CapturePlan(audio: .microphone, video: .synthetic(.frameCounter)), CapturePlan(audio: .microphone, video: .synthetic(.sharedScreen)),
+                CapturePlan(audio: .receiveOnly, video: .none),
+            ])
+        #expect(access.queries.isEmpty)
+        #expect(!CallMediaConfiguration.standInFeed.opensSystemDevices)
+    }
+
     /// The suite bundle's policy keeps the microphone, which its silent audio device records as a tone, narrows a
     /// camera or a screen to no video, keeps synthetic video, and never asks the system anything.
     @Test func syntheticMicrophonePolicyKeepsTheMicrophoneWithoutAskingTheSystem() async throws {

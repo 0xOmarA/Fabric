@@ -66,10 +66,23 @@ package final class SQLiteTestWorld: Sendable {
     /// A world over `root`; the VFS registers it.
     init(root: URL, tracking: PowerLossTracking) {
         self.root = root
-        let resolved = root.resolvingSymlinksInPath().standardizedFileURL.path(percentEncoded: false)
+        let resolved = Self.realPath(of: root)
         rootPrefix = resolved.hasSuffix("/") ? resolved : resolved + "/"
         self.tracking = tracking
         state = Mutex(WorldState())
+    }
+
+    /// The path SQLite names `root`'s files by: symbolic links resolved and `/private` kept (`/tmp/x` is
+    /// `/private/tmp/x`), as SQLite's own full path is. Foundation's resolution strips a leading `/private` whenever the
+    /// shorter path exists, so a world under `/tmp` or `/var/folders` matched no file (N28F-10); the prefix it took off
+    /// is put back when the `/private` path exists.
+    static func realPath(of root: URL) -> String {
+        let resolved = root.resolvingSymlinksInPath().standardizedFileURL.path(percentEncoded: false)
+        let kept = "/private" + resolved
+        guard !resolved.hasPrefix("/private/"), FileManager.default.fileExists(atPath: kept) else {
+            return resolved
+        }
+        return kept
     }
 
     /// Every counted call so far.

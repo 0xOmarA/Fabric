@@ -60,7 +60,7 @@ package final class SourceWindowController: NSWindowController, NSWindowDelegate
     }
 
     /// Installs the original JSON, a terminal missing explanation, or the retry offered for an unreadable store.
-    func show(_ result: EventSourceReading) {
+    package func show(_ result: EventSourceReading) {
         guard !ended else { return }
         self.result = result
         switch result {
