@@ -15413,8 +15413,10 @@ Layout, measured in a 1440 × 900 window whose conversation card is 1092 pt wide
     close button, a 28 x 28 pt plain button ([C67]: no bezel, a `rowHover` fill while hovered, radius 6) with
     `xmark` 13 pt semibold in `metaText`, tooltip and accessibility label "Close", 12 pt from the card's trailing
     edge. It is not glass: 2.9.2 lists no page close, so it is drawn as the details sheet's close (3.13.2).
-  - Second row, 34 pt: the search field, 28 pt tall (large control size), 20 pt from the card's leading edge, as wide
-    as the card allows up to 560 pt, placeholder "Search rooms on example.org" naming the chosen server. While a
+  - Second row, 34 pt: the search field, 28 pt tall (large control size), standing in the results' column: its leading
+    and trailing edges on the column's (the centred column of at most 760 pt the rooms stand in, below), as Slack's
+    channel browser's search stands over its list (`channel-management/042`; A113), placeholder "Search rooms on
+    example.org" naming the chosen server. While a
     protocol instance is chosen, Find a Room on This Network… follows the field 12 pt after it as a 28 pt outlined
     button.
   - For a guest there is no search field (below), so the second row and its hairline are absent, the header is 44 pt,
