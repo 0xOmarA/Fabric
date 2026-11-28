@@ -370,7 +370,7 @@ extension MainWindowController {
         case .requestRefused(let room), .requestPending(let room):
             show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room), navigation: ticket)
         case .notJoined(let room, let via) where link.event == nil && mayPreview(in: session):
-            presentRoomPreview(.room(room), via: via, in: session, intent: link.intent)
+            presentRoomPreview(.room(room), via: via, in: session, intent: link.intent, address: link.room)
         case .notJoined(let room, let via):
             askToJoin(room, named: link.room, of: session, via: via, event: link.event, origin: origin)
         case .unresolved:
