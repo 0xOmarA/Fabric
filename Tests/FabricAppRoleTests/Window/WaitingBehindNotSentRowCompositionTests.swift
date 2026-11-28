@@ -14,7 +14,7 @@ import Testing
 /// C-244: a conversation whose latest message waits behind one of its messages that the server refused says so on its
 /// sidebar row, as its transcript does, and keeps the row's not-delivered mark for the refused one.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct WaitingBehindNotSentRowCompositionTests {
     /// The server refuses the first message (403); the second waits behind it: the row's second line reads "Waiting · A
     /// message above wasn't sent", never the waiting message's own words as if it were sent, with the not-delivered mark.
