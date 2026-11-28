@@ -2,7 +2,10 @@
 line did not say who; on `trust-line-names-its-people`).
 
 The conversation of row B39: bob's nio device is cross-signed by his identity, then bob signs in on a second device his
-identity does not sign; carol is in the conversation with no such device. Checked, through Accessibility:
+identity does not sign; carol is in the conversation with no such device. As in B39, alice first chooses "Devices Their
+Owners Verified" in Settings: under the default, every device, such a device gets the room's keys and the composer says
+nothing of it by design (`ConversationTrust`), so the line never came and the row read it as a fault (11-28). Checked,
+through Accessibility:
 (a) the line offers "Show Devices…" (found again just before the press);
 (b) pressing it opens the conversation's Members tab filtered to the people the line is about: it says "People with
     devices they haven't verified", offers "Show Everyone", lists bob with the device he has not verified ("Not
@@ -19,6 +22,7 @@ import kit
 import matrix
 import nio_peers
 import rows_b39 as b39
+from rows_owner_1116 import choose_sharing
 import steps
 from kit import Fail, Row, row
 
@@ -77,6 +81,7 @@ def b42(t: Row) -> None:
     app = t.launch(agent=False)
     device = steps.sign_in(t, app, server, alice)
     t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
+    choose_sharing(t, app, "Devices Their Owners Verified")
     room = bob.create_room(name, invite=[alice.user_id, carol.user_id], encrypted=True)
     alice.join(room)
     carol.join(room)
