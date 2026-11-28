@@ -76,7 +76,7 @@ struct DirectoryKeyboardTests {
         let actions = (try row(1, "6")).accessibilityCustomActions()?.map(\.name) ?? []
         _ = (try row(1, "7")).accessibilityCustomActions()?.first { $0.name == "View" }?.handler?()
         let presses = ((try row(0, "8")).accessibilityPerformPress(), (try row(2, "9")).accessibilityPerformPress())
-        let serverReads = (words: server.stringValue, role: server.accessibilityRole(), stop: server.acceptsFirstResponder, menu: server.menu)
+        let serverReads = (words: server.stringValue, editable: server.isEditable || server.isSelectable, stop: server.acceptsFirstResponder, menu: server.menu)
         let defaults = (window.defaultButtonCell == nil, DirectoryPointerTests.views(of: NSButton.self, in: page.view).allSatisfy { $0.keyEquivalent.isEmpty })
         window.makeFirstResponder((try row(0, "10")).litWithRow.first)
         press(.carriageReturn)
@@ -99,7 +99,7 @@ struct DirectoryKeyboardTests {
         #expect(actions == ["View", "Join"])
         #expect(previews == [beta.id, beta.id])
         #expect(!presses.0 && presses.1 && opened.count == 2)
-        #expect(serverReads.words == "on example.org" && serverReads.role == .staticText && !serverReads.stop && serverReads.menu == nil, "\(serverReads)")
+        #expect(serverReads.words == "on example.org" && !serverReads.editable && !serverReads.stop && serverReads.menu == nil, "\(serverReads)")
         #expect(defaults.0 && defaults.1)
         #expect(joinedByItsButton.0.contains { $0.hasPrefix("join") && $0.contains("alpha") }, "\(joinedByItsButton.0)")
         #expect(joinedByItsButton.1 == a && joinedByItsButton.2, "\(joinedByItsButton)")
