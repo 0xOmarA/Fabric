@@ -527,6 +527,9 @@ nonisolated package enum AgentsAction: Sendable, Hashable {
     case filterActivity(String?)
     /// Show More: reads the next older page.
     case moreActivity
+    /// The activity sheet's search field: shows only the rows holding these words, reading older pages by itself while
+    /// none read so far does (C-278).
+    case searchActivity(String)
     /// Done (also Escape) on the activity sheet.
     case closeActivity
     /// Show in Conversation on an activity row: the activity sheet closes and the main window opens that account's

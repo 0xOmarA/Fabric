@@ -24,6 +24,14 @@ nonisolated package enum AgentActivityCopy {
     package static var result: String { L10n.agentsColumnResult() }
     /// Reads the next older page.
     package static var showMore: String { L10n.agentsShowMore() }
+    /// The search field's label.
+    package static var search: String { L10n.agentsActivitySearch() }
+    /// While the search reads older activity.
+    package static var searching: String { L10n.agentsActivitySearching() }
+    /// No row of the whole log holds `words`.
+    package static func noMatch(_ words: String) -> String { L10n.agentsActivityNoMatch(words: words) }
+    /// No row read so far holds `words`; Show More reads further.
+    package static func noMatchSoFar(_ words: String) -> String { L10n.agentsActivityNoMatchSoFar(words: words) }
     /// A row's Show in Conversation (DESIGN 3.24.13).
     package static var showInConversation: String { L10n.agentsShowInConversation() }
     /// Closes the sheet.
@@ -167,6 +175,13 @@ nonisolated package struct AgentActivityFacts: Sendable, Hashable {
     package var loadingMore = false
     /// Whether adding a page failed; the currently displayed entries and cursor remain usable.
     package var failedMore = false
+    /// The search field's words: the table shows only the rows whose cells hold every word (C-278).
+    package var search = ""
+    /// The older pages the search has read by itself since its words last changed.
+    package var searchedPages = 0
+
+    /// The most older pages a search reads by itself before it leaves Show More to the person.
+    package static let searchPageLimit = 10
 
     /// Facts of their parts.
     package init(filter: String?, apps: [AgentActivityApp], rows: AgentActivityRows) {
@@ -187,6 +202,25 @@ nonisolated package struct AgentActivityFacts: Sendable, Hashable {
             return []
         }
         return entries
+    }
+
+    /// The rows the table shows: every listed row whose cells hold all of the search's words.
+    package var shown: [AgentActivityEntry] {
+        let words = search.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !words.isEmpty else {
+            return entries
+        }
+        return entries.filter { entry in
+            !entry.isReset && words.allSatisfy { word in
+                [entry.app, entry.account, entry.action, entry.conversation, entry.result].contains { $0.localizedStandardContains(word) }
+            }
+        }
+    }
+
+    /// Whether the search should read the next older page by itself: it has words, no row read so far holds them,
+    /// older rows remain, and it has read fewer than `searchPageLimit` pages since its words changed.
+    package var searchReadsOlder: Bool {
+        !search.trimmingCharacters(in: .whitespaces).isEmpty && shown.isEmpty && cursorForMore != nil && searchedPages < Self.searchPageLimit
     }
 }
 
@@ -288,6 +322,7 @@ package struct AgentActivitySheet: View {
             close: { model.perform(.closeActivity) }, shortcuts: shortcutActions(facts)
         ) {
             PrefsPopUpRow(AgentActivityCopy.app, items: [AgentActivityCopy.allApps] + apps.map(\.name), selection: filter(facts.filter, apps: apps))
+            PrefsTextInput(AgentActivityCopy.search, text: Binding(get: { facts.search }, set: { model.perform(.searchActivity($0)) }))
             FormActivityViewport {
                 table(facts)
                 if model.facts.changeFailed {
@@ -351,9 +386,19 @@ package struct AgentActivitySheet: View {
             PrefsStatusLine(AgentActivityCopy.reading)
         case .unreadable:
             PrefsStatusLine(AgentActivityCopy.unreadable, button: PrefsButton(AgentsCopy.tryAgain) { model.perform(.filterActivity(facts.filter)) })
-        case .listed(let entries, let more):
-            if entries.isEmpty {
+        case .listed(let listed, let more):
+            let entries = facts.shown
+            let words = facts.search.trimmingCharacters(in: .whitespaces)
+            if listed.isEmpty {
                 PrefsEmptyWell(AgentActivityCopy.empty)
+            } else if entries.isEmpty, !words.isEmpty {
+                if facts.loadingMore {
+                    PrefsStatusLine(AgentActivityCopy.searching)
+                } else if more {
+                    PrefsStatusLine(AgentActivityCopy.noMatchSoFar(words), button: PrefsButton(AgentActivityCopy.showMore) { model.perform(.moreActivity) })
+                } else {
+                    PrefsEmptyWell(AgentActivityCopy.noMatch(words))
+                }
             } else {
                 FormActivityTable(
                     headings: [AgentActivityCopy.time, AgentActivityCopy.app, AgentActivityCopy.account, AgentActivityCopy.action,

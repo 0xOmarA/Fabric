@@ -149,6 +149,8 @@ package final class TimelineModel: Observable {
     private var focusRetry = FocusRetry.armed
     /// Where the last jump to date stands.
     private var storedDateJump = DateJump.idle
+    /// The day and direction of the last jump to a date asked, for Try Again after it failed.
+    private var lastDateJump: (day: Date, direction: PaginationDirection)?
     /// The number of the last jump to date asked, so the answer of a superseded jump is ignored.
     private var dateJumps: UInt64 = 0
     /// Whether this thread view asked DC to seed and fill its thread's order.
@@ -1134,6 +1136,7 @@ package final class TimelineModel: Observable {
     package func focus(at day: Date, direction: PaginationDirection) {
         dateJumps &+= 1
         let number = dateJumps
+        lastDateJump = (day, direction)
         guard Self.offersJumpToDate(capabilities.current) else {
             setDateJump(.notOffered)
             return
@@ -1145,6 +1148,24 @@ package final class TimelineModel: Observable {
         askDateJump(DateJumpRequest(day: day, instant: instant, direction: direction), number: number)
     }
 
+    /// The day of the jump to a date the transcript is about now: the one being looked up, or the last one asked when
+    /// it failed or found nothing (C-164: the transcript says which day it is finding).
+    package var dateJumpDay: Date? {
+        switch dateJump {
+        case .resolving(let day), .waitingForOwner(let day), .noEventInDirection(let day): day
+        case .failed: lastDateJump?.day
+        case .idle, .landed, .outsideRange, .notOffered: nil
+        }
+    }
+
+    /// Try Again after a jump to a date failed: asks for the same day once more; nothing when the last jump did not fail.
+    package func retryDateJump() {
+        guard case .failed = storedDateJump, let last = lastDateJump else {
+            return
+        }
+        focus(at: last.day, direction: last.direction)
+    }
+
     /// Resolves D51's The Very Beginning from the first server timestamp, without applying a local time zone.
     package func focusAtBeginning() {
         dateJumps &+= 1
@@ -1153,6 +1174,7 @@ package final class TimelineModel: Observable {
             return
         }
         let start = Date(timeIntervalSince1970: 0)
+        lastDateJump = (start, .forward)
         askDateJump(DateJumpRequest(day: start, instant: ServerInstant(milliseconds: 0), direction: .forward), number: dateJumps)
     }
 

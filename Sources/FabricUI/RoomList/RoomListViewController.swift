@@ -900,6 +900,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private enum EmptyListState: Equatable {
         /// A new account's Home, with the available action titles.
         case account([String])
+        /// An empty DMs list with no filter on, with the available action titles.
+        case directMessages([String])
         /// An empty scope or filter with its own message and optional action.
         case filtered(ListScopeTitle, line: String, actionTitle: String?)
         /// The first read of the list failed; Try Again reads it again.
@@ -935,6 +937,18 @@ package final class RoomListViewController: NSViewController, FrameClient {
             let kind = EmptyListState.account(actions.map(\.title))
             guard emptyState != kind else { return }
             showEmptyView(SidebarNewAccountState.list(actions: actions, appearance: appearance), as: kind)
+            return
+        }
+        if scope == .directMessages, !filter.isOn {
+            // The DMs' empty list is drawn as Home's (V2N-2): the glyph, the title, the sentence and New Message, in the
+            // DMs' own palette.
+            let actions = emptyAccountActions().filter { $0.title == L10n.menuNewMessage() }
+            let kind = EmptyListState.directMessages(actions.map(\.title))
+            guard emptyState != kind else { return }
+            let state = ListStateView(
+                symbol: .bubbleLeft, title: "No Direct Messages", body: "Conversations with one person or a small group appear here.",
+                actions: actions, appearance: appearance, palette: sidebarPalette)
+            showEmptyView(state, as: kind)
             return
         }
         let command = emptyFilterCommand(unjoined: loaded.output.sections.unjoined, appearance: appearance)

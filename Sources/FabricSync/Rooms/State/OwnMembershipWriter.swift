@@ -6,7 +6,7 @@ internal import FabricStore
 
 /// Writes the effects of an own-membership transition (DC 9.1): the membership and both epochs, the live-end
 /// seal on entering or leaving `joined`, the coverage reset on entering `joined`, and the invite's stripped
-/// state.
+/// state, which goes on joining.
 ///
 /// The synced path and the definitive path (an intent's recorded outcome, a verified member event) share this
 /// writer, so a join applied locally has exactly the epochs and seal a synced join has (Law 16).
@@ -21,7 +21,10 @@ enum OwnMembershipWriter {
         if transition.entersJoined || transition.leavesJoined {
             try RoomMetaStore.seal(room: room, nid: nid, in: &txn)
         }
-        if transition.endsInviteOrKnock {
+        // The invite's stripped state goes once the account joins: the room's own state names it from then on. An
+        // invitation that ends otherwise (withdrawn, declined, banned) keeps it, since a room never joined has no stored
+        // name, picture or alias, and the conversation still shown would lose them (C-380); a new invitation replaces it.
+        if transition.entersJoined {
             try txn.execute(InviteDelete.byRoom, Parameters(nid), effect: .changes([.membership: [.room(room)]]))
         }
     }

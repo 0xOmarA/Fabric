@@ -1091,6 +1091,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         withObservationTracking {
             _ = model.backward
             _ = model.focus
+            _ = model.dateJump
             _ = model.freshness
             _ = model.capabilities.current
             _ = model.roomCapabilities.current

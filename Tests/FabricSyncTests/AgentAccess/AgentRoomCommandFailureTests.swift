@@ -302,8 +302,9 @@ struct AgentRoomCommandFailureTests {
     }
 
     /// The agent's acceptance of an invitation its sender withdrew is answered 403: the operation reads `invitation_gone`,
-    /// and still does once the next sync delivered the leave and the store no longer holds the invitation, since the
-    /// reading follows the command and the refusal, not the invitation's row.
+    /// and still does once the next sync delivered the leave and the account is no longer invited (the invitation's
+    /// stripped state stays for the room's name, C-380), since the reading follows the command and the refusal, not the
+    /// invitation.
     @Test func withdrawnInvitationStaysGoneOnceTheSyncRemovedIt() async throws {
         // Arrange
         let harness = try await SendHarness.make(binding: .bound)
@@ -328,7 +329,10 @@ struct AgentRoomCommandFailureTests {
             guard case .interned(let nid) = try snapshot.lookup(Self.invited) else {
                 return false
             }
-            return try snapshot.query(InviteDigestQuery.byRoom, Parameters(nid)).first != nil
+            guard case .known(let meta) = try RoomMetaStore.presence(of: nid, in: snapshot) else {
+                return false
+            }
+            return meta.ownMembership == .invited
         }
         let later = try await agent.status(of: id, MembershipCommand.kind)
 

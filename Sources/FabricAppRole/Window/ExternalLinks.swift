@@ -10,6 +10,9 @@ internal import os
 package protocol ExternalLinkOpening: AnyObject {
     /// Shows the saved file selected in Finder.
     func selectInFinder(_ file: URL)
+    /// Opens a new email in the person's mail app with `file` attached and no recipient; the person writes and sends it
+    /// (Report a Problem's Email Report…, C-137).
+    func composeEmail(attaching file: URL)
     /// Opens `url`.
     func open(_ url: URL)
     /// Opens the local `file` in the app whose bundle identifier is `application`, returning once the system answered.
@@ -57,6 +60,17 @@ package final class SystemLinkOpener: ExternalLinkOpening {
         NSWorkspace.shared.activateFileViewerSelecting([file])
     }
 
+    /// Opens a new email with `file` attached through macOS's Compose Email service; where no mail app can take it, the
+    /// file is shown in Finder instead, so it can still be attached by hand.
+    package func composeEmail(attaching file: URL) {
+        guard let service = NSSharingService(named: .composeEmail), service.canPerform(withItems: [file]) else {
+            Log.ui.error("no mail app took the report; it is shown in Finder")
+            selectInFinder(file)
+            return
+        }
+        service.perform(withItems: [file])
+    }
+
     /// Opens `url` in the default browser.
     package func open(_ url: URL) {
         NSWorkspace.shared.open(url)
@@ -100,6 +114,11 @@ package final class RecordedLinkOpener: ExternalLinkOpening {
     /// Records the Finder selection without opening a window.
     package func selectInFinder(_ file: URL) {
         record("reveal " + file.absoluteString)
+    }
+
+    /// Records the email request without opening a mail app.
+    package func composeEmail(attaching file: URL) {
+        record("email " + file.absoluteString)
     }
 
     /// Appends `url` and a line break.

@@ -11,7 +11,9 @@ import FabricUI
 import Foundation
 import Testing
 
-/// The sheets an account operation asks through (DESIGN 3.22.10) as the window shows them: an interactive-authentication
+/// The sheets an account operation asks through (DESIGN 3.22.10) as the window shows them. An interactive-authentication
+/// stage is drawn as a Settings sheet since V1N-2 (`expectSettingsSheet`: 420 pt wide, a 28 pt compact primary at the
+/// trailing edge); Sign In Again stays a sign-in page (`expectSignInPageInTheSheet`). In detail: an interactive-authentication
 /// stage (the password, refused once; the terms; a browser step) and Sign In Again (its methods, and a refused
 /// password), light and dark, each the production sign-in page controller (`FormHosting.authenticationStage`,
 /// `FormHosting.reauthentication`) in the production sheet window (`FormHosting.dialogWindow`). Each render is checked:
@@ -24,8 +26,9 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct AuthenticationDialogRenders {
-    /// The stages: the password, the password the server refused, the terms and a browser step.
-    @Test func authenticationStagesRenderAsSignInPagesInTheSheet() async throws {
+    /// The stages, each as a Settings sheet (V1N-2): the password, the password the server refused, the terms and a
+    /// browser step.
+    @Test func authenticationStagesRenderAsSettingsSheets() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "authentication-dialogs")
         let page = try #require(URL(string: "https://example.org/_matrix/client/v3/auth/m.login.sso/fallback/web?session=s"))
@@ -69,7 +72,7 @@ struct AuthenticationDialogRenders {
 
         // Assert
         #expect(written.count == stages.count * 2)
-        written.forEach(Self.expectSignInPageInTheSheet)
+        written.forEach(Self.expectSettingsSheet)
     }
 
     /// Sign In Again with the server's browser method and the password, and after the server refused the password. Its
@@ -316,11 +319,25 @@ struct AuthenticationDialogRenders {
         pageView.layoutSubtreeIfNeeded()
         let key = try RenderKey(surface: "s22-dialogs", state: state, appearance: appearance)
         let output = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
-        if appearance == .light, state == "confirm-password" || state == "sign-in-again" {
+        if appearance == .light, state == "sign-in-again" {
             try sideBySide(output, state: state)
         }
         return DialogSheetRender(
             window: window, output: output, title: title, said: said, asked: controller.preferredContentSize, primary: pageView.trailingButton?.frame)
+    }
+
+    /// Expects `render` to draw a stage as a Settings sheet (V1N-2): the compact sheets' width and exactly the page's
+    /// height, its title, sentence and Cancel, the 28 pt compact primary narrower than half the sheet, and no glass.
+    private static func expectSettingsSheet(_ render: DialogSheetRender) {
+        let sidecar = render.output.sidecar
+        let name = render.output.png.lastPathComponent
+        #expect(Double(sidecar.render.size.width) == Double(SetupStageController.sheetWidth), "\(name) is \(sidecar.render.size.width) pt wide")
+        #expect(Double(sidecar.render.size.height) == Double(render.asked.height), "\(name) is \(sidecar.render.size.height) pt tall, its page asks \(render.asked.height)")
+        #expect(!RenderedText.frames(of: render.title, in: sidecar).isEmpty, "\(name) does not draw its title")
+        #expect(RenderedText.contains(render.said, in: sidecar), "\(render.said) not drawn in \(name)")
+        #expect(RenderedText.contains(SetupCopy.cancelButton, in: sidecar), "\(name) draws no Cancel")
+        #expect(render.primary.map { $0.height == 28 && $0.width < SetupStageController.sheetWidth / 2 } == true, "\(name) primary: \(String(describing: render.primary))")
+        #expect(GlassAudit.findings(in: sidecar).isEmpty, "\(name)")
     }
 
     /// Expects `render` to draw its sign-in page in the sheet: 520 pt wide and exactly the page's height, its title,
