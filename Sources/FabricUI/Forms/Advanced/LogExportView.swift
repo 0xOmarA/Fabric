@@ -81,8 +81,11 @@ struct LogExportRows: View {
             switch model.state {
             case .idle:
                 PrefsButtonRow([PrefsButton(LogExportCopy.button) { model.begin(chooser: chooser, on: host.window) }])
-            case .exporting:
-                PrefsStatusLine(LogExportCopy.exporting)
+            case .exporting(_, let share):
+                VStack(alignment: .leading, spacing: SheetShellMetrics.exportBarGap) {
+                    PrefsStatusLine(LogExportCopy.exporting)
+                    LogExportBar(share: share)
+                }
             case .finished(let url, let result):
                 PrefsStatusLine(LogExportCopy.result(result, file: url.lastPathComponent), button: PrefsButton(LogExportCopy.done) { model.dismiss() })
             }
@@ -95,5 +98,28 @@ struct LogExportRows: View {
     /// The initial action includes its own lower inset.
     private var placement: FormExplainedControlPlacement {
         model.state == .idle ? .action : .status
+    }
+}
+
+/// The bar under "Writing the log…" (V1N-14): how much of the period the export has read, or a moving bar until the
+/// read first reports and where it cannot (the merged export of a user who is not an administrator), so a long read
+/// never looks stopped.
+struct LogExportBar: View {
+    /// The share read, from 0 to 1, or nil while unknown.
+    let share: Double?
+
+    /// A small linear bar, determinate once the share is known.
+    var body: some View {
+        Group {
+            if let share {
+                ProgressView(value: share).accessibilityValue(Text(share.formatted(.percent.precision(.fractionLength(0)))))
+            } else {
+                ProgressView()
+            }
+        }
+        .progressViewStyle(.linear)
+        .controlSize(.small)
+        .frame(maxWidth: SheetShellMetrics.exportBarWidth)
+        .accessibilityLabel(LogExportCopy.exporting)
     }
 }
