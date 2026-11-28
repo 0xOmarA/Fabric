@@ -93,17 +93,29 @@ package class CallPressableButton: ActionButtonView {
     }
 }
 
-/// The cell of a `CallPressableButton`: tells the button when its highlight changes.
+/// The cell of a `CallPressableButton`: tells the button when its highlight changes, whichever way AppKit changed it.
 final class CallPressableCell: NSButtonCell {
     /// Hears each change of the highlight.
     var changed: (() -> Void)?
+    /// The highlight last told to `changed`, so the setter and the drawing path never tell one change twice.
+    private var told = false
 
-    /// The highlight AppKit sets while it tracks a click.
+    /// The highlight AppKit sets for a keyboard press and some clicks.
     override var isHighlighted: Bool {
-        didSet {
-            if isHighlighted != oldValue {
-                changed?()
-            }
-        }
+        didSet { tell() }
+    }
+
+    /// A real press with the pointer: AppKit's tracking draws the highlight here without the setter above (B-9), as
+    /// `NativeHeldButtonCell` hears it for the select.
+    override func highlight(_ flag: Bool, withFrame cellFrame: NSRect, in controlView: NSView) {
+        super.highlight(flag, withFrame: cellFrame, in: controlView)
+        tell()
+    }
+
+    /// Tells `changed` when the highlight differs from what it last told.
+    private func tell() {
+        guard isHighlighted != told else { return }
+        told = isHighlighted
+        changed?()
     }
 }
