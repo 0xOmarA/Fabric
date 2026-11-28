@@ -43,6 +43,25 @@ struct HealthTierTests {
             originServerTimestamp: sent)
     }
 
+    /// Mistake: after first run was skipped the foot drew "Notifications are off for Fabric" and hid the missing
+    /// recovery behind "1 more…" (C-357 A57): losing messages for good outweighs an optional permission, so an account
+    /// with no recovery set up and notifications not allowed lists recovery first, and the foot's one row in a short
+    /// window is recovery's.
+    @Test func recoveryOutranksTheNotificationPermission() {
+        // Arrange
+        let now = ManualTimeSource().timeSource.continuousNow
+        let facts = BannerFacts(
+            session: .active, delivery: .degraded(.notificationsNotAuthorized(.denied)), connectivity: .online, identity: .verified, now: now,
+            encryption: EncryptionSetup(recovery: .loaded(.notConfigured)))
+
+        // Act
+        let tiers = HealthBanner.tiers(facts)
+
+        // Assert
+        #expect(tiers.card == nil)
+        #expect(tiers.lines == [HealthBanner.recoveryNotSetUp, .delivery(.notificationsNotAuthorized(.denied))])
+    }
+
     /// The card is the highest of 3.20.4's ranking and every other card becomes a tier-2 line on top of the footer,
     /// tier-2 lines before tier-1 lines: a full disk outranks a suspension, a soft logout outranks nothing below it, a
     /// lock is neither card nor line, a closed card no longer ranks, and a soft logout's delivery problem is the same fact
