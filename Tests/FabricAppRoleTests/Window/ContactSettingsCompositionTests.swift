@@ -112,6 +112,51 @@ struct ContactSettingsCompositionTests {
         #expect(numbers.map(\.address) == ["447700900123"])
     }
 
+    /// Mistake: a code that cannot go anywhere answered "Fabric couldn't add this address. Try again." (B21's phone,
+    /// 2026-11-28): a `submit_url` on a server Fabric does not send codes to says the server asked for another server and
+    /// that nothing was sent, and sends nothing; a submission the server limits says to wait. Neither offers the generic
+    /// try-again line.
+    @Test(arguments: [false, true])
+    func aCodeThatCannotBeCheckedSaysWhy(limited: Bool) async throws {
+        // Arrange
+        let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        let code = "/_matrix/client/unstable/add_threepid/msisdn/submit_token"
+        let submitURL = limited ? Self.submitURL : "https://elsewhere.invalid/_matrix/identity/api/v1/validate/msisdn/submitToken"
+        transport.answer(.post, "/_matrix/client/v3/account/3pid/msisdn/requestToken", status: 200, body: #"{"sid":"phone-session","submit_url":"\#(submitURL)"}"#)
+        transport.answer(.post, code, status: 429, body: #"{"errcode":"M_LIMIT_EXCEEDED","error":"too many"}"#)
+        transport.answer(.get, "/_matrix/client/v3/account/3pid", status: 200, body: #"{"threepids":[]}"#)
+        let key = open.account.key
+        let pane = SettingsPane.account(key, tab: .accountInformation)
+        open.window.openSettings(pane)
+        let panes = try #require(open.window.settings?.panes)
+        _ = panes.view(for: pane)
+        let form = try #require(panes.accountModels(key)?.form)
+        await open.scene.settle { form.facts.addsContacts }
+        form.perform(.addContact(.phone))
+        form.perform(.submitContact(.phone(country: "GB", number: "07700900123")))
+        await open.scene.settle { if case .enterCode = form.contactSheet { true } else { false } }
+        guard case .enterCode(.phone, let address, _) = form.contactSheet else {
+            Issue.record("The server's code challenge did not open.")
+            await open.close()
+            return
+        }
+
+        // Act
+        form.perform(.submitContactCode("1234"))
+        await open.scene.settle { if case .enterCode(_, _, .some) = form.contactSheet { true } else { false } }
+        let after = form.contactSheet
+        let sends = transport.count(.post, code)
+        await open.close()
+
+        // Assert
+        let server = open.account.userId.server.rawValue
+        let sentence = limited ? AccountFormCopy.codeAttemptsLimited(server) : AccountFormCopy.codeAddressUntrusted(server)
+        #expect(after == .enterCode(.phone, address: address, problem: sentence))
+        #expect(sends == (limited ? 1 : 0))
+    }
+
     /// A refused final save stays on the confirmed code. A cancelled authentication retries only the add.
     @Test(arguments: [false, true])
     func finalAddPreservesTheCodeRouteAndOnlyRetriesTheAdd(cancelAuthentication: Bool) async throws {

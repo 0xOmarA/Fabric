@@ -270,6 +270,56 @@ struct SettingsSheetRenders {
 }
 
 extension SettingsSheetRenders {
+    /// Mistake: the Photo sheet's crop never drawn at its zoom bounds (C-290): a white picture with a green square a
+    /// fifth of its side at its middle is drawn at 1×, the whole picture in the circle and the square 40 pt across, and
+    /// at 4×, the square 160 pt across over most of the circle, light and dark (`photo-crop-1x`, `photo-crop-4x`). The
+    /// green at 4× covers at least eight times its area at 1× (about sixteen in the geometry); a sheet that ignored the
+    /// zoom draws it the same.
+    @Test func photoCropRendersAtItsZoomBounds() throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "settings-sheets")
+        let context = try #require(ViewTreeIsland.bitmapContext(width: 40, height: 40))
+        context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 40, height: 40))
+        context.setFillColor(CGColor(srgbRed: 0, green: 0.78, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 16, y: 16, width: 8, height: 8))
+        let image = try #require(context.makeImage())
+        let draft = ProfilePhotoDraft(file: URL(filePath: "/picked/photo.png"), image: image)
+        var zoomed = ProfilePhotoFrame(pixels: CGSize(width: 40, height: 40))
+        zoomed.zoom(to: ProfilePhotoFrame.zooms.upperBound)
+
+        // Act
+        var green: [String: Int] = [:]
+        var outputs: [RenderOutput] = []
+        for (state, frame) in [("photo-crop-1x", ProfilePhotoFrame?.none), ("photo-crop-4x", zoomed)] {
+            for appearance in RenderSet.a.appearances {
+                let view = ProfilePhotoSheet(draft: draft, frame: frame) { _ in }
+                let output = try SecurityRender.render(view, surface: "s24-sheets", state: state, appearance: appearance, into: folder)
+                outputs.append(output)
+                green[state, default: 0] += Self.greenPixels(in: try #require(PNGPixels.read(output.png, scale: 2)))
+            }
+        }
+
+        // Assert
+        #expect(outputs.count == 4)
+        let small = try #require(green["photo-crop-1x"])
+        let large = try #require(green["photo-crop-4x"])
+        #expect(small > 0, "\(green)")
+        #expect(large >= small * 8, "\(green)")
+    }
+
+    /// How many pixels of `pixels` are the picture's green.
+    static func greenPixels(in pixels: RenderPixels) -> Int {
+        (0..<pixels.height).reduce(0) { count, y in
+            count + (0..<pixels.width).filter { x in
+                guard let colour = pixels.colour(x: x, y: y) else {
+                    return false
+                }
+                return colour.green > 0.6 && colour.red < 0.25 && colour.blue < 0.25
+            }.count
+        }
+    }
+
     /// The Photo sheet's buttons as VoiceOver presses them (3.24.2), through SwiftUI's own accessibility elements of the
     /// hosted sheet (`DrawnTextReader`): titled Photo, its Cancel asks the form to close it, which uploads nothing
     /// (`closePhotoSheet`), and its Save asks the form to send the square behind the circle as the sheet opened it

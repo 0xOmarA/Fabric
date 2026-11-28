@@ -121,11 +121,12 @@ package struct ProfilePhotoSheet: View {
     /// How the picture is framed.
     @State private var frame: ProfilePhotoFrame
 
-    /// The sheet of `draft`, whose buttons go to `perform`.
-    package init(draft: ProfilePhotoDraft, perform: @escaping (AccountFormAction) -> Void) {
+    /// The sheet of `draft`, whose buttons go to `perform`, framed as `frame` says (the whole picture at 1× when nil,
+    /// as the sheet always opens; a render starts it elsewhere to show the crop's bounds).
+    package init(draft: ProfilePhotoDraft, frame: ProfilePhotoFrame? = nil, perform: @escaping (AccountFormAction) -> Void) {
         self.draft = draft
         self.perform = perform
-        _frame = State(initialValue: ProfilePhotoFrame(pixels: CGSize(width: draft.image.width, height: draft.image.height)))
+        _frame = State(initialValue: frame ?? ProfilePhotoFrame(pixels: CGSize(width: draft.image.width, height: draft.image.height)))
     }
 
     /// The application provides the draft image, its crop model and the upload or cancel actions.

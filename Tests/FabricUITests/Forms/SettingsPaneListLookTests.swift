@@ -478,6 +478,34 @@ struct SettingsPaneListLookTests {
         #expect(capsuleInk.contains { Self.near($0, capsuleBlue, within: 3) }, "\(Set(capsuleInk).map { String($0, radix: 16) })")
     }
 
+    /// Mistake: a badge change rebuilt every row of the pane list (B-35): one `reloadData()` dropped each visible row's
+    /// view and its hover with it. When only the Agents count changes, the Agents row alone is drawn again with the new
+    /// count, and every other row, the accounts' and Privacy & security's dot included, keeps the view it had.
+    @Test func aBadgeChangeRedrawsOnlyTheRowWhoseBadgeChanged() throws {
+        // Arrange
+        let model = Self.model(accounts: [ava], choosing: .calls)
+        model.showBadges(SettingsBadges(pendingAgentRequests: 1, macUnverified: true))
+        let hosted = Hosted(model: model, appearance: .light)
+        defer { hosted.window.close() }
+        let list = hosted.columns.list
+        let agents = try hosted.row(.pane(.agents))
+        let before = (0..<list.table.numberOfRows).map { list.table.view(atColumn: 0, row: $0, makeIfNecessary: false) }
+
+        // Act
+        model.showBadges(SettingsBadges(pendingAgentRequests: 2, macUnverified: true))
+        list.refresh()
+        hosted.root.layoutSubtreeIfNeeded()
+        let after = (0..<list.table.numberOfRows).map { list.table.view(atColumn: 0, row: $0, makeIfNecessary: false) }
+        let count = Self.descendants(of: try #require(after[agents])).compactMap { $0 as? SettingsCountBadgeView }.first { !$0.isHidden }
+
+        // Assert
+        #expect(before.count == after.count && before.allSatisfy { $0 != nil })
+        let kept = before.indices.filter { $0 != agents && before[$0] === after[$0] }
+        #expect(kept.count == before.count - 1, "rows drawn again: \(before.indices.filter { before[$0] !== after[$0] })")
+        #expect(before[agents] !== after[agents])
+        #expect(count?.digitsLabel.stringValue == "2")
+    }
+
     /// Only the chosen row in a key window inverts its count. An absent count leaves the label and badge hidden.
     @Test(arguments: [DesignAppearance.light, .dark])
     func selectedCountKeepsItsFullValueAndFollowsTheWindowKeyState(appearance: DesignAppearance) throws {
