@@ -435,6 +435,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     }
     /// Whether rows with a repeated identity were reported for the timeline shown.
     var repeatedRowsReported = false
+    /// The ring around the message list while F6 or Tab has just given it the keyboard and no message is chosen yet, so a
+    /// keyboard user sees where the keyboard went (N28F-5); a chosen message's own ring replaces it.
+    package let keyboardArrivalRing = KeyFocusRingView(radius: MessageRowMark.focusRadius)
     /// What the transcript says about the linked message it was opened at while that message is not on screen.
     package let jumpStatus = TimelineJumpStatusView(retryTitle: L10n.timelineJumpTryAgain(), ink: FabricColor.color(.metaText))
     /// What the conversation's transcript says while it has no row to show: its messages loading, or why they could not
@@ -584,6 +587,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
             self?.requestFrame()
         }
         container.addSubview(scrollView)
+        keyboardArrivalRing.isHidden = true
+        keyboardArrivalRing.setAccessibilityElement(false)
+        container.addSubview(keyboardArrivalRing)
         unreadInkCover.isHidden = true
         container.addSubview(unreadInkCover)
         stickyDate.menuSource = { [weak self] in self?.datePillActions() ?? [] }
@@ -636,6 +642,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         if resized { finishInlineEditHeight() }
         let pinned = resized && isPinnedToLiveEdge
         scrollView.frame = frame
+        keyboardArrivalRing.frame = frame
         jumpStatus.frame = frame
         loadState.frame = frame
         if pinned {
@@ -1646,10 +1653,19 @@ package final class TimelineViewController: NSViewController, FrameClient {
                 focus = .keyboard(displayed[row].id)
             }
         case .unfocused:
+            keyboardArrivalRing.isHidden = true
             if case .keyboard = focus {
                 focus = .none
             }
         }
+    }
+
+    /// F6 or Tab has given the message list the keyboard: with no message chosen, its ring shows the list holds it.
+    package func showKeyboardArrival() {
+        guard table.keyboardFocus == .focused, !displayed.indices.contains(table.selectedRow) else {
+            return
+        }
+        keyboardArrivalRing.isHidden = false
     }
 
     /// Hands a decoded image to its row's view, when loaded.
@@ -2020,6 +2036,9 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
     /// Keyboard focus follows the selected row while the table is first responder.
     package func tableViewSelectionDidChange(_ notification: Notification) {
         let row = table.selectedRow
+        if displayed.indices.contains(row) {
+            keyboardArrivalRing.isHidden = true
+        }
         defer { placeUnreadLandingCover() }
         guard displayed.indices.contains(row), table.keyboardFocus == .focused else {
             if case .keyboard = focus {
