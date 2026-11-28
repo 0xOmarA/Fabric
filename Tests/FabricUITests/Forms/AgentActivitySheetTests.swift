@@ -46,8 +46,8 @@ struct AgentActivitySheetTests {
         let table = FormActivityTable(
             headings: ["Time", "App", "Account", "Action", "Conversation", "Result"], rows: [short, long], rule: .gray, hasMore: false,
             values: { ["—", $0.app, $0.account, $0.action, $0.conversation, $0.result] }, accessibleRow: { $0.app }
-        ) { text, heading in
-            PrefsText(text, role: heading ? .prefsLabel : .prefsDescription, colour: .fixed(heading ? .bodyText : .prefsDescriptionText))
+        ) { text, kind in
+            PrefsText(text, role: kind == .heading ? .prefsLabel : .prefsDescription, colour: .fixed(AgentActivityCopy.ink(kind)))
         } reset: {
             EmptyView()
         } more: {
@@ -80,5 +80,41 @@ struct AgentActivitySheetTests {
         let shortHeight = try #require(heights[short.app], "\(heights)")
         let longHeight = try #require(heights[long.app], "\(heights)")
         #expect(abs(longHeight - shortHeight) < 1, "the long row is \(longHeight) pt high, the short one \(shortHeight) pt")
+    }
+
+    /// A row whose conversation the sheet can open draws that conversation as a link, in link ink; a row with nothing to
+    /// open draws it as the words beside it (C-279: 'Agent Room' read like Action and Result, nothing showed it opens).
+    @MainActor
+    @Test func anOpenableConversationIsDrawnAsALink() async throws {
+        // Arrange
+        let openable = AgentActivityEntry(id: 2, at: nil, app: "Claude", account: "@ava:x.org", action: "Read", conversation: "Agent Room", result: "Done")
+        let plain = AgentActivityEntry(id: 1, at: nil, app: "Claude", account: "@ava:x.org", action: "Read", conversation: "No Room", result: "Done")
+        var kinds: [String: FormActivityCell] = [:]
+        let table = FormActivityTable(
+            headings: ["Time", "App", "Account", "Action", "Conversation", "Result"], rows: [openable, plain], rule: .gray, hasMore: false,
+            values: { ["—", $0.app, $0.account, $0.action, $0.conversation, $0.result] }, accessibleRow: { $0.conversation },
+            open: { entry in entry.id == 2 ? {} : nil }, openTitle: "Show in Conversation"
+        ) { text, kind in
+            kinds[text] = kind
+            return Text(text)
+        } reset: {
+            EmptyView()
+        } more: {
+            EmptyView()
+        }
+        let host = NSHostingView(rootView: table.frame(width: 640))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.close() }
+
+        // Act
+        host.layoutSubtreeIfNeeded()
+
+        // Assert
+        #expect(kinds["Agent Room"] == .link, "\(kinds)")
+        #expect(kinds["No Room"] == .value, "\(kinds)")
+        #expect(kinds["Conversation"] == .heading, "\(kinds)")
+        #expect(AgentActivityCopy.ink(.link) == .link && AgentActivityCopy.ink(.value) != .link)
     }
 }

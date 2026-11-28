@@ -31,6 +31,17 @@ nonisolated package enum FormActivityTableLayout {
     fileprivate static let noticeGap: CGFloat = 12
 }
 
+/// What a cell of the activity table is, for the caller's typography: a column heading, a value, or a value that opens
+/// the row's place (Conversation, when the row has one), drawn as a link (C-279: it read like the plain words beside it).
+package enum FormActivityCell: Sendable, Hashable {
+    /// A column heading.
+    case heading
+    /// A value.
+    case value
+    /// A value that opens the row's place.
+    case link
+}
+
 /// The table in the agent activity sheet keeps its headings visible and scrolls only its activity rows.
 package struct FormActivityTable<Row: Identifiable, Cell: View, Reset: View, More: View>: View {
     /// The six display names of the columns.
@@ -44,7 +55,7 @@ package struct FormActivityTable<Row: Identifiable, Cell: View, Reset: View, Mor
     /// A single spoken description of an activity row.
     private let accessibleRow: (Row) -> String
     /// Typesets each table cell, with the role chosen by the caller.
-    private let cell: (String, Bool) -> Cell
+    private let cell: (String, FormActivityCell) -> Cell
     /// The copy of the history reset note.
     private let reset: Reset
     /// Whether there is another page to show.
@@ -60,7 +71,7 @@ package struct FormActivityTable<Row: Identifiable, Cell: View, Reset: View, Mor
     package init(
         headings: [String], rows: [Row], rule: Color, hasMore: Bool, values: @escaping (Row) -> [String]?, accessibleRow: @escaping (Row) -> String,
         open: @escaping (Row) -> (() -> Void)? = { _ in nil }, openTitle: String = "",
-        @ViewBuilder cell: @escaping (String, Bool) -> Cell, @ViewBuilder reset: () -> Reset, @ViewBuilder more: () -> More
+        @ViewBuilder cell: @escaping (String, FormActivityCell) -> Cell, @ViewBuilder reset: () -> Reset, @ViewBuilder more: () -> More
     ) {
         self.open = open
         self.openTitle = openTitle
@@ -124,9 +135,9 @@ package struct FormActivityTable<Row: Identifiable, Cell: View, Reset: View, Mor
                 let width = Metrics.columns.indices.contains(index) ? Metrics.columns[index] : nil
                 Group {
                     if let open, index == Metrics.placeColumn {
-                        Button(action: open) { cell(texts[index], heading) }.buttonStyle(.plain).help(openTitle)
+                        Button(action: open) { cell(texts[index], .link) }.buttonStyle(.plain).help(openTitle)
                     } else {
-                        cell(texts[index], heading).help(heading ? "" : texts[index])
+                        cell(texts[index], heading ? .heading : .value).help(heading ? "" : texts[index])
                     }
                 }
                     .lineLimit(1)

@@ -80,8 +80,8 @@ struct SettingsSheetPartsGalleryTests {
                     rows: (0..<count).map { Activity(id: $0) }, rule: Color(nsColor: .separatorColor), hasMore: count > 5,
                     values: { $0.id == count - 1 ? nil : ["9:41 AM", "Example App", "@robin:example.org", "Read", "Design", "Allowed"] },
                     accessibleRow: { "Activity \($0.id + 1)" }
-                ) { value, heading in
-                    Text(value).fontWeight(heading ? .semibold : .regular)
+                ) { value, kind in
+                    Text(value).fontWeight(kind == .heading ? .semibold : .regular)
                 } reset: {
                     Text("Activity history was cleared.").foregroundStyle(.secondary)
                 } more: {
