@@ -6,21 +6,37 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct FilesTabSurfaceGalleryTests {
-    /// A column threshold preserves the offset of a tile in the leading visible row.
+    /// A column threshold preserves the offset of a tile in the leading visible row; the tiles keep their side across it.
     @Test func reflowKeepsTheLeadingVisibleFile() {
         // Arrange
-        let before = FileGridGeometry(width: 415)
-        let after = FileGridGeometry(width: 416)
+        let before = FileGridGeometry(width: 535)
+        let after = FileGridGeometry(width: 536)
 
         // Act
         let offset = after.offset(keeping: 3 * 168 + 6, from: before, itemCount: 30)
 
         // Assert
         #expect(before.columns == 2 && before.side == 160)
-        #expect(after.columns == 3 && after.side == 120)
-        let expectedRowStart: CGFloat = 2 * 128
+        #expect(after.columns == 3 && after.side == 160)
+        let expectedRowStart: CGFloat = 2 * 168
         #expect(offset == expectedRowStart + 6)
         #expect(after.offset(keeping: 2 * 168 + 164, from: before, itemCount: 30) == expectedRowStart - 4)
+    }
+
+    /// Widening the tab a point at a time never shrinks a tile: tiles keep their 160 pt side and a column is added only
+    /// when another whole tile fits (B-30: the tiles jumped from 160 to 120 pt for one point of width).
+    /// Mistake: tiles stretched to fill the width and shrunk at once when a column was added.
+    @Test func aWiderGridNeverShrinksItsTiles() {
+        // Arrange
+        let widths = (200...1400).map { CGFloat($0) }
+
+        // Act
+        let grids = widths.map { FileGridGeometry(width: $0) }
+
+        // Assert
+        let sides = Set(grids.map(\.side))
+        #expect(sides == [160], "tile sides seen while widening: \(sides.sorted())")
+        #expect(zip(grids, grids.dropFirst()).allSatisfy { $0.columns <= $1.columns })
     }
 
     /// The same shell measures its header and body around loaded documents, loading, empty and failed content.
