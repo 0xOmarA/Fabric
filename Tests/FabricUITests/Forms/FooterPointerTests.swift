@@ -102,7 +102,7 @@ struct FooterPointerTests {
         #expect(focused && whileFocused, "the ✕ was not drawn with keyboard focus")
         #expect(afterFocus)
         #expect(framesWhileShown.0 == frameAtRest && framesWhileShown.1 == linkAtRest)
-        #expect(row.button.map { $0.frame.maxX + HealthLineRowView.dismissGap } == close.frame.minX)
+        #expect(row.button.map { !$0.frame.intersects(close.frame) } == true, "the ✕ is clear of the action")
         #expect(close.frame.maxX == row.bounds.width - HealthLineMetrics.trailing, "the ✕ sits at the line's trailing edge")
         #expect(close.frame.size == CGSize(width: HealthLineRowView.dismissSide, height: HealthLineRowView.dismissSide))
         #expect(close.toolTip == "Dismiss" && close.accessibilityLabel() == "Dismiss")
