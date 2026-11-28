@@ -151,6 +151,27 @@ package final class ReportModel: StateModel<ReportState> {
         submissions.discarded + follows.discarded + withdrawals.discarded
     }
 
+    /// The reasons a report of this target offers as choices: a message's (C-161: spam, harassment or hate, illegal or
+    /// harmful content, something else); none for a room or a person, whose report is the person's words alone.
+    package var reasonChoices: [String] {
+        guard case .event = target else {
+            return []
+        }
+        return [RoomCopy.reportReasonSpam, RoomCopy.reportReasonAbuse, RoomCopy.reportReasonHarmful, RoomCopy.reportReasonOther]
+    }
+
+    /// Sends the report with the reason chosen at `choice` (an index of `reasonChoices`) leading the person's words
+    /// `reason`, or alone when they wrote none; without a choice, as `send(reason:)`.
+    package func send(reason: String, choice: Int?) {
+        guard let choice, reasonChoices.indices.contains(choice) else {
+            send(reason: reason)
+            return
+        }
+        let chosen = reasonChoices[choice]
+        let words = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        send(reason: words.isEmpty ? chosen : "\(chosen): \(words)")
+    }
+
     /// Sends the report with `reason`: once per press, and only from the form.
     package func send(reason: String) {
         guard case .editing = state else {

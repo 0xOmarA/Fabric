@@ -32,7 +32,9 @@ struct ShortcutRecorder: View {
 }
 
 /// Captures a key in the Settings window's normal event path.
-package final class ShortcutRecorderButton: ActionButtonView {
+package final class ShortcutRecorderButton: ActionButtonView, NativeControlSizing {
+    /// Set by its form container: the title sets the recorder's width, so a new title has the container measure it again.
+    package var sizeChanged: (() -> Void)?
     /// Whether activation has opened the recording session.
     private var recording = false
     /// The label to restore after recording.
@@ -86,6 +88,7 @@ package final class ShortcutRecorderButton: ActionButtonView {
         let spoken = commandName + " " + title
         setAccessibilityLabel(spoken)
         cell?.setAccessibilityLabel(spoken)
+        sizeChanged?()
     }
 
     /// Starts recording with this button as the first responder.

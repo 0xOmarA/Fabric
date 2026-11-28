@@ -256,7 +256,8 @@ package final class SettingsModalController: NSViewController {
 /// An account's tab row (3.24.2, as Slack draws its Preferences and details tabs, `preferences/026`'s "Slack themes",
 /// `channel-management/021`'s "About"): 13 pt Bold, `metaText` and the chosen tab `bodyText` over a 2 pt
 /// `tabUnderline`, 24 pt between tabs. A tab shows the pointing hand and no hover look (Slack's tab hover is not
-/// established; the lead's rules of 2026-11-13).
+/// established; the lead's rules of 2026-11-13). The strip sits in a `NativeControlHost`, so its tabs' parent is the strip
+/// that lists them, never SwiftUI's stand-in for the hosted view (K6).
 struct SettingsTabRow: NSViewRepresentable {
     /// The chosen tab.
     let chosen: AccountSettingsTab
@@ -270,7 +271,7 @@ struct SettingsTabRow: NSViewRepresentable {
     @Environment(\.isEnabled) private var isEnabled
 
     /// Creates the Settings variant without changing the form's navigation shortcuts.
-    func makeNSView(context: Context) -> TabStripView {
+    func makeNSView(context: Context) -> NativeControlHost<TabStripView> {
         let strip = TabStripView(style: TabStripStyle(
             font: FabricFont.font(size: 13, weight: .bold, design: .standard), spacing: SettingsColumnMetrics.tabGap,
             underlineGap: 7, underlineHeight: FabricMetric[.tabUnderline], underlineRadius: FabricMetric[.tabUnderlineRadius]
@@ -278,11 +279,12 @@ struct SettingsTabRow: NSViewRepresentable {
         strip.allowsArrowSelection = false
         strip.selectionFollowsHost = true
         strip.reach = .local
-        return strip
+        return NativeControlHost(strip)
     }
 
     /// The account model provides the chosen tab while the kit paints and tracks its native controls.
-    func updateNSView(_ strip: TabStripView, context: Context) {
+    func updateNSView(_ host: NativeControlHost<TabStripView>, context: Context) {
+        let strip = host.control
         let tabs = AccountSettingsTab.allCases
         let cursor = pointerCursor ?? PrefsPointer.common
         strip.pointerChanged = { inside, holder in
@@ -301,11 +303,12 @@ struct SettingsTabRow: NSViewRepresentable {
                 choose(tabs[index])
             }
         }
+        host.invalidateIntrinsicContentSize()
     }
 
     /// Intrinsic sizing follows the same type and inter-tab measurements as the current form.
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: TabStripView, context: Context) -> CGSize? {
-        nsView.intrinsicContentSize
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NativeControlHost<TabStripView>, context: Context) -> CGSize? {
+        nsView.control.intrinsicContentSize
     }
 
     /// Resolves the Settings tab's semantic ink and underline in the strip's own appearance.
