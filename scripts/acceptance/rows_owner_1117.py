@@ -14,9 +14,11 @@ bar, a ring or a fill; choosing another row moves both, and no row is left lit. 
 thread root, whose 2 pt thread bar would read as a bar).
 
 D11. A matrix-nio peer's encrypted conversation: nio sends an encrypted message, then bob sends one unencrypted over the
-API: the unencrypted row tells assistive tools "This message was sent without encryption." (the words of its "Not
-encrypted" mark) and the encrypted one does not; the sidebar's row of the conversation reads "Not encrypted" while the
-unencrypted message is the newest, and no longer once nio sends another encrypted one.
+API. The unencrypted row's spoken summary carries the short state words "not encrypted", and the shield it draws is an
+element of its own that carries the full sentence "This message was sent without encryption." (its label or help, what
+VoiceOver says on the shield); the encrypted row carries neither. The sidebar's row of the conversation reads "Not
+encrypted" while the unencrypted message is the newest, and no longer once nio sends another encrypted one. (The lead's
+decision of 2026-11-25: short words in the row, the sentence on the shield.)
 """
 
 from __future__ import annotations
@@ -134,7 +136,21 @@ def k14(t: Row) -> None:
 # MARK: D11
 
 
-CLEAR_WORDS = "This message was sent without encryption."
+CLEAR_WORDS = "not encrypted"
+CLEAR_SENTENCE = "This message was sent without encryption."
+# What a shield drawn as an element of its own can be, for Accessibility.
+SHIELD_ROLES = ("AXImage", "AXButton", "AXStaticText")
+
+
+def shield_with(app: kit.App, row_node: Dict[str, Any], sentence: str) -> Optional[str]:
+    """The role of the element inside the message row `row_node` (an image, a button or a text; not the row or its cell,
+    which carry the sentence as the whole row's help) whose title, description, value, help or identifier holds
+    `sentence`, or None. The driver's `label=` reads help, which the tree's lines do not hold."""
+    for role in SHIELD_ROLES:
+        found = app.ax("find", f"role={role};label={sentence};within={row_node['path']}", check=False)
+        if found.returncode == 0:
+            return role
+    return None
 
 
 def sidebar_cell(app: kit.App, name: str) -> Optional[Dict[str, Any]]:
@@ -177,10 +193,18 @@ def d11(t: Row) -> None:
         problems: List[str] = []
         clear_words = row_words(app, clear_row)
         sealed_words = row_words(app, b6.message_row(app, sealed))
-        if CLEAR_WORDS not in clear_words:
-            problems.append(f"the unencrypted message's row does not say it was sent without encryption: “{clear_words[:160]}”")
-        if CLEAR_WORDS in sealed_words:
-            problems.append(f"the encrypted message's row says it was sent without encryption: “{sealed_words[:160]}”")
+        if CLEAR_WORDS not in clear_words.lower():
+            problems.append(f"the unencrypted message's row summary does not say “{CLEAR_WORDS}”: “{clear_words[:160]}”")
+        if CLEAR_WORDS in sealed_words.lower():
+            problems.append(f"the encrypted message's row summary says “{CLEAR_WORDS}”: “{sealed_words[:160]}”")
+        shield = shield_with(app, clear_row, CLEAR_SENTENCE)
+        if shield is None:
+            problems.append(f"no element of the unencrypted message's row (an image, a button or a text) carries the shield's "
+                            f"sentence “{CLEAR_SENTENCE}” as its label or help")
+        else:
+            t.note(f"the unencrypted row's shield is an {shield} that says “{CLEAR_SENTENCE}”")
+        if shield_with(app, b6.message_row(app, sealed), CLEAR_SENTENCE):
+            problems.append(f"an element of the encrypted message's row says “{CLEAR_SENTENCE}”")
         try:
             cell = t.wait("the sidebar's row to say Not encrypted",
                           lambda: (lambda c: c if c and "Not encrypted" in owner.label(c) else None)(sidebar_cell(app, name)), 30)

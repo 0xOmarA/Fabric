@@ -9,6 +9,10 @@ nonisolated package enum SetupPageArrangement: Sendable, Equatable {
     /// header; the kicker, the title and the lead at the column's leading edge; the buttons on one row at the leading
     /// edge, the primary first and the leading button ("Skip this step") last.
     case step
+    /// A sheet of an operation in Settings (V1N-2), as every other Settings sheet: no header; the title, body and parts
+    /// at the leading edge `SetupPageMetrics.sheetInset` in; the buttons on one row at the trailing edge, Cancel before
+    /// the primary.
+    case sheet
 }
 
 /// The kinds of row the column stacks, which decide the gaps between them (DESIGN 3.22.2).
@@ -155,7 +159,9 @@ open class SetupPageLayoutView: NSView {
         var previous: SetupRowKind?
         for index in self.rows.indices {
             let kind = self.rows[index].kind
-            self.rows[index].gap = if arrangement == .step {
+            self.rows[index].gap = if arrangement == .sheet {
+                SetupPageMetrics.sheetGap(before: kind, after: previous)
+            } else if arrangement == .step {
                 SetupPageMetrics.stepGap(before: kind, after: previous)
             } else if deviceGrantIndex != nil {
                 SetupPageMetrics.deviceGrantGap(before: kind, after: previous)
@@ -192,6 +198,9 @@ open class SetupPageLayoutView: NSView {
         if arrangement == .centred, let header = rows.first, header.kind == .header {
             return (SetupPageMetrics.headerCentre - header.height / 2).rounded()
         }
+        if arrangement == .sheet {
+            return SetupPageMetrics.sheetInset
+        }
         let top = arrangement == .step ? SetupPageMetrics.stepTitleTop : SetupPageMetrics.titleTop
         guard let title = rows.firstIndex(where: { $0.kind == .title }) else {
             return top
@@ -206,7 +215,10 @@ open class SetupPageLayoutView: NSView {
 
     /// The margin below the final row or pinned actions.
     private var columnClearance: CGFloat {
-        deviceGrantIndex == nil ? SetupPageMetrics.columnMargin : SetupPageMetrics.deviceGrantBottomMargin
+        if arrangement == .sheet {
+            return SetupPageMetrics.sheetInset
+        }
+        return deviceGrantIndex == nil ? SetupPageMetrics.columnMargin : SetupPageMetrics.deviceGrantBottomMargin
     }
 
     /// Gives the manual code and its address space before fitting the QR plate to a short window.
@@ -224,6 +236,9 @@ open class SetupPageLayoutView: NSView {
 
     /// The column width after applying its variant's margins and cap.
     package var fittedColumnWidth: CGFloat {
+        if arrangement == .sheet {
+            return max(0, bounds.width - 2 * SetupPageMetrics.sheetInset)
+        }
         if arrangement == .step {
             return min(SetupPageMetrics.stepColumnWidth, max(0, bounds.width - stepInset - SetupPageMetrics.sideMargin))
         }
@@ -232,7 +247,7 @@ open class SetupPageLayoutView: NSView {
 
     /// The sign-in title can overhang the column. A step title follows the column.
     package var fittedTitleWidth: CGFloat {
-        if arrangement == .step {
+        if arrangement != .centred {
             return fittedColumnWidth
         }
         return min(SetupPageMetrics.titleWidth, max(0, bounds.width - 2 * SetupPageMetrics.sideMargin))
@@ -290,7 +305,11 @@ open class SetupPageLayoutView: NSView {
             footer.frame = CGRect(x: 0, y: bounds.height - footerHeight, width: bounds.width, height: footerHeight)
         }
         let width = fittedColumnWidth
-        let x = arrangement == .step ? stepInset : ((bounds.width - width) / 2).rounded()
+        let x = switch arrangement {
+        case .step: stepInset
+        case .sheet: SetupPageMetrics.sheetInset
+        case .centred: ((bounds.width - width) / 2).rounded()
+        }
         if showsHint, let deviceGrantScrollHint {
             if !footer.subviews.contains(scrollHint) {
                 footer.addSubview(scrollHint)

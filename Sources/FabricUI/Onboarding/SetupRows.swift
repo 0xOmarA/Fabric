@@ -24,7 +24,7 @@ struct SetupRowBuilder {
     /// its input (before the "OR" divider and the provider buttons, as Slack's Continue sits under its field, or last when
     /// nothing follows it), and `leading` at the foot.
     func rows(primary: SetupPrimaryButton? = nil, leading: SetupQuietButton? = nil) -> [SetupRow] {
-        if page.layout == .step {
+        if page.layout != .centred {
             return stepRows(primary: primary, leading: leading)
         }
         var rows: [SetupRow] = page.header == .none ? [] : [header]
@@ -83,12 +83,13 @@ struct SetupRowBuilder {
         if let kicker = page.kicker {
             rows.append(kickerRow(SetupText.plain(kicker, font: SetupText.kickerFont, colour: .metaText, alignment: .left)))
         }
-        let title = SetupLabel(SetupText.title(page.title, fitting: width, alignment: .left), lines: 2)
+        let sheet = page.layout == .sheet
+        let title = sheet ? SetupLabel(SetupText.sheetTitle(page.title), lines: 0) : SetupLabel(SetupText.title(page.title, fitting: width, alignment: .left), lines: 2)
         readAsTitle(title)
         let titleHeight = title.height(forWidth: width)
         rows.append(SetupRow(kind: .title, height: titleHeight, views: [title]) { frame in title.frame = frame })
         if let body = page.body {
-            rows.append(textRow(.body, SetupText.stepBody(body), lines: 0))
+            rows.append(textRow(.body, sheet ? SetupText.sheetBody(body) : SetupText.stepBody(body), lines: 0))
         }
         var methods: [SetupMethodButton] = []
         let spins = page.footer.trailing?.isRunning != true
@@ -111,10 +112,32 @@ struct SetupRowBuilder {
             rows.append(slot.reservingSpace(for: notice))
         }
         let buttons: [NSButton] = (primary.map { [$0] } ?? []) + methods
-        if !buttons.isEmpty || leading != nil {
+        if sheet, !buttons.isEmpty || leading != nil {
+            rows.append(sheetButtonRow(buttons, leading: leading))
+        } else if !buttons.isEmpty || leading != nil {
             rows.append(buttonRow(buttons, leading: leading))
         }
         return rows
+    }
+
+    /// A sheet page's buttons on one row at the trailing edge, as a Settings sheet's footer: Cancel (the leading
+    /// button), then the methods, then the compact primary, Return's default, last.
+    private func sheetButtonRow(_ buttons: [NSButton], leading: SetupQuietButton?) -> SetupRow {
+        let height = SetupPrimaryButton.sheet.height
+        var actions: [SetupActionSlot] = []
+        if let leading {
+            actions.append(SetupActionSlot(view: leading, size: leading.titleSize, gap: 0) { leading.place(titleFrame: $0) })
+        }
+        let ordered = buttons.filter { !($0 is SetupPrimaryButton) } + buttons.filter { $0 is SetupPrimaryButton }
+        for button in ordered {
+            let size = if let primary = button as? SetupPrimaryButton {
+                CGSize(width: min(primary.sheetWidth, width), height: height)
+            } else {
+                CGSize(width: min(button.frame.width, width), height: button.frame.height)
+            }
+            actions.append(SetupActionSlot(view: button, size: size, gap: 12) { button.frame = $0 })
+        }
+        return SetupDecorativeRows.actions(actions, width: width, lineHeight: height, trailing: true)
     }
 
     /// A method as Slack's outlined step button, as wide as its content.

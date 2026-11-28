@@ -71,6 +71,7 @@ import matrix
 import notify
 import rows_a10_b20 as b20
 import rows_a4_a5 as a5
+import rows_a16 as a16
 import rows_b12 as b12
 import steps
 from kit import Fail, Row, row
@@ -451,11 +452,53 @@ def threepids(user: matrix.User) -> List[Dict[str, Any]]:
 
 
 def add_menu(t: Row, app: kit.App, item: str) -> None:
-    """Add Email or Phone Number › `item`: a SwiftUI menu, built when its button is pressed, so picked with the in-app
-    step for such a menu (`in_app_built_menu`). That an outside assistive client can open it and read its items is
-    row B32's, where the copy may come forward."""
-    app.wait_for(f"the card's {ADD_MENU} menu", 20, label=ADD_MENU)
-    app.in_app_built_menu(f"label={ADD_MENU}", item, f"the {ADD_MENU} menu")
+    """Add Email or Phone Number › `item`, as an assistive client picks it: the menu button is pressed from a process of
+    its own and, while that press is still open, the item is read and pressed in the menu's own window (row A16's
+    `open_menu_items` and `press_menu_item`, through the driver's hit test inside it).
+
+    The button is SwiftUI's `Menu`, which runs its menu in a tracking call of its own that the in-app catch of a built
+    menu (`MenuBuiltAtPress`, AppKit's pop-up calls) never sees, so that catch found no menu although a person sees
+    both items (11-27); and the menu is the child of no window, so the windows' tree never lists it. The press runs
+    the menu's nested event loop and does not return while the menu is open; a menu of a copy the driver never
+    activates can close by itself about a second after it opened, so a menu that closed before its item was pressed is
+    opened again, up to three times. With the in-app driver (a locked screen, where no menu window shows) the in-app
+    step is kept. That the menu also opens and reads right for a client while the copy is in front is row B32's."""
+    button = t.wait(f"the card's {ADD_MENU} menu, enabled", lambda: next(
+        (n for n in app.tree() if kit.named(n, ADD_MENU) and n.get("enabled")), None), 30)
+    if t.driver == kit.backends.IN_APP:
+        app.in_app_built_menu(f"label={ADD_MENU}", item, f"the {ADD_MENU} menu")
+        return
+    last = "the menu never opened"
+    for _ in range(3):
+        press = subprocess.Popen([str(kit.AXDRIVE), "press", str(app.pid), f"path={button['path']}"],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        try:
+            try:
+                t.wait(f"the {ADD_MENU} menu to open", lambda: a16.open_menus(app), 10, interval=0.05)
+            except Fail:
+                continue
+            try:
+                items = a16.open_menu_items(t, app, ADD_MENU)
+            except Fail as failure:
+                last = str(failure)
+                continue
+            titles = [n["title"] for n in items]
+            target = next((n for n in items if n["title"] == item), None)
+            if target is None or not target.get("enabled", True):
+                app.ax("popup-menu", "--cancel", check=False)
+                raise Fail(f"the {ADD_MENU} menu offers no enabled item “{item}”; it offered {items}")
+            if a16.press_menu_item(t, app, target):
+                t.note(f"{ADD_MENU} opened from an outside press, offering {titles}; “{item}” was pressed in it")
+                return
+            last = f"the menu stayed open after “{item}” was pressed"
+        finally:
+            if a16.open_menus(app):
+                app.ax("popup-menu", "--cancel", check=False)
+            try:
+                press.wait(15)
+            except subprocess.TimeoutExpired:
+                press.kill()
+    raise Fail(f"choosing “{item}” in the {ADD_MENU} menu: {last}, three times")
 
 
 def press_when_shown(t: Row, app: kit.App, title: str, timeout: float = 20) -> None:

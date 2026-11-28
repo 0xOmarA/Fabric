@@ -305,7 +305,7 @@ package final class SetupPageView: SetupPageLayoutView {
             view = SetupPrimaryButton(title: button.title, contrast: contrast, motion: motion)
         }
         trailingAction = button.action
-        view.configurePlacement(isStep: page.layout == .step)
+        view.configurePlacement(page.layout)
         view.activity = button.isRunning ? .running : page.isBusy ? .held : .idle
         view.isEnabled = button.isEnabled && view.activity == .idle
         bind(view, to: button.action)
@@ -315,7 +315,11 @@ package final class SetupPageView: SetupPageLayoutView {
     /// The leading button for `button`: Slack's quiet text button, which Escape presses, in Slack's 18 pt "Skip this
     /// step" on an onboarding step.
     private func quietButton(_ button: SetupFooterButton) -> SetupQuietButton {
-        let font = page.layout == .step ? SetupText.stepSkipFont : SetupText.quietButtonFont
+        let font = switch page.layout {
+        case .step: SetupText.stepSkipFont
+        case .sheet: SetupText.sheetButtonFont
+        case .centred: SetupText.quietButtonFont
+        }
         let view: SetupQuietButton
         if leadingAction == button.action, let leadingButton {
             view = leadingButton
@@ -814,6 +818,7 @@ extension SetupLayout {
         switch self {
         case .centred: .centred
         case .step: .step
+        case .sheet: .sheet
         }
     }
 }

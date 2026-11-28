@@ -81,6 +81,31 @@ struct NotEncryptedRowTests {
         #expect(reused == nil)
     }
 
+    /// The mark is an element of its own for VoiceOver: an image named by its sentence among the row's parts, so a reader
+    /// on the shield hears it; a row reused for an unmarked message lists none (D11: the sentence was only the mark's
+    /// tooltip and the whole row's help, and no element on the shield carried it).
+    /// Mistake: no element for the mark, one without the sentence, or one left behind on a reused row.
+    @Test func theMarkIsAnElementNamedByItsSentence() throws {
+        // Arrange
+        let view = TranscriptSendingTests.rowView(showing: try Self.row(.sentInClear(.message)), context: Self.context)
+        let shields = {
+            view.accessibilityParts(listedBy: view).compactMap { $0 as? NSView }.filter { $0.accessibilityRole() == .image }
+                .map { $0.accessibilityLabel() ?? "" }
+        }
+
+        // Act
+        let marked = shields()
+        view.prepareForReuse()
+        view.configure(
+            TimelineRowConfiguration(
+                item: try Self.row(.notEncrypted), prepared: nil, textHeight: 18, image: nil, context: Self.context, handler: SendingRowHandler()))
+        let reused = shields()
+
+        // Assert
+        #expect(marked == ["This message was sent without encryption."], "\(marked)")
+        #expect(reused.isEmpty, "\(reused)")
+    }
+
     /// VoiceOver hears the mark's words after the message, and nothing for an unmarked one; the sentence is the help.
     @Test func voiceOverSaysTheMessageWasSentWithoutEncryption() throws {
         // Arrange
