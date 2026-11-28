@@ -52,6 +52,7 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
             styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
         let modal = SettingsModalController(columns: columns) { [weak window] in window?.performClose(nil) }
         window.contentViewController = modal
+        modal.followSheets(of: window)
         SettingsWindowLayout.configure(window, autosaveName: "FabricSettingsWindow")
         super.init(window: window)
         modal.didLayout = { [weak window] in
@@ -219,8 +220,13 @@ final class SettingsWindow: NSWindow, ShortcutWindowDispatching {
         }
     }
 
-    /// Closes the window, asking its delegate first as the close button would.
+    /// Closes the window, asking its delegate first as the close button would. Never while a sheet is over it: the sheet
+    /// ends first, so an operation it waits on (leaving the identity server while the server unbinds) is never closed
+    /// away with nothing to say how it ended (C-183: VoiceOver's press on the header's close took both down).
     override func performClose(_ sender: Any?) {
+        if attachedSheet != nil {
+            return
+        }
         if let delegate, delegate.windowShouldClose?(self) == false {
             return
         }
