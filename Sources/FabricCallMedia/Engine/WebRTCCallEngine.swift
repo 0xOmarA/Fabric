@@ -55,6 +55,8 @@ package final class WebRTCCallEngine {
     private nonisolated let pendingStreams = Mutex<[MediaSessionID: TrackedStream<CallMediaEvent>]>([:])
     /// Screen content the user picked, by selection.
     var screenContent: [ScreenShareSelection: SCContentFilter] = [:]
+    /// The stand-in feed's shared windows (`registerStandInScreen()`), which have no system content.
+    var standInScreens: Set<ScreenShareSelection> = []
     /// Whether the system's screen picker is active: while a pick waits or a share runs (DESIGN.md 3.25.6).
     package let sharing: ScreenSharingActivity
 
@@ -349,6 +351,10 @@ package final class WebRTCCallEngine {
     /// ended while the capture started stops it again, so no capture outlives its session.
     package func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure) {
         let media = try live(session)
+        if standInScreens.contains(selection) {
+            // The stand-in's frames already stand in the screen track: nothing to switch to.
+            return
+        }
         guard let filter = screenContent[selection] else {
             throw .noDevice(.screen)
         }

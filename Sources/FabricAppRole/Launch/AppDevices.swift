@@ -17,12 +17,19 @@ nonisolated package enum AppDevices: Sendable, Equatable {
     case system
     /// Silent stand-ins: a suite bundle.
     case silent
+    /// Silent stand-ins whose camera and screen send drawn frames: a suite bundle launched with
+    /// `FABRIC_SUITE_FEED=stand-in`, so a look sees a call's video and a shared screen without a device or a prompt.
+    case standInFeed
+
+    /// The variable that chooses the stand-in feed in a suite bundle.
+    package static let feedVariable = "FABRIC_SUITE_FEED"
 
     /// The configuration of the call media engine.
     package var callMedia: CallMediaConfiguration {
         switch self {
         case .system: .app
         case .silent: .suiteBundle
+        case .standInFeed: .standInFeed
         }
     }
 
@@ -32,7 +39,7 @@ nonisolated package enum AppDevices: Sendable, Equatable {
     package var callSurfaces: SurfaceDisplay {
         switch self {
         case .system: .onScreen
-        case .silent: .amongOwnWindows
+        case .silent, .standInFeed: .amongOwnWindows
         }
     }
 
@@ -41,7 +48,7 @@ nonisolated package enum AppDevices: Sendable, Equatable {
     package func alertSounds() -> any AlertSounding {
         switch self {
         case .system: SystemAlertSounds()
-        case .silent: SilentAlertSounds()
+        case .silent, .standInFeed: SilentAlertSounds()
         }
     }
 
@@ -51,6 +58,7 @@ nonisolated package enum AppDevices: Sendable, Equatable {
         switch self {
         case .system: .system()
         case .silent: .silent()
+        case .standInFeed: .standIn()
         }
     }
 }

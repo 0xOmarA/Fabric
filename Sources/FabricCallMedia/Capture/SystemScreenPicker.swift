@@ -142,3 +142,21 @@ private final class PickerChoice: NSObject {
         self.stream = stream
     }
 }
+
+/// The stand-in feed's picker (`CaptureAccessPolicy.standInFeed`): Share My Screen picks the drawn shared window at once,
+/// with no system picker and no screen recording, so a look reaches what follows a pick on one Mac.
+@MainActor
+package final class StandInScreenPicker {
+    /// The engine that holds the stand-in's selection.
+    private let engine: WebRTCCallEngine
+
+    /// The stand-in picker of `engine`.
+    package init(engine: WebRTCCallEngine) {
+        self.engine = engine
+    }
+
+    /// The drawn shared window, picked.
+    package func pick() async -> ScreenPick {
+        .picked(engine.registerStandInScreen())
+    }
+}

@@ -60,9 +60,9 @@ final class LocalMedia {
         switch capture {
         case .none:
             return .none
-        case .synthetic:
+        case .synthetic(let pattern):
             let source = factory.videoSource()
-            let synthetic = SyntheticCapture(source: source, time: time)
+            let synthetic = SyntheticCapture(source: source, time: time, pattern: pattern)
             synthetic.start()
             return .synthetic(synthetic, factory.videoTrack(with: source, trackId: "fabric-video" + trackSuffix))
         case .camera(let choice):
