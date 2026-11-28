@@ -92,12 +92,14 @@ package final class TimelineRowView: TranscriptRowChrome {
     package let senderPictureTarget = SenderTargetView()
     /// The click target over the run's sender name: opens their profile, underlined while hovered (3.13.3).
     package let senderNameTarget = SenderTargetView()
-    /// The tooltip over the "Not encrypted" mark (`RowDrawing.notEncrypted`); VoiceOver hears its sentence in the row's
-    /// description, so the view is not an element of its own.
+    /// The tooltip over the "Not encrypted" mark (`RowDrawing.notEncrypted`), and the mark's element for VoiceOver while
+    /// it is drawn: an image named by the mark's sentence, so a reader on the shield hears it (D11), as the row's help
+    /// also says it.
     private let notEncryptedTip: PassThroughView = {
         /// The tip's own target view.
         let view = PassThroughView()
         view.setAccessibilityElement(false)
+        view.setAccessibilityRole(.image)
         view.isHidden = true
         return view
     }()
@@ -1422,6 +1424,11 @@ package final class TimelineRowView: TranscriptRowChrome {
             timeTip.setAccessibilityParent(host)
             children.insert(timeTip, at: 0)
         }
+        // The "Not encrypted" mark, drawn after the time on the name row (D11).
+        if !notEncryptedTip.isHidden, notEncryptedTip.isAccessibilityElement() {
+            notEncryptedTip.setAccessibilityParent(host)
+            children.insert(notEncryptedTip, at: timeTip.isAccessibilityElement() ? 1 : 0)
+        }
         if let picture = pictureElement(parent: host) {
             children.append(picture)
         }
@@ -1664,10 +1671,14 @@ package final class TimelineRowView: TranscriptRowChrome {
         guard let mark = drawing.notEncrypted else {
             notEncryptedTip.isHidden = true
             notEncryptedTip.toolTip = nil
+            notEncryptedTip.setAccessibilityElement(false)
+            notEncryptedTip.setAccessibilityLabel(nil)
             return
         }
         notEncryptedTip.frame = mark.frame
         notEncryptedTip.toolTip = mark.help
+        notEncryptedTip.setAccessibilityLabel(mark.help)
+        notEncryptedTip.setAccessibilityElement(true)
         notEncryptedTip.isHidden = false
     }
 
