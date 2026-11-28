@@ -113,6 +113,9 @@ package final class SearchResultsPageController: NSViewController {
     package let olderMentionNote = searchLabel(FabricFont.font(size: 12.5, weight: .regular, design: .standard))
     /// The coverage note.
     package let note = SearchLinkTextView()
+    /// What the account can do to bring the keys of messages this Mac cannot read, which the coverage menu offers as the
+    /// transcript's unreadable rows do (C-433); the window keeps it current.
+    package var undecryptableRemedies = UndecryptableRemedies.unknown
     /// The correction line.
     package let correction = SearchLinkTextView()
     /// Runs the original query or the optional suggestion, according to the current results.
@@ -1533,7 +1536,7 @@ package final class SearchResultsPageController: NSViewController {
     /// The menu Show Conversations opens: every incomplete conversation of the coverage note, each opening it (C4).
     package func incompleteMenu() -> NSMenu {
         SearchCoverageMenu.make(
-            model.coverage.incomplete, now: model.now, calendar: model.calendar, locale: locale, target: self, action: #selector(incompleteChosen(_:)))
+            model.coverage.incomplete, remedies: undecryptableRemedies, now: model.now, calendar: model.calendar, locale: locale, target: self, action: #selector(incompleteChosen(_:)))
     }
 
     /// A conversation of Show Conversations' menu was chosen.

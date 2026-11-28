@@ -36,7 +36,8 @@ struct ShowConversationsWaitingTests {
         // Act
         let limits = SeamResultsSource.limits(of: report)
         let menu = SearchCoverageMenu.make(
-            limits.map { SearchIncompleteConversation(room: $0.room, name: names[$0.room] ?? "", limit: $0.limit) }, now: Date(timeIntervalSince1970: 1_764_000_000),
+            limits.map { SearchIncompleteConversation(room: $0.room, name: names[$0.room] ?? "", limit: $0.limit) },
+            remedies: UndecryptableRemedies(thisMac: .unverified, keyStorage: true), now: Date(timeIntervalSince1970: 1_764_000_000),
             calendar: calendar, locale: locale, target: nil, action: #selector(NSResponder.noResponder(for:)))
         let titles = menu.items.map(\.title)
 

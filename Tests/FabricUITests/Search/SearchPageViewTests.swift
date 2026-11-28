@@ -266,6 +266,7 @@ struct SearchPageViewTests {
     @Test func showConversationsListsEveryIncompleteConversationAndOpensTheChosenOne() async throws {
         // Arrange
         let page = try Self.loadedPage()
+        page.undecryptableRemedies = UndecryptableRemedies(thisMac: .unverified, keyStorage: true)
         await Self.shown(page)
         let march = try #require(Self.calendar.date(from: DateComponents(year: 2024, month: 3, day: 12)))
         let short = try RoomId("!short:example.org")

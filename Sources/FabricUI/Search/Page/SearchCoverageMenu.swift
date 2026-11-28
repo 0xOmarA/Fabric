@@ -9,13 +9,15 @@ internal import FabricStrings
 /// conversations still downloading come first, as the note's sentences do.
 ///
 /// ```swift
-/// let menu = SearchCoverageMenu.make(facts.incomplete, now: now, calendar: calendar, locale: locale, target: self, action: #selector(open(_:)))
+/// let menu = SearchCoverageMenu.make(facts.incomplete, remedies: remedies, now: now, calendar: calendar, locale: locale, target: self, action: #selector(open(_:)))
 /// ```
 @MainActor
 package enum SearchCoverageMenu {
-    /// The menu of `incomplete`, each item's `representedObject` its `RoomId`, sending `action` to `target`.
+    /// The menu of `incomplete`, each item's `representedObject` its `RoomId`, sending `action` to `target`; the waiting
+    /// conversations' line offers only what `remedies` says the account can do (C-433).
     package static func make(
-        _ incomplete: [SearchIncompleteConversation], now: Date, calendar: Calendar, locale: Locale, target: AnyObject?, action: Selector
+        _ incomplete: [SearchIncompleteConversation], remedies: UndecryptableRemedies = .unknown, now: Date, calendar: Calendar,
+        locale: Locale, target: AnyObject?, action: Selector
     ) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -27,7 +29,7 @@ package enum SearchCoverageMenu {
         }
         let groups = [
             (L10n.searchPageIncompleteDownloadingHeader(), L10n.searchPageIncompleteDownloadingHelp(), downloading),
-            (L10n.searchPageIncompleteWaitingHeader(), L10n.searchPageIncompleteWaitingHelp(), waiting),
+            (L10n.searchPageIncompleteWaitingHeader(), waitingHelp(remedies), waiting),
         ]
         for (header, help, conversations) in groups where !conversations.isEmpty {
             if !menu.items.isEmpty {
@@ -46,5 +48,17 @@ package enum SearchCoverageMenu {
             }
         }
         return menu
+    }
+
+    /// What the person can do so the waiting messages can be read, as the transcript's unreadable rows offer it: verifying
+    /// this Mac only where another device can verify it, the recovery key only where it brings keys this Mac lacks, and
+    /// neither where neither would (an account whose recovery is not set up, or whose security is not read yet).
+    package static func waitingHelp(_ remedies: UndecryptableRemedies) -> String {
+        switch (remedies.thisMac == .unverified, remedies.keyStorage) {
+        case (true, true): L10n.searchPageIncompleteWaitingHelp()
+        case (true, false): L10n.searchPageIncompleteWaitingHelpVerify()
+        case (false, true): L10n.searchPageIncompleteWaitingHelpRecovery()
+        case (false, false): L10n.searchPageIncompleteWaitingHelpNone()
+        }
     }
 }

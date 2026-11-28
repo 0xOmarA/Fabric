@@ -97,8 +97,10 @@ def h24(t: Row) -> None:
 
     items = choose_conversation(t, app, note, locked[0])
     t.check(set(locked) <= set(items), f"Show Conversations lists both rooms with unreadable messages: {items}")
-    help_line = "Verify this Mac or enter your recovery key to read them."
-    t.check(help_line in items, "the menu explains how to read those messages")
+    # alice has one device and no recovery, so neither verifying this Mac nor a recovery key can bring the keys: the
+    # menu offers neither (C-433), as the transcript's unreadable rows offer no fix.
+    help_line = "They'll be searched if their keys reach this Mac."
+    t.check(help_line in items, f"the menu says what happens to those messages, offering no remedy the account lacks: {items}")
     # Waiting wins (the owner's report 12 of 2026-11-22, the lead's rule of 2026-11-27): each locked room stands after
     # the waiting header and its help line, never under Still Downloading, also while its older history still arrives.
     waiting_header = "Can't Be Read Yet"
