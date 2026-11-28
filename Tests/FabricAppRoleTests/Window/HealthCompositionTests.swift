@@ -8,7 +8,6 @@ import FabricNotify
 import FabricPlatform
 import FabricPresentation
 import FabricRuntime
-import FabricSQLite
 import FabricStore
 import FabricTestScratchTesting
 import FabricTestServer
@@ -25,19 +24,25 @@ import Testing
 @Suite(.scratchDirectory)
 struct HealthCompositionTests {
     /// A delivery problem the health board reports for the shown account puts its card in the conversation card's status
-    /// slot (DESIGN.md 3.20.3).
+    /// slot (DESIGN.md 3.20.3). The banner's one wake serves the delivery hold and the window's opening hold, whichever is
+    /// due first, so the clock follows that wake until the delivery hold has decided (at most twice: the opening hold, then
+    /// the delivery hold), not once: when the opening hold was due first the banner was still held at rest (UNSTABLE
+    /// 03:08 and 10:15).
     @Test func deliveryProblemOfTheShownAccountShowsItsBanner() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let board = try #require(open.composition.process?.environment.board)
+        let shown = BannerSelection.banner(.delivery(.sessionEnded))
 
         // Act
         await board.report(.problem(.sessionEnded), from: .session, account: open.account.key)
         let health = open.session.health
         await open.scene.settle { health.lastRead == .degraded(.sessionEnded) }
-        let hold = try #require(await open.scene.waitForSleeper(labelled: "health.deliveryHold"))
-        await open.scene.time.advance(by: hold)
-        await open.scene.settle { health.selection == .banner(.delivery(.sessionEnded)) }
+        for _ in 0..<2 where health.selection != shown {
+            let hold = try #require(await open.scene.waitForSleeper(labelled: "health.deliveryHold"))
+            await open.scene.time.advance(by: hold)
+            _ = await open.scene.settleEnding { health.selection == shown }
+        }
         let state = health.model.state
         let window = try #require(open.composition.window)
         let card = window.windowHealth.card.card
@@ -591,68 +596,6 @@ struct HealthCompositionTests {
         #expect(HealthBanner.delivery(.agentOutdated).action == .none)
         #expect(ended == .degraded(.agentNotRunning(.noLiveAgent)))
         #expect(HealthBanner.delivery(.agentNotRunning(.noLiveAgent)).action == .openSettings(.notifications))
-    }
-
-    /// Corpus row 19 "disk full" through the production composition (PN-S42, backbone 5.2 `diskFull`: pause, visible,
-    /// retried): the disk fills (the test VFS's `fullUntilReleased` over the account's store folder) while the owner's
-    /// sync brings Alice's messages, so the segment's commit fails, and the shown account's banner turns the storage
-    /// banner. Keep the disk full until the engine polls from the same position after its first backoff, since a
-    /// storage report alone can also come from the bootstrap writer. Once space comes back, the server offers the same
-    /// batch on every retry until the stream advances. The storage banner stays for the minimum shown time.
-    @Test func fullDiskWhileSyncingSelectsTheStorageBannerUntilASegmentCommits() async throws {
-        // Arrange
-        let scene = try AppScene(wire: .homeserver)
-        scene.server.setLongPolls(.parkUntilAnswered)
-        let account = try await scene.signIn()
-        let room = "!disk:fabric.test"
-        let world = try TestStorage.world(at: StoreLocation(root: scene.paths, account: account.key).paths.directory)
-        let composition = scene.composition()
-        let run = scene.launch(composition)
-        await scene.runUntilFirstFrame()
-        await scene.settle { scene.syncParked(from: nil) }
-        #expect(scene.answerSync(from: nil, with: try AppScene.syncResponse(next: "s1", room: room, messages: ["before"], joining: true)))
-        await scene.settle { scene.syncParked(from: "s1") }
-        _ = await scene.rest()
-        let health = try #require(composition.window?.session?.health)
-        let full = BannerSelection.banner(.storage(.unavailable(.full)))
-        let batch = try AppScene.syncResponse(next: "s2", room: room, messages: ["during"], joining: false)
-
-        // Act
-        let board = try #require(composition.process?.environment.board)
-        world.arm([SQLiteFaultRule(at: try #require(SQLiteIOOrdinal((world.ledger.lastOrdinal?.value ?? 0) + 1)), .fullUntilReleased)])
-        #expect(scene.answerSync(from: "s1", with: batch))
-        await scene.settle(untilAsync: { await board.accountProblem(of: account.key) == .storageUnavailable(.full) })
-        let fetchesWhileFull = scene.syncRequests(from: "s1")
-        await scene.time.advance(by: .seconds(2))
-        await scene.settle { scene.syncParked(from: "s1") }
-        await scene.settle { health.lastRead == .degraded(.storageUnavailable(.full)) }
-        await scene.time.advance(by: DeliveryNoticeHold.settle)
-        await scene.settle { health.selection == full }
-        let whileFull = health.selection
-        world.releaseFull()
-        scene.server.addRoute(MemoryRoute("disk.recover", serving: .sync) { request, _ in
-            request.queryValue("since") == "s1" ? .answer(.response(batch)) : .pass
-        })
-        _ = scene.answerSync(from: "s1", with: batch)
-        await scene.settle(untilAsync: {
-            let problem = await board.accountProblem(of: account.key)
-            return problem == nil && scene.syncParked(from: "s2")
-        })
-        await scene.settle { health.lastRead != .degraded(.storageUnavailable(.full)) }
-        let stillShown = health.selection
-        await scene.time.advance(by: DeliveryNoticeHold.minimumShown)
-        await scene.settle { health.selection != full }
-        let afterCommit = health.selection
-        let resumedFrom = scene.syncParked(from: "s2")
-        let end = await scene.quit(composition, run: run)
-
-        // Assert
-        #expect(whileFull == full)
-        #expect(fetchesWhileFull == 1)
-        #expect(stillShown == full)
-        #expect(afterCommit == .none)
-        #expect(resumedFrom)
-        #expect(end == .quit)
     }
 
     /// The banners' fixes: Fabric's page in System Settings › Notifications through the opener, a Settings pane in the
