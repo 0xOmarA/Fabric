@@ -13,11 +13,11 @@ the Mac asks and never the backup key. Nothing here shares code with Fabric or c
    front of the first-run page, never as a window of its own behind it.
 2. Cancel on that sheet sends `m.key.verification.cancel` with `m.user` to the phone at once and closes the sheet, showing
    no failed step (DESIGN 3.14.10).
-3. Skip, then Settings › Privacy & security › Verify This Mac…: one new request; its sheet is on the main window, in
+3. Skip, then Settings › Privacy & security › Verify This Mac… › Use Another Device: one new request; its sheet is on the main window, in
    front. The phone answers ready, the user picks Compare Emoji, the emoji match the phone's, both MACs check, both send
    done; the phone sends the three cross-signing keys only.
-4. The sheet ends within seconds, saying this Mac is verified and that the recovery key restores older messages from
-   the backup; it does not wait for the backup key. The server lists the Mac signed by alice's self-signing key, and
+4. The sheet ends within seconds with "Verified.": the backup key is fetched apart from the flow, so the sheet never
+   waits for it. The server lists the Mac signed by alice's self-signing key, and
    Settings says This Mac is verified.
 """
 
@@ -41,6 +41,8 @@ REQUEST = "m.key.verification.request"
 WAITING = ("Waiting for ", " to accept")
 CHOOSE = "Choose how to verify"
 NO_BACKUP_KEY = "This Mac is verified. Your other device didn't send the key to your key backup"
+# How the sheet ends once the cross-signing keys are in (VerificationCopy.end(.verified)).
+VERIFIED = "Verified."
 CROSS_SIGNING = ("m.cross_signing.master", "m.cross_signing.self_signing", "m.cross_signing.user_signing")
 BACKUP = "m.megolm_backup.v1"
 # The spec's window for a request's timestamp: no more than ten minutes old and five minutes in the future.
@@ -207,6 +209,10 @@ def d9(t: Row) -> None:
     t.check(any(s.startswith("This Mac isn't verified") for s in before) and "This Mac is verified." not in before,
             f"before the verification Privacy & security says “{before[0]}”")
     d7.press_in_settings(t, app, "Verify This Mac…")
+    # Verify This Mac… first asks how (Use Another Device, Use Recovery Key, Cancel) where the account has a recovery key.
+    other = t.wait("Verify This Mac's choice of Use Another Device", lambda: next(
+        (n for n in app.tree() if n.get("role") == "AXButton" and kit.name_of(n) == "Use Another Device" and n.get("enabled", True)), None), 30)
+    app.press(f"path={other['path']}")
     second = t.wait("a new request at the phone", lambda: (lambda all_: all_[1:] or None)(requests_from(phone, alice, mac)), 90)
     count = settled_requests(phone, alice, mac) - 1
     t.check(count == 1, f"Verify This Mac… sent one request ({count} new, counted {REQUEST_QUIET_S} s and several "
@@ -265,12 +271,13 @@ def d9(t: Row) -> None:
     names = answer_secrets(t, phone, alice, mac)
     answered = time.monotonic()
     t.check(set(CROSS_SIGNING) <= set(names), f"the Mac asked the phone for {names}")
-    words = t.wait("the sheet to say this Mac is verified without the backup key",
-                   lambda: d3.sheet_says(app, NO_BACKUP_KEY), 60, interval=0.5)
+    # Self-verification asks for the three cross-signing keys only; the backup key is fetched by its own job with its own
+    # lifetime (VerificationMachine+Completion.requestingSecrets, since 16afefe921, 11-19), so the sheet ends "Verified."
+    # as soon as the cross-signing keys are in, never waiting for the backup key.
+    words = t.wait("the sheet to say Verified.", lambda: d3.sheet_says(app, VERIFIED), 60, interval=0.5)
     took = time.monotonic() - answered
-    sentence = next(w for w in words if NO_BACKUP_KEY in w)
-    t.check(took < 20 and "recovery key" in sentence,
-            f"{took:.1f} s after the phone's last key the sheet says “{sentence}” (it no longer waits for the backup key)")
+    t.check(took < 20 and not any(NO_BACKUP_KEY in w for w in words),
+            f"{took:.1f} s after the phone's last key the sheet says {words} (it does not wait for the backup key)")
     # The signature itself, checked with vodozemac under the published self-signing key (rows_d4.identity), not only a
     # signature labelled with that key's ID.
     vodozemac = d4.Oracle(t)
