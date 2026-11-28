@@ -805,9 +805,18 @@ def invite_by_email(t: Row, app: kit.App, user: matrix.User, identity: IdentityS
     press_once_more(t, app, add, "Add people")
     field = t.wait("Add people's field", lambda: app.find(role="AXTextField", label="Name or Matrix ID")
                    or app.find(label="Name or Matrix ID"), 20)
-    app.set(f"path={field['path']}", invited)
+    # A comma after the address makes it a chip, as typing the comma does (B10's To field): the sheet's Add is on only
+    # while a chip names someone. Its Add is found inside the sheet: the window's composer has an Add of its own (the
+    # attachments button, whose menu held Accessibility for 10 s when it was pressed here instead).
+    app.set(f"path={field['path']}", invited + ",")
+    t.wait(f"the chip of {invited}", lambda: steps.shows_anywhere(app, invited), 10)
+    sheet = t.wait("the Add people sheet in the window's tree",
+                   lambda: next((n for n in app.tree() if n["role"] == "AXSheet"), None), 10)
     asked = len(identity.invites)
-    press_when_shown(t, app, "Add")
+    add = t.wait("the sheet's Add to be enabled", lambda: next(
+        (n for n in app.tree() if n["path"].startswith(sheet["path"] + "/") and n["role"] == "AXButton"
+         and "Add" in (n.get("title"), n.get("description")) and n.get("enabled")), None), 20)
+    app.press(f"path={add['path']}")
     stored = t.wait("Synapse to ask the identity server to store the invitation",
                     lambda: next((i for i in identity.invites[asked:] if i.get("address") == invited), None), 45)
     t.check(stored.get("room_id") == room and stored.get("by") == user.user_id,
