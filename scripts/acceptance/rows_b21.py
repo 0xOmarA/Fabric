@@ -545,6 +545,10 @@ def b21(t: Row) -> None:
         f'email: {{"smtp_host": "127.0.0.1", "smtp_port": {mail_port}, "notif_from": "Row B21 <noreply@localhost>", '
         f'"enable_tls": false, "require_transport_security": false, "app_name": "Fabric row B21"}}',
         f'account_threepid_delegates: {{"msisdn": "http://127.0.0.1:{front_port}"}}',
+        # The address clients reach is the front's: Synapse names its own public_baseurl in the phone code's submit_url
+        # (it takes the code and passes it to its delegate), and the app sends a code over plain http only to the
+        # address it signed in to (`ValidationHosts.admits`), never to Synapse's port behind the front.
+        f'public_baseurl: "http://127.0.0.1:{front_port}/"',
         # The identity server is the row's, on loopback, over https with the row's own certificate: Synapse's testing
         # switch skips the certificate check, and loopback is allowed for identity servers (blocked by default).
         'use_insecure_ssl_client_just_for_testing_do_not_use: true',
@@ -751,14 +755,22 @@ def h_label(node: Dict[str, Any]) -> str:
 
 
 def close_settings(t: Row, app: kit.App) -> None:
-    """Closes the Settings window when it is open (its close button), so a press in the main window is not made while
-    another window of the app is in front."""
+    """Closes the Settings window when it is open, so a press in the main window is not made while another window of
+    the app is in front. The window is found by its pane list ("Settings sections"): its title is the open pane's name,
+    so a title check never found it and the invitation's presses went to Settings. Its header's Close (or a close
+    button, should it have one) closes it."""
     tree = app.tree()
-    for window in (n for n in tree if n["role"] == "AXWindow" and "Settings" in h_label(n) + (n.get("title") or "")):
-        close = next((n for n in tree if n["path"].startswith(window["path"] + "/") and n.get("subrole") == "AXCloseButton"), None)
-        if close:
-            app.press(f"path={close['path']}")
-            t.note("the Settings window was closed before the invitation")
+    for window in (n for n in tree if n["role"] == "AXWindow"):
+        inside = [n for n in tree if n["path"].startswith(window["path"] + "/")]
+        if not any(h_label(n) == "Settings sections" for n in inside):
+            continue
+        close = next((n for n in inside if n.get("subrole") == "AXCloseButton"), None) or next(
+            (n for n in inside if n["role"] == "AXButton" and h_label(n) == "Close"), None)
+        if close is None:
+            raise Fail("the Settings window is open and has no Close to press")
+        app.press(f"path={close['path']}")
+        t.wait("the Settings window to close", lambda: not any(h_label(n) == "Settings sections" for n in app.tree()), 10)
+        t.note("the Settings window was closed before the invitation")
 
 
 def press_once_more(t: Row, app: kit.App, node: Dict[str, Any], what: str) -> None:
