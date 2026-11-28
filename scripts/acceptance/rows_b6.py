@@ -140,8 +140,13 @@ def message_row(app: kit.App, text: str, table: str = "Messages") -> Optional[Di
     holds `text`: the element inside a table row that carries the label and the row's actions."""
     tree = app.tree()
     card = thread_card_in(tree)
-    tables = [n["path"] for n in tree if n["role"] == "AXTable" and n.get("description") == table
-              and not (card and n["path"].startswith(card["path"] + "/"))]
+    # The transcript's table may carry its name as title or description; and while the thread card is open, an
+    # element of it can hold the conversation's table too, so a table inside the card counts when it is the only one
+    # (the lander's probe of 2026-11-28, 1128-011850-839d: the root read "…, 1 reply in thread" and the row found no
+    # table outside the card).
+    named = [n for n in tree if n["role"] == "AXTable" and table in (n.get("description"), n.get("title"))]
+    outside = [n for n in named if not (card and n["path"].startswith(card["path"] + "/"))]
+    tables = [n["path"] for n in (outside or named)]
     for node in tree:
         if not any(node["path"].startswith(p + "/") for p in tables) or node["role"] in ("AXRow", "AXTable"):
             continue

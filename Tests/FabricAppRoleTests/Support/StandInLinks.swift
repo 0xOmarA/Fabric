@@ -12,6 +12,8 @@ final class StandInLinks: ExternalLinkOpening {
 
     /// The files selected in Finder, in order.
     private(set) var revealed: [URL] = []
+    /// The files attached to a new email, in order.
+    private(set) var emailed: [URL] = []
 
     /// A stand-in with nothing opened.
     init() {}
@@ -19,6 +21,11 @@ final class StandInLinks: ExternalLinkOpening {
     /// Records a file selection.
     func selectInFinder(_ file: URL) {
         revealed.append(file)
+    }
+
+    /// Records an email request.
+    func composeEmail(attaching file: URL) {
+        emailed.append(file)
     }
 
     /// Records `url`.

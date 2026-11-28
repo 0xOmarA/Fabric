@@ -18,6 +18,23 @@ nonisolated package enum SetupStageForm: Sendable, Equatable {
         case .sheet(let server): server
         }
     }
+
+    /// How the page is laid out: a sign-in page during registration, a Settings sheet for an operation (V1N-2).
+    var layout: SetupLayout {
+        switch self {
+        case .registration: .centred
+        case .sheet: .sheet
+        }
+    }
+
+    /// What the page shows over its title: the server's tile on a registration page; nothing on a sheet, whose window
+    /// already names the account, as every Settings sheet.
+    var header: SetupHeader {
+        switch self {
+        case .registration(let server): .serverTile(server)
+        case .sheet: .none
+        }
+    }
 }
 
 /// Why what the user typed on a stage page was not sent, until the next attempt: a field Continue found empty, or a
@@ -56,7 +73,7 @@ nonisolated package enum SetupStagePages {
         }
         let primary = stage.primary.map { busy ? $0.running() : $0 }
         return SetupPage(
-            header: form.server.map(SetupHeader.serverTile) ?? .none, title: stage.title, body: stage.body, parts: parts,
+            layout: form.layout, header: form.header, title: stage.title, body: stage.body, parts: parts,
             footer: SetupFooter(leading: leading(form: form, busy: busy), trailing: primary), isBusy: busy, refusalShakes: stage.shakes && !busy)
     }
 
@@ -65,14 +82,14 @@ nonisolated package enum SetupStagePages {
     package static func unconfirmedPage(_ request: UIAStageRequest, form: SetupStageForm, context: SetupContext) -> SetupPage {
         let stage = page(request, accepted: [], busy: true, form: form, problem: nil, context: context)
         return SetupPage(
-            header: stage.header, title: stage.title, parts: [.notice(.refusal(SetupCopy.answerNotConfirmed))],
+            layout: stage.layout, header: stage.header, title: stage.title, parts: [.notice(.refusal(SetupCopy.answerNotConfirmed))],
             footer: SetupFooter(leading: SetupFooterButton(SetupCopy.cancelButton, action: .cancel), trailing: SetupFooterButton(SetupCopy.tryAgain, action: .tryAgain)))
     }
 
     /// The sheet's page while it waits for the server before any stage was shown.
     package static func waitingPage(form: SetupStageForm) -> SetupPage {
         SetupPage(
-            header: form.server.map(SetupHeader.serverTile) ?? .none, title: SetupCopy.confirmItsYouTitle,
+            layout: form.layout, header: form.header, title: SetupCopy.confirmItsYouTitle,
             parts: [.notice(.status(SetupCopy.checkingCode))], footer: SetupFooter(leading: leading(form: form, busy: true)), isBusy: true)
     }
 
