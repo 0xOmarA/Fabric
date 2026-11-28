@@ -1,0 +1,161 @@
+import AppKit
+import FabricAPI
+import FabricCore
+import FabricPresentation
+import FabricProtocol
+import FabricStrings
+import FabricSync
+import FabricTestHarness
+import FabricTestScratchTesting
+import FabricTestTime
+import FabricUI
+import Observation
+import Synchronization
+import Testing
+
+/// The room preview page in the states no picture showed (C-102): the summary on its way, a room that is not
+/// world-readable, a peek that found no messages, a peek that failed, a room the account is banned from, and a summary
+/// that could not be read; light and dark, each sidecar reading the page's words.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct RoomPreviewRenders {
+    /// The room every state previews.
+    private static let room = try! RoomId("!lounge:example.org")
+
+    /// Every state draws its own words, and a state that has none of a neighbour's words does not show them.
+    @Test func previewStatesRenderInLightAndDark() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "room-preview")
+        let states = Self.states
+        var words: [String: [String]] = [:]
+        var joins: [String: Bool] = [:]
+
+        // Act
+        for appearance in RenderSet.a.appearances {
+            for state in states {
+                let source = StatePreviews(summary: state.summary, peek: state.peek)
+                let model = RoomPreviewModel(source: source, time: ManualTimeSource().timeSource)
+                let offers = RoomPreviewOffers(mayJoin: true, mayKnock: true)
+                let page = RoomPreviewPageController(model: model, photos: nil, offers: offers)
+                page.resolveOffer = { preview in offers.offer(for: preview.action) }
+                page.join = { _ in }
+                let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 480), styleMask: [.titled], backing: .buffered, defer: true)
+                window.isReleasedWhenClosed = false
+                defer { window.close() }
+                window.contentViewController = page
+                window.setContentSize(NSSize(width: 640, height: 480))
+                model.open(.room(Self.room), via: [])
+                if state.name != "loading" {
+                    await Self.until { state.settled(model.state) }
+                }
+                window.layoutIfNeeded()
+                page.view.layoutSubtreeIfNeeded()
+                let key = try RenderKey(surface: "c-room-preview", state: state.name, appearance: appearance, contrast: .standard,
+                                        size: DesignSize(width: 640, height: 480))
+                let render = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+                words[state.name, default: []] = RenderedText.texts(in: render.sidecar) + render.sidecar.views.compactMap { $0.accessibility?.label }
+                joins[state.name] = !page.actionButton.isHiddenOrHasHiddenAncestor && page.actionButton.isDescendant(of: page.view)
+                model.close()
+            }
+        }
+
+        // Assert
+        for state in states {
+            let shown = words[state.name] ?? []
+            for line in state.shows {
+                #expect(RenderedText.contains(line, in: shown), "\(state.name) does not show “\(line)”: \(shown)")
+            }
+            for line in state.hides {
+                #expect(!RenderedText.contains(line, in: shown), "\(state.name) shows “\(line)”")
+            }
+            #expect(joins[state.name] == state.offersJoin, "\(state.name): Join shown \(String(describing: joins[state.name]))")
+        }
+    }
+
+    /// One state of the page: what its source answers, when it has settled, and which words it shows and must not show.
+    struct State {
+        let name: String
+        let summary: Result<RoomPreviewSummary, NetworkFailure>?
+        let peek: Result<RoomPeek, NetworkFailure>?
+        let settled: @MainActor (RoomPreviewState) -> Bool
+        let shows: [String]
+        let hides: [String]
+        let offersJoin: Bool
+    }
+
+    /// The six states.
+    static var states: [State] {
+        let closed = summary(worldReadable: false)
+        let open = summary(worldReadable: true)
+        let banned = summary(worldReadable: false, membership: .banned)
+        let shown: @MainActor (RoomPreviewState) -> Bool = { state in
+            guard case .showing(let preview) = state else { return false }
+            if case .peeking = preview.content { return false }
+            return true
+        }
+        let failed: @MainActor (RoomPreviewState) -> Bool = { state in
+            if case .failed = state { true } else { false }
+        }
+        let peekLines = [L10n.roomPreviewNoMessages(), L10n.roomPreviewMessagesUnavailable()]
+        return [
+            State(name: "loading", summary: nil, peek: nil, settled: { _ in true }, shows: [], hides: peekLines, offersJoin: false),
+            State(name: "not-world-readable", summary: .success(closed), peek: nil, settled: shown,
+                  shows: [L10n.roomPreviewJoinToSee()], hides: peekLines, offersJoin: true),
+            State(name: "peek-empty", summary: .success(open), peek: .success(RoomPeek(events: [], state: [], end: nil)), settled: shown,
+                  shows: [L10n.roomPreviewNoMessages()], hides: [L10n.roomPreviewMessagesUnavailable(), L10n.roomPreviewJoinToSee()], offersJoin: true),
+            State(name: "peek-failed", summary: .success(open), peek: .failure(.rejected(.forbidden, status: 403)), settled: shown,
+                  shows: [L10n.roomPreviewMessagesUnavailable()], hides: [L10n.roomPreviewNoMessages()], offersJoin: true),
+            State(name: "banned", summary: .success(banned), peek: nil, settled: shown, shows: [FormsCopy.banned], hides: peekLines, offersJoin: false),
+            State(name: "summary-failed", summary: .failure(.rejected(.notFound, status: 404)), peek: nil, settled: failed,
+                  shows: [], hides: peekLines, offersJoin: false),
+        ]
+    }
+
+    /// A summary of the room, world-readable or not, with the account's membership when it has one.
+    static func summary(worldReadable: Bool, membership: RoomPreviewMembership? = nil) -> RoomPreviewSummary {
+        RoomPreviewSummary(
+            id: room, name: UserText("Lounge"), topic: UserText("Where the team talks about everything else."), alias: nil, joinedMembers: 12,
+            worldReadable: worldReadable, guestsCanJoin: false, avatar: nil, joinRule: .public, allowedRooms: [], roomType: nil, roomVersion: "11",
+            membership: membership)
+    }
+
+    /// Suspends until `done` holds, woken by the model's observation callbacks of what `done` reads.
+    static func until(_ done: @escaping @MainActor () -> Bool) async {
+        while !done(), !Task.isCancelled {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                withObservationTracking {
+                    _ = done()
+                } onChange: {
+                    continuation.resume()
+                }
+            }
+        }
+    }
+}
+
+/// A preview source that answers one summary and one peek; a summary it has none for never comes (the loading state).
+private final class StatePreviews: RoomPreviewing {
+    /// The answers.
+    private let answers: Mutex<(summary: Result<RoomPreviewSummary, NetworkFailure>?, peek: Result<RoomPeek, NetworkFailure>?)>
+
+    init(summary: Result<RoomPreviewSummary, NetworkFailure>?, peek: Result<RoomPeek, NetworkFailure>?) {
+        answers = Mutex((summary, peek))
+    }
+
+    func summary(of target: RoomOrAlias, via: [ServerName]) async throws(NetworkFailure) -> RoomPreviewSummary {
+        guard let answer = answers.withLock({ $0.summary }) else {
+            throw .rejected(.notFound, status: 404)
+        }
+        return try answer.get()
+    }
+
+    func peek(_ room: RoomId) async throws(NetworkFailure) -> RoomPeek {
+        try (answers.withLock { $0.peek } ?? .success(RoomPeek(events: [], state: [], end: nil))).get()
+    }
+
+    /// Nothing new arrives while the picture is taken; the wait ends when the preview closes.
+    func peekNext(_ room: RoomId, from token: String) async throws(NetworkFailure) -> RoomPeek {
+        try? await Task.sleep(for: .seconds(3600))
+        throw .rejected(.notFound, status: 404)
+    }
+}
