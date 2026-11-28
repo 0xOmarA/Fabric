@@ -251,7 +251,7 @@ package final class RoomPreviewPageController: NSViewController {
                     views.append(FormKit.label(line, font: FormKit.metaFont, ink: .metaText))
                     lines.append(line)
                 } else {
-                    views.append(messageList(messages))
+                    views.append(messageList(messages, in: summary.id))
                     lines += messages.map(\.line)
                 }
             case .notPeekable:
@@ -382,9 +382,9 @@ package final class RoomPreviewPageController: NSViewController {
     }
 
     /// The shared read-only message list with its foreground resolved against the conversation card.
-    private func messageList(_ messages: [RoomPreviewMessage]) -> NSView {
+    private func messageList(_ messages: [RoomPreviewMessage], in room: RoomId) -> NSView {
         RoomPreviewMessageList(
-            messages.map { .init(sender: $0.sender, body: $0.body, spoken: $0.line, time: $0.time, portrait: Self.portrait(of: $0)) },
+            messages.map { .init(sender: $0.sender, body: $0.body, spoken: $0.line, time: $0.time, portrait: portrait(of: $0, in: room)) },
             title: L10n.roomPreviewRecentMessages(),
             senderFont: FabricFont.font(size: RoomPreviewMessageList.senderSize, weight: .bold, design: .standard), bodyFont: FormKit.bodyFont,
             timeFont: FabricFont.font(size: RoomPreviewMessageList.timeSize, weight: .regular, design: .standard)
@@ -397,14 +397,15 @@ package final class RoomPreviewPageController: NSViewController {
         }
     }
 
-    /// A peeked message's sender picture: their default picture by user ID, as the transcript draws a member without
-    /// a photo; none for a sender whose ID does not read as one.
-    private static func portrait(of message: RoomPreviewMessage) -> NSView? {
+    /// A peeked message's sender picture, as the transcript draws it: their photo from the room's member state through
+    /// the window's pictures, their default picture until it arrives and when they have none; none for a sender whose
+    /// ID does not read as one.
+    private func portrait(of message: RoomPreviewMessage, in room: RoomId) -> NSView? {
         guard let user = try? UserId(message.senderID) else {
             return nil
         }
         let view = AvatarView(side: RoomPreviewMessageList.portraitSide, surface: .card)
-        view.show(.defaultAvatar(userID: user))
+        view.show(person: user, photo: message.photo.flatMap { try? MxcUri($0) }, in: room, from: photos)
         return view
     }
 
@@ -554,6 +555,8 @@ nonisolated package struct RoomPreviewMessage: Sendable, Equatable {
     /// When it was sent, as the transcript writes a moment ("Oct 28, 2025 at 10:00 AM"); nil when the event has no
     /// timestamp.
     package var time: String? = nil
+    /// The sender's photo in the room's member state (`avatar_url`), if they set one.
+    package var photo: String? = nil
 
     /// The message as one line, "Bob: hello".
     package var line: String {
@@ -587,14 +590,19 @@ nonisolated package enum RoomPreviewText {
     /// The text messages of `peek`, oldest first, each named by its sender's display name in the peeked state.
     package static func messages(of peek: RoomPeek) -> [RoomPreviewMessage] {
         var names: [String: String] = [:]
+        var photos: [String: String] = [:]
         for received in peek.state + peek.events {
             guard case .object(let event) = received.jsonValue(), case .string("m.room.member")? = event["type"],
-                case .string(let user)? = event["state_key"], case .object(let content)? = event["content"],
-                case .string(let name)? = content["displayname"], !name.isEmpty
+                case .string(let user)? = event["state_key"], case .object(let content)? = event["content"]
             else {
                 continue
             }
-            names[user] = name
+            if case .string(let name)? = content["displayname"], !name.isEmpty {
+                names[user] = name
+            }
+            if case .string(let photo)? = content["avatar_url"], !photo.isEmpty {
+                photos[user] = photo
+            }
         }
         return peek.events.compactMap { received in
             guard case .object(let event) = received.jsonValue(), case .string("m.room.message")? = event["type"],
@@ -608,7 +616,7 @@ nonisolated package enum RoomPreviewText {
             } else {
                 nil
             }
-            return RoomPreviewMessage(sender: names[sender] ?? sender, body: body, senderID: sender, time: sent)
+            return RoomPreviewMessage(sender: names[sender] ?? sender, body: body, senderID: sender, time: sent, photo: photos[sender])
         }
     }
 }

@@ -169,7 +169,7 @@ struct GeneratedPictureInventoryTests {
         "FabricUI/Forms/Rooms/InviteSheet.swift": [1, 0, 0, 1, 0],
         "FabricUI/Forms/Rooms/JoinSheet.swift": [1, 0, 0, 0, 0],
         "FabricUI/Forms/Rooms/ReportView.swift": [0, 0, 0, 1, 0],
-        "FabricUI/Forms/Rooms/RoomPreviewPage.swift": [1, 0, 0, 0, 0],
+        "FabricUI/Forms/Rooms/RoomPreviewPage.swift": [2, 0, 0, 1, 0],
         "FabricUI/Forms/Rooms/RoomSettingsTab.swift": [2, 0, 0, 1, 0],
         "FabricUI/Forms/Settings/SettingsPaneList.swift": [1, 0, 1, 0, 0],
         "FabricUI/Media/Viewer/MediaViewerView.swift": [1, 0, 0, 1, 0],
