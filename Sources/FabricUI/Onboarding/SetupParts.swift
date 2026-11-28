@@ -881,6 +881,19 @@ package final class SetupPrimaryButton: SetupPointerButton {
         applyLook()
     }
 
+    /// VoiceOver's press: answered first, the click performed on the next turn of the main queue. The primary moves to a
+    /// page whose field takes the keyboard (the password after the server), and doing that inside the press made AppKit
+    /// answer the client AXError -25205, VoiceOver's "failed", in some runs although the page moved on (A5).
+    override package func accessibilityPerformPress() -> Bool {
+        guard isEnabled else {
+            return false
+        }
+        DispatchQueue.main.async {
+            self.performClick(nil)
+        }
+        return true
+    }
+
     /// Applies the measured corner radius for the current page arrangement.
     func configurePlacement(isStep: Bool) {
         cornerRadius = isStep ? Self.step.radius : Self.radius
