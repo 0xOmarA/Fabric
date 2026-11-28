@@ -100,23 +100,50 @@ package enum TerminalReason: Sendable, Hashable, JSONCodable {
     /// still lists): the request is not sent again, since the server already took it, and the user is told.
     case notConfirmed
 
-    /// The stored form with what the server said in refusing after the code (C-426); `words` only goes with
-    /// `rejected`. A build from before reads a three-element refusal as unreadable, so the row is foreign there.
-    package func jsonValue(saying words: UserText?) -> JSONValue {
-        guard case .rejected(let code) = self, let words else {
+    /// The stored form with what the server said in refusing after the code (C-426), and after that the account limit it
+    /// refused for (C-303, `{"can_upgrade": …, "info_uri": …}`, the words then null when it said none); both only go with
+    /// `rejected`. A build from before reads a three- or four-element refusal as unreadable, so the row is foreign there.
+    package func jsonValue(saying words: UserText?, limit: RefusalLimit? = nil) -> JSONValue {
+        guard case .rejected(let code) = self, words != nil || limit != nil else {
             return jsonValue()
         }
-        return ["rejected", code.jsonValue(), words.storedJSON()]
+        let said: JSONValue = words?.storedJSON() ?? .null
+        guard let limit else {
+            return ["rejected", code.jsonValue(), said]
+        }
+        var members = [JSONObject.Member(key: "can_upgrade", value: .bool(limit.raisable))]
+        if let info = limit.info {
+            members.append(JSONObject.Member(key: "info_uri", value: .string(info)))
+        }
+        return ["rejected", code.jsonValue(), said, .object(JSONObject(members: members))]
     }
 
-    /// What the server said in refusing, as `jsonValue(saying:)` stored it after the code; nil for any other text.
+    /// What the server said in refusing, as `jsonValue(saying:limit:)` stored it after the code; nil for any other text.
     package static func serverWords(stored text: String?) -> UserText? {
-        guard let text, let document = try? JSONDocument.parse(Array(text.utf8)), let parts = try? document.root.elements(),
-            parts.count == 3, (try? parts[0].string()) == "rejected"
-        else {
+        guard let parts = refusalParts(stored: text), parts.count >= 3 else {
             return nil
         }
         return try? UserText(json: parts[2])
+    }
+
+    /// The account limit the server refused for, as `jsonValue(saying:limit:)` stored it last; nil for any other text.
+    package static func refusalLimit(stored text: String?) -> RefusalLimit? {
+        guard let parts = refusalParts(stored: text), parts.count == 4, let raisable = try? parts[3].decode(Bool.self, at: "can_upgrade")
+        else {
+            return nil
+        }
+        let info = try? parts[3].decode(String.self, at: "info_uri")
+        return RefusalLimit(raisable: raisable, info: info)
+    }
+
+    /// The elements of a stored refusal, nil for anything else.
+    private static func refusalParts(stored text: String?) -> [JSONView]? {
+        guard let text, let document = try? JSONDocument.parse(Array(text.utf8)), let parts = try? document.root.elements(),
+            (try? parts.first?.string()) == "rejected"
+        else {
+            return nil
+        }
+        return parts
     }
 
     /// The JSON array form stored in `terminal_reason`; a refusal's words after its code are read by
@@ -142,7 +169,7 @@ package enum TerminalReason: Sendable, Hashable, JSONCodable {
         }
         let rest = Array(parts.dropFirst())
         switch (try head.string(), rest.count) {
-        case ("rejected", 1), ("rejected", 2): self = .rejected(try ErrorCode(json: rest[0]))
+        case ("rejected", 1), ("rejected", 2), ("rejected", 3): self = .rejected(try ErrorCode(json: rest[0]))
         case ("gaveUp", 0): self = .gaveUp
         case ("cancelled", 0): self = .cancelled
         case ("localFault", 0): self = .localFault

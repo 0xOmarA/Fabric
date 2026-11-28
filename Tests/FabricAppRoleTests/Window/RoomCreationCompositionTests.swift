@@ -330,6 +330,38 @@ struct RoomCreationCompositionTests {
         #expect(!retry)
     }
 
+    /// A creation refused for an account limit the server says can be raised (`can_upgrade: true`) says so after the line,
+    /// "You've reached a limit on fabric.test. This limit can be raised.": the queued creation keeps the limit's facts with
+    /// its refusal, which kept only the error code before (DESIGN 3.21.3; C-303 part four). Fails if the second sentence is
+    /// missing.
+    @Test func creationRefusedForARaisableLimitSaysItCanBeRaised() async throws {
+        // Arrange
+        let open = try await Self.launch(capabilities: Self.modern)
+        await open.waitUntilOwned()
+        open.scene.transport.answer(.get, "/_matrix/client/v3/joined_rooms", status: 200, body: #"{"joined_rooms":[]}"#)
+        open.scene.transport.answer(
+            .post, "/_matrix/client/v3/createRoom", status: 403,
+            body: #"{"errcode":"M_USER_LIMIT_EXCEEDED","error":"You have created too many rooms.","can_upgrade":true,"info_uri":"https://fabric.test/plans"}"#)
+        open.window.perform(.newRoom)
+        let sheet = try #require(open.window.form?.window.contentViewController as? CreateRoomSheetController)
+        var draft = sheet.draft
+        draft.name = "Plans"
+
+        // Act
+        sheet.prefill(draft, step: 3)
+        await open.scene.settled { sheet.createPressed() }
+        await open.scene.settle {
+            if case .editing(_, let failure) = sheet.model.state { return failure != nil }
+            return false
+        }
+        sheet.view.layoutSubtreeIfNeeded()
+        let texts = Self.texts(in: sheet.view)
+        await open.close()
+
+        // Assert
+        #expect(texts.contains("You've reached a limit on fabric.test. This limit can be raised."), "\(texts)")
+    }
+
     /// The words of every text field under `view`.
     static func texts(in view: NSView) -> [String] {
         ((view as? NSTextField).map { [$0.stringValue] } ?? []) + view.subviews.flatMap { texts(in: $0) }

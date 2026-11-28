@@ -1,5 +1,5 @@
 internal import FabricAPI
-internal import FabricCore
+package import FabricCore
 package import FabricPresentation
 internal import FabricStrings
 package import FabricWork
@@ -24,6 +24,17 @@ nonisolated package enum RoomAdminFailure: Sendable, Equatable {
         case .cancelled: self = .connection(.cancelled)
         case .localFault, .concurrentEditing, .preconditionFailed, .notConfirmed: self = .connection(.internalFault)
         }
+    }
+
+    /// `init(_:)`, with the account limit the server refused for when the queued work kept it (C-303): its refusal then
+    /// keeps whether the limit can be raised and its page, so the forms can say so.
+    package init(_ reason: TerminalReason, limit: RefusalLimit?) {
+        guard case .rejected(let code) = reason, code.rawValue == "M_USER_LIMIT_EXCEEDED", let limit else {
+            self.init(reason)
+            return
+        }
+        let info = limit.info.map(LimitInfo.init(text:)) ?? .absent
+        self = .connection(.refused(.userLimitExceeded(UserLimit(info: info, upgrade: limit.raisable ? .raisable : .hard))))
     }
 }
 
