@@ -168,7 +168,8 @@ def r7(t: Row) -> None:
     d5.press_path(t, second, popover_fix["path"], RESTORE)
 
     # The fix works: Why?'s Restore from Recovery Key… opens the same sheet over the window, the recovery key restores the
-    # old messages, Privacy & Security opens to show the result, and the line under them goes.
+    # old messages, the result shows in a sheet over the same window (C-429: no longer in Settings), and the line under
+    # them goes.
     t.wait("the Enter recovery key sheet over the main window, from Why?", lambda: d5.secure_field_in_sheet(second), 30)
     t.check(d5.settings_window(second) is None, "Why?'s fix opened the sheet over the window, not Settings")
     field = t.wait("the Recovery key field", lambda: d5.secure_field_in_sheet(second), 30)
@@ -178,8 +179,8 @@ def r7(t: Row) -> None:
         (x for x in ("Your recovery key was accepted.", "Your backup key was accepted.", "That does not open",
                      "That is not a recovery key", "Something went wrong") if steps.shows_anywhere(second, x)), None), 180)
     t.check("accepted" in accepted, f"after Enter Recovery Key… the strip says “{accepted}…”")
-    d5.press_titled(t, second, "Done", 30, role="AXButton", within="settings")
-    d5.close_settings(t, second)
+    t.check(d5.settings_window(second) is None, "the result shows over the main window, and Settings stays closed")
+    d5.press_titled(t, second, "Done", 30, role="AXButton", within="sheet")
     for text in old:
         started = time.monotonic()
         t.wait(f"“{text}” in the timeline", lambda: d5.timeline_shows(second, text), 180)

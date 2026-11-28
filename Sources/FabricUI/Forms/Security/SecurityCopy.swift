@@ -69,6 +69,8 @@ nonisolated package enum SecurityCopy {
     package static let copyRecoveryKey = "Copy"
     /// The field under a shown recovery key in which the person types its last group to confirm they saved it.
     package static let recoveryKeyLastGroup = "Last group of the key"
+    /// The title over a new recovery key shown in the main window's sheet (C-429).
+    package static let recoveryKeyShownTitle = "Your recovery key"
     /// Confirms the shown recovery key was saved; on once the field holds its last group.
     package static let recoveryKeySaved = "I Saved It"
     /// Under the last-group field once a whole group was typed that is not the key's last one (C-236).

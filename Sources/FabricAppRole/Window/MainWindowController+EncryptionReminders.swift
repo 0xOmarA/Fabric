@@ -103,9 +103,10 @@ extension MainWindowController {
     /// Opens `sheet` (Enter Recovery Key…, Import Keys…, Set Up Recovery…) as a sheet of the main window, over the account
     /// shown, as the pane's own button opens it in Settings (the lead's decision of 2026-11-18: a control of one name does
     /// one thing wherever it stands, so the press is never sent to the settings pane to be made again). Once the sheet
-    /// started its action, Privacy & Security opens to show its progress and result in its status strip (a new recovery
-    /// key among them), which no sheet of the window shows. While another form is up on the window, which a new sheet
-    /// would replace and lose, the window says so instead and opens nothing.
+    /// started its action, its progress and result (a new recovery key among them) follow in a sheet of the same window,
+    /// the strip Privacy & Security shows (C-429: the key used to appear mid-page in a separate Settings window). While
+    /// another form is up on the window, which a new sheet would replace and lose, the window says so instead and opens
+    /// nothing.
     func presentEncryptionSheet(_ sheet: EncryptionSheet) {
         guard let session else {
             return
@@ -116,16 +117,27 @@ extension MainWindowController {
         }
         let actions = session.settings.securityActions
         let before = actions.state
-        let key = session.surface.key
+        let title = Self.title(of: sheet)
         let controller = FormHosting.encryptionSheet(sheet, actions: actions, chooser: parts.chooser) { [weak self] in
             self?.closeForm()
-            // The sheet started its action and closed: its progress, its result and a new recovery key show where they
-            // always show, in Privacy & Security's status strip, so nothing ends unseen. Cancel opens nothing.
+            // The sheet started its action and closed: its progress, its result and a new recovery key follow over this
+            // window, so nothing ends unseen or elsewhere. Cancel opens nothing.
             if actions.state != before {
-                self?.openSettings(.privacyAndSecurity, account: key, focus: .thisMac)
+                self?.presentEncryptionProgress(actions: actions, title: title)
             }
         }
-        present(.encryption(sheet), titled: Self.title(of: sheet), in: session.ui, controller: controller)
+        present(.encryption(sheet), titled: title, in: session.ui, controller: controller)
+    }
+
+    /// The progress and result of the action `actions` runs, in a sheet of this window titled as the sheet it began in.
+    private func presentEncryptionProgress(actions: SecurityActionModel, title: String) {
+        guard let session else {
+            return
+        }
+        let controller = FormHosting.encryptionProgress(actions: actions, title: title) { [weak self] in
+            self?.closeForm()
+        }
+        present(.encryptionProgress, titled: title, in: session.ui, controller: controller)
     }
 
     /// Carries out an unreadable message's fix: Verify This Mac… as the foot's Verify…, the others' sheets over the window.
