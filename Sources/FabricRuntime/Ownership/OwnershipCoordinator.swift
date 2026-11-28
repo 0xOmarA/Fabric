@@ -99,6 +99,10 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
         slots[account]?.state ?? .observing(.lowerPriority)
     }
 
+    /// Notified once the process quits (`yieldAll`), after which no account is owned here again; its generation is above
+    /// 0 from then on. A wait for an owner (`OwnerAccess.runtime`) ends on it instead of at its bound.
+    package nonisolated let quitSignal = WakeSignal()
+
     /// `account`'s runtime while this process owns it.
     package func runtime(of account: AccountKey) -> AccountRuntime? {
         slots[account]?.runtime
@@ -174,6 +178,7 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
     /// `run(_:)` that reaches the coordinator later returns without acquiring.
     package func yieldAll(_ reason: YieldReason) {
         phase = .quitting
+        quitSignal.notify()
         for slot in slots.values {
             slot.quitting = true
             slot.runtime?.requestTeardown(TeardownRequest(reason: reason, lock: .release))
