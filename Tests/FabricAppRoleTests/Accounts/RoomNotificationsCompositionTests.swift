@@ -156,6 +156,38 @@ struct RoomNotificationsCompositionTests {
     /// window, it routes to the menu, which reads the default level checked, Notify for all new posts over a
     /// mentions-only default or Mentions and keywords over an every-message one (C-423), and Hide alerts last, each with
     /// its subtitle. Choosing Hide alerts there writes the room's
+    /// The bell's menu read while the chosen level is still being written says "Saving…" beside it, and read again once
+    /// the server answered says it no more: the pending mark ends with the answer even when the menu was opened while it
+    /// was pending (N28L-11).
+    /// Mistake: the pending mark outliving the answer, so a menu opened during the write keeps reading "Saving…".
+    @Test func theBellsSavingMarkEndsWithTheAnswer() async throws {
+        // Arrange
+        let mute = Self.muteRule
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            Self.script(scene.transport, before: Self.ruleset(), after: Self.ruleset(override: [mute]), put: Self.overridePath)
+        }
+        await open.waitUntilOwned()
+        await open.openRoom(Self.room)
+        await open.scene.settle { open.window.notificationLevelMenu() != nil }
+        let menu = try #require(open.window.notificationLevelMenu())
+        let hide = try #require(menu.items.firstIndex { $0.title == "Hide alerts" })
+        let saving = { (menu: NSMenu?) in menu?.items.first { $0.title == "Hide alerts" }?.subtitle == "Saving…" }
+
+        // Act
+        menu.performActionForItem(at: hide)
+        let whilePending = saving(open.window.notificationLevelMenu())
+        let write = await open.scene.transport.firstWrite(under: Self.rulesPath)
+        _ = try await Self.state(in: open, afterEchoOf: write, to: Self.overridePath, ruleset: Self.ruleset(override: [mute]))
+        await open.scene.settle { open.window.header.content?.alerts == .hidden }
+        await open.scene.settle { !saving(open.window.notificationLevelMenu()) }
+        let afterAnswer = saving(open.window.notificationLevelMenu())
+        await open.close()
+
+        // Assert
+        #expect(whilePending, "the menu read during the write says nothing of it")
+        #expect(!afterAnswer, "the menu read after the answer still says Saving…")
+    }
+
     /// override as the details sheet's menu does; once the echo arrives the bell shows `bell.slash` and its menu checks
     /// Hide alerts. The menu is read where the press routes it, without popping it.
     @Test func theBellOpensTheNotificationLevelMenuAndItsChoiceWritesTheRule() async throws {
