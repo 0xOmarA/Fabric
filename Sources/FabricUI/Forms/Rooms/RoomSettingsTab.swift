@@ -901,6 +901,13 @@ package final class SettingsEditSheet: FormSheetController {
     package private(set) var photoProblem: String?
     /// Why the last Save Changes did not save.
     package private(set) var saveProblem: String?
+    /// The page of the account limit the last save was refused for, which Learn More opens; nil when it was not a limit
+    /// or the server gave no http(s) page.
+    private var saveLimitPage: URL?
+    /// Whether the last save was refused for an account limit: its line then offers no Try Again (DESIGN 3.21.3).
+    private var saveRefusedForLimit = false
+    /// Opens a page in the default browser: an account limit's Learn More (tests read what it opens).
+    package var openPage: @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// Whether the save result belongs to this sheet rather than the room settings tab.
     package private(set) var ownsSave = false
     /// Whether the editor is waiting on its submission.
@@ -1013,6 +1020,11 @@ package final class SettingsEditSheet: FormSheetController {
             let indicator = SlackSpinnerView()
             let sentence = FormKit.label(FormsCopy.savingSettings, font: FormKit.metaFont, ink: .metaText, lines: 2)
             notice = AppKitFormLayout.submissionProgress(indicator: indicator, sentence: sentence)
+        } else if let saveProblem, saveRefusedForLimit {
+            // An account limit would be met again: its line, Learn More when the server gave its page, no Try Again (C-303).
+            notice = saveLimitPage == nil
+                ? FormWeatherLine(saveProblem)
+                : FormWeatherLine(saveProblem, buttonTitle: FormsCopy.learnMore, target: self, action: #selector(learnMorePressed))
         } else if let saveProblem {
             notice = FormWeatherLine(
                 saveProblem, buttonTitle: FormsCopy.tryAgain, target: self, action: #selector(savePressed), reach: .others)
@@ -1233,6 +1245,11 @@ package final class SettingsEditSheet: FormSheetController {
         super.cancel()
     }
 
+    /// Learn More after a save refused for an account limit: the limit's page.
+    @objc private func learnMorePressed() {
+        saveLimitPage.map(openPage)
+    }
+
     /// Saves the editor's draft and reserves the result for this sheet.
     @objc private func savePressed() {
         guard !saving else { return }
@@ -1246,6 +1263,8 @@ package final class SettingsEditSheet: FormSheetController {
         ownsSave = true
         saving = true
         saveProblem = nil
+        saveRefusedForLimit = false
+        saveLimitPage = nil
         if case .saved = model.state {
             followSave(model.state)
         } else {
@@ -1267,6 +1286,13 @@ package final class SettingsEditSheet: FormSheetController {
         }
         if let refused = results.first(where: { $0.outcome != .applied }) {
             saveProblem = RoomCopy.result(refused)
+            if case .failed(let failure)? = refused.outcome, RoomAdminCopy.accountLimit(failure, server: "") != nil {
+                saveRefusedForLimit = true
+                saveLimitPage = RoomAdminCopy.limitPage(failure)
+            } else {
+                saveRefusedForLimit = false
+                saveLimitPage = nil
+            }
             build()
         } else {
             cancel()
