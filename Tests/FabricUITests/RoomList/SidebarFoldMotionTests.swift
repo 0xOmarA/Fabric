@@ -13,9 +13,9 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct SidebarFoldMotionTests {
     /// Folding the Rooms section, then unfolding it: each time the list asks the table for its slide over 250 ms and the
-    /// header's caret is turning, on a manual clock the test moves, so the turn is seen under way; the fold's turn is
-    /// played to its end before the unfold, and only when it started, so a caret that snaps fails rather than waits. With
-    /// the Mac's Reduce Motion on, the rows and the caret take their places at once instead.
+    /// header's caret is turning, on a manual clock the test moves four steps into the fold before unfolding, so the
+    /// unfold turns back from part-way, where the caret is; the clock is waited on only while a turn runs, so a caret that
+    /// snaps fails at once. With the Mac's Reduce Motion on, the rows and the caret take their places at once instead.
     @Test func aPersonsFoldSlidesTheRowsAndTurnsTheCaret() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -36,14 +36,12 @@ struct SidebarFoldMotionTests {
         list.toggle(.rooms)
         let folded = (list.rowMotion, header.caret.isTurning, header.caretPointsAhead)
         let steps = SectionCaretView.steps(for: 0.15)
-        for _ in 0..<(folded.1 ? steps : 0) {
+        for _ in 0..<(folded.1 ? 4 : 0) {
             await clock.sleepers(atLeast: 1)
             await clock.advance(by: .seconds(0.15 / Double(steps)))
         }
-        for _ in 0..<100 where header.caret.isTurning {
-            await Task.yield()
-        }
-        let foldEnded = !header.caret.isTurning
+        await clock.sleepers(atLeast: folded.1 ? 1 : 0)
+        let partWay = header.caret.turn
         list.toggle(.rooms)
         let unfolded = (list.rowMotion, header.caret.isTurning, header.caretPointsAhead)
         window.close()
@@ -54,7 +52,8 @@ struct SidebarFoldMotionTests {
             #expect(folded.0 == .none && !folded.1 && unfolded.0 == .none && !unfolded.1)
         } else {
             #expect(folded.0 == .slide(seconds: 0.25), "the fold slides the rows: \(folded.0)")
-            #expect(folded.1 && foldEnded, "the caret turns over the fold instead of snapping, and ends its turn")
+            #expect(folded.1, "the caret turns over the fold instead of snapping")
+            #expect(partWay > 0.05 && partWay < 0.95, "four steps in, the caret is part-way through the quarter: \(partWay)")
             #expect(unfolded.0 == .slide(seconds: 0.25), "the unfold slides the rows: \(unfolded.0)")
             #expect(unfolded.1, "the caret turns back over the unfold")
         }

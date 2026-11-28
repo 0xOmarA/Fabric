@@ -1827,6 +1827,10 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         case .header(let header):
             let view =
                 tableView.makeView(withIdentifier: SidebarSectionHeaderView.reuseIdentifier, owner: nil) as? SidebarSectionHeaderView ?? SidebarSectionHeaderView()
+            if view.caret.pause == nil {
+                let clock = environment.clock
+                view.caret.pause = { try await clock.sleep(until: clock.now().advanced(by: $0)) }
+            }
             view.configure(header, listSize: environment.listSize)
             view.keyboardFocused = table.showsKeyboardRing && focusedHeader == header.section
             view.onToggle = { [weak self] section in

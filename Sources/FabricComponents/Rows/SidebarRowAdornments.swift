@@ -53,8 +53,9 @@ package final class SectionCaretView: NSView {
     package var turn: CGFloat = 0 {
         didSet { needsDisplay = true }
     }
-    /// How the turn waits between its steps: real time, or a test's manual clock.
-    package var pause: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    /// How the turn waits between its steps, on its owner's clock (the sidebar's, or a test's manual one); with none
+    /// given the caret swaps at once.
+    package var pause: (@MainActor (Duration) async throws -> Void)?
     /// The turn under way, if any.
     private var turning: Task<Void, Never>?
 
@@ -70,24 +71,25 @@ package final class SectionCaretView: NSView {
 
     /// Points the caret toward the name or down, turning through 90° over `duration` seconds (DESIGN §2.10's 150 ms
     /// for a person's fold, B-24), easing out, one step a display frame; zero, as Reduce Motion asks, swaps it at once.
-    /// The turn starts where the caret is, or from the other end of the quarter when its owner has already given it the
-    /// new direction (the sidebar header restyles before it asks for the turn). `ended` runs when the caret points its
-    /// new way.
-    package func point(ahead: Bool, turningFor duration: TimeInterval, ended: @escaping @MainActor () -> Void = {}) {
+    /// The turn starts where the caret is, or at `start` when its owner read the caret before giving it the new
+    /// direction (the sidebar header restyles before it asks for the turn); a caret already pointing the new way does not
+    /// turn. `ended` runs when the caret points its new way.
+    package func point(
+        ahead: Bool, turningFor duration: TimeInterval, from start: CGFloat? = nil, ended: @escaping @MainActor () -> Void = {}
+    ) {
         let target: CGFloat = ahead ? 1 : 0
-        let from = turn != target ? turn : 1 - target
+        let from = start ?? turn
         turning?.cancel()
         turning = nil
         pointsAhead = ahead
         turn = target
-        guard duration > 0 else {
+        guard duration > 0, from != target, let pause else {
             ended()
             return
         }
         turn = from
         let steps = Self.steps(for: duration)
         let step = Duration.seconds(duration / Double(steps))
-        let pause = pause
         turning = ComponentTask.start { [weak self] in
             for index in 1...steps {
                 do {

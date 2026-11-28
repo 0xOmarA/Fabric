@@ -134,12 +134,13 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
     /// change at once.
     package func configure(_ header: SidebarHeader, listSize: ListSize = .medium, caretTurn: TimeInterval = 0) {
         let turns = caretTurn > 0 && self.header?.section == header.section && self.header?.collapsed != header.collapsed
+        let caretBefore = chevron.turn
         self.header = header
         self.listSize = listSize
         label.stringValue = header.section.title
         restyle()
         if turns {
-            chevron.point(ahead: header.collapsed, turningFor: caretTurn)
+            chevron.point(ahead: header.collapsed, turningFor: caretTurn, from: caretBefore)
         }
     }
 
