@@ -384,8 +384,10 @@ package final class RoomPreviewPageController: NSViewController {
     /// The shared read-only message list with its foreground resolved against the conversation card.
     private func messageList(_ messages: [RoomPreviewMessage]) -> NSView {
         RoomPreviewMessageList(
-            messages.map { .init(sender: $0.sender, body: $0.body, spoken: $0.line) }, title: L10n.roomPreviewRecentMessages(),
-            senderFont: FabricFont.font(size: RoomPreviewMessageList.senderSize, weight: .bold, design: .standard), bodyFont: FormKit.bodyFont
+            messages.map { .init(sender: $0.sender, body: $0.body, spoken: $0.line, time: $0.time, portrait: Self.portrait(of: $0)) },
+            title: L10n.roomPreviewRecentMessages(),
+            senderFont: FabricFont.font(size: RoomPreviewMessageList.senderSize, weight: .bold, design: .standard), bodyFont: FormKit.bodyFont,
+            timeFont: FabricFont.font(size: RoomPreviewMessageList.timeSize, weight: .regular, design: .standard)
         ) { native in
             let appearance = DesignAppearance(native)
             let background = FabricColor.resolved(.cardBackground, in: appearance)
@@ -393,6 +395,17 @@ package final class RoomPreviewPageController: NSViewController {
             let name = FabricColor.resolved(.nameText, in: appearance)
             return (Self.previewInk(name, over: background, fallback: body), Self.previewInk(body, over: background, fallback: body))
         }
+    }
+
+    /// A peeked message's sender picture: their default picture by user ID, as the transcript draws a member without
+    /// a photo; none for a sender whose ID does not read as one.
+    private static func portrait(of message: RoomPreviewMessage) -> NSView? {
+        guard let user = try? UserId(message.senderID) else {
+            return nil
+        }
+        let view = AvatarView(side: RoomPreviewMessageList.portraitSide, surface: .card)
+        view.show(.defaultAvatar(userID: user))
+        return view
     }
 
     /// Keeps the preview subdued while preserving the message-body contrast floor on its actual card.
@@ -536,6 +549,11 @@ nonisolated package struct RoomPreviewMessage: Sendable, Equatable {
     package let sender: String
     /// The message's plain text.
     package let body: String
+    /// The sender's user ID, whose picture the row draws.
+    package var senderID: String = ""
+    /// When it was sent, as the transcript writes a moment ("Oct 28, 2025 at 10:00 AM"); nil when the event has no
+    /// timestamp.
+    package var time: String? = nil
 
     /// The message as one line, "Bob: hello".
     package var line: String {
@@ -585,7 +603,12 @@ nonisolated package enum RoomPreviewText {
             else {
                 return nil
             }
-            return RoomPreviewMessage(sender: names[sender] ?? sender, body: body)
+            let sent: String? = if case .number(let stamp)? = event["origin_server_ts"], let milliseconds = try? stamp.int64() {
+                TimeFormatter.current.moment(of: ServerInstant(milliseconds: milliseconds))
+            } else {
+                nil
+            }
+            return RoomPreviewMessage(sender: names[sender] ?? sender, body: body, senderID: sender, time: sent)
         }
     }
 }
