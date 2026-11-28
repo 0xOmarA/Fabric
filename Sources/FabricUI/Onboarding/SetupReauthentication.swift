@@ -20,13 +20,13 @@ nonisolated package enum ReauthAttempt: Sendable, Equatable {
 /// which closes the sheet. Every method comes from the server's options, as on the method page.
 ///
 /// ```swift
-/// let page = SetupReauthPages.page(model.state, options: model.options, server: server, context: context, attempt: nil, closes: true)
+/// let page = SetupReauthPages.page(model.state, options: model.options, server: server, context: context, attempt: nil, closes: true, account: "@noor:example.org")
 /// ```
 nonisolated package enum SetupReauthPages {
     /// The page of `state` over `options` for `server`; `attempt` names the method that runs while the state is
     /// `working`, and `closes` says whether the page is a sheet's that its Cancel closes while no method runs.
     package static func page(
-        _ state: ReauthState, options: SignInOptions, server: SetupServer, context: SetupContext, attempt: ReauthAttempt?, closes: Bool = false, account: String? = nil
+        _ state: ReauthState, options: SignInOptions, server: SetupServer, context: SetupContext, attempt: ReauthAttempt?, closes: Bool = false, account: String
     ) -> SetupPage {
         switch state {
         case .choosing(let notice):
@@ -39,7 +39,7 @@ nonisolated package enum SetupReauthPages {
         case .resumed:
             return SetupPage(header: .success, title: AuthCopy.reauthTitle, body: .plain(AuthCopy.reauthResumed), footer: .empty)
         case .deviceReplaced:
-            let reason = account.map { AuthCopy.reauthReplaced(for: $0) } ?? AuthCopy.reauthReplaced
+            let reason = AuthCopy.reauthReplaced(for: account)
             return SetupPage(
                 header: .serverTile(server), title: AuthCopy.reauthTitle, parts: [.notice(.weather(reason, []))],
                 footer: SetupFooter(trailing: closes ? SetupFooterButton(SetupCopy.done, action: .finish) : nil))
@@ -52,7 +52,7 @@ nonisolated package enum SetupReauthPages {
     /// Cancel while a method runs or while the page is a sheet's (`closes`).
     private static func methodsPage(
         options: SignInOptions, server: SetupServer, notice: ReauthNotice?, attempt: ReauthAttempt?, checking: SignInFinishStep? = nil,
-        context: SetupContext, closes: Bool, account: String?
+        context: SetupContext, closes: Bool, account: String
     ) -> SetupPage {
         let busy = attempt != nil
         var parts: [SetupPart] = MethodPage.browserMethods(of: options, server: server).map(SetupPart.method)
@@ -81,9 +81,9 @@ nonisolated package enum SetupReauthPages {
         }
         let signIn = options.password ? SetupFooterButton(SetupCopy.signIn, action: .signInWithPassword) : nil
         let primary = attempt == .password ? signIn?.running() : signIn
-        let reassurance = account.map { account in
-            SetupBody.accountDetails(SetupCopy.runs(AuthCopy.reauthExplanation(for: account), emphasising: account))
-        } ?? .plain(AuthCopy.reauthExplanation)
+        // The page always names the account it signs in again (C-171: without one it said 'the same user', which two
+        // accounts of one server share).
+        let reassurance = SetupBody.accountDetails(SetupCopy.runs(AuthCopy.reauthExplanation(for: account), emphasising: account))
         return SetupPage(
             header: .serverTile(server), title: AuthCopy.reauthTitle, body: reassurance, parts: parts,
             footer: SetupFooter(leading: busy || closes ? SetupFooterButton(SetupCopy.cancelButton, action: .cancel) : nil, trailing: primary), isBusy: busy,
@@ -124,7 +124,7 @@ package final class SetupReauthenticationController: NSViewController {
     /// The server the page names: the homeserver's host.
     private let server: SetupServer
     /// The account whose session asks for another sign-in.
-    private let account: String?
+    private let account: String
     /// The password field's text and the refusal of an empty one.
     private var context: SetupContext
     /// The method that runs, while one does.
@@ -136,7 +136,7 @@ package final class SetupReauthenticationController: NSViewController {
 
     /// A sheet over `model`, drawn with the window's display settings `options`, whose Cancel, while no attempt runs,
     /// calls `close`.
-    package init(model: ReauthenticationModel, options: DisplayOptionsSource, account: String? = nil, close: (() -> Void)? = nil) {
+    package init(model: ReauthenticationModel, options: DisplayOptionsSource, account: String, close: (() -> Void)? = nil) {
         self.model = model
         self.close = close
         self.account = account

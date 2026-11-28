@@ -213,7 +213,7 @@ struct SignInReplicaRenders {
         let folder = try DesignRenders.folder(named: "signin-replica")
         let options = try SetupRenderPages.oauth(createsAccounts: false, deviceGrant: false, legacy: [LoginFlow(type: .password)])
         let server = SetupServer(name: "example.org")
-        let page = SetupReauthPages.page(.choosing(nil), options: options, server: server, context: SetupContext(serverName: "example.org"), attempt: nil)
+        let page = SetupReauthPages.page(.choosing(nil), options: options, server: server, context: SetupContext(serverName: "example.org"), attempt: nil, account: "@noor:example.org")
 
         // Act
         let render = try Self.render(
