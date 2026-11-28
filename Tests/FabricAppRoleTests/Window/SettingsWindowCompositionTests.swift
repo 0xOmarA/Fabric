@@ -481,6 +481,33 @@ struct SettingsWindowCompositionTests {
         #expect(cleared == [25, 9])
     }
 
+    /// Show Activity… is answered before the activity sheet opens, which it does on the next turn of the main queue, with
+    /// an empty search even after an earlier search (F5: the sheet's search field taking the keyboard inside an assistive
+    /// press made AppKit answer it as failed).
+    @Test func showActivityOpensTheSheetAfterThePressIsAnswered() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.window.openSettings(.agents(request: nil))
+        let panes = try #require(open.window.settings?.panes)
+        let agents = panes.agents
+        panes.activityPage = { _, _ in AgentActivityPage(entries: [], more: false, apps: []) }
+        agents.perform(.showActivity(nil))
+        await open.scene.settle { agents.facts.activity?.rows == .listed([], more: false) }
+        agents.perform(.searchActivity("budget"))
+        agents.perform(.closeActivity)
+
+        // Act
+        agents.perform(.showActivity(nil))
+        let duringThePress = agents.facts.activity
+        await open.scene.settle { agents.facts.activity != nil }
+        let afterATurn = agents.facts.activity
+        await open.close()
+
+        // Assert
+        #expect(duringThePress == nil)
+        #expect(afterATurn?.search == "")
+    }
+
     /// A cache measurement already in progress stops being current as soon as a new measurement starts.
     @Test func mediaMeasurementRejectsEarlierOutstandingReads() {
         // Arrange

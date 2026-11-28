@@ -983,14 +983,15 @@ package final class SettingsPanes {
             showAgents { $0.confirming = nil }
         case .confirm(let confirmation):
             confirm(confirmation)
-        case .showActivity(let filter), .filterActivity(let filter):
-            showAgents {
-                var activity = AgentActivityFacts(filter: filter, apps: $0.activity?.apps ?? [], rows: .reading)
-                activity.search = $0.activity?.search ?? ""
-                $0.activity = activity
-                $0.changeFailed = false
+        case .showActivity(let filter):
+            // Show Activity… is answered before the sheet opens: the sheet's search field becomes the first responder as
+            // the sheet's window becomes key, and inside an assistive press that made AppKit answer the client AXError
+            // -25205 although the sheet opened (F5). A sheet opened again starts with no search.
+            DispatchQueue.main.async { [weak self] in
+                self?.openActivity(filter: filter, search: "")
             }
-            readActivity(filter: filter, before: .max)
+        case .filterActivity(let filter):
+            openActivity(filter: filter, search: agents.facts.activity?.search ?? "")
         case .searchActivity(let words):
             showAgents {
                 $0.activity?.search = words
@@ -1072,6 +1073,17 @@ package final class SettingsPanes {
             // the change was not kept (audit T-28).
             readAgents()
         }
+    }
+
+    /// Shows the activity sheet on `filter`'s first page, read again, with `search` in its search field.
+    private func openActivity(filter: String?, search: String) {
+        showAgents {
+            var activity = AgentActivityFacts(filter: filter, apps: $0.activity?.apps ?? [], rows: .reading)
+            activity.search = search
+            $0.activity = activity
+            $0.changeFailed = false
+        }
+        readActivity(filter: filter, before: .max)
     }
 
     /// Reads the activity page of `filter` older than `before` (the newest page for `Int64.max`); only the newest
