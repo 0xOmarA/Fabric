@@ -87,3 +87,26 @@ package struct NoCaptureAccess: CaptureAccessProvider {
         .denied
     }
 }
+
+/// The stand-in feed's devices (`CaptureAccessPolicy.standInFeed`): a camera and a microphone present and allowed, so the
+/// windows offer a call's camera and sharing; the engine draws their frames and the silent device's tone, and nothing
+/// is ever asked of the system.
+package struct StandInCaptureAccess: CaptureAccessProvider {
+    /// The stand-in's facts.
+    package init() {}
+
+    /// Every device is there.
+    package func presence(of device: CaptureDevice) -> DevicePresence {
+        .present
+    }
+
+    /// Every device is allowed.
+    package func authorization(for device: CaptureDevice) -> CaptureAuthorization {
+        .authorized
+    }
+
+    /// Allowed without asking.
+    package func requestAccess(for device: CaptureDevice) async -> AccessAnswer {
+        .granted
+    }
+}

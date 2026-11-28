@@ -20,14 +20,23 @@ extension WebRTCCallEngine {
         registerScreenContent(content.filter)
     }
 
+    /// Registers the stand-in feed's shared window (`CaptureAccessPolicy.standInFeed`), which a plan naming it captures
+    /// as drawn frames; no system picker and no screen recording.
+    package func registerStandInScreen() -> ScreenShareSelection {
+        let selection = ScreenShareSelection(contentID: "stand-in-" + UUID().uuidString)
+        standInScreens.insert(selection)
+        return selection
+    }
+
     /// Forgets picked content once no plan will name it again.
     package func forgetScreenContent(_ selection: ScreenShareSelection) {
         screenContent[selection] = nil
+        standInScreens.remove(selection)
     }
 
     /// Whether `selection` names content registered and not forgotten, so a plan naming it can capture.
     package func holdsScreenContent(_ selection: ScreenShareSelection) -> Bool {
-        screenContent[selection] != nil
+        screenContent[selection] != nil || standInScreens.contains(selection)
     }
 
     /// A Metal view rendering the session's remote camera video (the peer's `m.usermedia` stream, or its one stream

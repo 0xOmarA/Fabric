@@ -362,6 +362,10 @@ package struct ScreenShareSelection: Sendable, Hashable {
 package enum SyntheticPattern: Sendable, Hashable {
     /// Frames whose pixels encode a running frame counter (ES E7).
     case frameCounter
+    /// A bright window's worth of frames standing in for a shared screen in a test copy (`CaptureAccessPolicy.standInFeed`):
+    /// the frame counter's coded bands over a white field at a window's size, so a look can read what lies over shared
+    /// content without sharing the Mac's real screen.
+    case sharedScreen
 }
 
 /// A capture source a failure is about.

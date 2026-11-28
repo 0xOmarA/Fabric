@@ -1,4 +1,5 @@
 internal import FabricCore
+internal import FabricVoIP
 internal import Foundation
 internal import os
 internal import WebRTC
@@ -35,11 +36,14 @@ final class SyntheticCapture {
     private var nextCounter: UInt16 = 0
     /// Frames handed to the source so far.
     private(set) var framesProduced = 0
+    /// What the frames show.
+    private let pattern: SyntheticPattern
 
     /// A capture feeding `source`, timed on `time`.
-    init(source: RTCVideoSource, time: TimeSource) {
+    init(source: RTCVideoSource, time: TimeSource, pattern: SyntheticPattern = .frameCounter) {
         self.source = source
         self.time = time
+        self.pattern = pattern
         capturer = RTCVideoCapturer(delegate: source)
     }
 
@@ -98,7 +102,10 @@ final class SyntheticCapture {
         nextCounter = counter &+ 1
         let buffer: CVPixelBuffer
         do {
-            buffer = try SyntheticFrameSource.pixelBuffer(counter: counter, size: .synthetic)
+            buffer = switch pattern {
+            case .frameCounter: try SyntheticFrameSource.pixelBuffer(counter: counter, size: .synthetic)
+            case .sharedScreen: try SyntheticFrameSource.pixelBuffer(counter: counter, size: .sharedScreen, field: .bright)
+            }
         } catch {
             Log.voip.error("synthetic frame not drawn: \(cases: error)")
             return
