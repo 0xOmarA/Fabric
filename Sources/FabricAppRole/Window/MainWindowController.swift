@@ -354,6 +354,10 @@ package final class MainWindowController: NSWindowController {
     /// session to open, an event's place in its thread to be read) lands only while it is still the latest, so the
     /// window never jumps back to an older destination after the person moved on.
     private(set) var navigationTicket = 0
+    /// The skeletons standing in for the panes while another account opens (C-134), and the wait before they show.
+    var accountSwitchCover: AccountSwitchCover?
+    /// The loading delay before `accountSwitchCover` shows.
+    var accountSwitchCoverDelay: ModelTask?
     /// The questions shown about one conversation, closed when the window shows another (`ask(about:of:_:answer:)`).
     var conversationPrompts: [ConversationPrompt] = []
     /// Each signed-in account's UI scope (`AccountUIScope`, DESIGN.md 3.19): its session's, and the one Settings acts
@@ -1564,6 +1568,7 @@ extension MainWindowController: DestinationNavigating {
     /// in the rail or the View and Go menus start one too (`AccountSession.personNavigated`). Open search results give
     /// way to it first (`searchGivesWay()`): every way of going somewhere leaves them, and Back shows them again.
     package func startNavigation(keepingRoomBrowser: Bool = false) -> Int {
+        endAccountSwitchCover()
         if !keepingRoomBrowser { closeRoomBrowser() }
         searchGivesWay()
         searchField.giveWay()
