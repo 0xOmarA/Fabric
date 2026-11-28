@@ -237,10 +237,11 @@ package struct NotificationPermission {
         self.center = center
     }
 
-    /// The permission, read now. A permission the person already allowed but whose Dock badge macOS never recorded (an
-    /// account allowed while Fabric asked for alerts and sounds alone, before 2026-11-28) is asked again once per process
-    /// for every option, without waiting: macOS shows its prompt only while the permission is undecided, so this asks
-    /// nothing of the person, in the shipping app or a suite bundle alike (E11).
+    /// The permission, read now. In the shipping app, a permission the person already allowed but whose Dock badge macOS
+    /// never recorded (an account allowed while Fabric asked for alerts and sounds alone, before 2026-11-28) is asked
+    /// again once per process through `request()`: macOS shows its prompt only while the permission is undecided, so
+    /// this asks nothing of the person, and it answers at once. A suite bundle never asks; its badge comes with the
+    /// owner's one grant to the test identity, whose request carries the badge (E11).
     package func read() async -> PresenterAuthorization {
         let standing = await center.standing()
         switch standing {
@@ -249,11 +250,10 @@ package struct NotificationPermission {
             if addedOptions.noteOnce() {
                 Log.notifications.notice("the Dock badge is \(badge.rawValue, privacy: .public) for this permission")
             }
-            if badge == .neverAsked, addedOptions.claim() {
+            if badge == .neverAsked, sounds.asksForPermission, addedOptions.claim() {
                 Log.notifications.notice("the Dock badge was never asked for; asking again for every option, which shows no prompt")
-                center.ask(for: sounds.authorizationOptions) { outcome in
-                    Log.notifications.notice("the request for the Dock badge answered \(cases: outcome)")
-                }
+                let outcome = await request()
+                Log.notifications.notice("the request for the Dock badge answered \(cases: outcome)")
             }
         case .denied, .notDetermined:
             break

@@ -141,9 +141,9 @@ struct NotificationMappingTests {
     }
 
     /// A permission already allowed whose Dock badge macOS never recorded (allowed while Fabric asked for alerts and
-    /// sounds alone) is asked again once per process for every option, the shipping app's and a suite bundle's alike,
-    /// since macOS shows no prompt once the permission is decided; a permission undecided or denied, or one with the badge
-    /// recorded, is never asked from a read (E11).
+    /// sounds alone) is asked again once per process for every option in the shipping app, since macOS shows no prompt
+    /// once the permission is decided; a suite bundle never asks, and a permission undecided or denied, or one with the
+    /// badge recorded, is never asked from a read (E11).
     @Test func aDecidedPermissionWithoutTheBadgeIsAskedForItOnce() async throws {
         // Arrange
         let root = try TestScratch.newFolder(named: "bundles")
@@ -167,7 +167,7 @@ struct NotificationMappingTests {
 
         // Assert
         #expect(allowed.calls == ["standing", "badge", "ask alert, sound, badge", "standing", "badge"])
-        #expect(suiteAllowed.calls == ["standing", "badge", "ask alert, badge"])
+        #expect(suiteAllowed.calls == ["standing", "badge"])
         #expect(recorded.calls == ["standing", "badge"])
         #expect(undecided.calls == ["standing"])
         #expect(denied.calls == ["standing"])
