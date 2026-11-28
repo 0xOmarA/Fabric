@@ -174,14 +174,23 @@ extension NSApplication: ActivationPolicyControl {
             _ = setActivationPolicy(.regular)
             return
         }
-        _ = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: self, queue: .main) { _ in
-            MainActor.assumeIsolated {
-                let application = NSApplication.shared
-                guard application.activationPolicy() != .regular else { return }
+        FirstActivation.observation = NotificationObservation(
+            center: .default, names: [NSApplication.didBecomeActiveNotification], object: self, delivery: .duringPost
+        ) {
+            let application = NSApplication.shared
+            if application.activationPolicy() != .regular {
                 _ = application.setActivationPolicy(.regular)
             }
+            FirstActivation.observation = nil
         }
     }
+}
+
+/// The suite copy's wait for its first activation (B54), kept until that activation ends it.
+@MainActor
+private enum FirstActivation {
+    /// The registration for `didBecomeActiveNotification`, while the copy has not been active yet.
+    static var observation: NotificationObservation?
 }
 
 /// The activator of PN 1.8.7 step 3 (warm path): a UI-role process that found `app.lock` held never becomes a regular
