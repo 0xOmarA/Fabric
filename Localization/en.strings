@@ -1725,6 +1725,18 @@
 /* Message when the jump to a date could not be done. */
 "jumpToDateFailed" = "Fabric couldn't jump to that day. Try again in a moment.";
 
+/* The transcript's status line while the server looks up the first message of the day the user chose to jump to. */
+/* @args day:text */
+"jumpToDateFinding" = "Finding the first message of %1$@…";
+
+/* The transcript's status line when no message was sent on or after the day the user chose to jump to. */
+/* @args day:text */
+"jumpToDateNothingOnOrAfter" = "There are no messages on or after %1$@.";
+
+/* The transcript's status line, above Try Again, when the jump to the day the user chose failed. */
+/* @args day:text */
+"jumpToDateFailedOn" = "Fabric couldn't jump to %1$@.";
+
 /* Said of a thread with replies the user has not read, in the thread list and to VoiceOver on the replies bar. */
 "threadNewReplies" = "Unread replies";
 
