@@ -2,6 +2,7 @@ internal import FabricCore
 internal import FabricVoIP
 internal import Foundation
 internal import os
+internal import QuartzCore
 internal import WebRTC
 
 /// Synthetic call video for tests and the host (ES 1.6.5 `VideoCapture.synthetic`): 30 frames a second of the
@@ -38,6 +39,13 @@ final class SyntheticCapture {
     private(set) var framesProduced = 0
     /// What the frames show.
     private let pattern: SyntheticPattern
+    /// The self view's picture of what is sent: each frame drawn becomes its contents, so a test copy's self tile shows
+    /// the stand-in camera as a camera's preview layer shows the camera (A76).
+    let previewLayer: CALayer = {
+        let layer = CALayer()
+        layer.contentsGravity = .resizeAspectFill
+        return layer
+    }()
 
     /// A capture feeding `source`, timed on `time`.
     init(source: RTCVideoSource, time: TimeSource, pattern: SyntheticPattern = .frameCounter) {
@@ -113,6 +121,7 @@ final class SyntheticCapture {
         let timestamp = Int64(clamping: due.sinceOrigin.attoseconds / 1_000_000_000)
         let frame = RTCVideoFrame(buffer: RTCCVPixelBuffer(pixelBuffer: buffer), rotation: ._0, timeStampNs: timestamp)
         source.capturer(capturer, didCapture: frame)
+        previewLayer.contents = buffer
         framesProduced += 1
     }
 }
