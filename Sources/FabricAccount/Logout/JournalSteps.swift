@@ -1,6 +1,7 @@
 internal import FabricAPI
 internal import FabricCore
 internal import FabricStore
+internal import Synchronization
 internal import os
 
 /// The four steps of the logout journal (EI 1.11), each idempotent and each ending with the registry
@@ -317,7 +318,7 @@ extension JournalParts {
             case .failed(let failed):
                 failure = .transient(failed)
             }
-            if let stop = await pause(after: failure, of: row, begun: begun) {
+            if let stop = await pause(after: failure, of: row, begun: begun, at: record.homeserver) {
                 return stop
             }
         }
@@ -337,9 +338,14 @@ extension JournalParts {
     /// Counts the failed attempt in the owed row and waits out its pause; nil when the attempt is to be made again, else
     /// how the drive ends. The first failed attempt posts `accountsChanged`, so a reader of the owed rows (Settings'
     /// notice) reads them again. During the sign-out's first day the pause grows at the `mustSucceed` pace (to five
-    /// minutes); after it, at the `maintenance` pace (to an hour); and no pause runs past the thirty days the attempt has
-    /// from `begun` (now, for a row an older build wrote).
-    private func pause(after failure: AttemptFailure, of row: RegisteredAccount, begun: ServerInstant?) async -> SessionEnding? {
+    /// minutes), and to at most `unreachablePace` while the network is up and only `homeserver` cannot be reached (a
+    /// refused or timed-out connection costs nobody anything); after the first day, at the `maintenance` pace (to an
+    /// hour); and no pause runs past the thirty days the attempt has from `begun` (now, for a row an older build wrote).
+    /// The pause ends early when `homeserver` turns reachable (a request to it answered, or the path came back), so the
+    /// next attempt leaves at once (`pauseUnlessReachable`).
+    private func pause(
+        after failure: AttemptFailure, of row: RegisteredAccount, begun: ServerInstant?, at homeserver: HomeserverURL
+    ) async -> SessionEnding? {
         let failureClass: FailureClass
         switch failure {
         case .transient(let failed):
@@ -375,13 +381,77 @@ extension JournalParts {
                 return .ended(.notPossible)
             }
         }
+        if pace == .mustSucceed, case .transient(.connectivity(let connectivity)) = failure, Self.serverOutOfReach(connectivity) {
+            delay = min(delay, Self.unreachablePace)
+        }
         delay = min(delay, max(.zero, Self.tryingFor - elapsed))
-        do {
-            try await OpenedClock.continuous(of: time).sleep(for: delay)
-        } catch {
+        guard await pauseUnlessReachable(for: delay, homeserver) else {
             return .stopped(.waiting(.cancelled))
         }
         return nil
+    }
+
+    /// Waits `delay`, or until `homeserver` turns reachable after the wait began, whichever comes first; false when the
+    /// calling task was cancelled.
+    private func pauseUnlessReachable(for delay: Duration, _ homeserver: HomeserverURL) async -> Bool {
+        let reachability = reachability
+        let time = time
+        let pair = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let back = pair.continuation
+        let returns = pair.stream
+        let ended = await withTrackedTaskGroup(in: .current, of: PauseEnd.self) { group in
+            group.addTask("logoutJournal.pause") {
+                do {
+                    try await OpenedClock.continuous(of: time).sleep(for: delay)
+                    return .elapsed
+                } catch {
+                    return .cancelled
+                }
+            }
+            group.addTask("logoutJournal.reachability") {
+                let first = Mutex(true)
+                await reachability.follow(homeserver) { reachable in
+                    let isFirst = first.withLock { first in
+                        defer { first = false }
+                        return first
+                    }
+                    if reachable, !isFirst {
+                        _ = back.yield(())
+                    }
+                }
+                return .unfollowed
+            }
+            group.addTask("logoutJournal.serverBack") {
+                for await _ in returns {
+                    return .serverBack
+                }
+                return .unfollowed
+            }
+            while let end = await group.next() {
+                switch end {
+                case .elapsed, .serverBack, .cancelled:
+                    back.finish()
+                    group.cancelAll()
+                    return end
+                case .unfollowed:
+                    continue
+                }
+            }
+            return PauseEnd.cancelled
+        }
+        if case .serverBack = ended {
+            Log.identity.notice("logout: the server can be reached again; the logout is sent again at once")
+        }
+        return ended != .cancelled
+    }
+
+    /// Whether `failure` says the network is up and only the server cannot be reached: a refused or timed-out
+    /// connection, or a name that did not resolve. No path waits for the path; a TLS failure does not end by itself.
+    private static func serverOutOfReach(_ failure: ConnectivityFailure) -> Bool {
+        switch failure {
+        case .refused, .connectTimeout, .dns: true
+        default: false
+        }
     }
 
     /// A guest's server step (EI 1.11): one leave per `pending_guest_leave` row with the saved token, deleting a row on
@@ -497,6 +567,9 @@ extension JournalParts {
     /// How long an owed server logout is tried before Fabric stops, destroys its kept tokens and says so: thirty days
     /// from the sign-out.
     static let tryingFor: Duration = .seconds(30 * 24 * 3_600)
+    /// The longest pause after a failed attempt while the network is up and the server cannot be reached, during the
+    /// sign-out's first day: a server that comes back is reached within it even when nothing else talks to it.
+    static let unreachablePace: Duration = .seconds(30)
 
     /// How long the retries keep the `mustSucceed` pace (pauses up to five minutes) before they slow to an hour.
     static let firstDay: Duration = .seconds(24 * 3_600)
@@ -568,6 +641,18 @@ private enum AttemptFailure: Sendable {
     /// The server refused the logout or the renewal, or the expired token has nothing to renew it: only a change at the
     /// server (the session removed from another device) ends the attempt, so it is made again after the same pause.
     case definitive
+}
+
+/// How a pause after a failed server logout attempt ended.
+private enum PauseEnd: Sendable, Equatable {
+    /// Its whole delay passed.
+    case elapsed
+    /// The server turned reachable first.
+    case serverBack
+    /// The calling task was cancelled.
+    case cancelled
+    /// The reachability source follows nothing (or stopped); the pause goes on.
+    case unfollowed
 }
 
 /// What follows a failed server logout attempt.

@@ -32,7 +32,8 @@ struct ProcessParts: Sendable {
                 planner: StoreServerLogoutPlanner(
                     custody: custody, custodian: environment.custodian, paths: environment.paths, profile: environment.role.connectionProfile),
                 leases: coordinator, notifications: NotificationWipeAdapter(wipe: NotificationWipe(presenter: environment.presenter, relistingOn: environment.time)),
-                sender: environment.network.sender, signals: environment.signals, paths: environment.paths, time: environment.time, jitter: .random))
+                sender: environment.network.sender, signals: environment.signals, paths: environment.paths, time: environment.time, jitter: .random,
+                reachability: ConnectivityReachability(connectivity: environment.network.connectivity)))
         return ProcessParts(
             conditions: conditions, coordinator: coordinator, accounts: ProcessAccounts(environment: environment, coordinator: coordinator),
             journal: journal, notices: notices(of: agentStatus, environment: environment))
