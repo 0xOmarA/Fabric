@@ -75,7 +75,7 @@ struct NotificationMappingTests {
 
     /// A suite bundle's notifications make no sound (ES 1.6.6, E5): every request, the ring and the standard sound
     /// included, maps to content without a sound, and its presenter asks for alerts alone; the shipping app's keep their
-    /// sounds and ask for both.
+    /// sounds and ask for both, each with the Dock badge (E11).
     @Test func suiteBundleNotificationsCarryNoSound() throws {
         // Arrange
         let requests = try [NotificationSound.ring, .standard, .none].map { sound in
@@ -89,8 +89,8 @@ struct NotificationMappingTests {
         // Assert
         #expect(silent == [nil, nil, nil])
         #expect(played == [UNNotificationSound(named: UNNotificationSoundName("fabric-ring.caf")), .default, nil])
-        #expect(NotificationSounds.silent.authorizationOptions == [.alert])
-        #expect(NotificationSounds.played.authorizationOptions == [.alert, .sound])
+        #expect(NotificationSounds.silent.authorizationOptions == [.alert, .badge])
+        #expect(NotificationSounds.played.authorizationOptions == [.alert, .sound, .badge])
     }
 
     /// Only an application bundle without the suite key plays notification sounds: a bundle `bundle.sh --suite`
