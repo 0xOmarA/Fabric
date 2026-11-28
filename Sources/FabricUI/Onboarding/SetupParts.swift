@@ -46,12 +46,14 @@ enum SetupText {
     /// 2.2 and 2.55; Fabric's render gives 3.1 for both, because CoreText's font smoothing thickens every stem by about
     /// 0.45 pt in all of Fabric's text, where the Chromium capture draws without it. Size, weight, colour and place match.
     static let fieldLineFont = FabricFont.font(size: SetupTextMetrics.captionPointSize, weight: .regular, design: .standard)
-    /// A sheet page's body and buttons (V1N-2): 13 pt, as every Settings sheet's (`sheetBody`).
-    static let sheetBodyFont = FabricFont.font(size: 13, weight: .regular, design: .standard)
-    /// A sheet page's button titles: 13 pt Bold.
-    static let sheetButtonFont = FabricFont.font(size: 13, weight: .bold, design: .standard)
-    /// A sheet page's body line height.
-    static let sheetBodyLineHeight: CGFloat = 18
+    /// A sheet page's body (V1N-2): every Settings sheet's `sheetBody`.
+    static let sheetBodyFont = FabricFont.font(.sheetBody)
+    /// A sheet page's button titles: the sheets' bold 13 pt (`sheetCardLabel`).
+    static let sheetButtonFont = FabricFont.font(.sheetCardLabel)
+    /// A sheet page's body line height: the body font's own.
+    static var sheetBodyLineHeight: CGFloat {
+        NSLayoutManager().defaultLineHeight(for: sheetBodyFont).rounded(.up)
+    }
     /// An onboarding step's lead: 15 pt Regular on 22, Slack's step lead (`states/012` at 1x: 15 pt, 22 pt lines; gallery
     /// `06-guided-tutorial/01`).
     static let stepBodyFont = FabricFont.font(size: SetupTextMetrics.helpPointSize, weight: .regular, design: .standard)
