@@ -110,6 +110,11 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
         chevron.pointsAhead
     }
 
+    /// The caret itself (tests follow its turn).
+    package var caret: SectionCaretView {
+        chevron
+    }
+
     /// Whether the caret shows (tests read it back).
     package var caretShown: Bool {
         !chevron.isHidden
