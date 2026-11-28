@@ -116,7 +116,6 @@ struct StatusLineGalleryTests {
                         #expect(action.minY == frame.label.maxY + 2)
                         #expect(action.maxY + 7 == frame.bounds.height)
                     } else if frame.bounds.width == 600 {
-                        // The action ends where the close's corner begins (N28L-3), or at the trailing inset.
                         #expect(action.maxX == frame.bounds.maxX - 16 - (frame.close == nil ? 0 : 16 + 4))
                     }
                 }
