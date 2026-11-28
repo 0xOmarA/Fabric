@@ -205,13 +205,14 @@ extension MainWindowController {
         let links = session.surface.links
         let access = session.capabilities.current.tokenAccess
         let account = session.surface.key
+        let server = session.surface.account.userId.server.rawValue
         let known: KnownGuestAccess = guests ? .canJoin : .otherOrUnknown
         session.ui.spawn { [weak self] ui in
             switch await links.join(room, via: via, access: access, known: known) {
             case .joined:
                 self?.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
             case .refused(let refusal):
-                ui.inform(GuestCopy.joinRefusal(refusal), on: self?.window)
+                ui.inform(GuestCopy.joinRefusal(refusal, server: server), on: self?.window)
             case .notRecorded:
                 ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
             case .stoppedWaiting:

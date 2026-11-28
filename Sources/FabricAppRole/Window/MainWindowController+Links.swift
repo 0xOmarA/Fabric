@@ -781,6 +781,7 @@ extension MainWindowController {
             message: L10n.joinLinkTitle(room: listedName ?? UserText(address)),
             detail: joinDetail(lines: AppCopy.outsideLines(address: address, origin: origin) + [AppCopy.joinDetail], of: session), confirmTitle: AppCopy.joinConfirm)
         let ui = session.ui
+        let server = session.surface.account.userId.server.rawValue
         ui.confirm(question, on: window) { [weak self, weak ui] answer in
             guard case .confirmed = answer else {
                 self?.statistics.linkJoinAnswers.append(.declined)
@@ -796,7 +797,7 @@ extension MainWindowController {
                         self?.show(room, of: account, anchor: .liveEnd, thread: .main, record: record)
                     }
                 case .refused(let refusal):
-                    ui.inform(GuestCopy.joinRefusal(refusal), on: self?.window)
+                    ui.inform(GuestCopy.joinRefusal(refusal, server: server), on: self?.window)
                 case .notRecorded:
                     ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
                 case .stoppedWaiting:
