@@ -43,6 +43,59 @@ struct MentionsEndLineTests {
         #expect(ended.empty && ended.line == "No older mentions." && ended.asked == 1, "\(ended)")
     }
 
+    /// C-6 C-261: before the first local read has answered, the list shows no end row (the 52 pt line about older
+    /// mentions on the server, which can ask for nothing yet). The forms look broke the fix by one line (the end line given
+    /// before that read ends) and every Mentions test still passed.
+    @Test func noEndRowShowsBeforeTheFirstLocalReadAnswers() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let server = HeldOlderMentions()
+
+        // Act
+        let (list, host) = Self.host(over: open, asking: server)
+        list.table.reloadData()
+        let line = list.endLine
+        let rows = list.table.numberOfRows
+        await open.scene.settle { server.asked == 1 }
+        server.answer(.failed(.unsupported))
+        await open.scene.settle { list.showsEmptyState }
+        host.close()
+        await open.close()
+
+        // Assert
+        #expect(line == nil, "the end line before the first read: \(line ?? "")")
+        #expect(rows == 0)
+    }
+
+    /// C-6 C-261: a first local read that fails shows its local retry and no end row: the server's older mentions cannot
+    /// be asked for before the store has been read.
+    @Test func aFailedFirstLocalReadShowsNoEndRow() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let server = HeldOlderMentions()
+        let reader = MentionsReadGate(open.session.surface.readers)
+        await reader.setFailing(true)
+        let (list, host) = Self.host(over: open, asking: server, reader: reader)
+
+        // Act
+        await open.scene.settle { list.localReadRetry != nil }
+        list.table.reloadData()
+        let line = list.endLine
+        let rows = list.table.numberOfRows
+        let shown = list.displayed.count
+        await reader.setFailing(false)
+        list.localReadRetry?.performClick(nil)
+        await open.scene.settle { list.localReadRetry == nil && server.asked == 1 }
+        server.answer(.failed(.unsupported))
+        await open.scene.settle { list.showsEmptyState }
+        host.close()
+        await open.close()
+
+        // Assert
+        #expect(line == nil, "the end line after the failed read: \(line ?? "")")
+        #expect(rows == shown)
+    }
+
     /// A first local read refusal offers a local retry before any older-history request can begin.
     @Test func initiallyUnreadableMentionsRetryTheStoreBeforeTheServer() async throws {
         // Arrange

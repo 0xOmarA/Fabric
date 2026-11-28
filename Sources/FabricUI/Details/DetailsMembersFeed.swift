@@ -239,7 +239,8 @@ package final class DetailsMembersFeed: FrameClient {
         let filtered = only != nil
         return DetailsMembersContent(
             addPeople: facts.canInvite && !filtered, partial: !filtered,
-            groups: [.init(kind: .joined, members: [], total: filtered ? only?.count : facts.knownJoined)], filtered: filtered, feedback: feedback)
+            groups: [.init(kind: .joined, members: [], total: filtered ? only?.count : facts.knownJoined)], filtered: filtered, feedback: feedback,
+            joinedInRoom: filtered ? facts.roomJoined : nil)
     }
 
     /// The Members tab's rows for one page of the list.
@@ -300,7 +301,8 @@ package final class DetailsMembersFeed: FrameClient {
                 DetailsMemberGroup(kind: .askedToJoin, members: knocking, total: filtered ? knocking.count : output.knocks),
                 DetailsMemberGroup(kind: .joined, members: ranked, total: filtered ? ranked.count : joinedTotal),
                 DetailsMemberGroup(kind: .invited, members: invited, total: filtered ? invited.count : output.invited),
-            ], more: more && !filtered, pendingInvites: filtered || searching ? [] : pending, filtered: filtered, feedback: noMatches ? .noMatches : feedback)
+            ], more: more && !filtered, pendingInvites: filtered || searching ? [] : pending, filtered: filtered, feedback: noMatches ? .noMatches : feedback,
+            joinedInRoom: filtered || searching ? facts.roomJoined : nil)
     }
 
     /// A member row of `item`, with the presence and status message `presence` gives a joined member (a request or an
@@ -382,6 +384,11 @@ nonisolated package struct DetailsMemberFacts: Sendable, Equatable {
     package let capabilities: RoomCapabilities
     /// The joined count already read with the room facts.
     package let knownJoined: Int
+
+    /// The room's joined members for the Members tab while a search or filter narrows the list (V2N-11), when known.
+    var roomJoined: Int? {
+        knownJoined > 0 ? knownJoined : nil
+    }
 
     /// Facts of these parts.
     package init(own: UserId, canInvite: Bool, capabilities: RoomCapabilities, knownJoined: Int = 0) {
