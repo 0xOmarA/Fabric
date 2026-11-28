@@ -45,7 +45,7 @@ struct SecurityActionModelTests {
             .completed(.verificationStarted(try! FlowID("flow-1"))), .completed(.verificationWithdrawn),
         ] + IdentityOperationEnd.allCases.map { SecurityResult.identityOperationEnded($0) } + [
             .cancelledByUser, .refused(.recoveryNotLoaded), .refused(.recoveryKeyMalformed), .refused(.recoveryInputWrong),
-            .refused(.recoverySecretsUseOtherKey), .refused(.noVerifierAvailable), .refused(.peerUnknown), .refused(.keyFileRejected),
+            .refused(.recoverySecretsUseOtherKey), .refused(.noVerifierAvailable), .refused(.peerUnknown), .refused(.keyFileRejected), .refused(.keyPassphraseWrong),
             .refused(.noIdentity), .failed(.connection(.offline)), .failed(.connection(.rateLimited(retryAfter: .seconds(5)))),
             .failed(.connection(.serverUnavailable)), .failed(.storage(.full)), .failed(.storage(.fatal)), .failed(.file), .failed(.internalFault),
             .timedOut,
