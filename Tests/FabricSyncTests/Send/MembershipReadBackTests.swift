@@ -191,7 +191,9 @@ struct ReadBackRow: Sendable, CustomTestStringConvertible {
         ]
     }()
 
-    /// The table after a refused change: only the change's own membership and one that satisfies it count.
+    /// The table after a refused change: only the change's own membership and one that satisfies it count. A missing
+    /// member event is the target's leave, but not the account's own: a server hides a room's state from a user it holds
+    /// invited, so a refused decline stays refused (N28L-9).
     static let afterRefusal: [ReadBackRow] = {
         let carol = MembershipReadBackTests.carol
         return [
@@ -200,6 +202,7 @@ struct ReadBackRow: Sendable, CustomTestStringConvertible {
             ReadBackRow(.unban(carol), "leave", .held), ReadBackRow(.unban(carol), "join", .notHeld), ReadBackRow(.unban(carol), "invite", .notHeld),
             ReadBackRow(.ban(carol), "ban", .held), ReadBackRow(.ban(carol), "leave", .notHeld),
             ReadBackRow(.leave, "leave", .held), ReadBackRow(.leave, "ban", .held), ReadBackRow(.leave, "join", .notHeld),
+            ReadBackRow(.leave, nil, .notHeld), ReadBackRow(.kick(carol), nil, .held),
         ]
     }()
 }

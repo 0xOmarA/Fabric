@@ -264,7 +264,9 @@ package struct MembershipKind: IntentKind {
     }
 
     /// Reads the target's member event: present when its membership shows the change holding after `answer`; a missing
-    /// event reads as `leave` (the user never held a membership there).
+    /// event reads as `leave` (the user never held a membership there), except the account's own after a refusal: a server
+    /// hides a room's state from a user it holds only invited, so a refused decline would read as done and its invitation
+    /// vanish while the server still holds it (N28L-9). The refusal stands instead.
     private func readBack(_ payload: MembershipCommand, after answer: MembershipServerAnswer, trace: TraceID) async
         -> VerificationOutcome<MembershipAnswer>
     {
@@ -280,6 +282,9 @@ package struct MembershipKind: IntentKind {
                 GetRoomStateWithKey(roomId: payload.room, eventType: type, stateKey: StateKey(expected.user.rawValue), format: nil),
                 scope: device.scope, options: ReadOptions(base: SendOptions(trace: trace)))
         } catch .rejected(_, status: 404) {
+            guard answer == .accepted || expected.user != device.user else {
+                return .absent
+            }
             return expected.isHeld(by: .leave, after: answer) ? .present(MembershipAnswer(answeredAt: .unknown(.notReportedByServer))) : .absent
         } catch {
             return .indeterminate(error.failureClass ?? .outcomeUnknown)
