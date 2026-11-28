@@ -111,12 +111,15 @@ package final class AboutIdentityView: NSView {
 /// A read-only, selectable source document showing the original text without transformation.
 package final class ReferenceTextView: NSScrollView {
     /// The selectable body, held over updates to its text.
-    private let body: NSTextView
+    private let body: ReferenceSourceBody
+
+    /// The space between the window's edge and the text, the failed-read line's (N28M-12).
+    package static let textInset: CGFloat = 12
 
     /// The content scrolls vertically and can be selected and copied.
     package init(text: String, title: String, font: NSFont, size: CGSize) {
         let frame = CGRect(origin: .zero, size: size)
-        body = NSTextView(frame: frame)
+        body = ReferenceSourceBody(frame: frame, source: text)
         super.init(frame: frame)
         hasVerticalScroller = true
         autoresizingMask = [.width, .height]
@@ -125,11 +128,85 @@ package final class ReferenceTextView: NSScrollView {
         body.isRichText = false
         body.font = font
         body.autoresizingMask = [.width]
-        body.string = text
+        let padding = body.textContainer?.lineFragmentPadding ?? 0
+        body.textContainerInset = NSSize(width: Self.textInset - padding, height: Self.textInset)
+        body.string = body.shown
         body.setAccessibilityLabel(title)
         documentView = body
     }
 
+    /// The text as laid out, with its break marks (tests read it back).
+    package var shownText: String {
+        body.string
+    }
+
+    /// Where the text's first line starts in the view, from its top leading corner (tests read it back).
+    package var textStart: CGPoint {
+        CGPoint(x: body.textContainerOrigin.x + (body.textContainer?.lineFragmentPadding ?? 0), y: body.textContainerOrigin.y)
+    }
+
+    /// The body's layout, for tests that read where its lines break.
+    package var bodyLayout: NSLayoutManager? {
+        body.layoutManager
+    }
+
+    /// What a copy of the characters `range` of the shown text writes (tests read it back).
+    package func copied(_ range: NSRange) -> String {
+        body.source(of: range)
+    }
+
     /// The reading view is built with its document.
     package required init?(coder: NSCoder) { nil }
+}
+
+/// The text of a source document: the stored text shown with a zero-width break mark after each `,`, `:`, `{` and `[`,
+/// so a long line of JSON wraps between its tokens instead of inside a key or an ID (N28M-12), and copied without the
+/// marks, so a copy is the stored text exactly. A text that already holds the mark is shown as it is, unmarked.
+final class ReferenceSourceBody: NSTextView {
+    /// The zero-width space, the break mark.
+    nonisolated static let mark: Character = "\u{200B}"
+    /// The characters a break mark follows.
+    nonisolated static let breaksAfter: Set<Character> = [",", ":", "{", "["]
+
+    /// The stored text.
+    let source: String
+    /// The text shown: `source` with break marks, or `source` itself when it holds a mark of its own.
+    let shown: String
+
+    /// A body for `source`.
+    init(frame: CGRect, source: String) {
+        self.source = source
+        if source.contains(Self.mark) {
+            shown = source
+        } else {
+            var marked = ""
+            for character in source {
+                marked.append(character)
+                if Self.breaksAfter.contains(character) {
+                    marked.append(Self.mark)
+                }
+            }
+            shown = marked
+        }
+        super.init(frame: frame)
+    }
+
+    /// Built in code only.
+    required init?(coder: NSCoder) { nil }
+
+    /// The stored text of the shown characters `range`: the shown ones without the break marks this body added.
+    func source(of range: NSRange) -> String {
+        let piece = (string as NSString).substring(with: range)
+        return shown == source ? piece : piece.replacingOccurrences(of: String(Self.mark), with: "")
+    }
+
+    /// A copy, a drag or a service gets the stored text of the selection, never the break marks.
+    override func writeSelection(to pboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool {
+        let text = selectedRanges.map { source(of: $0.rangeValue) }.joined()
+        guard !text.isEmpty else {
+            return false
+        }
+        pboard.clearContents()
+        return pboard.setString(text, forType: .string)
+    }
 }
