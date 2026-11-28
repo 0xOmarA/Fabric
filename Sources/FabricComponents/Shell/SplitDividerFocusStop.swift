@@ -29,7 +29,6 @@ open class SplitDividerFocusStop: NSView {
         nil
     }
 
-    /// The divider takes the keyboard while it shows.
     /// The part of the stop Accessibility reads, in its own coordinates: the gap between the panes it divides, so it
     /// lies over neither (K7); nil reads the whole stop.
     public var accessibilityBand: NSRect?
@@ -49,6 +48,7 @@ open class SplitDividerFocusStop: NSView {
         accessibilityHost ?? super.accessibilityParent()
     }
 
+    /// The divider takes the keyboard while it shows.
     override open var acceptsFirstResponder: Bool {
         !isHiddenOrHasHiddenAncestor
     }
