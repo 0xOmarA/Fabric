@@ -18,13 +18,14 @@ import Testing
 /// posted, no menu pops up (the chip's menu is recorded), and no key reaches the window's end, where it would beep.
 @MainActor
 struct DirectoryKeyboardTests {
-    /// The directory's loop runs chip, Close, the search field, then each row followed by its buttons, then the address
-    /// field and Open, and back to the chip. ↓ in the search field puts focus on the first row, which shows the 2 pt
+    /// The directory's loop runs Close, the search field, then each row followed by its buttons, then the address field
+    /// and Open, and back to Close. ↓ in the search field puts focus on the first row, which shows the 2 pt
     /// `focusRing` ring inset 2 pt and turns its Join green; ↓ moves the ring and the green to the next row and drops
     /// them from the first; ↑ from the first row returns to the search field. Return on a row that offers only Join does
     /// nothing; on a world-readable row it shows the preview; on a joined row it opens the room. Return on the focused
-    /// Join presses it, and the row the page draws anew for the join keeps keyboard focus. The chip takes focus with
-    /// its ring, and Space and VoiceOver's press open its menu. A row's VoiceOver actions are its buttons. The page has
+    /// Join presses it, and the row the page draws anew for the join keeps keyboard focus. The server the page lists
+    /// ("on example.org") is words, not a control: no keyboard stop, no menu, read as text, since the account's server is
+    /// the only one it can list (C-151: a chevron opened a menu of that one server). A row's VoiceOver actions are its buttons. The page has
     /// no default button.
     @Test func directoryRowsTakeFocusMoveWithArrowsAndReturnNeverJoinsByItself() async throws {
         // Arrange
@@ -49,14 +50,12 @@ struct DirectoryKeyboardTests {
             try #require(page.roomRows.indices.contains(index) ? page.roomRows[index] : nil, "row \(index) at \(step): \(page.roomRows.count) rows")
         }
         let search = try #require(page.searchBox?.field)
-        let chip = try #require(page.serverChip)
-        var menus: [[String]] = []
-        chip.presentMenu = { menu, _ in menus.append(menu.items.map(\.title)) }
+        let server = try #require(page.serverWords)
         let press = { (key: NSEvent.SpecialKey) in (window.firstResponder as? NSView)?.keyDown(with: Self.key(key, in: window)) }
         let focused = { (window.firstResponder as? RoomRowView)?.hoverElement }
 
         // Act
-        let loop = Self.loop(from: chip, names: Self.names(rows: rows(), search: search, address: page.addressBox.field, chip: chip))
+        let loop = Self.loop(from: search, names: Self.names(rows: rows(), search: search, address: page.addressBox.field, chip: server))
         window.makeFirstResponder(search)
         let down = page.searchBox?.control(search, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
         let searchesAfterLeavingTheField = gateway.asked.filter { $0.hasPrefix("search") }.count
@@ -77,10 +76,7 @@ struct DirectoryKeyboardTests {
         let actions = (try row(1, "6")).accessibilityCustomActions()?.map(\.name) ?? []
         _ = (try row(1, "7")).accessibilityCustomActions()?.first { $0.name == "View" }?.handler?()
         let presses = ((try row(0, "8")).accessibilityPerformPress(), (try row(2, "9")).accessibilityPerformPress())
-        window.makeFirstResponder(chip)
-        let chipRing = !chip.focusRing.isHidden
-        chip.keyDown(with: Self.key(nil, characters: " ", in: window))
-        _ = chip.accessibilityPerformPress()
+        let serverReads = (words: server.stringValue, role: server.accessibilityRole(), stop: server.acceptsFirstResponder, menu: server.menu)
         let defaults = (window.defaultButtonCell == nil, DirectoryPointerTests.views(of: NSButton.self, in: page.view).allSatisfy { $0.keyEquivalent.isEmpty })
         window.makeFirstResponder((try row(0, "10")).litWithRow.first)
         press(.carriageReturn)
@@ -91,7 +87,7 @@ struct DirectoryKeyboardTests {
 
         // Assert
         let (a, b, c) = (RoomRowsHover.Element.room(alpha.id.rawValue), RoomRowsHover.Element.room(beta.id.rawValue), RoomRowsHover.Element.room(gamma.id.rawValue))
-        #expect(loop == ["chip", "Close", "search", "row alpha", "Join", "row beta", "View", "Join", "row gamma", "address", "Open"], "\(loop)")
+        #expect(loop == ["search", "row alpha", "Join", "row beta", "View", "Join", "row gamma", "address", "Open", "Close"], "\(loop)")
         #expect(down == true)
         #expect(searchesAfterLeavingTheField == 1, "\(gateway.asked)")
         #expect(onFirst.0 == a && onFirst.1 && onFirst.2 == .green(.rest), "\(onFirst)")
@@ -103,8 +99,7 @@ struct DirectoryKeyboardTests {
         #expect(actions == ["View", "Join"])
         #expect(previews == [beta.id, beta.id])
         #expect(!presses.0 && presses.1 && opened.count == 2)
-        #expect(chipRing)
-        #expect(menus == [["example.org"], ["example.org"]])
+        #expect(serverReads.words == "on example.org" && serverReads.role == .staticText && !serverReads.stop && serverReads.menu == nil, "\(serverReads)")
         #expect(defaults.0 && defaults.1)
         #expect(joinedByItsButton.0.contains { $0.hasPrefix("join") && $0.contains("alpha") }, "\(joinedByItsButton.0)")
         #expect(joinedByItsButton.1 == a && joinedByItsButton.2, "\(joinedByItsButton)")
