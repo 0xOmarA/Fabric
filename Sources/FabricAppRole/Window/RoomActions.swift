@@ -260,22 +260,28 @@ nonisolated package struct RoomActions: Sendable {
     /// A reaction pill's click, the picker's choice and Room › React: takes back the account's reaction to `event` with
     /// `key` when it has one (a confirmed annotation is redacted on the room's lane; one still on its way is withdrawn
     /// with a redaction of the pending item, which cancels it while no bytes are frozen and otherwise redacts it once
-    /// sent), and adds it otherwise. Never a second annotation with one key.
-    package func toggleReaction(on event: EventId, in room: RoomId, key: String) async throws(CommandSubmitFailure) {
+    /// sent), and adds it otherwise. Never a second annotation with one key. Returns the removal when it took one back,
+    /// which `refusal(of:)` follows.
+    @discardableResult
+    package func toggleReaction(on event: EventId, in room: RoomId, key: String) async throws(CommandSubmitFailure) -> SubmittedRemoval? {
         let qualified = ReactionKey.outgoing(key)
         switch try await ownReaction(on: event, in: room, key: qualified) {
-        case .none: try await annotate(event, in: room, key: qualified)
-        case .confirmed(let annotation): try await submitRedaction(of: .event(annotation), in: room)
-        case .outgoing(let transaction): try await submitRedaction(of: .pending(transaction), in: room)
+        case .none:
+            try await annotate(event, in: room, key: qualified)
+            return nil
+        case .confirmed(let annotation): return try await submitRedaction(of: .event(annotation), in: room)
+        case .outgoing(let transaction): return try await submitRedaction(of: .pending(transaction), in: room)
         }
     }
 
-    /// Takes back the reaction a pill shows as the account's: redacts its annotation, or withdraws the item on its way.
-    package func removeReaction(_ own: OwnReactionMark, in room: RoomId) async throws(CommandSubmitFailure) {
+    /// Takes back the reaction a pill shows as the account's: redacts its annotation, or withdraws the item on its way;
+    /// returns the removal, which `refusal(of:)` follows.
+    @discardableResult
+    package func removeReaction(_ own: OwnReactionMark, in room: RoomId) async throws(CommandSubmitFailure) -> SubmittedRemoval? {
         switch own {
-        case .none: return
-        case .reacted(let annotation): try await submitRedaction(of: .event(annotation), in: room)
-        case .sending(let transaction): try await submitRedaction(of: .pending(transaction), in: room)
+        case .none: return nil
+        case .reacted(let annotation): return try await submitRedaction(of: .event(annotation), in: room)
+        case .sending(let transaction): return try await submitRedaction(of: .pending(transaction), in: room)
         }
     }
 
@@ -405,18 +411,42 @@ nonisolated package struct RoomActions: Sendable {
         _ = try await sends.submit(try SendRoomEventCommand.pollEnd(room: room, poll: poll, fallback: fallback), origin: .ui)
     }
 
-    /// Queues the redaction of `target` on the room's lane without a reason.
-    private func submitRedaction(of target: SendTarget, in room: RoomId) async throws(CommandSubmitFailure) {
-        let redaction = RedactCommand(room: room, target: target, reason: .none, transaction: .generate())
-        _ = try await commands.submit(try RoomCommands.command(redaction, lane: .serial(.room(room))))
+    /// Queues the redaction of `target` on the room's lane without a reason; the removal, which `refusal(of:)` follows.
+    private func submitRedaction(of target: SendTarget, in room: RoomId) async throws(CommandSubmitFailure) -> SubmittedRemoval {
+        let transaction = TransactionId.generate()
+        let redaction = RedactCommand(room: room, target: target, reason: .none, transaction: transaction)
+        let receipt = try await commands.submit(try RoomCommands.command(redaction, lane: .serial(.room(room))))
+        return SubmittedRemoval(intent: IntentID(receipt.id), room: room, transaction: transaction)
     }
 
     /// A row's Delete, or a moderator's removal of another member's message: redacts `event` of `room` with `reason`, which
     /// the redaction carries as its `reason` (`sync.redact` on the room's lane, DC 12.7; `redaction.yaml`), so a delete made
-    /// offline is sent once the account is online again.
-    package func redact(_ event: EventId, in room: RoomId, reason: StatedReason) async throws(CommandSubmitFailure) {
-        let redaction = RedactCommand(room: room, target: .event(event), reason: reason, transaction: .generate())
-        _ = try await commands.submit(try RoomCommands.command(redaction, lane: .serial(.room(room))))
+    /// offline is sent once the account is online again. Returns the removal, which `refusal(of:)` follows.
+    @discardableResult
+    package func redact(_ event: EventId, in room: RoomId, reason: StatedReason) async throws(CommandSubmitFailure) -> SubmittedRemoval {
+        let transaction = TransactionId.generate()
+        let redaction = RedactCommand(room: room, target: .event(event), reason: reason, transaction: transaction)
+        let receipt = try await commands.submit(try RoomCommands.command(redaction, lane: .serial(.room(room))))
+        return SubmittedRemoval(intent: IntentID(receipt.id), room: room, transaction: transaction)
+    }
+
+    /// The refusal sync kept for `removal` once the server refused it (DESIGN 3.8.5: the window says it in an alert,
+    /// then dismisses it with `discardOutgoing`); nil once the server took it or it was withdrawn, and when the calling
+    /// task is cancelled first. A removal made offline is followed until the server answered it.
+    package func refusal(of removal: SubmittedRemoval) async -> RedactionRefusal? {
+        let effect = RemovalRefused(room: removal.room, user: user, transaction: removal.transaction)
+        if case .stoppedWaiting = await follower.end(of: removal.intent, shownBy: effect) {
+            return nil
+        }
+        let user = user
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) -> RedactionRefusal? in
+                try OutgoingRedactions.refusals(in: removal.room, account: user, in: snapshot).first { $0.transaction == removal.transaction }
+            }.value
+        } catch {
+            Log.ui.error("a refused removal could not be read: \(cases: error)")
+            return nil
+        }
     }
 
     /// A row's View Source: the event's JSON exactly as the store holds it (the redacted form once redacted, the encrypted
@@ -520,4 +550,30 @@ nonisolated enum EventSourceQuery: StoreQuery {
     var sql: StaticString { "SELECT raw FROM event WHERE event_nid = ?" }
     /// The sync module.
     var module: SchemaModuleID { .sync }
+}
+
+/// A removal the window queued (`RoomActions.redact`): its command's intent, its room and its redaction's transaction,
+/// which a refusal is kept under.
+nonisolated package struct SubmittedRemoval: Sendable, Equatable {
+    /// The command's intent.
+    let intent: IntentID
+    /// The room of the message.
+    let room: RoomId
+    /// The redaction's transaction.
+    let transaction: TransactionId
+}
+
+/// A removal sync refused: the refusal it keeps for the window's alert is in the store (`OutgoingRedactions.refusals`).
+nonisolated private struct RemovalRefused: CommandEffect {
+    /// The room of the message.
+    let room: RoomId
+    /// The account.
+    let user: UserId
+    /// The redaction's transaction.
+    let transaction: TransactionId
+
+    /// Whether `snapshot` holds the refusal.
+    func holds(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        try OutgoingRedactions.refusals(in: room, account: user, in: snapshot).contains { $0.transaction == transaction }
+    }
 }

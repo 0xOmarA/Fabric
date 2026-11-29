@@ -57,8 +57,11 @@ extension MainWindowController {
             let actions = session.actions
             let ui = session.ui
             tasks.spawn { [weak self] in
-                await PressRecording.record(.reaction, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
+                let removal = await PressRecording.record(.reaction, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
                     try await actions.toggleReaction(on: event, in: timeline.room, key: key)
+                }
+                if case .some(.some(let removal)) = removal {
+                    await MainWindowController.sayRefusal(of: removal, removed: .reaction, actions: actions) { ui.inform($0, detail: $1, on: self?.window) }
                 }
             }
         case .addReaction:

@@ -3499,6 +3499,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Quiet line under a waiting message whose Delete came too late: a request of it may already have reached the server, so it stays and goes on (DESIGN 3.12.3).
     case timelineDeleteRefused
 
+    /// Title of the alert when the server refuses to remove another member's message (Remove…): the message keeps its row, and the reason sentence of the refusal follows under the title (DESIGN 3.8.5).
+    case timelineRemovalRefused
+
+    /// Title of the alert when the server refuses to unsend the account's own message (Undo Send…, the Delete key): the message keeps its row, and the reason sentence of the refusal follows under the title (DESIGN 3.8.5).
+    case timelineUnsendRefused
+
+    /// Title of the alert when the server refuses to take back the account's reaction: the pill keeps its place, and the reason sentence of the refusal follows under the title (DESIGN 3.8.5, C49).
+    case timelineReactionRemovalRefused
+
     /// Delivery row and VoiceOver state of an own message waiting in the queue behind one Fabric held after an hour without a connection; it goes once that one is sent or deleted (DESIGN 3.12.2).
     case timelineWaitingBehindHeld
 
@@ -13086,6 +13095,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineDeleteRefused:
             return L10nTemplate(segments: [
                 .literal("Too late to delete: it may already have been sent."),
+            ])
+        case .timelineRemovalRefused:
+            return L10nTemplate(segments: [
+                .literal("This message couldn't be removed."),
+            ])
+        case .timelineUnsendRefused:
+            return L10nTemplate(segments: [
+                .literal("This message couldn't be unsent."),
+            ])
+        case .timelineReactionRemovalRefused:
+            return L10nTemplate(segments: [
+                .literal("This reaction couldn't be removed."),
             ])
         case .timelineWaitingBehindHeld:
             return L10nTemplate(segments: [
@@ -29865,6 +29886,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineDeleteRefused(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineDeleteRefused, arguments: [])
+    }
+
+    /// Title of the alert when the server refuses to remove another member's message (Remove…): the message keeps its row, and the reason sentence of the refusal follows under the title (DESIGN 3.8.5).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineRemovalRefused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineRemovalRefused, arguments: [])
+    }
+
+    /// Title of the alert when the server refuses to unsend the account's own message (Undo Send…, the Delete key): the message keeps its row, and the reason sentence of the refusal follows under the title (DESIGN 3.8.5).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnsendRefused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnsendRefused, arguments: [])
+    }
+
+    /// Title of the alert when the server refuses to take back the account's reaction: the pill keeps its place, and the reason sentence of the refusal follows under the title (DESIGN 3.8.5, C49).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReactionRemovalRefused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReactionRemovalRefused, arguments: [])
     }
 
     /// Delivery row and VoiceOver state of an own message waiting in the queue behind one Fabric held after an hour without a connection; it goes once that one is sent or deleted (DESIGN 3.12.2).
