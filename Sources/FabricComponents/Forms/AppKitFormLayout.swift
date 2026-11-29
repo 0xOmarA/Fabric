@@ -16,7 +16,7 @@ package enum AppKitFormLayout {
     /// Space after the body or refusal and before the actions.
     package static let footerGap: CGFloat = 24
     /// Distance between footer actions in reading order.
-    private static let actionGap: CGFloat = 10
+    package static let actionGap: CGFloat = 10
 
     /// The room creation field's help begins close to its input.
     package static let roomNameHelpGap: CGFloat = 2

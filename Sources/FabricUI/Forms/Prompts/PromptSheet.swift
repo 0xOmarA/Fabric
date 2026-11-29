@@ -345,7 +345,7 @@ package final class PromptSheet: FormSheetController {
         let destructive = question.destructive
         if case .cancel = question.defaultButton {
             let confirm = destructive
-                ? FormKit.dialogFilledButton(title, style: .destructive)
+                ? FormKit.dialogFilledButton(title, style: .destructive, minimumWidth: question.confirmSpan.minimumWidth)
                 : FormKit.dialogButton(title, style: .outlined)
             confirm.target = self
             confirm.action = #selector(confirmPressed)
@@ -369,7 +369,7 @@ package final class PromptSheet: FormSheetController {
         cancel.target = self
         cancel.action = #selector(cancelPressed)
         cancel.keyEquivalent = "\u{1b}"
-        let confirm = FormKit.dialogFilledButton(title, style: destructive ? .destructive : .green)
+        let confirm = FormKit.dialogFilledButton(title, style: destructive ? .destructive : .green, minimumWidth: question.confirmSpan.minimumWidth)
         confirm.target = self
         confirm.action = #selector(confirmPressed)
         confirm.keyEquivalent = destructive ? "" : "\r"
@@ -444,12 +444,15 @@ nonisolated package struct PromptQuestion: Sendable, Equatable {
     package let reach: FirstClickReach
     /// The line under a question's field, in `metaText`; empty for none.
     package let fieldLine: String
+    /// How wide the confirming button is: its own title's, or the account departures' shared width.
+    package let confirmSpan: PromptConfirmSpan
 
     /// A question from its words.
     package init(
         title: String, detail: String, confirm: String, cancel: String, destructive: Bool = false, defaultButton: PromptDefaultButton = .confirm,
-        reach: FirstClickReach = .others, fieldLine: String = ""
+        reach: FirstClickReach = .others, fieldLine: String = "", confirmSpan: PromptConfirmSpan = .ownTitle
     ) {
+        self.confirmSpan = confirmSpan
         self.title = title
         self.detail = detail
         self.confirm = confirm
@@ -463,6 +466,23 @@ nonisolated package struct PromptQuestion: Sendable, Equatable {
 
 /// Presents a Settings question on that pane's window and reports the answer to its model.
 package typealias PresentSettingsConfirmation = @MainActor (PromptQuestion, @escaping @MainActor (Bool) -> Void) -> Void
+
+/// How wide a question's confirming button is.
+nonisolated package enum PromptConfirmSpan: Sendable, Equatable {
+    /// As its own title needs.
+    case ownTitle
+    /// As wide as the widest account departure's destructive button (`DepartureAnswerRow`), so Sign Out's question and
+    /// the departure consents beside it put Cancel at one place (B-78).
+    case accountDeparture
+
+    /// The least width this span gives, on the main actor where buttons are measured.
+    @MainActor var minimumWidth: CGFloat {
+        switch self {
+        case .ownTitle: 0
+        case .accountDeparture: DepartureAnswerRow.destructiveWidth
+        }
+    }
+}
 
 /// Which button of a question Return presses.
 nonisolated package enum PromptDefaultButton: Sendable, Equatable {

@@ -344,14 +344,17 @@ nonisolated package struct Confirmation: Sendable, Equatable {
     package let shortcuts: ShortcutContext?
     /// The dismissing button's title where the question words it itself ("Keep Invitation"), nil for the app's Cancel.
     package let cancelTitle: String?
+    /// How wide the confirming button is (the account departures share one width, B-78).
+    package let confirmSpan: PromptConfirmSpan
 
     /// A question from its texts.
     package init(
         message: String, detail: String, confirmTitle: String, destructive: Bool = false, defaultButton: PromptDefaultButton = .confirm,
         reach: FirstClickReach = .others,
         fieldLine: String = "", optionBehavior: OptionPromptBehavior = .choose, stepperRange: ClosedRange<Int64>? = nil,
-        chooserWidth: CGFloat? = nil, shortcuts: ShortcutContext? = nil, cancelTitle: String? = nil
+        chooserWidth: CGFloat? = nil, shortcuts: ShortcutContext? = nil, cancelTitle: String? = nil, confirmSpan: PromptConfirmSpan = .ownTitle
     ) {
+        self.confirmSpan = confirmSpan
         self.cancelTitle = cancelTitle
         self.message = message
         self.detail = detail
@@ -513,7 +516,7 @@ package final class SheetPrompts: WindowPrompting {
         PromptQuestion(
             title: question.message, detail: question.detail, confirm: question.confirmTitle, cancel: question.cancelTitle ?? AppCopy.cancel,
             destructive: question.destructive,
-            defaultButton: question.defaultButton, reach: question.reach, fieldLine: question.fieldLine)
+            defaultButton: question.defaultButton, reach: question.reach, fieldLine: question.fieldLine, confirmSpan: question.confirmSpan)
     }
 
     /// Begins `sheet` on `window` through the window's sheets, its presses ending it there, once the window is brought

@@ -382,7 +382,7 @@ nonisolated package enum AppCopy {
         Confirmation(
             message: "Sign out of \(user)?",
             detail: unsentLost(unsent) + "This Mac's conversations and keys for this account are removed. " + keysLost(risk),
-            confirmTitle: "Sign Out", destructive: true, defaultButton: .cancel)
+            confirmTitle: DepartureAnswerRow.signOutTitle, destructive: true, defaultButton: .cancel, confirmSpan: .accountDeparture)
     }
 
     /// The sign-out question's sentences about the sends it discards, each ending with a space; none when nothing waits.
