@@ -46,7 +46,7 @@ struct HealthBannerTests {
     /// that clears in seconds; once the opening wait ends the storage line shows, and a full disk shows at once (N28L-26).
     @Test func aBusyStoreWhileTheAccountOpensIsTheOpeningWait() {
         // Arrange
-        let now = ContinuousClock.now
+        let now = ManualClock().continuousInstant
         let notOpened = SessionPresentation.credentialsUnavailable(.interactionRequired)
         let facts = { (opening: Bool, problem: StorageProblem) in
             BannerFacts(
