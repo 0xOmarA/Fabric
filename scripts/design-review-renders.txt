@@ -60,7 +60,7 @@ screen s3/assembled-design-review-thread.*,s9/thread-card.*,s3/shell-right-card.
 screen s8/smallest-tile.* Picture tiles at their smallest, 48 pt: drawn, Load and Try Again
 screen s4-search/results-*,people-replica/gallery-search.* Search with results
 screen s13/group-about.*,s13/group-about-admin.*,s13/group-settings.*,s13/space-about.*,people-replica/slack-039-about.*,people-replica/slack-043-settings.* The details panel: About and Settings tabs
-screen s13/group-settings-directory-unreadable.*,s13/group-settings-directory-reading.*,s13/group-settings-acl-unblocking.* Room Settings: the directory card once the server refused its read and while Try Again reads it again, and a blocked server while its unblock waits
+screen s13/group-settings-directory-unreadable.*,s13/group-settings-directory-reading.*,s13/group-settings-acl-unblocking.*,s13/group-settings-upgrade-waiting.* Room Settings: the directory card once the server refused its read and while Try Again reads it again, a blocked server while its unblock waits, and an upgrade waiting for the server
 screen s3/design-review-pins.*,s3/design-review-files-*.*,s3/design-review-threads.*,s3/glass-experiments-threads-empty.* The details tabs in the header: Pins, Files and Threads (and the Threads tab empty)
 screen c71/fitted.*,c71/zoomed.*,c71/loading.*,c71/failed.*,c71/failed-bright-permanent.*.standard.760x480.png,c71/failed-bright-permanent.*.high.760x480.png,c71/video-loading.*,c71/video.*,c71/video-failed.* The media viewer over the window: fitted, zoomed, loading, failed and paused or unreadable video (C71)
 screen s13/group-members*,people-replica/slack-041-members.* The details panel's Members tab (the member list)
