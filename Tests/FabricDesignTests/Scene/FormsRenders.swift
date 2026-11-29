@@ -195,7 +195,7 @@ struct FormsRenders {
             ("directory-offline", false, "", .failed(.connection(.offline)), ["Browse Public Rooms", RoomAdminCopy.failure(.connection(.offline))]),
             ("directory-failed", false, "", .failed(.connection(.serverUnavailable)),
              ["Browse Public Rooms", RoomAdminCopy.failure(.connection(.serverUnavailable))]),
-            ("directory-guest-hidden", true, "", .hiddenFromGuests(server), ["Browse Public Rooms", GuestCopy.directoryHidden(server)]),
+            ("directory-guest-hidden", true, "", .hiddenFromGuests(server), ["Browse Public Rooms", GuestCopy.directoryHidden(server), FormsCopy.createAccount]),
         ]
 
         // Act
@@ -210,6 +210,7 @@ struct FormsRenders {
                 await scene.operate("scene.browse") {
                     let page = DirectoryPageController(model: model, server: "example.org")
                     page.openPreview = { _ in }
+                    page.createAccount = entry.guest ? {} : nil
                     window.slots.fill(.overlay, with: page)
                     if !entry.search.isEmpty {
                         model.search(text: entry.search, server: nil)

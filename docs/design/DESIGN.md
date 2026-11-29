@@ -15471,9 +15471,10 @@ States:
 - Offline: "Browsing public rooms needs a connection." in the same place and style, with `wifi.slash`; rows already
   listed stay above it with every button disabled, the search field and chips are disabled, and all of it is enabled
   again when the connection returns (a temporary state, 3.0). The address band stays enabled.
-- A guest's refused directory: "example.org doesn't show its room directory to guests." centred in 13 pt `metaText`
-  (`emptyBody`), with Create Account… (3.22's upgrade, W14.11) as a 28 pt outlined button 12 pt under it. The rule is
-  in the guest bullet below.
+- A guest's refused directory: "example.org doesn't show its room directory to guests." in the same place and style
+  as the unreachable line, with Create Account… (3.22's upgrade, W14.11) as its 24 pt outlined button where Try Again
+  stands, shown only when the window can open the upgrade: every refusal of the directory's first read is one line in
+  one place (N28L-15). The rule is in the guest bullet below.
 
 Checks: `directoryStatesUseTheFederationWording`; `directoryPageGeometryMatchesSpec` (sidecars: the 78 pt header, the
 28 pt chips and buttons, 64 and 82 pt rows, the 760 pt column and the 56 pt band, in a 1440 pt and an 820 pt card; a
