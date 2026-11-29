@@ -6683,9 +6683,9 @@
 /* The pending status when a third-party invitation has no readable inviter name. */
 "detailsPendingInvitation" = "Invitation pending";
 
-/* The Members row for an invitation whose inviter is known. */
+/* The Members row for an invitation whose inviter is known: "Invited" says it is pending, so the line fits the panel's 320 pt beside its × (N28M-25). */
 /* @args name:user */
-"detailsPendingInvitationBy" = "Pending · Invited by %1$@";
+"detailsPendingInvitationBy" = "Invited by %1$@";
 
 /* The spoken first line of a member's request to join. */
 /* @args name:user */
@@ -6695,19 +6695,12 @@
 /* @args reason:user */
 "detailsMemberRequestReason" = "Reason: %1$@";
 
-/* The Members action while its invitation revocation awaits the server. */
-"detailsRevokingInvitation" = "Revoking…";
+/* The Members action while cancelling an invitation by email awaits the server. */
+"detailsRevokingInvitation" = "Cancelling…";
 
-/* Members tab: the button that revokes a pending invitation by email. */
-"detailsRevokeInvite" = "Revoke";
-
-/* Members tab: VoiceOver label and tooltip of the button that revokes a pending invitation by email. */
+/* Members tab: VoiceOver label and tooltip of the × that cancels a pending invitation by email, named as an invitation to a Matrix ID is cancelled (N28M-26). */
 /* @args name:text */
-"detailsRevokeInviteOf" = "Revoke the invitation of %1$@";
-
-/* The refusal to revoke a pending invitation shown by its display name. */
-/* @args name:user */
-"detailsRevokeInviteFailed" = "Fabric couldn't revoke the invitation for %1$@.";
+"detailsRevokeInviteOf" = "Cancel the invitation of %1$@…";
 
 /* New Room: why the room was not created when its email invitees could not be looked up or invited. */
 "newRoomEmailInviteesUnavailable" = "Fabric couldn't invite these email addresses. Check your identity server in Settings > Accounts, or remove them.";

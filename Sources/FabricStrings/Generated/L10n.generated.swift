@@ -6207,7 +6207,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The pending status when a third-party invitation has no readable inviter name.
     case detailsPendingInvitation
 
-    /// The Members row for an invitation whose inviter is known.
+    /// The Members row for an invitation whose inviter is known: "Invited" says it is pending, so the line fits the panel's 320 pt beside its × (N28M-25).
     case detailsPendingInvitationBy
 
     /// The spoken first line of a member's request to join.
@@ -6216,17 +6216,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The reason a person included in their request to join.
     case detailsMemberRequestReason
 
-    /// The Members action while its invitation revocation awaits the server.
+    /// The Members action while cancelling an invitation by email awaits the server.
     case detailsRevokingInvitation
 
-    /// Members tab: the button that revokes a pending invitation by email.
-    case detailsRevokeInvite
-
-    /// Members tab: VoiceOver label and tooltip of the button that revokes a pending invitation by email.
+    /// Members tab: VoiceOver label and tooltip of the × that cancels a pending invitation by email, named as an invitation to a Matrix ID is cancelled (N28M-26).
     case detailsRevokeInviteOf
-
-    /// The refusal to revoke a pending invitation shown by its display name.
-    case detailsRevokeInviteFailed
 
     /// New Room: why the room was not created when its email invitees could not be looked up or invited.
     case newRoomEmailInviteesUnavailable
@@ -17180,7 +17174,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsPendingInvitationBy:
             return L10nTemplate(segments: [
-                .literal("Pending · Invited by "),
+                .literal("Invited by "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .detailsMemberAskedToJoin:
@@ -17195,22 +17189,13 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsRevokingInvitation:
             return L10nTemplate(segments: [
-                .literal("Revoking…"),
-            ])
-        case .detailsRevokeInvite:
-            return L10nTemplate(segments: [
-                .literal("Revoke"),
+                .literal("Cancelling…"),
             ])
         case .detailsRevokeInviteOf:
             return L10nTemplate(segments: [
-                .literal("Revoke the invitation of "),
+                .literal("Cancel the invitation of "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-            ])
-        case .detailsRevokeInviteFailed:
-            return L10nTemplate(segments: [
-                .literal("Fabric couldn't revoke the invitation for "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal("."),
+                .literal("…"),
             ])
         case .newRoomEmailInviteesUnavailable:
             return L10nTemplate(segments: [
@@ -37465,7 +37450,7 @@ package enum L10n {
         resolver.render(.detailsPendingInvitation, arguments: [])
     }
 
-    /// The Members row for an invitation whose inviter is known.
+    /// The Members row for an invitation whose inviter is known: "Invited" says it is pending, so the line fits the panel's 320 pt beside its × (N28M-25).
     ///
     /// - Parameters:
     ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
@@ -37492,7 +37477,7 @@ package enum L10n {
         resolver.render(.detailsMemberRequestReason, arguments: [.user(reason)])
     }
 
-    /// The Members action while its invitation revocation awaits the server.
+    /// The Members action while cancelling an invitation by email awaits the server.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -37500,30 +37485,13 @@ package enum L10n {
         resolver.render(.detailsRevokingInvitation, arguments: [])
     }
 
-    /// Members tab: the button that revokes a pending invitation by email.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func detailsRevokeInvite(resolver: L10nResolver = .main) -> String {
-        resolver.render(.detailsRevokeInvite, arguments: [])
-    }
-
-    /// Members tab: VoiceOver label and tooltip of the button that revokes a pending invitation by email.
+    /// Members tab: VoiceOver label and tooltip of the × that cancels a pending invitation by email, named as an invitation to a Matrix ID is cancelled (N28M-26).
     ///
     /// - Parameters:
     ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsRevokeInviteOf(name: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsRevokeInviteOf, arguments: [.plain(name)])
-    }
-
-    /// The refusal to revoke a pending invitation shown by its display name.
-    ///
-    /// - Parameters:
-    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func detailsRevokeInviteFailed(name: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.detailsRevokeInviteFailed, arguments: [.user(name)])
     }
 
     /// New Room: why the room was not created when its email invitees could not be looked up or invited.

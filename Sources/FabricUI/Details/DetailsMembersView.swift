@@ -203,6 +203,15 @@ package final class DetailsMembersView: DetailsMembersSurface {
         }
     }
 
+    /// The name of the invitation `token` while the sheet shows it and the account may cancel it, none while it is being
+    /// cancelled.
+    package func cancellableInvitation(_ token: String) -> String? {
+        guard let (_, invite) = invitationRow(token), invite.revocable, !revokingInvitations.contains(token) else {
+            return nil
+        }
+        return invite.name
+    }
+
     /// Holds the named invitation's action until its state write resolves or the invitation disappears.
     package func beginRevokingInvitation(_ token: String) -> String? {
         guard let (row, invite) = invitationRow(token), invite.revocable, revokingInvitations.insert(token).inserted else {
