@@ -7,6 +7,7 @@ import FabricPresentation
 import FabricStrings
 import FabricSync
 import FabricTestHarness
+import FabricTestServer
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
@@ -262,4 +263,127 @@ struct DetailsRun {
     let outputs: [RenderOutput]
     /// The sheets' tabs: design-review's as a member, then as an admin, then the space's.
     let tabs: [[DetailsTab]]
+}
+
+extension DetailsRenders {
+    /// The Settings tab's directory card once the server refused the read of the room's listing, then while its Try
+    /// Again reads it again, and a blocked server while its unblock waits for the server (C-209: no still showed the
+    /// administration appendix in a read that fails or waits, nor a pending unblock), light and dark: the card's line
+    /// saying why with Try Again; "reading" with its spinner in the same card; the blocked server's row saying
+    /// "Unblocking…" with no Unblock. The other cards stay drawn.
+    @Test func settingsAppendixRendersAFailedReadARetryAndAPendingUnblock() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "details")
+        let listing = RequestPattern(.get, pathPrefix: "/_matrix/client/v3/directory/list/room/")
+
+        // Act
+        let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
+            let session = corpus.session
+            let window = try #require(scene.composition.window)
+            let room = try #require(corpus.manifest.rooms[.designReview])
+            let world = scene.worlds.org
+            world.server.answerAlways(
+                listing, with: .response(.matrixError(status: 403, errcode: "M_FORBIDDEN", message: "You don't have permission to read this room's listing.")))
+            await scene.show(room, in: session)
+            try await corpus.putState(
+                as: .ava, in: room, type: "m.room.power_levels",
+                content: [
+                    "users": .object(JSONObject(members: [JSONObject.Member(key: JSONKey(CorpusPerson.noor.userID), value: 100)])), "users_default": 0,
+                    "events_default": 0, "state_default": 50, "ban": 50, "kick": 50, "redact": 50, "invite": 0,
+                ])
+            let topic = try EventType("m.room.topic")
+            try await scene.settle("Noor's admin power in design-review") {
+                guard case .read(let capabilities) = window.timeline.shownRoomCapabilities else {
+                    return false
+                }
+                return capabilities.sendState(topic, stateKey: "") == .allowed
+            }
+            await scene.operate("scene.openAdminDetails") { window.perform(.toggleInspector) }
+            try await scene.settle("design-review's sheet with its Settings tab") { window.details.sheet?.content.tabs.contains(.settings) == true }
+            let sheet = try #require(window.details.sheet)
+            let sheetWindow = try #require(window.details.sheetWindow)
+            await scene.operate("scene.settingsTab") { sheet.select(.settings) }
+            let title = L10n.roomAdminDirectoryTitle()
+            let retry = L10n.roomAdminTryAgain()
+            try await scene.settle("the directory card unreadable with Try Again") {
+                let shown = Self.texts(in: sheetWindow.contentView)
+                return shown.contains(title) && Self.button(retry, in: sheetWindow.contentView) != nil
+            }
+            var outputs: [(String, RenderOutput)] = []
+            await scene.operate("scene.scrollToDirectory") { Self.scrollToTop(of: title, in: sheetWindow.contentView) }
+            for appearance in RenderSet.a.appearances {
+                let key = try RenderKey(surface: "s13", state: "group-settings-directory-unreadable", appearance: appearance, size: Self.sheetSize)
+                outputs.append(("unreadable", try await scene.render(RenderRequest(key: key), of: sheetWindow, into: folder)))
+            }
+            world.server.hold(listing)
+            await scene.operate("scene.tryAgain") { Self.button(retry, in: sheetWindow.contentView)?.performClick(nil) }
+            try await scene.settle("the directory read held and the card reading") {
+                world.server.parked.contains { $0.request.path.contains("/directory/list/room/") }
+                    && Self.texts(in: sheetWindow.contentView).contains(FormsCopy.listingReading)
+            }
+            await scene.operate("scene.scrollToDirectory") { Self.scrollToTop(of: title, in: sheetWindow.contentView) }
+            for appearance in RenderSet.a.appearances {
+                let key = try RenderKey(surface: "s13", state: "group-settings-directory-reading", appearance: appearance, size: Self.sheetSize)
+                outputs.append(("reading", try await scene.render(RenderRequest(key: key), of: sheetWindow, into: folder)))
+            }
+            let words = Self.texts(in: sheetWindow.contentView)
+            let blocked = "spam.example.net"
+            try await corpus.putState(
+                as: .noor, in: room, type: "m.room.server_acl", content: ["allow": ["*"], "deny": .array([.string(blocked)]), "allow_ip_literals": false])
+            try await scene.settle("the blocked server listed with its Unblock") {
+                Self.texts(in: sheetWindow.contentView).contains(blocked) && Self.button(L10n.roomAdminUnblock(), in: sheetWindow.contentView) != nil
+            }
+            let aclWrite = RequestPattern(.put, pathPrefix: "/_matrix/client/v3/rooms/")
+            world.server.hold(aclWrite) { $0.path.contains("/state/m.room.server_acl") }
+            await scene.operate("scene.unblock") { Self.button(L10n.roomAdminUnblock(), in: sheetWindow.contentView)?.performClick(nil) }
+            try await scene.settle("the unblock held and its row saying so") {
+                world.server.parked.contains { $0.request.path.contains("/state/m.room.server_acl") }
+                    && Self.texts(in: sheetWindow.contentView).contains(FormsCopy.unblockPending)
+            }
+            await scene.operate("scene.scrollToBlocked") { Self.scrollToTop(of: L10n.roomAdminBlockedServersTitle(), in: sheetWindow.contentView) }
+            for appearance in RenderSet.a.appearances {
+                let key = try RenderKey(surface: "s13", state: "group-settings-acl-unblocking", appearance: appearance, size: Self.sheetSize)
+                outputs.append(("unblocking", try await scene.render(RenderRequest(key: key), of: sheetWindow, into: folder)))
+            }
+            let unblockOffered = Self.button(L10n.roomAdminUnblock(), in: sheetWindow.contentView) != nil
+            _ = world.server.release(aclWrite)
+            _ = world.server.release(listing)
+            await scene.operate("scene.closeAdmin") { window.perform(.toggleInspector) }
+            return (outputs, words, unblockOffered)
+        }
+
+        // Assert
+        let (outputs, words, unblockOffered) = run.value
+        #expect(outputs.count == 3 * RenderSet.a.appearances.count)
+        for (state, output) in outputs {
+            let shown = RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibility?.label }
+            let expected: [String] =
+                switch state {
+                case "reading": [L10n.roomAdminDirectoryTitle(), FormsCopy.listingReading]
+                case "unreadable": [L10n.roomAdminDirectoryTitle(), L10n.roomAdminTryAgain()]
+                default: ["spam.example.net", FormsCopy.unblockPending]
+                }
+            for word in expected {
+                #expect(RenderedText.contains(word, in: shown), "\(state): \(word) in \(shown)")
+            }
+        }
+        #expect(words.contains(L10n.roomAdminPermissionsTitle()))
+        #expect(!unblockOffered, "Unblock offered again while the unblock waits")
+    }
+
+    /// The first button under `view` titled `title`.
+    private static func button(_ title: String, in view: NSView?) -> NSButton? {
+        guard let view else {
+            return nil
+        }
+        if let button = view as? NSButton, button.title == title {
+            return button
+        }
+        for child in view.subviews {
+            if let found = button(title, in: child) {
+                return found
+            }
+        }
+        return nil
+    }
 }

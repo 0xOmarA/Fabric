@@ -80,7 +80,13 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     /// The current local read failure, including its placement.
     private var localFailure: (placement: LocalFailurePlacement, notice: InlineNoticeView)?
     /// The local retry, distinct from the server history footer's retry.
-    package var localReadRetry: NSButton? { localFailure?.notice.retry }
+    package var localReadRetry: NSButton? { initialFailure?.retry ?? localFailure?.notice.retry }
+    /// The first read's failure with no row listed, in the rows' place: the end line's cell, so it reads as a failed page
+    /// of older mentions does, the sentence centred with Try Again under it as a link (one look for every retry of the
+    /// list); nil otherwise.
+    package var initialFailure: MentionsEndCell? { firstFailure?.cell }
+    /// The view holding `initialFailure` at the top of the pane.
+    private var firstFailure: MentionsFailureState?
     /// The server retry only runs when the local list is readable again.
     private var serverRetryAvailable: Bool { older.isFailed && localFailure == nil }
     /// The last viewport width used for the footer's measured row.
@@ -418,12 +424,28 @@ package final class MentionsListViewController: NSViewController, FrameClient {
             }, appearance: DesignAppearance(view.effectiveAppearance))
             return (position, notice)
         }
+        firstFailure = placement == .first ? makeFirstFailure() : nil
         pane?.showNotice(placement == .retained ? localFailure?.notice : nil)
         updateListReplacement(restoringKeyboardIn: keyboardWindow)
         if couldRetryServer != serverRetryAvailable, endLine != nil, table.numberOfRows > displayed.count {
             noteFooterHeight()
             table.reloadData(forRowIndexes: IndexSet(integer: displayed.count), columnIndexes: IndexSet(integer: 0))
         }
+    }
+
+    /// The first read's failure as the end line draws a failed page, its Try Again reading the store again.
+    private func makeFirstFailure() -> MentionsFailureState {
+        let cell = MentionsEndCell(
+            line: L10n.mentionsLocalReadFailed(), font: footerFont, ink: FabricColor.color(.metaText), retryTitle: L10n.mentionsOlderRetry(),
+            retryInk: FabricColor.color(.link))
+        cell.retry.target = self
+        cell.retry.action = #selector(retryLocalRead(_:))
+        return MentionsFailureState(cell: cell, font: footerFont)
+    }
+
+    /// The first read's Try Again: the store is read again.
+    @objc private func retryLocalRead(_ sender: Any?) {
+        model?.retryLocalRead()
     }
 
     /// Captures focus belonging to the current body before a replacement changes it.
@@ -438,8 +460,8 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         if keyboardTarget !== table {
             window?.makeFirstResponder(keyboardTarget)
         }
-        if let localFailure, localFailure.placement == .first {
-            pane?.showInitialFailure(localFailure.notice)
+        if let firstFailure {
+            pane?.show(firstFailure)
         } else {
             pane?.show(emptyState)
         }
@@ -537,5 +559,37 @@ extension MentionsListViewController: NSTableViewDataSource, NSTableViewDelegate
         // reads its sender, conversation and words through its press target, as the sidebar's rows do. A blank cell
         // here was all VoiceOver read of every card (the owner's report of 2026-11-23).
         return nil
+    }
+}
+
+/// The first read's failure at the top of the Mentions pane, in the rows' place: the end line's cell at the height it
+/// takes in the list, so the sentence and its Try Again stand where a failed page's would.
+final class MentionsFailureState: NSView {
+    /// The cell.
+    let cell: MentionsEndCell
+    /// The cell's font, which its height is measured in.
+    private let font: NSFont
+
+    /// `cell`, measured in `font`.
+    init(cell: MentionsEndCell, font: NSFont) {
+        self.cell = cell
+        self.font = font
+        super.init(frame: .zero)
+        addSubview(cell)
+    }
+
+    /// Built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The cell stands at the top.
+    override var isFlipped: Bool { true }
+
+    /// The cell takes the width and the height the list would give its row.
+    override func layout() {
+        super.layout()
+        let height = MentionsEndCell.height(forWidth: bounds.width, text: cell.line.stringValue, font: font, showsRetry: true)
+        cell.frame = CGRect(x: 0, y: 0, width: bounds.width, height: height)
     }
 }

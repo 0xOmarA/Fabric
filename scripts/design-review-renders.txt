@@ -60,6 +60,7 @@ screen s3/assembled-design-review-thread.*,s9/thread-card.*,s3/shell-right-card.
 screen s8/smallest-tile.* Picture tiles at their smallest, 48 pt: drawn, Load and Try Again
 screen s4-search/results-*,people-replica/gallery-search.* Search with results
 screen s13/group-about.*,s13/group-about-admin.*,s13/group-settings.*,s13/space-about.*,people-replica/slack-039-about.*,people-replica/slack-043-settings.* The details panel: About and Settings tabs
+screen s13/group-settings-directory-unreadable.*,s13/group-settings-directory-reading.*,s13/group-settings-acl-unblocking.* Room Settings: the directory card once the server refused its read and while Try Again reads it again, and a blocked server while its unblock waits
 screen s3/design-review-pins.*,s3/design-review-files-*.*,s3/design-review-threads.*,s3/glass-experiments-threads-empty.* The details tabs in the header: Pins, Files and Threads (and the Threads tab empty)
 screen c71/fitted.*,c71/zoomed.*,c71/loading.*,c71/failed.*,c71/failed-bright-permanent.*.standard.760x480.png,c71/failed-bright-permanent.*.high.760x480.png,c71/video-loading.*,c71/video.*,c71/video-failed.* The media viewer over the window: fitted, zoomed, loading, failed and paused or unreadable video (C71)
 screen s13/group-members*,people-replica/slack-041-members.* The details panel's Members tab (the member list)
@@ -101,6 +102,11 @@ screen s8/link-preview-retry-held.* The resolved preview remains visible while a
 screen s8/link-preview-retry-ready.* The ready preview pair with the reader's anchor visible
 screen s8/link-preview-edited-away.* An edit removes the last link and its card from the transcript
 screen s8/link-preview-policy-denied.* The conversation denies previews while the reader's anchor remains visible
+screen mentions/mentions-empty.* Mentions with none at all: "No Mentions" in the rows' place
+screen mentions/mentions-loading.* Mentions while its first read is pending, past the 150 ms delay: "Loading mentions…"
+screen mentions/mentions-failed.* Mentions whose local read failed, with Try Again
+screen mentions/mentions-older-failed.* Mentions whose older mentions failed on the server, the end line with its retry
+screen mentions/mentions-history-unread.* Mentions over messages this Mac cannot decrypt: the end line says older encrypted messages are still to be read here
 screen dock-menu/dock-menu.* The Dock menu: Not Delivered and Mentions at their cap of five, Show All Mentions, New Message
 screen dock-menu/dock-menu-accounts.* The Dock menu's account submenu, an unreadable account dimmed with its reason
 screen s32/design-review.* Design Review with its message box at the smallest (11 pt) and the largest (30 pt) text step

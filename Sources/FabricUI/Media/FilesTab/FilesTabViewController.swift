@@ -367,7 +367,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     private func followOriginals() {
         guard let originals else { return }
         _ = withObservationTracking {
-            originals.pending
+            (originals.pending, originals.gone)
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.tasks.onNextTurn { [weak self] in
@@ -378,11 +378,18 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         }
     }
 
-    /// Whether this file is being downloaded or decrypted, as used by each affordance on the Files tab.
+    /// Whether this file is being downloaded or decrypted, or gone from the server, as used by each affordance on the
+    /// Files tab.
     private func originalState(for entry: GalleryEntry) -> OriginalFileActionState {
-        let openElsewhere = switch GalleryMediaRequests.original(of: entry) {
-        case .request(let request): originals?.pending.contains(request.key) == true
-        case .noSource, .undecryptable: false
+        let openElsewhere: Bool
+        switch GalleryMediaRequests.original(of: entry) {
+        case .request(let request):
+            if originals?.gone.contains(request.key) == true {
+                return OriginalFileActionState(unavailableBecause: MediaStrings.openGone)
+            }
+            openElsewhere = originals?.pending.contains(request.key) == true
+        case .noSource, .undecryptable:
+            openElsewhere = false
         }
         let pending = openElsewhere || loaded(entry.id)?.preparingOriginal == true
         return OriginalFileActionState(pendingReason: pending ? MediaStrings.viewerAvailableAfterDownload : nil)

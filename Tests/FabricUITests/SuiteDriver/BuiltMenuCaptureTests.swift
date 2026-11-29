@@ -7,8 +7,9 @@ import Testing
 /// acceptance driver's in-app backend in a test copy: the presenter keeps it instead of popping it up, since a copy is
 /// never frontmost and a pop-up there tracks until it quits, and the driver reads its items from the control and picks
 /// one, the item's own action running as a person's pick does. Outside a test copy nothing is kept and the menu pops up.
-/// The window is built deferred and never ordered on screen.
-@Suite
+/// The window is built deferred and never ordered on screen. The tests turn process-wide switches (`BuiltMenus.keeping`,
+/// the press-pick's arming), so they run one at a time.
+@Suite(.serialized)
 @MainActor
 struct BuiltMenuCaptureTests {
     /// While the driver listens: the menu shown below the button is kept, never popped up, found from the button and
@@ -41,6 +42,38 @@ struct BuiltMenuCaptureTests {
         #expect(picked.count == 1)
         #expect(popped.count == 0)
         #expect(closed.count == 1)
+    }
+
+    /// N28L-20: the driver's press-pick (`MenuBuiltAtPress`) waits for the menu a press builds at AppKit's pop-up call,
+    /// but in a test copy the presenter keeps the menu instead of popping it up, so the call window's device chevrons
+    /// "built no menu within 5 s". The kept menu is offered to the press-pick on the turn the pop-up would come, before
+    /// the control is told the menu closed. The offer is the presenter's own (the real press-pick is never armed here: it
+    /// would take the menus other suites show in this process). Mistake: the kept menu is never offered.
+    @Test func theKeptMenuIsOfferedToThePressPickOnThePopUpsTurn() async throws {
+        // Arrange
+        let (window, button) = Self.windowWithButton()
+        defer { window.close() }
+        let picked = Picked()
+        let menu = Self.menu(target: picked)
+        let steps = Steps()
+        let presenter = PopUpMenuPresenter(pop: { _, _ in }, offer: { offered in
+            steps.names.append(offered === menu ? "offered" : "offered another menu")
+            return true
+        })
+        let wasKeeping = BuiltMenus.keeping
+        BuiltMenus.keeping = true
+
+        // Act
+        presenter.show(menu, below: button) { steps.names.append("closed") }
+        let beforeTheTurn = steps.names
+        await Self.nextMainTurn()
+        BuiltMenus.keeping = wasKeeping
+        BuiltMenus.forget()
+
+        // Assert
+        #expect(beforeTheTurn.isEmpty)
+        #expect(steps.names == ["offered", "closed"])
+        #expect(picked.count == 0)
     }
 
     /// Outside a test copy the presenter pops the menu up on the next turn, and nothing is kept for the control.
@@ -123,4 +156,11 @@ private final class Popped {
 private final class Closed {
     /// Closings so far.
     var count = 0
+}
+
+/// What a presenter did, in order.
+@MainActor
+private final class Steps {
+    /// The steps so far.
+    var names: [String] = []
 }

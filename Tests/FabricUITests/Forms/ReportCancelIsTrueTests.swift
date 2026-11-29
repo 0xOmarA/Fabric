@@ -320,13 +320,15 @@ struct HostedReport {
         let buttons: [String]
         /// The texts.
         let texts: [String]
+        /// Every element's words (label, title or value), whatever its role: a radio's title among them.
+        let words: [String]
     }
 
     /// The sheet's buttons and texts once it shows `expected` (a text or a button's name), waiting main-queue turns, at
     /// most `turns`, for SwiftUI to apply the model's state to its accessibility tree; what it shows then otherwise.
     func read(showing expected: String) async -> Reading {
         var reading = now()
-        for _ in 0..<Self.turns where !(reading.buttons + reading.texts).contains(expected) {
+        for _ in 0..<Self.turns where !(reading.buttons + reading.texts + reading.words).contains(expected) {
             await Self.nextTurn()
             controller.view.layoutSubtreeIfNeeded()
             reading = now()
@@ -345,14 +347,16 @@ struct HostedReport {
     private func now() -> Reading {
         var buttons: [String] = []
         var texts: [String] = []
+        var words: [String] = []
         for node in nodes() {
+            words += [node.label, node.title, node.value].filter { !$0.isEmpty }
             switch node.role {
             case "AXButton": buttons.append(node.label.isEmpty ? node.title : node.label)
             case "AXStaticText": texts.append(node.value.isEmpty ? node.label : node.value)
             default: break
             }
         }
-        return Reading(buttons: buttons, texts: texts)
+        return Reading(buttons: buttons, texts: texts, words: words)
     }
 
     /// Every element of the window's tree.
