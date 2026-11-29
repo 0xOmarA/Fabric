@@ -166,7 +166,7 @@ package final class AccountCalls {
         let frames: any CallWindowFrames =
             switch display {
             case .onScreen, .amongOwnWindows: DefaultsCallWindowFrames()
-            case .held: MemoryCallWindowFrames()
+            case .held, .rehearsed: MemoryCallWindowFrames()
             }
         coordinator = CallSurfaceCoordinator(
             CallSurfaceDependencies(
