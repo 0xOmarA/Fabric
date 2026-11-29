@@ -1163,6 +1163,12 @@
 /* @args version:text, build:text */
 "aboutVersion" = "Version %1$@ (%2$@)";
 
+/* About Fabric's link that opens the notices of the typeface, emoji data and call framework Fabric ships (C-419). */
+"aboutAcknowledgements" = "Acknowledgements…";
+
+/* The title of the window of the notices of what Fabric ships that others made. */
+"aboutAcknowledgementsTitle" = "Acknowledgements";
+
 /* Application menu item that opens Settings. */
 "menuSettings" = "Settings…";
 

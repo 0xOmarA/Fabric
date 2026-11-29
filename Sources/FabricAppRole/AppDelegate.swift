@@ -196,9 +196,12 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVali
     /// Fabric › About Fabric: Fabric's own About panel (`AboutPanel`), centred on the display the run asks for before
     /// it shows, where AppKit's standard panel would show unplaced on the main display.
     @objc package func showAboutFabric(_ sender: Any?) {
-        let window = about ?? AboutPanel.window(AboutPanel.Lines(info: Bundle.main.infoDictionary ?? [:]), icon: NSApplication.shared.applicationIconImage)
+        let screen = composition.window?.parts.screen ?? .process
+        let window = about ?? AboutPanel.window(AboutPanel.Lines(info: Bundle.main.infoDictionary ?? [:]), icon: NSApplication.shared.applicationIconImage) {
+            AboutPanel.show($0, on: screen)
+        }
         about = window
-        AboutPanel.show(window, on: composition.window?.parts.screen ?? .process)
+        AboutPanel.show(window, on: screen)
     }
 
     /// Fabric › Settings….

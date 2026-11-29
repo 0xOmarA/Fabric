@@ -1081,6 +1081,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The About panel's version line: the app's version, then its build in parentheses.
     case aboutVersion
 
+    /// About Fabric's link that opens the notices of the typeface, emoji data and call framework Fabric ships (C-419).
+    case aboutAcknowledgements
+
+    /// The title of the window of the notices of what Fabric ships that others made.
+    case aboutAcknowledgementsTitle
+
     /// Application menu item that opens Settings.
     case menuSettings
 
@@ -9624,6 +9630,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(" ("),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
                 .literal(")"),
+            ])
+        case .aboutAcknowledgements:
+            return L10nTemplate(segments: [
+                .literal("Acknowledgements…"),
+            ])
+        case .aboutAcknowledgementsTitle:
+            return L10nTemplate(segments: [
+                .literal("Acknowledgements"),
             ])
         case .menuSettings:
             return L10nTemplate(segments: [
@@ -23252,6 +23266,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func aboutVersion(version: String, build: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.aboutVersion, arguments: [.plain(version), .plain(build)])
+    }
+
+    /// About Fabric's link that opens the notices of the typeface, emoji data and call framework Fabric ships (C-419).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func aboutAcknowledgements(resolver: L10nResolver = .main) -> String {
+        resolver.render(.aboutAcknowledgements, arguments: [])
+    }
+
+    /// The title of the window of the notices of what Fabric ships that others made.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func aboutAcknowledgementsTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.aboutAcknowledgementsTitle, arguments: [])
     }
 
     /// Application menu item that opens Settings.

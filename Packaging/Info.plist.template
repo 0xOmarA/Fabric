@@ -4,6 +4,8 @@
 <dict>
 	<key>CFBundleIdentifier</key>
 	<string>@BUNDLE_IDENTIFIER@</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>© 2026 The Fabric authors.</string>
 	<key>CFBundleName</key>
 	<string>@BUNDLE_NAME@</string>
 	<key>CFBundleDisplayName</key>
