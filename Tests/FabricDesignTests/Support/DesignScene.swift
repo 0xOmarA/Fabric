@@ -107,6 +107,9 @@ final class DesignScene {
     nonisolated static let restPatience = Duration.seconds(1)
     /// The most deadlines one wait passes at rest before it fails.
     nonisolated static let restDeadlines = 1_000
+    /// The most times one wait moves the clock to an account's next start after its store did not open, beyond the
+    /// rest patience, before it fails saying so.
+    nonisolated static let accountStartRetries = 5
     /// The most frames one wait runs in a row while the composition is otherwise at rest.
     nonisolated static let restFrames = 1_000
 
@@ -384,6 +387,7 @@ final class DesignScene {
     /// rest; each rest short of the condition passes the next deadline within the patience or ends the wait failed.
     private func settle(_ what: String, observing: () async -> Bool, plain: () async -> Bool) async throws {
         var passed = Duration.zero
+        var starts = 0
         for _ in 0...Self.restDeadlines {
             switch await waitForEvents(observing: observing, plain: plain) {
             case .held:
@@ -398,6 +402,17 @@ final class DesignScene {
                 break
             }
             guard let next = time.nextDeadline, passed + max(next.after, .zero) <= Self.restPatience else {
+                /* An account whose store did not open (a transient I/O or busy answer, as a loaded Mac gives) starts again
+                   at its ownership deadline, beyond the patience: the wait goes there instead of resting short of the
+                   account's own start, and says by name when the store never opens. */
+                if let start = await accountStartDue(), starts < Self.accountStartRetries {
+                    starts += 1
+                    await move(by: start.after, because: "settle \(what): \(start.account)'s store did not open; its start is due again")
+                    continue
+                }
+                if let account = await accountWhoseStoreDidNotOpen() {
+                    throw DesignSceneFailure.storeDidNotOpen(what, account: account, report: await restReport())
+                }
                 throw DesignSceneFailure.rested(what, report: await restReport())
             }
             /* A deadline the clock already reached (none should be parked) wakes without moving the clock and never
@@ -407,6 +422,35 @@ final class DesignScene {
             await move(by: step, because: "settle \(what): next deadline \(next)")
         }
         throw DesignSceneFailure.rested(what, report: "more than \(Self.restDeadlines) deadlines: \(await restReport())")
+    }
+
+    /// The registered account whose runtime could not start because its store answered a transient failure (I/O or
+    /// busy), with how far the clock must move to its ownership's next start; nil when no account waits so.
+    private func accountStartDue() async -> (account: String, after: Duration)? {
+        guard let account = await accountWhoseStoreDidNotOpen(),
+            let sleeper = time.sleepers.first(where: { $0.label == "ownership.account.deadline" && $0.clock == .continuous })
+        else {
+            return nil
+        }
+        return (account, max(sleeper.deadline - time.continuous.now.offset, .zero))
+    }
+
+    /// The registered account whose ownership is blocked on a runtime that could not start because its store answered a
+    /// transient failure (`storageUnavailable(.unavailable)`), nil when none is: a full, newer or damaged store is a
+    /// state a scene shows, never one it waits out.
+    private func accountWhoseStoreDidNotOpen() async -> String? {
+        guard let process = composition.process else {
+            return nil
+        }
+        for row in (try? await process.registry.accounts()) ?? [] {
+            guard case .observing(.blocked(.composition)) = await process.runtime.coordinator.state(of: row.key),
+                await process.environment.board.accountProblem(of: row.key) == .storageUnavailable(.unavailable)
+            else {
+                continue
+            }
+            return row.userId.rawValue
+        }
+        return nil
     }
 
     /// The freshness a render waits for the shown list to read (`waitForRenderable()`): live, unless a render-time state
@@ -1108,6 +1152,9 @@ enum DesignSceneFailure: Error, Equatable {
     case world(String)
     /// The named wait came to rest with its condition false: the clock's report.
     case rested(String, report: String)
+    /// The named wait came to rest because `account`'s store answered a transient failure at every start the wait moved
+    /// the clock to (`DesignScene.accountStartRetries`): the clock's report.
+    case storeDidNotOpen(String, account: String, report: String)
     /// The named wait ran `frames` frames in a row at rest without its condition holding.
     case framingAtRest(String, frames: Int)
     /// The named wait found the composition at rest with FabricNet's exchanges on the wire and the requests the worlds
