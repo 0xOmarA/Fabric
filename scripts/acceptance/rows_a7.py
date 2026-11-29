@@ -346,7 +346,7 @@ def guest_row(t: Row) -> None:
         except Fail as failure:
             findings.check(False, f"New Group or Room… could not be reached: the menu bar command is dropped in a "
                                   f"test copy and the rail's Create menu answered: {failure}")
-    findings.check(explained and not app.find(label="New group or room"),
+    findings.check(explained and not app.find(label="New Group or Room"),
                    "New Group or Room… says “Guest accounts can't create rooms.” and opens no creation sheet (seen in "
                    "the window only)" if explained else "New Group or Room… did not say “Guest accounts can't create rooms.”")
     for button in ("OK", "Not Now"):

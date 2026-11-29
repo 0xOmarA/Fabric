@@ -1285,8 +1285,8 @@ package final class SettingsEditSheet: FormSheetController {
             appliedPhoto = photo
         }
         if let refused = results.first(where: { $0.outcome != .applied }) {
-            saveProblem = RoomCopy.result(refused)
-            if case .failed(let failure)? = refused.outcome, RoomAdminCopy.accountLimit(failure, server: "") != nil {
+            saveProblem = RoomCopy.result(refused, server: model.server)
+            if case .failed(let failure)? = refused.outcome, RoomAdminCopy.accountLimit(failure, server: model.server) != nil {
                 saveRefusedForLimit = true
                 saveLimitPage = RoomAdminCopy.limitPage(failure)
             } else {

@@ -6,6 +6,7 @@ import FabricJSON
 import FabricNotify
 import FabricPresentation
 import FabricRuntime
+import FabricSQLite
 import FabricStore
 import FabricSync
 import FabricTestHarness
@@ -72,6 +73,38 @@ struct DesignSceneTests {
             return
         }
         #expect(problems == ["0 tracked tasks busy, 1 alive"], "\(problems)")
+    }
+
+    /// The account's store fails its first two opens with an I/O error (the first write of the inbox's journal, the
+    /// runtime's own first file), as a loaded Mac's store answered (UNSTABLE.txt 11-27 19:19, 1128-234218-b566:
+    /// `.rested("Noor's device keys on example.org")`): the account's runtime cannot start, and its ownership tries
+    /// again at its own deadlines (2 s, then 4 s later), beyond the rest patience. The sign-in's settles move the clock
+    /// to those starts instead of resting short of them, and the scene comes to rest with Noor's account owned and no
+    /// storage problem. Fails if a settle rests at a start still due, or if the faults never reached the store.
+    @Test
+    func aStoreThatFailsItsFirstOpenOpensAtTheAccountsNextStart() async throws {
+        // Arrange
+        let inbox = "inbox.sqlite-journal"
+
+        // Act
+        let run = try await DesignScene.run(storage: .faultable) { scene in
+            let storage = try #require(scene.storage)
+            storage.failNextWrites(2, toFileNamed: inbox)
+            let session = try await scene.signIn()
+            let key = session.surface.key
+            let process = try #require(scene.composition.process)
+            let owned: Bool = if case .owning = await process.runtime.coordinator.state(of: key) { true } else { false }
+            let problem = await process.environment.board.accountProblem(of: key)
+            let failed = storage.ledger.events.filter { $0.file.hasSuffix(inbox) && $0.outcome != .performed }.count
+            return (owned, problem, scene.moves.map(\.reason), failed)
+        }
+
+        // Assert
+        let (owned, problem, moves, failed) = run.value
+        #expect(failed == 2, "the inbox journal's writes that failed: \(failed)")
+        #expect(owned)
+        #expect(problem == nil, "\(String(describing: problem))")
+        #expect(moves.contains { $0.contains("store did not open; its start is due again") }, "\(moves)")
     }
 
     /// A request FabricNet started that a gate no activity tracks holds back from the worlds makes the scene's rest end

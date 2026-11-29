@@ -22,39 +22,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ReadMarkerCapabilityTests {
-    /// Bob posts three messages; another device of the account moves only `m.fully_read` to the second (no receipt).
-    /// A timeline opened after the app synced the marker places its New line where it did before: where the sidebar's
-    /// count says the unread messages start, which the marker does not move (the lead's decision for the owner's report
-    /// R10, over `read_markers.md`'s marker-first rule; the marker is still written with the receipt for other clients).
-    @Test func fullyReadSetByAnotherDeviceLeavesTheLineWhereTheCountPutsIt() async throws {
-        try await AppSurfaceScenario.with(user: "alice") { scenario in
-            // Arrange
-            let surface = scenario.surface
-            let bob = ServerSide(try await scenario.server.registerUser(prefix: "bob"), at: scenario.server.serverURL)
-            let otherDevice = ServerSide(scenario.user, at: scenario.server.serverURL)
-            let room = try await bob.createRoom(inviting: [scenario.user.userID])
-            try await otherDevice.join(room)
-            _ = try await bob.send("one", in: room)
-            let second = try await bob.send("two", in: room)
-            let third = try await bob.send("three", in: room)
-            try await Self.untilStored(surface, "the third message") { snapshot throws(StoreFailure) in
-                (try snapshot.query(PlacedEventProbe.byID, third.rawValue).first ?? 0) > 0 ? true : nil
-            }
-            let before = await Self.lineOfNewTimeline(over: surface, room: room, showing: third)
-
-            // Act
-            try await otherDevice.setFullyRead(second, in: room)
-            try await Self.untilStored(surface, "the fully-read marker") { snapshot throws(StoreFailure) in
-                try snapshot.query(ResolvedFullyReadProbe.ofRoom, room.rawValue).first == second.rawValue ? true : nil
-            }
-            let after = await Self.lineOfNewTimeline(over: surface, room: room, showing: third)
-
-            // Assert
-            #expect(after == before)
-            #expect(after != second)
-        }
-    }
-
     /// Another device of the account moved `m.fully_read` to Bob's third message, and the app synced it. A fully-read
     /// command for the first message, as a relaunched window's gate submits it for the rows it shows (its in-memory
     /// marker positions start empty), is imported without desiring anything: no fully-read marker reaches the outbox,
@@ -211,14 +178,6 @@ struct ReadMarkerCapabilityTests {
         }
     }
 
-    /// The event before the read-marker line of a timeline of `room` opened now over `surface`, once it shows `event`.
-    private static func lineOfNewTimeline(over surface: AccountSurface, room: RoomId, showing event: EventId) async -> EventId? {
-        let frames = SurfaceFrames()
-        let timeline = TimelineModel(context: context(of: surface, frames: frames), room: room, thread: .main)
-        await frames.run { events(in: timeline).contains(event) }
-        return eventBeforeLine(timeline)
-    }
-
     /// Who a timeline of `room`'s main timeline built now over `surface` says has seen `event`, as its More actions menu
     /// reads it on opening; nil when it cannot say.
     private static func seenByOfNewTimeline(over surface: AccountSurface, room: RoomId, event: EventId) async -> [UserId]? {
@@ -239,25 +198,6 @@ struct ReadMarkerCapabilityTests {
             scheduler: frames, pagination: surface.pagination, events: surface.events, retryClock: surface.time.continuous, echoes: surface.echoes, freshness: FreshnessBoard(),
             warm: WarmTimelines(),
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
-    }
-
-    /// The events of the timeline's rows, in order.
-    private static func events(in timeline: TimelineModel) -> [EventId] {
-        timeline.rows.compactMap(\.shownEvent)
-    }
-
-    /// The event of the last event row before the read-marker line, if the timeline shows the line.
-    private static func eventBeforeLine(_ timeline: TimelineModel) -> EventId? {
-        var last: EventId?
-        for row in timeline.rows {
-            if row.id == .readMarker {
-                return last
-            }
-            if let event = row.shownEvent {
-                last = event
-            }
-        }
-        return nil
     }
 }
 

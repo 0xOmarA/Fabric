@@ -668,6 +668,29 @@ struct RoomFormFlowTests {
         #expect(opened == [page], "\(opened)")
     }
 
+    /// The account limit's line on a refused save names the account's server, which the window gives the form, as the
+    /// other room forms' limit lines do (C-303). Fails if it says "your server" though the form knows the server.
+    @Test func aSaveRefusedForAnAccountLimitNamesTheAccountsServer() async throws {
+        // Arrange
+        let page = try #require(URL(string: "https://example.org/storage"))
+        let settings = RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
+        let model = RoomSettingsModel(
+            room: Self.room, settings: settings, editor: LimitEditor(page: page), server: "example.org", time: ManualTimeSource().timeSource)
+        let sheet = SettingsEditSheet(model: model, kind: .name)
+        let sheetWindow = ShownWindow.holding(sheet)
+        sheet.prefill(settings.with(name: "Garden"))
+        let save = try #require(Self.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges })
+
+        // Act
+        Self.press(save)
+        await model.settled()
+        let problem = sheet.saveProblem
+        sheetWindow.close()
+
+        // Assert
+        #expect(problem?.hasSuffix("You've reached a limit on example.org. This limit can be raised.") == true, "\(String(describing: problem))")
+    }
+
     /// A save while another runs is never dropped (second audit S7): Save Changes keeps the Name sheet with the name
     /// typed and says another change is still being saved, and the Allow Guests box goes back to what the room keeps
     /// instead of showing a value that was not saved.

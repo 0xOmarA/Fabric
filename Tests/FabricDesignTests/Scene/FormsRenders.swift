@@ -35,7 +35,7 @@ struct FormsRenders {
             PersonToken(unknown: "carol@"),
         ]
         let cases: [(state: String, step: Int, context: NewRoomContext, outcome: RoomCreationOutcome?, words: [String])] = [
-            ("new-group-step1", 1, NewRoomContext(), nil, ["New group or room", "Step 1 of 3", "Next", "Name"]),
+            ("new-group-step1", 1, NewRoomContext(), nil, ["New Group or Room", "Step 1 of 3", "Next", "Name"]),
             ("new-group-step2-space", 2, NewRoomContext(space: Self.scope), nil, ["Who can join", "People in Fabric Design", "Step 2 of 3", "Add to Fabric Design"]),
             ("new-group-step2-address", 2, NewRoomContext(server: "example.org"), nil, ["Who can join", "Anyone", "Address", "#design-review:example.org"]),
             ("new-group-step3", 3, NewRoomContext(), nil, ["People", "Alice Chen", "Step 3 of 3", "Create"]),
@@ -44,7 +44,7 @@ struct FormsRenders {
                 "new-group-address-taken", 3, NewRoomContext(server: "example.org"), .failed(.connection(.refused(.roomInUse))),
                 ["That address is already taken.", "Change Address", "Step 3 of 3"]
             ),
-            ("create-space-step2", 2, NewRoomContext(isSpace: true), nil, ["Create space", "Who can join", "Step 2 of 3"]),
+            ("create-space-step2", 2, NewRoomContext(isSpace: true), nil, ["Create Space", "Who can join", "Step 2 of 3"]),
         ]
         var outputs: [(RenderOutput, [String])] = []
 
@@ -367,6 +367,63 @@ struct FormsRenders {
         }
     }
 
+    /// Join All's states in the space browser (C-159): finding the space's other page with Cancel and nothing joined,
+    /// the question naming how many rooms it joins and the room that takes a request, the joining count, and the
+    /// report once one of the joins failed; light and dark, each drawing its own words. The other page and each join
+    /// take the scene's clock, so every state is drawn while it lasts.
+    @Test func spaceBrowserJoinAllStatesRender() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "forms")
+
+        // Act
+        let run = try await DesignScene.run(seeding: ShellRenders.parts) { scene, _ in
+            let window = try #require(scene.composition.window)
+            let lab = SpaceChild(
+                id: FormsRenderFixtures.room("!glass:example.org"), name: UserText("Glass Lab"), topic: UserText("Experiments with Liquid Glass"),
+                memberCount: 9, isSpace: false, joined: false)
+            let browser = FormsRenderFixtures.SlowSpace(time: scene.time.timeSource, first: FormsRenderFixtures.spaceChildren(), second: [lab])
+            let model = SpaceExplorerModel(space: FormsRenderFixtures.room("!fabric:example.org"), browser: browser, time: scene.time.timeSource)
+            await scene.operate("scene.browseSpace") {
+                window.slots.fill(.overlay, with: SpaceBrowserPageController(model: model, spaceName: "Fabric Design", topic: "Everything about Fabric's design"))
+            }
+            try await scene.settle("the space's first page") { model.state.activity == .idle && !model.state.children.isEmpty }
+            var outputs: [(RenderOutput, [String])] = []
+            func draw(_ state: String, _ words: [String]) async throws {
+                for appearance in RenderSet.a.appearances {
+                    try await ShellRenders.appear(appearance, in: scene)
+                    let key = try RenderKey(surface: "s16", state: state, appearance: appearance)
+                    outputs.append((try await scene.render(RenderRequest(key: key), into: folder), words))
+                }
+            }
+            await scene.operate("scene.joinAll") { model.joinAll() }
+            try await draw("space-browser-join-all-finding", [FormsCopy.findingEveryRoom("Fabric Design"), FormsCopy.findingJoinsNothing, FormsCopy.cancel])
+            try await scene.settleOnClock("Join All's question", within: .seconds(30)) {
+                if case .asking = model.state.activity { true } else { false }
+            }
+            try await draw(
+                "space-browser-join-all-question",
+                [FormsCopy.joinAllQuestion(count: 2, space: "Fabric Design"), FormsCopy.joinAllLeavesAsking(["Motion"]), "Glass Lab", FormsCopy.join])
+            await scene.operate("scene.confirmJoinAll") { model.confirmJoinAll() }
+            try await draw("space-browser-join-all-joining", [FormsCopy.joiningRooms(remaining: 2)])
+            try await scene.settleOnClock("Join All's report", within: .seconds(30)) {
+                if case .joinedAll = model.state.notice { true } else { false }
+            }
+            let report = try #require(model.state.notice.map(RoomCopy.notice))
+            try await draw("space-browser-join-all-partial", [report])
+            await scene.operate("scene.closeSpace") { window.slots.clear(.overlay) }
+            return outputs
+        }
+
+        // Assert
+        #expect(run.value.count == 8)
+        for (output, words) in run.value {
+            let lines = RenderedText.texts(in: output.sidecar)
+            for word in words {
+                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.png.lastPathComponent): \(lines)")
+            }
+        }
+    }
+
     /// A link's join sheets (3.15.5, `joinSheetQuotesTheRoom`): the Join sheet quotes the room in its card, the Ask to
     /// join sheet adds the account, its sentence and the request field, and a room with neither address nor member
     /// count has no card; light and dark.
@@ -587,6 +644,38 @@ enum FormsRenderFixtures {
         /// Joined.
         func join(_ child: SpaceChild) async -> JoinAnswer {
             .joined
+        }
+
+        /// Asked.
+        func knock(_ child: SpaceChild, reason: StatedReason) async -> JoinAnswer {
+            .queued
+        }
+    }
+
+    /// Fabric Design's children over two pages, the second and every join answered only after the scene's clock
+    /// moves (3 s each), and the join of Tokens refused: Join All's finding, question, joining and partial report
+    /// each last long enough to be drawn.
+    struct SlowSpace: SpaceBrowsing {
+        /// The scene's clock.
+        let time: TimeSource
+        /// The first page.
+        let first: [SpaceChild]
+        /// The second page.
+        let second: [SpaceChild]
+
+        /// The listed children with a further page, then Glass Lab.
+        func children(of space: RoomId, after: String?) async -> SpaceChildrenAnswer {
+            guard after != nil else {
+                return .page(SpaceChildrenPage(children: first, nextBatch: "2"))
+            }
+            try? await time.continuous.sleep(for: .seconds(3))
+            return .page(SpaceChildrenPage(children: second, nextBatch: nil))
+        }
+
+        /// Joined after 3 s; Tokens is refused.
+        func join(_ child: SpaceChild) async -> JoinAnswer {
+            try? await time.continuous.sleep(for: .seconds(3))
+            return child.name?.revealForDisplay() == "Tokens" ? .failed(.connection(.noAnswer)) : .joined
         }
 
         /// Asked.
