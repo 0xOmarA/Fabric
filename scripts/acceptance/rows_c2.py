@@ -820,7 +820,20 @@ def run_c2v(t: Row, server: Any, proxy: CountingProxy, link: str, title: str, ta
     # Try Again, once the proxy lets the original through, shows it; ← three times reaches the first.
     def open_row(name: str) -> bool:
         try:
-            cell = t.wait(f"the row of “{name}” with its picture drawn", lambda: picture_row(app.tree(), name), 45)
+            # The conversation opens at its newest message and the pictures lie above it; a row not on screen lists no
+            # drawn parts (row K6), so the wait scrolls the transcript up, as a VoiceOver user's reading does (row B40).
+            def found_or_scrolled() -> Optional[Dict[str, Any]]:
+                tree = app.tree()
+                cell = picture_row(tree, name)
+                if cell is not None:
+                    return cell
+                table = next((n for n in tree if n["role"] == "AXTable" and kit.name_of(n) == "Messages"), None)
+                if table is not None:
+                    holders = [n for n in tree if n["role"] == "AXScrollArea" and table["path"].startswith(n["path"] + "/")]
+                    area = max(holders, key=lambda n: n["path"].count("/")) if holders else table
+                    app.scroll(f"path={area['path']}", by=-300, times=2)
+                return None
+            cell = t.wait(f"the row of “{name}” with its picture drawn, scrolling up to it", found_or_scrolled, 45, interval=1.0)
         except Fail as failure:
             findings.check(False, str(failure))
             return False
