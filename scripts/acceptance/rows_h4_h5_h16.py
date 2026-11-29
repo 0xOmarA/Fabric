@@ -180,17 +180,6 @@ def drawn_marks(app: kit.App, node: Dict[str, Any], what: str, tree: Optional[Li
     return []
 
 
-# The identifier of the timeline's message group: a results page card that holds one draws its body through the
-# timeline's own row (SearchPageCardView.showRow), whose text view draws the matched words in its drawing
-# (MessageTextView.matches), not as a text field's background runs; the in-app marks read sees text fields only.
-TIMELINE_MESSAGE = "timeline.message"
-
-
-def drawn_by_the_timeline(tree: List[Dict[str, Any]], node: Dict[str, Any]) -> bool:
-    """Whether the card `node` draws its message through the timeline's row (a `timeline.message` group inside it)."""
-    return any(n.get("identifier") == TIMELINE_MESSAGE and n["path"].startswith(node["path"] + "/") for n in tree)
-
-
 def mark_problems(fields: List[Dict[str, Any]], term: str, what: str) -> List[str]:
     """What is wrong with the marks of one card or row (`App.marks`): a marked run that is not the term at the start of a
     word, and a card that marks nothing at all."""
@@ -324,7 +313,6 @@ def h4(t: Row) -> None:
             problems += mark_problems(drawn_marks(app, node, "the panel's Searchlight crew row", tree), "search",
                                       "the panel's row “Searchlight crew”")
     t.note(f"`search` while typing: the panel offers {names}")
-    unread: List[str] = []
     for term in ("search", "art", "plan", "port"):
         mine = {text: where for text, where in sent.items() if holds(text, term) != "absent"}
         # The panel while typing: no message the term is only inside of (today's panel offers no messages at all).
@@ -350,19 +338,13 @@ def h4(t: Row) -> None:
         for node in h.results(app) or []:
             text = card_of(h.labels(node), mine)
             if text and holds(text, term) in ("whole", "beginning"):
-                if drawn_by_the_timeline(tree, node):
-                    unread.append(f"`{term}`: the card of “{text}”")
-                    continue
+                # A card the timeline's row draws reads its marks from that row's text view since 11-29
+                # (SuiteMarkedText: MessageTextView's matched words), as any field's.
                 found += mark_problems(drawn_marks(app, node, f"the card of “{text}”"), term, f"the card of “{text}”")
         t.note(f"`{term}` after Return lists, in order: {listed}" + (f"; {'; '.join(notes)}" if notes else ""))
         problems += [f"`{term}`: {p}" for p in found]
     if problems:
         raise Fail(f"{len(problems)} problem(s): " + " | ".join(problems))
-    if unread:
-        t.note(f"marks not read for {len(unread)} card(s) the timeline's row draws: {unread[:4]}")
-        raise kit.Skip(f"the marks of {len(unread)} result card(s) were not read: the results page draws a message's body "
-                       f"through the timeline's row, whose matched words the in-app marks read (text fields only) cannot "
-                       f"see; the lists, their order and the panel passed")
     t.note("no listed card or offered conversation holds a term only inside another word; every message holding it as a "
            "whole word is listed, before any that holds a form of it; every card marks the term at a word's "
            "start and nothing else, for `search`, `art`, `plan` (thread replies) and `port` (an encrypted conversation)")
