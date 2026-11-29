@@ -32,6 +32,33 @@ struct CallStageGalleryTests {
         #expect(abs(tile.pill.frame.midX - tile.bounds.midX) <= 0.5)
     }
 
+    /// N28L-16: while the peer holds the call and their camera is off, the stage shows their avatar over "bob put the call
+    /// on hold", and the name pill leaves the tile's corner, where it floated alone below the sentence; the same tile
+    /// without a hold keeps its pill. Mistake: the pill stays at the corner while the held caption names the person.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func aHeldPeersTileShowsNoNamePillBesideItsCaption(_ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let size = CGSize(width: 600, height: 420)
+        let tiles = (0..<2).map { _ in
+            let tile = CallParticipantTileView(
+                role: .peer, nameFont: .systemFont(ofSize: 14), muteGlyph: nil, invitationGlyph: nil, avatarRadius: { _ in 8 },
+                colours: { _ in CallParticipantColours(tile: .black, pill: .black, dim: .black, text: .white, badge: .white, badgeInk: .black) })
+            tile.showPortrait { _ in NSView() }
+            tile.show(name: "bob", muted: false, invited: false)
+            return tile
+        }
+
+        // Act
+        tiles[0].heldCaptionHeight = 18
+        for tile in tiles {
+            _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in tile })
+        }
+
+        // Assert
+        #expect(tiles[0].pill.isHidden, "the held tile's pill at \(tiles[0].pill.frame)")
+        #expect(!tiles[1].pill.isHidden)
+    }
+
     /// The reason still fits above the controls when it spans multiple lines.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func theEndedReasonKeepsItsCompleteInstruction(_ appearance: ComponentGalleryAppearance) throws {
