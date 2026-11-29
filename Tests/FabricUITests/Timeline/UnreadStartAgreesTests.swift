@@ -158,6 +158,13 @@ struct StartCase: Sendable, CustomStringConvertible {
                 name: "activity lines before the first unread message", events: [message("$m1", at: 1)] + joins + [message("$m2", at: 5)],
                 receipt: "$m1", fullyRead: nil, markedUnread: false, count: 1, first: "$m2"),
             StartCase(name: "marked unread with nothing unread", events: five, receipt: "$m5", fullyRead: nil, markedUnread: true, count: 0, first: nil),
+            // N28L-24, once ReadMarkerCapabilityTests' other-device case: with no receipt, the own message marks the position,
+            // and another device's m.fully_read moved past the first unread message, synced after the messages, leaves the
+            // line above that message, where the count puts it.
+            StartCase(
+                name: "fully read moved ahead by another device without a receipt",
+                events: [message("$m1", from: StartCase.me, at: 1), message("$m2", at: 2), message("$m3", at: 3), message("$m4", at: 4)],
+                receipt: nil, fullyRead: "$m3", markedUnread: false, count: 3, first: "$m2"),
         ]
     }()
 }
