@@ -34,9 +34,6 @@ package enum SetAStates {
             "spaces-loading", "no-spaces", "200-spaces", "no-user-tags", "space-with-no-joined-conversations",
             "mentions-with-none-recorded", "mentions-loading", "tag-filter-with-no-match", "account-locked", "guest-account",
         ]),
-        StateTableKeys(section: "3.6.4", states: [
-            "offered-more", "searching", "failed", "finished", "unsupported",
-        ]),
         StateTableKeys(section: "3.6.6", states: [
             "loading", "no-results", "a-tab-with-no-results", "offline", "indexing", "error", "reduce-transparency-increase-contrast",
         ]),

@@ -69,10 +69,11 @@ struct DirectoryRemedyTests {
         #expect(page.searchBox?.text == "unsubmitted draft")
     }
 
-    /// A guest's refused directory says why, centred in 13 pt, with Create Account… under it when the window can open
-    /// the upgrade, and no button when it cannot (DESIGN 3.16.1's guest state; C-20: the refusal omitted Create Account,
-    /// its fix of 11-22 had kept it out). Fails if the button is missing with an upgrade to open, shown without one, or
-    /// does not open it.
+    /// A guest's refused directory says why on the page's refusal line, the offline and unreachable lines' layout, with
+    /// Create Account… as its button when the window can open the upgrade and no button when it cannot (DESIGN 3.16.1's
+    /// guest state; C-20: the refusal omitted Create Account; N28L-15: it was centred, a layout of its own). Fails if the
+    /// sentence is drawn outside the line, or the button is missing with an upgrade to open, shown without one, or does
+    /// not open it.
     @Test(arguments: [true, false])
     func guestRefusalExplainsWhyAndOffersCreateAccountWhenItCan(canUpgrade: Bool) async throws {
         // Arrange
@@ -90,15 +91,18 @@ struct DirectoryRemedyTests {
 
         // Act
         DirectoryPointerTests.apply(page, in: window)
-        let fields = DirectoryPointerTests.views(of: NSTextField.self, in: page.view)
-        let text = try #require(fields.first { $0.stringValue == RoomCopy.notice(.hiddenFromGuests(server)) })
+        let lines = DirectoryPointerTests.views(of: FormWeatherLine.self, in: page.view)
+        let line = try #require(lines.first)
+        let words = DirectoryPointerTests.views(of: NSTextField.self, in: line).map(\.stringValue)
         let upgrade = DirectoryPointerTests.views(of: FormButton.self, in: page.view).first { $0.title == FormsCopy.createAccount }
         upgrade?.performClick(nil)
 
         // Assert
-        #expect(text.font?.pointSize == 13 && text.alignment == .center)
+        #expect(lines.count == 1)
+        #expect(words == [RoomCopy.notice(.hiddenFromGuests(server))] + (canUpgrade ? [FormsCopy.createAccount] : []))
+        #expect(line.symbol == .exclamationmarkTriangle)
+        #expect(line.button === upgrade)
         #expect((upgrade != nil) == canUpgrade && upgrades == (canUpgrade ? 1 : 0))
-        #expect(DirectoryPointerTests.views(of: FormWeatherLine.self, in: page.view).isEmpty)
     }
 
     /// The server, search and pagination cursor sent to the directory.

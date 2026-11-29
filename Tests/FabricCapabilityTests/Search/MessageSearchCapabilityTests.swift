@@ -25,8 +25,8 @@ struct MessageSearchCapabilityTests {
     /// toolbar's search field and presses Return. The page lists the new message from the app's own index. The
     /// account's older-history service then adds the earlier message, which only the server knew about. The two
     /// returned messages are exactly the ones tuwunel's search finds for Alice, under the events nio sent.
-    /// `ServerSearchCompositionTests` verifies their ordering with independently assigned server dates. This live
-    /// server's second-resolution HTTP Date can clamp either event's indexed time within the same second.
+    /// Their order is not held here: this live server's second-resolution HTTP Date can clamp either event's indexed
+    /// time within the same second.
     @Test func messageSearchFindsLocalAndServerHitsTuwunelFinds() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange

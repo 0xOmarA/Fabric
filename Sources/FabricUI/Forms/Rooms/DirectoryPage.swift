@@ -316,18 +316,10 @@ package final class DirectoryPageController: NSViewController {
             nil
         }
         if let guestDenial {
-            let text = FormKit.label(guestDenial, font: FormKit.metaFont, ink: .metaText, lines: 2)
-            text.alignment = .center
-            let denial = Self.centered([text])
-            // Create Account…, 28 pt outlined, 12 pt under the sentence (DESIGN 3.16.1's guest state).
-            if createAccount != nil {
-                let upgrade = FormKit.button(FormsCopy.createAccount, style: .outlined, height: DirectoryGuestMetrics.createAccountHeight)
-                upgrade.target = self
-                upgrade.action = #selector(createAccountPressed)
-                denial.addArrangedSubview(upgrade)
-                denial.setCustomSpacing(DirectoryGuestMetrics.createAccountGap, after: text)
-            }
-            views.append(denial)
+            // The page's other first-read refusals' line, with Create Account… as its remedy (DESIGN 3.16.1's guest state).
+            views.append(
+                FormWeatherLine(
+                    guestDenial, buttonTitle: createAccount == nil ? nil : FormsCopy.createAccount, target: self, action: #selector(createAccountPressed)))
         } else if state.activity == .searching && state.rooms.isEmpty {
             views.append(Self.container(rows: (0..<6).map { _ in makeDirectoryLoadingRow() }))
         } else if !state.rooms.isEmpty {

@@ -4861,10 +4861,11 @@ written: the damage is logged, and the next query that meets it reports it again
 
 ### 14.9 Server search
 
-For unencrypted rooms whose coverage is `gapsRemain`, the server is searched by
-itself when results open and when the person scrolls past the last local hit,
-never while typing (search spec C2, O3; until 2026-11-16 a "search older
-messages on the server" button did it). The request carries the query in the
+The window never searches the server: searching further back on the server was
+removed from it on the owner's order (OWNER-7, 2026-11-22), and the window's
+search model that did it is gone (2026-11-29). What follows is the agents'
+message search (FabricAgentAccess), the one caller, for unencrypted rooms whose
+coverage is `gapsRemain`. The request carries the query in the
 server's terms (a phrase stays a phrase; modifiers the filter can express go in
 the filter, the rest are applied to the hits locally) and asks `order_by: rank`
 under Most Relevant and `recent` under Newest and Oldest. As built it issues `POST /search` (`room_events`, `order_by: recent`, matching the local order,
@@ -4897,7 +4898,7 @@ effective text (`SearchClassifier`), an `m.room.name` with the new name, an
 hit says what kind it is (`SearchHitKind`) and emphasises the server's
 highlights (`SearchEmphasis.serverHighlights`); the local hits' rules apply
 (redacted events, events the store lacks and notices outside the notices room,
-14.2, are not listed). The search view merges the page's hits with the
+14.2, are not listed). The agents' search merges the page's hits with the
 refreshed local page by event ID (`SearchMerge.merge`): the local hits keep
 their order (14.5 "Order"), a hit both found keeps its local place, and the
 hits only the server matched follow, newest first (a result without a document
@@ -4907,7 +4908,7 @@ the next local page or the next server page drops none (CR-W6-14, amending
 CR-W6-11). The offer follows the same rooms as the filter: every local page
 carries the rooms of its scope a server search would name
 (`SearchPage.serverRooms`, from `ServerSearchRooms.eligible`: confirmed
-unencrypted, `gapsRemain`), and the view offers the server search only when it
+unencrypted, `gapsRemain`), and a server search is made only when it
 holds one, so a scope of encrypted rooms or rooms of unknown encryption is
 never offered a request (`search.md`: the search does not include encrypted
 rooms; CR-W6-15). An answer FabricNet classifies as

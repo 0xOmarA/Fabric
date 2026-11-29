@@ -9,7 +9,7 @@ import Testing
 /// line:
 ///
 /// - today's engine (`SearchSession(`, `SearchRepository(`) is built only by itself (`Sources/FabricSearch/Query`) and
-///   by the seam (`Sources/FabricSearch/Seam`); server search (`ServerSearchSession`, DC 14.9) is the lease's own path
+///   by the seam (`Sources/FabricSearch/Seam`); server search (DC 14.9, the agents' only) is the runtime's own path
 ///   and not an engine;
 /// - the search file's reader (`SearchFileReader(`, `SearchFileReader<`) only by the engine and its wiring;
 /// - the engines (`MessageSearchEngines(`) only by the seam and the three places a process's launch builds them;

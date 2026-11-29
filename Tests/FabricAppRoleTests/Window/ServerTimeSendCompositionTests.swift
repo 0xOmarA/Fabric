@@ -226,7 +226,7 @@ struct ServerTimeSendCompositionTests {
         let account = try await scene.signIn()
         let encryption = rotationMilliseconds.map {
             SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2","rotation_period_ms":\#($0)}"#)
-        } ?? ServerSearchListingCompositionTests.encryption
+        } ?? SceneState.encryption
         try await scene.join(
             [SceneRoom(room: room, name: "Room 0", state: [encryption]), SceneRoom(room: plainRoom, name: "Room 1", state: [])], in: account.key)
         try await alice.know(in: scene, account: account.key)

@@ -142,12 +142,13 @@ app_package_deployment_target() {
 # SymbolCatalogue finds in the main bundle; CR-W14-55) into Contents/Resources/Assets.car, with the AppIcon stacks of
 # every appearance (default, dark, tinted); the static Contents/Resources/AppIcon.icns fallback with every size from 16
 # to 1024 pixels for anything that reads only CFBundleIconFile; and CFBundleIconName, CFBundleIconFile (both AppIcon)
-# and NSAccentColorName (AccentColor) from actool's partial Info.plist. An actool error or warning, or a catalogue
-# without the accent or one of the custom symbols, fails the step.
+# and NSAccentColorName (AccentColor) from actool's partial Info.plist. An actool error or warning, a catalogue
+# without the accent or one of the custom symbols, an AppIcon without its light or dark stack (`app_icon_stacks`), or an
+# AppIcon.icns without one of the sizes from 16 to 1024 pixels (`app_icon_sizes`), fails the step.
 app_icon() {
     local app="$1" document="$REPO_ROOT/Packaging/AppIcon.icon" resources="$1/Contents/Resources" plist="$1/Contents/Info.plist"
     local assets="$REPO_ROOT/Packaging/Assets.xcassets" symbols="$REPO_ROOT/Sources/FabricUI/Design/Symbols.xcassets"
-    local actool target work partial key value expected listing name
+    local actool target work partial key value expected listing name stacks sizes size
     [[ -f "$document/icon.json" ]] || app_fail "the icon document $document is missing" || return 1
     [[ -f "$assets/AccentColor.colorset/Contents.json" ]] || app_fail "the accent colour $assets/AccentColor.colorset is missing" || return 1
     [[ -f "$symbols/Contents.json" ]] || app_fail "the symbol catalogue $symbols is missing" || return 1
@@ -188,6 +189,51 @@ app_icon() {
         name="${name%.symbolset}"
         [[ "$listing" == *"\"Name\" : \"$name\""* ]] || app_fail "$resources/Assets.car has no $name" || return 1
     done
+    stacks="$(app_icon_stacks "$listing")"
+    for name in NSAppearanceNameAqua NSAppearanceNameDarkAqua; do
+        grep -q -x "$name" <<<"$stacks" || app_fail "$resources/Assets.car has no AppIcon stack for $name" || return 1
+    done
+    sizes="$(app_icon_sizes "$resources/AppIcon.icns")" || app_fail "iconutil cannot read $resources/AppIcon.icns" || return 1
+    for size in 16 32 64 128 256 512 1024; do
+        grep -q -x "$size" <<<"$sizes" || app_fail "$resources/AppIcon.icns has no image of $size pixels" || return 1
+    done
+}
+
+# app_icon_stacks LISTING: the appearances of AppIcon's icon image stacks in LISTING, the text `assetutil --info` prints
+# for a compiled catalogue, one a line (NSAppearanceNameAqua for the light stack, NSAppearanceNameDarkAqua for the
+# dark). An entry is the text between a line "  {" and a line "  }"; its own keys are indented four spaces, so a layer's
+# name inside the stack is not the stack's.
+app_icon_stacks() {
+    printf '%s\n' "$1" | awk '
+        /^  \{/ { entry = "" }
+        { entry = entry $0 "\n" }
+        /^  \}/ {
+            if (entry ~ /\n    "AssetType" : "IconImageStack",?\n/ && entry ~ /\n    "Name" : "AppIcon",?\n/ && match(entry, /\n    "Appearance" : "[^"]*"/)) {
+                print substr(entry, RSTART + 21, RLENGTH - 22)
+            }
+        }'
+}
+
+# app_icon_sizes ICNS: the pixel sizes the icon file ICNS holds, one a line in ascending order, read by iconutil into an
+# iconset (icon_32x32@2x.png holds 64 pixels); fails when iconutil cannot read it.
+app_icon_sizes() {
+    local work file name base
+    work="$(mktemp -d "${TMPDIR:-/tmp}/fabric-icns.XXXXXX")" || return 1
+    if ! iconutil --convert iconset --output "$work/AppIcon.iconset" "$1" >/dev/null 2>&1; then
+        rm -rf "$work"
+        return 1
+    fi
+    for file in "$work/AppIcon.iconset"/icon_*.png; do
+        [[ -f "$file" ]] || continue
+        name="${file##*/icon_}"
+        base="${name%%x*}"
+        if [[ "$name" == *@2x.png ]]; then
+            echo $((base * 2))
+        else
+            echo "$base"
+        fi
+    done | sort -n -u
+    rm -rf "$work"
 }
 
 # app_localisation APP: Localization/<lang>.lproj folders into Contents/Resources (ES 1.8.13); the base table

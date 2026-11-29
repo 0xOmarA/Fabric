@@ -2665,14 +2665,15 @@ the band and the rail are one surface and hiding the list leaves the rail.
 
 #### 2.9.2 Where glass goes
 
-This table lists every glass shape Fabric shows. Nothing else is glass.
+This table lists every glass shape Fabric shows. Nothing else is glass: the band's search field (3.6) is a flat
+28 pt field with 6 pt corners in `bandSearchFill`, starting at the conversation's leading edge and taking half the room
+to the window's trailing edge, 200 to 680 pt (2.5's `searchFieldWidth`, [SM4], 3.3.2), as Slack's on owner/02.
 "Area" in the tint column is the unit of the one-tint rule (2.9.7 rule 6).
 
 | Element | Fabric feature | Shape and grouping | API | Tint | Source |
 |---------|----------------|--------------------|-----|------|--------|
 | Show Sidebar | show and hide the list pane | 28 pt circle, alone | `NSToolbarItem.Identifier.toggleSidebar` | none | REC §5.2 [Sys] |
 | Back, Forward | navigation history (3.29) | one 66 x 28 pt capsule; Forward at the disabled alpha when there is nothing forward | `NSToolbarItemGroup` of two `NSToolbarItem`s | none | REC §5.2 [Sys] |
-| Search field | Search All and Find in Conversation (3.6) | 28 pt capsule centred on the window, at the system's width (2.5's `searchFieldWidth`, 325 pt; R4) | `NSSearchToolbarItem` in `centeredItemIdentifiers`; no `preferredWidthForSearchField`, which has no effect on the centred item (R4) | none | REC §4.2 [Sys] |
 | Side card header: ⋯ and close | the thread card and the profile in the same slot | one 28 pt capsule | `NSGlassEffectView` capsule with borderless `NSButton`s in its `contentView` | none | REC §10 |
 | Search preview close | close the chosen result's preview | 28 pt circle | `NSButton`, `bezelStyle = .glass`, `borderShape = .circle`, `controlSize = .large` | none | REC §5.2 |
 | Composer | sending (3.11, [C55]) | one rounded rectangle, fixed 14 pt radius, 44 pt at one row and growing per [C55]; plain symbols and the fill rows of [C56] inside; Send inside the shape | `NSGlassEffectContainerView(spacing: 10)` holding an `NSGlassEffectView` (`cornerRadius = 14`, `effectIsInteractive = true`) whose `contentView` holds the text view and the plain buttons, and Send as a sibling `NSButton` (`bezelStyle = .glass`, `borderShape = .capsule`) over the shape's trailing end, so the container merges the two into one surface; growth animates the glass view's frame inside its container (2.10), since AppKit has no glass morph (API §2.2) | Send: `tintProminence = .primary`, `bezelColor` = `primaryGreen`, only while there is something to send, `.none` otherwise | REC §5.2, §10 |
@@ -8650,12 +8651,11 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
   the window top at x 19, 42 and 65 (macOS 27's places, CR-W14-56). Show Sidebar is a 28 pt glass circle
   whose leading edge is at x 84. Back and Forward share one 66 x 28 pt glass
   capsule (`NSToolbarItemGroup`) that ends 8 pt before the search field.
-  The search field [C63] (`NSSearchToolbarItem`) is a 28 pt glass capsule
-  centred on the window at the system's width, 2.5's `searchFieldWidth`:
-  325 pt at window widths of 760, 1100, 1440 and 1680 pt. R4 (4.2) measured
-  it on macOS 27's compact toolbar, where `preferredWidthForSearchField` has
-  no effect on the centred item, so Fabric sets no width and draws no custom
-  field (2.12 SM4; 3.6.1 uses the same width). The trailing side is empty.
+  The search field [C63] is the band's flat 28 pt field in `bandSearchFill`
+  (3.3.2): it starts at the conversation's leading edge and takes half the
+  room to the window's trailing edge, 200 to 680 pt (2.5's
+  `searchFieldWidth`, 2.12 SM4), so a view that changes the list pane's width
+  moves it, as Slack's does.
   Check: `toolbarGeometryMatchesSpec` (frames at
   760, 1100, 1440 and 1680 pt, read on screen, since toolbar items do not lay
   out offscreen; W14.3 confirms the 325 pt width on the production window,
@@ -10069,16 +10069,14 @@ References: `search/004`, `search/005`, `search/006`, `search/007`, `search/009`
 
 Search has one place: the toolbar's centred field. Revision 2's sidebar search field is gone, and the list pane has no
 search field (its header holds Filter and New Message, [S4]). Results open in the content area as a results card with
-the chosen conversation beside it. `SearchModel` is unchanged: the local index first for every conversation, encrypted
-ones included, and server search for unencrypted history, merged by event ID (SEARCH-08). This section places and
-draws it.
+the chosen conversation beside it. Results come from this Mac's index alone, every conversation, encrypted
+ones included; the server is never searched from the window (3.6.4). This section places and draws it.
 
 #### 3.6.1 The field
 
-- The search field [C63] is an `NSSearchToolbarItem` in the toolbar's `centeredItemIdentifiers` ([S3]). The system
-  draws it as a 28 pt capsule of toolbar glass, centred on the window, at 2.5's `searchFieldWidth`: the system's
-  width, 325 pt at window widths of 760, 1100, 1440 and 1680 pt (R4 in 4.2; 2.12 SM4), the width 3.3.2 uses. Fabric
-  sets no width, tint, blur or shadow on it. The glass sits on the dark band, so it takes its dark look in both
+- The search field [C63] is the band's own flat field (3.3.2), not glass: 28 pt high with 6 pt corners in
+  `bandSearchFill`, from the conversation's leading edge, half the room to the window's trailing edge, 200 to 680 pt
+  (2.5's `searchFieldWidth`, 2.12 SM4), as Slack's on owner/02. The glass sits on the dark band, so it takes its dark look in both
   appearances: the 13.5 pt semibold `magnifyingglass`, the typed text (13.5 pt) and the clear button
   (`xmark.circle.fill`, 13 pt) are `toolbarGlassInk`, the placeholder `toolbarPlaceholder`. Its focus ring is the
   system's. Check: `searchFieldIsTheToolbarsCentredItem` (the identifier is in `centeredItemIdentifiers`); the frames
@@ -10235,42 +10233,10 @@ The archived composition below records the original card measurements. The shipp
 
 #### 3.6.4 Server search
 
-Server search (CR-W14-18; DC 14.9, `search.md`) is the last row of the Messages group and of the Messages tab: an
-outlined row button 34 pt tall, full width minus 28 pt, radius 9, 12 pt below the last card, holding `magnifyingglass`
-12.5 pt semibold and the title in 13 pt Semibold `bodyText`. Under it, the server's footnote in 11.5 pt `metaText`,
-centred, 7 pt above and below. Both follow `SearchModel`'s server progress:
-
-| Progress | Row | Footnote |
-|----------|-----|----------|
-| `.offered`, `.more` | "Search Older Messages on the Server"; a click or Return asks for the next page | "example.org searches the history of unencrypted conversations." |
-| `.searching` | Slack's 16 pt arc spinner (`SlackSpinnerView`, `spinnerArc`, `search/031`), never the system's, and "Searching the Server…" in `metaText`, in the row's place | the same |
-| `.failed` | "Couldn't search the server." in 13 pt `metaText` with an outline `exclamationmark.triangle` and an outlined Try Again, shown once per query | the same |
-| `.finished` | no row; when the server added no result, "No older messages found on the server." in the row's place, `metaText` | the same |
-| `.unsupported` | no row | "example.org doesn't search older messages." |
-
-Gating facts, unchanged:
-
-- The account is a full account (`AccountCapabilities` `.serverSearch`). A guest has no server search (DC 9.10), so a
-  guest never sees the row or the footnote.
-- The searched scope holds at least one unencrypted room whose coverage is `gapsRemain`. The server does not search
-  encrypted rooms (`search.md`; the W6.3 repair gives the model this rule), so a scope of encrypted rooms only shows
-  just the coverage note.
-- The server searches. `search.yaml` is in every version Fabric speaks, but a server that answers the request with
-  `M_UNRECOGNIZED` (404 or 405) is taken as not searching, and the row is gone for that account until Fabric
-  relaunches (`.unsupported`). `.unsupported` is W14.4's addition to `ServerSearchProgress`
-  (`Sources/FabricPresentation/Search/SearchModel.swift`). It is set from `ServerSearchFailure.unrecognized`, a case
-  the W6.3 repair adds (a request of 4.4, which W14.4 depends on) in `Sources/FabricSearch/Server/ServerSearch.swift`
-  for FabricNet's existing classification `NetworkFailure.rejected(.unrecognized, status:)` (`M_UNRECOGNIZED`, a 404
-  or 405 with no Matrix error body, or a 501), which today's `ServerSearchFailure.failed(FailureClass)` cannot tell
-  from other rejections. Every other failure stays `.failed`.
-- Offline is temporary: the row stays, disabled, and the coverage note's line "Server results appear when you're back
-  online." says why.
-
-Checks (kept, now reading the row and footnote in the results card):
-`serverSearchRowFollowsOfferedSearchingFailedFinished`; `encryptedOnlyScopeShowsNoServerSearchRow`;
-`serverSearchRowAbsentForAGuest`; `serverThatDoesNotSearchHidesTheRowAndSaysSo` (`MemoryHomeserver` answers `/search`
-with 404 `M_UNRECOGNIZED`, and in a second case with 405 and no body: the row goes and the footnote says so); a render
-of results with a server page.
+There is none in the window. Searching further back on the server was removed on the owner's order (OWNER-7,
+2026-11-22): the results show no server row, footnote or "Search Older Messages on the Server", and a word deep in
+history is found on this Mac once its history has synced (3.6.3's coverage note says what is not searched yet). The
+window's search model that asked the server is gone (2026-11-29); only the agents' message search asks it (DC 14.9).
 
 #### 3.6.5 Opening a result
 
@@ -10378,10 +10344,9 @@ and decides which filters and sorts the page offers.
 
 ##### 3.6.8.1 The field
 
-- The search field [C63] is an `NSSearchToolbarItem` in the toolbar's `centeredItemIdentifiers` ([S3]). The system
-  draws it as a 28 pt capsule of toolbar glass, centred on the window, at 2.5's `searchFieldWidth`: the system's
-  width, 325 pt at window widths of 760, 1100, 1440 and 1680 pt (R4 in 4.2; 2.12 SM4), the width 3.3.2 uses. Fabric
-  sets no width, tint, blur or shadow on it. The glass sits on the dark band, so it takes its dark look in both
+- The search field [C63] is the band's own flat field (3.3.2), not glass: 28 pt high with 6 pt corners in
+  `bandSearchFill`, from the conversation's leading edge, half the room to the window's trailing edge, 200 to 680 pt
+  (2.5's `searchFieldWidth`, 2.12 SM4), as Slack's on owner/02. The glass sits on the dark band, so it takes its dark look in both
   appearances: the 13.5 pt semibold `magnifyingglass`, the typed text (13.5 pt) and the clear button
   (`xmark.circle.fill`, 13 pt) are `toolbarGlassInk`, the placeholder `toolbarPlaceholder`. Its focus ring is the
   system's. Check: `searchFieldIsTheToolbarsCentredItem`; the frames are 3.3's `toolbarGeometryMatchesSpec`.
@@ -10687,7 +10652,10 @@ and `search/024` for chosen filters), not the older tabs of `search/020` and `se
   - Matched words sit on `searchMatchFill` behind `searchMatchText`, Semibold: every word that matched, in the form the
     message has it (an inflection, a compound part, a beginning or a corrected word included); for a server hit, the
     server's `highlights`. Slack marks matches with an amber fill (`search/022`, `search/023`, inferred; `search/021`,
-    documented).
+    documented). One rule wherever a message's words show (this card, the panel's message rows, the conversation's
+    flash on opening a result): the whole word a term begins is marked, "Searching" for `search`, never the term alone
+    (`SearchMarkRule.message`, H4). A conversation's or a person's name marks only the typed part, "Search" of
+    "Searchlight crew", as Slack's switcher marks the letters typed (`SearchMarkRule.name`).
   - Files and link previews of the message under the body, 8 pt below, as the transcript draws them, at most two file
     cards side by side then "+3 more" in `link`. Slack: file cards in a row under the text, each a thumbnail, the name
     and "Shared by … on …" (`search/022`, inferred).
@@ -15471,9 +15439,10 @@ States:
 - Offline: "Browsing public rooms needs a connection." in the same place and style, with `wifi.slash`; rows already
   listed stay above it with every button disabled, the search field and chips are disabled, and all of it is enabled
   again when the connection returns (a temporary state, 3.0). The address band stays enabled.
-- A guest's refused directory: "example.org doesn't show its room directory to guests." centred in 13 pt `metaText`
-  (`emptyBody`), with Create Account… (3.22's upgrade, W14.11) as a 28 pt outlined button 12 pt under it. The rule is
-  in the guest bullet below.
+- A guest's refused directory: "example.org doesn't show its room directory to guests." in the same place and style
+  as the unreachable line, with Create Account… (3.22's upgrade, W14.11) as its 24 pt outlined button where Try Again
+  stands, shown only when the window can open the upgrade: every refusal of the directory's first read is one line in
+  one place (N28L-15). The rule is in the guest bullet below.
 
 Checks: `directoryStatesUseTheFederationWording`; `directoryPageGeometryMatchesSpec` (sidecars: the 78 pt header, the
 28 pt chips and buttons, 64 and 82 pt rows, the 760 pt column and the 56 pt band, in a 1440 pt and an 820 pt card; a

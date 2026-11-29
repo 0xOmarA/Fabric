@@ -38,7 +38,7 @@ nonisolated package struct AccountSurface: Sendable {
     package let pagination: LeasePagination
     /// Fetches by ID (reply targets, thread roots) through the current lease.
     package let events: LeaseEventLoading
-    /// Server search through the current lease (DC 14.9).
+    /// The server's reads through the current lease: a search page (DC 14.9) and the public rooms' reading (OWNER-5).
     package let serverSearch: LeaseServerSearch
     /// The threads panel's server thread lists through the current lease.
     package let threads: LeaseThreads

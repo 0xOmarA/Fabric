@@ -373,6 +373,10 @@ package final class ServerModel: Sendable {
                     .answer(.response(try state.invite(request.segments[1], request, by: try device(), now: now)))
                 case (3, "kick"):
                     .answer(.response(try state.kick(request.segments[1], request, by: try device(), now: now)))
+                case (3, "ban"):
+                    .answer(.response(try state.ban(request.segments[1], request, by: try device(), now: now)))
+                case (3, "unban"):
+                    .answer(.response(try state.unban(request.segments[1], request, by: try device(), now: now)))
                 case (3, "upgrade"):
                     .answer(.response(try state.upgrade(request.segments[1], request, by: try device(), now: now)))
                 case (5, _) where request.matches(["rooms", nil, "receipt", nil, nil]):
