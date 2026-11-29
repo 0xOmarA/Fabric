@@ -44,7 +44,7 @@ extension SettingsSheetRenders {
                 let field = try #require(Self.reportViews(of: NSTextField.self, in: controller.view).first { $0.isEditable })
                 field.setAccessibilityValue(typed)
                 await SwiftUIElements.mainQueueTurn()
-                let reached = try await entry.script.drive(model, typed: typed, time: time)
+                let reached = await entry.script.drive(model, reporter: reporter, typed: typed, time: time)
                 window.setContentSize(controller.view.fittingSize)
                 controller.view.layoutSubtreeIfNeeded()
                 let size = controller.view.fittingSize
@@ -96,44 +96,29 @@ enum ReportScript: Sendable {
 
     /// Presses Report with `typed` and moves the clock as the script needs; the model's states, the last the one drawn.
     @MainActor
-    func drive(_ model: ReportModel, typed: String, time: ManualTimeSource) async throws -> [ReportState] {
+    func drive(_ model: ReportModel, reporter: StagedReporter, typed: String, time: ManualTimeSource) async -> [ReportState] {
         model.send(reason: typed)
-        await time.settle()
         switch self {
         case .holdSubmit:
-            break
+            await reporter.held.arrival()
         case .holdSubmitPastTheLimit:
+            await reporter.held.arrival()
+            await time.settle()
             await time.advance(by: ReportModel.limit)
-            try await Self.until(model) { $0 == .waiting(withdrawFailed: false) }
-        case .refuse(let failure):
-            try await Self.until(model) { $0 == .editing(nil, failure) }
-        case .send:
-            try await Self.until(model) { $0 == .sent }
-        case .takeBack(let ending):
+            await time.settle()
+        case .refuse, .send:
+            await model.settled()
+        case .takeBack:
+            await reporter.held.arrival()
+            await time.settle()
             await time.advance(by: ReportModel.limit)
-            try await Self.until(model) { $0 == .waiting(withdrawFailed: false) }
+            await time.settle()
             model.dontSend()
-            try await Self.until(model) { $0 == (ending == .withdrawn ? .withdrawn : .tooLate) }
+            await reporter.release()
+            await model.settled()
         }
         return [model.state]
     }
-
-    /// Waits, turn by turn, until `model`'s state satisfies `reached`; fails by name after many turns without it.
-    @MainActor
-    private static func until(_ model: ReportModel, _ reached: (ReportState) -> Bool) async throws {
-        for _ in 0..<10_000 where !reached(model.state) {
-            await Task.yield()
-        }
-        guard reached(model.state) else {
-            throw ReportRenderFailure.stateNotReached("\(model.state)")
-        }
-    }
-}
-
-/// Why a report render could not reach its state.
-enum ReportRenderFailure: Error {
-    /// The model stayed in this state.
-    case stateNotReached(String)
 }
 
 /// A reporter answering as its script says; a held call waits until `release()`.
@@ -190,13 +175,28 @@ actor HeldReportCalls {
     private var waiting: [CheckedContinuation<Void, Never>] = []
     /// Whether release came already.
     private var released = false
+    /// Whether a call has reached the hold.
+    private var arrived = false
+    /// The waits for the first call to reach the hold.
+    private var arrivals: [CheckedContinuation<Void, Never>] = []
 
     /// Waits until `release()`.
     func hold() async {
+        arrived = true
+        arrivals.forEach { $0.resume() }
+        arrivals = []
         guard !released else {
             return
         }
         await withCheckedContinuation { waiting.append($0) }
+    }
+
+    /// Returns once a call has reached the hold (at once when one has).
+    func arrival() async {
+        guard !arrived else {
+            return
+        }
+        await withCheckedContinuation { arrivals.append($0) }
     }
 
     /// Ends every hold, and every later one at once.
