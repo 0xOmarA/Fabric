@@ -88,7 +88,11 @@ package struct SearchClassifier: Sendable {
         guard relation != .replacement else {
             return .notCounted
         }
-        guard case .readable(let type, let content) = try readable(event, type: stored.type, cleartext: cleartext, in: store) else {
+        let read = try readable(event, type: stored.type, cleartext: cleartext, in: store)
+        guard case .readable(let type, let content) = read else {
+            if case .neverReadable = read {
+                return .unindexable(counted)
+            }
             return .waiting(counted)
         }
         guard Self.indexableTypes.contains(type) else {
@@ -118,6 +122,8 @@ package struct SearchClassifier: Sendable {
             return .readable(type: inner, content: view)
         case .waiting:
             return .waiting
+        case .neverReadable:
+            return .neverReadable
         }
     }
 
@@ -142,6 +148,8 @@ private enum ReadableContent {
     case readable(type: String, content: JSONView?)
     /// Encrypted and not decrypted.
     case waiting
+    /// Encrypted, and no key will ever decrypt it.
+    case neverReadable
 }
 
 /// The relation the cleartext `m.relates_to` declares, as far as search cares (the spec keeps it outside the
