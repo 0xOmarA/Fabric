@@ -140,17 +140,22 @@ struct WordBeginningSearchTests {
         await store.close()
     }
 
-    /// What a result row marks is what matched (DESIGN.md 3.6.3; spec M9, M17, M20, M26): "search" marks "search" and the beginning of
-    /// "Searching", never the "search" inside "research"; "a" marks the word "a" and no other letter a; a quoted
-    /// phrase marks the whole phrase and not a longer word; a script without spaces marks its sequence anywhere; a name
-    /// marks a typed letter at a word's beginning only. Mistakes caught: the old marking of every substring (a
-    /// fragment inside a word marked), a phrase split into words marked separately with its quotes.
+    /// What a result row marks is what matched (DESIGN.md 3.6.3; spec M9, M17, M20, M26; H4): "search" marks "search" and
+    /// the whole word "Searching" it begins, never the "search" inside "research"; "api" after a script without spaces
+    /// marks the whole "apis"; "a" marks the word "a" and no other letter a; a quoted phrase marks the whole phrase and
+    /// not a longer word; a script without spaces marks its sequence anywhere and no more; a name marks only the typed
+    /// part at a word's beginning ("Search" of "Searchlight"). Mistakes caught: the old marking of every substring (a
+    /// fragment inside a word marked), a phrase split into words marked separately with its quotes, a message's word
+    /// marked only as far as the term (the card and the panel marking one word two ways, H4).
     @Test func marksAreWhatMatched() {
         // Arrange
         let text = "Research on search: Searching a database"
 
         // Act
         let search = Self.marked(text, "search", .message)
+        let afterUnspaced = Self.marked("中文apis", "api", .message)
+        let unspacedBeginning = Self.marked("東京の部屋です", "部屋", .message)
+        let crew = Self.marked("Searchlight crew", "search", .name)
         let letter = Self.marked(text, "a", .message)
         let phrase = Self.marked("hello worldwide, hello world", "\"hello world\"", .message)
         let unspaced = Self.marked("東京の部屋", "部屋", .message)
@@ -158,7 +163,10 @@ struct WordBeginningSearchTests {
         let server = Self.marked("pinged @dana:example.org", "dana xample", .message)
 
         // Assert
-        #expect(search == ["search", "Search"])
+        #expect(search == ["search", "Searching"])
+        #expect(afterUnspaced == ["apis"])
+        #expect(unspacedBeginning == ["部屋"])
+        #expect(crew == ["Search"])
         #expect(letter == ["a"])
         #expect(phrase == ["hello world"])
         #expect(unspaced == ["部屋"])

@@ -11,7 +11,7 @@ import Testing
 /// M17, M24, M26).
 @MainActor
 struct SearchMarkingTests {
-    /// A message card's body for "search" marks "search" and the beginning of "Searching", not the "search" inside
+    /// A message card's body for "search" marks "search" and the whole word "Searching", not the "search" inside
     /// "research"; for "a" it marks the word "a" and none of the other seven letters a; a conversation's name for "s"
     /// marks the "S" of "Sales" and nothing inside "Design" or "Bass". Mistake caught: the old marking of every
     /// case-insensitive substring (a letter marked wherever it stands).
@@ -27,7 +27,7 @@ struct SearchMarkingTests {
         let room = try Self.marked(SearchMarking.marked(name, marks: ["s"], rule: .name, attributes: [.font: font], bold: font))
 
         // Assert
-        #expect(search == ["search", "Search"])
+        #expect(search == ["search", "Searching"])
         #expect(letter == ["a"])
         #expect(room == ["S"])
     }

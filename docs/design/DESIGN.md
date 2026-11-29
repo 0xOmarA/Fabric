@@ -10687,7 +10687,10 @@ and `search/024` for chosen filters), not the older tabs of `search/020` and `se
   - Matched words sit on `searchMatchFill` behind `searchMatchText`, Semibold: every word that matched, in the form the
     message has it (an inflection, a compound part, a beginning or a corrected word included); for a server hit, the
     server's `highlights`. Slack marks matches with an amber fill (`search/022`, `search/023`, inferred; `search/021`,
-    documented).
+    documented). One rule wherever a message's words show (this card, the panel's message rows, the conversation's
+    flash on opening a result): the whole word a term begins is marked, "Searching" for `search`, never the term alone
+    (`SearchMarkRule.message`, H4). A conversation's or a person's name marks only the typed part, "Search" of
+    "Searchlight crew", as Slack's switcher marks the letters typed (`SearchMarkRule.name`).
   - Files and link previews of the message under the body, 8 pt below, as the transcript draws them, at most two file
     cards side by side then "+3 more" in `link`. Slack: file cards in a row under the text, each a thumbnail, the name
     and "Shared by … on …" (`search/022`, inferred).

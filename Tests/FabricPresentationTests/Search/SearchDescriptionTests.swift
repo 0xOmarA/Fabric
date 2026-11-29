@@ -37,7 +37,7 @@ struct SearchDescriptionTests {
 
     /// A server hit marks the words the server highlighted ("planning" for the query "plans"), a local hit the query's
     /// terms as typed (a phrase in its quotes, a repeated term once), which the marking parses as the search did, and
-    /// marks only what matched: the beginning of "plans" and "Q3" for "plan q3", never the "plan" inside "explanation"
+    /// marks only what matched: the whole word "plans" it begins and "Q3" for "plan q3", never the "plan" inside "explanation"
     /// (spec M9). Mistakes caught: the query split on spaces (a quoted phrase marked as two words with their quotes,
     /// so never), the old marking of every substring.
     @Test func serverHitBoldsItsHighlights() {
@@ -58,7 +58,7 @@ struct SearchDescriptionTests {
         #expect(serverMarks == ["planning"])
         #expect(localMarks == ["plans", "q3"])
         #expect(SearchMessagePreview.marks(of: local, query: #"Plans "for Q3" plans"#) == ["Plans", #""for Q3""#])
-        #expect(marked == ["plan", "Q3"])
+        #expect(marked == ["plans", "Q3"])
         #expect(phrase == 1)
     }
 }
