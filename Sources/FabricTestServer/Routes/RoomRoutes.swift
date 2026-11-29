@@ -196,6 +196,52 @@ extension ModelState {
         return .ok(.members([]))
     }
 
+    /// `POST /rooms/{roomId}/ban`: the target's membership becomes `ban` with the reason given, whatever it was (a user
+    /// who never joined can be banned too); the caller must be joined. A request no route answers parks for the test's
+    /// scripts, so without this a ban never answered (N28L-29).
+    mutating func ban(_ room: String, _ request: ModelRequest, by device: DeviceRef, now: ServerInstant)
+        throws(ModelRefusal) -> ServerResponse
+    {
+        let body = try request.requireJSON()
+        guard let target = body.field("user_id")?.textValue else {
+            throw .badJSON("user_id is missing")
+        }
+        guard let record = rooms[room], record.membership(of: device.user) == "join" else {
+            throw .forbidden("You must be joined in the room you are trying to ban from.")
+        }
+        guard record.membership(of: target) != "ban" else {
+            throw .forbidden("\(target) is already banned from the room.")
+        }
+        var members = [ModelMember("membership", "ban")]
+        if let reason = body.field("reason")?.textValue {
+            members.append(ModelMember("reason", .string(reason)))
+        }
+        append(to: room, sender: device.user, type: "m.room.member", stateKey: target, content: .members(members), now: now)
+        return .ok(.members([]))
+    }
+
+    /// `POST /rooms/{roomId}/unban`: a banned target's membership becomes `leave`; a target who is not banned is refused.
+    mutating func unban(_ room: String, _ request: ModelRequest, by device: DeviceRef, now: ServerInstant)
+        throws(ModelRefusal) -> ServerResponse
+    {
+        let body = try request.requireJSON()
+        guard let target = body.field("user_id")?.textValue else {
+            throw .badJSON("user_id is missing")
+        }
+        guard let record = rooms[room], record.membership(of: device.user) == "join" else {
+            throw .forbidden("You must be joined in the room you are trying to unban from.")
+        }
+        guard record.membership(of: target) == "ban" else {
+            throw .forbidden("\(target) is not banned from the room.")
+        }
+        var members = [ModelMember("membership", "leave")]
+        if let reason = body.field("reason")?.textValue {
+            members.append(ModelMember("reason", .string(reason)))
+        }
+        append(to: room, sender: device.user, type: "m.room.member", stateKey: target, content: .members(members), now: now)
+        return .ok(.members([]))
+    }
+
     /// `GET /rooms/{roomId}/members`: the room's current member events.
     func members(_ room: String, by device: DeviceRef) throws(ModelRefusal) -> ServerResponse {
         guard let record = rooms[room], record.maySeeState(device.user) else {
