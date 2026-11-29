@@ -34,17 +34,18 @@ nonisolated package enum SessionsCopy {
     /// The retry button.
     package static let retry = "Try Again"
     /// Label of the new-name field.
-    package static let nameField = "Session name"
+    package static let nameField = "Device name"
     /// Shown for a session without a name in the sign-out confirmation.
-    package static let unnamed = "Unnamed session"
+    package static let unnamed = "Unnamed device"
     /// The rename sheet's title (3.24.3).
     package static let renameTitle = "Rename Device"
     /// The rename sheet's help line: a device's name reaches others (`device_management.md`, security considerations).
     package static let renameHelp = "Device names are visible to people you talk to."
-    /// Progress while the list loads.
-    package static let loading = "Loading sessions…"
-    /// The server answered with no session at all, not even this Mac's.
-    package static let noSessions = "The server lists no sessions for this account."
+    /// Progress while the list loads, in the pane's own word for what it lists (N28L-22: "sessions" was the one word the
+    /// Devices pane used nowhere else).
+    package static let loading = "Loading devices…"
+    /// The server answered with no device at all, not even this Mac's.
+    package static let noSessions = "The server lists no devices for this account."
     /// Reads the list again.
     package static let refresh = "Refresh"
     /// Progress while a change is made.

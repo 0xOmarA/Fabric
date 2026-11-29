@@ -285,7 +285,7 @@ struct SessionsAndLogExportTests {
     }
 
     /// The sign-out question names the device as its row does, its name and its ID (third audit SE5), so the person
-    /// confirms the device they meant; an unnamed one is "Unnamed session".
+    /// confirms the device they meant; an unnamed one is "Unnamed device".
     @Test func signOutQuestionNamesTheDevice() throws {
         // Arrange
         let named = DeviceSession(id: try DeviceId("WORKMAC"), name: UserText("Work Mac"), lastSeen: nil, isCurrent: false)
@@ -298,7 +298,7 @@ struct SessionsAndLogExportTests {
 
         // Assert
         #expect(one == "“Work Mac” (WORKMAC) will be signed out and its keys will no longer reach new messages.")
-        #expect(other == "“Unnamed session” (OLDPAD) will be signed out and its keys will no longer reach new messages.")
+        #expect(other == "“Unnamed device” (OLDPAD) will be signed out and its keys will no longer reach new messages.")
         #expect(two == "2 sessions will be signed out and their keys will no longer reach new messages.")
     }
 

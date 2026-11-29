@@ -113,7 +113,7 @@ struct SettingsRenders {
     }
 
     /// Mistake: the Devices pane drawn only once its list arrived (C-25): with `GET /devices` held the pane shows its
-    /// skeleton rows and "Loading sessions…" (`devices-first-wait`); once the server refuses the read it shows why, with
+    /// skeleton rows and "Loading devices…" (`devices-first-wait`; N28L-22: it said "sessions", a word the pane uses nowhere else); once the server refuses the read it shows why, with
     /// Try Again, and no loading line (`devices-read-failed`), light and dark. The failure's line starts 12 pt inside the
     /// card, as a device row's tile does, and sits at least 22 pt under the section title (the title's gap and the card's
     /// 12 pt top inset): it was centred as a block 145 pt in and touched the card's top edge.
@@ -152,7 +152,7 @@ struct SettingsRenders {
         for (state, output) in run.value {
             let words = RenderedText.texts(in: output.sidecar)
             #expect(FileManager.default.fileExists(atPath: output.png.path(percentEncoded: false)))
-            #expect(RenderedText.contains("Loading sessions…", in: words) == (state == "wait"), "\(state): \(words)")
+            #expect(RenderedText.contains("Loading devices…", in: words) == (state == "wait"), "\(state): \(words)")
             #expect(RenderedText.contains("Try Again", in: words) == (state == "failed"), "\(state): \(words)")
         }
         for (_, output) in run.value.filter({ $0.state == "failed" }) {
