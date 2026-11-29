@@ -47,12 +47,15 @@ package struct PopUpMenuPresenter: MenuPresenting {
     /// calls `closed` when the pop-up returns, which it does once the menu has closed.
     ///
     /// In a test copy, where the acceptance driver listens, the menu is kept for the driver (`BuiltMenus`) instead of
-    /// popped up: a copy is never the frontmost application, and a pop-up there tracks until the copy quits.
+    /// popped up: a copy is never the frontmost application, and a pop-up there tracks until the copy quits. On the turn
+    /// the pop-up would come, a press-pick that waits for the menu its press builds (`MenuBuiltAtPress`) is offered it, as
+    /// at AppKit's pop-up call (N28L-20: the call window's device chevrons "built no menu within 5 s").
     package func show(_ menu: NSMenu, below anchor: NSView, closed: @escaping @MainActor () -> Void) {
         if BuiltMenus.keeping {
             BuiltMenus.record(menu, builtFor: anchor)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
+                    _ = MenuBuiltAtPress.offer(menu)
                     closed()
                 }
             }

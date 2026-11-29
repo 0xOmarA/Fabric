@@ -7,8 +7,9 @@ import Testing
 /// acceptance driver's in-app backend in a test copy: the presenter keeps it instead of popping it up, since a copy is
 /// never frontmost and a pop-up there tracks until it quits, and the driver reads its items from the control and picks
 /// one, the item's own action running as a person's pick does. Outside a test copy nothing is kept and the menu pops up.
-/// The window is built deferred and never ordered on screen.
-@Suite
+/// The window is built deferred and never ordered on screen. The tests turn process-wide switches (`BuiltMenus.keeping`,
+/// the press-pick's arming), so they run one at a time.
+@Suite(.serialized)
 @MainActor
 struct BuiltMenuCaptureTests {
     /// While the driver listens: the menu shown below the button is kept, never popped up, found from the button and
@@ -40,6 +41,36 @@ struct BuiltMenuCaptureTests {
         #expect(found?.items.first?.isEnabled == true)
         #expect(picked.count == 1)
         #expect(popped.count == 0)
+        #expect(closed.count == 1)
+    }
+
+    /// N28L-20: the driver's press-pick (`MenuBuiltAtPress`) waits for the menu a press builds at AppKit's pop-up call,
+    /// but in a test copy the presenter keeps the menu instead of popping it up, so the call window's device chevrons
+    /// "built no menu within 5 s". Armed, the kept menu is offered to the press-pick on the turn the pop-up would come:
+    /// its item is performed, and the control is told the menu closed. Mistake: the kept menu never reaches the pick.
+    @Test func anArmedPressPickTakesTheMenuThePresenterKeeps() async throws {
+        // Arrange
+        let (window, button) = Self.windowWithButton()
+        defer { window.close() }
+        let picked = Picked()
+        let menu = Self.menu(target: picked)
+        let presenter = PopUpMenuPresenter { _, _ in }
+        let wasKeeping = BuiltMenus.keeping
+        BuiltMenus.keeping = true
+        let closed = Closed()
+        MenuBuiltAtPress.arm(titles: ["Show Keypad"], control: "More")
+
+        // Act
+        presenter.show(menu, below: button) { closed.count += 1 }
+        await Self.nextMainTurn()
+        let outcome = MenuBuiltAtPress.last
+        BuiltMenus.keeping = wasKeeping
+        BuiltMenus.forget()
+        MenuBuiltAtPress.reset()
+
+        // Assert
+        #expect(outcome == .picked(control: "More", item: "Show Keypad", items: ["Show Keypad"]))
+        #expect(picked.count == 1)
         #expect(closed.count == 1)
     }
 
