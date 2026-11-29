@@ -237,6 +237,32 @@ struct SearchIndexTests {
         await store.close()
     }
 
+    /// N28F-14: a message no key will ever decrypt (EI's damaged or reused-index message) counts with the never-readable
+    /// messages, not with those waiting for their keys, so search never says it "can't be read yet" while its conversation
+    /// says "Damaged"; one still waiting stays waiting, and the index agrees with a rebuild.
+    @Test func aDamagedMessageCountsAsNeverReadableNotAsWaiting() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        let damaged = TestEvent.encrypted("damaged", at: 1_000)
+        let waiting = TestEvent.encrypted("waiting", at: 2_000)
+        try await store.store([damaged, waiting], in: Self.room)
+        _ = try await store.drain()
+        let before = try await store.coverage(of: Self.room)
+
+        // Act
+        try await store.damage(damaged, in: Self.room)
+        _ = try await store.drain()
+        let after = try await store.coverage(of: Self.room)
+        let report = try await store.audit([Self.room])
+        await store.close()
+
+        // Assert
+        #expect(before?.waitingForKeys == 2)
+        #expect(after?.waitingForKeys == 1, "\(String(describing: after))")
+        #expect(after?.unindexable == 1, "\(String(describing: after))")
+        #expect(report.mismatches.isEmpty, "\(report.mismatches)")
+    }
+
     /// Law 11: storing one message in a room of 600 indexed messages costs the index exactly the work it costs in a
     /// room of 30 (counted in SQLite virtual-machine steps, so the check is exact in every build). Any statement that
     /// reads the room's rows adds at least one step per row, so a read of the room shows as 570 steps or more, and a
