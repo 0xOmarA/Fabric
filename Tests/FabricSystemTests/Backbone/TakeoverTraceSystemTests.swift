@@ -8,12 +8,49 @@ import FabricTestTime
 import Foundation
 import Testing
 
-/// How ownership moves at a handover the deleted budget suite timed (backbone 3.3; C11, C52; attack R3-PERFORMANCE-10),
-/// checked by its mechanism on a `HostRig`: a yield waits for the response whose body flows to the yielding agent. (A
-/// dead app replaced by the standing agent with no clock step, BB-A2, is followed as UNSTABLE-19 since its test hung
-/// on a loaded Mac, 2026-11-29.)
+/// How ownership moves at the two handovers the deleted budget suite timed (backbone 3.3, BB-A2; C11, C52; attacks
+/// R3-PERFORMANCE-01, R3-PERFORMANCE-10), checked by their mechanism on a `HostRig`: no member's clock moves while an
+/// app that died is replaced, and a yield waits for the response whose body flows to the yielding agent.
 @Suite(.scratchDirectory)
 struct TakeoverTraceSystemTests {
+    /// BB-A2: an agent owns, an app launched on the root takes the account with the next generation, and the agent stands
+    /// by on `app.lock` with no timer of the account armed (its clocks hold only the process's own safety pass). The app
+    /// dies (its locks are released at that instant, as the kernel releases a dead process's). Once the rig has come to
+    /// rest, with no clock moved, the agent owns again with the generation after the app's: the takeover waited on the
+    /// lock alone and on no timer or poll. The test waits for the rig to rest, never for an event that may not come
+    /// (N28L-31: the earlier form waited for the agent's next owning event and hung on a loaded Mac when it never came),
+    /// so an agent that did not take over fails it at once, naming its ownership states and the timers it armed.
+    @Test func deadAppIsReplacedByTheStandingAgentWithTheNextGenerationAndNoClockStep() async throws {
+        try await HostRig.with(named: "takeover") { rig in
+            // Arrange
+            let agent = try await rig.launch(.agent)
+            let account = try await rig.signIn("takeover", through: agent)
+            let first = try await agent.waitForOwning(account.key)
+            try await agent.settle()
+            let app = try await rig.launch(.app)
+            let second = try await app.waitForOwning(account.key, after: first)
+            _ = try await agent.waitForLeaseEnd(account.key, generation: first)
+            try await rig.time.settle()
+            let armedWhileStandingBy = agent.time.sleepers.map { $0.label ?? "untracked" }
+            let elapsedAtDeath = rig.time.machineElapsed
+
+            // Act
+            try await app.abandon()
+            try await rig.time.settle()
+            let elapsedAtRest = rig.time.machineElapsed
+            let states = agent.ownership(of: account.key)
+            let armedAtRest = agent.time.sleepers.map { $0.label ?? "untracked" }
+
+            // Assert
+            #expect(second == first + 1)
+            #expect(armedWhileStandingBy == ["process.safetyPasses"])
+            #expect(elapsedAtRest == elapsedAtDeath)
+            #expect(
+                states.compactMap(\.generation) == [first, second + 1],
+                "the agent after the app died: \(states.map { "\($0.state) \($0.generation.map(String.init) ?? "") \($0.reason ?? "")" }), armed: \(armedAtRest)")
+        }
+    }
+
     /// Backbone 3.3: the agent's `/sync` is answered with about 60 KB of room state whose body flows at 1 KB per second
     /// of the server clock; an app is launched while it flows. The app does not own while the body still flows; once the
     /// rig's clocks moved past its last byte, the app owns with the next generation, the body was delivered whole and
