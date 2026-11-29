@@ -1490,7 +1490,7 @@ package final class TimelineModel: Observable {
             case (.failure(let failure), .loading), (.failure(let failure), .failed): .failed(failure)
             }
         if case .loaded(let loaded) = next, let placement = loaded.output.openingPlacement {
-            query.parameters.opening?.apply(placement, drawnFrom: loaded.output.openingDrawnFrom)
+            query.parameters.opening?.apply(placement)
         }
         if case .failing = storedBackward, case .loaded(let loaded) = next, case .gap = loaded.output.older {
             setBackward(.idle)

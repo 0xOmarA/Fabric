@@ -80,9 +80,10 @@ struct OlderPagesArriveAboveTheNewestTests {
     }
 
     /// Everything after the account's own message is unread and the first unread message is not stored, so the conversation
-    /// opens at its newest messages (row B33's conversation): the page that brings the first unread message, and with it
-    /// the New line, arrives above them and leaves them where they were.
-    @Test func thePageThatBringsTheFirstUnreadLeavesTheNewestWhereTheyWere() async throws {
+    /// opens at its newest messages (row B33's conversation). Once the person scrolled, the page that brings the first
+    /// unread message, and with it the New line, arrives above them and leaves them where they were; without a scroll it
+    /// lands at the first unread (`UnreadOpeningLandsWhenItsPositionArrivesTests`, B46).
+    @Test func thePageThatBringsTheFirstUnreadAfterAScrollLeavesTheNewestWhereTheyWere() async throws {
         // Arrange
         let store = try await Self.store()
         let window = TimelineWindow(store: store)
@@ -90,6 +91,8 @@ struct OlderPagesArriveAboveTheNewestTests {
         window.timeline.show(model, history: window.pagination)
         _ = await window.settle(model)
         let gap = try Self.gap(asked: window.pagination)
+        model.keepOpeningPosition()
+        _ = await window.settle(model)
         let before = Self.tops(in: window)
         let lineBefore = window.timeline.displayed.contains { $0.content == .readMarker }
 
