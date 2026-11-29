@@ -3,6 +3,7 @@ import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricRuntime
+import FabricSQLite
 import FabricStore
 import FabricStrings
 import FabricSync
@@ -246,6 +247,55 @@ struct FreshnessCompositionTests {
         #expect(afterThirdRefusal == .serverTrouble(.live))
         #expect(troubledList == ListReading(freshness: .live, status: nil))
         #expect(answered == .answering(.live))
+        #expect(end == .quit)
+    }
+
+    /// A full disk after server trouble, once the server answers again (the test VFS's `fullUntilReleased` over the
+    /// account's store folder, armed before the answer): the answer is read, so the trouble ends, and the storage fault
+    /// that stops its units from committing is the store's, shown by the storage banner, never the server's: the board
+    /// stays answering and `live` while the disk is full, and the sync applies once space comes back. Before CR-W13-169
+    /// the engine said `healthy` only at a committed unit and attached the server's health to the storage backoff, so the
+    /// account read offline for as long as the disk stayed full.
+    @Test func fullDiskAfterServerTroubleLeavesTheStreamAnsweringUntilItCommits() async throws {
+        // Arrange
+        let scene = try AppScene(wire: .homeserver)
+        let account = try await scene.signIn()
+        let world = try TestStorage.world(at: StoreLocation(root: scene.paths, account: account.key).paths.directory)
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        let board = try #require(composition.process?.freshness)
+        let key = account.key
+        await scene.settle { scene.syncParked(from: nil) }
+        #expect(scene.answerSync(from: nil, with: try AppScene.syncResponse(next: "s1", room: Self.room, messages: ["hello"], joining: true)))
+        await scene.settle { scene.syncParked(from: "s1") && board.standing(of: key) == .answering(.live) }
+        _ = await Self.refuseSync(on: scene, board: board, account: key, thenAdvance: .seconds(2))
+        _ = await Self.refuseSync(on: scene, board: board, account: key, thenAdvance: .seconds(4))
+        let troubled = await Self.refuseSync(on: scene, board: board, account: key, thenAdvance: .seconds(8))
+
+        // Act
+        let problems = try #require(composition.process?.environment.board)
+        world.fillDisk()
+        #expect(scene.answerSync(from: "s1", with: try AppScene.syncResponse(next: "s2", room: Self.room, messages: ["during"], joining: false)))
+        await scene.settle(untilAsync: { await problems.accountProblem(of: key) == .storageUnavailable(.full) })
+        let whileFull = board.standing(of: key)
+        world.releaseFull()
+        await scene.time.advance(by: .seconds(2))
+        await scene.settle { scene.syncParked(from: "s1") }
+        let beforeRetry = board.standing(of: key)
+        #expect(scene.answerSync(from: "s1", with: try AppScene.syncResponse(next: "s2", room: Self.room, messages: ["during"], joining: false)))
+        await scene.settle(untilAsync: {
+            let problem = await problems.accountProblem(of: key)
+            return problem == nil && scene.syncParked(from: "s2")
+        })
+        let committed = board.standing(of: key)
+        let end = await scene.quit(composition, run: run)
+
+        // Assert
+        #expect(troubled == .serverTrouble(.live))
+        #expect(whileFull == .answering(.live))
+        #expect(beforeRetry == .answering(.live))
+        #expect(committed == .answering(.live))
         #expect(end == .quit)
     }
 
