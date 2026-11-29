@@ -98,15 +98,17 @@ struct SyncPaneTests {
         #expect(SyncPageCopy.overall(try Self.finished()) == "All your history is on this Mac: 68 conversations, 13,600 messages.")
     }
 
-    /// An in-progress row with no estimate of what is left says how far back its history reaches, the span its percentage
-    /// measures, so rows holding the same count at different shares read apart (N28M-8); a year other than this one is
-    /// named.
+    /// An in-progress row with no estimate of what is left says how far back its history reaches and that its percentage
+    /// is that span's share of the conversation's time, so rows holding the same count at different shares read apart
+    /// (N28M-8); a reach within today names its time of day, so two that began today read apart too, and a year other
+    /// than this one is named.
     @Test func aRowWithoutAnEstimateSaysHowFarBackItReaches() throws {
         // Arrange
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
         let locale = Locale(identifier: "en_US")
-        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 28)))
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 28, hour: 15)))
+        let thisMorning = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 28, hour: 9, minute: 40)))
         let thisYear = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 3)))
         let lastYear = try #require(calendar.date(from: DateComponents(year: 2025, month: 7, day: 14)))
         let row = { (back: Date?) in
@@ -119,10 +121,12 @@ struct SyncPaneTests {
         let recent = SyncPageCopy.detail(try row(thisYear), now: now, locale: locale, calendar: calendar)
         let older = SyncPageCopy.detail(try row(lastYear), now: now, locale: locale, calendar: calendar)
         let unknown = SyncPageCopy.detail(try row(nil), now: now, locale: locale, calendar: calendar)
+        let today = SyncPageCopy.detail(try row(thisMorning), now: now, locale: locale, calendar: calendar)
 
         // Assert
-        #expect(recent == "251 messages on this Mac, back to November 3.")
-        #expect(older == "251 messages on this Mac, back to July 14, 2025.")
+        #expect(recent == "251 messages on this Mac, back to November 3: 56% of the conversation's time.")
+        #expect(older == "251 messages on this Mac, back to July 14, 2025: 56% of the conversation's time.")
+        #expect(today == "251 messages on this Mac, back to 9:40\u{202F}AM today: 56% of the conversation's time.", "\(today)")
         #expect(unknown == "251 messages on this Mac.")
     }
 
