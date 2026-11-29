@@ -183,6 +183,8 @@ struct FormsRenders {
     /// of row, a search with no results, a guest's page without the search field, and the first read's failures no
     /// picture showed before (C-159: the server out of reach, a server error, a server that hides its directory from
     /// guests), light and dark; each render reads the page's title, chip and band and what its state shows.
+    /// A guest's states are drawn in a guest account's own window: a full account's scene wore its recovery band, which a
+    /// guest's window never shows (HealthBanner gives a guest no encryption reminder).
     @Test func directoryPageRendersInTheConversationCard() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "forms")
@@ -202,8 +204,6 @@ struct FormsRenders {
         let run = try await DesignScene.run(seeding: ShellRenders.parts) { scene, _ in
             try await Self.drawDirectory(cases.filter { !$0.guest }, rooms: rooms, in: scene, into: folder)
         }
-        // A guest's states in a guest account's window: a full account's scene wore its recovery band, which a guest's
-        // window never shows (HealthBanner gives a guest no encryption reminder).
         let guestRun = try await DesignScene.run(cloning: DesignTemplateRecipe.guest) { scene, _ in
             try await Self.drawDirectory(cases.filter(\.guest), rooms: rooms, in: scene, into: folder)
         }
