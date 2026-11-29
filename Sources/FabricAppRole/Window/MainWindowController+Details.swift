@@ -362,7 +362,8 @@ extension MainWindowController {
             return nil
         }
         let model = RoomSettingsModel(
-            room: room, settings: settings, joinRules: joinRules, editor: forms.settings, capabilities: session.capabilities, time: parts.time)
+            room: room, settings: settings, joinRules: joinRules, editor: forms.settings, capabilities: session.capabilities,
+            server: session.surface.account.userId.server.rawValue, time: parts.time)
         return DetailsSettingsForm(controller: FormHosting.roomSettings(model, chooser: parts.chooser), model: model, read: settings)
     }
 

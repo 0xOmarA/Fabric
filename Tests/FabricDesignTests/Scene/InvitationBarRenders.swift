@@ -2,6 +2,7 @@ import AppKit
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricStrings
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI
@@ -10,7 +11,8 @@ import Testing
 
 /// The invitation's bar naming who sent it (DESIGN.md 3.15.7's state table, [C60]'s Invite row; hostile-input A6),
 /// rendered in the assembled window over the design corpus's Book Club invitation, light and dark: from a known person,
-/// from a stranger, and from someone posing as a known person.
+/// from a stranger, and from someone posing as a known person; and a held room's bars in the same place, over the corpus's
+/// held Old Office (C-102): a removal with its reason and a way back in, and a room replaced by a new one.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct InvitationBarRenders {
@@ -74,6 +76,53 @@ struct InvitationBarRenders {
             if words.count > 3 || words.contains("You have no conversations with this person.") {
                 #expect(height >= 64, "\(output.png.lastPathComponent): \(height)")
             }
+        }
+    }
+
+    /// A held room's bars in the composer's place over the corpus's Old Office, which the account no longer belongs to,
+    /// light and dark: its removal with the remover, the reason and Rejoin, and its replacement with Go to New Room, each
+    /// bar as tall as its line and its words drawn.
+    @Test func aHeldRoomsBarsSayWhyAndOfferTheWayBack() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "invitation-bar")
+        let removedBy = try UserId("@sam:example.org")
+        let held: [(state: String, standing: RoomStanding, words: [String])] = [
+            (
+                "held-room-removed-may-rejoin",
+                .left(DepartureLine(departure: .removed(by: removedBy, reason: UserText("Off topic")), removerName: UserText("Sam Taylor")), reentry: .rejoin),
+                ["Sam Taylor", "Off topic", "Rejoin"]
+            ),
+            ("held-room-replaced", .replaced(ReplacedRoom(successor: try RoomId("!new-book-club:example.org"), joined: true)),
+             [L10n.standingReplacedLine(), L10n.standingGoToNewRoom()]),
+        ]
+
+        // Act
+        let run = try await DesignScene.run(seeding: [.row(.heldRooms)]) { scene, corpus in
+            let window = try #require(scene.composition.window)
+            await scene.show(try #require(corpus.manifest.rooms[.oldOffice]), in: corpus.session)
+            try await scene.settle("the held room's bar") { window.pane.composerSurface.replacement != nil }
+            var outputs: [(RenderOutput, [String], CGFloat)] = []
+            for appearance in RenderSet.a.appearances {
+                try await ShellRenders.appear(appearance, in: scene)
+                for (state, standing, words) in held {
+                    await scene.rest()
+                    window.pane.showStanding(RoomStandingBar.content(of: standing))
+                    let key = try RenderKey(surface: "s15", state: state, appearance: appearance)
+                    let output = try WindowRenderer.render(try #require(window.window), RenderRequest(key: key), into: folder)
+                    outputs.append((output, words, window.pane.standingBar?.frame.height ?? 0))
+                }
+            }
+            return outputs
+        }
+
+        // Assert
+        #expect(run.value.count == 4)
+        for (output, words, height) in run.value {
+            let lines = RenderedText.texts(in: output.sidecar)
+            for word in words {
+                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.png.lastPathComponent): \(lines)")
+            }
+            #expect(height >= 44, "\(output.png.lastPathComponent)")
         }
     }
 }

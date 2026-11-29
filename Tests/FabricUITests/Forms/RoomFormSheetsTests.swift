@@ -163,7 +163,7 @@ struct RoomFormSheetsTests {
         #expect(steps[2].contains("Step 3 of 3") && steps[2].contains("Create") && steps[2].contains("People"))
         #expect(kept == "Plans")
         #expect(sheet.draft.name == "Plans")
-        #expect(spaceWords.contains("Create space") && !spaceWords.contains("End-to-end encryption"))
+        #expect(spaceWords.contains("Create Space") && !spaceWords.contains("End-to-end encryption"))
     }
 
     /// Step 1 carries Slack's help line under the name field (`channel-management/005`): two lines at most in 13 pt

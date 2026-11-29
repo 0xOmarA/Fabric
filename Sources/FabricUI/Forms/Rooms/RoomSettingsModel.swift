@@ -262,6 +262,8 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
     /// The join rules the room's version has, in the order the form lists them (`RoomJoinAccess.offered`): the form
     /// offers only these, and shows a rule in effect that the list lacks as it is.
     package let joinRules: [JoinRuleKind]
+    /// The account's server, which an account limit's line names (C-303); empty when it is not known.
+    package let server: String
     /// Makes the changes.
     private let editor: any RoomSettingsEditing
     /// What the account may do: a guest changes settings only on a server that lists the state write for it, and is
@@ -305,12 +307,14 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
     private var pending: [RoomSettingChange] = []
 
     /// A form for `room` showing `settings` with the join rules of `joinRules` (its version's) offered, for an account of
-    /// `capabilities` (a full account's unless said otherwise).
+    /// `capabilities` (a full account's unless said otherwise) on `server`, which an account limit's line names ("your
+    /// server" when it is not given).
     package init(
         room: RoomId, settings: RoomSettings, joinRules: [JoinRuleKind], editor: any RoomSettingsEditing,
-        capabilities: LiveCapabilities = LiveCapabilities(.member), time: TimeSource
+        capabilities: LiveCapabilities = LiveCapabilities(.member), server: String = "", time: TimeSource
     ) {
         self.room = room
+        self.server = server
         self.joinRules = joinRules
         self.editor = editor
         self.capabilities = capabilities
@@ -340,9 +344,11 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
     /// the room's version (invite, public and knock); the window builds its forms with the version's list instead.
     package convenience init(
         room: RoomId, settings: RoomSettings, editor: any RoomSettingsEditing, capabilities: LiveCapabilities = LiveCapabilities(.member),
-        time: TimeSource
+        server: String = "", time: TimeSource
     ) {
-        self.init(room: room, settings: settings, joinRules: [.invite, .publicRoom, .knock], editor: editor, capabilities: capabilities, time: time)
+        self.init(
+            room: room, settings: settings, joinRules: [.invite, .publicRoom, .knock], editor: editor, capabilities: capabilities, server: server,
+            time: time)
     }
 
     /// Whether the account may change the room's settings now (ES 1.4.7's `changeRoomSettings`): the view shows the

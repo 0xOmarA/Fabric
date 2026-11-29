@@ -146,7 +146,7 @@ def new_group_or_room(t: Row, app: kit.App, name: str, topic: str, anyone: bool,
     """File › New Group or Room…: step 1 name and topic, step 2 the join rule and the encryption switch, step 3 people,
     then Create; every field set through Accessibility."""
     app.menu("File/New Group or Room…")
-    app.wait_for(f"step 1 of New group or room after File › New Group or Room…{NOT_FRONTMOST}", 30,
+    app.wait_for(f"step 1 of New Group or Room after File › New Group or Room…{NOT_FRONTMOST}", 30,
                  role="AXTextField", label="e.g. Design Review")
     app.set("role=AXTextField;label=e.g. Design Review", name)
     if topic:
@@ -180,7 +180,7 @@ def new_group_or_room(t: Row, app: kit.App, name: str, topic: str, anyone: bool,
     app.set("role=AXTextField;label=Name or Matrix ID", ", ".join(people))
     # The workspace rail has a Create button of its own, first in the window's tree; AppKit refuses a press on it
     # while the sheet is up (AXError -25204). Press the sheet's.
-    sheet = t.wait("the New group or room sheet in the window's tree",
+    sheet = t.wait("the New Group or Room sheet in the window's tree",
                    lambda: next((n for n in app.tree() if n["role"] == "AXSheet"), None), 10)
     app.press(f"role=AXButton;exact=Create;within={sheet['path']}")
 
