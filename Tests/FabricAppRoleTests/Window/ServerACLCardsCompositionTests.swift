@@ -232,7 +232,9 @@ struct ServerACLCardsCompositionTests {
     }
 
     /// The sheet waits for someone from the typed server to join: when the bot of policy.example joins while it shows, the
-    /// sheet reads the key and offers Use Server, without the name typed again.
+    /// sheet reads the key and offers Use Server, without the name typed again. The first answer is read once the scene is
+    /// at rest: the room's member list arriving after the first check asks again, and showed "Checking…" for a moment on
+    /// a loaded Mac (UNSTABLE 09:50).
     @Test func theSheetReadsTheKeyOnceSomeoneFromTheServerJoins() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#)]]) { scene, account in
@@ -244,7 +246,9 @@ struct ServerACLCardsCompositionTests {
         Self.button(L10n.roomAdminPolicySet(), in: card)?.performClick(nil)
         let sheet = try #require(open.window.details.policySheet, "Set… opened no sheet")
         sheet.type("policy.example")
-        await sheet.checked()
+        await open.scene.settle {
+            if case .needsMember = sheet.found { true } else { false }
+        }
         let before = sheet.resultWords
 
         // Act

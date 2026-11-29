@@ -105,6 +105,13 @@ package final class SQLiteTestWorld: Sendable {
         }
     }
 
+    /// Fills the disk now: every write and truncate of the world's files fails with `SQLITE_FULL` until `releaseFull()`,
+    /// whatever its ordinal. Arming `fullUntilReleased` at the next ordinal misses when another call takes that ordinal
+    /// between reading the ledger and arming.
+    package func fillDisk() {
+        state.withLock { $0.space = .fullUntilReleased }
+    }
+
     /// Frees the disk a `fullUntilReleased` fault (or a pending `full`) filled.
     package func releaseFull() {
         state.withLock { $0.space = .available }
