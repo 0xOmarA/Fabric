@@ -157,6 +157,8 @@ package struct FormSectionBody<Content: View>: View {
 
     /// A non-drawing marker used to locate the form's presentation host.
     private let attachment: AnyView?
+    /// Whether the body sits in a sheet's body, whose own gaps replace the one it leaves under itself in a pane.
+    @Environment(\.isInSheetBody) private var inSheetBody
 
     /// Uses the spacing for the supplied form placement and mounts any presentation marker behind it.
     package init(_ style: FormSectionBodyStyle, attachment: AnyView? = nil, @ViewBuilder content: () -> Content) {
@@ -170,7 +172,9 @@ package struct FormSectionBody<Content: View>: View {
         VStack(alignment: .leading, spacing: style.spacing) {
             content
         }
-        .padding(.bottom, style.bottom)
+        // In a sheet the sheet's gaps separate the rows and its padding ends it: a body's own gap under itself would
+        // add to them (N28M-27: 12 pt of it under the recovery key sheet's last row).
+        .padding(.bottom, inSheetBody ? 0 : style.bottom)
         .background { attachment }
     }
 
