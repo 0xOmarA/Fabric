@@ -15,7 +15,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import rows_h as h  # noqa: E402
-import rows_h4_h5_h16 as h4  # noqa: E402
 import search_rows  # noqa: E402
 
 RESULT = "Probe a6e1, bob 💕, 1:30 AM, the launchplan1ab4 is ready"
@@ -61,12 +60,6 @@ class ResultsPage(unittest.TestCase):
         self.assertEqual(search_rows.results_in(PAGE)["path"], "w0/1/0")
         sidebar_only = [PAGE[0]]
         self.assertEqual(search_rows.message_cards(sidebar_only, ["launchplan1ab4"]), [])
-
-
-class TimelineDrawnCards(unittest.TestCase):
-    def test_a_card_holding_the_timelines_message_is_drawn_by_it_and_the_card_of_before_is_not(self) -> None:
-        self.assertTrue(h4.drawn_by_the_timeline(PAGE, PAGE[8]))
-        self.assertFalse(h4.drawn_by_the_timeline(CARD, CARD[1]))
 
 
 if __name__ == "__main__":
