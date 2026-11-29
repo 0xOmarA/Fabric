@@ -97,6 +97,11 @@ screen s8/link-preview-retry-held.* The resolved preview remains visible while a
 screen s8/link-preview-retry-ready.* The ready preview pair with the reader's anchor visible
 screen s8/link-preview-edited-away.* An edit removes the last link and its card from the transcript
 screen s8/link-preview-policy-denied.* The conversation denies previews while the reader's anchor remains visible
+screen mentions/mentions-empty.* Mentions with none at all: "No Mentions" in the rows' place
+screen mentions/mentions-loading.* Mentions while its first read is pending, past the 150 ms delay: "Loading mentions…"
+screen mentions/mentions-failed.* Mentions whose local read failed, with Try Again
+screen mentions/mentions-older-failed.* Mentions whose older mentions failed on the server, the end line with its retry
+screen mentions/mentions-history-unread.* Mentions over messages this Mac cannot decrypt: the end line says older encrypted messages are still to be read here
 screen dock-menu/dock-menu.* The Dock menu: Not Delivered and Mentions at their cap of five, Show All Mentions, New Message
 screen dock-menu/dock-menu-accounts.* The Dock menu's account submenu, an unreadable account dimmed with its reason
 screen s32/design-review.* Design Review with its message box at the smallest (11 pt) and the largest (30 pt) text step
