@@ -74,4 +74,55 @@ struct OutgoingStandingRenders {
             #expect(RenderedText.contains(L10n.timelineWaitingSuspended(), in: texts), "\(texts.suffix(40))")
         }
     }
+
+    /// The words of the message whose removal the server refuses.
+    static let kept = "Moved the review to Friday"
+
+    /// The transcript once the server refused the removal of a sent message (403 M_FORBIDDEN, as after the power levels
+    /// changed), light and dark: the message keeps its row and its words.
+    @Test func aRemovalTheServerRefusesKeepsTheMessage() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "outgoing")
+        let recipe = CorpusRecipe(parts: HealthRenders.parts, entering: false, skipping: [.catchUp])
+
+        // Act
+        let run = try await DesignScene.run(seeding: recipe) { scene, corpus in
+            let session = corpus.session
+            let room = try #require(corpus.manifest.rooms[.designReview])
+            await scene.show(room, in: session)
+            let event = try await corpus.noorSends(Self.kept, in: room)
+            let refusal = ServerOutcome.response(.matrixError(status: 403, errcode: "M_FORBIDDEN", message: "You may not remove this message."))
+            for prefix in Self.redactPrefixes(of: room) {
+                scene.worlds.org.server.answerAlways(RequestPattern(.put, pathPrefix: prefix), with: refusal)
+            }
+            try await session.actions.redact(event, in: room, reason: .none)
+            let readers = session.surface.readers
+            let account = try UserId(CorpusPerson.noor.userID)
+            try await scene.settle("the removal refused") { () async -> Bool in
+                await (try? readers.read { snapshot throws(StoreFailure) -> Bool in
+                    !(try OutgoingRedactions.refusals(in: room, account: account, in: snapshot)).isEmpty
+                }.value) ?? false
+            }
+            await scene.advanceFromRest(by: .seconds(3))
+            var outputs: [RenderOutput] = []
+            for appearance in RenderSet.a.appearances {
+                try await ShellRenders.appear(appearance, in: scene)
+                let renderKey = try RenderKey(surface: "s8", state: "outgoing-removal-refused", appearance: appearance)
+                outputs.append(try await scene.render(RenderRequest(key: renderKey), into: folder))
+            }
+            return outputs
+        }
+
+        // Assert
+        #expect(run.value.count == 2)
+        for output in run.value {
+            let texts = RenderedText.texts(in: output.sidecar)
+            #expect(RenderedText.contains(Self.kept, in: texts), "\(texts.suffix(40))")
+        }
+    }
+
+    /// The paths of `room`'s redactions, in both encodings of the room's ID.
+    static func redactPrefixes(of room: RoomId) -> [String] {
+        DesignCorpus.sendPrefixes(of: room).map { $0.replacingOccurrences(of: "/send/", with: "/redact/") }
+    }
 }
