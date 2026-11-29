@@ -65,6 +65,16 @@ package final class AccountHealthBanner {
     package private(set) var heldHealth = DeliveryHealth.healthy
     /// Called whenever `heldHealth` changed.
     package var heldHealthChanged: () -> Void = {}
+    /// Whether the window shows the sheet of an encryption action begun over it, where a new recovery key shows with I
+    /// Saved It: the reminder that the key is not saved waits meanwhile (N28M-23: the banner under the Your recovery key
+    /// sheet already said the key was not saved). A key kept with no sheet up still has its reminder.
+    package var encryptionSheetShows = false {
+        didSet {
+            if encryptionSheetShows != oldValue {
+                refresh()
+            }
+        }
+    }
     /// The delivery health of the latest read of the board that landed, before the hold: what the hold is timing now.
     /// Tests wait for it before they move the clock by the hold, since the hold starts when the read lands, not when the
     /// board changed.
@@ -494,7 +504,7 @@ package final class AccountHealthBanner {
         let encryption = overview.flatMap {
             fullAccount()
                 ? EncryptionSetup(
-                    recovery: $0.recovery, recoveryKeyNotSaved: $0.recoveryKeyNotSaved, keys: $0.keyStorage,
+                    recovery: $0.recovery, recoveryKeyNotSaved: $0.recoveryKeyNotSaved && !encryptionSheetShows, keys: $0.keyStorage,
                     identitySetupWaitsForYou: $0.identityPublishing == .waitingForYou(answerable: true))
                 : nil
         }

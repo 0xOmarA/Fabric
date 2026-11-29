@@ -160,10 +160,9 @@ package struct AccountDepartureSheet: View {
         switch state {
         case .asking(let facts):
             let destructive = facts.action == .signOutOfAllDevices ? L10n.departureSignOutAllButton() : L10n.departureDeactivateButton()
-            Button(L10n.departureCancel()) { model.perform(.closeDepartureSheet) }.buttonStyle(PrefsButtonStyle.dialog()).fixedSize()
-                .keyboardShortcut(.defaultAction).accessibilityLabel(L10n.departureCancel())
-            Button(destructive) { model.perform(.confirmDeparture(facts.action, erase: facts.offersErasure && erase)) }
-                .buttonStyle(PrefsButtonStyle.dialog(.destructive)).fixedSize().accessibilityLabel(destructive).firstClick(.others)
+            DepartureAnswerButtons(destructive: destructive, cancel: { model.perform(.closeDepartureSheet) }) {
+                model.perform(.confirmDeparture(facts.action, erase: facts.offersErasure && erase))
+            }
         case .running(let action, let cancellable):
             FormFeedbackLine(.progress) {
                 SlackSpinner().frame(width: FormFeedbackStyle.progressSide, height: FormFeedbackStyle.progressSide)
@@ -296,5 +295,76 @@ package struct GuestUpgradeSheet: View {
         if case .editing(.some(let problem)) = state {
             PrefsErrorLine(problem)
         }
+    }
+}
+
+/// The answer row every account departure asks with (B-78): Cancel, then the destructive button as wide as the widest
+/// departure's (`destructiveWidth`), the window's own dialog buttons `AppKitFormLayout.actionGap` apart, so Cancel stands
+/// at one place in Sign Out's question and in the Sign Out of All Devices and Deactivate consents beside it (a click at
+/// one sheet's Cancel landed on the next sheet's red button).
+nonisolated package enum DepartureAnswerRow {
+    /// The plain Sign Out question's destructive title.
+    package static let signOutTitle = "Sign Out"
+
+    /// The destructive button's width in every departure question: the widest departure title's.
+    @MainActor package static var destructiveWidth: CGFloat {
+        [signOutTitle, L10n.departureSignOutAllButton(), L10n.departureDeactivateButton()]
+            .map { FormKit.dialogFilledWidth($0, style: .destructive) }.max() ?? 0
+    }
+}
+
+/// A departure consent's Cancel and destructive button as the window's questions draw theirs: Cancel outlined and the
+/// Return key's safe default, the destructive button red at the departures' shared width, refusing a first click that
+/// only brings the window forward.
+struct DepartureAnswerButtons: View {
+    /// The destructive button's title.
+    let destructive: String
+    /// Cancel.
+    let cancel: () -> Void
+    /// The destructive answer.
+    let confirm: () -> Void
+    /// The buttons' target.
+    @State private var presses = DepartureAnswerPresses()
+
+    /// The row, as wide as its two buttons and their gap, since a stack of AppKit buttons gives SwiftUI no size of its
+    /// own.
+    var body: some View {
+        let cancelWidth = FormKit.dialogWidth(L10n.departureCancel(), style: .outlined)
+        let confirmWidth = max(DepartureAnswerRow.destructiveWidth, FormKit.dialogFilledWidth(destructive, style: .destructive))
+        let size = CGSize(width: cancelWidth + AppKitFormLayout.actionGap + confirmWidth, height: FormKit.dialogButtonHeight)
+        NativeFormControl(size: size, make: {
+            let cancelButton = FormKit.dialogButton(L10n.departureCancel(), style: .outlined)
+            cancelButton.keyEquivalent = "\r"
+            cancelButton.target = presses
+            cancelButton.action = #selector(DepartureAnswerPresses.cancelPressed(_:))
+            let confirmButton = FormKit.dialogFilledButton(destructive, style: .destructive, minimumWidth: DepartureAnswerRow.destructiveWidth)
+            confirmButton.refusesFirstClick = true
+            confirmButton.target = presses
+            confirmButton.action = #selector(DepartureAnswerPresses.confirmPressed(_:))
+            return FormKit.row([cancelButton, confirmButton], spacing: AppKitFormLayout.actionGap)
+        }, update: { _ in
+            presses.cancel = cancel
+            presses.confirm = confirm
+        })
+        .frame(width: size.width, height: size.height)
+    }
+}
+
+/// The departure buttons' target: runs what the row last gave it.
+@MainActor
+final class DepartureAnswerPresses: NSObject {
+    /// Cancel's answer.
+    var cancel: () -> Void = {}
+    /// The destructive answer.
+    var confirm: () -> Void = {}
+
+    /// Cancel was pressed.
+    @objc func cancelPressed(_ sender: Any?) {
+        cancel()
+    }
+
+    /// The destructive button was pressed.
+    @objc func confirmPressed(_ sender: Any?) {
+        confirm()
     }
 }

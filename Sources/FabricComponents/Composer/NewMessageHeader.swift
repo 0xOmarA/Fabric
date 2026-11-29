@@ -6,7 +6,8 @@ package enum NewMessageHeader {
     nonisolated package static let titleHeight: CGFloat = 44
     /// A one-line recipient field has this pitch before it grows.
     nonisolated package static let recipientHeight: CGFloat = 34
-    /// The full suggestion panel width including its overhang.
+    /// The full suggestion panel width including its overhang: the least it is; a host widens it to its widest row, up to
+    /// the header's trailing inset.
     nonisolated package static let suggestionsWidth: CGFloat = 360
     /// The title and text align with the conversation.
     private static let inset: CGFloat = 20
@@ -30,6 +31,11 @@ package enum NewMessageHeader {
         let noticeBottom = notice.bottomAnchor.constraint(equalTo: header.bottomAnchor, constant: -feedbackInset)
         noticeBottom.priority = .defaultHigh
         let line = ComposerFieldMetrics.edge
+        // The panel keeps its least width unless its host widens it, and never passes the header's trailing inset.
+        let least = suggestions.widthAnchor.constraint(equalToConstant: suggestionsWidth - 2 * suggestionsOverhang)
+        least.priority = .defaultLow
+        let inside = suggestions.trailingAnchor.constraint(lessThanOrEqualTo: header.trailingAnchor, constant: -(inset + suggestionsOverhang))
+        inside.priority = .init(999)
         NSLayoutConstraint.activate([
             header.topAnchor.constraint(equalTo: overlay.topAnchor),
             header.leadingAnchor.constraint(equalTo: overlay.leadingAnchor),
@@ -53,7 +59,8 @@ package enum NewMessageHeader {
             noticeBottom,
             suggestions.leadingAnchor.constraint(equalTo: recipients.leadingAnchor),
             suggestions.topAnchor.constraint(equalTo: divider.bottomAnchor, constant: suggestionsGap),
-            suggestions.widthAnchor.constraint(equalToConstant: suggestionsWidth - 2 * suggestionsOverhang),
+            suggestions.widthAnchor.constraint(greaterThanOrEqualToConstant: suggestionsWidth - 2 * suggestionsOverhang),
+            least, inside,
         ])
         return header.bottomAnchor.constraint(equalTo: divider.bottomAnchor)
     }

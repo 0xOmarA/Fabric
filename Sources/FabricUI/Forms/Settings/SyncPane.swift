@@ -91,8 +91,9 @@ nonisolated package enum SyncPageCopy {
     }
 
     /// A row's detail: how much is on this Mac and, with an estimate, about how much is left; without one, how far back
-    /// the history on this Mac reaches, which is what its percentage measures (N28M-8: rows of 251 messages each read 56%,
-    /// 70% and 73% with nothing saying why).
+    /// the history on this Mac reaches and that its percentage is that span's share of the conversation's time (N28M-8:
+    /// rows of 251 messages each read 56%, 70% and 73% with nothing saying why, and all 'back to November 29' when the
+    /// history began that day): a reach within today names its time of day.
     package static func detail(
         _ conversation: SyncPageConversation, now: Date = Date(), locale: Locale = .autoupdatingCurrent, calendar: Calendar = .autoupdatingCurrent
     ) -> String {
@@ -101,9 +102,18 @@ nonisolated package enum SyncPageCopy {
             return "\(here), about \(number(left)) left."
         }
         if case .inProgress = conversation.state, let back = conversation.coveredBack {
-            return "\(here), back to \(day(back, now: now, locale: locale, calendar: calendar))."
+            return "\(here), back to \(reach(back, now: now, locale: locale, calendar: calendar)): \(conversation.percent)% of the conversation's time."
         }
         return "\(here)."
+    }
+
+    /// How far back a history reaches: the time of day for today ("9:40 AM today"), otherwise the day.
+    static func reach(_ date: Date, now: Date, locale: Locale, calendar: Calendar) -> String {
+        guard calendar.isDate(date, inSameDayAs: now) else {
+            return day(date, now: now, locale: locale, calendar: calendar)
+        }
+        let time = date.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).hour().minute())
+        return "\(time) today"
     }
 
     /// `date` as a day ("November 3"), with its year when it is not this year's.

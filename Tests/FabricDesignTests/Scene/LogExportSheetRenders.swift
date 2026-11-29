@@ -101,6 +101,43 @@ struct LogExportSheetRenders {
         }
     }
 
+    /// Mistake: Report a Problem drawn action first (C-137): no drawn title, Save Report… at the top left above the words
+    /// it acts on, Close alone at the bottom right. As every sheet of the app: the title drawn at its head, then the
+    /// words, then Close and Save Report… together on the footer's row, the action at the trailing end; light and dark.
+    /// (The render's window draws its own title beside the traffic lights; the sheet's own title starts at its rows' inset.)
+    @Test func reportAProblemReadsTitleWordsThenItsButtonsTogether() throws {
+        // Arrange
+        DrawnTextReader.enable()
+        let folder = try DesignRenders.folder(named: "forms")
+        let location = URL(filePath: "/Users/Shared/fabric-gallery").appending(path: "Fabric report.txt")
+
+        // Act
+        var outputs: [RenderOutput] = []
+        for appearance in RenderSet.a.appearances {
+            let model = LogExportModel(exporter: RecordedExports(), time: ManualTimeSource().timeSource)
+            let sheet = ExportLogsSheet(
+                model: model, chooser: ChosenFile(url: location), purpose: .report, report: LogReportActions(email: { _ in }, reveal: { _ in })
+            ) { _ in }
+            let window = SheetWindow(fitting: sheet)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            outputs.append(try render(window, state: "report-order", appearance: appearance, size: sheet.sheetFittingSize, into: folder))
+        }
+
+        // Assert
+        for output in outputs {
+            let titles = RenderedText.frames(of: LogExportCopy.reportTitle, in: output.sidecar)
+            let title = try #require(titles.first { $0.x < 40 }, "the sheet draws its title: \(titles)")
+            let words = try #require(RenderedText.frames(of: "whoever helps you with Fabric", in: output.sidecar).first)
+            let save = try #require(RenderedText.buttons(titled: LogExportCopy.reportButton, in: output.sidecar).first)
+            let close = try #require(RenderedText.buttons(titled: "Close", in: output.sidecar).first)
+            #expect(title.y < words.y, "title \(title), words \(words)")
+            #expect(save.y > words.y + words.height, "Save Report… \(save) under the words \(words)")
+            #expect(abs((save.y + save.height / 2) - (close.y + close.height / 2)) <= 2, "Save Report… \(save) on Close's row \(close)")
+            #expect(save.x > close.x, "Save Report… \(save) after Close \(close)")
+        }
+    }
+
     /// The sheet host uses its fitted width and the supplied native title surface with either close state; a step that
     /// cannot be left draws no close control, in the same size (C-168).
     @Test func dialogRendersWithReachableAndDisabledClose() throws {

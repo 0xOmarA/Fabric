@@ -294,6 +294,9 @@ package final class SettingsModalController: NSViewController {
     private var header: NSHostingView<AnyView>?
     /// Whether the close × is on: not while a sheet is over the window (C-183).
     private var closeEnabled = true
+    /// Whether a sheet is over the window, as its notices said: from the one a sheet begins with, which can come before
+    /// AppKit names it the window's attached sheet, to the one it ends with.
+    package var sheetIsOver: Bool { !closeEnabled }
     /// The window's sheet notices.
     private var sheetObservations: [NotificationObservation] = []
 

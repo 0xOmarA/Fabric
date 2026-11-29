@@ -112,6 +112,10 @@ package final class PresenceSetting {
     private var reportedMessage: String?
     /// The message shown while nothing the user set waits: whichever of the outbox's and the server's changed last.
     private var latestMessage: String?
+    /// Whether the account's own status could not be read: the server's own presence read failed while no report,
+    /// nothing the user set and no status of the outbox gave it, so an empty status would be a guess (C-287: Settings
+    /// showed an empty Status field as if the account had none).
+    package private(set) var statusUnread = false
 
     /// The setting of the account whose store `readers` and `feed` reach, submitting through `commands`, showing the
     /// status the server reports in `reports` when given.
@@ -241,9 +245,22 @@ package final class PresenceSetting {
             case .offline? where afterSync && shownThroughout: judge(.switchedOff(.readBackOffline))
             case .offline?, .unknown?, nil: break
             }
-        case .read(.unavailable), .notOwnedHere, .notOffered:
+        case .read(.unavailable):
+            if reportedMessage == nil, pendingStatus == nil, (outboxMessage ?? "").isEmpty {
+                markStatusUnread(true)
+            }
+        case .notOwnedHere, .notOffered:
             break
         }
+    }
+
+    /// Records whether the status could not be read, telling the views when it changed.
+    private func markStatusUnread(_ unread: Bool) {
+        guard unread != statusUnread else {
+            return
+        }
+        statusUnread = unread
+        changed()
     }
 
     /// Shows what the server does with presence, telling the views when it changed.
@@ -274,6 +291,7 @@ package final class PresenceSetting {
         guard let report = presence[reports.user] else {
             return
         }
+        markStatusUnread(false)
         let message = report.statusMessage ?? ""
         guard message != reportedMessage else {
             return
@@ -328,6 +346,7 @@ package final class PresenceSetting {
             return .notRecorded(error)
         }
         pendingStatus = text
+        markStatusUnread(false)
         applyStatus(text)
         return .recorded
     }

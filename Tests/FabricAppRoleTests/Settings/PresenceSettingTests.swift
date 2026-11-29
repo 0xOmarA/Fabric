@@ -141,6 +141,32 @@ struct PresenceSettingTests {
         #expect(followed == "Back at my desk")
     }
 
+    /// Mistake: a status the server could not tell shown as an empty Status field (C-287): when the account's own
+    /// presence read fails and no report, no status the person set and no status of the outbox gives it, the status is
+    /// unread; a report of the account's status then ends that and shows it.
+    @Test func aFailedOwnPresenceReadLeavesTheStatusUnread() async throws {
+        // Arrange
+        let scene = try AppScene()
+        let session = try await scene.signIn()
+        let user = session.userId
+        let reported = ReportedPresence()
+        let reports = OwnPresenceReports(user: user, ephemeral: reported, synced: { true }) { _ in .read(.unavailable) }
+        let presence = PresenceSetting(
+            readers: try Self.readers(of: session.key, in: scene), feed: Self.feed(in: scene), commands: PresenceInbox(holding: -1), reports: reports)
+
+        // Act
+        presence.startFollowing()
+        await scene.settle { presence.statistics.reads > 0 && presence.statusUnread }
+        let unread = presence.statusUnread
+        reported.report(status: "On a train", for: user, at: scene.time.timeSource.continuousNow)
+        await scene.settle { presence.statusMessage == "On a train" }
+
+        // Assert
+        #expect(unread, "a failed read left the status shown as \(String(describing: presence.statusMessage))")
+        #expect(!presence.statusUnread)
+        #expect(presence.statusMessage == "On a train")
+    }
+
     /// "Show when I'm online" is off in the store and the session has synced; opening Settings asks the server for the
     /// account's own presence; while that read is in flight the person's "on" reaches the store (the owner imported it);
     /// the read answers offline, as it must for a hidden account. That answer is not judged "the server has presence off": the box stays, and presence is not

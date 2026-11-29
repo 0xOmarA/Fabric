@@ -82,6 +82,38 @@ struct AgentActivitySheetTests {
         #expect(abs(longHeight - shortHeight) < 1, "the long row is \(longHeight) pt high, the short one \(shortHeight) pt")
     }
 
+    /// The table's columns hold the words a row usually has, in the type the sheet draws them in, within the sheet's
+    /// width (N28L-23: in the render the time read 'Dec 29, 202…' and 'Time not kno…', Action 'Send a messa…' and Result
+    /// 'Refused: not ap…'); the time keeps its year and time of day, and Account shows only while the rows name more
+    /// than one account.
+    @MainActor
+    @Test func theTablesColumnsHoldTheirWords() {
+        // Arrange
+        let locale = Locale(identifier: "en_US")
+        let font = FabricFont.font(AgentActivityCopy.valueRole)
+        let width = SheetShellSize.wideTable.width - 2 * SheetShellMetrics.padding
+        let row = { (account: String) in
+            AgentActivityEntry(id: 1, at: nil, app: "Claude Code", account: account, action: "Send a message", conversation: "Plans", result: "Done")
+        }
+        let oneAccount = [row("@noor:example.org"), row("@noor:example.org"), row(AgentActivityCopy.noAccount)]
+        let twoAccounts = [row("@noor:example.org"), row("@ava:example.org")]
+        let columns = FormActivityTableLayout.columns
+        let measured = { (text: String) in ceil((text as NSString).size(withAttributes: [.font: font]).width) }
+
+        // Act
+        let time = AgentActivityCopy.cellTime(Date(timeIntervalSince1970: 1_767_000_000), locale: locale)
+        let result = FormActivityTableLayout.resultWidth(in: width, showingAccount: AgentActivityCopy.showsAccount(oneAccount))
+
+        // Assert
+        #expect(time.contains("2025") && time.contains(":"), "\(time)")
+        #expect(measured(time) <= columns[0], "'\(time)' needs \(measured(time)) pt of \(columns[0])")
+        #expect(measured(AgentActivityCopy.noTime) <= columns[0])
+        #expect(measured("Send a message") <= columns[3])
+        #expect(measured("Refused: not approved") <= result, "Result is \(result) pt")
+        #expect(!AgentActivityCopy.showsAccount(oneAccount))
+        #expect(AgentActivityCopy.showsAccount(twoAccounts))
+    }
+
     /// A row whose conversation the sheet can open draws that conversation as a link, in link ink; a row with nothing to
     /// open draws it as the words beside it (C-279: 'Agent Room' read like Action and Result, nothing showed it opens).
     @MainActor

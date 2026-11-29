@@ -427,6 +427,9 @@ package final class MainWindowController: NSWindowController {
         window.title = AppCopy.windowTitle
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
+        // The Window menu's own Fabric item brings this window forward; AppKit's list of open windows would name it a
+        // second time, as "Fabric" or as its conversation (N28M-22).
+        window.isExcludedFromWindowsMenu = true
         window.setFrameAutosaveName(Self.frameAutosaveName)
         let content = NSView(frame: NSRect(origin: .zero, size: Self.initialSize))
         window.contentView = content

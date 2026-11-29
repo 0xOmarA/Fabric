@@ -48,20 +48,28 @@ package final class AboutIdentityView: NSView {
     private let artwork: NSImageView
     /// The name, version and any supplied copyright in reading order.
     private let labels: [NSTextField]
+    /// What follows the lines, centred under them at its own size (About's Acknowledgements…); nil for none.
+    private let accessory: NSView?
 
-    /// Fits the supplied application icon, identity and optional copyright at the native fixed width.
-    package init(icon: NSImage, name: String, version: String, copyright: String, nameFont: NSFont, detailFont: NSFont, nameInk: NSColor, detailInk: NSColor) {
+    /// Fits the supplied application icon, identity, optional copyright and optional `accessory` at the native fixed
+    /// width.
+    package init(
+        icon: NSImage, name: String, version: String, copyright: String, nameFont: NSFont, detailFont: NSFont, nameInk: NSColor, detailInk: NSColor,
+        accessory: NSView? = nil
+    ) {
         artwork = NSImageView(image: icon)
         var shown = [Self.label(name, font: nameFont, ink: nameInk), Self.label(version, font: detailFont, ink: detailInk)]
         if !copyright.isEmpty {
             shown.append(Self.label(copyright, font: detailFont, ink: detailInk))
         }
         labels = shown
+        self.accessory = accessory
         super.init(frame: .zero)
         artwork.imageScaling = .scaleProportionallyUpOrDown
         artwork.setAccessibilityElement(false)
         addSubview(artwork)
         labels.forEach(addSubview)
+        accessory.map(addSubview)
     }
 
     /// The content is built from the current bundle rather than a nib.
@@ -74,7 +82,8 @@ package final class AboutIdentityView: NSView {
     package var fittedSize: CGSize {
         let height = heights(for: Metrics.width - 2 * Metrics.side).reduce(0, +)
         let spacing = Metrics.spacing * CGFloat(labels.count - 1)
-        return CGSize(width: Metrics.width, height: Metrics.top + Metrics.iconSide + Metrics.afterIcon + height + spacing + Metrics.bottom)
+        let extra = accessory.map { Metrics.spacing + $0.fittingSize.height } ?? 0
+        return CGSize(width: Metrics.width, height: Metrics.top + Metrics.iconSide + Metrics.afterIcon + height + spacing + extra + Metrics.bottom)
     }
 
     /// Keeps a square icon and uses the same wrapped text height as the fitted window.
@@ -86,6 +95,10 @@ package final class AboutIdentityView: NSView {
         for (label, height) in zip(labels, heights(for: width)) {
             label.frame = CGRect(x: Metrics.side, y: y, width: width, height: height)
             y += height + Metrics.spacing
+        }
+        if let accessory {
+            let size = accessory.fittingSize
+            accessory.frame = CGRect(x: ((bounds.width - size.width) / 2).rounded(), y: y, width: size.width, height: size.height)
         }
     }
 

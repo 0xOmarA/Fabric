@@ -28,7 +28,7 @@ package enum FormHosting {
     /// with the window's display settings `options`, in a sheet on the main window (`dialogWindow`); its Cancel, while no
     /// attempt runs, calls `close`.
     package static func reauthentication(
-        _ model: ReauthenticationModel, options: DisplayOptionsSource, account: String? = nil, close: @escaping () -> Void
+        _ model: ReauthenticationModel, options: DisplayOptionsSource, account: String, close: @escaping () -> Void
     ) -> NSViewController {
         SetupReauthenticationController(model: model, options: options, account: account, close: close)
     }

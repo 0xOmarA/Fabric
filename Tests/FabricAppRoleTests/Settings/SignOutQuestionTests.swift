@@ -42,7 +42,8 @@ struct SignOutQuestionTests {
     }
 
     /// Sign Out puts Cancel first, as every question of the app does (Delete message, Block), and Cancel stays the
-    /// Return key's safe default (B-78).
+    /// Return key's safe default (B-78); its red Sign Out takes the account departures' shared width, so Cancel stands
+    /// where Sign Out of All Devices' consent puts its own.
     @Test func signOutLeadsWithCancelAsTheDefault() {
         // Arrange
         let signOut = AppCopy.signOutQuestion("@ada:example.org", risk: nil)
@@ -59,6 +60,7 @@ struct SignOutQuestionTests {
         // Assert
         #expect(destructive.buttons.map(\.title) == ["Cancel", "Sign Out"])
         #expect(destructive.buttons.map(\.style) == [.outlined, .destructive])
+        #expect(signOut.confirmSpan == .accountDeparture)
         #expect(destructive.confirmButton?.keyEquivalent.isEmpty == true)
         #expect(destructive.cancelButton?.keyEquivalent == "\r")
         #expect(answers == [.cancel, .cancel])

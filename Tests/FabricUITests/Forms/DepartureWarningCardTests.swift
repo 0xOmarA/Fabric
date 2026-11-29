@@ -3,6 +3,7 @@ import FabricAccount
 import FabricCore
 import FabricPlatform
 import FabricPresentation
+import FabricStrings
 @testable import FabricUI
 import SwiftUI
 import Testing
@@ -53,7 +54,9 @@ struct DepartureWarningCardTests {
         // Act
         let cancel = try #require(prompt.cancelButton)
         let questionCancel = cancel.alignmentRect(forFrame: cancel.frame).width
-        let widths = try await Self.buttonWidths(of: facts)
+        let consent = try Self.fitted(facts)
+        defer { consent.close() }
+        let widths = consent.contentView.map { Self.buttonFaces(in: $0).mapValues(\.width) } ?? [:]
         let consentCancel = widths["Cancel"]
 
         // Assert
@@ -61,37 +64,85 @@ struct DepartureWarningCardTests {
         #expect(consentCancel.map { abs($0 - questionCancel) <= 0.5 } == true, "the consent's buttons \(widths), the question's Cancel \(questionCancel) pt")
     }
 
-    /// The widths of the hosted consent's buttons, by name, as an assistive tool reads their frames.
-    static func buttonWidths(of facts: DepartureConsentFacts) async throws -> [String: CGFloat] {
-        var widths: [String: CGFloat] = [:]
-        try await hosted(facts) { node in
-            if node.role == "AXButton", let width = node.frame?.width, !node.label.isEmpty {
-                widths[node.label] = width
-            }
+    /// Sign Out's question and the Sign Out of All Devices consent beside it put Cancel at one place, as far from the
+    /// sheet's trailing edge, and their red buttons at one width (B-78: Cancel sat at x 433 in one and 337.5 in the
+    /// other, so a click at the first sheet's Cancel landed on the second's Sign Out of All Devices).
+    @Test func theConsentsCancelStandsWhereTheSignOutQuestionsDoes() async throws {
+        // Arrange
+        let facts = DepartureConsentFacts(action: .signOutOfAllDevices, user: "@noor:example.org", offersErasure: false, keysAtRisk: nil)
+        let question = PromptQuestion(
+            title: "Sign out of @noor:example.org?", detail: "This Mac's conversations and keys for this account are removed.",
+            confirm: DepartureAnswerRow.signOutTitle, cancel: "Cancel", destructive: true, defaultButton: .cancel, confirmSpan: .accountDeparture)
+        let prompt = PromptSheet(question: question)
+        let questionWindow = SheetPointerTests.laidOut(prompt.window)
+        let consentWindow = try Self.fitted(facts)
+        defer {
+            questionWindow.close()
+            consentWindow.close()
         }
-        return widths
+
+        // Act
+        let inQuestion = Self.answerRow(in: questionWindow, destructive: DepartureAnswerRow.signOutTitle)
+        let inConsent = Self.answerRow(in: consentWindow, destructive: L10n.departureSignOutAllButton())
+
+        // Assert
+        let questionRow = try #require(inQuestion, "the question's Cancel and Sign Out")
+        let consentRow = try #require(inConsent, "the consent's Cancel and Sign Out of All Devices")
+        #expect(abs(questionRow.cancelFromTrailing - consentRow.cancelFromTrailing) <= 1, "\(questionRow) against \(consentRow)")
+        #expect(abs(questionRow.destructiveWidth - consentRow.destructiveWidth) <= 0.5, "\(questionRow) against \(consentRow)")
     }
 
-    /// Walks the hosted consent of `facts` as an assistive tool, once SwiftUI built its tree.
-    static func hosted(_ facts: DepartureConsentFacts, visit: (AccessibilityElement) -> Void) async throws {
+    /// Where a sheet's answer row stands: Cancel's leading edge from the window's trailing edge, and the red button's width.
+    struct AnswerRow: CustomStringConvertible {
+        /// Cancel's leading edge, measured from the window's trailing edge.
+        let cancelFromTrailing: CGFloat
+        /// The destructive button's width.
+        let destructiveWidth: CGFloat
+        /// Every button face found, by title.
+        let faces: [String: CGRect]
+        /// The row in words.
+        var description: String { "Cancel \(cancelFromTrailing) pt from the trailing edge, the red button \(destructiveWidth) pt (\(faces))" }
+    }
+
+    /// The answer row of `window`: its dialog buttons' drawn faces, found by title among its views.
+    static func answerRow(in window: NSWindow, destructive: String) -> AnswerRow? {
+        guard let content = window.contentView else { return nil }
+        content.layoutSubtreeIfNeeded()
+        let faces = Self.buttonFaces(in: content)
+        guard let cancel = faces["Cancel"], let red = faces[destructive] else {
+            return nil
+        }
+        return AnswerRow(cancelFromTrailing: content.bounds.width - cancel.minX, destructiveWidth: red.width, faces: faces)
+    }
+
+    /// Every dialog button under `root`, by title: its drawn face (alignment rect) in `root`'s coordinates.
+    static func buttonFaces(in root: NSView) -> [String: CGRect] {
+        var faces: [String: CGRect] = [:]
+        var remaining = root.subviews
+        while let view = remaining.popLast() {
+            if let button = view as? FormButton {
+                faces[button.title] = button.convert(button.alignmentRect(forFrame: button.frame).offsetBy(dx: -button.frame.minX, dy: -button.frame.minY), to: root)
+            }
+            remaining.append(contentsOf: view.subviews)
+        }
+        return faces
+    }
+
+    /// The consent of `facts` in a window of its own fitted size, as the sheet takes it.
+    static func fitted(_ facts: DepartureConsentFacts) throws -> NSWindow {
         let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
         let form = AccountFormFacts(
             account: account, server: "example.org", displayName: "Noor", nameEditable: true, showOnline: true, shareTimeZone: nil, contacts: nil,
             password: .change, signOut: true, createAccount: false, signOutAll: true, deactivate: false)
         let model = AccountFormModel(facts: form) { _ in }
         model.showDepartureSheet(.asking(facts))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
+        let host = NSHostingView(rootView: AccountDepartureSheet(model: model))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: AccountDepartureSheet(model: model).frame(width: 520, height: 600))
+        window.contentView = host
+        window.setContentSize(host.fittingSize)
         window.layoutIfNeeded()
-        defer { window.close() }
-        guard await VerificationStepsAccessibilityTests.treesBuilt(in: window), let root = AccessibilityElement(window) else {
-            return
-        }
-        SuiteDriverCommands.walk([root], depth: 40) { node in
-            visit(node.element)
-            return true
-        }
+        return window
     }
 
     /// Every text the hosted consent of `facts` gives an assistive tool, once SwiftUI built its tree.

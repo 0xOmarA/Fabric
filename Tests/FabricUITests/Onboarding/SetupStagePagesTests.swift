@@ -432,7 +432,7 @@ struct SetupStagePagesTests {
         let backend = ScriptedReauthBackend { () async throws(ReauthFailure) -> ReauthOutcome in throw .signIn(.wrongCredentials) }
         let options = SignInOptions(try AuthFixtures.oauthProfile(createsAccounts: false, deviceGrant: false, legacy: [LoginFlow(type: .password)]))
         let model = ReauthenticationModel(backend: backend, options: options)
-        let controller = SetupReauthenticationController(model: model, options: .fixed(.standard)) {}
+        let controller = SetupReauthenticationController(model: model, options: .fixed(.standard), account: "@noor:example.org") {}
         let window = SetupFlowHarness.window(showing: controller.view)
 
         // Act
@@ -473,10 +473,10 @@ struct SetupStagePagesTests {
         let backend = ScriptedReauthBackend { () async throws(ReauthFailure) -> ReauthOutcome in throw .signIn(.wrongCredentials) }
         let model = ReauthenticationModel(backend: backend, options: SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password)])))
         var closes = 0
-        let controller = SetupReauthenticationController(model: model, options: .fixed(.standard)) { closes += 1 }
+        let controller = SetupReauthenticationController(model: model, options: .fixed(.standard), account: "@noor:example.org") { closes += 1 }
         let window = SetupFlowHarness.window(showing: controller.view)
         let none = SignInOptions(AuthFixtures.legacyProfile([]))
-        let bare = SetupReauthPages.page(.choosing(nil), options: none, server: Self.server, context: SetupContext(serverName: "example.org"), attempt: nil, closes: true)
+        let bare = SetupReauthPages.page(.choosing(nil), options: none, server: Self.server, context: SetupContext(serverName: "example.org"), attempt: nil, closes: true, account: "@noor:example.org")
 
         // Act
         controller.pageView.onEdit(.password, "correct horse")

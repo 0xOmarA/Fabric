@@ -1081,6 +1081,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The About panel's version line: the app's version, then its build in parentheses.
     case aboutVersion
 
+    /// About Fabric's link that opens the notices of the typeface, emoji data and call framework Fabric ships (C-419).
+    case aboutAcknowledgements
+
+    /// The title of the window of the notices of what Fabric ships that others made.
+    case aboutAcknowledgementsTitle
+
     /// Application menu item that opens Settings.
     case menuSettings
 
@@ -7092,6 +7098,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Name of a navigation command in the menu and Keyboard Shortcuts.
     case shortcutMessagesTab
 
+    /// Name of a navigation command in the menu and Keyboard Shortcuts: the conversation's Threads tab, named apart from View › Threads (N28M-22).
+    case shortcutThreadsTab
+
     /// Name of a navigation command in the menu and Keyboard Shortcuts.
     case shortcutPinsTab
 
@@ -9622,6 +9631,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
                 .literal(")"),
             ])
+        case .aboutAcknowledgements:
+            return L10nTemplate(segments: [
+                .literal("Acknowledgements…"),
+            ])
+        case .aboutAcknowledgementsTitle:
+            return L10nTemplate(segments: [
+                .literal("Acknowledgements"),
+            ])
         case .menuSettings:
             return L10nTemplate(segments: [
                 .literal("Settings…"),
@@ -10847,7 +10864,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .roomAdminPolicyRow:
             return L10nTemplate(segments: [
-                .literal("Policy server"),
+                .literal("Server"),
             ])
         case .roomAdminPolicyNone:
             return L10nTemplate(segments: [
@@ -18433,6 +18450,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Messages Tab"),
             ])
+        case .shortcutThreadsTab:
+            return L10nTemplate(segments: [
+                .literal("Threads Tab"),
+            ])
         case .shortcutPinsTab:
             return L10nTemplate(segments: [
                 .literal("Pins Tab"),
@@ -23245,6 +23266,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func aboutVersion(version: String, build: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.aboutVersion, arguments: [.plain(version), .plain(build)])
+    }
+
+    /// About Fabric's link that opens the notices of the typeface, emoji data and call framework Fabric ships (C-419).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func aboutAcknowledgements(resolver: L10nResolver = .main) -> String {
+        resolver.render(.aboutAcknowledgements, arguments: [])
+    }
+
+    /// The title of the window of the notices of what Fabric ships that others made.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func aboutAcknowledgementsTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.aboutAcknowledgementsTitle, arguments: [])
     }
 
     /// Application menu item that opens Settings.
@@ -39842,6 +39879,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutMessagesTab(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutMessagesTab, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts: the conversation's Threads tab, named apart from View › Threads (N28M-22).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutThreadsTab(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutThreadsTab, arguments: [])
     }
 
     /// Name of a navigation command in the menu and Keyboard Shortcuts.

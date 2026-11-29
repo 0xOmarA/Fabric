@@ -1163,6 +1163,12 @@
 /* @args version:text, build:text */
 "aboutVersion" = "Version %1$@ (%2$@)";
 
+/* About Fabric's link that opens the notices of the typeface, emoji data and call framework Fabric ships (C-419). */
+"aboutAcknowledgements" = "Acknowledgements…";
+
+/* The title of the window of the notices of what Fabric ships that others made. */
+"aboutAcknowledgementsTitle" = "Acknowledgements";
+
 /* Application menu item that opens Settings. */
 "menuSettings" = "Settings…";
 
@@ -2057,7 +2063,7 @@
 "roomAdminPolicyTitle" = "Policy Server";
 
 /* The label of the policy server row. */
-"roomAdminPolicyRow" = "Policy server";
+"roomAdminPolicyRow" = "Server";
 
 /* The policy server row's value when the conversation names none. */
 "roomAdminPolicyNone" = "None";
@@ -7607,6 +7613,9 @@
 
 /* Name of a navigation command in the menu and Keyboard Shortcuts. */
 "shortcutMessagesTab" = "Messages Tab";
+
+/* Name of a navigation command in the menu and Keyboard Shortcuts: the conversation's Threads tab, named apart from View › Threads (N28M-22). */
+"shortcutThreadsTab" = "Threads Tab";
 
 /* Name of a navigation command in the menu and Keyboard Shortcuts. */
 "shortcutPinsTab" = "Pins Tab";

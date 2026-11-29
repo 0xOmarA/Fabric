@@ -295,6 +295,16 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
         perform(.scanQR(bytes))
     }
 
+    /// Whether the sheet says the camera cannot be used: only while the person chooses how to verify, where comparing
+    /// emoji is the way on; once they took it, or the check ended, the notice is left behind with its step (N28L-25: the
+    /// finished sheet still told them to compare emoji under its Verified.).
+    package var showsCameraProblem: Bool {
+        guard case .failed = state.camera, case .choosingMethod = state.step else {
+            return false
+        }
+        return true
+    }
+
     /// The camera could not be used: closes it, and the sheet says why.
     package func cameraFailed(_ problem: CameraScanFailure) {
         move(to: VerificationSheetState(step: state.step, pending: state.pending, notice: state.notice, camera: .failed(problem), subject: state.subject))

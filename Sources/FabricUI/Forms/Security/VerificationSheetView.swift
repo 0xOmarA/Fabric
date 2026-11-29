@@ -69,7 +69,7 @@ struct VerificationSheetView: View {
         if let notice = model.state.notice {
             NoticeRow(text: VerificationCopy.notice(notice))
         }
-        if case .failed = model.state.camera {
+        if model.showsCameraProblem {
             NoticeRow(text: VerificationCopy.cameraProblem)
         }
     }

@@ -278,7 +278,7 @@ struct FirstClickInventoryTests {
     /// button act on the first click from another app (`FirstClickReachesOthersTests` measures it), so every button is a
     /// decision: a new one changes its file's count and fails here until the table says why it may take that click.
     static let swiftUIButtons: [String: (buttons: Int, refusing: Int, reason: String)] = [
-        "AccountDepartureSheet.swift": (10, 3, "Sign Out of All Devices or Deactivate, the guest's Continue and Create New refuse; Cancel, Cancel Request, OK and Done take it"),
+        "AccountDepartureSheet.swift": (8, 2, "the guest's Continue and Create New refuse; Cancel Request, OK and Done take it; the consent's Cancel and its Sign Out of All Devices or Deactivate are the window's own dialog buttons (B-78), the destructive one refusing the first click"),
         "AccountForm.swift": (10, 5, "Sign Out or Remove Guest, Sign Out of All Devices, Deactivate, the password's Continue and Create Account refuse; Change Password…, Manage Account…, Try Again, Done and Cancel take it"),
         "AddContactSheet.swift": (5, 1, "the sheet's default button (send the code, verify the address others find you by) refuses; Add Email, Add Phone, Cancel and Resend take it"),
         "AgentActivitySheet.swift": (9, 0, "Show Activity, Remove (asks first), Clear History (asks first), Done, Show More (under the rows, and beside a search that matched nothing yet), Try Again and the system dialog's buttons: none acts for others"),

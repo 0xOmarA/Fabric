@@ -121,8 +121,18 @@ package enum FormKit {
 
     /// A confirm dialog's filled primary button of `style` (green or destructive): `dialogButton`'s size with
     /// `dialogFilledFont`.
-    package static func dialogFilledButton(_ title: String, style: ContentButtonStyle) -> FormButton {
-        button(title, style: style, height: dialogButtonHeight, minimumWidth: dialogButtonMinimumWidth, font: dialogFilledFont)
+    package static func dialogFilledButton(_ title: String, style: ContentButtonStyle, minimumWidth: CGFloat = 0) -> FormButton {
+        button(title, style: style, height: dialogButtonHeight, minimumWidth: max(minimumWidth, dialogButtonMinimumWidth), font: dialogFilledFont)
+    }
+
+    /// The width an outlined dialog footer button takes for `title`: its title's, at least the footer's least.
+    package static func dialogWidth(_ title: String, style: ContentButtonStyle) -> CGFloat {
+        max(dialogButtonMinimumWidth, FormButton(title: title, style: style, font: dialogButtonFont).intrinsicContentSize.width)
+    }
+
+    /// The width a filled dialog footer button of `style` takes for `title`: its title's, at least the footer's least.
+    package static func dialogFilledWidth(_ title: String, style: ContentButtonStyle) -> CGFloat {
+        max(dialogButtonMinimumWidth, FormButton(title: title, style: style, font: dialogFilledFont).intrinsicContentSize.width)
     }
 
     /// A content button of `style` ([C67]) at `height`, wide enough for its title and at least `minimumWidth`, its title

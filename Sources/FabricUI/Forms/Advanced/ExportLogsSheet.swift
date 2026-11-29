@@ -33,16 +33,19 @@ package final class ExportLogsSheet: FormSheetHostingController<AnyView> {
         self.close = close
         self.report = report
         closeButton = button
+        // The title is drawn at the sheet's head and the save button joins Close at the trailing end (C-137: the sheet had
+        // no drawn title and read action first, Save Report… above the words it acts on).
         let shell = SheetShell(purpose.title, size: .logExport) {
-            EmptyView()
+            PrefsText(purpose.title, role: .sheetTitle, colour: .fixed(.bodyText))
         } close: {
             EmptyView()
         } content: {
-            LogExportRows(model: model, chooser: chooser, purpose: purpose, report: report)
+            LogExportRows(model: model, chooser: chooser, purpose: purpose, report: report, actionInFooter: true)
                 .padding(.vertical, SheetShellMetrics.exportRowInset)
         } footer: {
             NativeFormControl(size: SheetShellMetrics.exportCloseSize, make: { button }, update: { _ in })
                 .frame(width: SheetShellMetrics.exportCloseSize.width, height: SheetShellMetrics.exportCloseSize.height)
+            LogExportFooterAction(model: model, chooser: chooser, purpose: purpose)
         }
         super.init(rootView: AnyView(shell), title: purpose.title)
         button.target = self

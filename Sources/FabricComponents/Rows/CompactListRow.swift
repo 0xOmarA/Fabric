@@ -27,6 +27,11 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
     /// The recipient name's measured font size.
     package static let recipientTitleSize: CGFloat = 14
 
+    /// The recipient row's leading and trailing inset.
+    package static let recipientInset: CGFloat = 8
+    /// The gap between a recipient's name and address.
+    package static let recipientGap: CGFloat = 6
+
     /// The shared picture size across these compact people and suggestion rows.
     package static let pictureSide: CGFloat = 20
     /// The completion row's leading and trailing gutters.
@@ -49,7 +54,7 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
         case .poll: (12, 12)
         case .reaction(let scroller): (14, 14 + scroller)
         case .receipt(let scroller): (4, 8 + scroller)
-        case .recipient: (8, 8)
+        case .recipient: (Self.recipientInset, Self.recipientInset)
         case .completion: (Self.completionInset, Self.completionInset)
         case .sharedConversation: (DetailsRowMetrics.rowInset, DetailsRowMetrics.rowInset)
         }
@@ -129,7 +134,7 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
         case .recipient:
             titleHeight = 20
             detailHeight = 17
-            gap = 6
+            gap = Self.recipientGap
             let inner = max(width - (detailWidth == nil ? 0 : gap), 0)
             let addressShare = min(detailWidth ?? 0, (inner / 3).rounded(.down))
             titleMeasure = min(titleWidth, inner - addressShare)
@@ -274,6 +279,14 @@ package final class CompactListRowView: NSView {
         label.isHidden = value.isEmpty
         label.setAccessibilityElement(false)
         return label
+    }
+
+    /// The width a recipient row needs to show its name and its address whole: its insets, its picture and the gaps
+    /// around the two labels (C-81 A45: two people of one long name were told apart only by addresses cut short).
+    package var recipientFittingWidth: CGFloat {
+        let picture = leading == nil ? 0 : variant.leadingSide + CompactListRowVariant.completionGap
+        let address = detail.isHidden ? 0 : CompactListRowVariant.recipientGap + nativeLabelWidth(of: detail)
+        return 2 * CompactListRowVariant.recipientInset + picture + nativeLabelWidth(of: title) + address
     }
 
     /// Measures the untruncated text with its final attributes and reserves the cell's drawing insets.

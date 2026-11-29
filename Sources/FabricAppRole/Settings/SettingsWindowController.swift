@@ -224,7 +224,7 @@ final class SettingsWindow: NSWindow, ShortcutWindowDispatching {
     /// ends first, so an operation it waits on (leaving the identity server while the server unbinds) is never closed
     /// away with nothing to say how it ended (C-183: VoiceOver's press on the header's close took both down).
     override func performClose(_ sender: Any?) {
-        if attachedSheet != nil {
+        if attachedSheet != nil || (contentViewController as? SettingsModalController)?.sheetIsOver == true {
             return
         }
         if let delegate, delegate.windowShouldClose?(self) == false {

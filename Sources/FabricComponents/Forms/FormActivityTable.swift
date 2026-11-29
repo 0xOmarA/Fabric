@@ -29,6 +29,22 @@ nonisolated package enum FormActivityTableLayout {
     package static let reservedHeight = bodyHeight + headerHeight
     /// The space before the scoped status or refusal.
     fileprivate static let noticeGap: CGFloat = 12
+    /// The first five columns (Time, App, Account, Action, Conversation), each holding its usual words in 13 pt; Result
+    /// takes the remaining width (N28L-23: at 100, 88, 128, 104 and 92 in 15 pt the time lost its year and time of day,
+    /// Action and a refusal's reason were cut).
+    package static let columns: [CGFloat] = [140, 80, 120, 108, 84]
+    /// The column naming the account, a Matrix ID.
+    package static let accountColumn = 2
+    /// The column naming the row's place (Conversation), which opens it.
+    package static let placeColumn = 4
+    /// The space between two columns.
+    package static let columnGap: CGFloat = 8
+
+    /// Result's width in a table `width` wide: what the shown fixed columns and their gaps leave.
+    package static func resultWidth(in width: CGFloat, showingAccount: Bool) -> CGFloat {
+        let shown = columns.indices.filter { showingAccount || $0 != accountColumn }
+        return width - shown.map { columns[$0] }.reduce(0, +) - CGFloat(shown.count) * columnGap
+    }
 }
 
 /// What a cell of the activity table is, for the caller's typography: a column heading, a value, or a value that opens
@@ -66,15 +82,19 @@ package struct FormActivityTable<Row: Identifiable, Cell: View, Reset: View, Mor
     private let open: (Row) -> (() -> Void)?
     /// The open action's name, for its menu item, help and VoiceOver.
     private let openTitle: String
+    /// Whether the Account column shows: a table whose rows all name one account leaves it out, since it would repeat
+    /// the same Matrix ID down every row; VoiceOver still reads it.
+    private let showsAccount: Bool
 
     /// A fixed column layout with a scrolling body and caller-supplied data and actions.
     package init(
         headings: [String], rows: [Row], rule: Color, hasMore: Bool, values: @escaping (Row) -> [String]?, accessibleRow: @escaping (Row) -> String,
-        open: @escaping (Row) -> (() -> Void)? = { _ in nil }, openTitle: String = "",
+        open: @escaping (Row) -> (() -> Void)? = { _ in nil }, openTitle: String = "", showsAccount: Bool = true,
         @ViewBuilder cell: @escaping (String, FormActivityCell) -> Cell, @ViewBuilder reset: () -> Reset, @ViewBuilder more: () -> More
     ) {
         self.open = open
         self.openTitle = openTitle
+        self.showsAccount = showsAccount
         self.headings = headings
         self.rows = rows
         self.rule = rule
@@ -125,23 +145,26 @@ package struct FormActivityTable<Row: Identifiable, Cell: View, Reset: View, Mor
         .modifier(FormActivityRowOpen(title: openTitle, open: open))
     }
 
-    /// Every cell keeps to one line, so a row is one line high whatever it holds (V1N-4: a Matrix ID broke mid-word
-    /// and an app's name wrapped, two lines a row): what does not fit ends in "…", in the middle for the Account column's
-    /// Matrix ID so its server stays readable, and the whole text shows on hover; VoiceOver reads the whole row.
-    /// Result uses the remainder.
+    /// Every fixed column keeps to one line, so a Matrix ID or an app's name never makes its row two lines high (V1N-4:
+    /// a Matrix ID broke mid-word and an app's name wrapped): what does not fit ends in "…", in the middle for the
+    /// Account column's Matrix ID so its server stays readable, and the whole text shows on hover. Result takes the
+    /// remainder and wraps at its words, so a refusal's reason, what the log is opened for, is read whole (N28L-23).
+    /// VoiceOver reads the whole row.
     private func cells(_ texts: [String], heading: Bool, open: (() -> Void)? = nil) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Metrics.columnGap) {
-            ForEach(texts.indices, id: \.self) { index in
-                let width = Metrics.columns.indices.contains(index) ? Metrics.columns[index] : nil
+        HStack(alignment: .firstTextBaseline, spacing: FormActivityTableLayout.columnGap) {
+            ForEach(texts.indices.filter { showsAccount || $0 != FormActivityTableLayout.accountColumn }, id: \.self) { index in
+                let columns = FormActivityTableLayout.columns
+                let width = columns.indices.contains(index) ? columns[index] : nil
                 Group {
-                    if let open, index == Metrics.placeColumn {
+                    if let open, index == FormActivityTableLayout.placeColumn {
                         Button(action: open) { cell(texts[index], .link) }.buttonStyle(.plain).help(openTitle)
                     } else {
                         cell(texts[index], heading ? .heading : .value).help(heading ? "" : texts[index])
                     }
                 }
-                    .lineLimit(1)
-                    .truncationMode(index == Metrics.accountColumn ? .middle : .tail)
+                    .lineLimit(width == nil ? nil : 1)
+                    .truncationMode(index == FormActivityTableLayout.accountColumn ? .middle : .tail)
+                    .fixedSize(horizontal: false, vertical: width == nil)
                     .frame(width: width, alignment: .leading)
                     .frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
             }
@@ -155,16 +178,8 @@ package struct FormActivityTable<Row: Identifiable, Cell: View, Reset: View, Mor
 
     /// The table placement in DESIGN 3.24.13.
     private enum Metrics {
-        /// The first five columns, with the result in the remaining width.
-        static var columns: [CGFloat] { [100, 88, 128, 104, 92] }
-        /// The column naming the account, a Matrix ID.
-        static var accountColumn: Int { 2 }
-        /// The column naming the row's place (Conversation), which opens it.
-        static var placeColumn: Int { 4 }
         /// The space above and below body text.
         static var rowInset: CGFloat { 6 }
-        /// The space between two columns.
-        static var columnGap: CGFloat { 8 }
         /// The thickness of a row's separator.
         static var ruleWidth: CGFloat { 1 }
         /// The space between the last row and the pagination button.

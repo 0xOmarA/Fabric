@@ -227,6 +227,27 @@ struct MainMenuTests {
         #expect(unanswered == [], "\(unanswered)")
     }
 
+    /// No menu shows two items of one title: two commands named alike read as one listed twice, and only the key tells
+    /// them apart (N28M-22: View showed "Threads" for the Threads view, ⇧⌘T, and again for the conversation's Threads tab,
+    /// ⌃2, beside Messages Tab, Pins Tab and Files Tab). Fails if a menu's shown items repeat a title.
+    @Test func noMenuShowsTwoItemsOfOneTitle() {
+        // Arrange
+        let bar = MainMenuBuilder.build(bindings: ShortcutBindings())
+
+        // Act
+        for menu in bar.menu.items.compactMap(\.submenu) {
+            bar.menuNeedsUpdate(menu)
+        }
+        let menus = [bar.menu] + Self.items(of: bar.menu).compactMap(\.submenu)
+        let repeated = menus.flatMap { menu -> [String] in
+            let titles = menu.items.filter { !$0.isHidden && !$0.isSeparatorItem && !$0.title.isEmpty }.map(\.title)
+            return Dictionary(grouping: titles) { $0 }.filter { $0.value.count > 1 }.keys.map { "\(menu.title) › \($0)" }
+        }.sorted()
+
+        // Assert
+        #expect(repeated == [], "\(repeated)")
+    }
+
     /// Every trace of `menus`, depth first.
     static func traces(of menus: [MenuSpec]) -> [MenuTrace] {
         menus.flatMap { menu in

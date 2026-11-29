@@ -220,7 +220,9 @@ extension MainWindowController {
             return RoomAdminPermissionEdit(title: line.title, target: target, current: line.level, choices: allowed)
         }
         let edit = #selector(RoomAdminActions.fire(_:))
-        let rows: [SettingsRow] = [.heading(title: L10n.roomAdminPermissionsTitle(), action: changeable.isEmpty ? nil : edit)] + policies.map { line in
+        // The heading stands above the card as every administration section's does, and the card's action is its last
+        // row, as the others put theirs (N28L-28: Permissions alone drew its heading inside its card).
+        var rows: [SettingsRow] = policies.map { line -> SettingsRow in
             let value: String
             if line.explanation != nil {
                 value = FormsCopy.mixedPermission
@@ -231,13 +233,16 @@ extension MainWindowController {
             }
             return .pair(label: line.title, value: value, explanation: line.explanation)
         }
+        if !changeable.isEmpty {
+            rows.append(.action(symbol: nil, title: FormsCopy.editPermissions, action: edit))
+        }
         let handlers: [@MainActor () -> Void] = changeable.isEmpty ? [] : [
             { [weak self, weak tab, weak session] in
                 guard let self, let tab, let session else { return }
                 self.askWhichPermission(changeable, permissions: permissions, tab: tab, room: room, session: session)
             }
         ]
-        let permissionsCard = adminCard(L10n.roomAdminPermissionsTitle(), rows: rows, handlers: handlers, actions: actions, headingInCard: true)
+        let permissionsCard = adminCard(L10n.roomAdminPermissionsTitle(), rows: rows, handlers: handlers, actions: actions)
         var roleRows: [SettingsRow] = []
         var roleHandlers: [@MainActor () -> Void] = []
         // A version 12 room's creators stand above every level and are never in the list: they show first, as admins no
@@ -848,7 +853,7 @@ extension MainWindowController {
     /// A card titled `title` of `rows`, each Edit, Change, Remove or Add of it running the next of `handlers` in order.
     func adminCard(
         _ title: String, rows: [SettingsRow], handlers: [@MainActor () -> Void], actions: RoomAdminActions, readOnly: Bool = false,
-        footer: NSView? = nil, headingInCard: Bool = false
+        footer: NSView? = nil
     ) -> NSView {
         let card = SettingsCardView(rows: rows, target: actions, readOnly: readOnly)
         card.setAccessibilityLabel(title)
@@ -856,7 +861,6 @@ extension MainWindowController {
         for (button, handler) in zip(buttons, handlers) {
             button.tag = actions.add(handler)
         }
-        guard !headingInCard else { return card }
         let heading = FormKit.label(title, font: FabricFont.font(size: AppKitSettingsCardSection.titleSize, weight: .bold, design: .standard), ink: .bodyText)
         return AppKitSettingsCardSection.make(title: heading, card: card, footer: footer)
     }

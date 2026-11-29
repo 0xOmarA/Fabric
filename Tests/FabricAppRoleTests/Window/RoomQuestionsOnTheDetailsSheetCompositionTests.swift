@@ -53,7 +53,7 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
 
         // Act
         var asked: [String: Bool] = [:]
-        asked["permission"] = try Self.asksOnTheDetails(open) { try Self.press(FormsCopy.edit, in: L10n.roomAdminPermissionsTitle(), of: tab) }
+        asked["permission"] = try Self.asksOnTheDetails(open) { try Self.press(FormsCopy.editPermissions, in: L10n.roomAdminPermissionsTitle(), of: tab) }
         asked["role"] = try Self.asksOnTheDetails(open) { try Self.press(L10n.roomAdminAddRole(), in: L10n.roomAdminRolesTitle(), of: tab) }
         asked["address"] = try Self.asksOnTheDetails(open) { try Self.press(FormsCopy.edit, in: L10n.roomAdminAddressesTitle(), of: tab) }
         asked["alternative"] = try Self.asksOnTheDetails(open) { try Self.press(L10n.roomAdminRemove(), in: L10n.roomAdminAddressesTitle(), of: tab) }
@@ -65,7 +65,9 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
         #expect(asked == ["permission": true, "role": true, "address": true, "alternative": true], "\(asked)")
     }
 
-    /// All ten policies share a compact card with one Edit action and the two levels remain in the Mixed row's help.
+    /// All ten policies share a compact card with one Edit Permissions… action, its last row, under the section's heading
+    /// as every administration card stands (N28L-28: the heading was drawn inside this card alone), and the two levels
+    /// remain in the Mixed row's help.
     @Test func permissionOverviewShowsTenMeasuredPoliciesAndOneEdit() async throws {
         // Arrange
         let levels = SceneState(
@@ -78,9 +80,15 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
         // Act
         tab.view.layoutSubtreeIfNeeded()
         let list = try #require(card.subviews.compactMap { $0 as? NSStackView }.first)
-        let rows = list.arrangedSubviews.filter { $0.accessibilityLabel()?.isEmpty == false }
+        let rows = list.arrangedSubviews.filter { $0.accessibilityLabel()?.isEmpty == false && $0.accessibilityLabel() != FormsCopy.editPermissions }
+        let inCard = ServerACLCardsCompositionTests.words(in: card)
+        let section = tab.appendix.flatMap { [$0] + ServerACLCardsCompositionTests.descendants(of: $0) }.compactMap { $0 as? NSStackView }
+            .first { $0.arrangedSubviews.contains { $0 === card } }
+        let aboveCard = section.map { stack in
+            stack.arrangedSubviews.filter { $0 !== card }.flatMap { [($0 as? NSTextField)?.stringValue].compactMap(\.self) + ServerACLCardsCompositionTests.words(in: $0) }
+        } ?? []
         let mixed = rows.first { $0.accessibilityLabel()?.hasPrefix(FormsCopy.permissionNameAndPhoto) == true }
-        let edits = MemberMenuCompositionTests.descendants(of: card).compactMap { $0 as? NSButton }.filter { $0.title == FormsCopy.edit }
+        let edits = MemberMenuCompositionTests.descendants(of: card).compactMap { $0 as? NSButton }.filter { $0.title == FormsCopy.editPermissions }
         let startsOnDetails = Self.asksOnTheDetails(open) { edits.first?.performClick(nil) }
         let offered = open.scene.prompts.optionQuestions.last
         await open.close()
@@ -91,6 +99,8 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
         #expect(mixed?.accessibilityLabel()?.contains("Mixed") == true)
         #expect(mixed?.toolTip?.contains("Name:") == true && mixed?.toolTip?.contains("Photo:") == true)
         #expect(edits.count == 1 && startsOnDetails)
+        #expect(!inCard.contains(L10n.roomAdminPermissionsTitle()), "the card draws its heading inside: \(inCard)")
+        #expect(aboveCard.contains(L10n.roomAdminPermissionsTitle()), "no heading above the card")
         #expect(offered?.question.chooserWidth == 520 && offered?.options.contains(L10n.roomAdminSendMessages()) == true)
     }
 

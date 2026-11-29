@@ -32,6 +32,35 @@ struct SettingsDeviceFactsGalleryTests {
         #expect(opened == [.camera, .microphone])
     }
 
+    /// Mistake: Clear Media Cache… offered at 0 bytes (C-275): an empty cache says it uses 0 bytes and offers nothing to
+    /// clear; one that holds bytes keeps the button.
+    @Test func anEmptyMediaCacheOffersNothingToClear() throws {
+        // Arrange
+        DrawnTextReader.enable()
+        let account = StoragePanePressTests.ava
+        let empty = SettingsLocalModel(values: .standard, actions: .inert)
+        empty.show(SettingsMachineFacts(cameras: [], camera: .allowed, microphone: .allowed, mediaCache: .measured(0)))
+        let full = SettingsLocalModel(values: .standard, actions: .inert)
+        full.show(SettingsMachineFacts(cameras: [], camera: .allowed, microphone: .allowed, mediaCache: .measured(2_048)))
+
+        // Act
+        let emptyWindow = SettingsPressWindow(account: account, pane: .messagesAndMedia) { settings in
+            SettingsPaneViews.messagesAndMedia(empty, activity: .notOffered, settings: settings)
+        }
+        let emptyLabels = emptyWindow.labels()
+        emptyWindow.close()
+        let fullWindow = SettingsPressWindow(account: account, pane: .messagesAndMedia) { settings in
+            SettingsPaneViews.messagesAndMedia(full, activity: .notOffered, settings: settings)
+        }
+        let fullLabels = fullWindow.labels()
+        fullWindow.close()
+
+        // Assert
+        #expect(emptyLabels.contains { $0.contains(LocalPaneCopy.mediaCache(.measured(0))) }, "\(emptyLabels)")
+        #expect(!emptyLabels.contains(LocalPaneCopy.clearMediaCache), "\(emptyLabels)")
+        #expect(fullLabels.contains(LocalPaneCopy.clearMediaCache), "\(fullLabels)")
+    }
+
     /// A completed cache read leaves the settled capture permission rows and privacy button alone.
     @Test(arguments: DesignAppearance.allCases)
     func cacheCompletionPreservesTheCurrentCameraAndMicrophoneRows(appearance: DesignAppearance) {

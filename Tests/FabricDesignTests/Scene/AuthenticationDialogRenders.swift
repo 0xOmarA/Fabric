@@ -82,7 +82,7 @@ struct AuthenticationDialogRenders {
         let folder = try DesignRenders.folder(named: "authentication-dialogs")
         let options = try SetupRenderPages.oauth(createsAccounts: false, deviceGrant: false, legacy: [LoginFlow(type: .password)])
         let states: [(state: String, refused: Bool, said: String)] = [
-            ("sign-in-again", false, AuthCopy.reauthExplanation),
+            ("sign-in-again", false, AuthCopy.reauthExplanation(for: "@noor:example.org")),
             ("sign-in-again-refused", true, SetupCopy.wrongPassword),
         ]
         var written: [DialogSheetRender] = []
@@ -93,7 +93,7 @@ struct AuthenticationDialogRenders {
         for entry in states {
             for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
                 let model = ReauthenticationModel(backend: RefusingReauthentication(), options: options)
-                let controller = FormHosting.reauthentication(model, options: .fixed(.standard)) { closes.count += 1 }
+                let controller = FormHosting.reauthentication(model, options: .fixed(.standard), account: "@noor:example.org") { closes.count += 1 }
                 let page = try #require(controller as? SetupReauthenticationController)
                 if entry.refused {
                     page.pageView.onEdit(.password, "wrong")

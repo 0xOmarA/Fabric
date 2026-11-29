@@ -727,9 +727,9 @@ enum SetupSheetRenders {
                     legacy: .flows(LoginFlows(flows: [LoginFlow(type: .password)])))))
         var outputs: [SheetRender] = []
         let reauth = ReauthenticationModel(backend: RefusingReauthentication(), options: options)
-        outputs += try render(SetupReauthenticationController(model: reauth, options: .fixed(.standard)), state: "reauth", title: AuthCopy.reauthTitle, into: folder)
+        outputs += try render(SetupReauthenticationController(model: reauth, options: .fixed(.standard), account: "@noor:example.org"), state: "reauth", title: AuthCopy.reauthTitle, into: folder)
         let refused = ReauthenticationModel(backend: RefusingReauthentication(), options: options)
-        let refusedSheet = SetupReauthenticationController(model: refused, options: .fixed(.standard))
+        let refusedSheet = SetupReauthenticationController(model: refused, options: .fixed(.standard), account: "@noor:example.org")
         refusedSheet.pageView.onEdit(.password, "correct horse")
         refusedSheet.perform(.signInWithPassword)
         await refused.settled()

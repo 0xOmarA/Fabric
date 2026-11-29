@@ -217,12 +217,12 @@ struct ReauthenticationModelTests {
         // Act
         await model.awaitHeld(at: checking)
         let first = model.state
-        let firstLines = SetupReauthPages.page(first, options: Self.options, server: server, context: context, attempt: .password).parts
+        let firstLines = SetupReauthPages.page(first, options: Self.options, server: server, context: context, attempt: .password, account: "@noor:example.org").parts
             .compactMap(Self.status(of:))
         checking.open()
         await model.awaitHeld(at: retrying)
         let second = model.state
-        let secondLines = SetupReauthPages.page(second, options: Self.options, server: server, context: context, attempt: .password).parts
+        let secondLines = SetupReauthPages.page(second, options: Self.options, server: server, context: context, attempt: .password, account: "@noor:example.org").parts
             .compactMap(Self.status(of:))
         model.cancel()
         let cancelled = model.state

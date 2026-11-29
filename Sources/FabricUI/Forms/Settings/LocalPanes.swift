@@ -224,8 +224,10 @@ struct MessagesAndMediaPane: View {
                         set: { index in model.change { $0.downloadLimit = SettingsLocalPanes.limits[index] } }),
                     help: LocalPaneCopy.downloadHelp)
                 let clearing = model.facts.mediaCache == .clearing
+                // An empty cache offers nothing to clear (C-275: the button stayed at 0 bytes).
+                let empty = model.facts.mediaCache == .measured(0)
                 PrefsStatusLine(LocalPaneCopy.mediaCache(model.facts.mediaCache),
-                                button: PrefsButton(LocalPaneCopy.clearMediaCache, action: model.actions.clearMediaCache),
+                                button: empty ? nil : PrefsButton(LocalPaneCopy.clearMediaCache, action: model.actions.clearMediaCache),
                                 placement: .trailingWhenFits)
                     .disabled(clearing)
                 if model.facts.mediaCacheNotCleared, !clearing {

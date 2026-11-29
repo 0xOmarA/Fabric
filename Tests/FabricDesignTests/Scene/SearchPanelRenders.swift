@@ -11,7 +11,9 @@ import Foundation
 import Testing
 
 extension SearchRenders {
-    /// Captures recent and typed suggestions, explicit sender completion and an unsupported modifier notice.
+    /// Captures recent and typed suggestions, explicit sender completion and an unsupported modifier notice; the typed
+    /// query stays drawn in the toolbar's field above the panel, its editor's strip holding the query's ink (A47: the
+    /// critic pass painted the panel over the field and 'from:m' came out as a blank row).
     @Test func searchPanelRendersEveryState() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "search-panel")
@@ -81,6 +83,25 @@ extension SearchRenders {
             #expect(panels.count == 1, "\(output.sidecar.render)")
             #expect(panels.allSatisfy { $0.frame.width > 0 && $0.frame.height > 0 })
         }
+        let typed = outputs.filter { ["panel-typing-short", "panel-typing", "panel-from"].contains($0.sidecar.render.state) }
+        #expect(typed.count == 24)
+        for output in typed {
+            let editor = output.sidecar.views.first { $0.className.contains("SearchTokenFieldEditor") && $0.visibility == .shown }
+            let spread = editor.map { Self.inkSpread(in: $0.frame, of: output.criticPixels) } ?? 0
+            #expect(spread > 0.3, "\(output.sidecar.render): the query's strip spreads \(spread) in luminance")
+        }
+    }
+
+    /// The spread of luminance across `rect` of `pixels`: about 0 for a blank strip, large where text is drawn.
+    static func inkSpread(in rect: DesignRect, of pixels: RenderPixels) -> Double {
+        let scale = Double(pixels.scale)
+        let luminances = (Int(rect.y * scale)..<Int((rect.y + rect.height) * scale)).flatMap { y in
+            (Int(rect.x * scale)..<Int((rect.x + rect.width) * scale)).compactMap { x in pixels.colour(x: x, y: y)?.relativeLuminance }
+        }
+        guard let low = luminances.min(), let high = luminances.max() else {
+            return 0
+        }
+        return Double(high - low)
     }
 
     /// Captures a panel state at standard and increased contrast.

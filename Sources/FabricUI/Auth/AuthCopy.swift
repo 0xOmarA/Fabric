@@ -327,8 +327,6 @@ nonisolated package enum AuthCopy {
 
     /// Title of the re-authentication sheet, in sentence case as Slack's page titles are.
     package static let reauthTitle = "Sign in again"
-    /// Explanation on the re-authentication sheet.
-    package static let reauthExplanation = "The server ended this session. Your messages and keys stay on this Mac; sign in again as the same user."
     /// Reassures the person whose account is being reauthenticated and names its full Matrix ID.
     package static func reauthExplanation(for account: String) -> String {
         "The server ended this session. Your messages and keys stay on this Mac. Sign in again as \(account)."
@@ -336,8 +334,6 @@ nonisolated package enum AuthCopy {
 
     /// Result when the session resumed.
     package static let reauthResumed = "You are signed in again."
-    /// Result when the device was replaced.
-    package static let reauthReplaced = "The server no longer knows this device. Your old messages stay readable; sign in with a new device."
     /// Names the account whose retired device the sign-in has just explained.
     package static func reauthReplaced(for account: String) -> String {
         "The server no longer knows this device for \(account). Your old messages stay readable. Sign in with a new device."

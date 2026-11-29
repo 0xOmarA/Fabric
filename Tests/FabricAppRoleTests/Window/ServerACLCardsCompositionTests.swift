@@ -72,7 +72,8 @@ struct ServerACLCardsCompositionTests {
         try await open.recordedPayloads(of: SharedDocumentEditKind<UserDocuments>.self).map(\.edit.edit)
     }
 
-    /// An admin of a room without an ACL reads "No servers are blocked."; Block a Server… with the account's own server
+    /// An admin of a room without an ACL reads "No servers are blocked.", the card not repeating its section's heading
+    /// (N28L-28); Block a Server… with the account's own server
     /// says that it would remove the account's own server and asks and records nothing; with evil.example it asks
     /// "Block evil.example?" and records the guarded edit.
     @Test func blockingAServerAsksFirstAndTheOwnServerIsRefusedBeforeAnything() async throws {
@@ -99,6 +100,7 @@ struct ServerACLCardsCompositionTests {
 
         // Assert
         #expect(words.contains(L10n.roomAdminNoServersBlocked()), "\(words)")
+        #expect(!words.contains(L10n.roomAdminBlockedServersTitle()), "the card repeats its heading: \(words)")
         #expect(saidOwn == [L10n.roomAdminOwnServerShutOut()])
         #expect(askedOwn == 0)
         #expect(afterOwn.isEmpty)
@@ -193,6 +195,7 @@ struct ServerACLCardsCompositionTests {
         }
         let tab = try await Self.openSettings(of: open, until: L10n.roomAdminPolicyTitle())
         let card = try #require(Self.card(L10n.roomAdminPolicyTitle(), in: tab))
+        let cardWords = Self.words(in: card)
 
         // Act
         Self.button(L10n.roomAdminPolicySet(), in: card)?.performClick(nil)
@@ -215,6 +218,7 @@ struct ServerACLCardsCompositionTests {
         await open.close()
 
         // Assert
+        #expect(!cardWords.contains { $0.caseInsensitiveCompare(L10n.roomAdminPolicyTitle()) == .orderedSame }, "the card names its heading again: \(cardWords)")
         #expect(needsMember.0 == [L10n.roomAdminPolicyNeedsMember(server: "nobody.example")], "\(needsMember.0)")
         #expect(!needsMember.1)
         #expect(needsMember.2 == 0, "a well-known was read for a server with no joined user")

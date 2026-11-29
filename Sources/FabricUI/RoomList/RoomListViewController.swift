@@ -870,6 +870,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
             loading.showsRows = true
             view.addSubview(loading, positioned: .below, relativeTo: scrollView)
             placeLoadingRows()
+            // The next frame draws them, and a test waits on it rather than on the task.
+            requestFrame()
         }
     }
 
