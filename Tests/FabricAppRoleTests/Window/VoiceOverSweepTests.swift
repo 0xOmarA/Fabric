@@ -320,12 +320,15 @@ struct VoiceOverSweepTests {
     /// The conversation details sheet (⌥⌘I over a room the account administers) passes the audit on its About, Members
     /// and Settings tabs, its tabs reading as the tab group "Details Sections" with About selected; the Settings tab's
     /// Who Can Join and Who Can Read History sheets pass too, each list of choices a radio group named after its question.
+    /// ⌥⌘I is pressed once the window holds the room's facts, which the sheet opens from (UNSTABLE 15:10: pressed before,
+    /// on a loaded Mac, it opened nothing).
     @Test func detailsSheetPassesTheAudit() async throws {
         // Arrange
         let admin = SceneState(type: "m.room.power_levels", content: #"{"users":{"\#(AppScene.me.rawValue)":100,"\#(AppScene.alice.rawValue)":100}}"#)
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [admin]])
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
+        await open.scene.settle { window.headerFacts != nil }
 
         // Act
         window.perform(.toggleInspector)
