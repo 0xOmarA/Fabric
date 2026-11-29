@@ -270,7 +270,8 @@ extension DetailsRenders {
     /// Again reads it again, and a blocked server while its unblock waits for the server (C-209: no still showed the
     /// administration appendix in a read that fails or waits, nor a pending unblock), light and dark: the card's line
     /// saying why with Try Again; "reading" with its spinner in the same card; the blocked server's row saying
-    /// "Unblocking…" with no Unblock. The other cards stay drawn.
+    /// "Unblocking…" with no Unblock; and a confirmed upgrade waiting for the server, its card saying so with no Upgrade. The
+    /// other cards stay drawn.
     @Test func settingsAppendixRendersAFailedReadARetryAndAPendingUnblock() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "details")
@@ -347,20 +348,63 @@ extension DetailsRenders {
             }
             let unblockOffered = Self.button(L10n.roomAdminUnblock(), in: sheetWindow.contentView) != nil
             _ = world.server.release(aclWrite)
+            await scene.operate("scene.closeAdminForUpgrade") { window.perform(.toggleInspector) }
+            let old = try await corpus.createRoom(
+                by: .ava,
+                [
+                    "name": "Old Sketches", "room_version": "9", "invite": [.string(CorpusPerson.noor.userID)],
+                ])
+            try await corpus.call(.noor, .post, "join/\(DesignCorpus.segment(old.rawValue))", body: [:])
+            try await corpus.putState(
+                as: .ava, in: old, type: "m.room.power_levels",
+                content: [
+                    "users": .object(JSONObject(members: [
+                        JSONObject.Member(key: JSONKey(CorpusPerson.ava.userID), value: 100), JSONObject.Member(key: JSONKey(CorpusPerson.noor.userID), value: 100),
+                    ])),
+                    "users_default": 0, "events_default": 0, "state_default": 50, "ban": 50, "kick": 50, "redact": 50, "invite": 0,
+                ])
+            await scene.show(old, in: session)
+            try await scene.settle("Old Sketches' facts with Noor's admin power") {
+                guard window.shownFacts?.room == old, case .read(let capabilities) = window.timeline.shownRoomCapabilities else {
+                    return false
+                }
+                return capabilities.sendState(topic, stateKey: "") == .allowed
+            }
+            await scene.operate("scene.openOldDetails") { window.perform(.toggleInspector) }
+            try await scene.settle("Old Sketches' sheet with its Settings tab") { window.details.sheet?.content.tabs.contains(.settings) == true }
+            let oldSheet = try #require(window.details.sheet)
+            let oldWindow = try #require(window.details.sheetWindow)
+            await scene.operate("scene.oldSettingsTab") { oldSheet.select(.settings) }
+            try await scene.settle("the Upgrade card offering Upgrade") { Self.button(L10n.roomUpgradeAction(), in: oldWindow.contentView) != nil }
+            let upgrade = RequestPattern(.post, pathPrefix: "/_matrix/client/v3/rooms/")
+            world.server.hold(upgrade) { $0.path.hasSuffix("/upgrade") }
+            await scene.operate("scene.upgrade") { Self.button(L10n.roomUpgradeAction(), in: oldWindow.contentView)?.performClick(nil) }
+            try await scene.settle("the upgrade held and its card saying so") {
+                world.server.parked.contains { $0.request.path.hasSuffix("/upgrade") }
+                    && Self.texts(in: oldWindow.contentView).contains(FormsCopy.upgradePending)
+            }
+            await scene.operate("scene.scrollToUpgrade") { Self.scrollToTop(of: L10n.roomUpgradeTitle(), in: oldWindow.contentView) }
+            for appearance in RenderSet.a.appearances {
+                let key = try RenderKey(surface: "s13", state: "group-settings-upgrade-waiting", appearance: appearance, size: Self.sheetSize)
+                outputs.append(("upgrading", try await scene.render(RenderRequest(key: key), of: oldWindow, into: folder)))
+            }
+            let upgradeOffered = Self.button(L10n.roomUpgradeAction(), in: oldWindow.contentView) != nil
+            _ = world.server.release(upgrade)
             _ = world.server.release(listing)
             await scene.operate("scene.closeAdmin") { window.perform(.toggleInspector) }
-            return (outputs, words, unblockOffered)
+            return (outputs, words, unblockOffered, upgradeOffered)
         }
 
         // Assert
-        let (outputs, words, unblockOffered) = run.value
-        #expect(outputs.count == 3 * RenderSet.a.appearances.count)
+        let (outputs, words, unblockOffered, upgradeOffered) = run.value
+        #expect(outputs.count == 4 * RenderSet.a.appearances.count)
         for (state, output) in outputs {
             let shown = RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibility?.label }
             let expected: [String] =
                 switch state {
                 case "reading": [L10n.roomAdminDirectoryTitle(), FormsCopy.listingReading]
                 case "unreadable": [L10n.roomAdminDirectoryTitle(), L10n.roomAdminTryAgain()]
+                case "upgrading": [L10n.roomUpgradeTitle(), FormsCopy.upgradePending]
                 default: ["spam.example.net", FormsCopy.unblockPending]
                 }
             for word in expected {
@@ -369,6 +413,7 @@ extension DetailsRenders {
         }
         #expect(words.contains(L10n.roomAdminPermissionsTitle()))
         #expect(!unblockOffered, "Unblock offered again while the unblock waits")
+        #expect(!upgradeOffered, "Upgrade offered again while the upgrade waits")
     }
 
     /// The first button under `view` titled `title`.
