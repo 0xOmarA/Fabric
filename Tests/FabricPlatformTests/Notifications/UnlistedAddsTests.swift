@@ -58,4 +58,29 @@ struct UnlistedAddsTests {
         #expect(withinGrace == [kept])
         #expect(atGrace.isEmpty)
     }
+
+    /// A replacement of a notification the center has not listed yet waits for that listing (C-221): macOS dropped a
+    /// catch-up summary it was given again about 0.1 s after its first add, both the first and the replacement, so a
+    /// person back after a gap saw neither; a second later it keeps it. Only that identifier waits, and only for the grace.
+    @Test func aReplacementWaitsUntilTheCenterListsTheFirstAdd() throws {
+        // Arrange
+        var unlisted = UnlistedAdds()
+        let summary = try Self.entry(1)
+        let other = try Self.entry(2)
+        unlisted.added(summary, at: Self.at(5))
+
+        // Act
+        let beforeListing = unlisted.awaitsListing(summary.identifier, at: Self.at(5.1))
+        let another = unlisted.awaitsListing(other.identifier, at: Self.at(5.1))
+        _ = unlisted.merged(with: [summary], at: Self.at(5.4))
+        let afterListing = unlisted.awaitsListing(summary.identifier, at: Self.at(5.5))
+        unlisted.added(summary, at: Self.at(20))
+        let pastGrace = unlisted.awaitsListing(summary.identifier, at: Self.at(30))
+
+        // Assert
+        #expect(beforeListing)
+        #expect(!another)
+        #expect(!afterListing)
+        #expect(!pastGrace)
+    }
 }

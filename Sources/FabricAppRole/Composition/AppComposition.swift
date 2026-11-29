@@ -160,6 +160,11 @@ package final class AppComposition {
         helperStarts = pair.continuation
     }
 
+    /// Whether the window shell is ordered in only once AppKit has finished launching the app (`launchEnded()`): a copy
+    /// started for a suite run, which must never take the front by itself (B54); the shipping app orders it in when it is
+    /// built, as AppKit then shows it at the launch's end anyway.
+    package var ordersWindowAtLaunchEnd = false
+
     /// The window shell, created once (`applicationWillFinishLaunching`), after Fabric's Lato faces are registered for
     /// the process (`Typeface`, DESIGN.md principle 19), so no view measures text in a fallback face.
     @discardableResult
@@ -179,9 +184,14 @@ package final class AppComposition {
             await self?.queue.open(urls: [text], origin: .window)
         }
         self.window = window
-        window.present()
+        window.present(orderingIn: !ordersWindowAtLaunchEnd)
         parts.recording.record(.windowShell)
         return window
+    }
+
+    /// AppKit has finished launching the app (`applicationDidFinishLaunching`): a suite copy's window goes on screen now.
+    package func launchEnded() {
+        window?.orderInAtLaunchEnd()
     }
 
     /// Composes the process over `system`, draws the first frame from the store, then runs the runtime until the app

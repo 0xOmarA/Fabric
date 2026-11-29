@@ -48,6 +48,7 @@ extension MainWindowController {
         }
         timeline.undecryptableRemedies = remedies
         mentionsList?.undecryptableRemedies = remedies
+        search?.presenter.host.page.undecryptableRemedies = remedies
     }
 
     /// Offers recovery for a trusted backup missing its key. A new, unverified Mac can also enter the default

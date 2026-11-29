@@ -160,7 +160,7 @@ nonisolated package struct IntentFollower: Sendable {
                         return .running
                     }
                     switch header.state {
-                    case .failed: return .ended(Self.failure(of: header.terminalReason))
+                    case .failed: return .ended(Self.failure(of: header.terminalReason, limit: header.refusalLimit))
                     case .cancelled: return .ended(.connection(.cancelled))
                     case .parked where header.parkReason == .known(.noConnection):
                         // Held after an hour without a connection: nothing was made, and nothing will be by itself.
@@ -196,7 +196,7 @@ nonisolated package struct IntentFollower: Sendable {
                     }
                 }
                 switch header.state {
-                case .failed: return .ended(.failed(Self.failure(of: header.terminalReason)))
+                case .failed: return .ended(.failed(Self.failure(of: header.terminalReason, limit: header.refusalLimit)))
                 case .cancelled: return .ended(.withdrawn)
                 case .awaitingObservation, .succeeded: return .ended(.accepted)
                 case .pending, .parked: return .running(.seen)
@@ -208,11 +208,11 @@ nonisolated package struct IntentFollower: Sendable {
         }
     }
 
-    /// What a failed intent's terminal reason tells the user: the server's refusal keeps its code; a reason the store
-    /// lost or this build cannot read is a fault inside Fabric.
-    private static func failure(of reason: ReasonColumn<TerminalReason>) -> RoomAdminFailure {
+    /// What a failed intent's terminal reason tells the user: the server's refusal keeps its code, and an account limit
+    /// the facts the work kept (C-303); a reason the store lost or this build cannot read is a fault inside Fabric.
+    private static func failure(of reason: ReasonColumn<TerminalReason>, limit: RefusalLimit?) -> RoomAdminFailure {
         switch reason {
-        case .known(let reason): RoomAdminFailure(reason)
+        case .known(let reason): RoomAdminFailure(reason, limit: limit)
         case .absent, .unreadable: .connection(.internalFault)
         }
     }

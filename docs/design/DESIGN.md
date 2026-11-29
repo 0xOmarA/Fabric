@@ -16870,7 +16870,9 @@ decides which lines exist and in what order:
   leaves the queue too. Never an alert. Check: `RefusedSettingCompositionTests`, `RefusedDocumentEditTests`. Buttons are labelled as MAP §20 words them (Turn On Notifications…, Open Login
   Items…, Details…, Verify…).
 - Order, highest on top: tier-2 lines before tier-1 lines; within a tier, the order of MAP §20's table, with the lines
-  of lower-ranked tier-3 facts first among tier 2 in 3.20.4's ranking. [C36] shows at most two rows and gathers the
+  of lower-ranked tier-3 facts first among tier 2 in 3.20.4's ranking, except notification permission, which comes
+  after the encryption reminders and refused changes: a missing recovery can lose messages for good, and a short window's
+  foot shows one row (C-357 A57; check `recoveryOutranksTheNotificationPermission`). [C36] shows at most two rows and gathers the
   rest under "N more…".
 - Dismissible: “This Mac isn't verified” (3.14.15), refused changes and notification permission can each be closed
   for the launch under their existing dismissal policy. Other lines go when their facts clear.

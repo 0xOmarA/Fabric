@@ -137,6 +137,7 @@ package actor UserNotificationPresenter: NotificationPresenter {
     /// Adds `request`, replacing a delivered notification with the same identifier, and reports it as delivered until
     /// the center lists it; a request shown after a delay is not delivered yet, so it is not reported.
     package func add(_ request: PresenterRequest) async throws(PresenterFailure) {
+        await awaitListing(of: request.identifier)
         try await addToCenter(request)
         guard case .now = request.timing else {
             return
@@ -171,6 +172,23 @@ package actor UserNotificationPresenter: NotificationPresenter {
         while unlisted.count > 0 {
             _ = try? await delivered()
             guard unlisted.count > 0 else {
+                return
+            }
+            do {
+                try await clock.sleep(for: Self.listingPoll)
+            } catch {
+                return
+            }
+        }
+    }
+
+    /// Returns once the center lists this process's earlier add of `identifier`, or that add is older than the grace, or
+    /// at once when there is none: macOS drops a notification replaced before it lists the first add, the replacement
+    /// with it (C-221: a catch-up summary given again 0.1 s after its first add was never shown), so a replacement waits.
+    private func awaitListing(of identifier: NotificationIdentifier) async {
+        while unlisted.awaitsListing(identifier, at: clock.now) {
+            _ = try? await delivered()
+            guard unlisted.awaitsListing(identifier, at: clock.now) else {
                 return
             }
             do {

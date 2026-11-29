@@ -172,12 +172,15 @@ nonisolated package struct JoinRefusal: Sendable, Equatable {
     package let reason: TerminalReason
     /// The guest's reason; `notGuestSpecific` for a member, and for a guest's failure ES words as a member's.
     package let guest: GuestJoinFailure
+    /// The account limit the server refused the join for, when the intent kept one (C-303).
+    package let limit: RefusalLimit?
 
     /// A refusal from its parts.
-    package init(intent: IntentID, reason: TerminalReason, guest: GuestJoinFailure) {
+    package init(intent: IntentID, reason: TerminalReason, guest: GuestJoinFailure, limit: RefusalLimit? = nil) {
         self.intent = intent
         self.reason = reason
         self.guest = guest
+        self.limit = limit
     }
 }
 
@@ -190,11 +193,12 @@ nonisolated package enum JoinRefusals {
     ) throws(StoreFailure) -> JoinRefusal {
         switch access {
         case .member:
-            return JoinRefusal(intent: failed.intent, reason: failed.reason, guest: .notGuestSpecific)
+            return JoinRefusal(intent: failed.intent, reason: failed.reason, guest: .notGuestSpecific, limit: failed.limit)
         case .guest:
             let knowledge = try GuestJoinKnowledge.read(room, account: own, in: snapshot).merging(known)
             return JoinRefusal(
-                intent: failed.intent, reason: failed.reason, guest: GuestJoinFailure.classify(stored: failed.reason, knowledge: knowledge, server: own.server))
+                intent: failed.intent, reason: failed.reason, guest: GuestJoinFailure.classify(stored: failed.reason, knowledge: knowledge, server: own.server),
+                limit: failed.limit)
         }
     }
 }

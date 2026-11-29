@@ -1,4 +1,5 @@
 package import AVFoundation
+package import QuartzCore
 internal import FabricCore
 internal import FabricVoIP
 internal import os
@@ -129,11 +130,13 @@ final class LocalMedia {
     }
 
     /// The camera's capture session for the local preview, when the call's video or an added track comes from a
-    /// camera.
+    /// camera, or the synthetic camera's layer of its frames.
     var preview: LocalPreview {
         for candidate in [video] + added.map(\.video) {
-            if case .camera(let capture, _) = candidate {
-                return .camera(capture.previewSession)
+            switch candidate {
+            case .camera(let capture, _): return .camera(capture.previewSession)
+            case .synthetic(let capture, _): return .frames(capture.previewLayer)
+            case .none, .screen: continue
             }
         }
         return .unavailable
@@ -266,6 +269,8 @@ enum LocalVideo {
 package enum LocalPreview {
     /// The camera's capture session, for an `AVCaptureVideoPreviewLayer`.
     case camera(AVCaptureSession)
+    /// A synthetic camera's layer, showing the last frame it sent (a test copy's stand-in camera, A76).
+    case frames(CALayer)
     /// The session sends no camera video.
     case unavailable
 }

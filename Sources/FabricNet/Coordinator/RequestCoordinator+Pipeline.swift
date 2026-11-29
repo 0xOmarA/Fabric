@@ -101,6 +101,11 @@ extension RequestCoordinator: RequestSender {
             if case .failure(.rejected) = verdict, case .response(let answer) = wire.outcome, let said = AnswerClassifier.refusalWords(of: answer.http) {
                 ServerRefusalWords.record(said.words, code: said.code, for: wire.trace.id)
             }
+            if case .failure(.rejected(.userLimitExceeded(let limit), _)) = verdict {
+                // The limit's facts, kept with the refusal for the queued work that settles it (C-303).
+                let info: String? = if case .page(let url) = limit.info { url.absoluteString } else { nil }
+                ServerRefusalLimits.record(RefusalLimit(raisable: limit.upgrade == .raisable, info: info), for: wire.trace.id)
+            }
             switch verdict {
             case .success(let response):
                 if case .resentWithNewerToken = credentialAttempt, case .account(let account) = request.scope,

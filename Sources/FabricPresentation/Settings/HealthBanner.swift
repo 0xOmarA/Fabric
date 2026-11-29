@@ -259,6 +259,9 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         case .session: 10
         case .delivery(.resourceLimited): 50
         case .delivery(.sessionEnded): 20
+        // An optional permission comes after the encryption reminders: a missing recovery can lose messages for good, and
+        // in a short window the foot shows one row (C-357 A57).
+        case .delivery(.notificationsNotAuthorized): 95
         case .delivery(let problem): problem.rank
         case .identityChanged: 30
         case .identitySetupNeedsYou: 89

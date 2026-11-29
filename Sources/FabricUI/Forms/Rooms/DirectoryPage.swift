@@ -318,7 +318,16 @@ package final class DirectoryPageController: NSViewController {
         if let guestDenial {
             let text = FormKit.label(guestDenial, font: FormKit.metaFont, ink: .metaText, lines: 2)
             text.alignment = .center
-            views.append(Self.centered([text]))
+            let denial = Self.centered([text])
+            // Create Account…, 28 pt outlined, 12 pt under the sentence (DESIGN 3.16.1's guest state).
+            if createAccount != nil {
+                let upgrade = FormKit.button(FormsCopy.createAccount, style: .outlined, height: DirectoryGuestMetrics.createAccountHeight)
+                upgrade.target = self
+                upgrade.action = #selector(createAccountPressed)
+                denial.addArrangedSubview(upgrade)
+                denial.setCustomSpacing(DirectoryGuestMetrics.createAccountGap, after: text)
+            }
+            views.append(denial)
         } else if state.activity == .searching && state.rooms.isEmpty {
             views.append(Self.container(rows: (0..<6).map { _ in makeDirectoryLoadingRow() }))
         } else if !state.rooms.isEmpty {
@@ -424,6 +433,11 @@ package final class DirectoryPageController: NSViewController {
             view.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor).isActive = true
         }
         return stack
+    }
+
+    /// Create Account… under a guest's refused directory: the upgrade sheet.
+    @objc private func createAccountPressed() {
+        createAccount?()
     }
 
     /// Searches for the field's text on the account's server.

@@ -5076,6 +5076,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Line under that header saying what the person can do so those messages can be read and searched.
     case searchPageIncompleteWaitingHelp
 
+    /// That line when only verifying this Mac can bring the keys (the account has no recovery that holds them).
+    case searchPageIncompleteWaitingHelpVerify
+
+    /// That line when only the recovery key can bring the keys (this Mac is verified, or has no device to verify with).
+    case searchPageIncompleteWaitingHelpRecovery
+
+    /// That line when nothing the person can do here brings the keys: neither verifying this Mac nor a recovery key would.
+    case searchPageIncompleteWaitingHelpNone
+
     /// A conversation's limit in that menu: searched back to a date ("12 March 2024").
     case searchPageIncompleteSearchedBack
 
@@ -5105,6 +5114,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Sentence under the title of an empty results page while older history is still downloading.
     case searchPageNothingYetHint
+
+    /// Sentence under the title of an empty results page while search is still preparing this Mac's messages (C-399).
+    case searchPageNothingYetPreparingHint
 
     /// Results page when a person filter names nobody (S7).
     case searchPageNoPerson
@@ -15477,6 +15489,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Verify this Mac or enter your recovery key to read them."),
             ])
+        case .searchPageIncompleteWaitingHelpVerify:
+            return L10nTemplate(segments: [
+                .literal("Verify this Mac with another of your devices to read them."),
+            ])
+        case .searchPageIncompleteWaitingHelpRecovery:
+            return L10nTemplate(segments: [
+                .literal("Enter your recovery key to read them."),
+            ])
+        case .searchPageIncompleteWaitingHelpNone:
+            return L10nTemplate(segments: [
+                .literal("They'll be searched if their keys reach this Mac."),
+            ])
         case .searchPageIncompleteSearchedBack:
             return L10nTemplate(segments: [
                 .literal("Searched back to "),
@@ -15526,6 +15550,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .searchPageNothingYetHint:
             return L10nTemplate(segments: [
                 .literal("More results will appear as older messages finish downloading."),
+            ])
+        case .searchPageNothingYetPreparingHint:
+            return L10nTemplate(segments: [
+                .literal("More results will appear as Fabric finishes preparing search."),
             ])
         case .searchPageNoPerson:
             return L10nTemplate(segments: [
@@ -34265,6 +34293,30 @@ package enum L10n {
         resolver.render(.searchPageIncompleteWaitingHelp, arguments: [])
     }
 
+    /// That line when only verifying this Mac can bring the keys (the account has no recovery that holds them).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageIncompleteWaitingHelpVerify(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageIncompleteWaitingHelpVerify, arguments: [])
+    }
+
+    /// That line when only the recovery key can bring the keys (this Mac is verified, or has no device to verify with).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageIncompleteWaitingHelpRecovery(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageIncompleteWaitingHelpRecovery, arguments: [])
+    }
+
+    /// That line when nothing the person can do here brings the keys: neither verifying this Mac nor a recovery key would.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageIncompleteWaitingHelpNone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageIncompleteWaitingHelpNone, arguments: [])
+    }
+
     /// A conversation's limit in that menu: searched back to a date ("12 March 2024").
     ///
     /// - Parameters:
@@ -34349,6 +34401,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchPageNothingYetHint(resolver: L10nResolver = .main) -> String {
         resolver.render(.searchPageNothingYetHint, arguments: [])
+    }
+
+    /// Sentence under the title of an empty results page while search is still preparing this Mac's messages (C-399).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageNothingYetPreparingHint(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageNothingYetPreparingHint, arguments: [])
     }
 
     /// Results page when a person filter names nobody (S7).
