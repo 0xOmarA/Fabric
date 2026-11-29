@@ -190,12 +190,12 @@ struct BannedPeopleCompositionTests {
             scene.transport.hold(.post, Self.unbanPath)
         }
         let tab = try await Self.openSettings(of: open)
+        await open.scene.settle { ServerACLCardsCompositionTests.card(L10n.roomAdminPermissionsTitle(), in: tab) != nil }
+        let permissions = try #require(ServerACLCardsCompositionTests.card(L10n.roomAdminPermissionsTitle(), in: tab))
         let card = try #require(Self.card(in: tab))
         let row = try #require(Self.rows(of: card).first { $0.user == Self.bob.rawValue })
         let button = try #require(row.button)
         let target = try #require(button.target)
-        await open.scene.settle { ServerACLCardsCompositionTests.card(L10n.roomAdminPermissionsTitle(), in: tab) != nil }
-        let permissions = try #require(ServerACLCardsCompositionTests.card(L10n.roomAdminPermissionsTitle(), in: tab))
 
         // Act
         button.performClick(nil)
