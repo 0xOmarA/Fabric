@@ -59,9 +59,11 @@ struct SheetShellGalleryTests {
         try Self.expectPosition("close", x: width - 50, top: 24, in: withoutActions)
     }
 
-    /// The native-title sheet keeps its 260 pt minimum and trailing Close even when an export finishes.
+    /// The native-title sheet (Export Logs, Report a Problem) draws its own title at its top leading corner, 20 pt in,
+    /// over its body (C-137: Report a Problem's sheet showed no title at all), keeps the body's 212 pt minimum, and keeps
+    /// Close 12 pt inside the trailing bottom corner, also when an export finishes and the body grows.
     @Test(arguments: ComponentGalleryAppearance.allCases)
-    func exportSheetFitsWithoutASecondTitle(appearance: ComponentGalleryAppearance) throws {
+    func exportSheetDrawsItsTitleAndKeepsCloseUnderTheBody(appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let host = NSHostingController(rootView: ExportSample(expanded: false))
         let native = try #require(NSAppearance(named: appearance.appearance))
@@ -75,13 +77,18 @@ struct SheetShellGalleryTests {
         let dismissed = Self.layout(host)
 
         // Assert
-        #expect(idle.size == CGSize(width: 480, height: 260))
-        #expect(finished.size == CGSize(width: 480, height: 308))
+        #expect(idle.size.width == 480 && finished.size.width == 480)
         #expect(dismissed.size == idle.size)
-        try Self.expectPosition("close", x: 376, top: 220, in: idle)
-        try Self.expectPosition("close", x: 376, top: 268, in: finished)
-        #expect(idle.views["heading"] == nil)
-        #expect(finished.views["heading"] == nil)
+        let heading = try #require(idle.views["heading"], "the sheet draws no title")
+        let body = try #require(idle.views["body"])
+        let close = try #require(idle.views["close"])
+        let grownClose = try #require(finished.views["close"])
+        #expect(abs(heading.minX - 20) < 0.1 && abs(heading.minY - 20) < 0.1, "the title at \(heading)")
+        #expect(heading.maxY <= body.minY, "the title \(heading) over the body \(body)")
+        #expect(body.minY + 212 <= close.minY + 0.1, "the body \(body) keeps 212 pt above Close \(close)")
+        #expect(abs(close.maxX - 468) < 0.1 && abs(close.maxY - (idle.size.height - 12)) < 0.1, "Close at \(close) in \(idle.size)")
+        #expect(abs(grownClose.maxY - (finished.size.height - 12)) < 0.1, "Close at \(grownClose) in \(finished.size)")
+        #expect(abs(finished.size.height - idle.size.height - 48) < 0.1, "\(idle.size) then \(finished.size)")
     }
 
     /// Records the frames the same host assigns beneath the shell.

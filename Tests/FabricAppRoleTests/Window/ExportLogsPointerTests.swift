@@ -43,7 +43,8 @@ struct ExportLogsPointerTests {
 
         // Assert
         #expect(reached)
-        #expect(frame == CGRect(x: 376, y: 12, width: 92, height: 28))
+        // Close keeps its size on the footer's line, Export Logs… beside it at the trailing corner (C-137).
+        #expect(frame.size == CGSize(width: 92, height: 28) && frame.minY == 12, "\(frame)")
         #expect(rest == .rest && hovered == .hovered && after == .rest, "\(String(describing: rest)) \(String(describing: hovered)) \(String(describing: after))")
         #expect(hand == .pointingHand && handOutside == .arrow)
         #expect(close.style == .outlined && close.keyEquivalent == "\u{1b}")

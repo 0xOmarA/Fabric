@@ -1,3 +1,4 @@
+internal import AppKit
 internal import FabricComponents
 internal import FabricPlatform
 internal import FabricPresentation
@@ -164,14 +165,38 @@ struct LogExportFooterAction: View {
     /// The window the save panel is a sheet on.
     @State private var host = HostWindow()
 
-    /// The button while the form waits for it.
+    /// What the button runs when pressed.
+    @State private var press = LogExportFooterPress()
+
+    /// The button while the form waits for it: the same 28 pt native button as Close beside it, in the primary green,
+    /// so the footer's two buttons stand on one line at one height.
     var body: some View {
         if model.state == .idle {
             let title = purpose == .report ? LogExportCopy.reportButton : LogExportCopy.button
-            Button(title) { model.begin(chooser: chooser, on: host.window) }
-                .buttonStyle(PrefsButtonStyle.dialog(.primary)).fixedSize().accessibilityLabel(title)
-                .readFormWindow(host)
+            NativeFormControl(make: {
+                let button = ContentButton(title: title, style: .green)
+                button.target = press
+                button.action = #selector(LogExportFooterPress.pressed(_:))
+                button.setVoiceOverLabel(title)
+                return button
+            }, update: { _ in
+                press.run = { model.begin(chooser: chooser, on: host.window) }
+            })
+            .fixedSize()
+            .readFormWindow(host)
         }
+    }
+}
+
+/// The footer button's target: runs what the view last gave it.
+@MainActor
+final class LogExportFooterPress: NSObject {
+    /// What a press runs.
+    var run: () -> Void = {}
+
+    /// The button was pressed.
+    @objc func pressed(_ sender: Any?) {
+        run()
     }
 }
 
