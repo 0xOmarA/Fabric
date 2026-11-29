@@ -17,8 +17,8 @@ import Testing
 
 /// The room preview page in the states no picture showed (C-102): the summary on its way, a room that is not
 /// world-readable, a peek that found no messages, a peek that failed, a room the account is banned from, a summary
-/// that could not be read, and a Join refused for an account limit with and without the server's page (C-306); light
-/// and dark, each sidecar reading the page's words.
+/// that could not be read, a Join refused for an account limit with and without the server's page (C-306), and a Join
+/// on its way; light and dark, each sidecar reading the page's words.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RoomPreviewRenders {
@@ -91,7 +91,7 @@ struct RoomPreviewRenders {
         var attempt: RoomPreviewJoinAttempt? = nil
     }
 
-    /// The eight states.
+    /// The nine states.
     static var states: [State] {
         let closed = summary(worldReadable: false)
         let open = summary(worldReadable: true)
@@ -125,6 +125,10 @@ struct RoomPreviewRenders {
             State(name: "join-refused-limit", summary: .success(closed), peek: nil, settled: shown,
                   shows: [limitLine], hides: [FormsCopy.learnMore], offersJoin: false,
                   attempt: .refused(limitRefusal(page: nil), server: "example.org")),
+            // A Join on its way (C-102): the spinner and "Joining…" where the attempt's line goes, the Join itself
+            // disabled, and no refusal's words.
+            State(name: "joining", summary: .success(closed), peek: nil, settled: shown,
+                  shows: [L10n.timelineWaitingJoin()], hides: [limitLine, FormsCopy.tryAgain], offersJoin: true, attempt: .joining),
         ]
     }
 
