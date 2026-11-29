@@ -10864,7 +10864,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .roomAdminPolicyRow:
             return L10nTemplate(segments: [
-                .literal("Policy server"),
+                .literal("Server"),
             ])
         case .roomAdminPolicyNone:
             return L10nTemplate(segments: [

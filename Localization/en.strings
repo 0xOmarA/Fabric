@@ -2063,7 +2063,7 @@
 "roomAdminPolicyTitle" = "Policy Server";
 
 /* The label of the policy server row. */
-"roomAdminPolicyRow" = "Policy server";
+"roomAdminPolicyRow" = "Server";
 
 /* The policy server row's value when the conversation names none. */
 "roomAdminPolicyNone" = "None";

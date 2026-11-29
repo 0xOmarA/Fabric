@@ -44,10 +44,8 @@ extension MainWindowController {
         // line never claims a change still waiting (C-207). A refusal gives the row its Unblock back (`unblock`).
         let deny = acl?.deny ?? []
         if deny.isEmpty {
-            rows.append(
-                .label(
-                    label: L10n.roomAdminBlockedServersTitle(), value: L10n.roomAdminNoServersBlocked(), placeholder: true, line: nil, glyph: nil, link: nil,
-                    monospaced: false))
+            // The section's heading names the card; its empty line does not say it again (N28L-28).
+            rows.append(.note(L10n.roomAdminNoServersBlocked()))
         }
         for pattern in deny {
             if details.unblocking.contains(pattern) {

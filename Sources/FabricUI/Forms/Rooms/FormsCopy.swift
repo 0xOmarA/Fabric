@@ -107,6 +107,8 @@ nonisolated package enum FormsCopy {
     package static var learnMore: String { L10n.timelineFixLearnMore() }
     /// Edit.
     package static let edit = "Edit"
+    /// The Permissions card's action, its last row, as every administration card puts its actions in its rows (N28L-28).
+    package static let editPermissions = "Edit Permissions…"
     /// Join.
     package static let join = "Join"
     /// Ask to Join.
