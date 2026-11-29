@@ -11,8 +11,8 @@ import Foundation
 
 /// The render-time states of DESIGN.md 5.2 (rows 17 to 19, 21 and 23): states a render makes rather than data the store
 /// holds. For each, the corpus installs its answer or fault on a world, makes the window act, settles until the window
-/// selects the state, and later withdraws the answer (`CorpusStateEntry.withdraw`), so the render suites see each state
-/// selected and draw each while it holds.
+/// selects the state, and later withdraws the answer (`CorpusStateEntry.withdraw`), so `designCorpusSeedsEveryListedState`
+/// sees each state selected and the render suites draw each while it holds.
 extension DesignCorpus {
     /// Enters `state`: its answers installed, the window acting, settled until the window selects it; the window to
     /// render and how to leave the state again. A state drawn as a banner or a form's notice calls `before` with the
