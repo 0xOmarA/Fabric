@@ -60,20 +60,15 @@ struct ModelBanRouteTests {
         async throws -> Int
     {
         let path = "/_matrix/client/v3/rooms/\(room.rawValue)/\(action)"
-        let before = server.exchanges.count
+        let pattern = RequestPattern(.post, path)
+        let earlier = server.count(matching: pattern)
         let request = ServerRequest(.post, path, body: .bytes(body.encoded()), caller: .bearer(account.accessToken))
         let call = Task { await server.exchange(request) }
-        var turns = 0
-        while server.exchanges.count == before {
-            turns += 1
-            guard turns < 100_000 else {
-                call.cancel()
-                throw Failure.neverArrived(path)
-            }
-            await Task.yield()
+        guard case .arrived(let arrived) = await server.awaitRequest(pattern, count: earlier + 1) else {
+            call.cancel()
+            throw Failure.neverArrived(path)
         }
-        let arrived = server.exchanges[before].id
-        if server.parked.contains(where: { $0.id == arrived }) {
+        if server.parked.contains(where: { $0.id == arrived.id }) {
             call.cancel()
             throw Failure.parked(path)
         }
