@@ -437,6 +437,19 @@ def open_details(ctx: "Context") -> None:
     press_until(ctx, "the details card", [f"path={title['path']}"], {"exact": "About"})
 
 
+def close_details(ctx: "Context") -> None:
+    """Closes the details with their own Close button (a window that is not active ignores View › Hide Details), so the
+    surfaces after them are not under their sheet."""
+    tree = ctx.app.tree()
+    sheet = next((n["path"] for n in tree if n["role"] == "AXSheet"), None)
+    nodes = [n for n in tree if sheet is None or n["path"].startswith(sheet + "/")]
+    close = next((n for n in nodes if n["role"] == "AXButton" and "Close" in (n.get("title"), n.get("description"))), None)
+    if close is None:
+        raise Fail("the details have no Close button")
+    drive(ctx, "press", f"path={close['path']}")
+    ctx.t.wait("the details to close", lambda: not shown(ctx, exact="About"), 20)
+
+
 def open_members(ctx: "Context") -> None:
     press_until(ctx, "the member list", ["role=AXRadioButton;exact=Members", "role=AXTab;exact=Members",
                                          "role=AXButton;exact=Members", "role=AXButton;label=members"],
@@ -642,7 +655,7 @@ SURFACES: List[Surface] = [
     Surface("message box", lambda ctx: drive(ctx, "focus", "role=AXTextArea;label=Message"),
             {"role": "AXTextArea", "label": "Message"}),
     Surface("thread", open_thread, {"role": "AXButton", "exact": "Close Thread"}, close_thread),
-    Surface("room details", open_details, {"exact": "About"}),
+    Surface("room details", open_details, {"exact": "About"}, close_details),
     Surface("member list", open_members, {"label": "Find members"}),
     Surface("search", search_for_message, SEARCH_RESULTS, close_search),
     Surface("Files tab", open_files_tab, FILES_GRID, check_files_tab),
