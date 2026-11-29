@@ -28,6 +28,8 @@ extension MenuPresenting {
 package struct PopUpMenuPresenter: MenuPresenting {
     /// What opens a menu below a view; the system's pop-up outside tests.
     private let pop: @MainActor (NSMenu, NSView) -> Void
+    /// Offers a kept menu to the driver's press-pick (`MenuBuiltAtPress.offer`), as AppKit's pop-up call would.
+    private let offer: @MainActor (NSMenu) -> Bool?
 
     /// A presenter that opens menus on screen.
     package init() {
@@ -38,9 +40,10 @@ package struct PopUpMenuPresenter: MenuPresenting {
         }
     }
 
-    /// A presenter that opens menus with `pop` (tests).
-    package init(pop: @escaping @MainActor (NSMenu, NSView) -> Void) {
+    /// A presenter that opens menus with `pop` and offers a kept one to `offer` (tests).
+    package init(pop: @escaping @MainActor (NSMenu, NSView) -> Void, offer: @escaping @MainActor (NSMenu) -> Bool? = { MenuBuiltAtPress.offer($0) }) {
         self.pop = pop
+        self.offer = offer
     }
 
     /// Pops the menu up at the lower left corner of `anchor` once the caller, the button's action, has returned, and
@@ -53,9 +56,10 @@ package struct PopUpMenuPresenter: MenuPresenting {
     package func show(_ menu: NSMenu, below anchor: NSView, closed: @escaping @MainActor () -> Void) {
         if BuiltMenus.keeping {
             BuiltMenus.record(menu, builtFor: anchor)
+            let offer = offer
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    _ = MenuBuiltAtPress.offer(menu)
+                    _ = offer(menu)
                     closed()
                 }
             }
