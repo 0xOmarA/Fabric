@@ -53,7 +53,8 @@ struct MemberMenuCompositionTests {
         try #require(sheet.members.rows.firstIndex { if case .member(let member) = $0 { member.id == user } else { false } })
     }
 
-    /// A refused revocation restores the existing button and speaks the invitation's name on the Members sheet.
+    /// Cancelling an invitation by email asks the question an invitation to a Matrix ID asks, under that name (N28M-26:
+    /// it was Revoke and asked nothing); a refusal restores the row's × and says why on the Members sheet.
     @Test func refusedInvitationRevocationRestoresTheRowAndUsesItsSheet() async throws {
         // Arrange
         let token = "pending-invitation"
@@ -93,16 +94,19 @@ struct MemberMenuCompositionTests {
         button.performClick(nil)
         open.scene.transport.answerOnce(.put, path, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"refused"}"#)
         await open.scene.settle { !open.scene.prompts.informations.isEmpty }
-        let restored = button.isEnabled && button.label == L10n.detailsRevokeInvite()
+        let restored = button.isEnabled && button.label == nil && button.accessibilityLabel() == L10n.detailsRevokeInviteOf(name: "Mara Avery")
+        let asked = open.scene.prompts.confirmations.map(\.message)
         let requests = open.scene.transport.count(.put, path)
-        let information = open.scene.prompts.informations.last
+        let information = open.scene.prompts.titledInformations.last
         let informedOn = open.scene.prompts.informedWindows.compactMap { $0 }.last
         await open.close()
 
         // Assert
         #expect(held && restored && requests == 1)
         #expect(startedFocused && movedFocus)
-        #expect(information == L10n.detailsRevokeInviteFailed(name: UserText("Mara Avery")))
+        #expect(asked.count == 1 && asked.first?.hasPrefix(L10n.moderationCancelInvitationQuestion(name: UserText("Mara Avery"), room: UserText("")).components(separatedBy: " to ").first ?? "") == true, "\(asked)")
+        #expect(information?.first == L10n.moderationRefusedCancelInvitation(name: UserText("Mara Avery")), "\(String(describing: information))")
+        #expect(information?.last?.isEmpty == false, "the refusal says no reason")
         #expect(informedOn == ObjectIdentifier(host))
     }
 

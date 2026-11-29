@@ -84,7 +84,7 @@ extension MainWindowController {
         case .declineRequest(let user):
             declineRequest(of: user, in: room)
         case .revokeInvite(let token):
-            revokeInvitation(token, in: room, of: session)
+            askToCancelInvitation(token, in: room, of: session)
         case .editName, .editTopic:
             details.sheet?.select(.settings)
         case .sharedConversations:

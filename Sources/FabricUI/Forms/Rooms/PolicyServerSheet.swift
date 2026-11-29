@@ -62,7 +62,7 @@ package final class PolicyServerSheet: FormSheetController {
         useButton.refusesFirstClick = true
         useButton.isHidden = true
         let sheet = FormSheetView(
-            width: 420, title: L10n.roomAdminPolicySetQuestion(), body: [FormKit.labelled(L10n.roomAdminPolicyRow(), box), result],
+            width: 420, title: L10n.roomAdminPolicySetQuestion(), body: [FormKit.labelled(L10n.roomAdminPolicyServerName(), box), result],
             buttons: [cancel, useButton])
         show(sheet, firstResponder: box.field)
     }

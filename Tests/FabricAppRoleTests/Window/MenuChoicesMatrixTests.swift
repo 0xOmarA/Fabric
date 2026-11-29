@@ -43,7 +43,7 @@ struct MenuChoicesMatrixTests {
         try Self.table(sweeps).write(to: url, atomically: true, encoding: .utf8)
 
         // Assert
-        let lockedOffers = Set(sweeps[1].entries.filter { $0.enabled && $0.target != nil }.map(\.path))
+        let lockedOffers = Set(sweeps[1].entries.filter { $0.enabled && $0.target != nil }.map(\.path)).subtracting(Self.processWide)
         #expect(FileManager.default.fileExists(atPath: url.path(percentEncoded: false)))
         #expect(sweeps.allSatisfy { !$0.entries.isEmpty }, "\(sweeps.map { "\($0.standing): \($0.entries.count)" })")
         #expect(lockedOffers == Self.lockedOffers, "beyond: \(lockedOffers.subtracting(Self.lockedOffers).sorted()), missing: \(Self.lockedOffers.subtracting(lockedOffers).sorted())")
@@ -56,6 +56,10 @@ struct MenuChoicesMatrixTests {
         "Conversation › Tags › New Tag…", "Window › Minimize", "Window › Zoom", "Window › Fabric", "Help › Fabric Help", "Help › Keyboard Shortcuts",
         "Help › Export Logs…", "Help › Report a Problem…",
     ]
+
+    /// Items AppKit enables by the windows the whole process has open, not by the account's standing: Bring All to Front
+    /// is offered once another test of the same process has left a window, so the locked comparison leaves it out.
+    static let processWide: Set<String> = ["Window › Bring All to Front"]
 
     /// Every shown item of the window's menu bar, validated from the window's first responder.
     static func shown(in open: OpenWindow) -> [MenuSweep.Entry] {

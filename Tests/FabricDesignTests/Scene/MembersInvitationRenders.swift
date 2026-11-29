@@ -1,7 +1,9 @@
 import AppKit
+import FabricAPI
 import FabricAppRole
 import FabricComponents
 import FabricCore
+import FabricPresentation
 import FabricStrings
 import FabricTestHarness
 import FabricTestScratchTesting
@@ -96,13 +98,16 @@ struct MembersInvitationRenders {
         }
     }
 
-    /// C-326: a Revoke the server refused is said in the window's one-message sheet, naming the invitation, with OK, as
-    /// the window says it (`inform`), drawn light and dark. Mistake: the refusal names no invitation.
+    /// C-326: a cancellation of an email invitation the server refused is said in the window's sheet, naming the
+    /// invitation, with the server's reason under it and OK, as the window says it (`inform(_:detail:on:)`, N28M-26: the
+    /// same words as a refused cancellation of a Matrix ID's invitation), drawn light and dark. Mistake: the refusal names
+    /// no invitation, or gives no reason.
     @Test func aRefusedRevokeSaysWhichInvitationStays() throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "details")
-        let said = L10n.detailsRevokeInviteFailed(name: UserText("pat@example.com"))
-        let sheet = PromptSheet(message: said, ok: AppCopy.ok)
+        let said = L10n.moderationRefusedCancelInvitation(name: UserText("pat@example.com"))
+        let reason = RoomAdminCopy.failure(.connection(.refused(.forbidden))) + " " + L10n.moderationRefusedNextStep()
+        let sheet = PromptSheet(alert: said, detail: reason, ok: AppCopy.ok, other: nil)
         _ = sheet.view
         let fitting = sheet.view.fittingSize
         let size = DesignSize(width: Int(fitting.width.rounded(.up)), height: Int(fitting.height.rounded(.up)))
@@ -125,6 +130,7 @@ struct MembersInvitationRenders {
         for output in outputs {
             let texts = RenderedText.texts(in: output.sidecar)
             #expect(RenderedText.contains(said, in: texts) && RenderedText.contains(AppCopy.ok, in: texts))
+            #expect(RenderedText.contains(reason, in: texts))
         }
     }
 

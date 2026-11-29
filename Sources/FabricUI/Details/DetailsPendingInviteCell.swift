@@ -40,7 +40,9 @@ final class DetailsPendingInviteCell: NSView {
     init(invite: DetailsPendingInvite, revoked: @escaping @MainActor () -> Void) {
         self.invite = invite
         self.revoked = revoked
-        let revoke = DetailsPillButton(symbol: .xmark, title: L10n.detailsRevokeInvite())
+        // A × alone, named for VoiceOver and on hover, so the address and who sent it read whole at the panel's 320 pt
+        // (N28M-25: a 95 pt Revoke cut both).
+        let revoke = DetailsPillButton(symbol: .xmark, title: nil)
         self.revoke = revoke
         let avatar = AvatarView(side: DetailsMetrics.memberAvatar, surface: .card)
         avatar.show(.roomMonogram(roomID: invite.id, name: invite.name))
@@ -78,7 +80,7 @@ final class DetailsPendingInviteCell: NSView {
         if hadFocus {
             host?.selectKeyView(following: revoke)
         }
-        revoke.label = revoking ? L10n.detailsRevokingInvitation() : L10n.detailsRevokeInvite()
+        revoke.label = revoking ? L10n.detailsRevokingInvitation() : nil
         revoke.setVoiceOverLabel(revoking ? L10n.detailsRevokingInvitation() : L10n.detailsRevokeInviteOf(name: invite.name))
         revoke.toolTip = revoke.accessibilityLabel()
         needsLayout = true
