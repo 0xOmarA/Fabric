@@ -72,16 +72,20 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
     /// The banner the facts call for, or none.
     package static func select(_ facts: BannerFacts) -> BannerSelection {
         let candidates: [HealthBanner?] = [
-            facts.problems.lazy.compactMap(storage(of:)).first, session(of: facts.session), facts.problems.lazy.compactMap(delivery(of:)).first,
+            facts.problems.lazy.compactMap { storage(of: $0, opening: facts.opening) }.first, session(of: facts.session), facts.problems.lazy.compactMap(delivery(of:)).first,
             offline(facts.connectivity, now: facts.now), ownership(of: facts), sealingKey(of: facts), opening(of: facts),
             identity(of: facts.identity), encryptionSetup(of: facts),
         ]
         return candidates.compactMap { $0 }.first.map(BannerSelection.banner) ?? .none
     }
 
-    /// A storage problem of the account.
-    private static func storage(of problem: DeliveryProblem) -> HealthBanner? {
+    /// A storage problem of the account. A store that is only busy while the window shows the account's opening wait is
+    /// part of that opening (a lock another process holds a few seconds at launch, retried at 2, 4 and 8 s): the opening
+    /// line says Fabric is opening the account and continues by itself, not that it cannot write to its storage, which
+    /// said a failing disk for a lock that clears in seconds (N28L-26); once the opening wait ends, the line shows.
+    private static func storage(of problem: DeliveryProblem, opening: Bool) -> HealthBanner? {
         switch problem {
+        case .storageUnavailable(.unavailable) where opening: nil
         case .storageUnavailable(let problem): .storage(.unavailable(problem))
         case .storeIntegrity(let problem): .storage(.integrity(problem))
         default: nil
@@ -186,7 +190,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
     /// Every fact the facts hold, each once, without the ranking `select` applies: every problem of the account, not
     /// only the one its delivery health shows.
     private static func all(_ facts: BannerFacts) -> [HealthBanner] {
-        let storage = facts.problems.compactMap(storage(of:))
+        let storage = facts.problems.compactMap { storage(of: $0, opening: facts.opening) }
         let delivery = facts.problems.compactMap(delivery(of:))
         let others = [
             session(of: facts.session), offline(facts.connectivity, now: facts.now), ownership(of: facts), sealingKey(of: facts), opening(of: facts),
