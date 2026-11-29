@@ -115,6 +115,30 @@ struct DetailsRenders {
                 let key = try RenderKey(surface: "s13", state: "group-members-request", appearance: appearance, size: Self.sheetSize)
                 outputs.append(try await scene.render(RenderRequest(key: key), of: adminWindow, into: folder))
             }
+            try await corpus.putState(
+                as: .noor, in: room, type: "m.room.power_levels",
+                content: [
+                    "users": .object(JSONObject(members: [
+                        JSONObject.Member(key: JSONKey(CorpusPerson.noor.userID), value: 100), JSONObject.Member(key: JSONKey(CorpusPerson.bob.userID), value: 25),
+                    ])),
+                    "users_default": 0, "events_default": 0, "state_default": 50, "ban": 50, "kick": 50, "redact": 50, "invite": 0,
+                ])
+            try await corpus.putState(
+                as: .noor, in: room, type: "m.room.member", stateKey: CorpusPerson.sam.userID,
+                content: ["membership": "ban", "reason": "Posting links to the wrong project"])
+            await scene.operate("scene.adminCardsTab") { adminSheet.select(.settings) }
+            let customLevel = L10n.roomAdminCustomLevel(level: 25)
+            try await scene.settle("the Settings tab's Roles with Bob's custom level and Banned People with Sam") {
+                let shown = Self.texts(in: adminWindow.contentView)
+                return shown.contains(L10n.roomAdminBannedTitle()) && shown.contains { $0.contains(customLevel) }
+            }
+            for (state, title) in [("group-settings-permissions-roles", L10n.roomAdminPermissionsTitle()), ("group-settings-banned", L10n.roomAdminBannedTitle())] {
+                await scene.operate("scene.scrollToAdminCard") { Self.scrollToTop(of: title, in: adminWindow.contentView) }
+                for appearance in RenderSet.a.appearances {
+                    let key = try RenderKey(surface: "s13", state: state, appearance: appearance, size: Self.sheetSize)
+                    outputs.append(try await scene.render(RenderRequest(key: key), of: adminWindow, into: folder))
+                }
+            }
             await scene.operate("scene.closeAdmin") { window.perform(.toggleInspector) }
             let space = try #require(manifest.rooms[.fabricTeam])
             await scene.operate("scene.spaceDetails") { window.showSpaceDetails(space) }
@@ -161,13 +185,38 @@ struct DetailsRenders {
         }
 
         // Assert
-        #expect(run.value.outputs.count == 29)
+        #expect(run.value.outputs.count == 33)
         for output in run.value.outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
         }
         #expect(run.value.tabs.first == [.about, .members])
         #expect(run.value.tabs.dropFirst().first == [.about, .members, .settings])
         #expect(run.value.tabs.last?.contains(.members) == false)
+    }
+
+    /// Every label's words under `view`.
+    private static func texts(in view: NSView?) -> [String] {
+        guard let view else {
+            return []
+        }
+        return ((view as? NSTextField).map { [$0.stringValue] } ?? []) + view.subviews.flatMap { texts(in: $0) }
+    }
+
+    /// Scrolls the scroll view holding the label that reads `title` so the label is at its top.
+    private static func scrollToTop(of title: String, in view: NSView?) {
+        func label(in view: NSView) -> NSTextField? {
+            if let field = view as? NSTextField, field.stringValue == title { return field }
+            return view.subviews.lazy.compactMap { label(in: $0) }.first
+        }
+        guard let view, let found = label(in: view), let scroll = found.enclosingScrollView, let document = scroll.documentView else {
+            return
+        }
+        let frame = found.convert(found.bounds, to: document)
+        let visible = scroll.contentView.bounds.height
+        let top = document.isFlipped ? frame.minY - 12 : frame.maxY + 12 - visible
+        let limit = max(document.bounds.height - visible, 0)
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: min(max(top, 0), limit)))
+        scroll.reflectScrolledClipView(scroll.contentView)
     }
 
     /// Edits the Members tab's own search field as a text change, with no system key event.

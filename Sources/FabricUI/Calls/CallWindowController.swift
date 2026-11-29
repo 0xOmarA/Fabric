@@ -156,7 +156,7 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
                 window?.deminiaturize(nil)
             }
             display.order(window)
-        case .held:
+        case .held, .rehearsed:
             minimisedChanged(room, false)
         }
     }

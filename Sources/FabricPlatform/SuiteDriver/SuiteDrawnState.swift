@@ -51,15 +51,26 @@ package enum SuiteDrawnState {
     }
 
     /// The text of every text field among `object`'s view and its descendants, each with the runs drawn with a
-    /// background colour (a search result's marks, `SearchMarking`): one object per field with its `text` and `marked`
-    /// runs (start and length in UTF-16 units, and the run's text); nil when no view draws `object`.
+    /// background colour (a search result's marks, `SearchMarking`), and of every view that draws its own text and its
+    /// marks (`SuiteMarkedText`, a message's matched words): one object per view with its `text` and `marked` runs
+    /// (start and length in UTF-16 units, and the run's text); nil when no view draws `object`.
     package static func marks(_ object: NSObject, in windows: [NSWindow]) -> [[String: Any]]? {
         guard let view = (object as? NSView) ?? control(holding: object, in: windows) else {
             return nil
         }
-        return ([view] + descendants(of: view)).compactMap { $0 as? NSTextField }.filter { !$0.isHiddenOrHasHiddenAncestor }.map { field in
-            let text = field.attributedStringValue
-            return ["text": text.string, "marked": markedRuns(of: text)]
+        return ([view] + descendants(of: view)).filter { !$0.isHiddenOrHasHiddenAncestor }.compactMap { shown -> [String: Any]? in
+            if let field = shown as? NSTextField {
+                let text = field.attributedStringValue
+                return ["text": text.string, "marked": markedRuns(of: text)]
+            }
+            guard let drawn = shown as? any SuiteMarkedText else {
+                return nil
+            }
+            let text = drawn.suiteText as NSString
+            let runs: [[String: Any]] = drawn.suiteMarkedRanges.map { range in
+                ["start": range.location, "length": range.length, "text": text.substring(with: range)]
+            }
+            return ["text": drawn.suiteText, "marked": runs]
         }
     }
 
@@ -154,4 +165,14 @@ package enum SuiteDrawnState {
             [srgb.redComponent, srgb.greenComponent, srgb.blueComponent, srgb.alphaComponent].map { (Double($0) * 1000).rounded() / 1000 }
         }
     }
+}
+
+/// A view that draws its text and its marks itself (a message's matched words, drawn behind its glyphs), read by the
+/// in-app marks as a text field's background runs are (`SuiteDrawnState.marks`).
+@MainActor
+package protocol SuiteMarkedText: AnyObject {
+    /// The text the view draws.
+    var suiteText: String { get }
+    /// The ranges of `suiteText` it marks, in UTF-16 units.
+    var suiteMarkedRanges: [NSRange] { get }
 }

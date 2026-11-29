@@ -34,6 +34,7 @@ import kit
 import matrix
 import rows_c2 as c2
 import rows_d3 as d3
+import rows_h as h
 import steps
 from kit import Fail, Row, row
 
@@ -430,7 +431,23 @@ def close_thread(ctx: "Context") -> None:
 
 
 def open_details(ctx: "Context") -> None:
-    press_until(ctx, "the details card", [f"role=AXButton;exact={ctx.room_name}"], {"exact": "About"})
+    """Presses the header's title, which reads the name, then the kind and whether the conversation is encrypted since
+    C-383 (2026-11-21), with direction marks round the name (`steps.header_title`)."""
+    title = ctx.t.wait(f"the header's title “{ctx.room_name}”", lambda: steps.header_title(ctx.app.tree(), ctx.room_name), 15)
+    press_until(ctx, "the details card", [f"path={title['path']}"], {"exact": "About"})
+
+
+def close_details(ctx: "Context") -> None:
+    """Closes the details with their own Close button (a window that is not active ignores View › Hide Details), so the
+    surfaces after them are not under their sheet."""
+    tree = ctx.app.tree()
+    sheet = next((n["path"] for n in tree if n["role"] == "AXSheet"), None)
+    nodes = [n for n in tree if sheet is None or n["path"].startswith(sheet + "/")]
+    close = next((n for n in nodes if n["role"] == "AXButton" and "Close" in (n.get("title"), n.get("description"))), None)
+    if close is None:
+        raise Fail("the details have no Close button")
+    drive(ctx, "press", f"path={close['path']}")
+    ctx.t.wait("the details to close", lambda: not shown(ctx, exact="About"), 20)
 
 
 def open_members(ctx: "Context") -> None:
@@ -440,13 +457,20 @@ def open_members(ctx: "Context") -> None:
 
 
 # The search results as the window shows them since search-results-source (2026-11-19): the results page, found by its
-# header ("Results for: <words>"); the page carries no element named "Search results".
-SEARCH_RESULTS = {"role": "AXStaticText", "label": "Results for:"}
+# header ("Results for: <words>"), a heading since then (AXHeading, not AXStaticText; probe 1129-053855-418a).
+SEARCH_RESULTS = {"label": "Results for:"}
 
 
 def search_for_message(ctx: "Context") -> None:
-    """Puts a word of bob's message in the toolbar's search field and confirms it (Return), then presses the field's
+    """Searches a word of bob's message as VoiceOver does: types it in the toolbar's field and presses the suggestion
+    that searches it (`rows_h.open_results`); then, if that opened nothing, confirms the field (Return) and presses its
     Search button; the results must show."""
+    try:
+        h.open_results(ctx.t, ctx.app, ctx.plain.split()[-1])
+        wait_shown(ctx, "the search results", 15, **SEARCH_RESULTS)
+        return
+    except Fail:
+        pass
     drive(ctx, "menu", "Edit/Find/Search")
     drive(ctx, "set", "subrole=AXSearchField", ctx.plain.split()[-1])
     answers = [f"AXConfirm: {answer(drive(ctx, 'action', 'subrole=AXSearchField', 'AXConfirm'))}"]
@@ -631,7 +655,7 @@ SURFACES: List[Surface] = [
     Surface("message box", lambda ctx: drive(ctx, "focus", "role=AXTextArea;label=Message"),
             {"role": "AXTextArea", "label": "Message"}),
     Surface("thread", open_thread, {"role": "AXButton", "exact": "Close Thread"}, close_thread),
-    Surface("room details", open_details, {"exact": "About"}),
+    Surface("room details", open_details, {"exact": "About"}, close_details),
     Surface("member list", open_members, {"label": "Find members"}),
     Surface("search", search_for_message, SEARCH_RESULTS, close_search),
     Surface("Files tab", open_files_tab, FILES_GRID, check_files_tab),

@@ -4,6 +4,7 @@ package import FabricTextLayout
 package import FabricCore
 package import FabricRichText
 internal import FabricPresentation
+internal import FabricPlatform
 
 /// Draws one message's prepared Core Text lines and lets the user select, copy and follow what they show (ES 1.8.5,
 /// 1.7.8): text selection within the message, copy as plain text and RTF, Look Up, Services, link and pill clicks,
@@ -332,6 +333,16 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             }
             return prepared.snapped(utf16.location..<(utf16.location + utf16.length))
         }
+    }
+
+    /// The text the in-app marks read (`SuiteMarkedText`): the prepared text.
+    package var suiteText: String {
+        prepared?.attributedString.string ?? ""
+    }
+
+    /// The marked ranges the in-app marks read (`SuiteMarkedText`), in UTF-16 units of `suiteText`.
+    package var suiteMarkedRanges: [NSRange] {
+        matchedRanges.map { NSRange(location: $0.lowerBound.utf16Offset, length: $0.upperBound.utf16Offset - $0.lowerBound.utf16Offset) }
     }
 
     /// The selected range, if any.
@@ -1113,3 +1124,6 @@ nonisolated private enum PressState {
     /// A drag selection from this point.
     case selecting(start: LayoutPoint)
 }
+
+/// A message's matched words, read by the in-app marks as a text field's marked runs are (H4).
+extension MessageTextView: SuiteMarkedText {}

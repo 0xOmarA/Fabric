@@ -371,6 +371,9 @@ def g6(t: Row) -> None:
     t.check(ring.kind == "c", log.describe(ring, sent) + f"; aiortc's call {placed['call_id']}, the ring kind `c`")
     missed = log.wait_post("the missed call once the 30 s invite ran out unanswered", sent, timeout=45, category="missedCall")[0]
     t.check(missed.kind == "k", log.describe(missed, sent) + "; nobody answered, so the ring ended as a missed call")
+    # The caller ends its own invite once its lifetime ran out unanswered, as the spec's caller does (hangup with
+    # invite_timeout); the aiortc peer does not by itself and refused the next call as busy (1129-051014-32c2).
+    peer.send("hangup", {"reason": "invite_timeout", "call_id": placed["call_id"]})
 
     # Answered on Alice's other device: the ring's notification is first read in Notification Center, then leaves it.
     sent = time.time()

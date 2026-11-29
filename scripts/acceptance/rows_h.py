@@ -1,6 +1,7 @@
-"""H. Search: messages from the local index (plain and encrypted rooms), people and rooms, and server-side search of
-history that is not on the device. The independent sides are the homeserver's own search and directories (as the
-signed-in user, over the client-server API) and a matrix-nio peer that encrypts."""
+"""H. Search: messages from the local index (plain and encrypted rooms), people and rooms, and an old word found on the
+device once history has synced from sign-in (the server is never searched, OWNER-7). The independent sides are the
+homeserver's own search and directories (as the signed-in user, over the client-server API) and a matrix-nio peer that
+encrypts."""
 
 from __future__ import annotations
 
@@ -304,8 +305,14 @@ def new_message_sheet(t: Row, app: kit.App) -> None:
                f"went from {before} to {after}")
 
 
-@row("H3", "Server-side search for history not on the device", unlocked=True)
+@row("H3", "A word deep in a conversation's history is found on the device, and the server is never searched (OWNER-7)",
+     unlocked=True)
 def h3(t: Row) -> None:
+    """The owner's order of 2026-11-22 (ledger OWNER-7): searching further back on the server is removed from the app
+    completely; every conversation's history syncs in the background from sign-in, newest first, so search finds an old
+    word on the device. The copy runs with that sync on, as every build does (FABRIC_SUITE_HISTORY_FETCH=on). A word 40
+    messages back, past the newest page sync brings first, must be listed from the device, and nothing in the window may
+    offer a server search."""
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     tag = secrets.token_hex(3)
@@ -318,16 +325,25 @@ def h3(t: Row) -> None:
         bob.send_text(room, f"later chatter {n}")
     oracle = [r["result"]["event_id"] for r in server_search(alice, word)]
     t.check(oracle == [old_event], f"the server's own search finds “{word}” as {old_event}, under 40 newer "
-                                   f"messages (the app's sync asks for the newest 20 of a room)")
-    app = t.launch(agent=False)
+                                   f"messages (the app's sync asks for the newest 20 of a room first)")
+    app = t.launch(agent=False, extra_env={"FABRIC_SUITE_HISTORY_FETCH": "on"})
     ready(t, app, server, alice)
     steps.wait_shows_anywhere(t, app, name, 30)
-    open_results(t, app, word)
-    local = [labels(r) for r in (results(app) or []) if word in labels(r)]
-    t.check(not local, f"before the server is asked, no local result has “{word}” ({len(results(app) or [])} rows)")
-    app.wait_for(f"“{SERVER_BUTTON}” in the results", 30, role="AXButton", exact=SERVER_BUTTON)
-    app.press(f"role=AXButton;exact={SERVER_BUTTON}")
-    found = hits(t, app, old_text, 60)
-    t.check(len(found) == 1 and "on server" in found[0],
-            f"after “{SERVER_BUTTON}”: one result, “{found[0]}”, the message the server's own search returns as "
-            f"{old_event}")
+    found: List[str] = []
+    deadline = time.monotonic() + 120
+    searches = 0
+    while not found:
+        searches += 1
+        open_results(t, app, word)
+        try:
+            found = hits(t, app, old_text, 20)
+        except Fail:
+            if time.monotonic() > deadline:
+                raise Fail(f"“{word}”, 40 messages back in “{name}”, was not found on the device in {searches} searches "
+                           f"over 120 s with history sync on; the results listed "
+                           f"{[labels(r) for r in (results(app) or [])][:5]}")
+    t.check(len(found) == 1 and "on server" not in found[0],
+            f"search {searches} lists one result, “{found[0]}”, the message 40 back, from the device")
+    offers = [labels(n) for n in app.tree() if n.get("role") in ("AXButton", "AXLink", "AXMenuItem")
+              and ("on the server" in labels(n).lower() or labels(n) == SERVER_BUTTON)]
+    t.check(not offers, f"nothing in the window offers a server search (OWNER-7): {offers or 'no such control'}")
