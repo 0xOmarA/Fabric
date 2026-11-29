@@ -50,9 +50,52 @@ struct SearchRangePromptTests {
         #expect(answers == [.chosen(day(12)...day(14)), .cancelled])
     }
 
-    /// The date pickers under `view`, in order.
-    static func pickers(in view: NSView) -> [NSDatePicker] {
-        view.subviews.flatMap { subview in [subview as? NSDatePicker].compactMap(\.self) + pickers(in: subview) }
+    /// Mistake: a label floating above its calendar (N28L-32: From and To stood about 38 pt above their months) or a
+    /// Jump to Date calendar left small at the sheet's leading edge (N28L-33: 139 pt of a 480 pt sheet). Each range label
+    /// stands over its month's title as a field's label over its field (`FormKit.labelGap`), Jump to Date's month fills the sheet's column, and the two range
+    /// calendars share it.
+    @Test func theCalendarsFillTheSheetAndSitUnderTheirLabels() throws {
+        // Arrange
+        let (window, _) = SlackPromptTests.window()
+        let sheets = QueuedSheets()
+        let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
+        let calendar = Self.calendar
+        let day = { (day: Int) in calendar.date(from: DateComponents(year: 2026, month: 11, day: day)) ?? .distantPast }
+        let column = PromptSheet.width - 2 * FabricMetric[.sheetPadding]
+
+        // Act
+        prompts.chooseDateRange(initial: day(3)...day(9), latest: day(16), calendar: calendar, on: window) { _ in }
+        let range = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
+        range.view.layoutSubtreeIfNeeded()
+        let control = try #require(range.control)
+        let calendars = Self.pickers(in: control)
+        let labels = Self.textFields(in: control).filter { ["From", "To"].contains($0.stringValue) }.sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+        let ordered = calendars.sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+        let gaps = zip(labels, ordered).map { label, month in label.convert(label.bounds, to: nil).minY - month.titleFrame(in: nil).maxY }
+        range.cancelButton?.performClick(nil)
+        prompts.chooseDate(latest: day(16), calendar: calendar, on: window) { _ in }
+        let jump = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
+        jump.view.layoutSubtreeIfNeeded()
+        let jumpControl = try #require(jump.control)
+        let month = try #require(jumpControl as? MonthCalendarView ?? Self.pickers(in: jumpControl).first)
+        jump.cancelButton?.performClick(nil)
+        window.close()
+
+        // Assert
+        #expect(calendars.count == 2)
+        #expect(gaps.count == 2 && gaps.allSatisfy { $0 >= 0 && $0 <= FormKit.labelGap + 1 }, "label to month title: \(gaps)")
+        #expect(abs(month.frame.width - column) < 0.5, "Jump to Date's month is \(month.frame.width) of \(column) pt")
+        #expect(abs(calendars.map(\.frame.width).reduce(0, +) + SearchPageMetrics.rangeCalendarGap - column) < 1, "\(calendars.map(\.frame.width))")
+    }
+
+    /// The month calendars under `view`, in order.
+    static func pickers(in view: NSView) -> [MonthCalendarView] {
+        view.subviews.flatMap { subview in [subview as? MonthCalendarView].compactMap(\.self) + pickers(in: subview) }
+    }
+
+    /// The labels under `view`.
+    static func textFields(in view: NSView) -> [NSTextField] {
+        view.subviews.flatMap { subview in [subview as? NSTextField].compactMap(\.self) + textFields(in: subview) }
     }
 
     /// The words of the labels under `view`.

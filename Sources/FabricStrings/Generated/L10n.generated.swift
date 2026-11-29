@@ -1957,6 +1957,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The label of the policy server row.
     case roomAdminPolicyRow
 
+    /// A month calendar's button that shows the month before (Jump to Date, Custom Range).
+    case dateCalendarPreviousMonth
+
+    /// A month calendar's button that shows the month after (Jump to Date, Custom Range).
+    case dateCalendarNextMonth
+
+    /// What VoiceOver says of a month calendar's chosen day.
+    case dateCalendarChosen
+
     /// The label over Set Policy Server's field: what to type there (DESIGN 3.18.8, N28L-35).
     case roomAdminPolicyServerName
 
@@ -10868,6 +10877,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .roomAdminPolicyRow:
             return L10nTemplate(segments: [
                 .literal("Server"),
+            ])
+        case .dateCalendarPreviousMonth:
+            return L10nTemplate(segments: [
+                .literal("Previous Month"),
+            ])
+        case .dateCalendarNextMonth:
+            return L10nTemplate(segments: [
+                .literal("Next Month"),
+            ])
+        case .dateCalendarChosen:
+            return L10nTemplate(segments: [
+                .literal("Chosen"),
             ])
         case .roomAdminPolicyServerName:
             return L10nTemplate(segments: [
@@ -25647,6 +25668,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomAdminPolicyRow(resolver: L10nResolver = .main) -> String {
         resolver.render(.roomAdminPolicyRow, arguments: [])
+    }
+
+    /// A month calendar's button that shows the month before (Jump to Date, Custom Range).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func dateCalendarPreviousMonth(resolver: L10nResolver = .main) -> String {
+        resolver.render(.dateCalendarPreviousMonth, arguments: [])
+    }
+
+    /// A month calendar's button that shows the month after (Jump to Date, Custom Range).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func dateCalendarNextMonth(resolver: L10nResolver = .main) -> String {
+        resolver.render(.dateCalendarNextMonth, arguments: [])
+    }
+
+    /// What VoiceOver says of a month calendar's chosen day.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func dateCalendarChosen(resolver: L10nResolver = .main) -> String {
+        resolver.render(.dateCalendarChosen, arguments: [])
     }
 
     /// The label over Set Policy Server's field: what to type there (DESIGN 3.18.8, N28L-35).

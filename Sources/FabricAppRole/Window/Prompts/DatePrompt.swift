@@ -11,7 +11,7 @@ extension SheetPrompts {
             answer(.cancelled)
             return .gone
         }
-        let picker = Self.calendar(latest: latest, calendar: calendar)
+        let picker = Self.calendar(latest: latest, calendar: calendar, width: Self.sheetColumn)
         let sheet = PromptSheet(
             question: PromptQuestion(title: L10n.jumpToDateTitle(), detail: L10n.jumpToDateDetail(), confirm: L10n.jumpToDateConfirm(), cancel: AppCopy.cancel, reach: .onlyHere),
             control: picker)
@@ -37,7 +37,9 @@ extension SheetPrompts {
             answer(.cancelled)
             return .gone
         }
-        let days = RangeCalendars(initial: initial, latest: latest, calendar: calendar)
+        let days = RangeCalendars(initial: initial, latest: latest, calendar: calendar, width: (Self.sheetColumn - SearchPageMetrics.rangeCalendarGap) / 2)
+        // Each label sits on its calendar as a field's label on its field (N28L-32: the system calendar's own top
+        // margin set From and To about 38 pt above their months).
         let control = FormKit.row(
             [FormKit.labelled(L10n.searchRangeFrom(), days.first), FormKit.labelled(L10n.searchRangeTo(), days.last)], spacing: SearchPageMetrics.rangeCalendarGap)
         control.alignment = .top
@@ -54,22 +56,20 @@ extension SheetPrompts {
         }
     }
 
-    /// The month calendar of the sheet in `calendar` (the transcript's, whose days its rows show), days only, on `latest`
-    /// and ending there.
-    static func calendar(latest: Date, calendar: Calendar) -> NSDatePicker {
-        let picker = NSDatePicker()
-        picker.calendar = calendar
-        picker.timeZone = calendar.timeZone
-        picker.datePickerStyle = .clockAndCalendar
-        picker.datePickerElements = .yearMonthDay
-        picker.datePickerMode = .single
-        picker.isBezeled = false
-        picker.drawsBackground = false
-        picker.font = FormKit.bodyFont
+    /// The width a question sheet gives its body: the sheet's, less its padding at each side.
+    static var sheetColumn: CGFloat { PromptSheet.width - 2 * FabricMetric[.sheetPadding] }
+
+    /// The month calendar of the sheet in `calendar` (the transcript's, whose days its rows show), `width` wide, on
+    /// `latest` and ending there (N28L-33: the system's fixed 139 pt picker left most of the sheet empty).
+    static func calendar(latest: Date, calendar: Calendar, width: CGFloat) -> MonthCalendarView {
+        let picker = MonthCalendarView(width: width, calendar: calendar)
         picker.maxDate = latest
         picker.dateValue = latest
         picker.setVoiceOverLabel(L10n.jumpToDateCalendar())
         picker.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            picker.widthAnchor.constraint(equalToConstant: width), picker.heightAnchor.constraint(equalToConstant: picker.intrinsicContentSize.height),
+        ])
         return picker
     }
 }
@@ -78,17 +78,17 @@ extension SheetPrompts {
 @MainActor
 final class RangeCalendars: NSObject {
     /// The first day searched.
-    let first: NSDatePicker
+    let first: MonthCalendarView
     /// The last day searched.
-    let last: NSDatePicker
+    let last: MonthCalendarView
     /// The calendar the days are counted in.
     private let calendar: Calendar
 
-    /// Calendars on `initial`'s first and last day, offering no day after `latest`.
-    init(initial: ClosedRange<Date>, latest: Date, calendar: Calendar) {
+    /// Calendars `width` wide on `initial`'s first and last day, offering no day after `latest`.
+    init(initial: ClosedRange<Date>, latest: Date, calendar: Calendar, width: CGFloat) {
         self.calendar = calendar
-        first = SheetPrompts.calendar(latest: latest, calendar: calendar)
-        last = SheetPrompts.calendar(latest: latest, calendar: calendar)
+        first = SheetPrompts.calendar(latest: latest, calendar: calendar, width: width)
+        last = SheetPrompts.calendar(latest: latest, calendar: calendar, width: width)
         super.init()
         first.dateValue = min(initial.lowerBound, latest)
         last.dateValue = min(max(initial.upperBound, first.dateValue), latest)
@@ -106,7 +106,7 @@ final class RangeCalendars: NSObject {
     }
 
     /// From moved: To offers no earlier day and moves along when it showed one.
-    @objc private func firstChanged(_ sender: NSDatePicker) {
+    @objc private func firstChanged(_ sender: MonthCalendarView) {
         last.minDate = first.dateValue
         if last.dateValue < first.dateValue {
             last.dateValue = first.dateValue
