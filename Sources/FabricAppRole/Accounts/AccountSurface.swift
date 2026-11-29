@@ -163,7 +163,7 @@ nonisolated package struct AccountSurface: Sendable {
         Log.launch.info("launch custody check: \(verdict.caseName, privacy: .public)")
         let accounts = process.runtime.accounts
         guard case .readers(let readers) = await accounts.readers(for: account.key) else {
-            return .unavailable
+            return await accounts.lastOpenWasBusy(account.key) ? .busy : .unavailable
         }
         let feed = ChangeFeed(census: environment.resources)
         let position = await FeedPosition.current(of: readers)
@@ -315,6 +315,8 @@ nonisolated package enum AccountSurfaceOpening: Sendable {
     case opened(AccountSurface)
     /// The store cannot be read now (missing, damaged, sealing key unavailable): the window shows that state (C81).
     case unavailable
+    /// Another process holds the store past the readers' busy wait (N28L-26): it can be read once that process lets go.
+    case busy
 }
 
 /// The window's commands of one account: the owner's submitter while this process owns it, otherwise an inbox writer of

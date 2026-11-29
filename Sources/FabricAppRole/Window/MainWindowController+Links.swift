@@ -827,7 +827,7 @@ extension MainWindowController {
         case .accountsUnreadable:
             refuseUnreadableAccounts()
             return nil
-        case .unreadable:
+        case .unreadable, .busy:
             return nil
         }
     }

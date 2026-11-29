@@ -27,6 +27,9 @@ package actor ProcessAccounts: ResponseSubmitters, AccountReaders {
     private let coordinator: OwnershipCoordinator
     /// Reader pools opened by this process.
     private var pools: [AccountKey: ReaderPool] = [:]
+    /// The accounts whose last pool open in this process met `busy` past its wait: another process holds the store
+    /// (N28L-26), which passes by itself, unlike a store that cannot be read.
+    private var busyOpens: Set<AccountKey> = []
     /// Inbox submitters opened by this process.
     private var inboxes: [AccountKey: InboxCommandSubmitter] = [:]
 
@@ -62,6 +65,12 @@ package actor ProcessAccounts: ResponseSubmitters, AccountReaders {
         }
     }
 
+    /// Whether the last open of `account`'s readers in this process failed only because another process held the store
+    /// past the readers' busy wait (`busy`), so a later open can succeed by itself.
+    package func lastOpenWasBusy(_ account: AccountKey) -> Bool {
+        busyOpens.contains(account)
+    }
+
     /// `account`'s readers: the owner's, or a pool of this process.
     package func readers(for account: AccountKey) async -> ReaderLookup {
         if let runtime = await coordinator.runtime(of: account) {
@@ -78,8 +87,14 @@ package actor ProcessAccounts: ResponseSubmitters, AccountReaders {
                 store: store, connections: role.readerCount, profile: role.connectionProfile, sealing: environment.custodian.sealingKey(for: account),
                 census: environment.resources)
             pools[account] = pool
+            busyOpens.remove(account)
             return .readers(pool)
         } catch {
+            if case .busy = error {
+                busyOpens.insert(account)
+            } else {
+                busyOpens.remove(account)
+            }
             return .unavailable
         }
     }
@@ -110,6 +125,7 @@ package actor ProcessAccounts: ResponseSubmitters, AccountReaders {
     /// Forgets what was opened for `account` (it was logged out or removed).
     package func forget(_ account: AccountKey) {
         pools[account] = nil
+        busyOpens.remove(account)
         inboxes[account] = nil
     }
 }
