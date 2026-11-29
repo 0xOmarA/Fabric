@@ -5,7 +5,7 @@ import FabricStore
 
 /// The rows the server search and the server-notices rule read beside the index (DC 14.2, 14.9): a room's
 /// encryption state, its stored `m.tag`, state events a server result can be, and a page of results read back as
-/// hits the way `ServerSearchSession` reads them.
+/// hits the way the agents' server search reads them.
 extension SearchStore {
     /// Records `room`'s encryption state as DC's state writer does; `nil` removes the row (unknown encryption).
     func setEncryption(_ state: RoomEncryptionState?, of room: RoomId) async throws {
@@ -49,7 +49,7 @@ extension SearchStore {
     }
 
     /// The hits of a server page holding `events` of `room` in that order, with `highlights`, read by event ID on this
-    /// store (`ServerSearchHitReader`, as `ServerSearchSession.hits(of:)` reads them).
+    /// store (`ServerSearchHitReader`, as the agents' server search reads them).
     func serverHits(of events: [TestEvent], in room: RoomId, highlights: [String] = []) async throws -> [SearchHit] {
         let page = ServerSearchPage(
             results: events.map { ServerSearchResult(event: $0.id, room: room, originServerTimestamp: $0.timestamp) },
@@ -57,7 +57,7 @@ extension SearchStore {
         return try await ServerSearchHitReader(readers: readers, plaintext: plaintext).hits(of: page)
     }
 
-    /// The rooms of `scope` a server search would name, read as `ServerSearchSession` reads them.
+    /// The rooms of `scope` a server search would name, read as the agents' server search reads them.
     func eligibleRooms(in scope: SearchScope) async throws -> [RoomId] {
         try await read { snapshot throws(StoreFailure) in try ServerSearchRooms.eligible(in: scope, snapshot: snapshot) }
     }

@@ -10069,9 +10069,8 @@ References: `search/004`, `search/005`, `search/006`, `search/007`, `search/009`
 
 Search has one place: the toolbar's centred field. Revision 2's sidebar search field is gone, and the list pane has no
 search field (its header holds Filter and New Message, [S4]). Results open in the content area as a results card with
-the chosen conversation beside it. `SearchModel` is unchanged: the local index first for every conversation, encrypted
-ones included, and server search for unencrypted history, merged by event ID (SEARCH-08). This section places and
-draws it.
+the chosen conversation beside it. Results come from this Mac's index alone, every conversation, encrypted
+ones included; the server is never searched from the window (3.6.4). This section places and draws it.
 
 #### 3.6.1 The field
 
@@ -10234,42 +10233,10 @@ The archived composition below records the original card measurements. The shipp
 
 #### 3.6.4 Server search
 
-Server search (CR-W14-18; DC 14.9, `search.md`) is the last row of the Messages group and of the Messages tab: an
-outlined row button 34 pt tall, full width minus 28 pt, radius 9, 12 pt below the last card, holding `magnifyingglass`
-12.5 pt semibold and the title in 13 pt Semibold `bodyText`. Under it, the server's footnote in 11.5 pt `metaText`,
-centred, 7 pt above and below. Both follow `SearchModel`'s server progress:
-
-| Progress | Row | Footnote |
-|----------|-----|----------|
-| `.offered`, `.more` | "Search Older Messages on the Server"; a click or Return asks for the next page | "example.org searches the history of unencrypted conversations." |
-| `.searching` | Slack's 16 pt arc spinner (`SlackSpinnerView`, `spinnerArc`, `search/031`), never the system's, and "Searching the Server…" in `metaText`, in the row's place | the same |
-| `.failed` | "Couldn't search the server." in 13 pt `metaText` with an outline `exclamationmark.triangle` and an outlined Try Again, shown once per query | the same |
-| `.finished` | no row; when the server added no result, "No older messages found on the server." in the row's place, `metaText` | the same |
-| `.unsupported` | no row | "example.org doesn't search older messages." |
-
-Gating facts, unchanged:
-
-- The account is a full account (`AccountCapabilities` `.serverSearch`). A guest has no server search (DC 9.10), so a
-  guest never sees the row or the footnote.
-- The searched scope holds at least one unencrypted room whose coverage is `gapsRemain`. The server does not search
-  encrypted rooms (`search.md`; the W6.3 repair gives the model this rule), so a scope of encrypted rooms only shows
-  just the coverage note.
-- The server searches. `search.yaml` is in every version Fabric speaks, but a server that answers the request with
-  `M_UNRECOGNIZED` (404 or 405) is taken as not searching, and the row is gone for that account until Fabric
-  relaunches (`.unsupported`). `.unsupported` is W14.4's addition to `ServerSearchProgress`
-  (`Sources/FabricPresentation/Search/SearchModel.swift`). It is set from `ServerSearchFailure.unrecognized`, a case
-  the W6.3 repair adds (a request of 4.4, which W14.4 depends on) in `Sources/FabricSearch/Server/ServerSearch.swift`
-  for FabricNet's existing classification `NetworkFailure.rejected(.unrecognized, status:)` (`M_UNRECOGNIZED`, a 404
-  or 405 with no Matrix error body, or a 501), which today's `ServerSearchFailure.failed(FailureClass)` cannot tell
-  from other rejections. Every other failure stays `.failed`.
-- Offline is temporary: the row stays, disabled, and the coverage note's line "Server results appear when you're back
-  online." says why.
-
-Checks (kept, now reading the row and footnote in the results card):
-`serverSearchRowFollowsOfferedSearchingFailedFinished`; `encryptedOnlyScopeShowsNoServerSearchRow`;
-`serverSearchRowAbsentForAGuest`; `serverThatDoesNotSearchHidesTheRowAndSaysSo` (`MemoryHomeserver` answers `/search`
-with 404 `M_UNRECOGNIZED`, and in a second case with 405 and no body: the row goes and the footnote says so); a render
-of results with a server page.
+There is none in the window. Searching further back on the server was removed on the owner's order (OWNER-7,
+2026-11-22): the results show no server row, footnote or "Search Older Messages on the Server", and a word deep in
+history is found on this Mac once its history has synced (3.6.3's coverage note says what is not searched yet). The
+window's search model that asked the server is gone (2026-11-29); only the agents' message search asks it (DC 14.9).
 
 #### 3.6.5 Opening a result
 
