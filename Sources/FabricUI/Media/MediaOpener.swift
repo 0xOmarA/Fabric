@@ -183,7 +183,14 @@ package struct MediaOpener: Sendable {
         }
         originalActivity?.begin(request.key)
         defer { originalActivity?.finish(request.key) }
-        return try await openOriginal(request, entry: entry, progress: progress)
+        do throws(MediaOpenFailure) {
+            return try await openOriginal(request, entry: entry, progress: progress)
+        } catch {
+            if case .unavailable(.network(.rejected(.notFound, status: _))) = error {
+                originalActivity?.noteGone(request.key)
+            }
+            throw error
+        }
     }
 
     /// Obtains and checks the original and finishes decryption before the caller can read the file.

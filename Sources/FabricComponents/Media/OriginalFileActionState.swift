@@ -2,12 +2,17 @@ package import AppKit
 
 /// Availability shared by the file menu and the actions on its card.
 package struct OriginalFileActionState {
-    /// The explanation while the original is being prepared.
+    /// Why the action cannot be taken now: the original is being prepared, or the server no longer has it.
     private let pendingReason: String?
 
     /// A pending action names when it will become available.
     package init(pendingReason: String?) {
         self.pendingReason = pendingReason
+    }
+
+    /// An action that cannot be taken at all, saying why: the server no longer has the file (N28M-20).
+    package init(unavailableBecause reason: String) {
+        pendingReason = reason
     }
 
     /// Whether the original action can be taken now.

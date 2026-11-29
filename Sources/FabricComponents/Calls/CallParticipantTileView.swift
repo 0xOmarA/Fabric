@@ -212,7 +212,9 @@ open class CallParticipantTileView: NSView {
         CATransaction.setDisableActions(true)
         pictureLayer?.frame = mediaFrame
         CATransaction.commit()
-        pill.isHidden = !(showsPill || compactIdentity) || pillWords.stringValue.isEmpty
+        // A held call's caption under the avatar names the person: a pill at the tile's corner would float alone below it
+        // (N28L-16).
+        pill.isHidden = !(showsPill || compactIdentity) || pillWords.stringValue.isEmpty || heldCaptionHeight > 0
         let height = compactIdentity ? CallVisualMetrics.compactIdentityHeight : CallWindowMetrics.pillHeight
         let inset = compactIdentity ? 0 : CallWindowMetrics.pillInset
         let padding = compactIdentity ? 0 : CallVisualMetrics.namePillPadding
