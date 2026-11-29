@@ -34,6 +34,7 @@ import kit
 import matrix
 import rows_c2 as c2
 import rows_d3 as d3
+import rows_h as h
 import steps
 from kit import Fail, Row, row
 
@@ -430,7 +431,10 @@ def close_thread(ctx: "Context") -> None:
 
 
 def open_details(ctx: "Context") -> None:
-    press_until(ctx, "the details card", [f"role=AXButton;exact={ctx.room_name}"], {"exact": "About"})
+    """Presses the header's title, which reads the name, then the kind and whether the conversation is encrypted since
+    C-383 (2026-11-21), with direction marks round the name (`steps.header_title`)."""
+    title = ctx.t.wait(f"the header's title “{ctx.room_name}”", lambda: steps.header_title(ctx.app.tree(), ctx.room_name), 15)
+    press_until(ctx, "the details card", [f"path={title['path']}"], {"exact": "About"})
 
 
 def open_members(ctx: "Context") -> None:
@@ -445,8 +449,15 @@ SEARCH_RESULTS = {"role": "AXStaticText", "label": "Results for:"}
 
 
 def search_for_message(ctx: "Context") -> None:
-    """Puts a word of bob's message in the toolbar's search field and confirms it (Return), then presses the field's
+    """Searches a word of bob's message as VoiceOver does: types it in the toolbar's field and presses the suggestion
+    that searches it (`rows_h.open_results`); then, if that opened nothing, confirms the field (Return) and presses its
     Search button; the results must show."""
+    try:
+        h.open_results(ctx.t, ctx.app, ctx.plain.split()[-1])
+        wait_shown(ctx, "the search results", 15, **SEARCH_RESULTS)
+        return
+    except Fail:
+        pass
     drive(ctx, "menu", "Edit/Find/Search")
     drive(ctx, "set", "subrole=AXSearchField", ctx.plain.split()[-1])
     answers = [f"AXConfirm: {answer(drive(ctx, 'action', 'subrole=AXSearchField', 'AXConfirm'))}"]
