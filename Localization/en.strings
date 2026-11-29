@@ -7608,6 +7608,9 @@
 /* Name of a navigation command in the menu and Keyboard Shortcuts. */
 "shortcutMessagesTab" = "Messages Tab";
 
+/* Name of a navigation command in the menu and Keyboard Shortcuts: the conversation's Threads tab, named apart from View › Threads (N28M-22). */
+"shortcutThreadsTab" = "Threads Tab";
+
 /* Name of a navigation command in the menu and Keyboard Shortcuts. */
 "shortcutPinsTab" = "Pins Tab";
 

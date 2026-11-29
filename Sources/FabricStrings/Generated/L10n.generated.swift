@@ -7092,6 +7092,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Name of a navigation command in the menu and Keyboard Shortcuts.
     case shortcutMessagesTab
 
+    /// Name of a navigation command in the menu and Keyboard Shortcuts: the conversation's Threads tab, named apart from View › Threads (N28M-22).
+    case shortcutThreadsTab
+
     /// Name of a navigation command in the menu and Keyboard Shortcuts.
     case shortcutPinsTab
 
@@ -18432,6 +18435,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutMessagesTab:
             return L10nTemplate(segments: [
                 .literal("Messages Tab"),
+            ])
+        case .shortcutThreadsTab:
+            return L10nTemplate(segments: [
+                .literal("Threads Tab"),
             ])
         case .shortcutPinsTab:
             return L10nTemplate(segments: [
@@ -39842,6 +39849,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutMessagesTab(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutMessagesTab, arguments: [])
+    }
+
+    /// Name of a navigation command in the menu and Keyboard Shortcuts: the conversation's Threads tab, named apart from View › Threads (N28M-22).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutThreadsTab(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutThreadsTab, arguments: [])
     }
 
     /// Name of a navigation command in the menu and Keyboard Shortcuts.

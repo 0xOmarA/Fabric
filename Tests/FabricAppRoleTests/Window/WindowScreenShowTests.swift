@@ -171,6 +171,23 @@ struct WindowScreenShowTests {
         #expect(controller.window?.isVisible == false)
     }
 
+    /// The Window menu names the main window once: its own Fabric item brings it forward, so AppKit's list of open
+    /// windows leaves it out (N28M-22: the menu listed "Fabric" twice while one window showed, and a conversation's name
+    /// beside Fabric once one was open, two items for one window).
+    @Test func theWindowMenuListsTheMainWindowOnlyAsItsFabricItem() throws {
+        // Arrange
+        let scene = try AppScene()
+        var parts = scene.parts
+        parts.presentation = .offscreen(SurfaceRecorder())
+
+        // Act
+        let controller = MainWindowController(parts: parts)
+
+        // Assert
+        let window = try #require(controller.window)
+        #expect(window.isExcludedFromWindowsMenu)
+    }
+
     /// A form the account's scope opens while the composition keeps windows off screen is centred on the built-in
     /// display all the same and never ordered front: its fields still take text, and the text input bubble the system
     /// attaches to the window opens where AppKit believes the window is.

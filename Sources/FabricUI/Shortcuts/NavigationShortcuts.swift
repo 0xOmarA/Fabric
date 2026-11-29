@@ -60,7 +60,7 @@ nonisolated package enum NavigationShortcuts {
         (.messages, ShortcutCommand(
             "navigation.messagesTab", title: .shortcutMessagesTab, keys: [MenuKeyEquivalent("1", [.control])],
             scope: .conversationTabs, slackRows: [53], menu: .view)),
-        (.threads, command("threadsTab", .menuThreads, [MenuKeyEquivalent("2", [.control])], rows: [53])),
+        (.threads, command("threadsTab", .shortcutThreadsTab, [MenuKeyEquivalent("2", [.control])], rows: [53])),
         (.pins, command("pinsTab", .shortcutPinsTab, [MenuKeyEquivalent("3", [.control])], rows: [53])),
         (.files, command("filesTab", .shortcutFilesTab, [MenuKeyEquivalent("4", [.control])], rows: [53])),
     ]
