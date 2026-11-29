@@ -2065,6 +2065,9 @@
 /* The label of the policy server row. */
 "roomAdminPolicyRow" = "Server";
 
+/* The label over Set Policy Server's field: what to type there (DESIGN 3.18.8, N28L-35). */
+"roomAdminPolicyServerName" = "Server name";
+
 /* The policy server row's value when the conversation names none. */
 "roomAdminPolicyNone" = "None";
 

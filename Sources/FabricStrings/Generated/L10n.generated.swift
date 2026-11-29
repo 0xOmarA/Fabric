@@ -1957,6 +1957,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The label of the policy server row.
     case roomAdminPolicyRow
 
+    /// The label over Set Policy Server's field: what to type there (DESIGN 3.18.8, N28L-35).
+    case roomAdminPolicyServerName
+
     /// The policy server row's value when the conversation names none.
     case roomAdminPolicyNone
 
@@ -10865,6 +10868,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .roomAdminPolicyRow:
             return L10nTemplate(segments: [
                 .literal("Server"),
+            ])
+        case .roomAdminPolicyServerName:
+            return L10nTemplate(segments: [
+                .literal("Server name"),
             ])
         case .roomAdminPolicyNone:
             return L10nTemplate(segments: [
@@ -25640,6 +25647,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomAdminPolicyRow(resolver: L10nResolver = .main) -> String {
         resolver.render(.roomAdminPolicyRow, arguments: [])
+    }
+
+    /// The label over Set Policy Server's field: what to type there (DESIGN 3.18.8, N28L-35).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyServerName(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyServerName, arguments: [])
     }
 
     /// The policy server row's value when the conversation names none.

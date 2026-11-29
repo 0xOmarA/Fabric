@@ -200,6 +200,7 @@ struct ServerACLCardsCompositionTests {
         // Act
         Self.button(L10n.roomAdminPolicySet(), in: card)?.performClick(nil)
         let sheet = try #require(open.window.details.policySheet, "Set… opened no sheet")
+        let sheetWords = Self.words(in: sheet.view)
         sheet.type("nobody.example")
         await sheet.checked()
         let needsMember = (sheet.resultWords, sheet.offersUse, open.scene.transport.requests(.get, "/.well-known/matrix/policy_server").count)
@@ -219,6 +220,7 @@ struct ServerACLCardsCompositionTests {
 
         // Assert
         #expect(!cardWords.contains { $0.caseInsensitiveCompare(L10n.roomAdminPolicyTitle()) == .orderedSame }, "the card names its heading again: \(cardWords)")
+        #expect(sheetWords.contains("Server name") && !sheetWords.contains(L10n.roomAdminPolicyRow()), "the field's label (N28L-35): \(sheetWords)")
         #expect(needsMember.0 == [L10n.roomAdminPolicyNeedsMember(server: "nobody.example")], "\(needsMember.0)")
         #expect(!needsMember.1)
         #expect(needsMember.2 == 0, "a well-known was read for a server with no joined user")
