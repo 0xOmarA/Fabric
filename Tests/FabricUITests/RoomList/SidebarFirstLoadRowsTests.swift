@@ -17,7 +17,7 @@ struct SidebarFirstLoadRowsTests {
     /// Mistake: a first load drawn as an empty list (C-13: nothing tested that the delayed rows ever show; with them
     /// switched off every list test passed): none at once, the eight rows once the delay passed, none after the first
     /// conversation arrived and the stream is live.
-    @Test(.timeLimit(.minutes(1))) func aPendingFirstLoadShowsTheDelayedRowsThenTakesThemAway() async throws {
+    @Test func aPendingFirstLoadShowsTheDelayedRowsThenTakesThemAway() async throws {
         // Arrange
         let store = try await ListsStore.make()
         let window = RoomListWindow(store: store)

@@ -9,7 +9,8 @@ import Testing
 /// button, never the system push button, so in the sheet's own window it fills `rowHover` only while the pointer is over
 /// it, with the pointing hand there, and goes back when the pointer leaves; it still answers Escape and VoiceOver reads
 /// it as Close. The pointer moves as AppKit tracks it: Close's enter-and-exit areas get their enter, moves and exit at
-/// window points; nothing reaches the screen or the real pointer.
+/// window points; nothing reaches the screen or the real pointer. Close keeps its size on the footer's line, Export
+/// Logs… beside it at the trailing corner (C-137).
 @MainActor
 struct ExportLogsPointerTests {
     @Test func closeLightsOnlyWhileThePointerIsOverIt() throws {
@@ -43,7 +44,6 @@ struct ExportLogsPointerTests {
 
         // Assert
         #expect(reached)
-        // Close keeps its size on the footer's line, Export Logs… beside it at the trailing corner (C-137).
         #expect(frame.size == CGSize(width: 92, height: 28) && frame.minY == 12, "\(frame)")
         #expect(rest == .rest && hovered == .hovered && after == .rest, "\(String(describing: rest)) \(String(describing: hovered)) \(String(describing: after))")
         #expect(hand == .pointingHand && handOutside == .arrow)
