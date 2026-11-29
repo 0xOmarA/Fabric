@@ -102,6 +102,13 @@ package final class NewMessagePaneController: NSViewController {
         noticeHeight = NewMessageHeader.attach(
             header: header, to: pane, title: title, recipientLabel: to, recipients: field, divider: edge, notice: notice, suggestions: picker.panel,
             suggestionsGap: PeopleSuggestionsView.attachGap, suggestionsOverhang: PeopleSuggestionsView.overhang)
+        let fit = picker.panel.widthAnchor.constraint(equalToConstant: Self.panelWidth(forRow: 0))
+        fit.priority = .defaultHigh + 10
+        fit.isActive = true
+        picker.panel.onContentChange = { [weak self, weak fit] in
+            guard let self, let fit else { return }
+            fit.constant = Self.panelWidth(forRow: picker.panel.widestRow)
+        }
         field.input.setVoiceOverLabel(L10n.newMessageToLabel())
         field.onReturn = { [weak self] in self?.returnInEmptyField() }
         field.onEscape = { [weak self] in self?.escape() ?? false }
@@ -113,6 +120,12 @@ package final class NewMessagePaneController: NSViewController {
         pane.setAccessibilityLabel(L10n.newMessagePaneTitle())
         self.edge = edge
         view = pane
+    }
+
+    /// The suggestions panel's width for rows `row` wide: 360 pt, or as wide as the widest row so two people of one long
+    /// name show their names and user IDs whole (C-81 A45), up to the header's trailing inset.
+    static func panelWidth(forRow row: CGFloat) -> CGFloat {
+        max(row, suggestionsWidth) - 2 * PeopleSuggestionsView.overhang
     }
 
     /// The hard edge under the To row.

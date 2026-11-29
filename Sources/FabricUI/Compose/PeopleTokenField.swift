@@ -645,6 +645,11 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
         return true
     }
 
+    /// The width the widest suggestion row needs to show its name and user ID whole; 0 with none.
+    package var widestRow: CGFloat {
+        rows.compactMap { ($0 as? SuggestionRowView)?.fittingWidth }.max() ?? 0
+    }
+
     /// The highlighted suggestion.
     package var current: PersonSuggestion? {
         suggestions.indices.contains(highlighted) ? suggestions[highlighted] : nil
@@ -751,6 +756,11 @@ package final class SuggestionRowView: NSView {
     /// Shows the person's picture in place of the default avatar.
     func showPhoto(_ image: CGImage) {
         avatar.show(.photo(image))
+    }
+
+    /// The width the row needs to show the name and the user ID whole.
+    var fittingWidth: CGFloat {
+        body.recipientFittingWidth
     }
 
     /// Keeps a pressed row reachable until the pointer releases or leaves it.

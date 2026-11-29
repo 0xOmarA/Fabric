@@ -184,6 +184,40 @@ struct NewMessagePaneTests {
         #expect(panel.rows.map { $0.accessibilityRole() } == [.button, .button])
     }
 
+    /// Two people of one long name show their names and user IDs whole: the panel widens to its widest row within the
+    /// pane, and keeps 360 pt for short names (C-81 A45: both read 'Field Planner With A Long Dis…' beside
+    /// '@fieldplanner:e…' in a 360 pt panel while the pane to its right stood empty).
+    @Test func twoPeopleOfOneLongNameShowTheirNamesAndIDsWhole() async throws {
+        // Arrange
+        let scene = try await Self.typed("")
+        let name = "Field Planner With A Long Display Name"
+        let long = [
+            PersonSuggestion(user: try UserId("@fieldplanner:example.org"), name: name, showsUserID: true),
+            PersonSuggestion(user: try UserId("@fieldplanner2:example.org"), name: name, showsUserID: true),
+        ]
+        let short = [PersonSuggestion(user: Self.ava, name: "Ava Chen", showsUserID: true)]
+        let panel = scene.pane.picker.panel
+        scene.window.setContentSize(NSSize(width: 800, height: 600))
+
+        // Act
+        scene.pane.picker.show(long)
+        scene.draw()
+        let rows = panel.rows.compactMap { $0 as? SuggestionRowView }
+        let cut = rows.filter { $0.bounds.width < $0.fittingWidth }.map { "\($0.bounds.width) of \($0.fittingWidth)" }
+        let card = panel.alignmentRect(forFrame: panel.frame)
+        let longRight = panel.convert(CGPoint(x: panel.bounds.maxX, y: 0), to: scene.pane.view).x
+        let paneWidth = scene.pane.view.bounds.width
+        scene.pane.picker.show(short)
+        scene.draw()
+        let shortWidth = panel.alignmentRect(forFrame: panel.frame).width
+
+        // Assert
+        #expect(rows.count == 2)
+        #expect(cut.isEmpty, "rows cut: \(cut), panel \(card.width) pt")
+        #expect(longRight <= paneWidth, "the panel ends at \(longRight) in a pane \(paneWidth) pt wide")
+        #expect(abs(shortWidth - (NewMessagePaneController.suggestionsWidth - 2 * PeopleSuggestionsView.overhang)) < 0.5, "\(shortWidth)")
+    }
+
     /// A full Matrix ID nobody found is offered as typed, and choosing it makes a person chip.
     @Test func fullMatrixIDNobodyFoundIsOfferedAsTyped() async throws {
         // Arrange
