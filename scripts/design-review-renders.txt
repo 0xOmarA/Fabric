@@ -72,6 +72,7 @@ screen s25/ended.*,s25/ended-call-back.* The call window ended
 screen s25/row23-alice-call.*,replica/replica-mini-window.* The docked call bar in the main window
 screen s15/*,s17/*,s17-replica/*,s18/*,s24-sheets/*,s22-dialogs/*,s8/delete-modal.* Each sheet
 screen s16/directory-loading.* Browse Public Rooms while its first read is on its way, skeleton rows where the list will be
+screen s16/preview-join-joining.*,s16/preview-join-retrying.*,s16/preview-join-refused-limit.* A preview's Join in the window: held, retried, then refused for an account limit at the Join
 screen s24-sheets/report-sending.*,s24-sheets/report-refused-reason-kept.*,s24-sheets/report-timed-out.*,s24-sheets/report-sent.*,s24-sheets/report-taken-back.*,s24-sheets/report-too-late.* A report after Report is pressed: sending, refused with the reason kept, still on its way past the limit, sent, taken back and too late
 screen s24-sheets/jump-to-date.*,s24-sheets/custom-range.* The date sheets: Jump to date with its month calendar, and Custom Range with From and To
 screen s24-sheets/policy-checking.*,s24-sheets/policy-offered.*,s24-sheets/policy-needs-member.*,s24-sheets/policy-unreachable.*,s24-sheets/policy-members-unread.*,s24-sheets/policy-not-offered.* Set Policy Server as its check answers: checking, the key offered, who must join, unreachable, members unread, none offered
