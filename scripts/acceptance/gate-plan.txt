@@ -96,7 +96,7 @@ K4 | - | - | - | Tests use only tuwunel, Synapse, matrix-nio, vodozemac, aiortc 
 A12 | - | - | - | Signing in to an existing account changes nothing on it that the user did not ask for
 H1 | - | - | - | Messages in plain and encrypted rooms from the local index
 H2 | - | - | - | People and rooms
-H3 | - | - | - | Server-side search for history not on the device
+H3 | - | - | - | An old word is found on the device after history syncs; no server search (OWNER-7)
 H16 | - | - | - | A message is findable as soon as it shows, an edit by its new text only, a deleted message not at all
 I1 | - | - | - | Nothing is requested before the first frame; launch time on a large account
 I2 | - | - | - | Smooth scroll through ten thousand messages
