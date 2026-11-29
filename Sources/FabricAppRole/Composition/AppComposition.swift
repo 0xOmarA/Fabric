@@ -286,17 +286,20 @@ package final class AppComposition {
     /// usually the only one, would never ask for a permission that is still `notDetermined`. While the window says the
     /// list of accounts cannot be read, or the last read of the registry after a change failed (a departure it would
     /// have seen is still to be followed), the registry is read again, as at its next change. Each open account reads its
-    /// own profile again, at most once per `OwnProfileReads.activationSpacing` (`AccountSession.activated()`).
+    /// own profile again, at most once per `OwnProfileReads.activationSpacing` (`AccountSession.activated()`), and a window
+    /// waiting for an account's store tries it at once (`MainWindowController.storeWaitActivated()`).
     package func activated() async {
         switch phase {
         case .running:
             await process?.runtime.activated()
             sessions.values.forEach { $0.activated() }
+            window?.storeWaitActivated()
             if awaitingAccounts != nil || accountReads.needsReading, let process {
                 await accountsChanged(process)
             }
         case .launching:
             earlyActivation = .heard
+            window?.storeWaitActivated()
         case .quitting, .ended, .failed:
             break
         }
@@ -451,6 +454,8 @@ package final class AppComposition {
             window.showStoreUnavailable(AppCopy.storeUnavailable, of: accounts.first { $0.key == account })
         case .accountsUnreadable:
             showAccountsUnreadable(awaiting: awaited, in: window)
+        case .busy:
+            window.showStoreBusy(of: account)
         case .unreadable, .notSignedIn:
             window.showStoreUnavailable(AppCopy.storeUnavailable, of: accounts.first { $0.key == account })
         }
@@ -778,7 +783,13 @@ package final class AppComposition {
         if let open = sessions[account] {
             return .opened(open)
         }
-        guard case .opened(let surface) = await AccountSurface.open(row, process: process) else {
+        let surface: AccountSurface
+        switch await AccountSurface.open(row, process: process) {
+        case .opened(let opened):
+            surface = opened
+        case .busy:
+            return .busy
+        case .unavailable:
             return .unreadable
         }
         await Self.seedFreshness(of: surface, on: process.freshness)

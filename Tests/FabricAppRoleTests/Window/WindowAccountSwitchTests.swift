@@ -6,6 +6,7 @@ import FabricCore
 import FabricNet
 import FabricPresentation
 import FabricRuntime
+import FabricSQLite
 import FabricSearch
 import FabricStore
 import FabricSync
@@ -667,6 +668,81 @@ struct WindowAccountSwitchTests {
         #expect(tile.2 == account.key)
     }
 
+    /// Another process holds the account's store at launch past the readers' busy wait, as a connection in exclusive
+    /// locking mode does (N28L-26: a lock of 12 s at launch made the window "Fabric Can't Read This Account", still up
+    /// 48 s after the lock went): meanwhile the window says Fabric is opening the account and never shows the store
+    /// page; once the lock is let go the window's next try, `storeRetryWaits`' first wait on the scene's clock, shows the
+    /// account with no click, its list back.
+    @Test func aStoreHeldAtLaunchOpensByItselfOnceLetGo() async throws {
+        // Arrange
+        let scene = try AppScene(time: nil, syncJitter: .none)
+        let account = try await scene.signIn()
+        let store = StoreLocation(root: scene.paths, account: account.key).paths.store
+        let lock = try SQLiteConnection(path: store.path(percentEncoded: false), mode: .existingOnly)
+        try lock.execute("PRAGMA locking_mode=EXCLUSIVE")
+        try lock.execute("BEGIN EXCLUSIVE")
+        let composition = scene.composition()
+
+        // Act
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        let window = try #require(composition.window)
+        await scene.settle { window.storeWaitAccount == account.key || window.storePage != nil }
+        let held = (window.storePage == nil, window.session == nil, window.pane.content.statusText, window.shell.rail.accountTile.toolTip)
+        try lock.execute("ROLLBACK")
+        lock.close()
+        await scene.time.advance(by: MainWindowController.storeRetryWaits[0])
+        await scene.settle { window.session != nil }
+        let opened = (window.session?.surface.key, window.storePage == nil, window.storeWaitAccount, window.split.listItem.isCollapsed)
+        _ = await scene.quit(composition, run: run)
+
+        // Assert
+        #expect(held.0 && held.1, "\(held)")
+        #expect(held.2 == BannerCopy.text(of: .openingAccount))
+        #expect(held.3 == AppScene.me.rawValue)
+        #expect(opened.0 == account.key)
+        #expect(opened.1 && opened.2 == nil && opened.3 == false, "\(opened)")
+    }
+
+    /// A store that cannot be read at launch, whose page shows, and that can be read again later (a damaged file put
+    /// right, N28L-26's page that stayed up): the page's next try, `storeRetryWaits`' first wait on, an activation of the
+    /// app at once, or a choice of the account in the account tile's menu, shows the account, the page down and the list
+    /// pane back.
+    @Test(arguments: StoreReturn.allCases)
+    func aStoreReadableAgainAfterLaunchTakesItsPageDown(by way: StoreReturn) async throws {
+        // Arrange
+        let scene = try AppScene(time: nil, syncJitter: .none)
+        let account = try await scene.signIn()
+        let store = StoreLocation(root: scene.paths, account: account.key).paths.store
+        let readable = try Data(contentsOf: store)
+        try Data(repeating: 0x5A, count: 8_192).write(to: store)
+        let composition = scene.composition()
+
+        // Act
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        let window = try #require(composition.window)
+        let atLaunch = (window.storePage?.kind, window.session == nil)
+        try readable.write(to: store)
+        switch way {
+        case .waiting:
+            await scene.time.advance(by: MainWindowController.storeRetryWaits[0])
+        case .activation:
+            await composition.activated()
+        case .accountMenu:
+            let item = try #require(window.accountMenu().items.first { $0.representedObject as? String == account.key.rawValue })
+            _ = NSApplication.shared.sendAction(try #require(item.action), to: item.target, from: item)
+        }
+        await scene.settle { window.session != nil }
+        let reopened = (window.session?.surface.key, window.storePage == nil, window.storePageAccount, window.split.listItem.isCollapsed)
+        _ = await scene.quit(composition, run: run)
+
+        // Assert
+        #expect(atLaunch.0 == .storeUnavailable && atLaunch.1)
+        #expect(reopened.0 == account.key)
+        #expect(reopened.1 && reopened.2 == nil && reopened.3 == false, "\(reopened)")
+    }
+
     /// Choosing an account whose store cannot open, from the account tile's menu, shows its store page (3.19, [S31]): no
     /// session, the page up, the menu checking that account and the tile naming it; the tile still switches, so choosing
     /// the first account brings back its conversation and takes the page down. A link to that account's conversation
@@ -731,4 +807,14 @@ extension WindowAccountSwitchTests {
 extension AppScene {
     /// The second account's key (`signInSecondAccount`).
     static let secondAccount = try! AccountKey("5ce9e5ce9e5ce9e5ce9e5ce9e5ce9e02")
+}
+
+/// How an account whose store page shows comes back once its store can be read.
+enum StoreReturn: CaseIterable, Sendable {
+    /// The window's next try, on the scene's clock.
+    case waiting
+    /// The app becoming active.
+    case activation
+    /// A choice of the account in the account tile's menu.
+    case accountMenu
 }

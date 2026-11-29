@@ -31,7 +31,7 @@ extension MainWindowController {
             case .accountsUnreadable:
                 self?.refuseUnreadableAccounts()
                 return
-            case .unreadable:
+            case .unreadable, .busy:
                 self?.showLastState()
                 return
             }

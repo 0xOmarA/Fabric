@@ -17,7 +17,8 @@ internal import os
 extension MainWindowController {
     /// A row's Delete: asks first with Slack's "Delete message" modal showing the message (DESIGN C68); once confirmed,
     /// the event is redacted through the account's inbox, with no reason (the question has no reason field; W14.6's
-    /// Remove… asks for one).
+    /// Remove… asks for one). When the server refuses the redaction, the window says so once ("This message couldn't be
+    /// unsent." or "…removed.", with the refusal's reason and OK) and dismisses the refusal (DESIGN 3.8.5).
     func deleteEvent(_ event: EventId, in timeline: TimelineKey, recorded: @escaping () -> Void = {}) {
         guard let session, session.surface.key == timeline.account else {
             return
@@ -36,15 +37,30 @@ extension MainWindowController {
             }
             let ui = session.ui
             self?.tasks.spawn { [weak self] in
-                let saved = await PressRecording.record(.deleteMessage, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
+                let removal = await PressRecording.record(.deleteMessage, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
                     try await actions.redact(event, in: timeline.room, reason: .none)
-                    return true
                 }
-                if saved == true {
-                    recorded()
+                guard let removal else {
+                    return
                 }
+                recorded()
+                await MainWindowController.sayRefusal(of: removal, removed: .message, actions: actions) { ui.inform($0, detail: $1, on: self?.window) }
             }
         }
+    }
+
+    /// Waits for `removal`'s end; when the server refused it, hands the alert's title and reason to `tell` once (DESIGN
+    /// 3.8.5: "This message couldn't be removed.", "…unsent." or "This reaction couldn't be removed.", with OK) and
+    /// dismisses the refusal sync kept for it. The message keeps its row and a reaction its pill.
+    static func sayRefusal(
+        of removal: SubmittedRemoval, removed: RemovalRefusalWords.Removed, actions: RoomActions, tell: (String, String) -> Void
+    ) async {
+        guard let refusal = await actions.refusal(of: removal) else {
+            return
+        }
+        let words = RemovalRefusalWords(refusal, of: removed)
+        tell(words.title, words.reason)
+        _ = try? await actions.discardOutgoing(refusal.transaction, in: removal.room)
     }
 
     /// End Poll… on the poll `event` of `timeline`: after the alert "End this poll?" is confirmed, the end is queued on
@@ -827,7 +843,7 @@ extension MainWindowController {
         case .accountsUnreadable:
             refuseUnreadableAccounts()
             return nil
-        case .unreadable:
+        case .unreadable, .busy:
             return nil
         }
     }

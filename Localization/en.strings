@@ -2065,6 +2065,18 @@
 /* The label of the policy server row. */
 "roomAdminPolicyRow" = "Server";
 
+/* A month calendar's button that shows the month before (Jump to Date, Custom Range). */
+"dateCalendarPreviousMonth" = "Previous Month";
+
+/* A month calendar's button that shows the month after (Jump to Date, Custom Range). */
+"dateCalendarNextMonth" = "Next Month";
+
+/* What VoiceOver says of a month calendar's chosen day. */
+"dateCalendarChosen" = "Chosen";
+
+/* The label over Set Policy Server's field: what to type there (DESIGN 3.18.8, N28L-35). */
+"roomAdminPolicyServerName" = "Server name";
+
 /* The policy server row's value when the conversation names none. */
 "roomAdminPolicyNone" = "None";
 
@@ -3696,6 +3708,15 @@
 
 /* Quiet line under a waiting message whose Delete came too late: a request of it may already have reached the server, so it stays and goes on (DESIGN 3.12.3). */
 "timelineDeleteRefused" = "Too late to delete: it may already have been sent.";
+
+/* Title of the alert when the server refuses to remove another member's message (Remove…): the message keeps its row, and the reason sentence of the refusal follows under the title (DESIGN 3.8.5). */
+"timelineRemovalRefused" = "This message couldn't be removed.";
+
+/* Title of the alert when the server refuses to unsend the account's own message (Undo Send…, the Delete key): the message keeps its row, and the reason sentence of the refusal follows under the title (DESIGN 3.8.5). */
+"timelineUnsendRefused" = "This message couldn't be unsent.";
+
+/* Title of the alert when the server refuses to take back the account's reaction: the pill keeps its place, and the reason sentence of the refusal follows under the title (DESIGN 3.8.5, C49). */
+"timelineReactionRemovalRefused" = "This reaction couldn't be removed.";
 
 /* Delivery row and VoiceOver state of an own message waiting in the queue behind one Fabric held after an hour without a connection; it goes once that one is sent or deleted (DESIGN 3.12.2). */
 "timelineWaitingBehindHeld" = "Waiting for the message before it";
@@ -6671,9 +6692,9 @@
 /* The pending status when a third-party invitation has no readable inviter name. */
 "detailsPendingInvitation" = "Invitation pending";
 
-/* The Members row for an invitation whose inviter is known. */
+/* The Members row for an invitation whose inviter is known: "Invited" says it is pending, so the line fits the panel's 320 pt beside its × (N28M-25). */
 /* @args name:user */
-"detailsPendingInvitationBy" = "Pending · Invited by %1$@";
+"detailsPendingInvitationBy" = "Invited by %1$@";
 
 /* The spoken first line of a member's request to join. */
 /* @args name:user */
@@ -6683,19 +6704,12 @@
 /* @args reason:user */
 "detailsMemberRequestReason" = "Reason: %1$@";
 
-/* The Members action while its invitation revocation awaits the server. */
-"detailsRevokingInvitation" = "Revoking…";
+/* The Members action while cancelling an invitation by email awaits the server. */
+"detailsRevokingInvitation" = "Cancelling…";
 
-/* Members tab: the button that revokes a pending invitation by email. */
-"detailsRevokeInvite" = "Revoke";
-
-/* Members tab: VoiceOver label and tooltip of the button that revokes a pending invitation by email. */
+/* Members tab: VoiceOver label and tooltip of the × that cancels a pending invitation by email, named as an invitation to a Matrix ID is cancelled (N28M-26). */
 /* @args name:text */
-"detailsRevokeInviteOf" = "Revoke the invitation of %1$@";
-
-/* The refusal to revoke a pending invitation shown by its display name. */
-/* @args name:user */
-"detailsRevokeInviteFailed" = "Fabric couldn't revoke the invitation for %1$@.";
+"detailsRevokeInviteOf" = "Cancel the invitation of %1$@…";
 
 /* New Room: why the room was not created when its email invitees could not be looked up or invited. */
 "newRoomEmailInviteesUnavailable" = "Fabric couldn't invite these email addresses. Check your identity server in Settings > Accounts, or remove them.";

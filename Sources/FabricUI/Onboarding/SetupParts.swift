@@ -140,11 +140,18 @@ enum SetupText {
                         lineHeight: lineHeight))
             }
         case .insecureWarning(let sentence):
+            // The warning leads at the column's edge as a callout, and a wrapped line starts under its sentence, not
+            // under its glyph (V2N-27): every line after the first is indented by the glyph and its space.
             if let glyph = FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 18)) {
                 text.append(glyphString(glyph, colour: .bannerWarningGlyph, font: regular))
-                text.append(plain(" ", font: regular, colour: .signInSecondaryText, alignment: alignment, lineHeight: lineHeight))
+                text.append(plain(" ", font: regular, colour: .signInSecondaryText, alignment: .left, lineHeight: lineHeight))
             }
-            text.append(plain(sentence, font: regular, colour: .signInSecondaryText, alignment: alignment, lineHeight: lineHeight))
+            let indent = ceil(text.size().width)
+            text.append(plain(sentence, font: regular, colour: .signInSecondaryText, alignment: .left, lineHeight: lineHeight))
+            if let style = attributes(font: regular, colour: .signInSecondaryText, alignment: .left, lineHeight: lineHeight)[.paragraphStyle] as? NSMutableParagraphStyle {
+                style.headIndent = indent
+                text.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: text.length))
+            }
         }
         return text
     }

@@ -70,6 +70,7 @@ struct FirstClickInventoryTests {
         "ContentButtonView": "decides by the action's reach: an action others see waits for the window to become key",
         "ContentLinkButton": "a link that opens or copies something here: a details row's Edit, Copy link and Show More, the thread card's room name, the set-up pages' and Settings' links",
         "DetailsFindField": "the members page's find field",
+        "MonthDayButton": "a month calendar's day in Jump to Date or Custom Range: chooses the day in its own sheet, nothing is sent",
         "DetailsMemberCell": "a Members row's member: holds the row and opens the person's profile here on release",
         "DetailsHeaderIconButton": "the profile panel's back and close",
         "DetailsPillButton": "decides: Call and a request's Approve and Decline refuse, the other pills take it",

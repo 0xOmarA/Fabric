@@ -419,10 +419,13 @@ extension MainWindowController: MenuCommandHandling {
             }
             let key = ReactionKey.outgoing(chosen)
             self?.tasks.spawn {
-                await ChosenReaction.record {
+                let removal = await ChosenReaction.record {
                     try await actions.toggleReaction(on: event, in: timeline.room, key: key)
                 } otherwiseTell: { message in
                     ui.inform(message, on: self?.window)
+                }
+                if case .some(.some(let removal)) = removal {
+                    await MainWindowController.sayRefusal(of: removal, removed: .reaction, actions: actions) { ui.inform($0, detail: $1, on: self?.window) }
                 }
             }
         }

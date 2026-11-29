@@ -12,7 +12,9 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MessageShortcutCompositionTests {
-    /// Delete on a focused own message asks before recording its redaction.
+    /// Delete on a focused own message asks before recording its redaction. The test waits for that record, not for the
+    /// window's commands to end: Delete follows its redaction to the server's answer to say a refusal (N28M-28), and
+    /// this bench never sends it.
     @Test func deleteShortcutUsesTheMessageConfirmation() async throws {
         // Arrange
         let bench = try await WindowBench.launch(rooms: 1, extra: [TimelineActionsTests.own("$own:fabric.test", body: "keyboard")])
@@ -38,7 +40,7 @@ struct MessageShortcutCompositionTests {
         let afterCancel = try await bench.commands(of: RedactCommand.self)
         bench.scene.prompts.confirmation = .confirmed
         window.sendEvent(key)
-        await bench.open.commandsSettled()
+        await bench.scene.settle(untilAsync: { ((try? await bench.commands(of: RedactCommand.self)) ?? []).count == 1 })
         let afterConfirmation = try await bench.commands(of: RedactCommand.self)
         let questions = bench.scene.prompts.confirmations.map(\.confirmTitle)
         await bench.close()
