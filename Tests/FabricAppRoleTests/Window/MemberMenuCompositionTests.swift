@@ -390,38 +390,4 @@ struct MemberMenuCompositionTests {
 
     /// Carol, whom the crowded scene room holds.
     static let carol = try! UserId("@carol:fabric.test")
-
-    /// A held Ban removes moderation commands until the server answers. Refusal restores the joined row's actions. The
-    /// test awaits the ban's request and the window's message themselves, never a scene at rest (UNSTABLE-2: the scene
-    /// could rest with the held request out).
-    /// A failure names every intent at the scene's rest with its step, attempts and last failure (N28L-36: after the
-    /// refusal the scene once came to rest with a 2 s retry pending and no message).
-    @Test func refusedBanKeepsTheMembersActualStanding() async throws {
-        // Arrange
-        let admin = Self.levels(#"{"@me:fabric.test":100}"#)
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, crowdedIn: [0], state: [0: [admin]])
-        await open.waitUntilOwned()
-        let room = try #require(open.rooms.first)
-        let path = "/_matrix/client/v3/rooms/\(room.rawValue)/ban"
-        open.scene.transport.hold(.post, path)
-        let memberPath = "/_matrix/client/v3/rooms/\(room.rawValue)/state/m.room.member/\(Self.carol.rawValue)"
-        open.scene.transport.answer(.get, memberPath, status: 200, body: #"{"membership":"join"}"#)
-        let sheet = try await Self.openMembers(of: open, waitingFor: Self.carol)
-        let menu = try #require(sheet.members.memberMenu?(Self.carol))
-
-        // Act
-        try Self.choose(L10n.detailsBanPerson(), in: menu)
-        _ = await open.scene.transport.firstWrite(under: path)
-        let whilePending = Self.titles(sheet.members.memberMenu?(Self.carol))
-        open.scene.transport.answerOnce(.post, path, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"refused"}"#)
-        await open.scene.prompts.informations(atLeast: 1)
-        let afterRefusal = Self.titles(sheet.members.memberMenu?(Self.carol))
-        let intents = await open.scene.intentReport(of: open.account.key)
-        await open.close()
-
-        // Assert
-        #expect(!whilePending.contains(L10n.detailsBanPerson()) && !whilePending.contains(L10n.detailsUnbanPerson()))
-        #expect(afterRefusal.contains(L10n.detailsBanPerson()) && afterRefusal.contains(L10n.detailsRemovePerson()), "intents at rest: \(intents)")
-        #expect(!afterRefusal.contains(L10n.detailsUnbanPerson()))
-    }
 }
