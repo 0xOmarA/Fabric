@@ -38,7 +38,8 @@ nonisolated package struct DetailsMembersContent: Sendable, Hashable {
     /// The requests to join waiting, loaded or not.
     package let requests: Int
     /// The joined members, loaded or not: the Members tab's number, as the header's "N members" (N28L-6: the number took a
-    /// person still asking to join for a member).
+    /// person still asking to join for a member). While a search or the unverified-people filter narrows the list it is
+    /// the room's number all the same (V2N-11: a search that found nobody made the tab read "Members 0" for a room of 3).
     package let joined: Int
     /// The pending invitations by email, listed in the Invited group after the invited members.
     package let pendingInvites: [DetailsPendingInvite]
@@ -46,10 +47,11 @@ nonisolated package struct DetailsMembersContent: Sendable, Hashable {
     package let filtered: Bool
 
     /// Rows of these parts; groups with no member loaded are left out, though their members count. `pendingInvites`
-    /// join the Invited group, whose header counts them with its members.
+    /// join the Invited group, whose header counts them with its members. `joinedInRoom`, when given, is the room's joined
+    /// members for the tab while the groups count only what a search or filter keeps.
     package init(
         addPeople: Bool, partial: Bool, groups: [DetailsMemberGroup], more: Bool = false, pendingInvites: [DetailsPendingInvite] = [],
-        filtered: Bool = false, feedback: Feedback = .none
+        filtered: Bool = false, feedback: Feedback = .none, joinedInRoom: Int? = nil
     ) {
         self.feedback = feedback
         self.pendingInvites = pendingInvites
@@ -61,7 +63,7 @@ nonisolated package struct DetailsMembersContent: Sendable, Hashable {
         self.groups = groups.filter { !$0.members.isEmpty }.sorted { (order.firstIndex(of: $0.kind) ?? 0) < (order.firstIndex(of: $1.kind) ?? 0) }
         count = groups.reduce(0) { $0 + $1.total } + pendingInvites.count
         requests = groups.filter { $0.kind == .askedToJoin }.reduce(0) { $0 + $1.total }
-        joined = groups.filter { $0.kind == .joined }.reduce(0) { $0 + $1.total }
+        joined = joinedInRoom ?? groups.filter { $0.kind == .joined }.reduce(0) { $0 + $1.total }
     }
 
     /// The table's rows, top to bottom.
