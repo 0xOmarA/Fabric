@@ -89,6 +89,29 @@ struct VerificationSheetTests {
             flow: VerificationFlowSnapshot(id: flowID, phase: phase), gateway: gateway, languages: ["en"], time: time.timeSource)
     }
 
+    /// The camera's failure is said while the person chooses how to verify, and left behind once they compare emoji or
+    /// the check ends (N28L-25: the finished sheet still showed it under Verified.).
+    @Test func theCameraProblemLeavesWithTheStepItBelongsTo() throws {
+        // Arrange
+        let ready = VerificationPhase.ready(
+            ReadyInfo(ourMethods: [.sasV1, .qrCodeScanV1], theirMethods: [.sasV1, .qrCodeShowV1], shownCode: nil))
+        let model = Self.sheet(ready, gateway: ScriptedVerificationGateway { .accepted })
+        let verified = VerificationPhase.done(.verified(VerifiedSubjects(user: try UserId("@bob:example.org"), device: nil, masterKey: nil)))
+
+        // Act
+        model.cameraFailed(.notAllowed)
+        let whileChoosing = model.showsCameraProblem
+        model.update(VerificationFlowSnapshot(id: Self.flowID, phase: Self.comparing(Self.codes)))
+        let whileComparing = model.showsCameraProblem
+        model.update(VerificationFlowSnapshot(id: Self.flowID, phase: verified))
+        let whenVerified = model.showsCameraProblem
+
+        // Assert
+        #expect(whileChoosing)
+        #expect(!whileComparing)
+        #expect(!whenVerified)
+    }
+
     /// Every phase of a flow has its screen, with the choices the readiness allows; a scan held for the other device's
     /// keys shows the work going on, and the other device's scan held for them is not yet put to the user.
     @Test func everyPhaseHasItsScreen() throws {
