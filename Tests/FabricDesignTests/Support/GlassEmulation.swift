@@ -119,6 +119,9 @@ enum GlassEmulation {
             throw .snapshot
         }
         let critic = try overlays.isEmpty ? final : bare(frameView, hiding: overlays, focus: focus, scale: scale)
+        // The toolbar's own control that holds the keyboard (the search field with its typed query, magnifier and clear
+        // control): on screen it lies over any panel the content view opens under it, so it is drawn back last (A47).
+        let toolbarFocus = try overlays.isEmpty ? nil : focusedToolbarControl(focus, outside: contentView, scale: scale)
         guard let backdrop = backdropRep.cgImage, let context = NSGraphicsContext(bitmapImageRep: critic) else {
             return RenderPasses(plain: plain, critic: critic)
         }
@@ -195,6 +198,7 @@ enum GlassEmulation {
             bezels.forEach(paintBezel)
             covers.forEach(Platters.cover)
             platters.filter(\.inToolbar).forEach(paintPlatter)
+            toolbarFocus.map(Platters.cover)
         }
         WindowControls.paintActive(in: frameView, dark: dark)
         NSGraphicsContext.restoreGraphicsState()
@@ -240,6 +244,15 @@ enum GlassEmulation {
         frameView.needsDisplay = true
         frameView.displayIfNeeded()
         return try drawn.get()
+    }
+
+    /// The control outside the content view (in the toolbar) that holds the keyboard, drawn by itself with its field
+    /// editor, as a cover to put back over the panel and the toolbar's glass; nil when focus is in the content view.
+    private static func focusedToolbarControl(_ focus: RenderFocus?, outside contentView: NSView, scale: Int) throws(RenderFailure) -> Cover? {
+        guard let control = focus?.owner as? NSView, !control.isHiddenOrHasHiddenAncestor, !control.isDescendant(of: contentView) else {
+            return nil
+        }
+        return Cover(part: PlatterPart(image: try WindowRenderer.snapshot(control, scale: scale), rect: control.convert(control.bounds, to: nil)), shadow: nil)
     }
 
     /// Saves the native field that owns a shared editor so the hidden backdrop pass can reattach it.
