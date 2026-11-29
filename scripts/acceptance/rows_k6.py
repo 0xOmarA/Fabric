@@ -457,8 +457,8 @@ def open_members(ctx: "Context") -> None:
 
 
 # The search results as the window shows them since search-results-source (2026-11-19): the results page, found by its
-# header ("Results for: <words>"); the page carries no element named "Search results".
-SEARCH_RESULTS = {"role": "AXStaticText", "label": "Results for:"}
+# header ("Results for: <words>"), a heading since then (AXHeading, not AXStaticText; probe 1129-053855-418a).
+SEARCH_RESULTS = {"label": "Results for:"}
 
 
 def search_for_message(ctx: "Context") -> None:
