@@ -11,7 +11,9 @@ import Foundation
 import Testing
 
 extension SearchRenders {
-    /// Captures recent and typed suggestions, explicit sender completion and an unsupported modifier notice.
+    /// Captures recent and typed suggestions, explicit sender completion and an unsupported modifier notice; the typed
+    /// query stays drawn in the toolbar's field above the panel, its editor's strip holding the query's ink (A47: the
+    /// critic pass painted the panel over the field and 'from:m' came out as a blank row).
     @Test func searchPanelRendersEveryState() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "search-panel")
@@ -81,8 +83,6 @@ extension SearchRenders {
             #expect(panels.count == 1, "\(output.sidecar.render)")
             #expect(panels.allSatisfy { $0.frame.width > 0 && $0.frame.height > 0 })
         }
-        // The typed query stays drawn in the toolbar's field above the panel (A47: the critic pass painted the panel over
-        // the field and 'from:m' came out as a blank row): its editor's strip holds the query's ink.
         let typed = outputs.filter { ["panel-typing-short", "panel-typing", "panel-from"].contains($0.sidecar.render.state) }
         #expect(typed.count == 24)
         for output in typed {

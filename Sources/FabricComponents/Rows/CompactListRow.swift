@@ -281,7 +281,6 @@ package final class CompactListRowView: NSView {
         return label
     }
 
-    /// Measures the untruncated text with its final attributes and reserves the cell's drawing insets.
     /// The width a recipient row needs to show its name and its address whole: its insets, its picture and the gaps
     /// around the two labels (C-81 A45: two people of one long name were told apart only by addresses cut short).
     package var recipientFittingWidth: CGFloat {
@@ -290,6 +289,7 @@ package final class CompactListRowView: NSView {
         return 2 * CompactListRowVariant.recipientInset + picture + nativeLabelWidth(of: title) + address
     }
 
+    /// Measures the untruncated text with its final attributes and reserves the cell's drawing insets.
     private func nativeLabelWidth(of label: NSTextField) -> CGFloat {
         ceil(label.attributedStringValue.size().width) + Self.labelPadding
     }

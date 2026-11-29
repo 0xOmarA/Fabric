@@ -17,7 +17,7 @@ struct SidebarFirstLoadRowsTests {
     /// Mistake: a first load drawn as an empty list (C-13: nothing tested that the delayed rows ever show; with them
     /// switched off every list test passed): none at once, the eight rows once the delay passed, none after the first
     /// conversation arrived and the stream is live.
-    @Test func aPendingFirstLoadShowsTheDelayedRowsThenTakesThemAway() async throws {
+    @Test(.timeLimit(.minutes(1))) func aPendingFirstLoadShowsTheDelayedRowsThenTakesThemAway() async throws {
         // Arrange
         let store = try await ListsStore.make()
         let window = RoomListWindow(store: store)
@@ -27,7 +27,7 @@ struct SidebarFirstLoadRowsTests {
 
         // Act
         await window.time.advance(by: .seconds(1))
-        await Self.turns(of: window) { Self.loadingRows(in: window)?.showsRows == true }
+        await window.run { Self.loadingRows(in: window)?.showsRows == true }
         let delayed = Self.loadingRows(in: window)?.showsRows
         let room = try RoomId("!first:example.org")
         try await store.joinAll([ListsRoom(room: room, name: "First", members: [ListsStore.alice])])
@@ -45,15 +45,6 @@ struct SidebarFirstLoadRowsTests {
         #expect(delayed == true)
         #expect(afterLive == nil)
         await store.release()
-    }
-
-    /// Lets the window's tasks run until `done` holds, at most 200 turns, so a list that never shows the rows (which asks
-    /// for no frame) fails at once instead of waiting.
-    static func turns(of window: RoomListWindow, until done: () -> Bool) async {
-        for _ in 0..<200 where !done() {
-            await window.run { true }
-            await Task.yield()
-        }
     }
 
     /// The loading rows in the list's view, if any.
