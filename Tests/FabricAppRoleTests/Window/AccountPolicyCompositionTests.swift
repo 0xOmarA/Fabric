@@ -355,8 +355,10 @@ struct AccountPolicyCompositionTests {
     }
 
     /// Renames the user's member event in the window's first room to `name` by the event `event` in one commit of the
-    /// owning runtime's writer, as the sync of a rename stores it, so the window's feed carries the membership change.
+    /// owning runtime's writer, as the sync of a rename stores it, so the window's feed carries the membership change. It
+    /// waits for the account to be owned first: read before, on a loaded Mac, the account had no runtime yet (UNSTABLE 15:2x).
     static func renameOwnMemberEvent(of open: OpenWindow, to name: String, event: String = "$own-renamed") async throws {
+        await open.waitUntilOwned()
         let owner = try #require(await open.composition.process?.runtime.coordinator.runtime(of: open.account.key))
         let room = open.rooms[0]
         let member = try AppScene.event(

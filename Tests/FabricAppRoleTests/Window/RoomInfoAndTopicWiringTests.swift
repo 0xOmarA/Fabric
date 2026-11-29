@@ -63,7 +63,8 @@ struct RoomInfoAndTopicWiringTests {
     }
 
     /// R060: `/topic` with a topic one character over `RoomTopicLimit` makes the window say that a topic can have at most
-    /// that many characters, and records no `m.room.topic` state write.
+    /// that many characters, and records no `m.room.topic` state write. It waits for the window's message itself before
+    /// reading it (UNSTABLE 14:37: read right after the commands settled, it was once read before it was said).
     @Test func overlongSlashTopicInTheComposerSaysTheLimitAndRecordsNoTopic() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -72,6 +73,7 @@ struct RoomInfoAndTopicWiringTests {
 
         // Act
         await open.sendInComposer("/topic " + topic)
+        await open.scene.prompts.informations(atLeast: 1)
         await open.commandsSettled()
         let told = open.scene.prompts.informations
         let writes = try await open.recordedPayloads(of: SetStateKind.self).map(\.command.eventType.rawValue)
