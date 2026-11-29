@@ -101,6 +101,35 @@ struct SettingsCompositionTests {
         #expect(closesAfter == 1)
     }
 
+    /// File › Close and ⌘W leave Settings up while a sheet is over it, as its header's close does, and close it once the
+    /// sheet has ended (LEAD-5: nothing held this half of C-183's guard; with it removed every test still passed).
+    @Test func closeLeavesSettingsUpWhileASheetIsOverIt() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.window.openSettings(.notifications)
+        let settings = try #require(open.window.settings?.window)
+        let closes = Mutex(0)
+        let watch = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: settings, queue: nil) { _ in
+            closes.withLock { $0 += 1 }
+        }
+        defer { NotificationCenter.default.removeObserver(watch) }
+        NotificationCenter.default.post(name: NSWindow.willBeginSheetNotification, object: settings)
+
+        // Act
+        settings.performClose(nil)
+        await open.scene.settle { true }
+        let closesUnderTheSheet = closes.withLock { $0 }
+        NotificationCenter.default.post(name: NSWindow.didEndSheetNotification, object: settings)
+        settings.performClose(nil)
+        await open.scene.settle { closes.withLock { $0 } > 0 }
+        let closesAfter = closes.withLock { $0 }
+        await open.close()
+
+        // Assert
+        #expect(closesUnderTheSheet == 0, "File › Close closed Settings under its sheet")
+        #expect(closesAfter == 1)
+    }
+
     @Test func reopeningSettingsReadsTheAddressesAgain() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
