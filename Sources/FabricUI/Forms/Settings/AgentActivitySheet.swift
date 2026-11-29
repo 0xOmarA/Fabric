@@ -57,6 +57,24 @@ nonisolated package enum AgentActivityCopy {
     /// The conversation of a row that involved none.
     package static var noConversation: String { L10n.agentsNoConversation() }
 
+    /// The type of the table's values and of its headings: 13 pt, a Mac table's size, so six columns hold their words in
+    /// the sheet's 672 pt (N28L-23: in 15 pt four of them were cut).
+    package static let valueRole = TextRole.prefsCaption
+    /// The type of the table's headings.
+    package static let headingRole = TextRole.sheetCardLabel
+
+    /// A row's time in the table: the date in figures with the year, and the time of day, which fit the Time column
+    /// (N28L-23: 'Dec 29, 202…' lost the year and the time); VoiceOver reads the long form.
+    package static func cellTime(_ date: Date, locale: Locale) -> String {
+        date.formatted(Date.FormatStyle(date: .numeric, time: .shortened, locale: locale, timeZone: .current))
+    }
+
+    /// Whether the table shows the Account column: only while its rows name more than one account, a row that used none
+    /// not counting.
+    package static func showsAccount(_ entries: [AgentActivityEntry]) -> Bool {
+        Set(entries.filter { !$0.isReset && $0.account != noAccount }.map(\.account)).count > 1
+    }
+
     /// The ink of a cell of `kind`: headings in body text, values in description text, and a conversation the row opens
     /// in link ink, so it reads as what it does (C-279).
     package static func ink(_ kind: FormActivityCell) -> ColourRole {
@@ -304,7 +322,7 @@ package struct AgentAppSection: View {
 }
 
 /// The activity sheet (DESIGN.md 3.24.13, AA 11): a [C67] sheet 720 pt wide holding the App pop-up and a table of what
-/// apps did (Time, App, Account, Action, Conversation, Result), newest first, Show More for older rows, Clear
+/// apps did (Time, App, Account while the rows name more than one, Action, Conversation, Result), newest first, Show More for older rows, Clear
 /// History… at the footer's leading edge, whose alert asks first, and Done. Each row is one VoiceOver element that
 /// reads every column with its heading.
 package struct AgentActivitySheet: View {
@@ -416,11 +434,12 @@ package struct AgentActivitySheet: View {
                     rows: entries, rule: Color(nsColor: FabricColor.color(.fixed(.hairline), contrast: contrast)), hasMore: more,
                     values: values, accessibleRow: { AgentActivityCopy.spoken($0, locale: locale) },
                     open: { entry in entry.place.map { place in { model.perform(.showInConversation(place)) } } },
-                    openTitle: AgentActivityCopy.showInConversation
+                    openTitle: AgentActivityCopy.showInConversation, showsAccount: AgentActivityCopy.showsAccount(listed)
                 ) { text, kind in
-                    PrefsText(text, role: kind == .heading ? .prefsLabel : .prefsDescription, colour: .fixed(AgentActivityCopy.ink(kind)))
+                    PrefsText(text, role: kind == .heading ? AgentActivityCopy.headingRole : AgentActivityCopy.valueRole,
+                              colour: .fixed(AgentActivityCopy.ink(kind)))
                 } reset: {
-                    PrefsText(AgentActivityCopy.historyReset, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                    PrefsText(AgentActivityCopy.historyReset, role: AgentActivityCopy.valueRole, colour: .fixed(.prefsDescriptionText))
                 } more: {
                     Button(AgentActivityCopy.showMore) { model.perform(.moreActivity) }.buttonStyle(PrefsButtonStyle()).fixedSize()
                         .accessibilityLabel(AgentActivityCopy.showMore).disabled(facts.loadingMore)
@@ -437,7 +456,7 @@ package struct AgentActivitySheet: View {
     /// Ordinary entries have six cells. Reset rows use the table's one-line note.
     private func values(_ entry: AgentActivityEntry) -> [String]? {
         guard !entry.isReset else { return nil }
-        return [entry.at.map { AgentsCopy.time($0, locale: locale) } ?? AgentActivityCopy.noTime,
+        return [entry.at.map { AgentActivityCopy.cellTime($0, locale: locale) } ?? AgentActivityCopy.noTime,
                 entry.app, entry.account, entry.action, entry.conversation, entry.result]
     }
 }
