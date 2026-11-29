@@ -41,6 +41,7 @@ suite AppKitFormSurfaceRenders
 suite AdministrationFormRenders
 suite FormsReplicaRenders
 suite HealthRenders
+suite OutgoingStandingRenders
 suite AuthenticationDialogRenders
 suite ActionsRenders
 suite SendStatesRenders
@@ -102,3 +103,4 @@ screen dock-menu/dock-menu-accounts.* The Dock menu's account submenu, an unread
 screen s32/design-review.* Design Review with its message box at the smallest (11 pt) and the largest (30 pt) text step
 screen s32/design-review-thread.* Its thread in the right card at the smallest and the largest text step
 screen s3/shell-reduce-transparency.*,s3/shell-reduce-motion.*,s3/shell-differentiate-without-colour.* The main window under Reduce Transparency, Reduce Motion and Differentiate Without Colour, each alone
+screen s8/outgoing-waiting-suspended.* A message the server refuses because the account is suspended: its transcript row waits (Waiting · Account suspended), with no failure mark
