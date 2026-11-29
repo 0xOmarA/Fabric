@@ -71,7 +71,7 @@ nonisolated package enum SheetShellMetrics {
     /// The gap between the dialog's heading and its content.
     fileprivate static let dialogBodyGap: CGFloat = 20
     /// The gap between the dialog's content and its actions.
-    fileprivate static let dialogFooterGap: CGFloat = 24
+    package static let dialogFooterGap: CGFloat = 24
     /// The gap below verification's title and between its subject and step.
     package static let verificationSubjectGap: CGFloat = 16
     /// The gap from a verification sentence to its step content.
@@ -155,16 +155,20 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
                 fittedBody(spacing: SheetShellMetrics.dialogSpacing)
                     .padding(.top, size == .verification ? SheetShellMetrics.verificationSubjectGap : SheetShellMetrics.dialogBodyGap)
             }
-            HStack(spacing: dialog ? SheetShellMetrics.dialogSpacing : nil) {
-                if dialog, let leading {
-                    leading
+            // A sheet whose actions sit in its body passes no footer: it ends at its body, with no footer row, gap or
+            // spacer under it (N28M-27: the recovery key sheet ended 85 pt of empty sheet under Later and I Saved It).
+            if !hasNoFooter {
+                HStack(spacing: dialog ? SheetShellMetrics.dialogSpacing : nil) {
+                    if dialog, let leading {
+                        leading
+                    }
+                    Spacer(minLength: 0)
+                    footer
                 }
-                Spacer(minLength: 0)
-                footer
+                .padding(.top, size == .logExport ? SheetShellMetrics.exportFooterGap : SheetShellMetrics.dialogFooterGap)
+                .padding(.horizontal, export ? SheetShellMetrics.exportFooterInset : 0)
+                .padding(.bottom, export ? SheetShellMetrics.exportFooterInset : 0)
             }
-            .padding(.top, size == .logExport ? SheetShellMetrics.exportFooterGap : SheetShellMetrics.dialogFooterGap)
-            .padding(.horizontal, export ? SheetShellMetrics.exportFooterInset : 0)
-            .padding(.bottom, export ? SheetShellMetrics.exportFooterInset : 0)
         }
         .padding(export ? 0 : SheetShellMetrics.padding)
         .frame(width: size.width)
@@ -176,6 +180,11 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
             self.room = room
             if bodyHeight > 0 { chrome = max(0, sheet - bodyHeight) }
         })
+    }
+
+    /// Whether the sheet has no footer row: its footer is empty and nothing leads it.
+    private var hasNoFooter: Bool {
+        Footer.self == EmptyView.self && !(size.usesDialogChrome && leading != nil)
     }
 
     /// The most height the body may take so the sheet stays inside its parent window (K23: a sheet never leaves its

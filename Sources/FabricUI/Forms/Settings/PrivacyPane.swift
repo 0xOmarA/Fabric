@@ -1290,6 +1290,8 @@ struct RecoveryKeyConfirmation: View {
     let actions: SecurityActionModel
     /// What the person typed.
     @State private var typed = ""
+    /// Whether the strip is in a sheet's body, which ends at its own padding.
+    @Environment(\.isInSheetBody) private var inSheet
 
     /// The field and the two buttons.
     var body: some View {
@@ -1310,7 +1312,7 @@ struct RecoveryKeyConfirmation: View {
             }
             .modifier(StripActionsPlacement())
             .padding(.top, FormSectionBody<EmptyView>.actionTop)
-            .padding(.bottom, FormSectionBody<EmptyView>.confirmationBottom)
+            .padding(.bottom, inSheet ? 0 : FormSectionBody<EmptyView>.confirmationBottom)
         }
     }
 }

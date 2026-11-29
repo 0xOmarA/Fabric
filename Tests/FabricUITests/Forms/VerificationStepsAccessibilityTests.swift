@@ -75,6 +75,67 @@ struct VerificationStepsAccessibilityTests {
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
     }
 
+    /// N28L-25: the camera's warning is read in the step it belongs to and not on the finished sheet. With the camera
+    /// failed while the person chooses how to verify, the sheet reads the warning; once the check ends it reads
+    /// "Verified." without it. Read from the window's accessibility tree, so a view that shows the warning whenever the
+    /// camera failed fails here, which the model's own test (`theCameraProblemLeavesWithTheStepItBelongsTo`) cannot see.
+    @Test func theFinishedSheetReadsNoCameraWarning() async throws {
+        // Arrange
+        let choosing = VerificationPhase.ready(ReadyInfo(ourMethods: [.sasV1, .qrCodeScanV1], theirMethods: [.sasV1, .qrCodeShowV1], shownCode: nil))
+        let verified = VerificationPhase.done(.verified(VerifiedSubjects(user: try UserId("@bob:example.org"), device: nil, masterKey: nil)))
+        let model = VerificationSheetModel(
+            flow: VerificationFlowSnapshot(id: Self.flowID, phase: choosing), gateway: ScriptedVerificationGateway { .accepted }, languages: ["en"],
+            time: ManualTimeSource().timeSource)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 560), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = FormHosting.verification(model, cameras: NoQRCameras()) {}
+        AssistiveClient.announce()
+        defer { AssistiveClient.withdraw() }
+
+        // Act
+        model.cameraFailed(.notAllowed)
+        let whileChoosing = await Self.words(of: window, once: { $0.contains(VerificationCopy.cameraProblem) })
+        model.update(VerificationFlowSnapshot(id: Self.flowID, phase: verified))
+        let whenVerified = await Self.words(of: window, once: { $0.contains("Verified.") })
+        window.close()
+
+        // Assert
+        #expect(whileChoosing.contains(VerificationCopy.cameraProblem), "\(whileChoosing)")
+        #expect(whenVerified.contains("Verified."), "\(whenVerified)")
+        #expect(!whenVerified.contains(VerificationCopy.cameraProblem), "\(whenVerified)")
+    }
+
+    /// The words `window` reads (its texts' values, titles and labels), once `shown` holds for them or after 200 turns
+    /// of the main queue, the window laid out at each turn.
+    static func words(of window: NSWindow, once shown: ([String]) -> Bool) async -> [String] {
+        for _ in 0..<200 {
+            window.contentView?.layoutSubtreeIfNeeded()
+            if shown(texts(of: window)) {
+                break
+            }
+            await withCheckedContinuation { (resumed: CheckedContinuation<Void, Never>) in
+                DispatchQueue.main.async { resumed.resume() }
+            }
+        }
+        return texts(of: window)
+    }
+
+    /// The values, titles and labels of the texts `window` reads now.
+    static func texts(of window: NSWindow) -> [String] {
+        guard let root = AccessibilityElement(window) else {
+            return []
+        }
+        var texts: [String] = []
+        SuiteDriverCommands.walk([root], depth: 40) { node in
+            let element = node.element
+            if element.role == "AXStaticText" {
+                texts += [element.value, element.title, element.label].filter { !$0.isEmpty }
+            }
+            return true
+        }
+        return texts
+    }
+
     /// A real pending sheet identifies its account and offers one live Cancel in its heading.
     @Test func pendingVerificationKeepsItsIdentityAndTitleCancel() async throws {
         // Arrange
