@@ -104,3 +104,6 @@ screen s32/design-review.* Design Review with its message box at the smallest (1
 screen s32/design-review-thread.* Its thread in the right card at the smallest and the largest text step
 screen s3/shell-reduce-transparency.*,s3/shell-reduce-motion.*,s3/shell-differentiate-without-colour.* The main window under Reduce Transparency, Reduce Motion and Differentiate Without Colour, each alone
 screen s8/outgoing-waiting-suspended.* A message the server refuses because the account is suspended: its transcript row waits (Waiting · Account suspended), with no failure mark
+screen s8/outgoing-removal-refused.* A sent message whose removal the server refused (403): the message keeps its row; the alert DESIGN 3.8.5 asks for is not drawn (a NEW line of 11-29)
+screen s8/draft-in-the-list.* Design Review holds a draft while Announcements shows: its list row carries the draft's pencil
+screen s8/draft-restored.* Design Review opened again: its draft is back in the composer, Send tinted
