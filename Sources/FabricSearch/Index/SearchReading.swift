@@ -61,4 +61,8 @@ package enum SearchPlaintext: Sendable, Equatable {
     case decrypted(type: String, content: RawJSON)
     /// No plaintext yet (no key, withheld, not processed): the event waits for keys (`awaitingPlaintext`).
     case waiting
+    /// No plaintext ever: the event is damaged or reuses another message's key (EI's `invalid` and `duplicateIndex`), which
+    /// no key that arrives can fix. It counts with the never-readable messages, never as waiting (N28F-14: the transcript
+    /// said "Damaged" where search said "can't be read yet").
+    case neverReadable
 }

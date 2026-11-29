@@ -141,6 +141,22 @@ struct SearchStore {
         try await decrypt([event], in: room, type: type, contents: [content])
     }
 
+    /// Records that no key will ever decrypt `event`, as EI does for a damaged message: its decryption state changes and
+    /// the index sees it on the decryption mark the change writes; its effective content stays the event's own.
+    func damage(_ event: TestEvent, in room: RoomId) async throws {
+        let plaintext = self.plaintext
+        try await write { txn throws(StoreFailure) in
+            guard case .interned(let reference) = try txn.lookup(event.id) else {
+                return
+            }
+            plaintext.setNeverReadable(reference.nid)
+            let version = Self.version(event.raw, decryption: [])
+            try txn.execute(
+                EffectiveVersionWrite.version, Parameters(reference.nid, version),
+                effect: .changes([.decryption: [.event(room, event.id)]]))
+        }
+    }
+
     /// Decrypts several events in one transaction.
     func decrypt(_ events: [TestEvent], in room: RoomId, type: String = "m.room.message", contents: [JSONValue]) async throws {
         let plaintext = self.plaintext
@@ -485,6 +501,11 @@ final class TestPlaintext: SearchPlaintextSource {
     /// Sets the payload of `event`.
     func set(_ event: EventNid, type: String, content: JSONValue) {
         payloads.withLock { $0[event] = .decrypted(type: type, content: RawJSON(bytes: content.encoded())) }
+    }
+
+    /// Says that no key will ever decrypt `event` (EI's damaged or reused-index message).
+    func setNeverReadable(_ event: EventNid) {
+        payloads.withLock { $0[event] = .neverReadable }
     }
 
     /// The payload, or waiting.
