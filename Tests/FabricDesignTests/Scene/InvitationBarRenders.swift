@@ -1,10 +1,12 @@
 import AppKit
+import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricStrings
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestServer
 import FabricUI
 import Foundation
 import Testing
@@ -76,6 +78,47 @@ struct InvitationBarRenders {
             if words.count > 3 || words.contains("You have no conversations with this person.") {
                 #expect(height >= 64, "\(output.png.lastPathComponent): \(height)")
             }
+        }
+    }
+
+    /// The invitation's Join on its way (C-102: only a preview's own Join had been drawn joining), light and dark: Book
+    /// Club's real invitation bar after Join is pressed with the server holding the join, "Joining…" in the bar's line
+    /// in place of the inviter's caption and Accept disabled; the join request held at the server.
+    @Test func anInvitationBeingJoinedSaysSo() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "invitation-bar")
+        let join = RequestPattern(.post, pathPrefix: "/_matrix/client/v3/")
+
+        // Act
+        let run = try await DesignScene.run(seeding: [.row(.invites)]) { scene, corpus in
+            let window = try #require(scene.composition.window)
+            let world = scene.worlds.org
+            world.server.hold(join) { $0.path.contains("/join") }
+            await scene.show(try #require(corpus.manifest.rooms[.bookClub]), in: corpus.session)
+            try await scene.settle("the invite bar") { window.pane.standingBar != nil }
+            let bar = try #require(window.pane.standingBar)
+            await scene.operate("scene.acceptInvite") { bar.accept(nil) }
+            try await scene.settle("the join held and the bar joining") {
+                world.server.parked.contains { $0.request.path.contains("/join") } && (window.pane.standingBar?.isAccepting ?? false)
+            }
+            var outputs: [RenderOutput] = []
+            for appearance in RenderSet.a.appearances {
+                try await ShellRenders.appear(appearance, in: scene)
+                let key = try RenderKey(surface: "s15", state: "invitation-joining", appearance: appearance)
+                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+            }
+            let acceptEnabled = window.pane.standingBar?.acceptButton.isEnabled ?? true
+            _ = world.server.release(join)
+            return (outputs, acceptEnabled)
+        }
+
+        // Assert
+        let (outputs, acceptEnabled) = run.value
+        #expect(outputs.count == RenderSet.a.appearances.count)
+        #expect(!acceptEnabled, "Join still enabled while the join waits")
+        for output in outputs {
+            let lines = RenderedText.texts(in: output.sidecar)
+            #expect(RenderedText.contains(L10n.timelineWaitingJoin(), in: lines), "\(output.png.lastPathComponent): \(lines)")
         }
     }
 

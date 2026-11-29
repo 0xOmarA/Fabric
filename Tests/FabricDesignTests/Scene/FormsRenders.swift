@@ -183,6 +183,8 @@ struct FormsRenders {
     /// of row, a search with no results, a guest's page without the search field, and the first read's failures no
     /// picture showed before (C-159: the server out of reach, a server error, a server that hides its directory from
     /// guests), light and dark; each render reads the page's title, chip and band and what its state shows.
+    /// A guest's states are drawn in a guest account's own window: a full account's scene wore its recovery band, which a
+    /// guest's window never shows (HealthBanner gives a guest no encryption reminder).
     @Test func directoryPageRendersInTheConversationCard() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "forms")
@@ -200,56 +202,68 @@ struct FormsRenders {
 
         // Act
         let run = try await DesignScene.run(seeding: ShellRenders.parts) { scene, _ in
-            let window = try #require(scene.composition.window)
-            var outputs: [(RenderOutput, [String])] = []
-            for entry in cases {
-                let access = AccountCapabilities(access: entry.guest ? .guest : .member, versions: .unknown(.notYetLoaded))
-                let model = DirectoryModel(
-                    directory: FormsRenderFixtures.Directory(rooms: entry.search.isEmpty ? rooms : [], failure: entry.failure), capabilities: LiveCapabilities(access),
-                    time: scene.time.timeSource)
-                await scene.operate("scene.browse") {
-                    let page = DirectoryPageController(model: model, server: "example.org")
-                    page.openPreview = { _ in }
-                    page.createAccount = entry.guest ? {} : nil
-                    window.slots.fill(.overlay, with: page)
-                    if !entry.search.isEmpty {
-                        model.search(text: entry.search, server: nil)
-                    }
-                }
-                await model.settled()
-                if entry.state == "directory-list", let knock = model.state.rooms.first(where: { $0.joinRule == .knock }),
-                    let joined = model.state.rooms.first(where: { $0.name?.revealForDisplay() == "Announcements" })
-                {
-                    await scene.operate("scene.join") {
-                        model.join(joined)
-                    }
-                    await model.settled()
-                    await scene.operate("scene.knock") {
-                        model.knock(knock, message: "")
-                    }
-                    await model.settled()
-                }
-                for appearance in RenderSet.a.appearances {
-                    try await ShellRenders.appear(appearance, in: scene)
-                    let key = try RenderKey(surface: "s16", state: entry.state, appearance: appearance)
-                    outputs.append((try await scene.render(RenderRequest(key: key), into: folder), entry.words))
-                }
-                await scene.operate("scene.closeBrowse") {
-                    window.slots.clear(.overlay)
-                }
-            }
-            return outputs
+            try await Self.drawDirectory(cases.filter { !$0.guest }, rooms: rooms, in: scene, into: folder)
+        }
+        let guestRun = try await DesignScene.run(cloning: DesignTemplateRecipe.guest) { scene, _ in
+            try await Self.drawDirectory(cases.filter(\.guest), rooms: rooms, in: scene, into: folder)
         }
 
         // Assert
-        #expect(run.value.count == cases.count * 2)
-        for (output, words) in run.value {
+        #expect(run.value.count + guestRun.value.count == cases.count * 2)
+        for (output, words) in run.value + guestRun.value {
             #expect(PixelSummary(output.criticPixels).distinctColours > 64, "\(output.png.lastPathComponent)")
             let lines = RenderedText.texts(in: output.sidecar)
             for word in words {
                 #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.png.lastPathComponent): \(lines)")
             }
         }
+    }
+
+    /// Draws each directory case in `scene`'s window, light and dark: the page over the conversation card with the case's
+    /// directory, search and access; the renders with the words each must show.
+    static func drawDirectory(
+        _ cases: [(state: String, guest: Bool, search: String, failure: DirectoryAnswer?, words: [String])], rooms: [PublicRoomSummary],
+        in scene: DesignScene, into folder: RenderRunFolder
+    ) async throws -> [(RenderOutput, [String])] {
+        let window = try #require(scene.composition.window)
+        var outputs: [(RenderOutput, [String])] = []
+        for entry in cases {
+            let access = AccountCapabilities(access: entry.guest ? .guest : .member, versions: .unknown(.notYetLoaded))
+            let model = DirectoryModel(
+                directory: FormsRenderFixtures.Directory(rooms: entry.search.isEmpty ? rooms : [], failure: entry.failure), capabilities: LiveCapabilities(access),
+                time: scene.time.timeSource)
+            await scene.operate("scene.browse") {
+                let page = DirectoryPageController(model: model, server: "example.org")
+                page.openPreview = { _ in }
+                page.createAccount = entry.guest ? {} : nil
+                window.slots.fill(.overlay, with: page)
+                if !entry.search.isEmpty {
+                    model.search(text: entry.search, server: nil)
+                }
+            }
+            await model.settled()
+            if entry.state == "directory-list", let knock = model.state.rooms.first(where: { $0.joinRule == .knock }),
+                let joined = model.state.rooms.first(where: { $0.name?.revealForDisplay() == "Announcements" })
+            {
+                await scene.operate("scene.join") {
+                    model.join(joined)
+                }
+                await model.settled()
+                await scene.operate("scene.knock") {
+                    model.knock(knock, message: "")
+                }
+                await model.settled()
+            }
+            for appearance in RenderSet.a.appearances {
+                try await ShellRenders.appear(appearance, in: scene)
+                let key = try RenderKey(surface: "s16", state: entry.state, appearance: appearance)
+                outputs.append((try await scene.render(RenderRequest(key: key), into: folder), entry.words))
+            }
+            await scene.operate("scene.closeBrowse") {
+                window.slots.clear(.overlay)
+            }
+        }
+        return outputs
     }
 
     /// The Settings tab (3.18) for an admin of an encrypted knock room and for a member who can change nothing, and the

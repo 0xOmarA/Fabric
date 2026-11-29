@@ -184,12 +184,17 @@ package final class ComposerBarButton: ContentButtonView {
         let metrics = ContentButtonMetrics(
             height: Self.height, radius: Self.height / 2, padding: ComposerTextActionMetrics.capsulePadding,
             outlineWidth: forward ? 0 : ComposerFieldMetrics.edge)
-        let palette = ContentButtonPalette { appearance, _, _ in
+        // A disabled action looks disabled (an invitation's Join on its way keeps its buttons in place, unusable): the
+        // primary takes the disabled primary's fill and title, an ordinary one its label at half strength.
+        let palette = ContentButtonPalette { appearance, _, enabled in
             let design = DesignAppearance(appearance)
+            let fill: ColourRole = forward ? (enabled ? .primaryGreen : .primaryDisabledFill) : .glassFill
+            let ink = forward
+                ? FabricColor.resolved(enabled ? .onPrimary : .primaryDisabledText, in: design).color
+                : FabricColor.resolved(.glassLabel, in: design).color.withAlphaComponent(enabled ? 1 : 0.4)
             return ContentButtonColours(
-                fill: FabricColor.resolved(forward ? .primaryGreen : .glassFill, in: design).color,
-                ink: FabricColor.resolved(forward ? .onPrimary : .glassLabel, in: design).color,
-                edge: forward ? nil : FabricColor.resolved(.hairline, in: design).color)
+                fill: FabricColor.resolved(fill, in: design).color, ink: ink,
+                edge: forward ? nil : FabricColor.resolved(.hairline, in: design).color, keepsInkWhenDisabled: true)
         }
         super.init(
             .title(title, font), metrics: metrics, edgeLayer: edge,
