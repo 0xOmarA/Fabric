@@ -125,6 +125,36 @@ struct MentionsEndLineTests {
         #expect(list.showsEmptyState)
     }
 
+    /// The first read refused with nothing listed: the failure stands in the rows' place as the end line's cell, its
+    /// sentence centred and Try Again under it drawn as a link, as a failed page of older mentions is, and that Try Again
+    /// is the local retry. Fails if the first failure is drawn as the notice under the heading with a bordered button
+    /// (two looks for the one list's retries, the Mentions renders of 2026-11-29).
+    @Test func aFirstReadFailureReadsAsTheEndLinesFailure() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let server = HeldOlderMentions()
+        let reader = MentionsReadGate(open.session.surface.readers)
+        await reader.setFailing(true)
+
+        // Act
+        let (list, host) = Self.host(over: open, asking: server, reader: reader)
+        await open.scene.settle { list.localReadRetry != nil }
+        let cell = list.initialFailure
+        let sameRetry = cell.map { $0.retry === list.localReadRetry } ?? false
+        let words = cell?.line.stringValue
+        let alignment = cell?.line.alignment
+        let bordered = cell?.retry.isBordered
+        let title = cell?.retry.title
+        server.answerAll(.failed(.unsupported))
+        host.close()
+        await open.close()
+
+        // Assert
+        #expect(words == "Mentions couldn't be read on this Mac.")
+        #expect(sameRetry)
+        #expect(alignment == .center && bordered == false && title == "Try Again", "\(String(describing: alignment)) \(String(describing: bordered)) \(String(describing: title))")
+    }
+
     /// Refresh failure retains the selected mention and Retry reads the local store, not older server pages.
     @Test func aLocalRefreshFailureKeepsTheSelectedMentionUsable() async throws {
         // Arrange
