@@ -173,7 +173,7 @@ enum WindowGuestScene {
     static func launch(for action: WindowGuestAction) async throws -> OpenWindow {
         let alice = try await AliceDevice.make()
         guard case .verifyOtherDevice = action else {
-            let open = try await OpenWindow.launch(rooms: 1, messages: 3, access: .guest, state: [0: [ServerSearchListingCompositionTests.encryption]]) { scene, account in
+            let open = try await OpenWindow.launch(rooms: 1, messages: 3, access: .guest, state: [0: [SceneState.encryption]]) { scene, account in
                 scene.transport.answer(.get, "/_matrix/client/v3/devices", status: 200, body: SettingsCompositionTests.devices(["OLDLAPTOP", "APPROLEDEV"]))
                 scene.transport.answer(.put, pathPrefix: "/_matrix/client/v3/sendToDevice/", status: 200, body: "{}")
                 try await alice.know(in: scene, account: account.key)
@@ -184,7 +184,7 @@ enum WindowGuestScene {
         let scene = try AppScene(wire: .homeserver)
         let account = try await scene.signIn(access: .guest)
         let room = try RoomId("!room0:fabric.test")
-        try await scene.join([SceneRoom(room: room, name: "Room 0", state: [ServerSearchListingCompositionTests.encryption])], in: account.key)
+        try await scene.join([SceneRoom(room: room, name: "Room 0", state: [SceneState.encryption])], in: account.key)
         try await alice.know(in: scene, account: account.key)
         scene.server.answerAlways(RequestPattern(.put, pathPrefix: "/_matrix/client/v3/sendToDevice/"), with: .response(.ok([:])))
         scene.server.answerAlways(

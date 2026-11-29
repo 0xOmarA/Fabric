@@ -3,17 +3,18 @@ package import FabricCore
 package import FabricRuntime
 package import FabricSearch
 
-/// Where the search pane searches the server (DC 14.9, SEARCH-08): the account runtime's `AccountServerSearch` while
-/// this process owns the account. A page is owner work (its results and context are stored as islands through the
-/// fenced writer), so a page asked while another process owns fails with `ownershipLost`; the pane shows that failure
-/// once and asking again retries, which after a handover reaches this process's own source.
+/// The account's server reads through the current lease (DC 14.9): a server search page through the account runtime's
+/// `AccountServerSearch` while this process owns the account, and the results page's wait for the reading of public
+/// rooms not joined (OWNER-5). The window never searches the server (OWNER-7); a page is owner work (its results and
+/// context are stored as islands through the fenced writer), so a page asked while another process owns fails with
+/// `ownershipLost`.
 ///
 /// The source of a lease is the runtime's (`AccountRuntime.serverSearch`), built at the lease's first page and kept by
 /// the lease (`AccountRuntime.leaseScoped`), so it never holds the writer of a lease that ended (PN 1.15).
 ///
 /// ```swift
 /// let server = LeaseServerSearch(account: key, coordinator: runtime.coordinator, sender: environment.network.sender, time: environment.time)
-/// let model = SearchModel(session: session, server: .available(ServerSearchSession(readers: readers, source: server, plaintext: DecryptedPayloadSearchSource())))
+/// let wait = await server.publicRooms()
 /// ```
 package struct LeaseServerSearch: ServerSearchSource {
     /// The account.

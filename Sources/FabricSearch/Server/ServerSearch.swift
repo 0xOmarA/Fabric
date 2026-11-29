@@ -119,8 +119,9 @@ package protocol ServerSearchSource: Sendable {
 /// names one with a typed term) whose coverage is `gapsRemain`.
 ///
 /// The one definition of that rule: every local page carries its scope's eligible rooms (`SearchPage.serverRooms`),
-/// which is what offers "search older messages on the server", and `ServerSearchSession` reads the same rooms for
-/// the request's filter, so a scope of encrypted rooms is never offered a search that would send nothing (CR-W6-15).
+/// and the agents' server search (`AccountServerSearch`) reads the same rooms for the request's filter, so a scope of
+/// encrypted rooms never sends a search that would find nothing (CR-W6-15). The window never searches the server
+/// (OWNER-7).
 package enum ServerSearchRooms {
     /// The eligible rooms of `scope` in `snapshot`, sorted by room ID.
     package static func eligible(in scope: SearchScope, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomId] {

@@ -1405,6 +1405,9 @@ struct SceneState: Sendable {
     var sender: UserId = AppScene.alice
     /// Its state key: empty, or a member's user ID for a member event that replaces the scene's plain join.
     var stateKey: String = ""
+
+    /// A room's `m.room.encryption` (Megolm), set at join.
+    static let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
 }
 
 /// One message a scene places.

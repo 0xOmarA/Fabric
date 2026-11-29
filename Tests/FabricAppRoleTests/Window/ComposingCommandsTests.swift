@@ -114,6 +114,37 @@ struct ComposingCommandsTests {
         #expect(state == .stopped)
     }
 
+
+    /// Send Read Receipts turned off while the room is announced as typing (fourth audit S-C8): the send that follows
+    /// still records the room's typing state as stopped at once, instead of others seeing "typing" until the server's
+    /// idle stop, and the room is no longer announced. Each wait lets a retry of the typing command run (N28L-27: on a
+    /// loaded Mac the first typing state was written only by the retry, which the old waits rested before).
+    @Test func turningReceiptsOffWhileTypingStopsTheTypingAfterARetry() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.openRoom(open.rooms[0])
+        guard case .room(_, _, let composer) = open.session.shown else {
+            Issue.record("the room is not shown")
+            return
+        }
+        let room = open.rooms[0]
+        let account = open.account.key
+        composer.textView.insertText("h", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let typing = await open.scene.typingState(reaching: .typing, of: room, account: account)
+        open.session.composing.sendsTyping = { _ in false }
+
+        // Act
+        composer.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        let state = await open.scene.typingState(reaching: .stopped, of: room, account: account)
+        await open.scene.settled { await composer.sendsSettled() }
+        let announced = open.session.composing.announcedRooms
+        await open.close()
+
+        // Assert
+        #expect(typing == .typing)
+        #expect(state == .stopped)
+        #expect(!announced.contains(room))
+    }
 }
 
 /// `ComposingCommands.recorded()` on its own (CR-W13-152): a wait for the typing hand-overs ends when its task is
@@ -176,6 +207,29 @@ final class HeldInbox: CommandSubmitter {
 
 /// Reads of the typing state the owner imported.
 extension AppScene {
+    /// The typing state of `room` once it is `expected`, a retry of the typing command included (N28L-27): on a loaded Mac
+    /// the store can refuse the command's first write, and the intent engine writes it again after its backoff
+    /// (`work.intent.retryTimer`, 2 s on the scene's clock), which a rest never lets pass. The wait moves the clock to that
+    /// retry, at most `retries` times; a scene that rests with neither the state nor a retry fails the wait.
+    func typingState(reaching expected: OwnTyping, of room: RoomId, account: AccountKey, retries: Int = 3) async -> OwnTyping? {
+        let time = time
+        for _ in 0...retries {
+            var state: OwnTyping?
+            await settle(untilAsync: {
+                state = try? await self.typingState(of: room, account: account)
+                return state == expected || time.lead(ofSleeperLabelled: "work.intent.retryTimer") != nil
+            })
+            if state == expected {
+                return state
+            }
+            guard let lead = time.lead(ofSleeperLabelled: "work.intent.retryTimer") else {
+                return state
+            }
+            await time.advance(by: lead)
+        }
+        return try? await typingState(of: room, account: account)
+    }
+
     /// The typing state `account`'s store holds for `room` now, without waiting.
     func typingState(of room: RoomId, account: AccountKey) async throws -> OwnTyping? {
         try await read(account) { snapshot throws(StoreFailure) in try snapshot.query(TypingStateProbe.ofRoom, room.rawValue).first?.state }

@@ -119,9 +119,6 @@ package final class AccountSession {
     package let receiptChoice: AccountReceiptChoice
     /// The account's active server notices, followed once the session watches (DC 9.11; W14.13, W14.8).
     package let serverNotices: AccountServerNotices
-    /// Whether the account's server searches: once it answered a search as not searching, every later search of the
-    /// account offers no server search until Fabric relaunches (DESIGN.md 3.6.4).
-    package let serverSearchSupport = ServerSearchSupport()
     /// Everything the window shows for the account outside its main content, which goes when the account leaves (3.19):
     /// every window, sheet, alert and late presentation of the account shows through it. A session is made once the
     /// registry listed its account, so it is admitted to the window's scopes (`AccountScopes.admit(_:)`) live.
