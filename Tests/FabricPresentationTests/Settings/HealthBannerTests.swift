@@ -41,6 +41,32 @@ struct HealthBannerTests {
         #expect(HealthBanner.sealingKeyWaiting(.locked).action == .none)
     }
 
+    /// A store that is only busy while the account opens (a lock held a few seconds at launch) is the opening wait's,
+    /// not the storage line's: "Fabric is opening this account." shows, never "cannot write to its storage" for a lock
+    /// that clears in seconds; once the opening wait ends the storage line shows, and a full disk shows at once (N28L-26).
+    @Test func aBusyStoreWhileTheAccountOpensIsTheOpeningWait() {
+        // Arrange
+        let now = ContinuousClock.now
+        let notOpened = SessionPresentation.credentialsUnavailable(.interactionRequired)
+        let facts = { (opening: Bool, problem: StorageProblem) in
+            BannerFacts(
+                session: notOpened, delivery: .healthy, connectivity: .online, identity: .verified, now: now, problems: [.storageUnavailable(problem)],
+                opening: opening)
+        }
+
+        // Act
+        let whileOpening = HealthBanner.select(facts(true, .unavailable))
+        let linesWhileOpening = HealthBanner.tiers(facts(true, .unavailable)).lines
+        let afterOpening = HealthBanner.select(facts(false, .unavailable))
+        let fullWhileOpening = HealthBanner.select(facts(true, .full))
+
+        // Assert
+        #expect(whileOpening == .banner(.openingAccount), "\(whileOpening)")
+        #expect(!linesWhileOpening.contains(.storage(.unavailable(.unavailable))), "\(linesWhileOpening)")
+        #expect(afterOpening == .banner(.storage(.unavailable(.unavailable))), "\(afterOpening)")
+        #expect(fullWhileOpening == .banner(.storage(.unavailable(.full))), "\(fullWhileOpening)")
+    }
+
     /// A session read of `interactionRequired` with no Keychain problem from custody (an account this process has not
     /// opened yet, as right after sign-in) is the opening wait: once the window shows it, it is "opening the account" as a
     /// waiting line, never the Keychain, and before that nothing. The same reason reported by custody shows the Keychain
