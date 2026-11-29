@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricCore
 package import SwiftUI
 
 /// The measured widths of the app's SwiftUI sheets. See DESIGN.md C67, 3.13.10, 3.24 and 3.24.13.
@@ -51,6 +52,8 @@ nonisolated package enum SheetBodyFit: Equatable, Sendable {
 
     /// The body leaves room for a wrapped heading and footer at Settings' 640 pt minimum.
     package static let reviewMaximumHeight: CGFloat = 380
+    /// The least a fitted body scrolls in when its window is too short for it.
+    package static let minimumScrollingBody: CGFloat = 120
 }
 
 /// Sheet chrome measured in C67, 3.14.9 and 3.24.
@@ -87,6 +90,8 @@ nonisolated package enum SheetShellMetrics {
     package static let exportBarGap: CGFloat = 8
     /// The widest the export's progress bar grows.
     package static let exportBarWidth: CGFloat = 280
+    /// The room a sheet leaves inside its parent window's content below the title bar (K23).
+    package static let parentMargin: CGFloat = 12
 }
 
 /// A content-fitted SwiftUI sheet with one accessible window title. The caller supplies the styled heading and
@@ -111,6 +116,12 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
     private let leading: AnyView?
     /// The surface colour of the sheet.
     private let surface: Color
+    /// The most height the attached sheet may take inside its parent window, nil while it is attached to none (K23).
+    @State private var room: CGFloat?
+    /// The sheet's height less its body's: the heading, the footer and the gaps round them.
+    @State private var chrome: CGFloat = 0
+    /// The body's height as last laid out.
+    @State private var bodyHeight: CGFloat = 0
 
     /// A sheet with the supplied content and controls. Keyboard shortcuts and activation belong to those controls.
     package init(
@@ -161,7 +172,17 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
         .presentationSizing(.fitted)
         .background(surface)
         .ignoresSafeArea(edges: dialog ? .all : [])
-        .background(SheetNameMarker(name: title))
+        .background(SheetNameMarker(name: title) { room, sheet in
+            self.room = room
+            if bodyHeight > 0 { chrome = max(0, sheet - bodyHeight) }
+        })
+    }
+
+    /// The most height the body may take so the sheet stays inside its parent window (K23: a sheet never leaves its
+    /// window); nil while it fits, or before the sheet knows its parent.
+    private var bodyLimit: CGFloat? {
+        guard let room, chrome > 0 else { return nil }
+        return max(SheetBodyFit.minimumScrollingBody, room - chrome)
     }
 
     /// A Settings body takes its intrinsic height until the scroll viewport is needed.
@@ -175,8 +196,21 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
                 .frame(height: SheetBodyFit.reviewMaximumHeight)
             }
             .frame(maxHeight: SheetBodyFit.reviewMaximumHeight)
+        } else if let bodyLimit {
+            // In a window too short for the sheet the body scrolls between the fixed heading and actions (K23); while it
+            // fits, the first view keeps the body as it is.
+            ViewThatFits(in: .vertical) {
+                bodyColumn(spacing: spacing).fixedSize(horizontal: false, vertical: true)
+                ScrollView {
+                    bodyColumn(spacing: spacing).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(height: bodyLimit)
+            }
+            .frame(maxHeight: bodyLimit)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bodyHeight = $0 }
         } else {
             bodyColumn(spacing: spacing)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bodyHeight = $0 }
         }
     }
 
@@ -204,15 +238,20 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
 private struct SheetNameMarker: NSViewRepresentable {
     /// The accessible name.
     let name: String
+    /// Told the room the parent window leaves the sheet (nil without a parent) and the sheet's height.
+    let report: @MainActor (CGFloat?, CGFloat) -> Void
 
     /// The marker that names its host when attached.
     func makeNSView(context: Context) -> SheetNameView {
-        SheetNameView(name: name)
+        let view = SheetNameView(name: name)
+        view.report = report
+        return view
     }
 
     /// Follows a title change in the same window.
     func updateNSView(_ view: SheetNameView, context: Context) {
         view.name = name
+        view.report = report
     }
 }
 
@@ -235,6 +274,12 @@ package final class SheetNameView: NSView {
     private weak var host: NSWindow?
     /// Coalesces successive frame proposals into one AppKit sizing update.
     private var fittingScheduled = false
+    /// Told the room the parent window leaves the sheet and the sheet's height, as they change (K23).
+    package var report: @MainActor (CGFloat?, CGFloat) -> Void = { _, _ in }
+    /// What `report` was last told.
+    private var reported: (room: CGFloat?, sheet: CGFloat)?
+    /// The parent window whose resizing is followed.
+    private var followedParent: NotificationObservation?
 
     /// A marker for a sheet named `name`.
     package init(name: String) {
@@ -275,12 +320,27 @@ package final class SheetNameView: NSView {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.fittingScheduled = false
-            guard let window = self.host, window.sheetParent != nil else { return }
+            guard let window = self.host, let parent = window.sheetParent else { return }
+            self.follow(parent)
+            let room = max(0, parent.contentLayoutRect.height - SheetShellMetrics.parentMargin)
+            if self.reported?.room != room || self.reported?.sheet != self.bounds.height {
+                self.reported = (room, self.bounds.height)
+                self.report(room, self.bounds.height)
+            }
             let target = self.bounds.size
             let current = window.contentRect(forFrameRect: window.frame).size
             guard target.width > 0, target.height > 0, target.width.isFinite, target.height.isFinite,
                   abs(target.height - current.height) >= 1 || abs(target.width - current.width) >= 1 else { return }
             window.setContentSize(target)
+        }
+    }
+
+    /// Fits the sheet again whenever `parent` changes size, so a window made shorter keeps its sheet inside it.
+    private func follow(_ parent: NSWindow) {
+        guard followedParent == nil else { return }
+        followedParent = NotificationObservation(center: .default, names: [NSWindow.didResizeNotification], object: parent, delivery: .mainQueue) {
+            [weak self] in
+            self?.scheduleFitting()
         }
     }
 
