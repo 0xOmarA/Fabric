@@ -279,6 +279,15 @@ package final class HeaderPrivacyBadge: NSView {
         nil
     }
 
+    /// Whether a click on the badge goes to the control under it: the conversation header's title, which the badge
+    /// belongs to and which opens the details (B-119: a badge drawn like a pill button took the click and did nothing).
+    package var passesClicks = false
+
+    /// Nothing when the badge passes its clicks to the view under it.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        passesClicks ? nil : super.hitTest(point)
+    }
+
     /// The badge's width: 6 pt, the shield, 3 pt, the words, 8 pt.
     package var fittingWidth: CGFloat {
         words.sizeToFit()

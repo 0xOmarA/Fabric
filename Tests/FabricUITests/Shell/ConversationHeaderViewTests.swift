@@ -1,6 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricCore
+import FabricStrings
 import FabricUI
 import Testing
 
@@ -61,6 +62,11 @@ struct ConversationHeaderViewTests {
         header.show(content)
         header.layoutSubtreeIfNeeded()
         return header
+    }
+
+    /// Every view in `view`'s tree.
+    static func descendants(of view: NSView) -> [NSView] {
+        view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 
     /// Every glass view and glass container in `view`'s tree.
@@ -510,6 +516,43 @@ struct ConversationHeaderViewTests {
         #expect(joined.find.isHidden == false)
         #expect(joined.star.action == FabricMenuAction.togglePin.selector)
         #expect(joined.find.action == FabricMenuAction.findInConversation.selector)
+    }
+
+    /// B-119: the "Not encrypted" badge is part of the title it follows. A click on its words lands on the title's button,
+    /// which opens the details where they are explained, and the button says the words; the badge is no element of its
+    /// own that looks like a control and offers nothing (the critic's click opened nothing and changed nothing).
+    @Test func theNotEncryptedBadgeIsPartOfTheTitle() throws {
+        // Arrange
+        let content = ConversationHeaderContent(
+            name: "glass-experiments", kind: .publicRoom, star: .off, notEncrypted: true, topic: nil,
+            members: HeaderMembers(faces: [.person("@ava:example.org")], count: 12), alerts: .alerting, tabs: .all,
+            conversation: "!glass", details: .offered, find: true, call: .hidden)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1_000, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let content0 = try #require(window.contentView)
+        let header = Self.header(showing: content)
+        content0.addSubview(header)
+        header.layoutSubtreeIfNeeded()
+        var opened = 0
+        header.onDetails = { opened += 1 }
+        let badge = try #require(header.notEncryptedBadgeFrame)
+
+        // Act
+        let hit = content0.hitTest(header.convert(CGPoint(x: badge.midX, y: badge.midY), to: nil))
+        let landsOnTitle = hit.map { $0 === header.titleButton || $0.isDescendant(of: header.titleButton) } ?? false
+        if landsOnTitle {
+            header.titleButton.performClick(nil)
+        }
+        let spoken = header.titleButton.accessibilityLabel() ?? ""
+        let badgeElements = Self.descendants(of: header).filter { $0.isAccessibilityElement() && $0.accessibilityLabel() == L10n.headerNotEncrypted() }
+        window.close()
+
+        // Assert
+        #expect(header.titleButton.frame.contains(badge), "title \(header.titleButton.frame), badge \(badge)")
+        #expect(landsOnTitle, "the click lands on \(String(describing: hit))")
+        #expect(opened == 1)
+        #expect(spoken.contains(L10n.detailsNotEncrypted()), "\(spoken)")
+        #expect(badgeElements.isEmpty)
     }
 
     /// The "Not encrypted" badge is decided before the name takes its room: where keeping it would leave the name less
