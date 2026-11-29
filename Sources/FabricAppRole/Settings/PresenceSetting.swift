@@ -73,6 +73,8 @@ package final class PresenceSetting {
     /// `set_presence` of this session, so the answer to an own presence read asked from then on (never one joined to a
     /// read asked earlier) shows whether it keeps what the app sends.
     private var syncedThisSession = false
+    /// Whether the startup probe found no lease here and nothing has read since (N28L-34).
+    private var probeFoundNoLease = false
     /// Whether the setting follows the store and the server already: following starts once, however often it is asked
     /// (the account's settings start it when first asked for, and Settings' account panes ask again).
     private var following = false
@@ -165,9 +167,12 @@ package final class PresenceSetting {
                 await self?.synced()
                 return
             }
-            for await _ in standing where reports.synced() {
-                await self?.synced()
-                return
+            for await _ in standing {
+                if reports.synced() {
+                    await self?.synced()
+                    return
+                }
+                await self?.probeAgainWithoutLease()
             }
         }
         let changes = reports.ephemeral.changes()
@@ -178,8 +183,25 @@ package final class PresenceSetting {
             }
         }
         tasks.spawn { [weak self] in
-            await self?.probe()
+            await self?.startupProbe()
         }
+    }
+
+    /// The follower's first probe. Asked before this process holds the account's lease, it reads nothing (`notOwnedHere`)
+    /// and sends no request; it is then asked again at each change of the account's stream standing (the lease starting
+    /// is one) by the loop that waits for the first sync, until it reads or that sync's own probe takes over
+    /// (`synced()`). Before, a probe that lost the race with the lease was not asked again until the first sync, and the
+    /// person's status and presence controls waited for it (N28L-34, on a loaded Mac).
+    private func startupProbe() async {
+        probeFoundNoLease = await probe() == .notOwnedHere
+    }
+
+    /// Asks the startup probe again if it found no lease and nothing has read since.
+    private func probeAgainWithoutLease() async {
+        guard probeFoundNoLease, !syncedThisSession else {
+            return
+        }
+        probeFoundNoLease = await probe() == .notOwnedHere
     }
 
     /// This session's sync engine applied its first response: the server is asked again, now that it took this
@@ -222,9 +244,10 @@ package final class PresenceSetting {
     /// read was asked, and only while it has not changed since (its first read, from not read, is no change): an
     /// "offline" read while the person was hidden says nothing about the server, whatever the person chose while it was
     /// in flight; one asked before the choice was read, with the person shown once it is, does.
-    private func probe() async {
+    @discardableResult
+    private func probe() async -> ProbeEnd {
         guard let reports else {
-            return
+            return .read
         }
         let afterSync = syncedThisSession
         let askedWhileHidden = choice == .hidden
@@ -249,9 +272,21 @@ package final class PresenceSetting {
             if reportedMessage == nil, pendingStatus == nil, (outboxMessage ?? "").isEmpty {
                 markStatusUnread(true)
             }
-        case .notOwnedHere, .notOffered:
+        case .notOwnedHere:
+            return .notOwnedHere
+        case .notOffered:
             break
         }
+        return .read
+    }
+
+    /// How one probe ended: it read (or the account has no presence), or nothing was read because this process does not
+    /// hold the account's lease yet.
+    private enum ProbeEnd {
+        /// Read, or nothing to read for this account.
+        case read
+        /// Not read: the lease is not up here.
+        case notOwnedHere
     }
 
     /// Records whether the status could not be read, telling the views when it changed.

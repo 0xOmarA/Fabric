@@ -141,6 +141,54 @@ struct PresenceSettingTests {
         #expect(followed == "Back at my desk")
     }
 
+    /// N28L-34: the follower's first probe is asked before this process holds the account's lease, so it reads nothing;
+    /// once the lease is up (a change of the account's stream standing), it is asked again and the person's status shows,
+    /// before any sync. Fails if a probe that found no lease is not asked again until the first sync (the status then
+    /// waits for it).
+    @Test func aStartupProbeBeforeTheLeaseIsAskedAgainOnceTheLeaseIsUp() async throws {
+        // Arrange
+        let scene = try AppScene()
+        let session = try await scene.signIn()
+        let user = session.userId
+        let reported = ReportedPresence()
+        let owned = Mutex(false)
+        let asked = Mutex(0)
+        let streams = Mutex<[TrackedStream<Void>.Continuation]>([])
+        let instant = scene.time.timeSource.continuousNow
+        let reports = OwnPresenceReports(
+            user: user, ephemeral: reported, synced: { false },
+            syncChanges: {
+                let pair = TrackedStream<Void>.makeStream()
+                streams.withLock { $0.append(pair.continuation) }
+                return pair.stream
+            }
+        ) { _ in
+            asked.withLock { $0 += 1 }
+            guard owned.withLock({ $0 }) else {
+                return .notOwnedHere
+            }
+            reported.report(status: "Reading the release notes", for: user, at: instant)
+            return .read(.merged)
+        }
+        let presence = PresenceSetting(
+            readers: try Self.readers(of: session.key, in: scene), feed: Self.feed(in: scene), commands: PresenceInbox(holding: -1), reports: reports)
+        presence.startFollowing()
+        await scene.settle { asked.withLock { $0 } == 1 && streams.withLock { $0.count } == 1 }
+        let beforeTheLease = presence.statusMessage
+
+        // Act
+        owned.withLock { $0 = true }
+        streams.withLock { $0 }.forEach { $0.yield(()) }
+        await scene.settle { presence.statusMessage == "Reading the release notes" }
+        let shown = presence.statusMessage
+        streams.withLock { $0 }.forEach { $0.finish() }
+
+        // Assert
+        #expect(beforeTheLease != "Reading the release notes", "the status showed before any read: \(String(describing: beforeTheLease))")
+        #expect(shown == "Reading the release notes", "the status waited for the first sync: \(String(describing: shown))")
+        #expect(asked.withLock { $0 } == 2)
+    }
+
     /// Mistake: a status the server could not tell shown as an empty Status field (C-287): when the account's own
     /// presence read fails and no report, no status the person set and no status of the outbox gives it, the status is
     /// unread; a report of the account's status then ends that and shows it.
