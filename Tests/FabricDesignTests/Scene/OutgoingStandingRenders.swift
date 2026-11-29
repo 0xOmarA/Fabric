@@ -121,6 +121,63 @@ struct OutgoingStandingRenders {
         }
     }
 
+    /// The draft left in Design Review.
+    static let draft = "Notes for the Friday review"
+
+    /// A conversation holding a draft, light and dark: its list row while another conversation shows, then the draft put
+    /// back into its composer once it opens again (the scene settles until the composer holds it).
+    @Test func aDraftShowsInTheListAndComesBackWhenTheConversationOpens() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "outgoing")
+        let recipe = CorpusRecipe(parts: HealthRenders.parts, entering: false, skipping: [.catchUp])
+
+        // Act
+        let run = try await DesignScene.run(seeding: recipe) { scene, corpus in
+            let session = corpus.session
+            let room = try #require(corpus.manifest.rooms[.designReview])
+            let other = try #require(corpus.manifest.rooms[.announcements])
+            await scene.show(room, in: session)
+            guard case .room(_, _, let composer) = session.shown else {
+                throw CorpusFailure.fabric("the window shows no composer for Design Review")
+            }
+            composer.textView.insertText(Self.draft, replacementRange: NSRange(location: 0, length: 0))
+            await scene.rest()
+            await scene.advance(by: DesignCorpus.draftSaveDelay)
+            let drafts = try #require(scene.drafts)
+            let key = DraftKey(account: session.surface.key, room: room, thread: .main)
+            try await scene.settle("the draft saved") {
+                if case .saved = (try? await drafts.draft(for: key)) ?? .none { true } else { false }
+            }
+            await scene.show(other, in: session)
+            await scene.advanceFromRest(by: .seconds(1))
+            var outputs: [(RenderOutput, Bool)] = []
+            for appearance in RenderSet.a.appearances {
+                try await ShellRenders.appear(appearance, in: scene)
+                let renderKey = try RenderKey(surface: "s8", state: "draft-in-the-list", appearance: appearance)
+                outputs.append((try await scene.render(RenderRequest(key: renderKey), into: folder), false))
+            }
+            await scene.show(room, in: session)
+            guard case .room(_, _, let reopened) = session.shown else {
+                throw CorpusFailure.fabric("the window shows no composer for Design Review again")
+            }
+            try await scene.settle("the draft put back") { reopened.textView.string == Self.draft }
+            for appearance in RenderSet.a.appearances {
+                try await ShellRenders.appear(appearance, in: scene)
+                let renderKey = try RenderKey(surface: "s8", state: "draft-restored", appearance: appearance)
+                outputs.append((try await scene.render(RenderRequest(key: renderKey), into: folder), true))
+            }
+            return outputs
+        }
+
+        // Assert
+        #expect(run.value.count == 4)
+        #expect(run.value.filter { $0.1 }.count == 2)
+        for (output, _) in run.value {
+            let texts = RenderedText.texts(in: output.sidecar)
+            #expect(RenderedText.contains("Design Review", in: texts), "\(texts.prefix(40))")
+        }
+    }
+
     /// The paths of `room`'s redactions, in both encodings of the room's ID.
     static func redactPrefixes(of room: RoomId) -> [String] {
         DesignCorpus.sendPrefixes(of: room).map { $0.replacingOccurrences(of: "/send/", with: "/redact/") }
