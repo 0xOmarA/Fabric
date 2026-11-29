@@ -16,7 +16,7 @@ from typing import List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import rows_i4_i5  # noqa: E402
-from rows_i4_i5 import Exchange, QUIET_SECONDS, idle_window_opens  # noqa: E402
+from rows_i4_i5 import LIST_REST_SECONDS, Exchange, QUIET_SECONDS, idle_window_opens, names_changed_lists  # noqa: E402
 
 SYNC = "/_matrix/client/v3/sync"
 TAKE_OVER = ["/_matrix/client/versions", "/_matrix/client/v3/capabilities", "/_matrix/client/v1/auth_metadata",
@@ -35,7 +35,8 @@ def opens(exchanges: List[Exchange], owned_since: float, now: float) -> bool:
     """`idle_window_opens` over `exchanges` as the proxy would list them at `now`."""
     in_flight = [e for e in exchanges if e.arrived <= now and (e.answered is None or e.answered > now)]
     recent = [e for e in exchanges if now - QUIET_SECONDS <= e.arrived <= now]
-    return idle_window_opens(in_flight, recent, owned_since, now)
+    changed = [e.answered for e in exchanges if e.lists_changed and e.answered is not None and e.answered <= now]
+    return idle_window_opens(in_flight, recent, owned_since, now, max(changed, default=None))
 
 
 class IdleWindowStartTests(unittest.TestCase):
@@ -68,9 +69,30 @@ class IdleWindowStartTests(unittest.TestCase):
         answered = exchange(SYNC, 101.0, answered=105.0)
         self.assertFalse(opens([answered], owned_since=100.0, now=130.0))
 
+    def test_a_sync_answer_that_changed_a_device_list_keeps_the_window_shut_until_its_key_query_is_due(self) -> None:
+        # The frame helper's probe (1129-070913-5252): the agent owns from 100; a sync answered at 106 names alice in
+        # device_lists.changed; the app rests her list, read under a minute before, and asks for her keys with the first
+        # batch past the minute, about 62 s later. Without that answer the window would open at 126.
+        own = exchange(SYNC, 101.0, answered=106.0)
+        own.lists_changed = True
+        later = exchange(SYNC, 106.0)
+        exchanges = [own, later]
+        self.assertFalse(opens(exchanges, owned_since=100.0, now=126.0))
+        self.assertFalse(opens(exchanges, owned_since=100.0, now=106.0 + LIST_REST_SECONDS - 0.5))
+        self.assertTrue(opens(exchanges, owned_since=100.0, now=106.0 + LIST_REST_SECONDS))
+        self.assertGreater(LIST_REST_SECONDS, 62.0)
+
+    def test_a_sync_answer_names_changed_lists_only_when_it_names_someone(self) -> None:
+        self.assertTrue(names_changed_lists(b'{"next_batch": "s2", "device_lists": {"changed": ["@alice:localhost"]}}'))
+        self.assertFalse(names_changed_lists(b'{"next_batch": "s2", "device_lists": {"changed": [], "left": ["@bob:localhost"]}}'))
+        self.assertFalse(names_changed_lists(b'{"next_batch": "s2"}'))
+        self.assertFalse(names_changed_lists(b"not json"))
+
     def test_the_settle_step_waits_on_this_rule(self) -> None:
         source = Path(rows_i4_i5.__file__).read_text()
-        self.assertIn("return idle_window_opens(proxy.in_flight(), proxy.since(now - QUIET_SECONDS), since, now)", source)
+        self.assertIn("return idle_window_opens(proxy.in_flight(), proxy.since(now - QUIET_SECONDS), since, now, proxy.lists_changed_at())",
+                      source)
+        self.assertIn("exchange.lists_changed = exchange.is_sync and status == 200 and names_changed_lists(payload)", source)
 
 
 if __name__ == "__main__":
