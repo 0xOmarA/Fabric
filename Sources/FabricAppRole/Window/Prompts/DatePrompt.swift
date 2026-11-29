@@ -1,6 +1,6 @@
 package import AppKit
 internal import FabricStrings
-internal import FabricUI
+package import FabricUI
 
 extension SheetPrompts {
     /// Jump to Date…'s sheet: the question and its line, a month calendar that starts on `latest` and offers no later day,
@@ -11,11 +11,7 @@ extension SheetPrompts {
             answer(.cancelled)
             return .gone
         }
-        let picker = Self.calendar(latest: latest, calendar: calendar)
-        let sheet = PromptSheet(
-            question: PromptQuestion(title: L10n.jumpToDateTitle(), detail: L10n.jumpToDateDetail(), confirm: L10n.jumpToDateConfirm(), cancel: AppCopy.cancel, reach: .onlyHere),
-            control: picker)
-        _ = sheet.view
+        let (sheet, picker) = Self.jumpToDateSheet(latest: latest, calendar: calendar)
         return begin(sheet, on: window) { response in
             guard response == .alertFirstButtonReturn else {
                 answer(.cancelled)
@@ -37,6 +33,30 @@ extension SheetPrompts {
             answer(.cancelled)
             return .gone
         }
+        let (sheet, chosen) = Self.customRangeSheet(initial: initial, latest: latest, calendar: calendar)
+        return begin(sheet, on: window) { response in
+            guard response == .alertFirstButtonReturn else {
+                answer(.cancelled)
+                return
+            }
+            answer(.chosen(chosen()))
+        }
+    }
+
+    /// Jump to Date…'s sheet as `chooseDate` shows it, loaded, and its calendar (C-169's renders draw this sheet).
+    package static func jumpToDateSheet(latest: Date, calendar: Calendar) -> (sheet: PromptSheet, picker: NSDatePicker) {
+        let picker = Self.calendar(latest: latest, calendar: calendar)
+        let sheet = PromptSheet(
+            question: PromptQuestion(title: L10n.jumpToDateTitle(), detail: L10n.jumpToDateDetail(), confirm: L10n.jumpToDateConfirm(), cancel: AppCopy.cancel, reach: .onlyHere),
+            control: picker)
+        _ = sheet.view
+        return (sheet, picker)
+    }
+
+    /// Custom Range…'s sheet as `chooseDateRange` shows it, loaded, and the days it has chosen (C-169's renders draw it).
+    package static func customRangeSheet(initial: ClosedRange<Date>, latest: Date, calendar: Calendar)
+        -> (sheet: PromptSheet, chosen: () -> ClosedRange<Date>)
+    {
         let days = RangeCalendars(initial: initial, latest: latest, calendar: calendar)
         let control = FormKit.row(
             [FormKit.labelled(L10n.searchRangeFrom(), days.first), FormKit.labelled(L10n.searchRangeTo(), days.last)], spacing: SearchPageMetrics.rangeCalendarGap)
@@ -45,13 +65,7 @@ extension SheetPrompts {
             question: PromptQuestion(title: L10n.searchRangeTitle(), detail: L10n.searchRangeDetail(), confirm: L10n.searchRangeConfirm(), cancel: AppCopy.cancel, reach: .onlyHere),
             control: control, focus: days.first)
         _ = sheet.view
-        return begin(sheet, on: window) { response in
-            guard response == .alertFirstButtonReturn else {
-                answer(.cancelled)
-                return
-            }
-            answer(.chosen(days.chosen))
-        }
+        return (sheet, { days.chosen })
     }
 
     /// The month calendar of the sheet in `calendar` (the transcript's, whose days its rows show), days only, on `latest`
