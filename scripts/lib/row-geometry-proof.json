@@ -19,6 +19,7 @@
     "Tests/FabricComponentsTests/Rows/StandardRowGeometryTests.swift",
     "Tests/FabricAppRoleTests/Window/AnnouncementsCompositionTests.swift",
     "Tests/FabricAppRoleTests/Window/OpensAtFirstUnreadTests.swift",
+    "Tests/FabricCapabilityTests/Security/EveryUpdateKeepsRowsOnTheirRowsWithKeys.swift",
     "Tests/FabricCapabilityTests/Security/DeviceListReadRowPlacementCapabilityTests.swift",
     "scripts/lib/feature-proof.py",
     "scripts/lib/row-geometry-proof.json"
@@ -30,6 +31,7 @@
     "FabricAppRoleTests.OpensAtFirstUnreadTests/aConversationWithThreePagesOfUnreadOpensAtTheFirstUnreadUnderTheNewLine()": 0,
     "FabricAppRoleTests.OpensAtFirstUnreadTests/openingReadsTheUnreadAnchorBeforeTheSidebarRefreshes()": 0,
     "FabricAppRoleTests.OpensAtFirstUnreadTests/aMessageSentFromOutsideTheBoxLeavesTheReaderWhereTheyAre(_:)": 2,
+    "FabricCapabilityTests.EveryUpdateKeepsRowsOnTheirRowsWithKeys/aLateKeyFarAboveKeepsEveryRowInPlace()": 0,
     "FabricCapabilityTests.DeviceListReadRowPlacementCapabilityTests/messageDeletedFarAboveWithItsNeighboursUnchangedKeepsEveryRowInPlace()": 0,
     "FabricCapabilityTests.DeviceListReadRowPlacementCapabilityTests/trustChangesAboveTheViewportKeepEveryRowInPlace()": 0
   }
