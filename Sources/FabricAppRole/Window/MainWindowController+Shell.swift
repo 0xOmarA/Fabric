@@ -822,6 +822,11 @@ extension MainWindowController: MenuBarFacts {
             case .accountsUnreadable:
                 self?.refuseUnreadableAccounts()
                 return
+            case .busy:
+                Log.ui.notice("the account chosen in the account menu is held by another process; the window says it is opening")
+                self?.showStoreBusy(of: row.key)
+                self?.statistics.accountSwitches += 1
+                return
             case .unreadable:
                 Log.ui.notice("the account chosen in the account menu could not be opened")
                 self?.showStorePage(of: row.key)

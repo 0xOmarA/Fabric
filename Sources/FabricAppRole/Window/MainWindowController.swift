@@ -165,6 +165,10 @@ package final class MainWindowController: NSWindowController {
     /// The store page's following of the display options, while it is up: Increase Contrast turned on or off gives the
     /// page that contrast's colours.
     private var storePageOptions: DisplayOptionsRegistration?
+    /// The account Fabric says it is opening while another process holds its store (`showStoreBusy(of:)`).
+    private var storeBusyAccount: AccountKey?
+    /// The tries of the store the window waits for (`awaitStore(of:now:)`).
+    private var storeRetry: ModelTask?
     /// Applies changes to the typing line's motion and the sidebar's contrast.
     private var windowDisplayOptions: DisplayOptionsRegistration?
     /// The account the window showed when it left (`forget(_:)`), until the window shows another account or the
@@ -899,6 +903,10 @@ package final class MainWindowController: NSWindowController {
         self.session = session
         departedShownAccount = nil
         dismissStorePage()
+        // A window showing an account no longer waits for a store: the opening line went with the account shown.
+        storeBusyAccount = nil
+        storeRetry?.cancel()
+        storeRetry = nil
         let keepsSetupVisible = signInPage != nil && (signInPage === inline || firstRun?.account == session.surface.key)
         if !keepsSetupVisible {
             dismissSignInPage()
@@ -1118,6 +1126,9 @@ package final class MainWindowController: NSWindowController {
 
     /// Clears the prior account and shows the optional status line in the two empty panes.
     private func showWindowStatus(_ text: String?) {
+        storeRetry?.cancel()
+        storeRetry = nil
+        storeBusyAccount = nil
         leaveShownAccount(for: nil)
         dismissStorePage()
         session = nil
@@ -1141,6 +1152,102 @@ package final class MainWindowController: NSWindowController {
     /// VoiceOver label) and the account menu checks it. Showing an account takes it all down.
     package func showStoreUnavailable(_ text: String, of account: RegisteredAccount? = nil) {
         showStorePage(text, of: account, actions: .primary(StateAction(title: AppCopy.openStorageSettings) { [weak self] in self?.openSettings(.storage) }))
+        if let account {
+            awaitStore(of: account.key, now: false)
+        }
+    }
+
+    /// Says in place of `account` that Fabric is opening it while another process holds its store past the readers'
+    /// busy wait (N28L-26: a lock of 12 s at launch made the whole window "Fabric Can't Read This Account", which stayed
+    /// up once the store was free): the panes say "Fabric is opening this account. It continues by itself.", the rail's
+    /// account tile names the account, and the window tries the store again (`awaitStore(of:now:)`) and shows the account
+    /// once it opens, with no click. The store page is only for a store that cannot be read.
+    package func showStoreBusy(of account: AccountKey) {
+        guard let row = signedInAccounts.first(where: { $0.key == account }) else {
+            return
+        }
+        showWindowStatus(BannerCopy.text(of: .openingAccount))
+        shell.rail.show(account: RailAccount(user: row.userId.rawValue, server: row.userId.server.rawValue, displayName: nil, locale: parts.locale))
+        storeBusyAccount = account
+        awaitStore(of: account, now: false)
+    }
+
+    /// The waits before the window tries again the store of an account it waits for (the store page's, or one another
+    /// process holds): 2, 4, 8 and 16 s, then every `storeRetrySpacing`.
+    package static let storeRetryWaits: [Duration] = [.seconds(2), .seconds(4), .seconds(8), .seconds(16)]
+    /// The wait between those tries once `storeRetryWaits` are spent.
+    package static let storeRetrySpacing = Duration.seconds(30)
+
+    /// The account whose store the window waits for: the store page's, or the one Fabric is opening.
+    package var storeWaitAccount: AccountKey? {
+        storePageAccount ?? storeBusyAccount
+    }
+
+    /// The app became active: a window waiting for an account's store tries it at once, then after `storeRetryWaits`.
+    package func storeWaitActivated() {
+        guard session == nil, let account = storeWaitAccount else {
+            return
+        }
+        awaitStore(of: account, now: true)
+    }
+
+    /// While the window waits for `account`'s store, tries it through the account menu's opener (`openAccount`), first at
+    /// once when `now`, then after each of `storeRetryWaits` and every `storeRetrySpacing`. A store that opens shows the
+    /// account, as a choice of it in the account menu does; one still held keeps the opening line, one that cannot be
+    /// read shows (or keeps) the store page, and nothing is redrawn while the answer stays the same. An account no longer
+    /// signed in, the registry unreadable, or the window showing anything else ends the tries.
+    private func awaitStore(of account: AccountKey, now: Bool) {
+        storeRetry?.cancel()
+        let clock = OpenedClock.continuous(of: parts.time)
+        let opener = openAccount
+        storeRetry = tasks.spawnCancellable { [weak self] in
+            var waited = 0
+            var atOnce = now
+            while true {
+                if atOnce {
+                    atOnce = false
+                } else {
+                    let wait = waited < Self.storeRetryWaits.count ? Self.storeRetryWaits[waited] : Self.storeRetrySpacing
+                    waited += 1
+                    do {
+                        try await clock.sleep(for: wait)
+                    } catch {
+                        return
+                    }
+                }
+                guard self?.storeWaitAccount == account, self?.session == nil else {
+                    return
+                }
+                let opening = await opener(account)
+                guard let self, storeWaitAccount == account, session == nil else {
+                    return
+                }
+                switch opening {
+                case .opened(let opened):
+                    guard opened.ui.isLive else {
+                        return
+                    }
+                    Log.ui.notice("the store the window waited for opened; the window shows its account")
+                    split.showRightCard(false)
+                    show(session: opened)
+                    return
+                case .busy:
+                    if storePageAccount == account {
+                        Log.ui.notice("the store page's account is busy now; the window says it is opening")
+                        showStoreBusy(of: account)
+                        return
+                    }
+                case .unreadable:
+                    if storeBusyAccount == account, let row = signedInAccounts.first(where: { $0.key == account }) {
+                        Log.ui.notice("the store the window waited for cannot be read")
+                        showStoreUnavailable(AppCopy.storeUnavailable, of: row)
+                        return
+                    }
+                case .notSignedIn, .accountsUnreadable:
+                    return
+                }
+            }
+        }
     }
 
     /// Shows the store page for a copy of Fabric older than the Mac's data (`NewerStoreCheck`): no account, the
@@ -1675,6 +1782,11 @@ extension MainWindowController: DestinationNavigating {
             case .accountsUnreadable:
                 self?.refuseUnreadableAccounts()
                 return
+            case .busy:
+                Log.ui.notice("a destination named an account whose store another process holds")
+                self?.showStoreBusy(of: account)
+                self?.showLastState()
+                return
             case .unreadable:
                 Log.ui.notice("a destination named an account whose store cannot be read")
                 self?.showStorePage(of: account)
@@ -1943,6 +2055,9 @@ package enum AccountOpening {
     case notSignedIn
     /// The account is signed in, but its store cannot be read now (its store page shows why).
     case unreadable
+    /// The account is signed in and another process holds its store (N28L-26): the window says Fabric is opening it and
+    /// opens it once the store is free (`MainWindowController.showStoreBusy(of:)`).
+    case busy
     /// The registry cannot be read now, so whether the account is signed in is not known: nothing is dropped or shown.
     case accountsUnreadable
 }
