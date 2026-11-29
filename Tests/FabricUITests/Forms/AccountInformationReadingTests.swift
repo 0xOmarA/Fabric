@@ -65,6 +65,28 @@ struct AccountInformationReadingTests {
         #expect(performed == [.readPresence])
     }
 
+    /// An own status that could not be read, with Show When I'm Online read, keeps the checkbox and puts the line
+    /// saying so with Try Again in the Status field's place, which reads it again (C-287: the setting held it, but no
+    /// test read the form's line, so Account information could drop it and nothing failed).
+    @Test func unreadableOwnStatusSaysSoWithTryAgain() async throws {
+        // Arrange
+        var performed: [AccountFormAction] = []
+        let model = AccountFormModel(facts: try Self.facts { $0.showOnline = true; $0.statusUnreadable = true }) { performed.append($0) }
+        let form = await HostedForm(model)
+        let labels = await form.labels(showing: AccountFormCopy.statusUnreadable)
+
+        // Act
+        let pressed = form.press(AccountFormCopy.tryAgain)
+        form.close()
+
+        // Assert
+        #expect(labels.contains(AccountFormCopy.onlineStatus), "\(labels)")
+        #expect(labels.contains(AccountFormCopy.showOnline), "\(labels)")
+        #expect(labels.contains(AccountFormCopy.statusUnreadable), "\(labels)")
+        #expect(pressed)
+        #expect(performed == [.readPresence])
+    }
+
     /// A Find Me box Fabric has not asked the identity server about shows the mixed state, never an unchecked box, and
     /// the checked and unchecked ones show theirs (C-285).
     @Test func aFindMeBoxNotAskedYetIsMixed() async throws {
