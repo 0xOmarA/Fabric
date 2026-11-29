@@ -21,6 +21,7 @@ suite SearchPageRenders
 suite DetailsRenders
 suite ProfileVariantRenders
 suite PeopleReplicaRenders
+suite MembersInvitationRenders
 suite PinsTabRenders
 suite ThreadsTabRenders
 suite FilesTabRenders
