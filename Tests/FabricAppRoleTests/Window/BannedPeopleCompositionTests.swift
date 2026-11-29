@@ -91,6 +91,64 @@ struct BannedPeopleCompositionTests {
         text.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
     }
 
+    /// An admin sees Bob's ban with its reason and Carol's without one, each row read as one sentence with an Unban
+    /// action and offering Unban in its right-click menu; Unban's button refuses a click that only brings Fabric
+    /// forward; a click on Bob's Unban, reached by the sheet window's own hit test once the row is scrolled into view
+    /// (the card sits below the tab's own cards), records the unban of Bob with no reason and asks nothing.
+    /// A failure names every intent at the scene's rest with its step, attempts and last failure (N28L-38: the unban was
+    /// once never recorded on a loaded Mac, with a 2 s retry pending).
+    @Test func anAdminSeesEachBanWithItsReasonAndLiftsOneWithoutAQuestion() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(
+            rooms: 1, messages: 1,
+            state: [
+                0: [
+                    Self.levels(#"{"@me:fabric.test":100,"@alice:fabric.test":100}"#), Self.ban(Self.bob, name: "Bob Stone", reason: "spam"),
+                    Self.ban(Self.carol, name: "Carol Diaz", reason: nil),
+                ]
+            ]) { scene, _ in
+            scene.transport.answer(.post, Self.unbanPath, status: 200, body: "{}")
+        }
+        let tab = try await Self.openSettings(of: open)
+        let card = try #require(Self.card(in: tab))
+        let rows = Self.rows(of: card)
+        let sheetWindow = try #require(open.window.details.sheetWindow)
+
+        // Act
+        let spoken = rows.map { Self.plain($0.accessibilityLabel() ?? "") }
+        let shownWords = Self.words(in: card)
+        let menus = rows.map { $0.menu(for: Self.contextMenuEvent()) ?? NSMenu() }.map { $0.items.map(\.title) }
+        let actions = rows.map { ($0.accessibilityCustomActions() ?? []).map(\.name) }
+        let bobs = try #require(rows.first { $0.user == Self.bob.rawValue }, "\(spoken)")
+        let button = try #require(bobs.button)
+        let firstClick = (button as NSView).acceptsFirstMouse(for: nil)
+        button.scrollToVisible(button.bounds)
+        sheetWindow.layoutIfNeeded()
+        let hit = sheetWindow.contentView?.hitTest(button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil))
+        (hit as? NSButton)?.performClick(nil)
+        await open.scene.settle { !open.scene.transport.requests(.post, Self.unbanPath).isEmpty }
+        let memberships = try await open.recordedPayloads(of: MembershipKind.self)
+        let intents = await open.scene.intentReport(of: open.account.key)
+        let questions = open.scene.prompts.confirmations.count
+        await open.close()
+
+        // Assert
+        #expect(rows.count == 2, "\(spoken)")
+        let bobSpoken = spoken.first { $0.hasPrefix("Bob Stone") } ?? ""
+        let carolSpoken = spoken.first { $0.hasPrefix("Carol Diaz") } ?? ""
+        #expect(bobSpoken.hasPrefix("Bob Stone, banned by ") && bobSpoken.hasSuffix(", reason: spam"), "\(bobSpoken)")
+        #expect(carolSpoken.hasPrefix("Carol Diaz, banned by ") && !carolSpoken.contains("reason"), "\(carolSpoken)")
+        #expect(shownWords.contains("spam"), "\(shownWords)")
+        #expect(shownWords.filter { $0.hasPrefix("Banned by ") }.count == 2, "\(shownWords)")
+        #expect(menus == [["Unban"], ["Unban"]])
+        #expect(actions == [["Unban"], ["Unban"]])
+        #expect(!firstClick, "Unban acted on a click that only brings Fabric forward")
+        #expect(hit === button)
+        #expect(memberships.map(\.action) == [.unban(Self.bob)], "intents at rest: \(intents)")
+        #expect(memberships.map(\.reason) == [.none])
+        #expect(questions == 0, "Unban asked a question")
+    }
+
     /// A moderator (50) who may change no setting (every state event needs 100) but reaches the kick and ban levels gets
     /// the Settings tab for Banned People; Carol (0) is offered Unban, Bob (100, above the moderator) is not, and his row
     /// has no menu and no VoiceOver action.
@@ -121,6 +179,47 @@ struct BannedPeopleCompositionTests {
         #expect(bobsMenu == nil)
         #expect(bobsActions.isEmpty)
         #expect(carolsButton == "Unban")
+    }
+
+    /// A held Unban disables the same member's three actions and keeps the other card and member intact. A failure names
+    /// every intent at the scene's rest with its step, attempts and last failure (N28L-37: the unban once never left the
+    /// app on a loaded Mac, with a 2 s retry pending).
+    @Test func heldUnbanRemovesEveryWayToRepeatIt() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(
+            rooms: 1, messages: 1, state: [0: [
+                Self.levels(#"{"@me:fabric.test":100}"#), Self.ban(Self.bob, name: "Bob Stone", reason: nil),
+                Self.ban(Self.carol, name: "Carol Diaz", reason: nil),
+            ]]
+        ) { scene, _ in
+            scene.transport.hold(.post, Self.unbanPath)
+        }
+        let tab = try await Self.openSettings(of: open)
+        await open.scene.settle { ServerACLCardsCompositionTests.card(L10n.roomAdminPermissionsTitle(), in: tab) != nil }
+        let permissions = try #require(ServerACLCardsCompositionTests.card(L10n.roomAdminPermissionsTitle(), in: tab))
+        let card = try #require(Self.card(in: tab))
+        let row = try #require(Self.rows(of: card).first { $0.user == Self.bob.rawValue })
+        let button = try #require(row.button)
+        let target = try #require(button.target)
+
+        // Act
+        button.performClick(nil)
+        withExtendedLifetime(target) { button.performClick(nil) }
+        await open.scene.settle { !open.scene.transport.requests(.post, Self.unbanPath).isEmpty }
+        let waiting = try #require(Self.card(in: tab))
+        let held = try #require(Self.rows(of: waiting).first { $0.user == Self.bob.rawValue })
+        let other = Self.rows(of: waiting).first { $0.user == Self.carol.rawValue }
+        let words = Self.words(in: held)
+        let currentPermissions = ServerACLCardsCompositionTests.card(L10n.roomAdminPermissionsTitle(), in: tab)
+        let writes = try await open.recordedPayloads(of: MembershipKind.self)
+        let intents = await open.scene.intentReport(of: open.account.key)
+        await open.close()
+
+        // Assert
+        #expect(held.button == nil && held.menu(for: Self.contextMenuEvent()) == nil && held.accessibilityCustomActions() == nil)
+        #expect(held.accessibilityLabel()?.contains(FormsCopy.unbanPending) == true && words.contains(FormsCopy.unbanPending))
+        #expect(other?.button?.isEnabled == true && currentPermissions === permissions)
+        #expect(writes.map(\.action) == [.unban(Self.bob)], "intents at rest: \(intents)")
     }
 
     /// A held page read keeps all 100 existing rows visible and never refreshes the Permissions card.
