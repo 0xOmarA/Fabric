@@ -137,7 +137,14 @@ extension MainWindowController {
         let controller = FormHosting.encryptionProgress(actions: actions, title: title) { [weak self] in
             self?.closeForm()
         }
-        present(.encryptionProgress, titled: title, in: session.ui, controller: controller)
+        // The foot's reminder that a key is not saved waits while this sheet shows the key and I Saved It (N28M-23).
+        let health = session.health
+        present(.encryptionProgress, titled: title, in: session.ui, controller: controller) { [weak health] in
+            health?.encryptionSheetShows = false
+        }
+        if case .encryptionProgress? = form?.kind {
+            health.encryptionSheetShows = true
+        }
     }
 
     /// Carries out an unreadable message's fix: Verify This Mac… as the foot's Verify…, the others' sheets over the window.

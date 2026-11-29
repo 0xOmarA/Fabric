@@ -80,7 +80,8 @@ struct UnreadableFixSheetsCompositionTests {
 
     /// Set Up Recovery… from the foot, once its Continue started the action, shows the action's progress and result (the
     /// new recovery key) in a sheet over the same window; Settings stays closed (C-429: the key appeared mid-page in a
-    /// separate Privacy & Security window, the main window giving up its keyboard).
+    /// separate Privacy & Security window, the main window giving up its keyboard). The foot's reminder that the key is
+    /// not saved waits while that sheet shows the key and I Saved It, and comes back once the sheet is gone (N28M-23).
     @Test func setUpRecoveryFromTheFootEndsOverTheSameWindow() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -98,6 +99,10 @@ struct UnreadableFixSheetsCompositionTests {
         await open.scene.settle { if case .encryptionProgress? = open.window.form?.kind { true } else { false } }
         let form = open.window.form
         let settings = open.window.settings
+        let health = try #require(open.window.session?.health)
+        let heldWhileShown = health.encryptionSheetShows
+        open.window.closeForm()
+        let heldAfterClose = health.encryptionSheetShows
         await open.close()
 
         // Assert
@@ -108,6 +113,8 @@ struct UnreadableFixSheetsCompositionTests {
         }
         #expect(form?.parent === open.window.window)
         #expect(settings == nil, "Set Up Recovery's result was sent to Settings")
+        #expect(heldWhileShown)
+        #expect(!heldAfterClose)
     }
 
     /// With New Group or Room's form up, Import Keys… opens nothing over it, which would replace it, and the window says so.

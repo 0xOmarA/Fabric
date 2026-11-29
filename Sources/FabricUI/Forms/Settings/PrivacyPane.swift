@@ -1262,8 +1262,9 @@ struct EncryptionStatusStrip: View {
                     RecoveryKeyConfirmation(key: key, actions: actions)
                 } else if let followUp {
                     PrefsButtonRow([PrefsButton(SecurityCopy.done) { actions.dismiss() }, PrefsButton(SecurityCopy.resetAnyway, reach: .others) { actions.begin(followUp) }])
+                        .modifier(StripActionsPlacement())
                 } else {
-                    PrefsButtonRow([PrefsButton(SecurityCopy.done) { actions.dismiss() }])
+                    PrefsButtonRow([PrefsButton(SecurityCopy.done) { actions.dismiss() }]).modifier(StripActionsPlacement())
                 }
             }
         }
@@ -1307,9 +1308,23 @@ struct RecoveryKeyConfirmation: View {
                     .buttonStyle(PrefsButtonStyle(.primary)).fixedSize().accessibilityLabel(SecurityCopy.recoveryKeySaved)
                     .disabled(!RecoveryKeyLastGroup.matches(typed, key: key))
             }
+            .modifier(StripActionsPlacement())
             .padding(.top, FormSectionBody<EmptyView>.actionTop)
             .padding(.bottom, FormSectionBody<EmptyView>.confirmationBottom)
         }
+    }
+}
+
+/// Where the strip's closing actions sit: at the trailing edge in a sheet, where every sheet of the app puts its buttons
+/// (N28M-23: Later and I Saved It sat at the left of the Your recovery key sheet), at the leading edge under a Settings
+/// section, as its rows' buttons do.
+struct StripActionsPlacement: ViewModifier {
+    /// Whether the strip is in a sheet's body.
+    @Environment(\.isInSheetBody) private var inSheet
+
+    /// The actions at their edge.
+    func body(content: Content) -> some View {
+        content.frame(maxWidth: .infinity, alignment: inSheet ? .trailing : .leading)
     }
 }
 
