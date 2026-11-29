@@ -14,8 +14,8 @@ import FabricTestServer
 import FabricUI
 import Foundation
 
-/// Checks a corpus manifest against Fabric's store after sync (DESIGN.md 5.2: a scene's settle fails at rest while a
-/// row it seeded is missing from Fabric's store, so a render can never pass on absent data). Every expectation is
+/// Checks a corpus manifest against Fabric's store after sync (DESIGN.md 5.2: `designCorpusSeedsEveryListedState`
+/// fails if any row is missing from Fabric's store, so a render can never pass on absent data). Every expectation is
 /// read through the production read paths the surfaces use: room summaries (names, kinds, the send queue, successors),
 /// room facts (encryption, Fabric's own membership, state) and the decrypted payload reader.
 @MainActor
