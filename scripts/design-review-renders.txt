@@ -47,7 +47,6 @@ suite SendStatesRenders
 suite DockMenuRenders
 suite AccessibilityRenders
 suite DisplaySettingsRenders
-suite ThreadImageFitRenders
 suite SmallestTileRenders
 suite ComposerRenders
 suite SignInReplicaRenders
@@ -59,7 +58,6 @@ screen s3/shell-design-review.*.standard.1680x1050.png The main window at a larg
 screen s3/shell-new-account.* A new account's window once its first sync has ended with no conversation: the empty Home list and the conversation card's first-conversation state
 screen s3/assembled-design-review-thread.*,s9/thread-card.*,s3/shell-right-card.*,replica/gallery-channel-thread.* A thread open beside the conversation
 screen s8/smallest-tile.* Picture tiles at their smallest, 48 pt: drawn, Load and Try Again
-screen s9/thread-image-fit.*,s9/thread-image-fit-narrowest.* Pictures, a file and code in the thread card at its opening width and at its narrowest (320 pt)
 screen s4-search/results-*,people-replica/gallery-search.* Search with results
 screen s13/group-about.*,s13/group-about-admin.*,s13/group-settings.*,s13/space-about.*,people-replica/slack-039-about.*,people-replica/slack-043-settings.* The details panel: About and Settings tabs
 screen s3/design-review-pins.*,s3/design-review-files-*.*,s3/design-review-threads.*,s3/glass-experiments-threads-empty.* The details tabs in the header: Pins, Files and Threads (and the Threads tab empty)

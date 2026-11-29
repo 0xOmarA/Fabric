@@ -156,6 +156,60 @@ struct RoomBrowserCompositionTests {
         #expect(!lines.contains(L10n.roomPreviewMessagesUnavailable()))
     }
 
+    /// A peeked message is drawn as a transcript row (C-101): its sender's 36 pt picture at the leading edge, the sender
+    /// and the time it was sent on the first line, the body under them, and one line to VoiceOver. Fails if the row
+    /// keeps the bare "sender  body" label, loses the picture or the time, or puts the body beside the sender.
+    @Test func aPeekedMessageIsATranscriptRowWithItsSendersPictureAndTime() async throws {
+        // Arrange
+        let open = try await Self.launch(readable: true)
+        let sent: Int64 = 1_764_000_000_000
+        let member = #"{"type":"m.room.member","state_key":"@bob:fabric.test","sender":"@bob:fabric.test","event_id":"$m","origin_server_ts":1,"content":{"membership":"join","displayname":"Bob"}}"#
+        let message = #"{"type":"m.room.message","sender":"@bob:fabric.test","event_id":"$hello","origin_server_ts":\#(sent),"content":{"msgtype":"m.text","body":"The notes are up."}}"#
+        open.scene.transport.answer(
+            .get, "/_matrix/client/v3/rooms/" + Self.id + "/initialSync", status: 200,
+            body: #"{"room_id":"!directory:fabric.test","messages":{"chunk":[\#(message)],"start":"s0","end":"s1"},"state":[\#(member)]}"#)
+        open.window.perform(.joinRoom)
+        let directory = try #require(open.window.directoryPage)
+        let result = try await Self.firstResult(in: directory, open: open)
+
+        // Act
+        #expect(result.accessibilityPerformPress())
+        let preview = try #require(open.window.roomPreviewPage)
+        await Self.waitForOffer(in: preview, open: open)
+        await open.scene.settle {
+            if case .showing(let shown) = preview.model.state, case .peeked = shown.content { return true }
+            return false
+        }
+        open.window.window?.layoutIfNeeded()
+        let list = Self.descendants(of: preview.view).compactMap { $0 as? RoomPreviewMessageList }.first
+        let row = list?.arrangedSubviews.first
+        let parts = row.map(Self.descendants(of:)) ?? []
+        let picture = parts.compactMap { $0 as? AvatarView }.first.map { $0.convert($0.bounds, to: row) }
+        let fields = parts.compactMap { $0 as? NSTextField }
+        let name = fields.first { $0.stringValue.hasPrefix("Bob") }
+        let body = fields.first { $0.stringValue == "The notes are up." }
+        let nameFrame = name.map { $0.convert($0.bounds, to: nil) }
+        let nameLeading = name.map { $0.convert($0.bounds, to: row).minX }
+        let bodyFrame = body.map { $0.convert($0.bounds, to: nil) }
+        let spoken = row?.accessibilityLabel()
+        let time = TimeFormatter.current.moment(of: ServerInstant(milliseconds: sent))
+        await open.close()
+
+        // Assert
+        #expect(list?.arrangedSubviews.count == 1)
+        #expect(picture?.size == CGSize(width: 36, height: 36), "the sender's picture: \(String(describing: picture))")
+        #expect(picture.map { $0.minX <= 0.5 } == true)
+        #expect(name?.stringValue == "Bob  " + time, "the sender's line: \(String(describing: name?.stringValue))")
+        #expect(nameFrame != nil && bodyFrame != nil && bodyFrame!.maxY <= nameFrame!.minY + 0.5, "the body sits under the sender's line")
+        #expect((picture?.maxX ?? .infinity) <= (nameLeading ?? 0), "the picture \(String(describing: picture)) before the sender's line at \(String(describing: nameLeading))")
+        #expect(spoken == "Bob: The notes are up.")
+    }
+
+    /// Every view under `view`, depth first.
+    private static func descendants(of view: NSView) -> [NSView] {
+        view.subviews.flatMap { [$0] + descendants(of: $0) }
+    }
+
     /// Only a recorded join replaces the preview and moves the keyboard.
     @Test func joinStaysInThePreviewUntilMembershipAndThenFocusesTheComposer() async throws {
         // Arrange

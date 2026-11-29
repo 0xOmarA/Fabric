@@ -161,6 +161,9 @@ open class DetailsRowFace: NSView {
             return DetailsRowMetrics.labelRowPadding * 2 + DetailsRowMetrics.rowLine + DetailsRowMetrics.selectGap + SelectMetrics.height
         case .value where subtitle != nil:
             return DetailsRowMetrics.subtitleRowOne
+        case .value where wrapsStatement:
+            let textHeight = title.sizeThatFits(CGSize(width: statementWidth(in: width), height: .greatestFiniteMagnitude)).height
+            return max(DetailsRowMetrics.row, (textHeight + 2 * DetailsRowMetrics.labelRowPadding).rounded(.up))
         case .note:
             let textHeight = title.sizeThatFits(CGSize(width: max(width - 2 * inset, DetailsRowMetrics.minimumTextWidth), height: .greatestFiniteMagnitude)).height
             return (textHeight + 2 * DetailsRowMetrics.labelRowPadding).rounded(.up)
@@ -171,6 +174,17 @@ open class DetailsRowFace: NSView {
         case .value, .button:
             return DetailsRowMetrics.row
         }
+    }
+
+    /// Whether this is a static statement that wraps (a value row with no value, no subtitle and a title of more than one
+    /// line, N28F-11): it grows by its lines instead of cutting its last words at the panel's 320 pt.
+    private var wrapsStatement: Bool {
+        kind == .value && subtitle == nil && (detail == nil || detail?.isHidden == true) && title.maximumNumberOfLines != 1
+    }
+
+    /// A wrapping statement's width: the row less its insets and its symbol.
+    private func statementWidth(in width: CGFloat) -> CGFloat {
+        max(width - textLeading - inset, DetailsRowMetrics.minimumTextWidth)
     }
 
     /// A checkbox row's sentence width.
@@ -307,6 +321,9 @@ open class DetailsRowFace: NSView {
                 title.frame = CGRect(x: leading, y: top, width: max(right - leading, 0), height: titleHeight)
                 subtitle.frame = CGRect(x: leading, y: title.frame.maxY + DetailsRowMetrics.subtitleGap, width: max(right - leading, 0), height: subtitle.frame.height)
                 subtitle.toolTip = subtitle.stringValue
+            } else if wrapsStatement {
+                let textHeight = title.sizeThatFits(CGSize(width: statementWidth(in: width), height: .greatestFiniteMagnitude)).height.rounded(.up)
+                title.frame = CGRect(x: leading, y: ((height - textHeight) / 2).rounded(), width: statementWidth(in: width), height: textHeight)
             } else {
                 title.frame = CGRect(x: leading, y: ((height - titleHeight) / 2).rounded(), width: max(right - leading, 0), height: titleHeight)
             }
