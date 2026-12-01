@@ -37,6 +37,8 @@ package enum InputKind: Sendable, Hashable, CaseIterable {
     case callState
     /// Notification ledger operations (derived, PN).
     case notificationLedger
+    /// Account-scoped Activity occurrences and their local dispositions.
+    case activityInbox
     /// Room-list order (derived, DC).
     case roomListOrder
     /// Space graph (derived, DC).

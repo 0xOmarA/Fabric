@@ -1,0 +1,85 @@
+import FabricCore
+import FabricJSON
+import FabricNotify
+import FabricRichText
+import FabricStore
+import FabricTestScratchTesting
+
+import Testing
+
+@Suite(.scratchDirectory)
+struct ActivityInboxTests {
+    private static let release = try! RoomId("!release:example.org")
+    private static let ben = try! UserId("@ben:example.org")
+    private static let ava = try! UserId("@ava:example.org")
+
+    @Test func reasonSetsAndBadgeCountOccurrences() {
+        var direct = ActivityPost()
+        direct.conversation = .direct
+        direct.addressed = .personalMention
+        let directAndMention = direct.reasons
+        #expect(directAndMention == [.personalMention, .direct])
+
+        var settings = ActivitySources()
+        settings.directMessages = false
+        #expect(directAndMention.visible(with: settings) == .personalMention)
+
+        var followed = ActivityPost()
+        followed.inThread = true
+        followed.wroteRoot = true
+        #expect(followed.reasons == .thread)
+        #expect(ActivityBadge.unread([directAndMention, followed.reasons, .reaction], countThreads: true) == .count(2))
+        #expect(ActivityBadge.unread([followed.reasons, .reaction], countThreads: false) == .dot)
+        #expect(ActivityBadge.unread([.reaction], countThreads: false) == .none)
+
+        followed.follow = .off
+        followed.addressed = .personalMention
+        #expect(followed.reasons == .personalMention)
+        var unrelated = ActivityPost()
+        unrelated.inThread = true
+        unrelated.addressed = .keyword
+        #expect(unrelated.reasons.isEmpty)
+    }
+
+    @Test func ordinaryRoomTrafficAndReplayDoNotInflateTheInbox() async throws {
+        let owner = try await LedgerFixture.make(projectsActivity: true)
+        let inbox = self.inbox(owner)
+        try await owner.createRoom(Self.release, members: [Self.ben, Self.ava])
+        let root = TestEvent.text("$release-root", from: LedgerFixture.me, "Plans")
+        let ordinary = (0..<400).map { TestEvent.text("$ordinary-\($0)", from: Self.ben, "Routine post \($0)") }
+        try await owner.sync(Self.release, [root] + ordinary, origin: LedgerOrigins.live())
+        let empty = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+        #expect(empty.badge == .none)
+        #expect(empty.groups.isEmpty)
+
+        let mention = TestEvent.text("$addressed", from: Self.ava, "Please approve", mentions: [LedgerFixture.me])
+        let thread = TestEvent.text("$followed", from: Self.ben, "Ready", thread: root.id)
+        let reaction = TestEvent.event("$quiet", from: Self.ben, type: "m.reaction",
+                                       content: ["m.relates_to": ["rel_type": "m.annotation", "event_id": .string(root.id.rawValue), "key": "👍"]])
+        try await owner.sync(Self.release, [mention, thread, reaction], origin: LedgerOrigins.live(since: "one"))
+        try await owner.sync(Self.release, [mention, thread, reaction], origin: LedgerOrigins.live(since: "replay"))
+        let active = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+        #expect(active.badge == .count(2))
+        #expect(active.tabs.mentions == .count(1))
+        #expect(active.tabs.threads == .count(1))
+        #expect(Set(active.groups.flatMap(\.members)) == ["$addressed", "$followed", "$quiet"])
+        #expect(active.groups.first { $0.members == ["$quiet"] }?.unread == 0)
+        #expect(active.groups.first { $0.members == ["$followed"] }?.open == .message(Self.release, thread.id, thread: root.id))
+        try await owner.receipt(Self.release, at: mention.id)
+        let reduced = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+        #expect(reduced.badge == .count(1))
+        #expect(reduced.groups.count == 3)
+
+        try await owner.redact(Self.release, reaction.id)
+        let afterRedaction = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+        #expect(Set(afterRedaction.groups.flatMap(\.members)) == ["$addressed", "$followed"])
+        let reopened = try await owner.reopened()
+        #expect(try await reopened.read { snapshot throws(StoreFailure) in try ActivityInbox.badge(in: snapshot) } == .count(1))
+        await reopened.release()
+    }
+
+    private func inbox(_ owner: LedgerFixture) -> ActivityInbox {
+        let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item")
+        return ActivityInbox(account: LedgerFixture.account, user: LedgerFixture.me, plaintext: owner.plaintext, vocabulary: words)
+    }
+}

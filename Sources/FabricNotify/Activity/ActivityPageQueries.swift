@@ -1,0 +1,188 @@
+internal import FabricCore
+internal import FabricStore
+internal import FabricSync
+
+/// Enabled reasons, requested reason mask, cleared, unread-only, and optional JSON list of room nids.
+typealias ActivityFilterBindings = Parameters<Int64, Int64, Int, Int, String?>
+
+enum ActivityGroupQuery: StoreQuery {
+    case page
+
+    typealias Bindings = Parameters<ActivityFilterBindings, Int, Int64?, String?, String?>
+    typealias Row = ActivityGroupKey
+
+    var module: SchemaModuleID { .notify }
+    var sql: StaticString {
+        """
+        WITH matched AS (
+          SELECT group_key, origin_ts, occurrence_id,
+            row_number() OVER (PARTITION BY group_key ORDER BY origin_ts DESC, occurrence_id DESC) AS newest
+          FROM activity_visible
+          WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
+            AND cleared = ?3 AND (?4 = 0 OR unread = 1)
+            AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
+        )
+        SELECT group_key, origin_ts, occurrence_id FROM matched WHERE newest = 1
+          AND (?7 IS NULL OR (?6 = 0 AND (origin_ts, occurrence_id, group_key) < (?7, ?8, ?9))
+                          OR (?6 = 1 AND (origin_ts, occurrence_id, group_key) > (?7, ?8, ?9)))
+        ORDER BY
+          CASE WHEN ?6 = 0 THEN origin_ts END DESC, CASE WHEN ?6 = 0 THEN occurrence_id END DESC,
+          CASE WHEN ?6 = 0 THEN group_key END DESC,
+          CASE WHEN ?6 = 1 THEN origin_ts END, CASE WHEN ?6 = 1 THEN occurrence_id END,
+          CASE WHEN ?6 = 1 THEN group_key END
+        LIMIT 51
+        """
+    }
+}
+
+struct ActivityGroupKey: Sendable, SQLRowDecodable {
+    let group: String
+    let cursor: ActivityCursor
+
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        group = try row.text(0)
+        cursor = ActivityCursor(time: try row.int64(1), occurrence: try row.text(2), group: group)
+    }
+}
+
+enum ActivityMembersQuery: StoreQuery {
+    case group
+
+    typealias Bindings = Parameters<ActivityFilterBindings, String>
+    typealias Row = ActivityMember
+
+    var module: SchemaModuleID { .notify }
+    var sql: StaticString {
+        """
+        SELECT occurrence_id, room_nid, target_nid, actor_nid, root_nid, reasons & ?1, origin_ts, unread, reaction
+        FROM activity_visible
+        WHERE group_key = ?6 AND (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
+          AND cleared = ?3 AND (?4 = 0 OR unread = 1)
+          AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
+        ORDER BY origin_ts DESC, occurrence_id DESC
+        """
+    }
+}
+
+struct ActivityMember: Sendable, SQLRowDecodable {
+    let id: String
+    let room: RoomNid
+    let target: EventNid?
+    let actor: UserNid?
+    let root: EventNid?
+    let reasons: ActivityReasons
+    let time: Int64
+    let unread: Bool
+    let reaction: String?
+
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        id = try row.text(0)
+        room = try row.roomNid(1)
+        target = try row.optionalEventNid(2)
+        actor = try row.optionalInt64(3).map { value throws(StoreFailure) in
+            do {
+                return try UserNid(value)
+            } catch {
+                throw row.failure(3, .outOfRange)
+            }
+        }
+        root = try row.optionalEventNid(4)
+        reasons = ActivityReasons(rawValue: try row.int64(5))
+        time = try row.int64(6)
+        unread = try row.int64(7) != 0
+        reaction = try row.optionalText(8)
+    }
+}
+
+enum ActivityGroupCount: StoreQuery {
+    case all
+
+    typealias Bindings = ActivityFilterBindings
+    typealias Row = Int64
+    var module: SchemaModuleID { .notify }
+    var sql: StaticString {
+        """
+        SELECT count(DISTINCT group_key) FROM activity_visible
+        WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
+          AND cleared = ?3 AND (?4 = 0 OR unread = 1)
+          AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
+        """
+    }
+}
+
+enum ActivityMatchingQuery: StoreQuery {
+    case all
+
+    typealias Bindings = ActivityFilterBindings
+    typealias Row = String
+    var module: SchemaModuleID { .notify }
+    var sql: StaticString {
+        """
+        SELECT occurrence_id FROM activity_visible
+        WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
+          AND cleared = ?3 AND (?4 = 0 OR unread = 1)
+          AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
+        """
+    }
+}
+
+enum ActivityBadgeQuery: StoreQuery {
+    case all
+
+    typealias Bindings = Parameters<Int64, Int64, Int64, Int64, Int64>
+    typealias Row = ActivityBadgeRow
+    var module: SchemaModuleID { .notify }
+    var sql: StaticString {
+        """
+        SELECT count(*) FILTER (WHERE (reasons & ?1 & ?2) <> 0),
+               count(*) FILTER (WHERE (reasons & ?1 & ?3) <> 0 AND (reasons & ?1 & ?2) <> 0),
+               count(*) FILTER (WHERE (reasons & ?1 & ?4) <> 0 AND (reasons & ?1 & ?2) <> 0),
+               count(*) FILTER (WHERE (reasons & ?1 & ?5) <> 0 AND (reasons & ?1 & ?2) <> 0),
+               count(*) FILTER (WHERE (reasons & ?1 & ?5) <> 0 AND (reasons & ?1 & ?2) = 0)
+        FROM activity_visible WHERE unread = 1 AND cleared = 0
+        """
+    }
+}
+
+struct ActivityBadgeRow: Sendable, SQLRowDecodable {
+    let badge: ActivityBadge
+    let directs: ActivityBadge
+    let mentions: ActivityBadge
+    let threads: ActivityBadge
+
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        let threadOnly = try row.int64(4) > 0
+        badge = Self.badge(try row.int64(0), dot: threadOnly)
+        directs = Self.badge(try row.int64(1))
+        mentions = Self.badge(try row.int64(2))
+        threads = Self.badge(try row.int64(3), dot: threadOnly)
+    }
+
+    private static func badge(_ count: Int64, dot: Bool = false) -> ActivityBadge {
+        if count > 0 { return .count(Int(clamping: count)) }
+        return dot ? .dot : .none
+    }
+}
+
+enum ActivitySourcesRead: StoreQuery {
+    case all
+
+    typealias Bindings = NoBindings
+    typealias Row = ActivitySourcesRow
+    var module: SchemaModuleID { .notify }
+    var sql: StaticString { "SELECT direct, room_posts, reminders, suggestions, count_thread FROM activity_sources WHERE id = 1" }
+}
+
+struct ActivitySourcesRow: Sendable, SQLRowDecodable {
+    let value: ActivitySources
+
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        var settings = ActivitySources()
+        settings.directMessages = try row.int64(0) != 0
+        settings.roomPosts = try row.int64(1) != 0
+        settings.reminders = try row.int64(2) != 0
+        settings.suggestions = try row.int64(3) != 0
+        settings.countThreadReplies = try row.int64(4) != 0
+        value = settings
+    }
+}

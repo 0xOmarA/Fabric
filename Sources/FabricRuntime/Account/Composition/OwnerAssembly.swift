@@ -270,6 +270,7 @@ package struct OwnerAssembly: Sendable {
             try registerTrustCommands(into: &handlers, release: services.release)
             try StorageCommandImport(clock: context.homeserverClock).register(into: &handlers)
             try HeldRoomImport().register(into: &handlers)
+            try handlers.register(ActivityAttentionHandler())
         } catch {
             throw .handlers(error)
         }

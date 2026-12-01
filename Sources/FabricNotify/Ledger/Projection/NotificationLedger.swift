@@ -38,7 +38,7 @@ package struct NotificationLedger: Projection {
     /// Backbone 2.3's inputs plus `accountData`, `roomState` and `health`.
     package static let inputs: Set<InputKind> = [
         .timeline, .decryption, .receipts, .redactions, .pushRules, .membership, .callState, .summary, .unreadCounts, .trust, .outgoing,
-        .accountData, .roomState, .health,
+        .accountData, .roomState, .health, .relations,
     ]
     /// Notification ledger operations.
     package static let output = InputKind.notificationLedger
@@ -48,10 +48,14 @@ package struct NotificationLedger: Projection {
     /// The lease-scoped memory of this owner (arrival instants of live candidates).
     package let memory: LedgerMemory
 
+    /// Whether this account composition projects Activity alongside the independent desktop ledger.
+    private let projectsActivity: Bool
+
     /// A ledger with `configuration` and fresh memory (a new owner remembers nothing of the previous one).
-    package init(configuration: LedgerConfiguration, memory: LedgerMemory = LedgerMemory()) {
+    package init(configuration: LedgerConfiguration, memory: LedgerMemory = LedgerMemory(), projectsActivity: Bool = false) {
         self.configuration = configuration
         self.memory = memory
+        self.projectsActivity = projectsActivity
     }
 
     /// Decides for the dirty scopes (PN 1.7.4). A catch-up segment (one whose pass opens or continues an episode)
@@ -63,6 +67,9 @@ package struct NotificationLedger: Projection {
             try NotifyCrashPoints.reach(NotifyCrashPoints.everyCatchUpApply)
         }
         try pass.run(dirty, in: &txn)
+        if projectsActivity {
+            try ActivityIntake.apply(configuration: configuration, dirty: dirty, in: &txn)
+        }
     }
 
     /// Repairs the derived layer of a scope's room: inserts the candidates the decision journal is missing, as a

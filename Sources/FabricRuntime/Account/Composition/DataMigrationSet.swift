@@ -1,3 +1,4 @@
+internal import FabricNotify
 package import FabricStore
 internal import FabricSync
 internal import FabricWork
@@ -6,7 +7,7 @@ internal import FabricWork
 /// `DataMigrationJob`, `anyOwner`, one bounded chunk per fenced transaction, so an account only the agent serves is
 /// migrated by the agent within its footprint budget (attack R2-INTEGRITY-14, R3-PERFORMANCE-09).
 ///
-/// Every production composition root uses `current`, the migrations this build releases (none yet). The agent role of
+/// Every production composition root uses `current`, the migrations this build releases. The agent role of
 /// a bundle assembled for a test suite can choose a fixture migration instead (`AgentLaunchOptions`), so
 /// `AgentBundleGuiTests/agentRunsDataJobInChunksToItsEnd` checks the agent running a data job to its end before any
 /// release ships one, and `AgentBundleGuiReportTests/dataJobFootprintReport` reports its footprint meanwhile; a
@@ -22,7 +23,7 @@ package struct DataMigrationSet: Sendable {
     private let migrations: [any DataMigration]
 
     /// The migrations this build releases.
-    package static let current = DataMigrationSet(validated: [])
+    package static let current = DataMigrationSet(validated: [ActivityHistoryMigration()])
 
     /// A set of `migrations`; two with one identifier are refused, as `DataMigrationCatalog` refuses them.
     package init(_ migrations: [any DataMigration]) throws(DataMigrationCatalogError) {

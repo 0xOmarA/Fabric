@@ -60,7 +60,7 @@ package struct AccountComposition: Sendable {
             configuration: LedgerConfiguration(
                 account: device.user, accountKey: device.account, plaintext: plaintext, authenticity: StoredMessageAuthenticity(device: device),
                 homeserverClock: LedgerHomeserverClock(clock: homeserverClock), vocabulary: vocabulary, profile: access.dataCore,
-                incomingCalls: access.incomingCalls, posting: posting, arrivals: arrivals, census: census))
+                incomingCalls: access.incomingCalls, posting: posting, arrivals: arrivals, census: census), projectsActivity: true)
         self.ledger = ledger
         var projections: [any Projection] = [
             RelationsIndex(ownUser: device.user, plaintext: plaintext),
