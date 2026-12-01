@@ -108,7 +108,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
         stateLabel.textColor = unread ? style.accent : style.metadata
         avatar.image = row.avatar
         initials.stringValue = initialsOf(row.sender)
-        initials.font = style.font(14, emphasized: true)
+        initials.font = style.font(14 / max(1, style.scale), emphasized: true)
         initials.textColor = style.ink
         initials.isHidden = row.avatar != nil
         reason.image = row.reason
@@ -212,7 +212,8 @@ package final class ActivityNotificationRowView: NSTableCellView {
         place(checkbox, x: inset, y: picture.midY - 8, w: 16, h: 16)
         place(avatar, picture)
         let height = lineHeight(style.font(14))
-        place(initials, x: picture.minX, y: picture.midY - height / 2, w: side, h: height)
+        let initialsHeight = initials.font.map(lineHeight) ?? height
+        place(initials, x: picture.minX, y: picture.midY - initialsHeight / 2, w: side, h: initialsHeight)
         avatar.layer?.cornerRadius = side / 4
         let badge: CGFloat = detailed ? 14 : 12
         place(reason, x: picture.maxX - badge + 2, y: picture.maxY - badge + 2, w: badge, h: badge)
@@ -226,7 +227,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
     }
 
     private func layoutAccessories(edge: CGFloat, y: CGFloat, line: CGFloat) -> CGFloat {
-        let timeWidth = min(76, timestamp.intrinsicContentSize.width + 4)
+        let timeWidth = min(max(76, bounds.width * 0.35), timestamp.intrinsicContentSize.width + 4)
         let stateWidth = stateLabel.stringValue.isEmpty ? 0 : min(70, stateLabel.intrinsicContentSize.width + 6)
         let start = edge - max(72, timeWidth + stateWidth)
         place(timestamp, x: edge - timeWidth, y: y, w: timeWidth, h: line)
