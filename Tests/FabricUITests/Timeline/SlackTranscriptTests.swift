@@ -160,9 +160,12 @@ struct SlackTranscriptTests {
         #expect(glyphs == [[.personBadgePlus], [.personBadgeMinus]])
         let sentence = try #require(drawing.lines.first { $0.style == .summary })
         let time = try #require(drawing.lines.first { $0.style == .secondary })
+        let glyph = try #require(drawing.marks.first)
+        let baseline = sentence.frame.minY + sentence.font.ascender
         #expect(TranscriptRowTests.withoutIsolates(sentence.text) == words[2])
         #expect(sentence.frame.minX == 64 && time.text == "4:42 PM" && abs(time.frame.minX - sentence.frame.maxX - 6) < 0.5)
-        #expect(abs((sentence.frame.minY + sentence.style.font.ascender) - (time.frame.minY + time.style.font.ascender)) < 0.5)
+        #expect(abs(baseline - (time.frame.minY + time.font.ascender)) < 0.5)
+        #expect(abs(glyph.frame.midY - (baseline - sentence.font.xHeight / 2)) < 0.5)
     }
 
     /// A direct conversation's intro is Slack's (`owner/02`): beside the 100 pt avatar, 12 pt after it, the person's name

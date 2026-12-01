@@ -837,8 +837,8 @@ nonisolated package enum TimelineRowLines {
 
     // MARK: Other rows
 
-    /// A system row as Slack's quiet one (`messages/013`, `008`): its 15 pt outline symbol centred in the avatar column,
-    /// the 13 pt sentence in the text column and the 12 pt time after it, on one baseline 8 pt into a 20 pt line; a folded
+    /// A system row as Slack's quiet one (`messages/013`, `008`): its 15 pt outline symbol sits in the avatar column at
+    /// the optical centre of the 13 pt sentence. The 12 pt time follows on the same baseline. A folded
     /// run names who did what ("Ava Chen and 2 others joined.", `RunSentence`) with its first change's time. A sentence
     /// longer than the column wraps at its spaces onto further 20 pt lines, as Slack's quiet rows do, the time after its
     /// last word (`systemLines`), so nothing is cut off in a narrow window. A removed message is Slack's tombstone
@@ -864,16 +864,18 @@ nonisolated package enum TimelineRowLines {
             return drawing
         }
         let time = systemTime(of: item)
-        let column = NSRect(x: TimelineRowMetrics.leadingInset, y: 0, width: TimelineRowMetrics.avatarSide, height: TimelineRowMetrics.compactHeight)
+        let font = RowLineStyle.summary.font
+        let firstBaseline = compactTextTop + baseline(inLineOf: compactLine, font: font)
+        let inkCentre = firstBaseline - font.xHeight / 2
+        let column = NSRect(x: TimelineRowMetrics.leadingInset, y: inkCentre - compactLine / 2, width: TimelineRowMetrics.avatarSide, height: compactLine)
         if case .call = item.content {
             // A call's later events take Slack's outlined headphones, as every call surface does.
             drawing.marks.append(RowMark(frame: column, shape: .slackGlyph(.headphones, width: 15, colour: .metaText)))
         } else if let symbol = systemSymbol(of: item.content) {
             drawing.marks.append(RowMark(frame: column, shape: .symbol(symbol, size: 15, weight: .regular, colour: .metaText)))
         }
-        let font = RowLineStyle.summary.font
         for run in systemLines(summary: summary, time: time, textWidth: textWidth).runs {
-            let baseline = compactTextTop + CGFloat(run.line) * compactLine + Self.baseline(inLineOf: compactLine, font: RowLineStyle.summary.font)
+            let baseline = firstBaseline + CGFloat(run.line) * compactLine
             let runFont = run.style.font
             let frame =
                 run.style == .secondary

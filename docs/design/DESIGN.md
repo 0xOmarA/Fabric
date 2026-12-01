@@ -5148,8 +5148,8 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
 #### C46 System row (owner W14.5; replaces C11)
 
 - Look (`messages/029`, `messages/034`): a row with the continuation row's
-  columns. A 16 pt symbol in `metaText` centred in the avatar column, the
-  sentence in 13/18 `metaText` with people's and rooms' names in 13 pt
+  columns. A 16 pt symbol in `metaText` centred in the avatar column and vertically aligned to the
+  lowercase letters on the first line. The sentence is in 13/18 `metaText` with people's and rooms' names in 13 pt
   Semibold `labelColor` (`systemEvent`),
   then the time in 12 pt `metaText`, 6 pt after the sentence. At most two
   lines of sentence; a `reason` adds one more line in quotation marks,
