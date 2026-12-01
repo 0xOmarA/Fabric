@@ -180,7 +180,7 @@ struct SearchPageRenders {
         let (outputs, words) = run.value
         #expect(outputs.count == 10)
         #expect(words["page-empty"] == "Nothing turned up")
-        #expect(words["page-empty-downloading"] == "Nothing turned up yet.")
+        #expect(words["page-empty-downloading"] == "No matches so far")
         #expect(words["page-unavailable"] == "Search isn't available right now.")
         #expect(words["page-unresolved"] == "No person named “@nobodyatall”")
     }
@@ -342,7 +342,7 @@ struct SearchPageRenders {
         let (outputs, scrolls, pending, afterOlder, empty, opened, committed, toolbar) = run.value
         #expect(outputs.count == 16)
         #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) })
-        #expect(scrolls && pending == "Searching…" && afterOlder == ["River"] && empty)
+        #expect(scrolls && pending == "Looking up people…" && afterOlder == ["River"] && empty)
         #expect(opened == [.with, .mentions] && committed == "pricing")
         #expect(toolbar.rows.isEmpty && toolbar.sections.compactMap(\.notice) == [.unreadableDate("2026-99-99")])
     }

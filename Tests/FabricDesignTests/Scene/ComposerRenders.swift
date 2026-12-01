@@ -333,7 +333,7 @@ struct ComposerRenders {
         }
     }
 
-    /// The attachment's Remove action draws at rest, on either overhang, held, released away and keyboard focused.
+    /// The attachment's Remove action draws at rest, hovered, held, released away and keyboard focused.
     @Test func composerRendersAttachmentRemoveStates() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "composer")
@@ -348,16 +348,17 @@ struct ComposerRenders {
             let chip = try #require(window.pane.composerSurface.chips.first)
             var outputs = try await Self.renderBoth("chip-remove-rest", in: scene, window: window, into: folder)
             let inside = chip.convert(CGPoint(x: chip.bounds.midX, y: chip.bounds.midY), to: nil)
-            let overhang = chip.convert(CGPoint(x: chip.bounds.maxX + 3, y: -3), to: nil)
+            let remove = chip.remove.frame
+            let target = chip.convert(CGPoint(x: remove.midX, y: remove.midY), to: nil)
             let entry = try Self.attachmentPointer(at: inside)
-            let move = try Self.attachmentPointer(at: overhang)
+            let move = try Self.attachmentPointer(at: target)
             let exit = try Self.attachmentPointer(at: .zero)
             await scene.operate("scene.hoverAttachmentRemove") {
                 chip.mouseEntered(with: entry)
                 chip.mouseMoved(with: move)
             }
             let reached = chip.remove.alphaValue == 1
-            outputs += try await Self.renderBoth("chip-remove-overhang", in: scene, window: window, into: folder)
+            outputs += try await Self.renderBoth("chip-remove-hover", in: scene, window: window, into: folder)
             await scene.operate("scene.holdAttachmentRemove") { chip.remove.isHighlighted = true }
             outputs += try await Self.renderBoth("chip-remove-held", in: scene, window: window, into: folder)
             await scene.operate("scene.releaseAwayFromAttachment") {

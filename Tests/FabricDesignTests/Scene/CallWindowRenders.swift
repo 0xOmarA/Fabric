@@ -200,7 +200,7 @@ struct CallWindowRenders {
     }
 
     /// A refused camera change is rendered over the live video stage at entry, after its fade and after dismissal.
-    @Test func aLiveFailureCaptionRendersWhileTheVideoControlsStayHidden() async throws {
+    @Test func aLiveFailureRevealsControlsAndPreservesTheCallIdentity() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "call-live-failure")
         let time = ManualTimeSource()
@@ -217,6 +217,7 @@ struct CallWindowRenders {
             ("live-failure-dismissed", .seconds(3), false),
         ]
         controller.loadViewIfNeeded()
+        let identity = controller.nameCapsuleText
         var outputs: [RenderOutput] = []
 
         // Act
@@ -225,8 +226,11 @@ struct CallWindowRenders {
             if state.advance > .zero {
                 await time.advance(by: state.advance)
             }
-            #expect(controller.titleShown == state.showingFailure)
-            #expect((controller.nameCapsuleText == text) == state.showingFailure)
+            #expect((controller.statusText == text) == state.showingFailure)
+            #expect(controller.nameCapsuleText == identity)
+            if state.showingFailure {
+                #expect(controller.titleShown && controller.controlsShown)
+            }
             for appearance in RenderSet.a.appearances {
                 let size = DesignSize(width: Int(window.frame.width), height: Int(window.frame.height))
                 let key = try RenderKey(surface: "s25", state: state.name, appearance: appearance, size: size)
@@ -236,8 +240,8 @@ struct CallWindowRenders {
 
         // Assert
         #expect(outputs.count == states.count * 2)
-        #expect(outputs.allSatisfy { output in
-            !output.sidecar.views.contains { $0.region == .callControls && $0.visibility == .shown }
+        #expect(outputs.prefix(4).allSatisfy { output in
+            output.sidecar.views.contains { $0.region == .callControls && $0.visibility == .shown }
         })
     }
 

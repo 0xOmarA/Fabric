@@ -50,7 +50,7 @@ struct QuickLookSeriesRenders {
             let source = Documents()
             let controller = try #require(QuickLookSeriesWindowController(
                 series: series, clock: TimeSourceInstantClock(scene.time.timeSource),
-                open: source.open, onFailure: source.failed, onClose: { _ in }))
+                open: source.open, onClose: { _ in }))
             let window = try #require(controller.window)
             defer {
                 window.close()
@@ -68,8 +68,9 @@ struct QuickLookSeriesRenders {
             source.answer(.failure(.unavailable(.network(.serverUnavailable(status: 503)))))
             try await scene.settle("next document failed") { controller.pane.phase == .unavailable }
             let failed = try await Self.capture("document-unavailable", controller: controller, in: scene, into: folder)
-            let retry = try #require(source.retry)
-            await scene.operate("scene.retryQuickLook") { retry() }
+            let failure = try #require(controller.pane.subviews.compactMap { $0 as? TextStateView }.first)
+            let retry = try #require(failure.buttons.first)
+            await scene.operate("scene.retryQuickLook") { retry.performClick(nil) }
             try await scene.settle("next document retried") { source.isWaiting }
             source.answer(.success(next))
             try await scene.settle("next document delivered") { controller.pane.phase == .ready }
@@ -140,8 +141,6 @@ struct QuickLookSeriesRenders {
     private final class Documents {
         /// The waiting download.
         private var waiting: TrackedResumer<Result<OpenedFile, MediaOpenFailure>, Never>?
-        /// The alert's retry action.
-        private(set) var retry: (() -> Void)?
         /// The display names requested.
         private(set) var requests: [String] = []
         /// Whether the newest requested file can be delivered.
@@ -153,11 +152,6 @@ struct QuickLookSeriesRenders {
             return await ExternalWait.wait(on: DesignWire.parkedExchange) { (resume: TrackedResumer<Result<OpenedFile, MediaOpenFailure>, Never>) in
                 waiting = resume
             }
-        }
-
-        /// Records the retry route while Quick Look shows its unavailable state.
-        func failed(_ failure: MediaOpenFailure, retry: @escaping () -> Void) {
-            self.retry = failure.mayHelpToRetry ? retry : nil
         }
 
         /// Resolves the current fetch.

@@ -22,8 +22,8 @@ extension SettingsSheetRenders {
         let subject = ReportSubject(target: .room(room), server: try ServerName("example.org"), name: "Plans")
         let cases: [(state: String, script: ReportScript, words: [String])] = [
             ("report-sending", .holdSubmit, [RoomCopy.reportSending, RoomCopy.reportCannotBeStopped]),
-            ("report-refused-reason-kept", .refuse(refusal), [typed, subject.sentence(of: refusal), RoomCopy.reportButton]),
-            ("report-timed-out", .holdSubmitPastTheLimit, [RoomCopy.reportWaiting, RoomCopy.reportDontSend]),
+            ("report-refused-reason-kept", .refuse(refusal), [typed, subject.sentence(of: refusal), FormsCopy.close]),
+            ("report-timed-out", .holdSubmitPastTheLimit, [RoomCopy.reportWaiting, RoomCopy.reportDontSend, RoomCopy.reportKeepSending]),
             ("report-sent", .send, ["Thanks. Your report was sent to example.org's administrators."]),
             ("report-taken-back", .takeBack(.withdrawn), [RoomCopy.reportWithdrawn]),
             ("report-too-late", .takeBack(.alreadyLeft), [RoomCopy.reportTooLate]),

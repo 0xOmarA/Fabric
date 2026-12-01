@@ -63,12 +63,18 @@ def describe(folder, relative):
     """What the index says of the PNG at `relative`: state, appearance, contrast, points, variant, kind."""
     path = os.path.join(folder, relative)
     stem = relative[: -len(".png")]
-    entry = {"path": relative, "pixels": png_pixels(path), "kind": "render", "state": os.path.basename(stem)}
+    name = os.path.basename(stem)
+    pixels = png_pixels(path)
+    diagnostic = ".mask." in name or (pixels and min(pixels) <= 2)
+    entry = {"path": relative, "pixels": pixels, "kind": "diagnostic" if diagnostic else "render", "state": name}
     sidecar = stem + ".json"
     if os.path.exists(os.path.join(folder, sidecar)):
         try:
             with open(os.path.join(folder, sidecar), encoding="utf-8") as text:
-                render = json.load(text).get("render", {})
+                metadata = json.load(text)
+            render = metadata.get("render", {})
+            if metadata.get("diagnostic") is True:
+                entry["kind"] = "diagnostic"
             size = render.get("size", {})
             entry.update(
                 state=render.get("state", entry["state"]),
@@ -80,7 +86,6 @@ def describe(folder, relative):
             return entry
         except (OSError, ValueError, AttributeError):
             pass
-    name = os.path.basename(stem)
     for marker, kind in ((".side-by-side", "side-by-side with Slack"), (".reference", "Slack capture, cropped")):
         if marker in name:
             entry["kind"] = kind
@@ -132,6 +137,8 @@ def main(arguments):
 
     for entry in entries:
         entry["screen"] = None
+        if entry["kind"] == "diagnostic":
+            continue
         for order, (description, globs, _) in enumerate(screens):
             if any(fnmatch.fnmatch(entry["path"], pattern) for pattern in globs):
                 entry["screen"] = (order, description)
@@ -160,7 +167,8 @@ def main(arguments):
         return f"| [{cell(entry['path'])}]({entry['path']}) | {cell(screen)} | {cell(entry['state'])} | {entry['kind']} | {size_text(entry)} | {appearance} |"
 
     reviewed = sorted((entry for entry in entries if entry["screen"]), key=lambda entry: (entry["screen"][0], entry["path"]))
-    others = [entry for entry in entries if not entry["screen"]]
+    diagnostics = [entry for entry in entries if entry["kind"] == "diagnostic"]
+    others = [entry for entry in entries if not entry["screen"] and entry["kind"] != "diagnostic"]
     header = "| Picture | Screen | State | Kind | Size | Appearance |\n|---|---|---|---|---|---|"
     out = [
         f"# Design renders: {os.path.basename(folder)}",
@@ -176,6 +184,8 @@ def main(arguments):
     out += ["", "## Review screens", "", header] + [line(entry) for entry in reviewed]
     if others:
         out += ["", "## Every other render", "", header] + [line(entry) for entry in others]
+    if diagnostics:
+        out += ["", "## Diagnostic images", "", header] + [line(entry) for entry in diagnostics]
     with open(os.path.join(folder, "index.md"), "w", encoding="utf-8") as index:
         index.write("\n".join(out) + "\n")
     print(f"design-render-index.py: {len(entries)} pictures ({len(reviewed)} on the review list) indexed in {os.path.join(folder, 'index.md')}")

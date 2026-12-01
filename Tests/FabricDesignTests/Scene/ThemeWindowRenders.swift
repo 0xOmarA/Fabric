@@ -127,6 +127,7 @@ struct ThemeWindowRendersChild {
     /// two views an offscreen window cannot draw high-contrast (`standardOnlyOffscreen`); turning it off brings Harbour
     /// back unchanged, and choosing Aubergine again draws Aubergine's window pixel for pixel.
     /// A failure before the scene chooses Aubergine again must not leave Harbour to the process's later renders.
+    /// The scene fixes the scroller style so AppKit's offscreen gutter changes cannot affect the palette comparison.
     @Test(.enabled(if: ThemeChild.isChild)) func aChosenThemeRedrawsEveryOpenWindowInPlace() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "themes")
@@ -139,6 +140,7 @@ struct ThemeWindowRendersChild {
             let controller = try #require(scene.composition.window)
             await scene.show(designReview, in: corpus.session)
             try await scene.settle("design-review's message box") { controller.pane.composer != nil }
+            controller.timeline.scrollView.scrollerStyle = .overlay
             let settings = try await SettingsRenders.open(.appearance, in: scene)
             let main = try #require(scene.window)
 

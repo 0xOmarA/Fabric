@@ -55,7 +55,8 @@ def sidebar(app: kit.App) -> Optional[Dict[str, Any]]:
     for each in rows:
         inside = [n for n in nodes if n["path"].startswith(each["path"] + "/") and name_of(n)]
         found.append({"row": each, "element": inside[0] if inside else None})
-    window = next((n for n in nodes if n["depth"] == 0 and listing["path"].startswith(n["path"] + "/")), None)
+    containers = [n for n in nodes if n["role"] in ("AXWindow", "AXSheet") and listing["path"].startswith(n["path"] + "/")]
+    window = max(containers, key=lambda n: len(n["path"]), default=None)
     return {"list": listing, "rows": found, "window": window}
 
 

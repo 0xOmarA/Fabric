@@ -385,17 +385,22 @@ def open_room(t: Row, app: kit.App, name: str) -> None:
 
 
 def settings_window(app: kit.App, nodes: Optional[List[Dict[str, Any]]] = None) -> str:
-    """The path of the Settings window: the window that holds the list “Settings sections”."""
+    """The attached sheet that holds “Settings sections”, or its window in an older bundle."""
     nodes = nodes if nodes is not None else app.tree()
     hit = next((n for n in nodes if n["role"] == "AXList" and n.get("description") == "Settings sections"), None)
-    return hit["path"].split("/")[0] if hit else ""
+    if not hit:
+        return ""
+    containers = [n for n in nodes if n["role"] in ("AXWindow", "AXSheet") and hit["path"].startswith(n["path"] + "/")]
+    return max((n["path"] for n in containers), key=len, default=hit["path"].split("/")[0])
 
 
 def settings_nodes(app: kit.App) -> List[Dict[str, Any]]:
-    """Everything outside the main window: the Settings window and any sheet it presents."""
+    """The Settings sheet and other utility windows or sheets."""
     nodes = app.tree()
     main = main_window(None, nodes)
-    return [n for n in nodes if main and not (n["path"] == main or n["path"].startswith(main + "/"))]
+    settings = settings_window(app, nodes)
+    return [n for n in nodes if (settings and (n["path"] == settings or n["path"].startswith(settings + "/")))
+            or (main and not (n["path"] == main or n["path"].startswith(main + "/")))]
 
 
 def settings_texts(app: kit.App) -> List[str]:
@@ -484,8 +489,7 @@ def close_settings(t: Row, app: kit.App) -> None:
         return
     inner = inside(app.tree(), window)
     button = next((n for n in inner if n["subrole"] == "AXCloseButton"), None) or \
-        next((n for n in inner if n["role"] == "AXButton" and kit.named(n, "Close")
-              and n["path"].count("/") <= 2), None)
+        next((n for n in inner if n["role"] == "AXButton" and kit.named(n, "Close")), None)
     if button is None:
         raise Fail("the Settings window has no close button through Accessibility")
     act(t, app, "press", lambda: button, "the Settings window's close button", 30)

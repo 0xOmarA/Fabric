@@ -41,15 +41,13 @@ struct ProfileIdentityChangeRenders {
         var slots: [(verified: [CGRect], changed: [CGRect])] = []
         for appearance in RenderSet.a.appearances {
             panel.show(page(.verified))
-            panel.view.layoutSubtreeIfNeeded()
-            let verifiedSlots = panel.body.actionSlots.map { $0.view.frame }
             let verified = try WindowRenderer.render(
                 window, RenderRequest(key: try RenderKey(surface: "s13", state: "person-panel-verified", appearance: appearance, size: size)), into: folder)
+            let verifiedSlots = panel.body.actionSlots.map { $0.view.frame }
             panel.show(page(.changed))
-            panel.view.layoutSubtreeIfNeeded()
-            let changedSlots = panel.body.actionSlots.map { $0.view.frame }
             let changed = try WindowRenderer.render(
                 window, RenderRequest(key: try RenderKey(surface: "s13", state: "person-panel-identity-changed", appearance: appearance, size: size)), into: folder)
+            let changedSlots = panel.body.actionSlots.map { $0.view.frame }
             outputs.append((verified, changed))
             slots.append((verifiedSlots, changedSlots))
         }

@@ -20,9 +20,15 @@ extension MessageLinkRenders {
         let folder = try DesignRenders.folder(named: "live-link-previews")
         let run = try await DesignScene.run(seeding: [.row(.glassExperiments)]) { scene, corpus in
             let room = try corpus.room(.glassExperiments)
-            await scene.show(room, at: .liveEnd, in: corpus.session)
             let window = try #require(scene.composition.window)
             let timeline = window.timeline
+            let host = try #require(scene.window)
+            await scene.operate("scene.linkPreviewWindow") {
+                host.setFrame(CGRect(origin: host.frame.origin, size: CGSize(width: 1440, height: 900)), display: false)
+                timeline.scrollView.scrollerStyle = .overlay
+                host.layoutIfNeeded()
+            }
+            await scene.show(room, at: .liveEnd, in: corpus.session)
             let source = try RenderLinkSource()
             defer { source.release() }
             window.linkPreviewSource.use(source, for: corpus.session.surface.key)
@@ -68,6 +74,11 @@ extension MessageLinkRenders {
         // Assert
         #expect(run.value.count == 8)
         #expect(run.value.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) })
+        for (held, ready) in zip(run.value.prefix(2), run.value.dropFirst(2).prefix(2)) {
+            #expect(held.pixels != ready.pixels)
+            #expect(!RenderedText.contains("The updated schedule", in: RenderedText.texts(in: held.sidecar)))
+            #expect(RenderedText.contains("The updated schedule", in: RenderedText.texts(in: ready.sidecar)))
+        }
     }
 
     /// Renders a real transcript state in both appearances with the same visible reader's row below it.
@@ -108,8 +119,10 @@ private final class RenderLinkSource: LinkPreviewSource {
     private let retryCard: LinkPreview
     /// The number of reads of the second card.
     private var attempts = 0
-    /// A held retry waiting in the scene's external exchange slot.
-    private var waiting: TrackedResumer<LinkPreviewOutcome, Never>?
+    /// All retries started while the test holds the response, including across appearance changes.
+    private var waiting: [TrackedResumer<LinkPreviewOutcome, Never>] = []
+    /// New requests can complete once the test releases the response.
+    private var released = false
 
     /// Generated pages with no network or media demand.
     init() throws {
@@ -118,7 +131,7 @@ private final class RenderLinkSource: LinkPreviewSource {
     }
 
     /// A screenshot can be taken while this request is parked.
-    var isHeld: Bool { waiting != nil }
+    var isHeld: Bool { !waiting.isEmpty }
 
     /// Resolves the first link, while the second uses a real timeline retry before it returns its card.
     func preview(_ permit: PreviewPermit) async -> LinkPreviewOutcome {
@@ -127,9 +140,9 @@ private final class RenderLinkSource: LinkPreviewSource {
         case second:
             attempts += 1
             if attempts == 1 { return .unavailable(.network(.serverUnavailable(status: 502))) }
-            if attempts > 2 { return .preview(retryCard) }
+            if released { return .preview(retryCard) }
             return await ExternalWait.wait(on: DesignWire.parkedExchange) { (answer: TrackedResumer<LinkPreviewOutcome, Never>) in
-                waiting = answer
+                waiting.append(answer)
             }
         default: return .unavailable(.empty)
         }
@@ -140,7 +153,11 @@ private final class RenderLinkSource: LinkPreviewSource {
 
     /// Resolves the parked retry.
     func release() {
-        _ = waiting?.resume(returning: .preview(retryCard))
-        waiting = nil
+        released = true
+        let answers = waiting
+        waiting.removeAll()
+        for answer in answers {
+            _ = answer.resume(returning: .preview(retryCard))
+        }
     }
 }

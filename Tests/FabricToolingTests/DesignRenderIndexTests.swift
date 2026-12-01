@@ -71,6 +71,7 @@ struct DesignRenderIndexTests {
         try Self.picture(run.appending(path: "s4/narrowest.dark.standard.760x480.png"), width: 1520, height: 960, sidecar: Self.key("narrowest", "dark", 760, 480))
         try Self.picture(run.appending(path: "s4/other.light.standard.1440x900.png"), width: 2880, height: 1800, sidecar: Self.key("other", "light", 1440, 900))
         try Self.picture(run.appending(path: "s4/other.side-by-side.png"), width: 4000, height: 1800)
+        try Self.picture(run.appending(path: "s4/narrowest.mask.dark.png"), width: 1520, height: 2)
         let screens = run.deletingLastPathComponent().appending(path: "screens.txt")
         try Data("suite SidebarRenders\nscreen s4/narrowest.* The narrowest list pane\n".utf8).write(to: screens)
 
@@ -85,6 +86,8 @@ struct DesignRenderIndexTests {
         #expect(index.contains("| [s4/narrowest.dark.standard.760x480.png](s4/narrowest.dark.standard.760x480.png) | The narrowest list pane | narrowest | render | 760 x 480 pt, 1520 x 960 px | dark |"), "\(index)")
         #expect(index.contains("| [s4/other.side-by-side.png](s4/other.side-by-side.png) | s4 | other | side-by-side with Slack | 4000 x 1800 px | light |"), "\(index)")
         #expect(index.contains("None: every review screen has a picture in light and in dark."), "\(index)")
+        #expect(index.contains("## Diagnostic images"))
+        #expect(index.contains("| diagnostic | 1520 x 2 px | dark |"))
         #expect(failed.status == 1)
         #expect(failed.standardError.contains("missing: The narrowest list pane: no picture in dark"), "\(failed.standardError)")
     }
