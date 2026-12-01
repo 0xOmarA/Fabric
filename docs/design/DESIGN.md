@@ -3765,9 +3765,9 @@ Metrics by the system's sidebar size (3.0):
   [C29]; degraded federation (`exclamationmark.triangle` in `listMeta`, its reason as tooltip, ES C88); not delivered
   (`exclamationmark.circle.fill` in `failure`); a saved draft (`pencil` in `listMeta`, not drawn on the selected row,
   whose composer shows the draft); then the count slot [C29]. When the name would get less than 80 pt, the draft and
-  the typing dots drop, in that order. Not delivered, degraded and the count slot never drop. Alerts hidden is no slot
-  glyph: as on Slack's muted channels (sidebar/041), the dimmed row shows `bell.slash` 10 pt after its name's text,
-  and the name truncates to leave room for it.
+  the typing dots drop, in that order. Not delivered, degraded and the count slot never drop. In a compact row with
+  alerts hidden, `bell.slash` sits at the trailing edge of the slot, and the other marks move inward. A compact room
+  name truncates in the middle to keep its distinguishing end, and its help tag gives the full name.
 
 States of a compact row (3.4.4 gives when each applies):
 
@@ -9123,8 +9123,9 @@ Compact row, 28 pt on the medium sidebar size (3.0):
   in `failure`); a saved draft (`pencil`); then the count [C29 Marks: unread, counts and presence]. The name truncates before the
   slot. When the pane leaves the name less than 80 pt, glyphs drop in this
   order: draft, typing. Not delivered, degraded and the count never drop. A
-  row with alerts hidden shows `bell.slash` 10 pt after its name's text, as
-  Slack's muted channels (sidebar/041), never in the slot.
+  compact row with alerts hidden shows `bell.slash` at the trailing edge
+  of the slot, after the count if present. Compact room names keep both ends
+  when truncated and show the full name on hover.
 - Presence: a one-to-one direct conversation's avatar shows its person's
   presence as Slack's DM rows do (owner-02, sidebar/036, 056): online fills;
   unavailable and offline ring, as Slack rings everyone who is not active;
@@ -9139,7 +9140,7 @@ Compact row, 28 pt on the medium sidebar size (3.0):
   count when the room has highlights, otherwise its notification count,
   always in plain digits with no "@", as Slack's sidebar badge (owner-01,
   sidebar/008, 041); a room that is unread with no count shows no pill.
-  Check: `mutedRowShowsMentionsAndTheBellAfterItsName`.
+  Check: `mutedRowShowsMentionsAndAlignsItsBellWithOtherMutedRows`.
 
 Marks [C29 Marks: unread, counts and presence], from the room's unread state as DC computes it (ES 1.8.4):
 
@@ -9147,7 +9148,7 @@ Marks [C29 Marks: unread, counts and presence], from the room's unread state as 
 |-------|-----|
 | Read | Regular, `listText`, no mark |
 | Unread with alerts on (3.5.3: a notification or highlight count above 0, or marked unread) | Bold, `listTextUnread`, the count when there is one; Differentiate Without Color adds a 6 pt dot at the trailing end when there is no count |
-| Unread with alerts hidden (new messages past the read marker, or marked unread) | never Bold; the row at `listMuted` with `bell.slash` after its name, no dot (Slack's muted channel) |
+| Unread with alerts hidden (new messages past the read marker, or marked unread) | never Bold; the row at `listMuted` with `bell.slash`, at the trailing edge in compact rows, no dot |
 | Alerts hidden, read | the row at `listMuted` with `bell.slash` |
 | Invitation | Bold, an 8 pt `listCountPill` dot at the trailing end |
 | Knocked (own membership `knock`) | Regular, `listText`, no unread mark; the suffix "Request sent" in `listMeta` after the name; in Invitations after the invitations |
@@ -15728,16 +15729,17 @@ page's Message, a member list, a mention, a link to a person, a `chat` link) ope
 none, this pane with them in "To:" as a draft.
 
 - Header, [C35] with the hard edge:
-  - Title row, 44 pt: "New Message" in 17 pt Bold (`headerTitle`), 20 pt from the card's leading edge. No trailing
-    items.
-  - To row, 34 pt with one line of chips: "To:" in 13 pt `metaText` at 20 pt and the people token field from 8 pt
-    after it to 20 pt before the card's trailing edge. Slack's To row has no people picker button (`people/069`,
-    `composer/049`), so neither does Fabric's. Each further line of chips adds 26 pt; the hard edge moves with the
+  - Title row, 44 pt: "New Message" in `headerTitle`, 20 pt from the card's leading edge, and Cancel 20 pt from its
+    trailing edge.
+  - To row, 38 pt with one line of chips: "To:" in 13 pt `metaText` at 20 pt and the people token field from 8 pt
+    after it to 20 pt before the card's trailing edge. The header uses 26 pt chips with inset 20 pt avatars and
+    15 pt names and input. The row leaves 6 pt above and below the chips. The input prompts "Add another recipient"
+    after the first chip. Each further line adds 28 pt; the hard edge moves with the
     row's bottom. A line under the hard edge says why Return did not move on (nobody chosen, a chip that finds no
     one) or, for a suspended account, that it cannot start a conversation.
 - People token field (also used by 3.16.5, 3.17.2 and 3.17.3): Fabric's own view, because `NSTokenField` cannot draw
   an avatar in a token. An `NSView` lays the chips in wrapping lines and ends with an `NSTextView` for the text being
-  typed. A chip, as Slack's (`channel-management/016`, measured at its 1.85x): 32 pt tall, radius 4,
+  typed. A chip in a dialog, as Slack's (`channel-management/016`, measured at its 1.85x): 32 pt tall, radius 4,
   `otherMentionPillFill`, the person's 32 pt [C28] flush at its leading edge, 8 pt, the name in 18 pt `bodyText`, 8 pt,
   a 12 pt `xmark` in `bodyText` that removes the chip, 8 pt trailing padding; 4 pt between chips and 2 pt between
   lines; the box is at least 45.5 pt tall (Slack's dialog input), its typed text in 18 pt, its editing edge Slack's blue
@@ -15761,18 +15763,19 @@ none, this pane with them in "To:" as a draft.
   pt row with Slack's 16 pt arc spinner (`SlackSpinnerView`, `spinnerArc`, `search/031`; never the system's) and
   "Searching example.org…" in 13 pt `metaText` ends the list; its
   results take its place.
-- Under the header, for the people chosen: nothing while nobody is chosen or a chip finds no one. When they share a
+- Under the header, for the people chosen: nothing while nobody is chosen, a chip finds no one, or a changed list of
+  recipients is being resolved. When they share a
   conversation, that conversation itself: its history scrolled to its newest message and its own composer (or its
   standing bar, [C60], where the account cannot send there). One person's conversation is their direct chat by the
   reuse rule (`DirectChatChoices`: a joined chat `m.direct` lists under that person with that person its only other
   member, newest first; then a pending direct invitation from them; then an invited chat). Several people's is a
   joined group with no name or address, not direct and not a space, whose other joined or invited members are exactly
   them, newest first (`GroupConversations`); a group whose member list the server sent only partly is never reused.
-  With no such conversation, the draft: [C55]'s composer at the card's foot, its placeholder naming the people
-  ("Message Ava Chen and Ben Ito"), and where the messages would be one centred line in `emptyTitle` saying what
-  sending will do: "You and Ava Chen haven't talked yet. Sending your first message invites them to a direct chat.",
-  and for several people "You, Ava Chen and Ben Ito haven't talked as a group yet. Sending your first message creates
-  the conversation and invites them."
+  With no such conversation, the draft uses [C55]'s composer at the card's foot. Its placeholder names the people
+  ("Message Ava Chen and Ben Ito") and the editor gives two lines of writing space to start. Send has a text label,
+  the formatting bar follows the app's Aa preference, and Commands is in the More tools menu. A short note above the composer says what the
+  first message will do. For one person it starts a direct chat and invites them. For several it creates a group chat
+  and invites everyone in To.
 - Return in the emptied To field moves the cursor to that composer.
 - Sending: in an existing conversation the message goes there. Otherwise the first send creates the conversation with
   the message travelling in the creation, so it is sent once the room exists and never without it: one person's
@@ -15784,9 +15787,9 @@ none, this pane with them in "To:" as a draft.
 - Suspended account (3.20.5): a new conversation would only be refused, so the line under the To row says "Your account
   is suspended, so you can't start a conversation until example.org lifts the suspension." and no composer for a new
   conversation is offered; an existing conversation still shows, and a send there waits as 3.20.5 says.
-- Slack shows no "New Message" row in the list while its New message pane is open (`composer/049`, `people/069`), so
-  Fabric's list keeps its selection as it was.
-- Cancelling: Escape (with the suggestions closed, since Escape first closes them, 3.0) removes the pane and shows the
+- The list keeps the previous room as its selection while a draft is open, with its highlight hidden. When New
+  Message shows the recipients' existing conversation, its room is highlighted as usual.
+- Cancelling: Cancel or Escape (with the suggestions closed, since Escape first closes them, 3.0) removes the pane and shows the
   conversation shown before it opened. Choosing another conversation removes the pane too. The typed text is dropped
   and nothing was created.
 

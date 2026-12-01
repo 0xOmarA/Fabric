@@ -136,7 +136,8 @@ package final class AccountSession {
     /// Called when the person chose a conversation in the list, or a view or space (`chooseFilter(_:)`: a rail tab or
     /// tile, the View menu, Go › Space), so the window counts it as their latest navigation: a destination still waiting
     /// (another account's notification, a link) lands nowhere after it, and open search results give way to it.
-    package var personNavigated: () -> Void = {}
+    /// A conversation supplies its room so the window can dismiss an overlay covering that room.
+    package var personNavigated: (RoomId?) -> Void = { _ in }
     /// Shows every unread message, grouped by conversation, opening none (the empty pane's View Unreads, A61); the window
     /// sets it.
     package var showUnreads: () -> Void = {}
@@ -1007,7 +1008,7 @@ package final class AccountSession {
     /// rows are shown (3.5.1: choosing a space leaves Home, DMs and Mentions unselected; DECISIONS.md, Motion: the ring
     /// and the rows change in one frame), through `markChosenSpace()`.
     package func chooseFilter(_ filter: RoomListFilter) {
-        personNavigated()
+        personNavigated(nil)
         if filter != listModel.filter {
             listModel.setFilter(filter)
         }
@@ -1068,8 +1069,8 @@ package final class AccountSession {
         guard drawsInWindow else {
             return
         }
-        personNavigated()
-        if case .room(let current, _, _) = shown, current == room {
+        personNavigated(room)
+        if case .room(let current, _, _) = shown, current == room, services.pane.composer != nil {
             if origin == .keyboard {
                 services.focus.roomOpened(room)
             }

@@ -35,6 +35,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package private(set) var subject = ComposerSubject(name: "", glyph: nil, notEncrypted: false)
     /// The app's formatting bar choice this surface follows.
     package let formatting: ComposerFormattingPreference
+    /// A composer for a conversation before its first send.
+    private var isFirstMessage: Bool { composer.map { $0.model.room == nil } ?? false }
     /// Whether the formatting bar shows (Aa on).
     package var formattingShown: Bool {
         formatting.shown
@@ -133,7 +135,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The tools' symbol size: Slack's 16 pt glyphs.
     package static let toolSymbol: CGFloat = ComposerToolbarMetrics.glyphSize
     /// Send.
-    package let sendButton = ComposerSendButton()
+    package var sendButton: ComposerSendButton { isFirstMessage ? draftSendButton : roomSendButton }
+    /// The send action for an established conversation.
+    private let roomSendButton = ComposerSendButton()
+    /// The labeled send action for a first message.
+    private let draftSendButton = ComposerSendButton(labeled: true)
     /// The notice row.
     package let noticeRow: ComposerNoticeBand
     /// Retries a failed draft read without leaving this composer.
@@ -292,10 +298,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         commandsButton.action = #selector(insertCommand(_:))
         moreToolsButton.target = self
         moreToolsButton.action = #selector(openMoreTools(_:))
-        sendButton.target = self
-        sendButton.action = #selector(sendClicked(_:))
-        sendButton.identifier = NSUserInterfaceItemIdentifier("fabric.part.composer-send")
-        sendButton.setVoiceOverLabel(L10n.composerSend())
+        for button in [roomSendButton, draftSendButton] {
+            button.target = self
+            button.action = #selector(sendClicked(_:))
+            button.identifier = NSUserInterfaceItemIdentifier("fabric.part.composer-send")
+            button.setVoiceOverLabel(L10n.composerSend())
+        }
         replyRow.close.target = self
         replyRow.close.action = #selector(cancelReply(_:))
         pollRow.close.target = self
@@ -315,7 +323,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             in: self,
             accessories: [
                 trustRow, noticeRow, replyRow, pollRow, formattingRow, textScroll, placeholderField, chipScroll, plusDisc, plusButton,
-                formattingButton, emojiButton, mentionButton, toolRule, commandsButton, moreToolsButton, sendButton,
+                formattingButton, emojiButton, mentionButton, toolRule, commandsButton, moreToolsButton, roomSendButton, draftSendButton,
             ],
             acceptsBackgroundHit: { $0 is ComposerFillView || $0 is ComposerNoticeBand },
             clicked: { [weak self] in self?.focusTextAtEnd() })
@@ -810,15 +818,19 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         let textWidth = ComposerLayout.textWidth(glassWidth: glassWidth)
         let chipRows = ComposerChipContent.rows(of: chips.map(\.content), width: max(textWidth, 1))
+        let fills = fillRows
+        let minimumLines = isFirstMessage ? 2 : 1
+        let minimumTextHeight = CGFloat(minimumLines) * ComposerLayout.lineHeight
         guard let view = composer?.textView, let text = view.storage, text.length > 0, textWidth > 0 else {
-            let height = ComposerLayout.glassHeight(lines: 1, fillRows: fillRows, chipRows: chipRows, cardHeight: cardHeight)
-            return ComposerMeasure(glassHeight: height.glass, textHeight: ComposerLayout.lineHeight, chipRows: chipRows)
+            let height = ComposerLayout.glassHeight(lines: minimumLines, fillRows: fills, chipRows: chipRows, cardHeight: cardHeight)
+            return ComposerMeasure(glassHeight: height.glass, textHeight: minimumTextHeight, chipRows: chipRows)
         }
         statistics.textMeasures &+= 1
         let height = ComposerLayout.glassHeight(
-            lineBottoms: view.lineBottoms(width: textWidth), fillRows: fillRows, chipRows: chipRows, cardHeight: cardHeight)
-        let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fillRows, chipRows: chipRows)
-        return ComposerMeasure(glassHeight: height.glass, textHeight: height.glass - fixed, chipRows: chipRows)
+            lineBottoms: view.lineBottoms(width: textWidth), fillRows: fills, chipRows: chipRows, cardHeight: cardHeight)
+        let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fills, chipRows: chipRows)
+        let textHeight = max(height.glass - fixed, minimumTextHeight)
+        return ComposerMeasure(glassHeight: fixed + textHeight, textHeight: textHeight, chipRows: chipRows)
     }
 
     /// Places the glass, its content and the strip.
@@ -833,7 +845,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         strip.frame = CGRect(
             x: 0, y: bounds.height - ComposerLayout.stripBottom - ComposerLayout.stripHeight, width: width, height: ComposerLayout.stripHeight)
         layoutUploadPill(glassFrame: glassFrame)
-        let tools: [NSView] = [textScroll, plusDisc, plusButton, formattingButton, emojiButton, mentionButton, toolRule, commandsButton, moreToolsButton, sendButton]
+        let tools: [NSView] = [
+            textScroll, plusDisc, plusButton, formattingButton, emojiButton, mentionButton, toolRule, commandsButton, moreToolsButton,
+            roomSendButton, draftSendButton,
+        ]
         if let replacement {
             (tools + [trustRow, noticeRow, replyRow, pollRow, formattingRow, placeholderField, chipScroll]).forEach { $0.isHidden = true }
             replacement.isHidden = false
@@ -843,6 +858,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         strip.isHidden = false
         tools.forEach { $0.isHidden = false }
+        roomSendButton.isHidden = isFirstMessage
+        draftSendButton.isHidden = !isFirstMessage
         layoutTools(glassWidth: glassWidth, glassHeight: glassHeight)
         if composer?.pollDraft != nil {
             // The poll editor hides + and the tools; Send stays (C44).
@@ -859,7 +876,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         ComposerActionStrip.placeTools(
             in: CGRect(origin: .zero, size: CGSize(width: glassWidth, height: glassHeight)),
             leadingTools: [plusButton, formattingButton, emojiButton, mentionButton], addDisc: plusDisc, commands: commandsButton,
-            more: moreToolsButton, separator: toolRule, send: sendButton, direction: userInterfaceLayoutDirection)
+            more: moreToolsButton, separator: toolRule, send: sendButton, direction: userInterfaceLayoutDirection,
+            commandsInMenu: isFirstMessage, sendWidth: sendButton.intrinsicContentSize.width)
     }
 
     /// The bands, the text area, the placeholder and the chip band.
@@ -950,9 +968,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             placeholder = fitted.value
         } else {
             let full = ComposerPlaceholder(subject: subject, purpose: purpose)
-            placeholder = full.fitted(to: textFrame.width) { Self.placeholderText($0).size().width }
+            let ink: ColourRole = isFirstMessage ? .composerGlyph : .composerPlaceholder
+            placeholder = full.fitted(to: textFrame.width) { Self.placeholderText($0, ink: ink).size().width }
             fittedPlaceholder = (subject, purpose, textFrame.width, placeholder)
-            placeholderField.attributedStringValue = Self.placeholderText(placeholder)
+            placeholderField.attributedStringValue = Self.placeholderText(placeholder, ink: ink)
             composer?.textView.setAccessibilityPlaceholderValue(placeholder.spoken)
             composer?.textView.setAccessibilityLabel(placeholder.spoken)
         }
@@ -964,7 +983,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The placeholder drawn as Slack writes it, in `composerPlaceholder` at the text's 15 pt: "Message #design-review"
     /// with the "#" against the name for a room anyone can join; for a room people must be invited to or ask to join, the
     /// sidebar's lock glyph against the name instead; "Message Ava Chen" for a person.
-    package static func placeholderText(_ placeholder: ComposerPlaceholder) -> NSAttributedString {
+    package static func placeholderText(_ placeholder: ComposerPlaceholder, ink: ColourRole = .composerPlaceholder) -> NSAttributedString {
         let font = FabricFont.font(.composerText)
         let mark: ComposerAccessoryText.RoomMark = switch placeholder.glyph {
         case .number: .number
@@ -973,7 +992,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         return ComposerAccessoryText.placeholder(
             lead: placeholder.lead, name: placeholder.name, suffix: placeholder.suffix, mark: mark, font: font,
-            ink: FabricColor.color(.composerPlaceholder), baseline: ComposerTypography.centring(font, inLine: ComposerLayout.lineHeight))
+            ink: FabricColor.color(ink), baseline: ComposerTypography.centring(font, inLine: ComposerLayout.lineHeight))
     }
 
     /// The typing line from the box's leading edge; the new-line hint, shown while there is text Return would send and

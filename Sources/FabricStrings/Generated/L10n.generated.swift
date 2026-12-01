@@ -6420,6 +6420,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Placeholder of New Message's people field while no one is chosen.
     case newMessageToPlaceholder
 
+    /// Placeholder after at least one recipient has been chosen in New Message.
+    case newMessageAddRecipientPlaceholder
+
     /// Line under New Message's To row when Start Chat is pressed with no one chosen.
     case newMessageNobodyChosen
 
@@ -6579,10 +6582,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Line under New Message's To row while the account is suspended: it cannot start a conversation; the server is the account's.
     case newMessageSuspendedLine
 
-    /// Line of a draft conversation with one person, where its messages would be: what sending the first message does.
+    /// Beside the first-message composer, telling the sender what will happen when they send to one person.
     case newMessageDraftLineOne
 
-    /// Line of a draft conversation with several people, where its messages would be: their names as a list ("Ava and Ben").
+    /// Beside the first-message composer, telling the sender what will happen when they send to several people.
     case newMessageDraftLineGroup
 
     /// The composer's Add menu: opens the sticker picker.
@@ -17487,6 +17490,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Name or Matrix ID"),
             ])
+        case .newMessageAddRecipientPlaceholder:
+            return L10nTemplate(segments: [
+                .literal("Add another recipient"),
+            ])
         case .newMessageNobodyChosen:
             return L10nTemplate(segments: [
                 .literal("Choose who to write to by name or Matrix ID."),
@@ -17725,15 +17732,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .newMessageDraftLineOne:
             return L10nTemplate(segments: [
-                .literal("You and "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" haven't talked yet. Sending your first message invites them to a direct chat."),
+                .literal("Your first message starts a direct chat and invites the recipient."),
             ])
         case .newMessageDraftLineGroup:
             return L10nTemplate(segments: [
-                .literal("You, "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" haven't talked as a group yet. Sending your first message creates the conversation and invites them."),
+                .literal("Your first message creates a group chat and invites everyone listed above."),
             ])
         case .composerAddStickers:
             return L10nTemplate(segments: [
@@ -38055,6 +38058,14 @@ package enum L10n {
         resolver.render(.newMessageToPlaceholder, arguments: [])
     }
 
+    /// Placeholder after at least one recipient has been chosen in New Message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newMessageAddRecipientPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessageAddRecipientPlaceholder, arguments: [])
+    }
+
     /// Line under New Message's To row when Start Chat is pressed with no one chosen.
     ///
     /// - Parameters:
@@ -38493,22 +38504,20 @@ package enum L10n {
         resolver.render(.newMessageSuspendedLine, arguments: [.plain(server)])
     }
 
-    /// Line of a draft conversation with one person, where its messages would be: what sending the first message does.
+    /// Beside the first-message composer, telling the sender what will happen when they send to one person.
     ///
     /// - Parameters:
-    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func newMessageDraftLineOne(name: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.newMessageDraftLineOne, arguments: [.user(name)])
+    package static func newMessageDraftLineOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessageDraftLineOne, arguments: [])
     }
 
-    /// Line of a draft conversation with several people, where its messages would be: their names as a list ("Ava and Ben").
+    /// Beside the first-message composer, telling the sender what will happen when they send to several people.
     ///
     /// - Parameters:
-    ///   - names: User text for `%1$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func newMessageDraftLineGroup(names: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.newMessageDraftLineGroup, arguments: [.user(names)])
+    package static func newMessageDraftLineGroup(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessageDraftLineGroup, arguments: [])
     }
 
     /// The composer's Add menu: opens the sticker picker.

@@ -42,6 +42,8 @@ package final class NewMessagePaneController: NSViewController {
 
     /// The people token field and its suggestions.
     package let picker: PeoplePicker
+    /// Closes the draft and returns to the previous conversation.
+    package let cancelButton = FormKit.button(FormsCopy.cancel, style: .outlined, font: FormKit.metaFont)
     /// The line under the To row: why Return did not move on.
     package let notice = FormKit.label("", font: FormKit.metaFont, ink: .metaText, lines: 2)
     /// Called with what the pane asks.
@@ -56,7 +58,8 @@ package final class NewMessagePaneController: NSViewController {
     /// A pane suggesting people from `people`, naming `server` while its directory is read, its suggestions and chips
     /// pictured from `photos`.
     package init(people: PeopleSuggestionsModel?, server: String, photos: (any SuggestionPhotos)? = nil) {
-        let field = PeopleTokenField(placeholder: L10n.newMessageToPlaceholder())
+        let field = PeopleTokenField(
+            placeholder: L10n.newMessageToPlaceholder(), compact: true, additionalRecipientPrompt: L10n.newMessageAddRecipientPlaceholder())
         field.photos = photos
         picker = PeoplePicker(field: field, people: people, server: server, style: .newMessage, photos: photos)
         super.init(nibName: nil, bundle: nil)
@@ -96,11 +99,13 @@ package final class NewMessagePaneController: NSViewController {
         pane.passesThrough = { [weak self] point in self?.passesThrough(point) ?? true }
         pane.onLayout = { [weak self] in self?.reportHeight() }
         let title = FormKit.label(L10n.newMessagePaneTitle(), font: FabricFont.font(.headerTitle), ink: .nameText)
-        let to = FormKit.label(L10n.newMessageTo(), font: FormKit.inputFont, ink: .metaText)
+        let to = FormKit.label(L10n.newMessageTo(), font: FormKit.metaFont, ink: .metaText)
         to.hideFromVoiceOver()
+        cancelButton.target = self
+        cancelButton.action = #selector(cancelPressed)
         let edge = FormSurfaceView(fill: .hairline, edge: nil, radius: 0)
         noticeHeight = NewMessageHeader.attach(
-            header: header, to: pane, title: title, recipientLabel: to, recipients: field, divider: edge, notice: notice, suggestions: picker.panel,
+            header: header, to: pane, title: title, cancel: cancelButton, recipientLabel: to, recipients: field, divider: edge, notice: notice, suggestions: picker.panel,
             suggestionsGap: PeopleSuggestionsView.attachGap, suggestionsOverhang: PeopleSuggestionsView.overhang)
         let fit = picker.panel.widthAnchor.constraint(equalToConstant: Self.panelWidth(forRow: 0))
         fit.priority = .defaultHigh + 10
@@ -170,6 +175,12 @@ package final class NewMessagePaneController: NSViewController {
             return
         }
         onRequest?(.focusComposer)
+    }
+
+    /// Cancel closes the draft even while the suggestions are open.
+    @objc private func cancelPressed() {
+        picker.hideSuggestions()
+        onRequest?(.cancel)
     }
 
     /// Escape: the open suggestions close first; otherwise the pane asks to close. Answers whether Escape was used.

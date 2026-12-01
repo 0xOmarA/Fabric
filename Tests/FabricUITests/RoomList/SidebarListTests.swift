@@ -341,10 +341,10 @@ struct SidebarListTests {
     }
 
     /// A row with alerts hidden shows its mention count and otherwise no mark in its trailing slot, never its
-    /// notification count and never a dot: as on Slack's muted channels, `bell.slash` 10 pt after its name says it is
-    /// muted (sidebar/041). A row with alerts on shows its count and no `bell.slash`; an invitation its dot. Every count,
+    /// notification count and never a dot. The mute mark keeps the same trailing position with or without a count.
+    /// A row with alerts on shows its count and no `bell.slash`; an invitation its dot. Every count,
     /// a mention's too, is plain digits with no "@", as Slack's sidebar badges (owner-01, owner-02, sidebar/008, 041).
-    @Test func mutedRowShowsMentionsAndTheBellAfterItsName() throws {
+    @Test func mutedRowShowsMentionsAndAlignsItsBellWithOtherMutedRows() throws {
         // Arrange
         let cases = [
             try Self.item("Muted mention", badge: .highlight(.exact(2)), alerts: .hidden),
@@ -360,7 +360,7 @@ struct SidebarListTests {
             let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
             row.configure(item, density: .compact, locale: Locale(identifier: "en_US_POSIX"), avatars: RecordingRoomAvatars())
             row.layoutSubtreeIfNeeded()
-            return (row.partFrames.pill != nil, row.trailingDot, row.muteMarkFrame.map { $0.minX - row.partFrames.name.maxX }, row.shownCount)
+            return (row.partFrames.pill != nil, row.trailingDot, row.muteMarkFrame?.maxX, row.shownCount)
         }
 
         // Assert
@@ -369,7 +369,7 @@ struct SidebarListTests {
         #expect(marks.map { $0.3?.at } == [false, nil, nil, nil, false, false])
         #expect(marks.map(\.1) == [nil, nil, nil, .invitation, nil, nil])
         #expect(marks.map { $0.2 == nil } == [false, false, true, true, true, true])
-        #expect(marks.compactMap(\.2).allSatisfy { abs($0 - 8) <= 0.5 }, "\(marks.map(\.2))")
+        #expect(marks.compactMap(\.2) == [244, 244])
     }
 
     /// The compact glyph follows the join rule, never encryption (C34): `public` and `restricted` give `number`, and
@@ -390,8 +390,7 @@ struct SidebarListTests {
     }
 
     /// A row with every trailing glyph keeps them in slot order (degraded, not delivered) at 260 and 200 pt, neither
-    /// ever dropping, before the count; alerts hidden is no slot glyph but `bell.slash` after the name, which the name
-    /// truncates to leave room for.
+    /// ever dropping, before the count. The compact row's `bell.slash` goes at the trailing edge.
     @Test func trailingSlotKeepsItsOrderAndDropsByPriority() throws {
         // Arrange
         let item = try Self.item("Everything", badge: .highlight(.exact(3)), alerts: .hidden, health: .degraded, send: .failed)
@@ -414,7 +413,7 @@ struct SidebarListTests {
         #expect(shown == [2, 2])
         #expect(frames.trailing.map(\.minX) == frames.trailing.map(\.minX).sorted())
         #expect((frames.trailing.last?.maxX ?? 0) < (frames.pill?.minX ?? 0))
-        #expect(bell.minX > frames.name.maxX && bell.maxX < (frames.trailing.first?.minX ?? 0))
+        #expect(bell.minX > (frames.pill?.maxX ?? 0) && bell.maxX == 244)
     }
 
     /// C34's compact row at 260 pt, Slack's (sidebar/039 at 1x): the selection pill inset 8 pt with radius 6 over the

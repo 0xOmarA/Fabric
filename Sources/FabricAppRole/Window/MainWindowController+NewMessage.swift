@@ -34,6 +34,8 @@ package struct NewMessagePresence {
     let photos: SuggestionPhotoSource
     /// The account it belongs to.
     let account: AccountKey
+    /// The sidebar whose room selection the draft covers.
+    let list: RoomListViewController
     /// The conversation shown when it opened, shown again when it closes without a send.
     let previous: RoomId?
     /// The original timeline and offset before the recipient pane or its new conversation changes the card.
@@ -92,11 +94,12 @@ extension MainWindowController {
             self.conversationCard.overlayReach = .inPlaceOfHeader(shown.headerHeight)
         }
         newMessage = NewMessagePresence(
-            pane: shown, photos: photos, account: session.surface.key, previous: session.shownRoom, previousPlace: previousPlace,
+            pane: shown, photos: photos, account: session.surface.key, list: session.list, previous: session.shownRoom, previousPlace: previousPlace,
             previousFocus: previousFocus, expected: session.shownRoom, body: .nothing)
         _ = shown.view
         shown.restriction = Self.startRestriction(of: session)
         pane.setConversationCover(true)
+        session.list.selectionCovered = true
         conversationCard.slots.fill(.overlay, with: shown)
         conversationCard.overlayReach = .inPlaceOfHeader(shown.headerHeight)
         conversationCard.view.layoutSubtreeIfNeeded()
@@ -188,6 +191,7 @@ extension MainWindowController {
             return
         }
         pane.setConversationCover(true)
+        session.list.selectionCovered = true
         let links = session.surface.links
         let landing = newMessageLookup
         session.ui.spawn { [weak self, weak session, weak editor = shown.pane] _ in
@@ -227,6 +231,7 @@ extension MainWindowController {
         case .nothing:
             newMessage = shown
             pane.setConversationCover(true)
+            session.list.selectionCovered = true
         case .conversation(let room):
             shown.expected = room
             newMessage = shown
@@ -235,6 +240,7 @@ extension MainWindowController {
                 session.show(room, anchor: .liveEnd, thread: .main)
             }
             pane.setConversationCover(false)
+            session.list.selectionCovered = false
             pane.composer?.onSent = { [weak self] in self?.newMessageSent() }
             if let composer = pane.composer {
                 giveHeldText(to: composer, in: session)
@@ -248,7 +254,7 @@ extension MainWindowController {
     }
 
     /// The draft of the conversation with `people` (DESIGN 3.17.1): a composer whose first send creates it, its
-    /// placeholder naming them, and the line where the messages would be that says what sending will do. Nothing is
+    /// placeholder naming them, and the note above the box that says what sending will do. Nothing is
     /// created and nobody is invited before that send.
     private func showNewConversation(with people: [UserId], in session: AccountSession) {
         guard let shown = newMessage else {
@@ -265,9 +271,7 @@ extension MainWindowController {
         composer.starter = starter
         let names = shown.pane.field.tokens.filter { $0.user != nil }.map(\.name)
         let joined = ListFormatter.localizedString(byJoining: names)
-        let line =
-            names.count > 1
-            ? L10n.newMessageDraftLineGroup(names: UserText(joined)) : L10n.newMessageDraftLineOne(name: UserText(joined))
+        let line = names.count > 1 ? L10n.newMessageDraftLineGroup() : L10n.newMessageDraftLineOne()
         show(.newConversation(composer, starter, host, line: line), in: session)
         pane.composerSurface.show(subject: ComposerSubject(name: joined, glyph: nil, notEncrypted: false))
     }
@@ -430,6 +434,7 @@ extension MainWindowController {
             return
         }
         newMessage = nil
+        shown.list.selectionCovered = false
         shown.pane.picker.panel.releasePhotos()
         shown.pane.field.releasePhotos()
         shown.photos.releaseAll()

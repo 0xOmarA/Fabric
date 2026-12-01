@@ -60,9 +60,9 @@ nonisolated package enum ComposerActionStrip {
     /// Places the four main tools plus Commands or More, with the independent Send control at the opposite edge.
     @MainActor package static func placeTools(
         in bounds: CGRect, leadingTools: [NSView], addDisc: NSView, commands: NSView, more: NSView, separator: NSView, send: NSView,
-        direction: NSUserInterfaceLayoutDirection
+        direction: NSUserInterfaceLayoutDirection, commandsInMenu: Bool = false, sendWidth: CGFloat = ComposerToolbarMetrics.sendSize.width
     ) {
-        let overflow = bounds.width < ComposerToolbarMetrics.overflowWidth
+        let overflow = commandsInMenu || bounds.width < ComposerToolbarMetrics.overflowWidth
         let shown = leadingTools + [overflow ? more : commands]
         let places = positions(
             count: shown.count, groupStarts: overflow ? [] : [leadingTools.count], leading: ComposerToolbarMetrics.leading,
@@ -83,7 +83,7 @@ nonisolated package enum ComposerActionStrip {
         if let x = places.rules.first {
             separator.frame = frame(x: x, midY: centre, size: ComposerToolbarMetrics.rule, width: bounds.width, rtl: rtl)
         }
-        let sendSize = ComposerToolbarMetrics.sendSize
+        let sendSize = CGSize(width: sendWidth, height: ComposerToolbarMetrics.sendSize.height)
         let sendX = bounds.width - ComposerToolbarMetrics.sendTrailing - sendSize.width
         send.frame = frame(x: sendX, midY: centre, size: sendSize, width: bounds.width, rtl: rtl)
     }

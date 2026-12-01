@@ -14,13 +14,13 @@ open class ComposerSendAction: ContentButtonView {
     }
 
     /// Puts the Send control on the shared native content button.
-    package init(image: NSImage?, label: String, palette: @escaping (NSAppearance, Bool, ButtonFaceState) -> ContentButtonColours) {
+    package init(image: NSImage?, label: String, titleFont: NSFont? = nil, palette: @escaping (NSAppearance, Bool, ButtonFaceState) -> ContentButtonColours) {
         self.palette = palette
         super.init(
-            .icon(image, label),
+            titleFont.map { .title(label, $0) } ?? .icon(image, label),
             metrics: ContentButtonMetrics(
                 height: ComposerToolbarMetrics.sendSize.height, radius: ComposerToolbarMetrics.sendRadius,
-                padding: 0, outlineWidth: 0, fixedWidth: ComposerToolbarMetrics.sendSize.width),
+                padding: titleFont == nil ? 0 : 10, outlineWidth: 0, fixedWidth: titleFont == nil ? ComposerToolbarMetrics.sendSize.width : nil),
             reach: .shared,
             palette: ContentButtonPalette { appearance, _, _ in
                 palette(appearance, false, .rest)

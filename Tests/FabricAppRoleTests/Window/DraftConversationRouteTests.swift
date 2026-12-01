@@ -6,6 +6,7 @@ import FabricJSON
 import FabricPresentation
 import FabricRichText
 import FabricStore
+import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
 import FabricTextLayout
@@ -15,8 +16,8 @@ import Testing
 
 /// Choosing a person the account has no chat with, by every route a person can be chosen, opens the conversation as a
 /// draft and sends nothing (DESIGN 3.17.1: nothing another person can see happens because someone looked at, searched
-/// for or selected something). Each route ends in New Message with the person in "To:", the draft's line where the
-/// messages would be and a composer; the server receives no `createRoom` and no invitation, and no creation is
+/// for or selected something). Each route ends in New Message with the person in "To:" and a composer with a note
+/// explaining the first send. The server receives no `createRoom` and no invitation, and no creation is
 /// recorded. The first message then creates the chat: the server receives one `createRoom` inviting the person, marked
 /// direct, and the message is queued in the new room.
 ///
@@ -78,8 +79,7 @@ struct DraftConversationRouteTests {
 
         // Assert
         #expect(chosen == [AppScene.alice])
-        #expect(line?.hasPrefix("You and ") == true)
-        #expect(line?.hasSuffix("haven't talked yet. Sending your first message invites them to a direct chat.") == true)
+        #expect(line == L10n.newMessageDraftLineOne())
         #expect(createdBefore == 0)
         #expect(invitesBefore == 0)
         #expect(!intentsBefore.contains("sync.openDM"))
@@ -113,8 +113,7 @@ struct DraftConversationRouteTests {
         await open.close()
 
         // Assert
-        #expect(line?.hasPrefix("You, ") == true)
-        #expect(line?.contains("haven't talked as a group yet") == true)
+        #expect(line == L10n.newMessageDraftLineGroup())
         #expect(createdBefore == 0)
         #expect(creations.count == 1)
         #expect((try? creations.first?.decode([String].self, at: "invite")) == [AppScene.alice.rawValue, carol.rawValue])

@@ -26,7 +26,8 @@ open class RecipientTokenView: ComposerSurfacePlate {
     /// Installs the leading portrait or address glyph, native action and spoken content.
     package init(
         title: String, spokenName: String, help: String?, font: NSFont, ink: NSColor, leading: NSView?, flushLeading: Bool,
-        removeImage: NSImage?, removeLabel: String, maximumTitleWidth: CGFloat? = nil, palette: @escaping () -> (fill: NSColor?, edge: NSColor?)
+        removeImage: NSImage?, removeLabel: String, maximumTitleWidth: CGFloat? = nil, height: CGFloat = PeopleTokenLayout.height,
+        palette: @escaping () -> (fill: NSColor?, edge: NSColor?)
     ) {
         removeButton = ContentButtonView(
             .icon(removeImage, removeLabel), metrics: ContentButtonMetrics(
@@ -54,7 +55,7 @@ open class RecipientTokenView: ComposerSurfacePlate {
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: PeopleTokenLayout.height),
+            heightAnchor.constraint(equalToConstant: height),
             row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: flushLeading ? 0 : Self.inset),
             row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.inset),
             row.centerYAnchor.constraint(equalTo: centerYAnchor),

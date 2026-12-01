@@ -36,6 +36,8 @@ package final class RoomPaneController: NSViewController {
     package let composerSurface: ComposerSurfaceView
     /// The status line shown instead of a room.
     private let status = CenteredStatusLine(font: FabricFont.font(.emptyTitle), color: FabricColor.color(.metaText))
+    /// Explains what the first Send does, beside the draft's editor.
+    private let firstMessageNote = FormKit.label("", font: FabricFont.font(.emptyBody), ink: .metaText, lines: 0)
     /// Holds everything the pane draws (the banner, the transcript, the notice, the composer or its bar, the status
     /// line), filling the pane; the locked account's state hides it whole (`LockedAccountSlots`), so a room shown while
     /// the lock holds stays out of sight, and the pane never hides it itself. Files dropped anywhere on it go to the
@@ -262,6 +264,8 @@ package final class RoomPaneController: NSViewController {
             self?.viewIfLoaded?.needsLayout = true
         }
         body.addSubview(composerSurface)
+        body.addSubview(firstMessageNote)
+        firstMessageNote.isHidden = true
         composerSurface.overlayHost = body
         body.dropSurface = composerSurface
         body.addSubview(status)
@@ -298,9 +302,11 @@ package final class RoomPaneController: NSViewController {
             composerSurface.frame.size.width = bounds.width
             let accessory = composerSurface.accessoryHeight(cardHeight: bounds.height)
             composerSurface.frame = NSRect(x: 0, y: 0, width: bounds.width, height: accessory)
-            // The draft's line sits where the messages would be: the middle of the space above the composer.
-            let above = max(top - accessory, 0)
-            status.center(in: CGRect(x: 0, y: accessory, width: bounds.width, height: above), region: .conversation)
+            let inset = ComposerLayout.sideInset
+            let width = max(bounds.width - 2 * inset, 1)
+            let fitting = firstMessageNote.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude))
+            let height = ceil(fitting?.height ?? firstMessageNote.intrinsicContentSize.height)
+            firstMessageNote.frame = CGRect(x: inset, y: accessory + FabricMetric[.space8], width: width, height: height)
         case .status:
             timeline.view.frame = .zero
             composerSurface.frame = .zero
@@ -349,8 +355,8 @@ package final class RoomPaneController: NSViewController {
         }
     }
 
-    /// Shows New Message's conversation before it exists (a draft): no history, `line` where the messages would be (what
-    /// sending will do), `composer` at the foot, its attachments and first send going to `host` and its questions shown
+    /// Shows New Message's conversation before it exists (a draft): no history, `line` above the composer saying what
+    /// sending will do, `composer` at the foot, its attachments and first send going to `host` and its questions shown
     /// as sheets on the window.
     package func showNewConversation(composer: ComposerController, host: any ComposerHost, line: String) {
         showTabContent(nil)
@@ -361,7 +367,7 @@ package final class RoomPaneController: NSViewController {
         apply(.newConversation(composer, line: line))
     }
 
-    /// The line the draft of a conversation that does not exist yet shows where its messages would be, while it shows.
+    /// The note by the composer for a conversation that has yet to send its first message.
     package var draftLine: String? {
         guard case .newConversation(_, let line) = content else {
             return nil
@@ -479,6 +485,7 @@ package final class RoomPaneController: NSViewController {
         guard isViewLoaded else {
             return
         }
+        firstMessageNote.isHidden = true
         switch content {
         case .room(let composer):
             composerSurface.bind(composer)
@@ -494,7 +501,9 @@ package final class RoomPaneController: NSViewController {
             composerSurface.bind(composer)
             timeline.view.isHidden = true
             composerSurface.isHidden = false
-            status.show(line)
+            status.show(nil)
+            firstMessageNote.stringValue = line
+            firstMessageNote.isHidden = false
         case .status(let text):
             standingBar?.removeFromSuperview()
             standingBar = nil

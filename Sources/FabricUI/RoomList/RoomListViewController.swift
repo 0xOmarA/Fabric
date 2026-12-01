@@ -617,6 +617,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The conversation the rows draw as selected while the window holds the list's selected look, `.some(nil)` for none;
     /// nil while the rows follow the table's selection.
     package private(set) var heldSelectionLook: RoomId??
+    /// A draft covers the conversation without changing the room the list returns to.
+    package var selectionCovered = false {
+        didSet { if selectionCovered != oldValue, isViewLoaded { applyHeldSelectionLook() } }
+    }
 
     /// Keeps the rows drawing `room` as the selected conversation, whatever the table selects, until
     /// `releaseSelectionLook()`: a switch's pressed row takes its selected look in the turn the conversation pane shows
@@ -637,14 +641,19 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// Gives every loaded conversation row the held look, or none.
     private func applyHeldSelectionLook() {
-        let held = heldSelectionLook
         let rows = self.rows
         table.enumerateAvailableRowViews { view, index in
             guard let view = view as? RoomListRowView, rows.indices.contains(index), case .room(let item, _) = rows[index] else {
                 return
             }
-            view.heldSelected = held.map { $0 == item.id }
+            view.heldSelected = heldSelection(for: item.id)
         }
+    }
+
+    /// The draft takes precedence over the selection used by a room transition.
+    private func heldSelection(for room: RoomId) -> Bool? {
+        if selectionCovered { return false }
+        return heldSelectionLook.map { $0 == room }
     }
 
     /// Selects `room`'s row without opening it (the window opened it); a room the list does not show leaves no row
@@ -1698,10 +1707,12 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, let index = self.row(of: room), self.table.selectedRow != index else {
-                    return
+                guard let self, let index = self.row(of: room) else { return }
+                if self.table.selectedRow != index {
+                    self.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+                } else if self.selectionCovered {
+                    self.environment.open(room, .pointer)
                 }
-                self.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
             }
         }
         return true
@@ -1711,7 +1722,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// highlighted opens it (its selection did not change, so the selection change opened nothing).
     @objc private func rowClicked(_ sender: Any?) {
         let index = table.clickedRow
-        if rows.indices.contains(index), case .room(let item, let section) = rows[index], item.id != selectedRoom {
+        if rows.indices.contains(index), case .room(let item, let section) = rows[index], item.id != selectedRoom || selectionCovered {
             cursorRoom = nil
             selectedRoom = item.id
             selectedSection = section
@@ -1856,7 +1867,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         case .room(let item, _):
             let view = tableView.makeView(withIdentifier: RoomListRowView.reuseIdentifier, owner: nil) as? RoomListRowView ?? RoomListRowView()
             configure(view, with: item)
-            view.heldSelected = heldSelectionLook.map { $0 == item.id }
+            view.heldSelected = heldSelection(for: item.id)
             view.onAccessibilityFocus = { [weak self] focus in
                 self?.rowAccessibilityFocus(focus)
             }

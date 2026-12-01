@@ -4,6 +4,8 @@ package import AppKit
 nonisolated package enum PeopleTokenLayout {
     /// Chips, including their avatars, take one measured row.
     package static let height: CGFloat = 32
+    /// A chip in the window header, with room around its inset portrait.
+    package static let compactHeight: CGFloat = 26
     /// A provisional editor width before its room form places it.
     package static let initialWidth: CGFloat = 400
     /// Horizontal spacing between chips.
@@ -19,7 +21,8 @@ nonisolated package enum PeopleTokenLayout {
     /// `editorHeight`, the native single-line height of its font, centred in its token row: a shorter frame makes AppKit
     /// scroll the editing text away from where the resting placeholder draws.
     package static func arrange(
-        chipWidths: [CGFloat], editorTextWidth: CGFloat, editorHeight: CGFloat, in width: CGFloat
+        chipWidths: [CGFloat], editorTextWidth: CGFloat, editorHeight: CGFloat, in width: CGFloat,
+        rowHeight: CGFloat = height
     ) -> (chips: [CGRect], field: CGRect, height: CGFloat) {
         var x: CGFloat = 0
         var y: CGFloat = 0
@@ -27,23 +30,23 @@ nonisolated package enum PeopleTokenLayout {
         for chip in chipWidths {
             if x > 0, x + chip > width {
                 x = 0
-                y += height + lineGap
+                y += rowHeight + lineGap
             }
-            frames.append(CGRect(x: x, y: y, width: min(chip, width), height: height))
+            frames.append(CGRect(x: x, y: y, width: min(chip, width), height: rowHeight))
             x += chip + gap
         }
         let wanted = max(chipWidths.isEmpty ? width : minimumEditorWidth, editorTextWidth + editorPadding)
         if x > 0, x + wanted > width {
             x = 0
-            y += height + lineGap
+            y += rowHeight + lineGap
         }
-        let line = min(editorHeight, height)
-        let field = CGRect(x: x, y: y + (height - line) / 2, width: max(width - x, line), height: line)
-        return (frames, field, y + height)
+        let line = min(editorHeight, rowHeight)
+        let field = CGRect(x: x, y: y + (rowHeight - line) / 2, width: max(width - x, line), height: line)
+        return (frames, field, y + rowHeight)
     }
 
     /// Converts the measured field height to a visible line count.
-    package static func lines(for fieldHeight: CGFloat) -> Int {
-        Int(((fieldHeight + lineGap) / (height + lineGap)).rounded())
+    package static func lines(for fieldHeight: CGFloat, rowHeight: CGFloat = height) -> Int {
+        Int(((fieldHeight + lineGap) / (rowHeight + lineGap)).rounded())
     }
 }

@@ -99,12 +99,12 @@ package final class ComposerSendButton: ComposerSendAction, PointerHoverable {
     private static let plane = FabricSymbol.image(SymbolUse(.paperplaneFill, ComposerToolbarMetrics.glyphSize)).map { rightPointingPlane($0) }
 
     /// Registers the shared Send face with the host window's input policy.
-    package init() {
-        super.init(image: Self.plane, label: L10n.composerSend()) { appearance, ready, state in
+    package init(labeled: Bool = false) {
+        super.init(image: Self.plane, label: L10n.composerSend(), titleFont: labeled ? ContentButtonStyle.outlined.font : nil) { appearance, ready, state in
             let design = DesignAppearance(appearance)
             return ContentButtonColours(
                 fill: ready ? ContentButtonLook.fill(of: .green, in: ContentButtonState(state), appearance: design) : nil,
-                ink: FabricColor.resolved(ready ? .onPrimary : .composerGlyphIdle, in: design).color)
+                ink: FabricColor.resolved(ready ? .onPrimary : labeled ? .composerPlaceholder : .composerGlyphIdle, in: design).color)
         }
         keyboardNavigation = { [weak self] in
             guard let self else { return false }

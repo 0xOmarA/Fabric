@@ -5,7 +5,7 @@ import Testing
 /// New Message's recipient caption aligns with the native input in all appearances.
 @MainActor
 struct NewMessageHeaderGalleryTests {
-    /// A114: the caption and placeholder share a size and a baseline.
+    /// The smaller caption and the placeholder still share a baseline.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func recipientCaptionAndPlaceholderShareABaseline(appearance: ComponentGalleryAppearance) throws {
         // Arrange
@@ -15,15 +15,16 @@ struct NewMessageHeaderGalleryTests {
         header.wantsLayer = true
         let title = NSTextField(labelWithString: "New Message")
         title.font = .systemFont(ofSize: 20, weight: .bold)
+        let cancel = NSButton(title: "Cancel", target: nil, action: nil)
         let label = NSTextField(labelWithString: "To:")
         label.textColor = .secondaryLabelColor
         let input = NSTextField(string: "")
         input.isBordered = false
         input.drawsBackground = false
-        let font = NSFont.systemFont(ofSize: 18)
+        let font = NSFont.systemFont(ofSize: 15)
         input.font = font
         input.placeholderString = "Name or Matrix ID"
-        label.font = font
+        label.font = .systemFont(ofSize: 13)
         let divider = NSBox()
         divider.boxType = .separator
         let notice = NSTextField(labelWithString: "")
@@ -31,13 +32,13 @@ struct NewMessageHeaderGalleryTests {
         let suggestions = NSView()
         suggestions.heightAnchor.constraint(equalToConstant: 0).isActive = true
         let end = NewMessageHeader.attach(
-            header: header, to: overlay, title: title, recipientLabel: label, recipients: input, divider: divider, notice: notice,
+            header: header, to: overlay, title: title, cancel: cancel, recipientLabel: label, recipients: input, divider: divider, notice: notice,
             suggestions: suggestions, suggestionsGap: 0, suggestionsOverhang: 0)
         end.isActive = true
-        input.heightAnchor.constraint(equalToConstant: PeopleTokenLayout.height).isActive = true
+        input.heightAnchor.constraint(equalToConstant: PeopleTokenLayout.compactHeight).isActive = true
 
         // Act
-        let image = try #require(ComponentGallery.bitmap(size: CGSize(width: 420, height: 80), appearance: appearance) { appearance in
+        let image = try #require(ComponentGallery.bitmap(size: CGSize(width: 420, height: 84), appearance: appearance) { appearance in
             NSAppearance(named: appearance.appearance)?.performAsCurrentDrawingAppearance {
                 header.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
             }
@@ -49,7 +50,7 @@ struct NewMessageHeaderGalleryTests {
 
         // Assert
         #expect(!label.frame.isEmpty && !input.frame.isEmpty)
-        #expect(label.font == input.font)
+        #expect(label.font?.pointSize == 13 && input.font?.pointSize == 15)
         #expect(abs(labelBaseline - inputBaseline) <= 0.5)
     }
 

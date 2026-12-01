@@ -717,10 +717,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let meta = sidebarPalette.color(row == .unselected ? .listMeta : Self.selectedTextRole(row), in: appearance)
         // A compact row has no preview line, so an invitation's names its inviter by ID after the name.
         let inviter = density == .compact ? RoomListText.inviterSuffix(of: item) : nil
-        // A compact invitation's name is all that tells it from another one by the same inviter: a name too long for the
-        // row keeps its start and its end (C-140: "Invitation to the table" and "Invitation to the quarterly planning
-        // review" both read "Invitation t…").
-        name.lineBreakMode = inviter == nil ? .byTruncatingTail : .byTruncatingMiddle
+        // Compact room rows keep their endings so rooms with the same prefix can still be told apart.
+        let keepsNameEnd = density == .compact && (inviter != nil || item.directPeer == nil)
+        name.lineBreakMode = keepsNameEnd ? .byTruncatingMiddle : .byTruncatingTail
         suffix.stringValue = RoomListText.suffix(of: item) ?? inviter ?? ""
         suffix.isHidden = suffix.stringValue.isEmpty
         suffix.font = FabricFont.font(.listRowSuffix, list: listSize)
@@ -979,14 +978,19 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             place(glyph, NSRect(x: column[0] + (columnWidth - size.width) / 2, y: ((height - size.height) / 2).rounded(), width: size.width, height: size.height))
         }
         let nameX = Self.compactNameX
-        let trailingEnd = layoutTrailing(centreY: height / 2, nameStart: nameX)
+        let edge = bounds.width - FabricMetric[.listTrailingInset]
+        var marksEdge = edge
+        if !muteMark.isHidden, let image = muteMark.image {
+            place(muteMark, NSRect(x: edge - image.size.width, y: (height - image.size.height) / 2, width: image.size.width, height: image.size.height))
+            marksEdge = muteMark.frame.minX - FabricMetric[.listTrailingGap]
+        }
+        let trailingEnd = layoutTrailing(centreY: height / 2, nameStart: nameX, endingAt: marksEdge)
         name.sizeToFit()
         suffix.sizeToFit()
         let lineHeight = name.frame.height
         let suffixGap = FabricMetric[.listSuffixGap]
         let suffixWidth = suffix.stringValue.isEmpty ? 0 : suffix.frame.width + suffixGap
-        let muteWidth = muteMark.isHidden ? 0 : (muteMark.image?.size.width ?? 0) + SidebarRowMetrics.muteGap
-        let available = max(trailingEnd - FabricMetric[.space8] - nameX - muteWidth, 0)
+        let available = max(trailingEnd - FabricMetric[.space8] - nameX, 0)
         let invitation = item.flatMap(RoomListText.inviterSuffix)
         let widths = invitation.map { _ in
             let padding = SidebarRowMetrics.labelHorizontalInsets
@@ -997,12 +1001,11 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let nameWidth = widths?.nameWidth ?? min(name.frame.width, max(available - suffixWidth, 0))
         let inviterWidth = widths?.inviterWidth ?? suffix.frame.width
         suffix.isHidden = suffix.stringValue.isEmpty || inviterWidth == 0
-        toolTip = RoomListText.helpTag(peer: item?.directPeer, truncated: widths?.isTruncated == true ? spokenLabel : nil)
+        let truncated = widths?.isTruncated ?? (nameWidth < name.frame.width)
+        toolTip = RoomListText.helpTag(peer: item?.directPeer, truncated: truncated ? spokenLabel : nil)
         place(name, NSRect(x: nameX, y: ((height - lineHeight) / 2).rounded(), width: nameWidth, height: lineHeight))
         let suffixY = name.frame.minY + (lineHeight - suffix.frame.height) / 2 + SidebarRowMetrics.suffixBaselineAdjustment
         place(suffix, NSRect(x: name.frame.maxX + suffixGap, y: suffixY, width: inviterWidth, height: suffix.frame.height))
-        let textEnd = suffix.isHidden ? name.frame.maxX : suffix.frame.maxX
-        layoutMuteMark(after: textEnd - SidebarRowMetrics.labelPadding, centreY: height / 2)
     }
 
     /// The compact row's name label: its text 8 pt after the glyph column (x 48, Slack's), the label's cell padding
@@ -1095,8 +1098,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
 
     /// Lays the trailing slot out from the trailing inset leftwards around `centreY` (the count last, the glyphs before
     /// it in slot order, 4 pt apart; not delivered and degraded never drop); returns the slot's leading edge.
-    private func layoutTrailing(centreY: CGFloat, nameStart: CGFloat) -> CGFloat {
-        var x = bounds.width - FabricMetric[.listTrailingInset]
+    private func layoutTrailing(centreY: CGFloat, nameStart: CGFloat, endingAt edge: CGFloat? = nil) -> CGFloat {
+        var x = edge ?? (bounds.width - FabricMetric[.listTrailingInset])
         if let pill, !pill.isHidden {
             let size = pill.fittingSize
             place(pill, NSRect(x: x - size.width, y: (centreY - size.height / 2).rounded(), width: size.width, height: size.height))

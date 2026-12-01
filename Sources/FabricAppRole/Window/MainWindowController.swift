@@ -946,7 +946,10 @@ package final class MainWindowController: NSWindowController {
         session.showUnreads = { [weak self] in
             self?.openAllUnreads()
         }
-        session.personNavigated = { [weak self] in
+        session.personNavigated = { [weak self] room in
+            if let room, let draft = self?.newMessage, draft.expected == room, draft.list.selectionCovered {
+                self?.closeNewMessage(restoring: false)
+            }
             self?.unchosenRoom = nil
             _ = self?.startNavigation()
         }

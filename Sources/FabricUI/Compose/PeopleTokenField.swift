@@ -145,15 +145,16 @@ package final class PersonChipView: RecipientTokenView {
     package let avatar: AvatarView?
 
     /// Supplies the Matrix identity, palette and glyphs to the kit's recipient token.
-    package init(_ token: PersonToken) {
+    package init(_ token: PersonToken, compact: Bool = false) {
         self.token = token
         let ink: ColourRole = token.isUnknown ? .metaText : .bodyText
         let leading: NSView?
         if let user = token.user {
-            let avatar = AvatarView(side: Self.height, surface: .card)
+            let side: CGFloat = compact ? 20 : Self.height
+            let avatar = AvatarView(side: side, surface: .card)
             avatar.show(.defaultAvatar(userID: user))
             avatar.translatesAutoresizingMaskIntoConstraints = false
-            NSLayoutConstraint.activate([avatar.widthAnchor.constraint(equalToConstant: Self.height), avatar.heightAnchor.constraint(equalToConstant: Self.height)])
+            NSLayoutConstraint.activate([avatar.widthAnchor.constraint(equalToConstant: side), avatar.heightAnchor.constraint(equalToConstant: side)])
             self.avatar = avatar
             leading = avatar
         } else {
@@ -162,9 +163,11 @@ package final class PersonChipView: RecipientTokenView {
         }
         super.init(
             title: token.title, spokenName: token.isCoCreator ? FormsCopy.coCreatorAccessibility(token.name) : token.name,
-            help: token.isUnknown ? FormsCopy.noOneWithThisID : nil, font: FormKit.inputFont, ink: FabricColor.color(ink),
-            leading: leading, flushLeading: token.user != nil,
-            removeImage: FabricSymbol.image(SymbolUse(.xmark, Self.glyphSize, .medium)), removeLabel: FormsCopy.removeChip
+            help: token.isUnknown ? FormsCopy.noOneWithThisID : nil, font: compact ? FormKit.bodyFont : FormKit.inputFont, ink: FabricColor.color(ink),
+            leading: leading, flushLeading: token.user != nil && !compact,
+            removeImage: FabricSymbol.image(SymbolUse(.xmark, Self.glyphSize, .medium)), removeLabel: FormsCopy.removeChip,
+            maximumTitleWidth: compact ? 260 : nil,
+            height: compact ? PeopleTokenLayout.compactHeight : Self.height
         ) {
             (token.isUnknown ? nil : FabricColor.color(.mentionOtherFill), token.isUnknown ? FabricColor.color(.controlEdge) : nil)
         }
@@ -219,17 +222,25 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
     package private(set) var chips: [PersonChipView] = []
     /// Whether the last chip is selected by a first Backspace.
     private var lastSelected = false
-    /// The placeholder, shown while there are no chips.
+    /// The placeholder before a recipient is chosen and the optional prompt after it.
     private let placeholder: String
+    /// The prompt in the remaining input after a chip is chosen.
+    private let additionalRecipientPrompt: String
+    /// Uses the denser token and editor treatment in a window header.
+    private let compact: Bool
+    /// The height shared by the chip and the editor's line.
+    private var rowHeight: CGFloat { compact ? PeopleTokenLayout.compactHeight : PeopleTokenLayout.height }
 
     /// A field with `placeholder`.
-    package init(placeholder: String) {
+    package init(placeholder: String, compact: Bool = false, additionalRecipientPrompt: String = "") {
         self.placeholder = placeholder
-        super.init(frame: CGRect(x: 0, y: 0, width: PeopleTokenLayout.initialWidth, height: PersonChipView.height))
+        self.compact = compact
+        self.additionalRecipientPrompt = additionalRecipientPrompt
+        super.init(frame: CGRect(x: 0, y: 0, width: PeopleTokenLayout.initialWidth, height: compact ? PeopleTokenLayout.compactHeight : PeopleTokenLayout.height))
         input.isBordered = false
         input.drawsBackground = false
         input.focusRingType = .none
-        input.font = FormKit.inputFont
+        input.font = compact ? FormKit.bodyFont : FormKit.inputFont
         input.textColor = FabricColor.color(.bodyText)
         input.cell?.isScrollable = true
         input.cell?.usesSingleLineMode = true
@@ -356,13 +367,14 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
     private func rebuildChips() {
         chips.forEach { $0.removeFromSuperview() }
         releasePhotos()
-        chips = tokens.map(PersonChipView.init)
+        chips = tokens.map { PersonChipView($0, compact: compact) }
         if let photos {
-            let pixels = Int((PersonChipView.height * (FormKit.window(of: self)?.backingScaleFactor ?? 2)).rounded(.up))
+            let scale = FormKit.window(of: self)?.backingScaleFactor ?? 2
             for (token, chip) in zip(tokens, chips) {
-                guard let user = token.user else {
+                guard let user = token.user, let avatar = chip.avatar else {
                     continue
                 }
+                let pixels = Int((avatar.side * scale).rounded(.up))
                 photoTokens.append(photos.subscribe(user, known: token.photo, pixels: pixels) { [weak chip] image in chip?.showPhoto(image) })
             }
         }
@@ -391,24 +403,24 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
         photoTokens = []
     }
 
-    /// The placeholder shows only while there are no chips.
+    /// The prompt follows the remaining input after the chips.
     private func applyPlaceholder() {
         input.placeholder = ComposerAccessoryText.plain(
-            tokens.isEmpty ? placeholder : "", font: FormKit.inputFont, ink: FabricColor.color(.placeholder))
+            tokens.isEmpty ? placeholder : additionalRecipientPrompt, font: input.font ?? FormKit.inputFont, ink: FabricColor.color(.placeholder))
     }
 
     /// The frames of the chips and the input for `width`, and the height they take.
     private func arrangement(for width: CGFloat) -> (frames: [CGRect], input: CGRect, height: CGFloat) {
         let placement = PeopleTokenLayout.arrange(
-            chipWidths: chips.map { $0.fittingSize.width }, editorTextWidth: input.attributedStringValue.size().width,
-            editorHeight: editorHeight, in: width)
+            chipWidths: chips.map { $0.fittingSize.width }, editorTextWidth: max(input.attributedStringValue.size().width, input.placeholder.size().width),
+            editorHeight: editorHeight, in: width, rowHeight: rowHeight)
         return (placement.chips, placement.field, placement.height)
     }
 
     /// The input's native single-line height for its font, so typing, the caret and the placeholder share one line.
     private var editorHeight: CGFloat {
         let unbounded = CGRect(x: 0, y: 0, width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
-        return ceil(input.cell?.cellSize(forBounds: unbounded).height ?? PeopleTokenLayout.height)
+        return ceil(input.cell?.cellSize(forBounds: unbounded).height ?? rowHeight)
     }
 
     /// The height of the chips' lines at the current width.
@@ -419,13 +431,13 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
     /// Labels align to the first recipient line even when tokens wrap the editor to a later line.
     override package var firstBaselineOffsetFromTop: CGFloat {
         /// The editor's frame on the first line, before any chip.
-        let frame = PeopleTokenLayout.arrange(chipWidths: [], editorTextWidth: 0, editorHeight: editorHeight, in: bounds.width).field
+        let frame = PeopleTokenLayout.arrange(chipWidths: [], editorTextWidth: 0, editorHeight: editorHeight, in: bounds.width, rowHeight: rowHeight).field
         return input.alignmentRect(forFrame: frame).minY + input.firstBaselineOffsetFromTop
     }
 
     /// The number of chip lines at the current width.
     package var lineCount: Int {
-        PeopleTokenLayout.lines(for: arrangement(for: max(bounds.width, 1)).height)
+        PeopleTokenLayout.lines(for: arrangement(for: max(bounds.width, 1)).height, rowHeight: rowHeight)
     }
 
     /// Lays the chips and the input out in wrapping lines.

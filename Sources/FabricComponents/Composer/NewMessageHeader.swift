@@ -5,7 +5,9 @@ package enum NewMessageHeader {
     /// The fixed title band.
     nonisolated package static let titleHeight: CGFloat = 44
     /// A one-line recipient field has this pitch before it grows.
-    nonisolated package static let recipientHeight: CGFloat = 34
+    nonisolated package static let recipientHeight: CGFloat = PeopleTokenLayout.compactHeight + 2 * recipientInset
+    /// Space above and below the recipient chips.
+    nonisolated private static let recipientInset: CGFloat = 6
     /// The full suggestion panel width including its overhang: the least it is; a host widens it to its widest row, up to
     /// the header's trailing inset.
     nonisolated package static let suggestionsWidth: CGFloat = 360
@@ -18,11 +20,11 @@ package enum NewMessageHeader {
 
     /// Installs the header and leaves the caller the constraint that collapses a hidden notice.
     package static func attach(
-        header: NSView, to overlay: NSView, title: NSView, recipientLabel: NSView, recipients: NSView, divider: NSView, notice: NSView,
+        header: NSView, to overlay: NSView, title: NSView, cancel: NSView, recipientLabel: NSView, recipients: NSView, divider: NSView, notice: NSView,
         suggestions: NSView, suggestionsGap: CGFloat, suggestionsOverhang: CGFloat
     ) -> NSLayoutConstraint {
         overlay.addSubview(header)
-        for view in [title, recipientLabel, recipients, divider, notice] {
+        for view in [title, cancel, recipientLabel, recipients, divider, notice] {
             view.translatesAutoresizingMaskIntoConstraints = false
             header.addSubview(view)
         }
@@ -41,14 +43,16 @@ package enum NewMessageHeader {
             header.leadingAnchor.constraint(equalTo: overlay.leadingAnchor),
             header.trailingAnchor.constraint(equalTo: overlay.trailingAnchor),
             title.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: inset),
-            title.trailingAnchor.constraint(lessThanOrEqualTo: header.trailingAnchor, constant: -inset),
+            title.trailingAnchor.constraint(lessThanOrEqualTo: cancel.leadingAnchor, constant: -recipientGap),
             title.centerYAnchor.constraint(equalTo: header.topAnchor, constant: titleHeight / 2),
+            cancel.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -inset),
+            cancel.centerYAnchor.constraint(equalTo: title.centerYAnchor),
             recipientLabel.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: inset),
             recipientLabel.firstBaselineAnchor.constraint(equalTo: recipients.firstBaselineAnchor),
             recipients.leadingAnchor.constraint(equalTo: recipientLabel.trailingAnchor, constant: recipientGap),
             recipients.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -inset),
-            recipients.topAnchor.constraint(equalTo: header.topAnchor, constant: titleHeight + line),
-            divider.topAnchor.constraint(equalTo: recipients.bottomAnchor, constant: line),
+            recipients.topAnchor.constraint(equalTo: header.topAnchor, constant: titleHeight + recipientInset),
+            divider.topAnchor.constraint(equalTo: recipients.bottomAnchor, constant: recipientInset),
             divider.leadingAnchor.constraint(equalTo: header.leadingAnchor),
             divider.trailingAnchor.constraint(equalTo: header.trailingAnchor),
             divider.heightAnchor.constraint(equalToConstant: line),

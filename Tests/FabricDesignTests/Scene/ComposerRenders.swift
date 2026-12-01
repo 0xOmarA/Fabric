@@ -306,7 +306,8 @@ struct ComposerRenders {
                 outputs += try await Self.renderBoth(state, size: .small, hasRows: false, in: scene, window: window, into: folder)
                 let visibleNotice = state == "new-message-invalid" || state == "new-message-suspended"
                 #expect(pane.notice.isHidden != visibleNotice)
-                #expect(visibleNotice ? pane.headerHeight > 79 : pane.headerHeight == 79)
+                let base = NewMessagePaneController.titleRowHeight + NewMessagePaneController.toRowHeight + 1
+                #expect(visibleNotice ? pane.headerHeight > base : pane.headerHeight == base)
                 if state == "new-message-empty" {
                     let entry = pane.field.input
                     #expect(entry.placeholder.string == L10n.newMessageToPlaceholder())
