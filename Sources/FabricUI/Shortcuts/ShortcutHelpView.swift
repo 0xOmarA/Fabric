@@ -15,7 +15,9 @@ package struct ShortcutHelpView: View {
 
     /// Makes the AppKit window's content without exposing SwiftUI to the window owner.
     package static func controller() -> NSViewController {
-        NSHostingController(rootView: Self())
+        let controller = NSHostingController(rootView: Self())
+        controller.sizingOptions = []
+        return controller
     }
 
     /// The scrolling command list.
@@ -44,7 +46,10 @@ package struct ShortcutHelpView: View {
                     }
                 }
             }
-            .padding(FormSectionMetrics.breakGap)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, SettingsWindowMetrics.leadingInset)
+            .padding(.trailing, SettingsWindowMetrics.inset)
+            .padding(.vertical, SettingsWindowMetrics.top)
         }
         .accessibilityLabel(L10n.shortcutsTitle())
     }

@@ -218,8 +218,6 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var help: HelpWindowController?
     /// The View Source windows opened.
     package internal(set) var sources: [SourceWindowController] = []
-    /// Where View Source last opened, applied only on that display.
-    var lastSourcePosition: (display: CGRect, origin: CGPoint)?
     /// The quit question's model while it asks.
     package internal(set) var quitSheet: QuitSheetModel?
     /// The quit alert while it asks (DESIGN.md 3.30.4).
@@ -537,9 +535,19 @@ package final class MainWindowController: NSWindowController {
         commands = responder
         router.register(responder, for: MenuCommandResponder.answered)
         window.delegate = router
-        router.closing = { [weak self] in
+        router.closing = { [weak self, weak window] in
             self?.closeRoomBrowser()
             self?.firstRun?.finished()
+            if let window {
+                var dialog = window.attachedSheet
+                while let current = dialog {
+                    if (current as? SheetWindow)?.centeredSize != nil {
+                        SheetsAtQuit.end(sheetsOf: window)
+                        break
+                    }
+                    dialog = current.attachedSheet
+                }
+            }
             self?.releaseTyping()
             // The ring mirrors leave the closing window for the screen's corner (3.25.3).
             self?.placeRingMirrors(at: .screen)

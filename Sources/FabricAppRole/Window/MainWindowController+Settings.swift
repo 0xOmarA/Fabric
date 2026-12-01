@@ -35,8 +35,7 @@ extension MainWindowController {
         showSettingsWindow(on: settingsModel.pane)
     }
 
-    /// Builds the Settings window once and shows it on `pane` (placed first on the display the run asks for,
-    /// `SurfacePresentation.orderFront`), or waits for the process's parts.
+    /// Builds Preferences once and opens the attached dialog at `pane`, or waits for the process's parts.
     func showSettingsWindow(on pane: SettingsPane) {
         guard let process = processParts else {
             settingsPending = true
@@ -49,8 +48,13 @@ extension MainWindowController {
         parts.formatting.spelling.observe(controller) { [weak self] in self?.settingsValuesChanged() }
         controller.showAccounts()
         controller.opened(pane)
+        controller.columns.showSelectedPane()
+        guard let dialog = controller.window as? SheetWindow,
+              showUtility(dialog, as: .settings, onEnd: { [weak controller] in controller?.dismissed() }) else {
+            controller.dismissed()
+            return
+        }
         statistics.settingsOpened += 1
-        parts.presentation.orderFront(controller, as: .settings, screen: parts.screen)
     }
 
     /// Account Information's Sign Out… (Remove Guest Account… for a guest): asks on the Settings window first, then

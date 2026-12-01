@@ -1,6 +1,6 @@
 package import AppKit
 
-/// Measures and opens a small read-only utility window.
+/// Preferred sizes of Fabric's read-only utilities.
 @MainActor
 package enum ReferenceWindow {
     /// The Help window's initial content size.
@@ -8,20 +8,6 @@ package enum ReferenceWindow {
 
     /// The event source viewer's initial content size.
     package static let sourceSize = CGSize(width: 560, height: 480)
-
-    /// Builds a native window with an independently resizable reading surface.
-    package static func make(title: String, content: NSView, size: CGSize, resizable: Bool = true) -> NSWindow {
-        var style: NSWindow.StyleMask = [.titled, .closable]
-        if resizable { style.insert(.resizable) }
-        let window = NSWindow(
-            contentRect: CGRect(origin: .zero, size: size),
-            styleMask: style, backing: .buffered, defer: false)
-        window.title = title
-        window.isReleasedWhenClosed = false
-        if !resizable { window.titlebarSeparatorStyle = .none }
-        window.contentView = content
-        return window
-    }
 }
 
 /// The fitted icon and selectable bundle identity in the About window.
@@ -130,18 +116,20 @@ package final class ReferenceTextView: NSScrollView {
     package static let textInset: CGFloat = 12
 
     /// The content scrolls vertically and can be selected and copied.
-    package init(text: String, title: String, font: NSFont, size: CGSize) {
+    package init(text: String, title: String, font: NSFont, size: CGSize, inset: NSSize = NSSize(width: textInset, height: textInset)) {
         let frame = CGRect(origin: .zero, size: size)
         body = ReferenceSourceBody(frame: frame, source: text)
         super.init(frame: frame)
         hasVerticalScroller = true
+        drawsBackground = false
         autoresizingMask = [.width, .height]
         body.isEditable = false
+        body.drawsBackground = false
         body.isSelectable = true
         body.isRichText = false
         body.font = font
         body.autoresizingMask = [.width]
-        body.textContainerInset = NSSize(width: Self.textInset, height: Self.textInset)
+        body.textContainerInset = inset
         body.string = body.shown
         body.setAccessibilityLabel(title)
         documentView = body

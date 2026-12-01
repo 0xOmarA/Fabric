@@ -23,6 +23,9 @@ struct ClosedWindowsLetGoCompositionTests {
         try await SignedOutAccountCompositionTests.showSource(in: open.rooms[0], of: open.account.key, open: open)
         let shown = (window.sources.count, ui.presented.filter { $0 == .sourceWindow }.count)
         let source = try #require(window.sources.first?.window)
+        let host = try #require(window.window)
+        let attached = host.attachedSheet === source
+        let centered = abs(source.frame.midX - host.frame.midX) < 1 && abs(source.frame.midY - host.frame.midY) < 1
 
         // Act
         source.close()
@@ -32,26 +35,8 @@ struct ClosedWindowsLetGoCompositionTests {
 
         // Assert
         #expect(shown == (1, 1))
+        #expect(attached && centered)
         #expect(after == (0, 0))
-    }
-
-    /// A source window opens beside its conversation, and the next one reuses the clamped position.
-    @Test func sourcePlacementUsesTheInvokingDisplayAndRestoresItsPosition() {
-        // Arrange
-        let display = CGRect(x: 1_440, y: 28, width: 1_440, height: 872)
-        let conversation = CGRect(x: 1_490, y: 130, width: 1_164, height: 708)
-        let size = CGSize(width: 560, height: 480)
-
-        // Act
-        let opened = SourceWindowPlacement.frame(size: size, near: conversation, display: display, previous: nil)
-        let retained = SourceWindowPlacement.frame(size: size, near: .zero, display: display, previous: opened.origin)
-        let clamped = SourceWindowPlacement.frame(
-            size: size, near: conversation, display: display, previous: CGPoint(x: display.maxX + 12, y: 0))
-
-        // Assert
-        #expect(display.contains(opened) && opened.maxX == conversation.maxX - 24)
-        #expect(retained == opened)
-        #expect(clamped.maxX == display.maxX && clamped.minY == display.minY)
     }
 
     /// A local read failure offers one Retry, a missing event offers none, and success keeps the exact document.
@@ -87,8 +72,8 @@ struct ClosedWindowsLetGoCompositionTests {
         let source = try #require(opened)
         await open.scene.settle { source.result == .unreadable }
         let failed = source.text
-        let content = try #require(source.window?.contentView)
-        let button = try #require(content.subviews.flatMap(\.subviews).compactMap { $0 as? NSButton }.first)
+        let content = try #require(source.window?.contentViewController?.children.first?.view)
+        let button = try #require(content.subviews.flatMap(\.subviews).flatMap(\.subviews).compactMap { $0 as? NSButton }.first)
         button.performClick(nil)
         await open.scene.settle { source.result == .source(#"{"content":{"body":"fixture"}}"#) }
         let sourceText = source.text
@@ -96,7 +81,7 @@ struct ClosedWindowsLetGoCompositionTests {
         window.pane.perform(.viewSource, on: message, in: timeline)
         await open.scene.settle { window.sources.last?.result == .notStored }
         let absent = window.sources.last
-        let absentControls = absent?.window?.contentView?.subviews.flatMap(\.subviews).compactMap { $0 as? NSButton }
+        let absentControls = absent?.window?.contentViewController?.children.first?.view.subviews.flatMap(\.subviews).flatMap(\.subviews).compactMap { $0 as? NSButton }
         await open.close()
 
         // Assert

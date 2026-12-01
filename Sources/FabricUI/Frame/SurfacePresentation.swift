@@ -57,6 +57,20 @@ nonisolated package enum PresentedSurface: Sendable, Hashable {
 }
 
 extension SurfacePresentation {
+    /// Shows a centered dialog within its parent, recording it without ordering windows in an offscreen composition.
+    package func attach(_ dialog: SheetWindow, to parent: NSWindow, as surface: PresentedSurface?, onEnd: @escaping () -> Void) {
+        switch self {
+        case .onScreen:
+            dialog.beginCentered(on: parent, orderFront: true) { _ in onEnd() }
+        case .offscreen(let recorder):
+            if let surface { recorder.recordShown(surface) }
+            dialog.beginCentered(on: parent, orderFront: false) { _ in
+                if let surface { recorder.recordHidden(surface) }
+                onEnd()
+            }
+        }
+    }
+
     /// Brings `controller`'s window forward, opening it when it is closed, once it is placed on the display the run
     /// asks for (`screen`, `WindowScreenPlacement`); off screen, records that `surface` would have been ordered front.
     package func orderFront(_ controller: NSWindowController, as surface: PresentedSurface, screen: WindowScreenPlacement = .process) {

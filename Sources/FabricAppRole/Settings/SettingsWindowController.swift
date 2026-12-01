@@ -48,12 +48,20 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         columns = SettingsColumnsController(
             model: model, content: SettingsColumnContent(pane: { [weak panes] pane in panes?.view(for: pane) ?? SettingsPaneViews.line(SettingsCopy.signInFirst) }),
             contrast: SettingsContrast(options: options), addAccount: { [weak panes] in panes?.addAccount() })
-        let window = SettingsWindow(contentRect: SettingsWindowLayout.initialFrame,
-            styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
+        let window = SheetWindow(contentRect: SettingsWindowLayout.initialFrame,
+            styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: true)
+        window.centeredSize = SettingsWindowLayout.initialFrame.size
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.titlebarSeparatorStyle = .none
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.isReleasedWhenClosed = false
         let modal = SettingsModalController(columns: columns) { [weak window] in window?.performClose(nil) }
         window.contentViewController = modal
         modal.followSheets(of: window)
-        SettingsWindowLayout.configure(window, autosaveName: "FabricSettingsWindow")
+        SettingsWindowLayout.hideWindowButtons(of: window)
+        window.canClose = { [weak modal] in modal?.sheetIsOver != true }
         super.init(window: window)
         modal.didLayout = { [weak window] in
             if let window {
@@ -63,8 +71,9 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         followTitle()
         window.delegate = self
         for (command, kind) in SearchCallFileShortcuts.settingsPanes {
-            window.shortcuts.register(command, isEnabled: { true }, perform: { [weak model] in
+            window.shortcuts.register(command, isEnabled: { true }, perform: { [weak model, weak columns] in
                 model?.select(kind.pane)
+                columns?.showSelectedPane()
             })
         }
         window.shortcuts.register(SearchCallFileShortcuts.addAccountFromSettings, isEnabled: { true },
@@ -109,7 +118,16 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
                                       isEnabled: { [weak panes] in panes?.utilityShortcut(action, in: pane) != nil },
                                       repetition: .singlePress, perform: { [weak panes] in panes?.utilityShortcut(action, in: pane)?() })
         }
-        window.installFocusedRecorderShortcuts()
+        let focusedRecorder: () -> ShortcutRecorderButton? = { [weak window] in
+            guard let recorder = window?.firstResponder as? ShortcutRecorderButton, !recorder.isHiddenOrHasHiddenAncestor else { return nil }
+            return recorder
+        }
+        window.captureKey = { event in focusedRecorder()?.recordIfActive(event) == true }
+        for action in ShortcutEditorRowAction.allCases {
+            let control = { focusedRecorder()?.action(for: action) }
+            window.shortcuts.register(action.command, isInScope: { focusedRecorder() != nil },
+                                      isEnabled: { control() != nil }, repetition: .singlePress, perform: { control()?() })
+        }
         // The accounts' photos reach the pane list's account rows as they arrive, and the ones already here at once.
         let list = columns.list
         panes.accountPhotosChanged = { [weak list] photos in list?.showPhotos(photos) }
@@ -138,6 +156,12 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
     /// The window closed: a recovery key still shown (a quit, an account leaving) is dropped with it, never kept in
     /// memory for a window nobody sees.
     package func windowWillClose(_ notification: Notification) {
+        dismissed()
+    }
+
+    /// Clears any account secrets and closes the Settings model when the sheet goes away.
+    func dismissed() {
+        guard model.presence != .closed else { return }
         panes.dropShownAccountSecrets()
         model.close()
     }
@@ -178,59 +202,6 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         } else {
             panes.readAgents()
         }
-    }
-}
-
-/// The Settings window: a titled window whose titlebar draws no buttons (the content's modal header has Slack's
-/// close ×), so File › Close (⌘W) closes it directly rather than through the close button it no longer shows.
-final class SettingsWindow: NSWindow, ShortcutWindowDispatching {
-    /// The commands of the Settings panes.
-    let shortcuts = ShortcutDispatcher()
-
-    /// Registers the keyboard controls of the focused shortcut row.
-    func installFocusedRecorderShortcuts() {
-        for action in ShortcutEditorRowAction.allCases {
-            let control = { [weak self] in self?.focusedRecorder?.action(for: action) }
-            shortcuts.register(action.command, isInScope: { [weak self] in self?.focusedRecorder != nil },
-                               isEnabled: { control() != nil }, repetition: .singlePress, perform: { control()?() })
-        }
-    }
-
-    /// The shortcut recorder still visible in the window and receiving keys.
-    private var focusedRecorder: ShortcutRecorderButton? {
-        guard let recorder = firstResponder as? ShortcutRecorderButton, !recorder.isHiddenOrHasHiddenAncestor else { return nil }
-        return recorder
-    }
-
-    /// Gives shortcut recording priority, then routes the current Settings commands.
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if let recorder = firstResponder as? ShortcutRecorderButton, recorder.recordIfActive(event) { return true }
-        if isComposing {
-            firstResponder?.keyDown(with: event)
-            return true
-        }
-        return takeHostedFormShortcut(event) || takesRegisteredShortcut(event) || super.performKeyEquivalent(with: event)
-    }
-
-    /// Also handles key-downs outside the key-equivalent path.
-    override func sendEvent(_ event: NSEvent) {
-        if let recorder = firstResponder as? ShortcutRecorderButton, recorder.recordIfActive(event) { return }
-        if !takeHostedFormShortcut(event) && !takesRegisteredShortcut(event) {
-            super.sendEvent(event)
-        }
-    }
-
-    /// Closes the window, asking its delegate first as the close button would. Never while a sheet is over it: the sheet
-    /// ends first, so an operation it waits on (leaving the identity server while the server unbinds) is never closed
-    /// away with nothing to say how it ended (C-183: VoiceOver's press on the header's close took both down).
-    override func performClose(_ sender: Any?) {
-        if attachedSheet != nil || (contentViewController as? SettingsModalController)?.sheetIsOver == true {
-            return
-        }
-        if let delegate, delegate.windowShouldClose?(self) == false {
-            return
-        }
-        close()
     }
 }
 

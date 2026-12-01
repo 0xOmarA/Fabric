@@ -85,18 +85,21 @@ package enum SettingsWindowLayout {
     }
 
     /// Gives navigation its measured width and lets content fill the remaining column.
-    package static func installColumns(navigation: NSView, width: CGFloat, content: NSView, in root: NSView) {
+    @discardableResult
+    package static func installColumns(navigation: NSView, width: CGFloat, content: NSView, in root: NSView) -> NSLayoutConstraint {
         attach([navigation, content], to: root)
+        let navigationWidth = navigation.widthAnchor.constraint(equalToConstant: width)
         NSLayoutConstraint.activate([
             navigation.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             navigation.topAnchor.constraint(equalTo: root.topAnchor),
             navigation.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            navigation.widthAnchor.constraint(equalToConstant: width),
+            navigationWidth,
             content.leadingAnchor.constraint(equalTo: navigation.trailingAnchor),
             content.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             content.topAnchor.constraint(equalTo: root.topAnchor),
             content.bottomAnchor.constraint(equalTo: root.bottomAnchor)
         ])
+        return navigationWidth
     }
 
     /// Installs the supplied views in drawing order before applying constraints.
@@ -161,7 +164,8 @@ package struct SettingsPaneLayout<Identity: Hashable, Header: View, Notice: View
 
     /// Notices and the form start at the same leading edge and use the same content width.
     private func measure(_ view: some View) -> some View {
-        view.frame(width: FormSectionMetrics.measure, alignment: .leading)
+        view.frame(minWidth: 0, maxWidth: FormSectionMetrics.measure, alignment: .leading)
             .padding(.leading, SettingsWindowMetrics.leadingInset).padding(.top, SettingsWindowMetrics.top)
+            .padding(.trailing, SettingsWindowMetrics.inset)
     }
 }

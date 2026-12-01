@@ -3,6 +3,7 @@ package import FabricCore
 package import AppKit
 package import FabricPresentation
 package import SwiftUI
+internal import FabricStrings
 
 /// The shared window dimensions used by the Settings host and its composition.
 package typealias SettingsColumnMetrics = SettingsWindowMetrics
@@ -90,6 +91,16 @@ package final class SettingsColumnsController: NSViewController {
     package let column: NSViewController
     /// The contrast the column and the window's header draw with.
     package let contrast: SettingsContrast
+    /// Updates the title bar when the compact Back control appears or disappears.
+    var showsBackChanged: () -> Void = {}
+    /// Whether Back can reveal the list in place of the content column.
+    private(set) var showsBack = false
+    /// Whether the compact layout is showing the pane list.
+    private var showsList = false
+    /// Changes width to show two columns or one.
+    private var navigationWidth: NSLayoutConstraint?
+    /// The dialog hosting the compact list's keyboard focus.
+    weak var hostWindow: NSWindow?
 
     /// The columns over `model` drawing `content` in `contrast`; Add Account… runs `addAccount`.
     package init(
@@ -115,8 +126,47 @@ package final class SettingsColumnsController: NSViewController {
         }
         addChild(list)
         addChild(column)
-        SettingsWindowLayout.installColumns(navigation: list.view, width: SettingsListMetrics.width, content: column.view, in: root)
+        navigationWidth = SettingsWindowLayout.installColumns(navigation: list.view, width: SettingsListMetrics.width, content: column.view, in: root)
+        list.activateChoice = { [weak self] in self?.showSelectedPane() }
         view = root
+    }
+
+    /// Fits both columns where the pane has room for its controls, or one column in a narrow parent.
+    override package func viewWillLayout() {
+        super.viewWillLayout()
+        fitColumns()
+    }
+
+    /// Shows the current destination in a narrow dialog.
+    package func showSelectedPane() {
+        let needsFocus = showsList && hostWindow?.firstResponder === list.table
+        showsList = false
+        fitColumns()
+        if needsFocus {
+            _ = hostWindow?.makeFirstResponder(nil)
+            hostWindow?.selectNextKeyView(nil)
+        }
+    }
+
+    /// Returns to the pane list in a narrow dialog.
+    func showPaneList() {
+        showsList = true
+        fitColumns()
+        _ = hostWindow?.makeFirstResponder(list.table)
+    }
+
+    /// Keeps the inactive column out of input and accessibility while its width is zero.
+    private func fitColumns() {
+        guard let navigationWidth else { return }
+        let compact = view.bounds.width < 650
+        let back = compact && !showsList
+        navigationWidth.constant = compact ? (showsList ? max(0, view.bounds.width - SettingsListMetrics.selectionInset) : 0) : SettingsListMetrics.width
+        list.view.isHidden = back
+        column.view.isHidden = compact && showsList
+        if showsBack != back {
+            showsBack = back
+            showsBackChanged()
+        }
     }
 }
 
@@ -230,10 +280,14 @@ struct SettingsAccountHeaderView: View {
 /// 1 pt `hairline` under the 76 pt header. Settings has no window chrome of its own; the × closes the window as ⌘W does,
 /// and shows Slack's grey chip while the pointer is over it (`preferences/025`, `PrefsPlainButtonStyle`).
 struct SettingsModalHeader: View {
+    /// The text of the dialog header.
+    var title = SettingsCopy.windowTitle
     /// Closes the window.
     let close: () -> Void
     /// Whether the close × can close the window: not while a sheet is over it, which must end first (C-183).
     var closeEnabled = true
+    /// Returns to the pane list in the compact layout.
+    var back: (() -> Void)?
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
@@ -243,7 +297,14 @@ struct SettingsModalHeader: View {
     /// The header.
     var body: some View {
         FormTitleBar(style: .settings, surface: colour(.cardBackground), separator: colour(.hairline)) {
-            PrefsText(SettingsCopy.windowTitle, role: .prefsPaneTitle, colour: .fixed(.bodyText)).lineLimit(1)
+            HStack(spacing: FabricMetric[.space12]) {
+                if let back {
+                    Button(action: back) { Text(L10n.detailsBack()) }
+                        .buttonStyle(PrefsPlainButtonStyle())
+                        .disabled(!closeEnabled)
+                }
+                PrefsText(title, role: .prefsPaneTitle, colour: .fixed(.bodyText)).lineLimit(1)
+            }
         } close: {
             FormTitleCloseButton(SettingsCopy.close, glyph: FabricSymbol.image(Self.closeSymbol) ?? NSImage(),
                                  ink: colour(.bodyText), style: PrefsPlainButtonStyle(), close: close)
@@ -307,6 +368,7 @@ package final class SettingsModalController: NSViewController {
         header.sizingOptions = []
         self.header = header
         addChild(columns)
+        columns.showsBackChanged = { [weak self] in self?.refreshHeader() }
         SettingsWindowLayout.installTitle(header, above: columns.view, in: root)
         view = root
     }
@@ -315,6 +377,7 @@ package final class SettingsModalController: NSViewController {
     /// it (a leave of the identity server still waiting for the server, C-183). Each notice says which way the sheet
     /// went: the one that a sheet begins can come before AppKit names it the window's attached sheet.
     package func followSheets(of window: NSWindow) {
+        columns.hostWindow = window
         sheetObservations = [(NSWindow.willBeginSheetNotification, false), (NSWindow.didEndSheetNotification, true)].map { name, enabled in
             NotificationObservation(center: .default, names: [name], object: window, delivery: .duringPost) { [weak self] in
                 self?.showClose(enabled: enabled)
@@ -325,13 +388,20 @@ package final class SettingsModalController: NSViewController {
     /// Redraws the header's close × on or off.
     private func showClose(enabled: Bool) {
         closeEnabled = enabled
+        refreshHeader()
+    }
+
+    /// Rebuilds the header after a nested sheet or compact navigation change.
+    private func refreshHeader() {
         header?.rootView = headerView()
     }
 
     /// The header with its close × as it stands.
     private func headerView() -> AnyView {
         let close = close
-        let header = SettingsModalHeader(close: { close() }, closeEnabled: closeEnabled).environment(\.prefsPointerCursor, pointerCursor)
+        let header = SettingsModalHeader(close: { close() }, closeEnabled: closeEnabled,
+                                         back: columns.showsBack ? { [weak columns] in columns?.showPaneList() } : nil)
+            .environment(\.prefsPointerCursor, pointerCursor)
         return AnyView(SettingsContrastRoot(contrast: columns.contrast, content: header))
     }
 

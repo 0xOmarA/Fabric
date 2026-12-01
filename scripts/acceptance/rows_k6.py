@@ -614,7 +614,10 @@ def close_settings(ctx: "Context") -> None:
     sections = next((n for n in nodes if matches(n, label="Settings sections")), None)
     if sections is None:
         return
-    window = sections["path"].split("/")[0] + "/"
+    parents = [n["path"] for n in nodes if n["role"] in ("AXWindow", "AXSheet") and sections["path"].startswith(n["path"] + "/")]
+    if not parents:
+        raise Fail("the Settings section list has no parent window or dialog")
+    window = max(parents, key=len) + "/"
     close = next((n for n in nodes if n["path"].startswith(window) and n["role"] == "AXButton"
                   and (n["subrole"] == "AXCloseButton" or name_of(n) == "Close")), None)
     if close is None:

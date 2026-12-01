@@ -195,7 +195,7 @@ package final class FieldView: WindowFieldSurface, FieldDrawer {
     }
 
     /// Whether an in-window modal (Delete Message's dim layer, the media viewer) shows over the field.
-    private var showsModal: Bool {
+    package var showsModal: Bool {
         subviews.contains { $0 is ModalScrimView || $0 is MediaViewerView }
     }
 

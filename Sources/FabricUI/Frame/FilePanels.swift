@@ -117,8 +117,10 @@ package struct FilePanels {
     /// AppKit's panel of `kind` as a sheet on `window` (`NSSavePanel.beginSheetModal(for:completionHandler:)`).
     private static func runAsSheet(_ kind: FilePanelKind, on window: NSWindow, chosen: @escaping @MainActor ([URL]) -> Void) {
         let (panel, filter) = Self.panel(kind)
+        let reveal = (window as? SheetWindow)?.hideForNativePanel()
         let finish: (NSApplication.ModalResponse) -> Void = { response in
             MainActor.assumeIsolated {
+                reveal?()
                 withExtendedLifetime(filter) {
                     chosen(response == .OK ? Self.files(of: panel) : [])
                 }

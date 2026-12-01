@@ -52,7 +52,9 @@ extension MainWindowController: MenuCommandHandling {
             }
         }
         return switch command {
-        case .settings, .exportLogs, .reportProblem, .showMainWindow, .help:
+        case .settings, .help:
+            canShowUtility
+        case .exportLogs, .reportProblem, .showMainWindow:
             true
         case .toggleSidebar:
             signInPage == nil
@@ -795,12 +797,34 @@ extension MainWindowController: MenuCommandHandling {
 
     // MARK: Help
 
-    /// Help › Fabric Help, placed first on the display the run asks for (`SurfacePresentation.orderFront`).
+    /// The Fabric surface that can host a utility while no inline modal or macOS panel is active.
+    private var utilityParent: NSWindow? {
+        guard !shell.field.showsModal, let parent = Self.topmostSheet(of: window) else { return nil }
+        return parent is ShellWindow || parent is SheetWindow ? parent : nil
+    }
+
+    /// Whether menu commands can open a utility on the current Fabric window.
+    var canShowUtility: Bool { utilityParent != nil }
+
+    /// Opens an app-owned utility over the main window's active dialog, reopening the main window when needed.
+    @discardableResult
+    func showUtility(_ dialog: SheetWindow, as surface: PresentedSurface? = nil, onEnd: (() -> Void)? = nil) -> Bool {
+        guard let main = window, let parent = utilityParent else { return false }
+        if case .onScreen = parts.presentation, !main.isVisible || main.isMiniaturized { bringForward() }
+        if dialog.presentedOver != nil {
+            if case .onScreen = parts.presentation { Self.topmostSheet(of: dialog)?.makeKeyAndOrderFront(nil) }
+            return true
+        }
+        parts.presentation.attach(dialog, to: parent, as: surface) { onEnd?() }
+        return true
+    }
+
+    /// Help › Fabric Help and Keyboard Shortcuts, over the current Fabric window.
     private func openHelp() {
         let controller = help ?? HelpWindowController(menu: MainMenuBuilder.build().menu)
         help = controller
         statistics.helpOpened += 1
-        parts.presentation.orderFront(controller, as: .help, screen: parts.screen)
+        if let dialog = controller.window as? SheetWindow { showUtility(dialog, as: .help) }
     }
 }
 

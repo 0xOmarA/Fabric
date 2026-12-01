@@ -24,14 +24,18 @@ package enum SuitePicture {
     /// pixels, the window's frame in points (top left, as the driver's tree gives frames), its backing scale, the
     /// appearance it drew in and its layout direction. Fails 64 on a bad name, 2 with no window, 4 when drawing or
     /// writing failed.
-    static func write(named name: String?, of application: NSApplication, into folder: URL) -> SuiteDriverCommands.Answer {
+    static func write(named name: String?, of application: NSApplication, into folder: URL, includingSheets: Bool = false) -> SuiteDriverCommands.Answer {
         guard let name, isName(name) else {
             return .failed(64, "usage: axdrive picture <pid> <name> (1 to \(longestName) of a-z, 0-9 and -)")
         }
-        guard let window = application.orderedWindows.first(where: { $0.isVisible && $0.level == .normal }) else {
+        guard var window = application.orderedWindows.first(where: { $0.isVisible && $0.level == .normal }) else {
             return .failed(2, "no windows")
         }
-        guard let view = frameView(of: window), let image = drawing(of: window), let bmp = bmp(of: image) else {
+        if includingSheets {
+            while let parent = window.sheetParent { window = parent }
+        }
+        let drawing = includingSheets ? drawingWithSheets(of: window) : drawing(of: window)
+        guard let view = frameView(of: window), let image = drawing, let bmp = bmp(of: image) else {
             return .failed(4, "the window's drawing could not be read back")
         }
         let file = folder.appending(path: name + ".bmp")
@@ -49,6 +53,25 @@ package enum SuitePicture {
             "direction": view.userInterfaceLayoutDirection == .rightToLeft ? "right-to-left" : "left-to-right",
         ]
         return .done(SuiteDriverCommands.json(line) + "\n")
+    }
+
+    /// Draws the window and its sheets at their actual positions, including the dim drawn by the parent.
+    private static func drawingWithSheets(of window: NSWindow) -> CGImage? {
+        guard let base = drawing(of: window) else { return nil }
+        let bitmap = NSBitmapImageRep(cgImage: base)
+        guard let context = NSGraphicsContext(bitmapImageRep: bitmap)?.cgContext else { return nil }
+        let scale = window.backingScaleFactor
+        var child = window.attachedSheet
+        while let sheet = child, sheet.isVisible {
+            if sheet.alphaValue > 0, let image = drawing(of: sheet) {
+                let frame = sheet.frame
+                let placed = CGRect(x: (frame.minX - window.frame.minX) * scale, y: (frame.minY - window.frame.minY) * scale,
+                                    width: frame.width * scale, height: frame.height * scale)
+                context.draw(image, in: placed)
+            }
+            child = sheet.attachedSheet
+        }
+        return context.makeImage()
     }
 
     /// What `window` draws, frame view and all, at its backing scale: laid out, displayed and cached; nil for a window

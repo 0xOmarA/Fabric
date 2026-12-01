@@ -2290,14 +2290,15 @@ class App:
         self.row.note(f"step done in-app: {step}")
         return result
 
-    def in_app_picture(self, name: str, what: str) -> Dict[str, Any]:
+    def in_app_picture(self, name: str, what: str, *, including_sheets: bool = False) -> Dict[str, Any]:
         """The copy's first window as it draws itself, read back by the copy (`axdrive picture`, `SuitePicture`): its
         frame view drawn with `cacheDisplay(in:to:)` into a 32-bit top-down BMP named `name` beside the driver's socket,
         in the appearance and layout direction this process was given. Never the screen: no Screen Recording, and the
         window need not be in front or on a display. Returns the answer (path, width, height, frame, scale, appearance,
         direction), its path checked to lie in the socket's folder. `what` names the picture in the evidence. An in-app
         step."""
-        result = self.in_app_step("picture", name, f"draw {what} into a picture")
+        extra = ["stack"] if including_sheets else []
+        result = self.in_app_step("picture", name, f"draw {what} into a picture", *extra)
         lines = [line for line in result.stdout.splitlines() if line.startswith("{")]
         if not lines:
             raise Fail(f"step done in-app: draw {what} into a picture: the app answered no line ({result.stdout.strip()[:200]})")

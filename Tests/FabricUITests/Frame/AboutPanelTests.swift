@@ -25,14 +25,14 @@ struct AboutPanelTests {
         var presented: [NSWindow] = []
         let about = AboutPanel.window(lines, icon: icon) { presented.append($0) }
         defer { about.close() }
-        let content = try #require(about.contentView)
+        let content = try #require(about.contentViewController?.children.first?.view)
         content.layoutSubtreeIfNeeded()
         let shown = content.subviews.compactMap { $0 as? NSTextField }.map(\.stringValue)
         let link = try #require(content.subviews.compactMap { $0 as? ContentLinkButton }.first, "About has no link")
         link.performClick(nil)
         let notices = try #require(AboutPanel.acknowledgements(of: about), "Acknowledgements… opened no window")
         defer { notices.close() }
-        let text = (notices.contentView as? ReferenceTextView)?.shownText ?? ""
+        let text = (notices.contentViewController?.children.first?.view as? ReferenceTextView)?.shownText ?? ""
 
         // Assert
         #expect(shown.contains(copyright), "\(shown)")

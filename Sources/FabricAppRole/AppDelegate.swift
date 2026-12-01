@@ -39,7 +39,7 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVali
     private let events: AppEvents
     /// The About panel, built the first time Fabric › About Fabric is chosen and kept; a test sets a window that records
     /// how it is shown in its place, so the menu's path through the delegate is the one it checks.
-    package var about: NSWindow?
+    package var about: SheetWindow?
     /// Whether Fabric is the active application; a test answers it.
     package var isActive: @MainActor () -> Bool = { NSApplication.shared.isActive }
     /// The window that becomes main when Fabric is activated: the main window while it is open and not in the Dock. A
@@ -115,11 +115,10 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVali
     /// The actions this delegate hands to the main window's router whatever window is key (3.29.2).
     package static let appWideActions: Set<FabricMenuAction> = FabricMenuAction.appWide
 
-    /// About Fabric always; the app-wide actions as the main window's router enables the item, disabled with no main
-    /// window.
+    /// About Fabric when its dialog can be shown, and app-wide actions as the main window's router enables them.
     package func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if menuItem.action == #selector(showAboutFabric(_:)) {
-            return true
+            return composition.window?.canShowUtility ?? true
         }
         if let selector = menuItem.action, let target = inactiveTarget(for: selector) {
             return Self.enables(target, menuItem)
@@ -193,15 +192,15 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVali
         composition.window?.router.perform(action, sender: sender)
     }
 
-    /// Fabric › About Fabric: Fabric's own About panel (`AboutPanel`), centred on the display the run asks for before
-    /// it shows, where AppKit's standard panel would show unplaced on the main display.
+    /// Fabric › About Fabric, with Acknowledgements opening over it.
     @objc package func showAboutFabric(_ sender: Any?) {
-        let screen = composition.window?.parts.screen ?? .process
+        let main = composition.prepareWindow()
         let window = about ?? AboutPanel.window(AboutPanel.Lines(info: Bundle.main.infoDictionary ?? [:]), icon: NSApplication.shared.applicationIconImage) {
-            AboutPanel.show($0, on: screen)
+            [weak main] dialog in
+            main?.showUtility(dialog)
         }
         about = window
-        AboutPanel.show(window, on: screen)
+        main.showUtility(window)
     }
 
     /// Fabric › Settings….

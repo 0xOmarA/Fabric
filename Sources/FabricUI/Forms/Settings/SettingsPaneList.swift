@@ -98,6 +98,8 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
     private let addAccount: () -> Void
     /// The table.
     package let table = SettingsPaneTable(frame: .zero)
+    /// Opens the chosen pane when the compact list is the only column on screen.
+    package var activateChoice: () -> Void = {}
     /// The rows shown.
     package private(set) var rows: [SettingsListRow] = []
     /// The accounts the rows show.
@@ -144,6 +146,7 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
         table.action = #selector(clicked(_:))
         table.setAccessibilityLabel(SettingsCopy.paneList)
         table.pressAddAccount = { [weak self] in self?.addAccount() }
+        table.pressChoice = { [weak self] in self?.activateChoice() }
         table.refreshChoices = { [weak self] in self?.refresh() }
         view = table.makeScrollView()
     }
@@ -240,9 +243,10 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
 
     /// A click on Add Account… opens sign-in and keeps the selection; a click on the hairline at its foot does nothing.
     @objc private func clicked(_ sender: Any?) {
-        guard rows.indices.contains(table.clickedRow), rows[table.clickedRow] == .addAccount else {
-            return
-        }
+        guard rows.indices.contains(table.clickedRow) else { return }
+        let row = rows[table.clickedRow]
+        if row.selectable != nil { activateChoice(); return }
+        guard row == .addAccount else { return }
         if let event = NSApplication.shared.currentEvent, event.type == .leftMouseUp || event.type == .leftMouseDown {
             let point = table.convert(event.locationInWindow, from: nil)
             guard point.y < table.rect(ofRow: table.clickedRow).minY + SettingsListMetrics.rowHeight else {
@@ -381,6 +385,8 @@ package final class SettingsPaneTable: AppKitSettingsNavigationTable {
 
     /// Runs Add Account… for VoiceOver's press and the keyboard's Return or Space.
     package var pressAddAccount: () -> Void = {}
+    /// Opens the current pane on Return, Space or an accessibility press in compact Settings.
+    package var pressChoice: () -> Void = {}
     /// Runs what an assistive application's press does once its call has been answered: choosing a pane or opening
     /// sign-in changes the windows while the call waits, and the Accessibility server then reports a press that acted
     /// as failed (AXError -25200). The main queue's next turn comes after that answer. Tests run the work when they
@@ -419,6 +425,10 @@ package final class SettingsPaneTable: AppKitSettingsNavigationTable {
             let presses = event.specialKey == .carriageReturn || event.specialKey == .enter || event.charactersIgnoringModifiers == " "
             if keyboardCommandRow != nil, presses {
                 pressAddAccount()
+                return
+            }
+            if presses, rows.indices.contains(selectedRow), rows[selectedRow].selectable != nil {
+                pressChoice()
                 return
             }
             switch event.specialKey {
@@ -500,6 +510,7 @@ package final class SettingsPaneTable: AppKitSettingsNavigationTable {
         keyboardCommandRow = nil
         selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
         scrollRowToVisible(index)
+        pressChoice()
     }
 
     /// The element that reads row `index` to an assistive application (`SettingsNavigationElement`), once AppKit has loaded

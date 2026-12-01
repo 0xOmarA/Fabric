@@ -327,33 +327,27 @@ struct WindowScreenShowTests {
         #expect(window.orderedAt.allSatisfy { $0 == Self.farOnBuiltin })
     }
 
-    /// Fabric › About Fabric sends `showAboutFabric:` to the app delegate, which enables it and shows its panel through
-    /// `AboutPanel.show`, centred, then made key and ordered front (never AppKit's standard panel, which would record
-    /// nothing here); Fabric's About panel is centred on the built-in display before it is made key and ordered front;
-    /// it shows the bundle's name, version with build (each number isolated for bidirectional text, as every text
-    /// argument of the strings is), and copyright.
-    @Test func aboutFabricIsFabricsOwnPanelCentredOnTheBuiltInDisplayBeforeItShows() async throws {
+    /// The app menu opens About as a centered sheet on the main window.
+    @Test func aboutOpensInTheMainWindow() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let delegate = AppDelegate(composition: open.composition, events: AppEvents())
-        let about = open.window.menuBar.menu.items.first?.submenu?.items.first
-        let window = Self.recorder(at: CGRect(x: -59900, y: -59900, width: 800, height: 615))
-        let delegated = Self.recorder(at: CGRect(x: -59900, y: -59900, width: 800, height: 615))
-        delegate.about = delegated
-        let lines = AboutPanel.Lines(info: ["CFBundleName": "Fabric", "CFBundleShortVersionString": "1.2", "CFBundleVersion": "34", "NSHumanReadableCopyright": "© Fabric"])
+        let item = open.window.menuBar.menu.items.first?.submenu?.items.first
+        let host = try #require(open.window.window)
 
         // Act
-        let enabled = about.map { delegate.validateMenuItem($0) } ?? false
-        delegate.showAboutFabric(about)
-        AboutPanel.show(window, on: Self.farPlacement())
+        let enabled = item.map { delegate.validateMenuItem($0) } ?? false
+        delegate.showAboutFabric(item)
+        let dialog = try #require(delegate.about)
+        let shown = host.attachedSheet === dialog
+        let centered = abs(host.frame.midX - dialog.frame.midX) < 1 && abs(host.frame.midY - dialog.frame.midY) < 1
+        dialog.performClose(nil)
+        let closed = host.attachedSheet == nil
         await open.close()
 
         // Assert
-        #expect(about?.action == #selector(AppDelegate.showAboutFabric(_:)))
-        #expect(enabled)
-        #expect(delegated.centred == 1 && delegated.orderedBy == ["makeKeyAndOrderFront"])
-        #expect(window.centred == 1 && window.orderedAt == [Self.farOnBuiltin] && window.orderedBy == ["makeKeyAndOrderFront"])
-        #expect([lines.name, lines.version, lines.copyright] == ["Fabric", "Version \u{2068}1.2\u{2069} (\u{2068}34\u{2069})", "© Fabric"])
+        #expect(item?.action == #selector(AppDelegate.showAboutFabric(_:)))
+        #expect(enabled && shown && centered && closed)
     }
 
     /// A Dock click with no window visible (`applicationShouldHandleReopen`) and the last state bring the main window

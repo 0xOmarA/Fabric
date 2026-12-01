@@ -23,6 +23,41 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SettingsWindowCompositionTests {
+    /// Preferences fits its parent, gives way to the next dialog, and restores focus on dismissal.
+    @Test func settingsFitsTheMainWindowAndRestoresFocus() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        try await open.showRoomWithRows(open.rooms[0])
+        let main = try #require(open.window.window as? ShellWindow)
+        let composer = try #require(open.window.pane.composer?.textView)
+        _ = main.makeFirstResponder(composer)
+
+        // Act
+        open.window.openSettings(.appearance)
+        let settings = try #require(open.window.settings?.window as? SheetWindow)
+        let attached = main.presentedSheet === settings
+        let centered = abs(main.frame.midX - settings.frame.midX) < 1 && abs(main.frame.midY - settings.frame.midY) < 1
+        let dimmed = main.frameView?.subviews.contains { $0 is ModalScrimView } == true
+        main.setContentSize(ShellWindow.minimumSize)
+        settings.layoutIfNeeded()
+        let fits = main.frame.contains(settings.frame.insetBy(dx: -15, dy: -15))
+        let compact = open.window.settings?.columns.list.view.isHidden == true
+        open.window.perform(.help)
+        let child = try #require(settings.presentedSheet)
+        settings.performClose(nil)
+        let held = main.presentedSheet === settings && SheetWindow.exposedDialog(settings) === child && settings.alphaValue == 0
+        child.performClose(nil)
+        let returned = settings.alphaValue > 0 && settings.presentedSheet == nil
+        settings.performClose(nil)
+        let removed = main.attachedSheet == nil && main.frameView?.subviews.contains { $0 is ModalScrimView } == false
+        let focused = main.firstResponder === composer
+        await open.close()
+
+        // Assert
+        #expect(attached && centered && dimmed && fits && compact)
+        #expect(held && returned && removed && focused)
+    }
+
     /// A text size between Settings' steps (View › Bigger twice from Slack's 15 pt: 18 pt) survives a change of another
     /// app-wide row, and once View › Bigger changes the size with Settings kept (24 pt), the slider shows that size's
     /// nearest step.

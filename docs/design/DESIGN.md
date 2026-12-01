@@ -950,7 +950,7 @@ revision 3. Decisions marked [CP2] are shown to the owner at checkpoint 2.
 | D10 | Reply ⌘R adds "Replying to Ava Chen ×" as a fill row inside the composer and sends an `m.in_reply_to` reply. Reply in Thread ⇧⌘R opens the thread card [C54 Thread card]: an opaque card (400 pt by default, at least 320 pt, resizable while the conversation keeps 400 pt) on 8 pt of field beside the conversation, with its own 78 pt header, the root, an "N replies" divider, the replies and its own composer. Nothing dims; Escape closes it. The root shows the replies bar and is tinted blue while its thread is open. | Matrix has two reply kinds. Slack's thread is its own content beside the channel, not an overlay. | Revised 2026-10-28 (was: both open the reply overlay). |
 | D11 | Receipts never show under a message: where your message stands and who has seen a message are the last section of its More actions menu [C48 Delivery and Seen by]. | SMAP §2.10; the product owner, 2026-11-08. | Revised 2026-11-08: the status line under your newest message is gone, as Slack shows none. [CP2] |
 | D12 | Failed sends: red only for definitive failure; "Not delivered · <reason>" in red with Try Again and a ⋯ menu whose first item explains the reason, and a red `exclamationmark.circle.fill` in the avatar gutter. | Fabric's rule; Slack's failed-message idiom. | Stands; look revised. [CP2] |
-| D13 | Settings is a macOS 27 Settings window in Slack's Preferences layout (3.24): a sidebar pane list (account rows, Add Account…, nine panes) and the chosen pane's stacked sections. Owner decision 4 is superseded by 19. [CP2] | Owner decision 4 chose a form style for the Messages look, which the owner replaced on 2026-10-28; Slack's Preferences window is the pattern for the look the owner chose. | Revised 2026-10-28 (owner decision 4 retired with the Messages look; superseded by 19). |
+| D13 | Settings is an attached dialog in Fabric's Preferences layout (3.24): a sidebar pane list (account rows, Add Account…, nine panes) and the chosen pane's stacked sections. Owner decision 4 is superseded by 19. [CP2] | Owner decision 4 chose a form style for the Messages look, which the owner replaced on 2026-10-28; Slack's Preferences window is the pattern for the look the owner chose. | Revised 2026-10-28 (owner decision 4 retired with the Messages look; superseded by 19). |
 | D14 | The generic noun is "conversation". "Room" stays in Public Rooms, room addresses, Room Settings and the list's Rooms section. Fabric never says Channel for a Matrix room, Workspace for an account, Starred, Huddle or Slackbot ("Find a Channel" names a bridged network's channel, [S16]). | Fabric's vocabulary; Slack's nouns name Slack's concepts. | Stands, amended 2026-10-28 (the Rooms section and the Slack nouns Fabric never uses). |
 | D15 | Search lives in the toolbar's centred field (⌘F): a 28 pt glass capsule at the system's width, 325 pt (R4 in 4.2 measured it; 2.12 SM4; it was 38 percent of the window, 280 to 640 pt, which the compact toolbar does not take). Focused and empty, it offers recent conversations and photos; typing lists matching conversations first (the quick switcher) and parsed "Open #room:server" and "Message @user:server" rows; Return opens the results [D52]. Find in Conversation ⌥⌘F sets the scope to the room. Jump to Conversation focuses the suggestions field. | Slack's top-bar search; ⌘F kept from revision 2. | Revised 2026-11-19 (the suggestions panel is 3.6.8.2's: quick filters, recent searches, filters, people and message previews, 3.6.2; was: recent conversations and photos). Revised 2026-10-28 (was: the sidebar field). |
 | D16 | ⌘E is Conversation > Edit Last Message, which starts edit in place. Use Selection for Find keeps its menu item without a key. | A messaging app's meaning wins (MAP Q4). | Stands. |
@@ -18011,7 +18011,7 @@ This section replaces revision 2's 3.24. It keeps the numbers and topics of 3.24
 "3.24.4" or [S24] elsewhere still lands on the same topic. What Fabric does in Settings (every row, gate, string,
 state, sheet, alert and check of revision 2) stays. How the window looks and where each row sits is new: Slack's
 Preferences window (a list of panes on the leading side, the chosen pane's sections on the right, each section a bold
-heading over its controls, changes applied at once) built as a macOS 27 Settings window.
+heading over its controls, changes applied at once). Preferences is centered over the dimmed Fabric window.
 
 Changes of meaning, each settled by the owner's 2026-10-28 direction or by the product owner on that day:
 
@@ -18096,18 +18096,15 @@ The shipped bindings are in [SHORTCUTS.md](SHORTCUTS.md). The Return key’s sen
    divider; [ ] the selection
 ```
 
-- An `NSWindow` titled, closable and resizable in height only, with `.fullSizeContentView`,
-  `titlebarAppearsTransparent = true`, `titleVisibility = .hidden` and `titlebarSeparatorStyle = .none`. It has no
-  toolbar. Minimise and zoom are disabled (HIG Settings). The window's corners are the system's; nothing Fabric draws
-  sits in a corner except the content column's background, which the window clips. Check:
-  `settingsWindowUsesTheSidebarList` (style mask, transparent titlebar, no toolbar, minimise and zoom disabled).
-- Size: 780 pt wide, fixed (`contentMinSize.width = contentMaxSize.width = 780`); 640 pt tall by default, from 480 pt
-  to the screen's visible height. The frame is autosaved ("FabricSettingsWindow"). The height does not change when the
-  pane changes: the content column scrolls instead. Check: `settingsWindowUsesTheSidebarList` (width 780 in every pane,
-  height kept across pane changes and relaunches).
-- The window's `title` is the chosen pane's name ("Notifications"; "Accounts" while an account row is chosen). It is
-  hidden in the titlebar and shown as the pane header's title (below), and the Window menu, Mission Control and
-  VoiceOver read it. Check: `settingsWindowUsesTheSidebarList` (title per pane).
+- Preferences uses an attached `SheetWindow` centered over the main window. The shared scrim dims the toolbar,
+  sidebar and conversation. The dialog's close button, Escape and Command-W take down the top dialog and return
+  focus to the control that opened it. A form launched from Preferences takes its place over the same dimmed
+  window. Finishing or cancelling the form reveals Preferences again. VoiceOver reads the visible dialog.
+- Size: up to 780 × 640 pt, with 16 pt between the dialog and the edges of its parent. The content scrolls inside
+  that space. Below 650 pt of dialog width the selected pane and the pane list occupy the same column. Back
+  returns to the list. The primary close control stays in the header.
+- VoiceOver names the dialog with the selected pane's name. Check: `settingsFitsTheMainWindowAndRestoresFocus`.
+
 - Opening: Fabric › Settings… ⌘, (3.29), the profile menu's Settings… and the account menu's Settings… [S19] (which
   choose that account's row), Status… in the profile menu (the account's row, Account Information, the Status field
   focused), the health lines and banners that name a pane (3.20), and `Destination.settings` links. There is no
@@ -21236,6 +21233,8 @@ Changed from revision 2, each for the reason given:
   `formattingRowMatchesFormatMenu`.
 - Window > Fabric ⌘0 brings the main window forward and reopens it after Close Window. Call Window brings the call
   window forward and is disabled while the account has no call (3.25).
+- Preferences, Keyboard Shortcuts, About, Acknowledgements and View Source are attached dialogs. Acknowledgements
+  takes the place of About until it closes. Calls and file previews can stay open while using Fabric.
 
 #### 3.29.3 Conversation menu: row items, held conversations, favourites
 

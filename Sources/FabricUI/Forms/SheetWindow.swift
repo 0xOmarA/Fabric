@@ -24,6 +24,16 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
     /// AppKit's sheets fade in over about 110 ms and, told not to animate, hold the sheet off screen for the length of
     /// the fade (B-11, measured 2026-11-27). The main window treats it as its attached sheet (`ShellWindow`).
     package var presentsAtOnce = false
+    /// Preferred size for a centered dialog, fitted inside its parent each time the parent resizes.
+    package var centeredSize: CGSize?
+    /// The size of a form that takes the place of the previous dialog.
+    private var replacementSize: CGSize?
+    /// The preceding dialog, kept open for its operation while its replacement is visible.
+    private weak var coveredDialog: SheetWindow?
+    /// Gives a control recording a keystroke first refusal.
+    package var captureKey: (NSEvent) -> Bool = { _ in false }
+    /// Whether the dialog can close while a nested system sheet is beginning.
+    package var canClose: () -> Bool = { true }
     /// The window this sheet shows over at once, while it does: the main window, or a sheet shown on it (a prompt over the
     /// details sheet).
     package private(set) weak var presentedOver: NSWindow?
@@ -33,6 +43,8 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
     private var presentedScrim: ModalScrimView?
     /// Follows the main window's size while the sheet shows at once.
     private var presentedResize: NotificationObservation?
+    /// The parent's focused control before this dialog took the keyboard.
+    private weak var previousFocus: NSResponder?
     /// The dim over this sheet's page while a form shows over it as AppKit's sheet (Add People over the details sheet).
     private var formScrim: ModalScrimView?
     /// The forms shown over this sheet as AppKit's sheets, shown or queued: the dim stays while any is.
@@ -40,11 +52,12 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
 
     /// Routes a configured key to the active sheet's controls.
     override package func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if captureKey(event) { return true }
         if isComposing {
             firstResponder?.keyDown(with: event)
             return true
         }
-        return takesRegisteredShortcut(event) || super.performKeyEquivalent(with: event)
+        return takesDialogClose(event) || takeHostedFormShortcut(event) || takesRegisteredShortcut(event) || super.performKeyEquivalent(with: event)
     }
 
     /// Routes keys AppKit delivers directly to the sheet.
@@ -53,9 +66,36 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
         if presentedSheet != nil, Self.isHeldInput(event) {
             return
         }
-        if !takesRegisteredShortcut(event) {
+        if !captureKey(event), !takesDialogClose(event), !takeHostedFormShortcut(event), !takesRegisteredShortcut(event) {
             super.sendEvent(event)
         }
+    }
+
+    /// Command-W closes the active centered dialog, even without a native close button.
+    private func takesDialogClose(_ event: NSEvent) -> Bool {
+        guard centeredSize != nil || replacementSize != nil, event.type == .keyDown, !isComposing,
+              event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
+              event.charactersIgnoringModifiers == "w"
+        else { return false }
+        performClose(nil)
+        return true
+    }
+
+    /// Escape dismisses a centered reference dialog after its focused control passes it on.
+    override package func cancelOperation(_ sender: Any?) {
+        if centeredSize != nil || replacementSize != nil { performClose(sender) } else { super.cancelOperation(sender) }
+    }
+
+    /// Close the top dialog before the window it covers.
+    override package func performClose(_ sender: Any?) {
+        guard attachedSheet == nil, canClose() else { return }
+        if presentedOver != nil { close() } else { super.performClose(sender) }
+    }
+
+    /// Dismiss a custom attachment through its parent so its dim and input block are removed.
+    override package func close() {
+        if presentedOver != nil { dismissPresented(.cancel) }
+        super.close()
     }
 
     /// Whether `event` is a press, drag, scroll or key a window does not take while a sheet is up over it.
@@ -104,8 +144,14 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
     /// `SheetNamingGuardTests` refuses a raw `beginSheet` or `beginSheetModal` anywhere else, so no unnamed sheet can be
     /// attached.
     package func begin(on parent: NSWindow, ended: (@MainActor (NSApplication.ModalResponse) -> Void)? = nil) {
+        if let dialog = parent as? SheetWindow, dialog.sheetParent != nil, dialog.attachedSheet == nil {
+            replacementSize = frame.size
+            useCenteredAppearance()
+            present(over: dialog, orderFront: true, ended: ended)
+            return
+        }
         if presentsAtOnce, parent is ShellWindow || parent is SheetWindow {
-            present(over: parent, ended: ended)
+            present(over: parent, orderFront: true, ended: ended)
             return
         }
         // A form over a sheet dims the sheet under it, as that sheet dims the main window: in dark the two cards are a
@@ -119,6 +165,23 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
                 ended?(response)
             }
         }
+    }
+
+    /// Mounts a centered dialog, also in an offscreen composition that records its presentation.
+    package func beginCentered(on parent: NSWindow, orderFront: Bool, ended: (@MainActor (NSApplication.ModalResponse) -> Void)? = nil) {
+        guard presentedOver == nil, parent.attachedSheet == nil else { return }
+        useCenteredAppearance()
+        present(over: parent, orderFront: orderFront, ended: ended)
+    }
+
+    /// Gives centered utilities and their replacement forms the same fixed, rounded edge.
+    private func useCenteredAppearance() {
+        isMovable = false
+        isOpaque = false
+        backgroundColor = .clear
+        contentView?.wantsLayer = true
+        contentView?.layer?.cornerRadius = AppKitConfirmationLayout.radius
+        contentView?.layer?.masksToBounds = true
     }
 
     /// Dims this sheet's page for `sheet`, a form shown over it as AppKit's sheet.
@@ -146,11 +209,15 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
 
     /// Shows the sheet over `shell` in this turn: the dim over the whole window (title bar and toolbar too), then the sheet as its child, centred
     /// under the toolbar where AppKit places a sheet, taking the keyboard; `ended` hears the response.
-    private func present(over shell: NSWindow, ended: (@MainActor (NSApplication.ModalResponse) -> Void)?) {
+    private func present(over shell: NSWindow, orderFront: Bool, ended: (@MainActor (NSApplication.ModalResponse) -> Void)?) {
         animationBehavior = .none
         presentedOver = shell
         presentedEnded = ended
-        if let host = (shell as? ShellWindow)?.frameView ?? shell.contentView {
+        previousFocus = shell.firstResponder
+        if let dialog = shell as? SheetWindow, dialog.sheetParent != nil {
+            coveredDialog = dialog
+            dialog.alphaValue = 0
+        } else if let host = (shell as? ShellWindow)?.frameView ?? shell.contentView {
             let scrim = ModalScrimView()
             scrim.frame = host.bounds
             scrim.autoresizingMask = [.width, .height]
@@ -158,17 +225,34 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
             presentedScrim = scrim
         }
         placeOver(shell)
-        presentedResize = NotificationObservation(center: .default, names: [NSWindow.didResizeNotification], object: shell, delivery: .duringPost) {
+        let sizeHost = centeredSize == nil && replacementSize == nil ? shell : root(of: shell)
+        presentedResize = NotificationObservation(center: .default, names: [NSWindow.didResizeNotification], object: sizeHost, delivery: .duringPost) {
             [weak self, weak shell] in
             guard let self, let shell else { return }
             self.placeOver(shell)
         }
         shell.addChildWindow(self, ordered: .above)
-        makeKeyAndOrderFront(nil)
+        NotificationCenter.default.post(name: NSWindow.willBeginSheetNotification, object: shell)
+        if orderFront { makeKeyAndOrderFront(nil) }
+    }
+
+    /// The whole Fabric window limits the size of a nested utility, even above a much smaller dialog.
+    private func root(of parent: NSWindow) -> NSWindow {
+        var window = parent
+        while let parent = window.sheetParent { window = parent }
+        return window
     }
 
     /// Centres the sheet across `shell`, its top at the toolbar's foot (a sheet's own top where it has none).
     private func placeOver(_ shell: NSWindow) {
+        if let preferred = centeredSize ?? replacementSize {
+            let available = root(of: shell).frame.insetBy(dx: 16, dy: 16)
+            let size = CGSize(width: min(preferred.width, available.width), height: min(preferred.height, available.height))
+            let fitted = NSRect(x: (available.midX - size.width / 2).rounded(), y: (available.midY - size.height / 2).rounded(),
+                                width: size.width, height: size.height)
+            if frame != fitted { setFrame(fitted, display: true) }
+            return
+        }
         let top = shell.frame.minY + shell.contentLayoutRect.maxY
         setFrameOrigin(NSPoint(x: (shell.frame.midX - frame.width / 2).rounded(), y: (top - frame.height).rounded()))
     }
@@ -179,15 +263,25 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
         guard let shell = presentedOver else {
             return
         }
+        while let child = attachedSheet {
+            endSheet(child, returnCode: .cancel)
+            if attachedSheet === child { break }
+        }
         presentedOver = nil
+        replacementSize = nil
         presentedResize = nil
         presentedScrim?.removeFromSuperview()
         presentedScrim = nil
         shell.removeChildWindow(self)
         orderOut(nil)
+        coveredDialog?.alphaValue = 1
+        coveredDialog = nil
         if shell.isVisible {
             shell.makeKey()
         }
+        if let focus = previousFocus { _ = shell.makeFirstResponder(focus) }
+        previousFocus = nil
+        NotificationCenter.default.post(name: NSWindow.didEndSheetNotification, object: shell)
         let listener = presentedEnded
         presentedEnded = nil
         listener?(response)
@@ -205,6 +299,9 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
         super.attachedSheet ?? presentedSheet
     }
 
+    /// The owning window of a native or custom sheet.
+    override package var sheetParent: NSWindow? { presentedOver ?? super.sheetParent }
+
     /// AppKit's sheets, and the sheet shown at once over this one.
     override package var sheets: [NSWindow] {
         super.sheets + (presentedSheet.map { [$0] } ?? [])
@@ -212,7 +309,15 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
 
     /// The sheet shown at once first among the Accessibility children, where AppKit lists its own sheet.
     override package func accessibilityChildren() -> [Any]? {
-        (presentedSheet.map { [$0] } ?? []) + (super.accessibilityChildren() ?? [])
+        if let sheet = presentedSheet { return [Self.exposedDialog(sheet)] }
+        return super.accessibilityChildren()
+    }
+
+    /// Skips any dialog replaced by the current step so assistive tools reach one visible surface.
+    package static func exposedDialog(_ sheet: NSWindow) -> NSWindow {
+        var shown = sheet
+        while shown.alphaValue == 0, let child = shown.attachedSheet { shown = child }
+        return shown
     }
 
     /// Ends `sheet`: the sheet shown at once leaves in this turn, AppKit's own as AppKit ends it.
@@ -232,12 +337,21 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
 
     /// A sheet shown at once belongs to its main window for Accessibility, as AppKit's sheets do.
     override package func accessibilityParent() -> Any? {
-        presentedOver ?? super.accessibilityParent()
+        var parent = presentedOver
+        while parent?.alphaValue == 0 { parent = parent?.sheetParent }
+        return parent ?? super.accessibilityParent()
     }
 
     /// Whether `element` is a sheet shown at once, which the application does not list as a window of its own.
     package static func isPresentedSheet(_ element: Any) -> Bool {
         (element as? SheetWindow)?.presentedOver != nil
+    }
+
+    /// Lets a macOS panel occupy the dialog's place, returning the visibility it will restore on dismissal.
+    package func hideForNativePanel() -> (() -> Void)? {
+        guard sheetParent != nil, attachedSheet == nil, alphaValue > 0 else { return nil }
+        alphaValue = 0
+        return { [weak self] in self?.alphaValue = 1 }
     }
 
     /// A sheet shown at once reads as the sheet it is.
@@ -250,8 +364,10 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
     /// response: every alert sheet the app shows.
     package static func begin(_ alert: NSAlert, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
         name(alert.window, alert.messageText)
+        let reveal = (window as? SheetWindow)?.hideForNativePanel()
         alert.beginSheetModal(for: window) { response in
             MainActor.assumeIsolated {
+                reveal?()
                 ended(response)
             }
         }

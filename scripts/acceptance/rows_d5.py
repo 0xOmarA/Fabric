@@ -168,8 +168,9 @@ def events_of(user: matrix.User, room: str, sender: str) -> List[Dict[str, Any]]
 
 
 def settings_window_of(tree: List[Dict[str, Any]]) -> Optional[str]:
-    """The path of the Settings window in `tree`: the window that holds the Encryption section's Export Keys…."""
-    for window in (n for n in tree if n["path"].count("/") == 0):
+    """The path of the Preferences dialog that holds Encryption's Export Keys… action."""
+    containers = sorted((n for n in tree if n["role"] in ("AXWindow", "AXSheet")), key=lambda n: -n["path"].count("/"))
+    for window in containers:
         prefix = window["path"] + "/"
         if any(n["path"].startswith(prefix) and "Export Keys…" in (n.get("title", "") + n.get("description", ""))
                for n in tree):
@@ -178,11 +179,12 @@ def settings_window_of(tree: List[Dict[str, Any]]) -> Optional[str]:
 
 
 def scope_of(tree: List[Dict[str, Any]], within: str) -> Optional[str]:
-    """The path a scope names in this one reading of the tree: "sheet" the first sheet, "settings" the Settings window,
+    """The path a scope names in this one reading of the tree: "sheet" the front sheet, "settings" Preferences,
     "" everything. Read afresh every time: a window that opens (macOS's password AutoFill list does, as w0) renumbers
     every window after it, so a path kept from an earlier reading can name another element."""
     if within == "sheet":
-        return next((n["path"] for n in tree if n["role"] == "AXSheet"), None)
+        sheets = [n["path"] for n in tree if n["role"] == "AXSheet"]
+        return max(sheets, key=lambda path: path.count("/"), default=None)
     if within == "settings":
         return settings_window_of(tree)
     return ""

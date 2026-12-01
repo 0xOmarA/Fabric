@@ -185,7 +185,7 @@ package enum SuiteDriverCommands {
             guard let folder = pictures else {
                 return Outcome(answer: .failed(64, "this socket writes no pictures"), then: nil)
             }
-            return Outcome(answer: SuitePicture.write(named: rest.first, of: application, into: folder), then: nil)
+            return Outcome(answer: SuitePicture.write(named: rest.first, of: application, into: folder, includingSheets: rest.dropFirst().first == "stack"), then: nil)
         case "clicks":
             // The presses and releases this copy received (`SuiteClicks`), for the driver to know its click arrived.
             return Outcome(answer: .done(SuiteClicks.counts.line), then: nil)

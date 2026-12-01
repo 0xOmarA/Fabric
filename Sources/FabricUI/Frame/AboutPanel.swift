@@ -2,19 +2,7 @@ package import AppKit
 internal import FabricComponents
 internal import FabricStrings
 
-/// Fabric › About Fabric: what AppKit's standard About panel shows (the app's icon, its name, its version with the
-/// build, its copyright), in a window Fabric builds, and Acknowledgements…, which opens the notices of what Fabric ships
-/// that others made (C-419). AppKit's own panel (`orderFrontStandardAboutPanel(_:)`) shows centred on the main display
-/// before anything could place it; Fabric's is centred on the display the run asks for before it shows
-/// (`WindowScreenPlacement.placeCentred(_:)`), as every window of the app is, and with no request it is centred where
-/// AppKit centres a window; so is the acknowledgements window.
-///
-/// ```swift
-/// let about = AboutPanel.window(AboutPanel.Lines(info: Bundle.main.infoDictionary ?? [:]), icon: NSApp.applicationIconImage) {
-///     AboutPanel.show($0, on: .process)
-/// }
-/// AboutPanel.show(about, on: .process)
-/// ```
+/// Fabric's About dialog and the acknowledgements dialog it opens.
 @MainActor
 package enum AboutPanel {
     /// The panel's texts.
@@ -34,9 +22,8 @@ package enum AboutPanel {
         }
     }
 
-    /// Fits the shared bundle identity inside a native closable reference window, Acknowledgements… under its lines,
-    /// whose window of notices `present` shows (`show(_:on:)` in the app).
-    package static func window(_ lines: Lines, icon: NSImage, present: @escaping @MainActor (NSWindow) -> Void) -> NSWindow {
+    /// Fits the shared bundle identity above the link whose notices `present` attaches.
+    package static func window(_ lines: Lines, icon: NSImage, present: @escaping @MainActor (SheetWindow) -> Void) -> SheetWindow {
         let opener = AboutAcknowledgementsOpener(present: present)
         let link = ContentLinkButton(title: L10n.aboutAcknowledgements(), font: FabricFont.AboutWindow.detail)
         link.target = opener
@@ -45,7 +32,8 @@ package enum AboutPanel {
             icon: icon, name: lines.name, version: lines.version, copyright: lines.copyright,
             nameFont: FabricFont.AboutWindow.name, detailFont: FabricFont.AboutWindow.detail,
             nameInk: FabricColor.color(.bodyText), detailInk: FabricColor.color(.metaText), accessory: link)
-        let window = ReferenceWindow.make(title: "", content: identity, size: identity.fittedSize, resizable: false)
+        let size = CGSize(width: identity.fittedSize.width + 64, height: identity.fittedSize.height + SettingsWindowMetrics.headerHeight)
+        let window = ReferenceDialog.make(title: L10n.menuAbout(), content: identity, size: size)
         openers[ObjectIdentifier(window)] = opener
         return window
     }
@@ -54,15 +42,8 @@ package enum AboutPanel {
     private static var openers: [ObjectIdentifier: AboutAcknowledgementsOpener] = [:]
 
     /// The acknowledgements window `about`'s link opened, if it did (tests read it back).
-    package static func acknowledgements(of about: NSWindow) -> NSWindow? {
+    package static func acknowledgements(of about: NSWindow) -> SheetWindow? {
         openers[ObjectIdentifier(about)]?.window
-    }
-
-    /// Centres `window` on the display `screen` asks for (`WindowScreenPlacement.placeCentred(_:)`), then makes it key
-    /// and orders it front.
-    package static func show(_ window: NSWindow, on screen: WindowScreenPlacement) {
-        screen.placeCentred(window)
-        window.makeKeyAndOrderFront(nil)
     }
 }
 
@@ -71,12 +52,12 @@ package enum AboutPanel {
 @MainActor
 final class AboutAcknowledgementsOpener: NSObject {
     /// Shows the window.
-    private let present: @MainActor (NSWindow) -> Void
+    private let present: @MainActor (SheetWindow) -> Void
     /// The window, once opened.
-    private(set) var window: NSWindow?
+    private(set) var window: SheetWindow?
 
     /// An opener whose window `present` shows.
-    init(present: @escaping @MainActor (NSWindow) -> Void) {
+    init(present: @escaping @MainActor (SheetWindow) -> Void) {
         self.present = present
     }
 
@@ -88,10 +69,11 @@ final class AboutAcknowledgementsOpener: NSObject {
     }
 
     /// The window of the notices.
-    private static func make() -> NSWindow {
+    private static func make() -> SheetWindow {
         let title = L10n.aboutAcknowledgementsTitle()
         let size = ReferenceWindow.sourceSize
-        let text = ReferenceTextView(text: AboutAcknowledgements.text, title: title, font: FabricFont.AboutWindow.detail, size: size)
-        return ReferenceWindow.make(title: title, content: text, size: size)
+        let inset = NSSize(width: SettingsWindowMetrics.leadingInset, height: SettingsWindowMetrics.top)
+        let text = ReferenceTextView(text: AboutAcknowledgements.text, title: title, font: FabricFont.AboutWindow.detail, size: size, inset: inset)
+        return ReferenceDialog.make(title: title, content: text, size: size)
     }
 }
