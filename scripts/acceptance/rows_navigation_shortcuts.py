@@ -1,4 +1,4 @@
-"""B54N drives five default Slack navigation shortcuts inside a test copy's window."""
+"""B54N drives default navigation shortcuts inside a test copy's window."""
 
 import backends
 import kit
@@ -27,7 +27,7 @@ def message_box(room: str) -> str:
     return "role=AXWindow"
 
 
-@row("B54N", "Slack navigation keys focus the switcher, travel through history, and open DMs and Mentions", unlocked=True)
+@row("B54N", "Navigation keys focus the switcher, travel through history, and open DMs and Activity", unlocked=True)
 def navigation_shortcuts(t: kit.Row) -> None:
     """Checks the destination, the search field's input, and each chosen navigation view."""
     server = t.server()
@@ -57,8 +57,14 @@ def navigation_shortcuts(t: kit.Row) -> None:
     app.wait_for("the DMs view", role="AXStaticText", label="Direct messages")
     t.note("Command-Shift-K opened DMs")
     press_keys(app, message_box(first), "cmd+shift+m")
-    app.wait_for("the account's empty Mentions view", role="AXStaticText", label="No Mentions")
-    t.note("Command-Shift-M opened Mentions")
+    app.wait_for("the Activity tab strip", role="AXTabGroup", exact="Activity views")
+    t.note("Command-Shift-M opened Activity")
+    press_keys(app, "role=AXTextField;label=fabric.toolbar.search", "ctrl+1")
+    t.wait("Control-1 returns Home", lambda: str((app.find(role="AXRadioButton", exact="Home") or {}).get("value")) == "1", 10)
+    press_keys(app, "role=AXWindow", "ctrl+2")
+    app.wait_for("Control-2 opened DMs", role="AXStaticText", label="Direct messages")
+    press_keys(app, "role=AXWindow", "ctrl+3")
+    app.wait_for("Control-3 opened Activity", role="AXTabGroup", exact="Activity views")
 
 
 def search_value(app: kit.App) -> str:

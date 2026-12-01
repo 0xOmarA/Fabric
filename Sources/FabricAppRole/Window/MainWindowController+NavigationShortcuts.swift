@@ -54,6 +54,9 @@ extension MainWindowController {
         register(NavigationShortcuts.showSpaces, enabled: \.hasNavigationSpaces) { $0.toggleWorkspaceSwitcher() }
         register(NavigationShortcuts.previousSpace, enabled: \.hasNavigationSpaces) { $0.stepSpace(by: -1) }
         register(NavigationShortcuts.nextSpace, enabled: \.hasNavigationSpaces) { $0.stepSpace(by: 1) }
+        register(WindowShortcuts.messagesScope, enabled: { $0.canPerform(.home) }) { $0.perform(.home) }
+        register(WindowShortcuts.peopleFilter, enabled: { $0.canPerform(.directMessages) }) { $0.perform(.directMessages) }
+        register(WindowShortcuts.activityInbox, enabled: { $0.canPerform(.activityInbox) }) { $0.perform(.activityInbox) }
         register(WindowShortcuts.mentionsFilter, enabled: { $0.canPerform(.activityInbox) }) { $0.showMentionsView() }
         for (offset, command) in NavigationShortcuts.railMovement {
             register(command, enabled: { $0.canPerform(.activityInbox) }) { $0.stepRailDestination(by: offset) }

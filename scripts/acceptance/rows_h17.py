@@ -1,5 +1,4 @@
-"""H17. From the search results, Home, DMs and Mentions leave search, and Back returns to the results (the owner's report,
-2026-11-18 evening). On develop 7edf042769 (18:23) each of the three leaves the results showing."""
+"""H17. Home, DMs and Activity leave search, and Back returns to the results."""
 
 from __future__ import annotations
 
@@ -14,15 +13,15 @@ import steps
 from kit import Fail, Row, row
 from search_rows import RESULTS, SORTS, label, message_cards, plain, results_table, setup
 
-@row("H17", "From the search results Home, DMs and Mentions leave search, and Back returns to the results", unlocked=True)
+@row("H17", "From the search results Home, DMs and Activity leave search, and Back returns to the results", unlocked=True)
 def h17(t: Row) -> None:
-    """Search for a word, then press each of the rail's Home, DMs and Mentions through Accessibility: the results go and
+    """Search for a word, then press each of the rail's Home, DMs and Activity through Accessibility: the results go and
     that view shows; Back (the window's toolbar) then brings the same results back."""
     app, alice, bob, room, tag, _ = setup(t)
     words = f"plan{tag}"
     bob.send_text(room, f"the {words} for the launch")
     problems: List[str] = []
-    for tab in ("Home", "DMs", "Mentions"):
+    for tab in ("Home", "DMs", "Activity"):
         h.open_results(t, app, words)
         t.wait(f"the results for “{words}”", lambda: message_cards(app.tree(), [words]), 30)
         radio = t.wait(f"the rail's {tab}", lambda: next((n for n in app.tree() if n["role"] == "AXRadioButton"
