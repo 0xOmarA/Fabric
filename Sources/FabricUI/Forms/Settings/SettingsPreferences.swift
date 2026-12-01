@@ -25,6 +25,16 @@ nonisolated package enum MediaCacheUse: Sendable, Hashable {
     case unreadable
 }
 
+/// The color mode of Fabric's interface.
+nonisolated package enum AppAppearancePreference: String, Sendable, CaseIterable {
+    /// Follow the Mac's current appearance.
+    case auto
+    /// Keep Fabric dark.
+    case dark
+    /// Keep Fabric light.
+    case light
+}
+
 /// The app-wide rows of Settings that live on this Mac and work today (3.24.7, 3.24.9, 3.24.10): their values, kept in
 /// the app's user defaults by the composition. The rows of the documents that nothing in the app follows yet (read
 /// receipts, joins and leaves, the Return key, formatting, View Source) are left out until they work, by the window's
@@ -32,6 +42,8 @@ nonisolated package enum MediaCacheUse: Sendable, Hashable {
 nonisolated package struct SettingsPreferenceValues: Sendable, Equatable {
     /// Accessibility › Allow animated images and emoji.
     package var animatedImagePreference: AnimatedImagePreference
+    /// Appearance › Color mode.
+    package var appearance: AppAppearancePreference
     /// Appearance › Text size: the step nearest the window's text size.
     package var textScale: TranscriptScale
     /// Messages & Media › Download pictures automatically, in bytes (0: never), for originals in every kind of room.
@@ -50,7 +62,7 @@ nonisolated package struct SettingsPreferenceValues: Sendable, Equatable {
     /// Values of their parts, with optional settings at their shipped choices.
     package init(
         textScale: TranscriptScale, downloadLimit: Int64, camera: String?, linkPreviews: LinkPreviewSettings = .standard, correctsSpelling: Bool = ComposerSpellingChoices.standard.correctsAutomatically,
-        animatedImagePreference: AnimatedImagePreference = .system
+        animatedImagePreference: AnimatedImagePreference = .system, appearance: AppAppearancePreference = .auto
     ) {
         self.textScale = textScale
         self.downloadLimit = downloadLimit
@@ -58,6 +70,7 @@ nonisolated package struct SettingsPreferenceValues: Sendable, Equatable {
         self.linkPreviews = linkPreviews
         self.correctsSpelling = correctsSpelling
         self.animatedImagePreference = animatedImagePreference
+        self.appearance = appearance
     }
 }
 

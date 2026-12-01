@@ -57,6 +57,8 @@ package struct InterfaceParts {
     package let sheets: any WindowSheets
     /// The window's own settings (the text size).
     package let preferences: any WindowPreferences
+    /// Applies the color mode to the running application. In-process tests can record the choice in isolation.
+    package var applyAppearance: (AppAppearancePreference) -> Void = { _ in }
     /// Whether the message boxes show the formatting bar (Aa, DESIGN.md 3.11.7): one choice for every box of every window
     /// built over these parts, read from `preferences` and kept there at each change, so a change in one window's box
     /// shows at once in every other window's and comes back after a relaunch.
@@ -222,6 +224,13 @@ package struct InterfaceParts {
             timeZone: .system, conversations: .standardDefaults(), echoClock: WallEchoClock(clock: TimeSourceInstantClock(time)),
             sounds: devices.alertSounds(), capture: devices.capture(), screen: screen, panels: panels, attention: attention, links: links.opener(), callSurfaces: devices.callSurfaces)
         parts.storedRowCap = storedRowCap
+        parts.applyAppearance = { mode in
+            NSApplication.shared.appearance = switch mode {
+            case .auto: nil
+            case .dark: NSAppearance(named: .darkAqua)
+            case .light: NSAppearance(named: .aqua)
+            }
+        }
         return parts
     }
 }

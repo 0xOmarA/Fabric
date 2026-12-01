@@ -112,9 +112,7 @@ nonisolated package enum SettingsLocalPanes {
     static let megabyte: Int64 = 1_048_576
 }
 
-/// Settings › Appearance (3.24.9): the theme (Aubergine, the default, or one the person brought in as a file, 2.7.6),
-/// then text size, Slack's select over the seven steps, with its example message. No colour mode or font menu; the
-/// conversation list's density is left out until the list follows it.
+/// Settings › Appearance (3.24.9): color mode, the sidebar theme and the transcript's text size with an example.
 struct AppearancePane: View {
     /// The app-wide rows.
     let model: SettingsLocalModel
@@ -124,7 +122,19 @@ struct AppearancePane: View {
     /// The pane.
     var body: some View {
         let values = model.values
+        let modes = AppAppearancePreference.allCases
         PrefsSectionStack {
+            PrefsSection(L10n.settingsColorMode(), description: L10n.settingsColorModeDescription()) {
+                SectionPopUpRow(
+                    label: L10n.settingsColorMode(), items: modes.map(Self.modeTitle),
+                    selection: Binding(
+                        get: { modes.firstIndex(of: model.values.appearance) ?? modes.startIndex },
+                        set: { index in
+                            guard modes.indices.contains(index) else { return }
+                            model.change { $0.appearance = modes[index] }
+                        }),
+                    help: nil)
+            }
             ThemeRows(model: themes)
             PrefsSection(LocalPaneCopy.textSize, description: LocalPaneCopy.textSizeDescription) {
                 PrefsTextSizeRow(
@@ -132,6 +142,15 @@ struct AppearancePane: View {
                     itemTitle: LocalPaneCopy.step)
                 PrefsExampleCard(SettingsCopy.example) { ExampleMessage(scale: values.textScale) }
             }
+        }
+    }
+
+    /// Names each option in the color mode menu.
+    private static func modeTitle(_ mode: AppAppearancePreference) -> String {
+        switch mode {
+        case .auto: L10n.settingsColorModeAuto()
+        case .dark: L10n.settingsColorModeDark()
+        case .light: L10n.settingsColorModeLight()
         }
     }
 }

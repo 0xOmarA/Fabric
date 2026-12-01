@@ -295,18 +295,23 @@ extension MainWindowController {
         return LinkPreviewReach.of(accounts, support: linkPreviewSource.support)
     }
 
-    /// The app-wide rows' values: the step nearest the window's text size, its download limit and the pinned camera.
+    /// The app-wide rows' values, including the step nearest the window's text size.
     private var settingsValues: SettingsPreferenceValues {
         let points = textLayout.style.textSize.points
         let scale = TranscriptScale.allCases.min { abs($0.bodyPointSize - points) < abs($1.bodyPointSize - points) } ?? .standard
         return SettingsPreferenceValues(
             textScale: scale, downloadLimit: downloadLimit.bytes, camera: parts.preferences.pinnedCamera, linkPreviews: linkPreviewSettings.settings,
-            correctsSpelling: parts.formatting.spelling.choices.correctsAutomatically, animatedImagePreference: parts.preferences.animatedImagePreference)
+            correctsSpelling: parts.formatting.spelling.choices.correctsAutomatically, animatedImagePreference: parts.preferences.animatedImagePreference,
+            appearance: parts.preferences.appearance)
     }
 
-    /// Keeps changes to the app-wide rows. The search engine takes effect at the next launch. Writing only changed
+    /// Keeps changes to the app-wide rows. Writing only changed
     /// rows keeps the text size set by View › Bigger when someone changes another setting.
     private func keepSettingsValues(from previous: SettingsPreferenceValues, to next: SettingsPreferenceValues) {
+        if previous.appearance != next.appearance {
+            parts.preferences.appearance = next.appearance
+            parts.applyAppearance(next.appearance)
+        }
         if previous.textScale != next.textScale, let size = try? TextSize(points: Double(next.textScale.bodyPointSize)) {
             applyTextSize(size)
         }

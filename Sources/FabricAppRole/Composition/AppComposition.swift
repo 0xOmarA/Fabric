@@ -172,6 +172,7 @@ package final class AppComposition {
         if let window {
             return window
         }
+        parts.applyAppearance(parts.preferences.appearance)
         Typeface.registerBundledFaces()
         let window = MainWindowController(parts: parts)
         window.openAccount = { [weak self] account in

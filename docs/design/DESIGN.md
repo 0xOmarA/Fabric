@@ -18024,9 +18024,8 @@ Changes of meaning, each settled by the owner's 2026-10-28 direction or by the p
 - Accounts are rows at the top of the pane list, one per signed-in account, in place of the Mail-style list inside an
   Accounts pane. Revision 2's + is the "Add Account…" row; its − is Sign Out… (or Remove Guest Account…) in the
   account's own form, which the form already had.
-- Appearance has no colour mode. Fabric follows the Mac's appearance, light or dark (ES 1.8.10). The owner asked for
-  both modes to be designed, not for a choice between them. One Aubergine theme ships and is the default; the theme
-  choice offers it and the themes the person brought in as files (2.7.6) [D41].
+- Appearance lets the user choose Auto, Dark or Light. Auto follows the Mac's appearance. The independent Theme
+  setting offers Aubergine and themes the person brought in as files (2.7.6) [D41].
 - Two rows that Fabric's documents define and revision 2 never drew are now drawn: "Format as you type" and
   "Markdown headings" (ES 1.7.7) in Advanced. (Storage's "Keep all encrypted history on this Mac" was removed on
   2026-11-23 with the eviction it governed.) The notification exceptions list (ES 1.8.11, "per-room rules") is drawn in Notifications.
@@ -19262,13 +19261,16 @@ Support….
 
 #### 3.24.9 Appearance
 
-Slack's Appearance pane gives the look (`preferences/026`, `preferences/027`, `preferences/028`); Fabric draws no font
-menu, no theme grid and no colour mode. Fabric follows the Mac's appearance, light or dark (ES 1.8.10): every window,
-sheet and the Dock menu take the system's appearance, and a change applies at once. One Aubergine theme ships and is
-the default (owner decision 22); the Theme section offers it and the themes the person brought in as files (2.7.6)
-[D41].
+Color mode sets Fabric's appearance. Auto follows the Mac (ES 1.8.10). Dark and Light apply the chosen mode to
+Fabric. The setting updates open windows immediately and is stored in the app's user defaults for the next launch.
+One Aubergine theme ships and is the default (owner decision 22). The Theme section offers it and the themes the
+person brought in as files (2.7.6) [D41].
 
 ```
+  Color mode
+  Auto follows your Mac’s appearance.
+  [ Auto                            v ]                              Auto, Dark, Light
+  ─────────────────────────────────────────────────────────────────────────────────
   Theme
   The colours of the window's frame and conversation list. Bring in a theme as a JSON file.
   Theme  [ Aubergine (default)              v ]
@@ -19663,7 +19665,7 @@ structure and against this section for everything else:
 | 3.24.c | In dark, is the window neutral graphite with no plum or pink anywhere outside the Appearance examples? |
 | 3.24.d | Is every section a bold title over left-aligned controls, with no right-aligned label column and no label ending in a colon, separated by full-measure hairlines? |
 | 3.24.e | Are lists bordered cards with a remove button on each row and one add button under the card, and empty lists one centred line in the card? |
-| 3.24.f | Is there no Fabric glass in the window, no theme grid (only Appearance's Theme pop-up of Aubergine and themes brought in), no colour mode choice, no font menu and nothing from Slack's excluded panes? |
+| 3.24.f | Is there no Fabric glass in the window, no theme grid (only Appearance's Theme pop-up of Aubergine and themes brought in), a color mode choice with Auto, Dark and Light, no font menu and nothing from Slack's excluded panes? |
 | 3.24.g | Are status lines one sentence with at most one button, banners only where 3.24 names them, and nothing red except destructive buttons in alerts? |
 | 3.24.h | Do the account header's tabs, the encryption card's rows and the Agents app section follow their drawings in order? |
 

@@ -223,6 +223,36 @@ struct SettingsCompositionTests {
         #expect(stored == 17)
     }
 
+    /// Applies the stored color mode at launch and changes it as soon as an Appearance option is chosen.
+    @Test func appearanceUsesTheStoredModeAndAppliesEachChange() async throws {
+        // Arrange
+        let defaults = try #require(UserDefaults(suiteName: try TestScratch.newDefaultsDomain(named: "appearance")))
+        let preferences = DefaultsWindowPreferences(defaults: defaults)
+        let first = preferences.appearance
+        preferences.appearance = .dark
+        let stored = DefaultsWindowPreferences(defaults: defaults).appearance
+        var applied: [AppAppearancePreference] = []
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            scene.preferences.appearance = stored
+            scene.parts.applyAppearance = { applied.append($0) }
+        }
+        open.window.openSettings(.appearance)
+        let local = try #require(open.window.settings?.panes.local)
+        let initial = local.values.appearance
+
+        // Act
+        local.change { $0.appearance = .light }
+        let light = open.scene.preferences.appearance
+        local.change { $0.appearance = .auto }
+        let auto = open.scene.preferences.appearance
+        await open.close()
+
+        // Assert
+        #expect(first == .auto && stored == .dark && initial == .dark)
+        #expect(light == .light && auto == .auto)
+        #expect(applied == [.dark, .light, .auto])
+    }
+
     /// Settings › Messages & Media's Clear Media Cache… asks first and, confirmed, deletes the opened accounts' cached
     /// files, then measures the cache again.
     @Test func clearMediaCacheAsksAndDeletesTheCachedFiles() async throws {

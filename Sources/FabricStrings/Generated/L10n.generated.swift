@@ -6297,6 +6297,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Settings pane list's row and pane title for the appearance of messages.
     case settingsPaneAppearance
 
+    /// Label for the app's light and dark appearance setting.
+    case settingsColorMode
+
+    /// Description of the Auto color mode.
+    case settingsColorModeDescription
+
+    /// The app follows macOS for its color mode.
+    case settingsColorModeAuto
+
+    /// The app stays dark.
+    case settingsColorModeDark
+
+    /// The app stays light.
+    case settingsColorModeLight
+
     /// Settings sidebar and title.
     case settingsPaneAccessibility
 
@@ -17315,6 +17330,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .settingsPaneAppearance:
             return L10nTemplate(segments: [
                 .literal("Appearance"),
+            ])
+        case .settingsColorMode:
+            return L10nTemplate(segments: [
+                .literal("Color mode"),
+            ])
+        case .settingsColorModeDescription:
+            return L10nTemplate(segments: [
+                .literal("Auto follows your Mac’s appearance."),
+            ])
+        case .settingsColorModeAuto:
+            return L10nTemplate(segments: [
+                .literal("Auto"),
+            ])
+        case .settingsColorModeDark:
+            return L10nTemplate(segments: [
+                .literal("Dark"),
+            ])
+        case .settingsColorModeLight:
+            return L10nTemplate(segments: [
+                .literal("Light"),
             ])
         case .settingsPaneAccessibility:
             return L10nTemplate(segments: [
@@ -37721,6 +37756,46 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func settingsPaneAppearance(resolver: L10nResolver = .main) -> String {
         resolver.render(.settingsPaneAppearance, arguments: [])
+    }
+
+    /// Label for the app's light and dark appearance setting.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsColorMode(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsColorMode, arguments: [])
+    }
+
+    /// Description of the Auto color mode.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsColorModeDescription(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsColorModeDescription, arguments: [])
+    }
+
+    /// The app follows macOS for its color mode.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsColorModeAuto(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsColorModeAuto, arguments: [])
+    }
+
+    /// The app stays dark.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsColorModeDark(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsColorModeDark, arguments: [])
+    }
+
+    /// The app stays light.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsColorModeLight(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsColorModeLight, arguments: [])
     }
 
     /// Settings sidebar and title.

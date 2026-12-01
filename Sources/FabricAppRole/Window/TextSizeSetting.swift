@@ -56,6 +56,8 @@ nonisolated package enum TextSizeStep: Sendable, Equatable {
 package protocol WindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportStore {
     /// Settings › Accessibility's autoplay choice.
     var animatedImagePreference: AnimatedImagePreference { get set }
+    /// The color mode used by the app across accounts.
+    var appearance: AppAppearancePreference { get set }
     /// The body text size of timelines.
     var textSize: TextSize { get set }
     /// Collapsed sidebar sections by account and scope, kept across launch.
@@ -133,6 +135,15 @@ package final class DefaultsWindowPreferences: WindowPreferences {
 
     /// The key of Settings › Accessibility's autoplay choice.
     private static let animatedImageKey = "FabricAnimatedImagePreference"
+
+    /// The key of Settings › Appearance's color mode.
+    private static let appearanceKey = "FabricAppearance"
+
+    /// The stored color mode, with Auto as the default for existing preferences.
+    package var appearance: AppAppearancePreference {
+        get { defaults.string(forKey: Self.appearanceKey).flatMap(AppAppearancePreference.init(rawValue:)) ?? .auto }
+        set { defaults.set(newValue.rawValue, forKey: Self.appearanceKey) }
+    }
 
     /// The key of the text size, in points.
     private static let textSizeKey = "FabricTextSize"
@@ -345,6 +356,8 @@ package final class MemoryWindowPreferences: WindowPreferences {
     package var sidebarCollapsedSections: [String: [String: [String]]] = [:]
     /// Settings › Accessibility's autoplay choice.
     package var animatedImagePreference = AnimatedImagePreference.system
+    /// Settings › Appearance's color mode.
+    package var appearance = AppAppearancePreference.auto
     /// The size.
     package var textSize: TextSize
     /// The right card's preferred width.
