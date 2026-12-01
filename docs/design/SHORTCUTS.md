@@ -43,8 +43,8 @@ the Slack 4.53.292 desktop menu and keyboard navigation guidance, checked 2026-1
 | ⌘[ | Go back in history | SAME | Go backward in conversation history. | ⌘[ |
 | ⌘] | Go forward in history | SAME | Go forward in conversation history. | ⌘] |
 | ⌃1 | Open the Home view | SAME | Open Fabric's Home view. | ⌃1, ⌃⌘1 |
-| ⌘⇧K | Browse DMs | MAPPED | Open Fabric's DMs view, the direct conversations list. | ⇧⌘K, ⌃⌘8 |
-| ⌘⇧M | Open the Activity view | MAPPED | Open Mentions, Fabric's view of activity directed at you. | ⇧⌘M, ⌃⌘9 |
+| ⌘⇧K | Browse DMs | MAPPED | Open Fabric's DMs view, the direct conversations list. | ⌃2, ⇧⌘K |
+| ⌘⇧M | Open the Activity view | SAME | Open the account's Activity inbox and restore its current view. | ⌃3, ⇧⌘M |
 | ⌃0 | Open the More View | NO FEATURE | Needs a More view for additional app destinations. | — |
 | ⌘⇧T | Open the Threads view | MAPPED | Show the current conversation's Threads tab. | ⇧⌘T |
 | ⌘⇧L | Browse channels | MAPPED | Open Browse Public Rooms for discoverable Matrix rooms. | ⇧⌘L |
@@ -84,9 +84,9 @@ the Slack 4.53.292 desktop menu and keyboard navigation guidance, checked 2026-1
 
 | Slack keys | Slack action | Answer | Fabric action or feature needed | Registry defaults |
 | --- | --- | --- | --- | --- |
-| ⌃Page up | Switch to the previous tab | MAPPED | Select the previous conversation tab. | ⌃Page Up |
-| ⌃Page down | Switch to the next tab | MAPPED | Select the next conversation tab. | ⌃Page Down |
-| ⌃[number] | Switch to a specific tab | MAPPED | Select a conversation tab by position. Control-1 already opens Home in the published list and needs a distinct focused-tab context. | ⌃1, ⌃2, ⌃3, ⌃4 |
+| ⌃Page up | Switch to the previous tab | MAPPED | Select the previous navigation destination. | ⌃Page Up |
+| ⌃Page down | Switch to the next tab | MAPPED | Select the next navigation destination. | ⌃Page Down |
+| ⌃[number] | Switch to a specific tab | MAPPED | The rail uses digits 1–3. Use the arrow keys in a focused conversation tab strip. | — |
 
 ## Take actions on messages
 
@@ -403,9 +403,11 @@ the Slack 4.53.292 desktop menu and keyboard navigation guidance, checked 2026-1
 | `navigation.filterTags` | sidebar | Unassigned |
 | `navigation.lastHome` | window | Unassigned |
 | `navigation.members` | window | Unassigned |
+| `navigation.nextTab` | window | Unassigned |
 | `navigation.notificationsMenu` | window | Unassigned |
 | `navigation.onlineVisibility` | window | Unassigned |
 | `navigation.ownProfile` | window | Unassigned |
+| `navigation.previousTab` | window | Unassigned |
 | `navigation.profileMenu` | window | Unassigned |
 | `navigation.sidebar.alerts` | sidebar | Unassigned |
 | `navigation.sidebar.block` | sidebar | Unassigned |
@@ -743,6 +745,7 @@ the Slack 4.53.292 desktop menu and keyboard navigation guidance, checked 2026-1
 | `window.jumpToLatest` | window | ⌘↓ |
 | `window.leaveConversation` | window | Unassigned |
 | `window.markAsRead` | windowOutsideComposer | ⇧⌘U |
+| `window.mentionsFilter` | window | Unassigned |
 | `window.moveToLowPriority` | window | Unassigned |
 | `window.newGroupOrRoom` | window | Unassigned |
 | `window.openLink` | window | Unassigned |

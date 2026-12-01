@@ -8655,3 +8655,170 @@
 
 /* The sidebar's notice when a space's conversations could not be read and the space has no name yet. */
 "roomListThisSpaceNotLoaded" = "This space’s conversations couldn’t be loaded. The list shows what you had open.";
+
+/* Activity inbox Title. */
+"activityInboxTitle" = "Activity";
+
+/* Activity inbox All. */
+"activityInboxAll" = "All";
+
+/* Activity inbox CaughtUp. */
+"activityInboxCaughtUp" = "All caught up";
+
+/* Activity inbox EmptyHint. */
+"activityInboxEmptyHint" = "New mentions, direct messages and thread replies will appear here.";
+
+/* Activity inbox NoMatches. */
+"activityInboxNoMatches" = "No matching activity";
+
+/* Activity inbox NoCleared. */
+"activityInboxNoCleared" = "No cleared notifications";
+
+/* Activity inbox LoadFailed. */
+"activityInboxLoadFailed" = "Couldn’t load activity";
+
+/* Activity inbox Invitation. */
+/* @args room:text */
+"activityInboxInvitation" = "Invitation to %1$@";
+
+/* Activity inbox Mention. */
+/* @args room:text */
+"activityInboxMention" = "Mention in %1$@";
+
+/* Activity inbox Thread. */
+/* @args room:text */
+"activityInboxThread" = "Thread in %1$@";
+
+/* Activity inbox Direct. */
+"activityInboxDirect" = "Direct message";
+
+/* Activity inbox Reaction. */
+/* @args room:text */
+"activityInboxReaction" = "Reaction in %1$@";
+
+/* Activity inbox Post. */
+/* @args room:text */
+"activityInboxPost" = "Post in %1$@";
+
+/* Activity inbox ReactionPreview. */
+/* @args emoji:text, message:text */
+"activityInboxReactionPreview" = "Reacted %1$@ to %2$@";
+
+/* Activity inbox Image. */
+"activityInboxImage" = "Image";
+
+/* Activity inbox Video. */
+"activityInboxVideo" = "Video";
+
+/* Activity inbox Audio. */
+"activityInboxAudio" = "Audio message";
+
+/* Activity inbox Sticker. */
+"activityInboxSticker" = "Sticker";
+
+/* Activity inbox Location. */
+"activityInboxLocation" = "Location";
+
+/* Activity inbox RoomPosts. */
+"activityInboxRoomPosts" = "Rooms set to all new posts";
+
+/* Activity inbox Reactions. */
+"activityInboxReactions" = "Reactions";
+
+/* Activity inbox Invitations. */
+"activityInboxInvitations" = "Invitations";
+
+/* Activity inbox Cleared. */
+"activityInboxCleared" = "Cleared items";
+
+/* Activity inbox Newest. */
+"activityInboxNewest" = "Newest first";
+
+/* Activity inbox Oldest. */
+"activityInboxOldest" = "Oldest first";
+
+/* Activity inbox NewWindow. */
+"activityInboxNewWindow" = "Open Activity in New Window";
+
+/* Activity inbox SaveView. */
+"activityInboxSaveView" = "Create a custom view";
+
+/* Activity inbox ViewName. */
+"activityInboxViewName" = "View name";
+
+/* Activity inbox Save. */
+"activityInboxSave" = "Save";
+
+/* Menu action for renaming the current custom Activity view. */
+"activityInboxRenameView" = "Rename This View";
+
+/* Menu action for deleting the current custom Activity view. */
+"activityInboxRemoveView" = "Delete This View";
+
+/* Inline validation below the name of a custom Activity view. */
+"activityInboxInvalidViewName" = "Choose a unique name between 1 and 60 characters.";
+
+/* Activity inbox Cancel. */
+"activityInboxCancel" = "Cancel";
+
+/* Activity inbox MarkRead. */
+"activityInboxMarkRead" = "Mark as Read";
+
+/* Activity inbox MarkUnread. */
+"activityInboxMarkUnread" = "Mark as Unread";
+
+/* Activity inbox Restore. */
+"activityInboxRestore" = "Restore";
+
+/* Activity inbox Clear. */
+"activityInboxClear" = "Clear";
+
+/* Activity inbox OpenHome. */
+"activityInboxOpenHome" = "Open in Home";
+
+/* Activity inbox Back. */
+"activityInboxBack" = "Back to Activity";
+
+/* Activity inbox Count. */
+/* @args count:int */
+"activityInboxCount" = "%1$d unread notifications";
+
+/* Activity inbox Detached. */
+/* @args account:text */
+"activityInboxDetached" = "Activity · %1$@";
+
+/* Activity inbox Sources. */
+"activityInboxSources" = "What to show in Activity";
+
+/* Activity inbox SourcesHint. */
+"activityInboxSourcesHint" = "Activity includes mentions, followed threads and reactions. These choices don’t change desktop alerts.";
+
+/* Activity inbox IncludeDirect. */
+"activityInboxIncludeDirect" = "Direct and group messages";
+
+/* Activity inbox IncludeRoomPosts. */
+"activityInboxIncludeRoomPosts" = "Rooms set to all new posts";
+
+/* Activity inbox CountThreads. */
+"activityInboxCountThreads" = "Count thread replies in the Activity badge";
+
+/* Activity inbox ShowRoomPosts. */
+"activityInboxShowRoomPosts" = "Show all new posts in Activity";
+
+/* Activity inbox FollowEveryThread. */
+"activityInboxFollowEveryThread" = "Follow every thread";
+
+/* Activity inbox FollowThread. */
+"activityInboxFollowThread" = "Get notified about new replies";
+
+/* Activity inbox UnfollowThread. */
+"activityInboxUnfollowThread" = "Turn off notifications for replies";
+
+/* A local inbox setting could not be saved. */
+"activityInboxSaveFailed" = "Fabric couldn’t save that Activity setting.";
+
+/* Move to the previous top-level navigation rail item. */
+"activityInboxPreviousDestination" = "Previous Navigation View";
+
+/* Move to the next top-level navigation rail item. */
+"activityInboxNextDestination" = "Next Navigation View";

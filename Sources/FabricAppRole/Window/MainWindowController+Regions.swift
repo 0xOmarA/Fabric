@@ -139,8 +139,8 @@ extension MainWindowController {
         let stops = (window as? ShellWindow)?.keyboardNavigation() ?? NSApp.isFullKeyboardAccessEnabled
         var targets: [FocusRegion: NSView] = [:]
         targets[.rail] = drawn(shell.rail.accountTile)
-        if let mentionsList {
-            targets[.list] = drawn(mentionsList.keyboardTarget)
+        if let activityInbox, session?.listView.tab == .mentions {
+            targets[.list] = drawn(activityInbox.keyboardTarget)
         } else if let session, let rows = drawn(session.list.table) {
             targets[.list] = stops ? drawn(session.list.header.filter).flatMap(Self.takingFocus) ?? rows : rows
             targets[.sidebarDivider] = drawn(shell.sidebarDivider)

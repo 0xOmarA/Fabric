@@ -117,7 +117,7 @@ nonisolated package enum MenuLayout {
         } + [
             .item(WindowShortcuts.unreadFilter.menuItem),
             .item(WindowShortcuts.peopleFilter.menuItem),
-            .item(WindowShortcuts.mentionsFilter.menuItem),
+            .item(WindowShortcuts.activityInbox.menuItem),
             .item(NavigationShortcuts.allUnreads.menuItem),
             .accounts,
             .separator,

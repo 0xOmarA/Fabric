@@ -191,7 +191,7 @@ nonisolated package enum WindowShortcuts {
 
     /// menuMessagesScope command.
     package static let messagesScope = ShortcutCommand(
-        "window.messagesScope", title: .key(.menuMessagesScope), keys: [MenuKeyEquivalent("1", [.control]), MenuKeyEquivalent("1", [.command, .control])], scope: .windowOutsideConversationTabs, slackRows: [29],
+        "window.messagesScope", title: .key(.menuMessagesScope), keys: [MenuKeyEquivalent("1", [.control]), MenuKeyEquivalent("1", [.command, .control])], scope: .window, slackRows: [29],
         action: .fabric(.showMessagesScope, tag: 0), trace: .feature("Spaces"))
 
     /// menuUnreadFilter command.
@@ -201,13 +201,18 @@ nonisolated package enum WindowShortcuts {
 
     /// menuPeopleFilter command.
     package static let peopleFilter = ShortcutCommand(
-        "window.peopleFilter", title: .key(.menuPeopleFilter), keys: [MenuKeyEquivalent("k", [.command, .shift]), MenuKeyEquivalent("8", [.command, .control])], slackRows: [30],
+        "window.peopleFilter", title: .key(.menuPeopleFilter), keys: [MenuKeyEquivalent("2", [.control]), MenuKeyEquivalent("k", [.command, .shift])], slackRows: [30],
         action: .fabric(.showPeople, tag: 0), trace: .feature("Direct messages, New Message"))
 
     /// menuMentionsFilter command.
     package static let mentionsFilter = ShortcutCommand(
-        "window.mentionsFilter", title: .key(.menuMentionsFilter), keys: [MenuKeyEquivalent("m", [.command, .shift]), MenuKeyEquivalent("9", [.command, .control])], slackRows: [31],
+        "window.mentionsFilter", title: .key(.menuMentionsFilter), keys: [],
         action: .fabric(.showMentions, tag: 0), trace: .feature("Mentions list"))
+
+    /// The top-level Activity inbox and its two factory openers.
+    package static let activityInbox = ShortcutCommand(
+        "window.activityInbox", title: .key(.activityInboxTitle), keys: [MenuKeyEquivalent("3", [.control]), MenuKeyEquivalent("m", [.command, .shift])],
+        slackRows: [31], action: .fabric(.showActivity, tag: 0), trace: .feature("Activity inbox"))
 
     /// menuThreads command.
     package static let threads = ShortcutCommand(
@@ -441,7 +446,7 @@ nonisolated package enum WindowShortcuts {
         showSpelling, checkDocument, checkSpellingWhileTyping,
         checkGrammar, correctSpelling, showSubstitutions, smartCopyPaste, smartQuotes, smartDashes, smartLinks, textReplacement,
         startSpeaking, stopSpeaking, emojiAndSymbols, showSidebar, showDetails, messagesScope, unreadFilter, peopleFilter,
-        mentionsFilter, threads, showJoinsAndLeaves, bigger, smaller, actualSize, enterFullScreen, replyEllipsis,
+        activityInbox, mentionsFilter, threads, showJoinsAndLeaves, bigger, smaller, actualSize, enterFullScreen, replyEllipsis,
         replyInThreadEllipsis, tapback, markAsRead, hideAlerts, pin, moveToLowPriority, copyConversationLink,
         startVideoCall, startVoiceCall, shareMyScreen, nextConversation, previousConversation, nextUnread, previousUnread,
         firstUnpinned, jumpToLatest, jumpToDate, back, forward, verify, leaveConversation, forgetConversation,

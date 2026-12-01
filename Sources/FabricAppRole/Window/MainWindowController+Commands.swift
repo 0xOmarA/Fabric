@@ -64,10 +64,10 @@ extension MainWindowController: MenuCommandHandling {
             session != nil && lockedSlots.state == .active
         case .search:
             session != nil && lockedSlots.state == .active && search?.isOpen != true
-        case .searchAllRooms, .home, .directMessages, .mentions, .allUnreads:
+        case .searchAllRooms, .home, .directMessages, .mentions, .activityInbox, .allUnreads:
             session != nil && lockedSlots.state == .active
         case .findInConversation:
-            session?.shownRoom != nil && lockedSlots.state == .active && conversationHasMessages
+            lockedSlots.state == .active && (showsActivityFeedOnly || (session?.shownRoom != nil && conversationHasMessages))
         case .toggleInspector:
             offersDetails && lockedSlots.state == .active
         case .roomInfo:
@@ -90,7 +90,7 @@ extension MainWindowController: MenuCommandHandling {
         case .actualSize:
             MediaViewer.showing(in: window).map(\.canShowActualSize) ?? (textLayout.style.textSize != .standard)
         case .back:
-            lockedSlots.state == .active && (roomBrowser != nil || searchCanStep(.back) || (!searchHoldsHistory && history.canStep(.back)))
+            lockedSlots.state == .active && (activitySourceShown || roomBrowser != nil || searchCanStep(.back) || (!searchHoldsHistory && history.canStep(.back)))
         case .forward:
             lockedSlots.state == .active && (searchCanStep(.forward) || (!searchHoldsHistory && history.canStep(.forward)))
         case .previousRoom:
@@ -144,10 +144,12 @@ extension MainWindowController: MenuCommandHandling {
             focus.focus(.searchField)
             searchField.noteFocus()
             searchField.driver.removeConversationScope()
-        case .findInConversation: findInConversation()
+        case .findInConversation:
+            if showsActivityFeedOnly { activityInbox?.searchFeed() } else { findInConversation() }
         case .home: session?.chooseScope(.all)
         case .directMessages: session?.chooseView(.directMessages)
         case .mentions: showMentionsView()
+        case .activityInbox: showActivityView()
         case .allUnreads: toggleUnreadsView()
         case .toggleInspector: toggleDetails()
         case .togglePin: togglePin()
@@ -180,6 +182,7 @@ extension MainWindowController: MenuCommandHandling {
             } else {
                 applyTextSize(.standard)
             }
+        case .back where returnFromActivityDetail(): break
         case .back where leaveRoomBrowserPage(): break
         case .back where stepSearch(.back): break
         case .back: step(.back)
@@ -792,6 +795,7 @@ extension MainWindowController: MenuCommandHandling {
     func applyTextSize(_ size: TextSize) {
         parts.preferences.textSize = size
         textLayout.restyle(.transcript(textSize: size, appearance: textLayout.style.appearance))
+        refreshActivityStyle()
         pane.composerSurface.setTextSize(size.points)
         threadCard.composerSurface.setTextSize(size.points)
         pane.inlineEditor?.composer.textView.setTextSize(size.points)

@@ -412,7 +412,7 @@ package final class AccountSession {
     /// conversations waiting while none is open: the card counts them and offers View Unreads, opening none by itself
     /// (A61; the launch opens no conversation the person did not choose).
     private func updateFirstConversationCard() {
-        guard drawsInWindow, shownRoom == nil else {
+        guard drawsInWindow, shownRoom == nil, listView.tab != .mentions else {
             waitingUnreadCount = nil
             return
         }

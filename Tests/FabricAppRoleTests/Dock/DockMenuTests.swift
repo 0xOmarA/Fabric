@@ -5,8 +5,7 @@ import Foundation
 import Testing
 import FabricTestScratchTesting
 
-/// The Dock menu as built from its facts (DESIGN.md 3.28.2, 3.28.3): the order of its sections, the accounts' submenu,
-/// the Not Delivered section, the temporary states and what VoiceOver reads from each item.
+/// The Dock menu's Not Delivered section, temporary states and VoiceOver announcements.
 @MainActor
 struct DockMenuTests {
     /// The first account.
@@ -18,42 +17,23 @@ struct DockMenuTests {
     /// The second account's user.
     static let ada = try! UserId("@ada:work.example")
 
-    /// One account: the Mentions header, its conversations newest first and at most five, Show All Mentions in the
-    /// section above the separator, then New Message; with two accounts Show All Mentions is a submenu of both accounts
-    /// in the account menu's order, each with its user ID as subtitle and no checkmark, and each conversation carries
-    /// its account's name.
-    @Test func dockMenuOrdersMentionsShowAllThenNewMessage() throws {
+    /// Highlights are available in Activity and do not populate the Dock menu, even across accounts.
+    @Test func highlightsDoNotCreateADockMenuSection() {
         // Arrange
-        let mentions = (0..<7).map { index in Self.conversation(Self.personal, "Room \(index)", recency: Int64(index)) }
-        let one = DockMenuFacts(accounts: [Self.account(Self.personal, Self.me, "Omar", mentions: mentions)], newMessageEnabled: true)
-        let two = DockMenuFacts(
+        let facts = DockMenuFacts(
             accounts: [
                 Self.account(Self.personal, Self.me, "Omar", mentions: [Self.conversation(Self.personal, "Book Club", recency: 10)]),
                 Self.account(Self.work, Self.ada, "Ada", mentions: [Self.conversation(Self.work, "Design", recency: 20)]),
             ], newMessageEnabled: true)
-
         // Act
-        let single = Self.menu(one)
-        let several = Self.menu(two)
+        let titles = Self.titles(Self.menu(facts))
 
         // Assert
-        #expect(
-            Self.titles(single) == [
-                "[Mentions]", "Room 6", "Room 5", "Room 4", "Room 3", "Room 2", "Show All Mentions", "---", "New Message",
-            ])
-        #expect(single.items.allSatisfy { $0.image == nil && $0.state == .off })
-        #expect(Self.titles(several) == ["[Mentions]", "Design", "Book Club", "Show All Mentions", "---", "New Message"])
-        #expect(try checked(1, of: several.items, "the Dock menu").subtitle == "Ada" && checked(2, of: several.items, "the Dock menu").subtitle == "Omar")
-        let submenu = try checked(3, of: several.items, "the Dock menu").submenu
-        #expect(submenu?.items.map(\.title) == ["Omar", "Ada"])
-        #expect(submenu?.items.map(\.subtitle) == ["@me:example.org", "@ada:work.example"])
-        #expect(submenu?.items.allSatisfy { $0.state == .off && $0.isEnabled } == true)
+        #expect(titles == ["New Message"])
     }
 
     /// While a readable account holds an undelivered message the menu starts with the "Not Delivered" header and up to
-    /// five such conversations, newest failure first, then a separator before "Mentions"; with none it is absent. A
-    /// locked account and one whose store cannot be read list neither section's conversations, and their Show All
-    /// Mentions entry is disabled, not removed, while the others' are unaffected.
+    /// five conversations with the newest failures first, followed by New Message. Unavailable accounts are omitted.
     @Test func notDeliveredSectionAndTemporaryStatesFollowTheFacts() throws {
         // Arrange
         let failed = (0..<6).map { index in Self.conversation(Self.personal, "Failed \(index)", recency: Int64(index)) }
@@ -80,14 +60,12 @@ struct DockMenuTests {
         // Assert
         #expect(
             Self.titles(menu) == [
-                "[Not Delivered]", "Failed 5", "Failed 4", "Failed 3", "Failed 2", "Failed 1", "---", "[Mentions]", "Show All Mentions", "---",
-                "New Message",
+                "[Not Delivered]", "Failed 5", "Failed 4", "Failed 3", "Failed 2", "Failed 1", "---", "New Message",
             ])
         #expect(try checked(1, of: menu.items, "the Dock menu").subtitle == "Omar")
-        #expect(try checked(8, of: menu.items, "the Dock menu").submenu?.items.map(\.isEnabled) == [true, false])
-        #expect(Self.titles(single) == ["[Mentions]", "Show All Mentions", "---", "New Message"])
-        #expect(try checked(1, of: single.items, "the Dock menu").isEnabled == false && checked(3, of: single.items, "the Dock menu").isEnabled == false)
-        #expect(Self.titles(none) == ["[Mentions]", "Show All Mentions", "---", "New Message"])
+        #expect(Self.titles(single) == ["New Message"])
+        #expect(try checked(0, of: single.items, "the Dock menu").isEnabled == false)
+        #expect(Self.titles(none) == ["New Message"])
     }
 
     /// Across accounts the Not Delivered section is newest failure first by the Dock read that first showed each
@@ -170,59 +148,22 @@ struct DockMenuTests {
         #expect(Self.notDelivered(read) == ["Mine 0", "Work 0", "Mine 1", "Work 1", "Mine 2"])
     }
 
-    /// VoiceOver reads the headers, each conversation's name then its account with several accounts ("Book Club,
-    /// Personal"), "Show All Mentions, menu" with several accounts then each account's name, and a disabled entry as
-    /// dimmed; with one account no conversation names an account.
+    /// VoiceOver announces a failed conversation and its account in a menu covering multiple accounts.
     @Test func dockMenuItemsAreAnnounced() {
         // Arrange
-        let one = DockMenuFacts(
-            accounts: [
-                Self.account(
-                    Self.personal, Self.me, "Personal", mentions: [Self.conversation(Self.personal, "Book Club", recency: 1)],
-                    undelivered: [Self.conversation(Self.personal, "Family", recency: 1)])
-            ], newMessageEnabled: false)
-        let two = DockMenuFacts(
-            accounts: [
-                Self.account(Self.personal, Self.me, "Personal", mentions: [Self.conversation(Self.personal, "Book Club", recency: 1)]),
-                DockAccount(key: Self.work, user: Self.ada, name: "Work", standing: .locked, mentions: [], undelivered: []),
-            ], newMessageEnabled: true)
+        let undelivered = [Self.conversation(Self.personal, "Family", recency: 1)]
+        let personal = Self.account(Self.personal, Self.me, "Personal", undelivered: undelivered)
+        let several = DockAccount(key: Self.work, user: Self.ada, name: "Work", standing: .locked, mentions: [], undelivered: [])
+        let one = DockMenuFacts(accounts: [personal], newMessageEnabled: false)
+        let two = DockMenuFacts(accounts: [personal, several], newMessageEnabled: true)
 
         // Act
         let single = Self.menu(one).items.filter { !$0.isSeparatorItem }.map(DockMenuAnnouncement.text)
-        let severalMenu = Self.menu(two)
-        let several = severalMenu.items.filter { !$0.isSeparatorItem }.map(DockMenuAnnouncement.text)
-        let accounts = severalMenu.items.first { $0.hasSubmenu }?.submenu?.items.map(DockMenuAnnouncement.text)
+        let multiple = Self.menu(two).items.filter { !$0.isSeparatorItem }.map(DockMenuAnnouncement.text)
 
         // Assert
-        #expect(single == ["Not Delivered", "Family", "Mentions", "Book Club", "Show All Mentions", "New Message, dimmed"])
-        #expect(several == ["Mentions", "Book Club, Personal", "Show All Mentions, menu", "New Message"])
-        #expect(accounts == ["Personal, @me:example.org", "Work, Locked, dimmed"])
-    }
-
-    /// Show All Mentions names each account once (C-222): a display name over its user ID, a nameless account by its ID
-    /// alone, and an account that cannot be chosen by its ID over why, Locked or not readable now, dimmed.
-    @Test func showAllMentionsNamesEachAccountOnceAndSaysWhyOneIsDimmed() throws {
-        // Arrange
-        let third = try AccountKey("11111111111111111111111111111111")
-        let fourth = try AccountKey("22222222222222222222222222222222")
-        let lee = try UserId("@lee:example.org")
-        let kim = try UserId("@kim:example.org")
-        let facts = DockMenuFacts(
-            accounts: [
-                Self.account(Self.personal, Self.me, "Personal"),
-                Self.account(Self.work, Self.ada, Self.ada.rawValue),
-                DockAccount(key: third, user: lee, name: lee.rawValue, standing: .locked, mentions: [], undelivered: []),
-                DockAccount(key: fourth, user: kim, name: kim.rawValue, standing: .storeUnavailable, mentions: [], undelivered: []),
-            ], newMessageEnabled: true)
-
-        // Act
-        let accounts = Self.menu(facts).items.first { $0.hasSubmenu }?.submenu?.items.map(DockMenuAnnouncement.text)
-
-        // Assert
-        #expect(accounts == [
-            "Personal, @me:example.org", "@ada:work.example", "@lee:example.org, Locked, dimmed",
-            "@kim:example.org, Can't be read right now, dimmed",
-        ])
+        #expect(single == ["Not Delivered", "Family", "New Message, dimmed"])
+        #expect(multiple == ["Not Delivered", "Family, Personal", "New Message"])
     }
 
     /// With no account signed in the Mentions section is absent: New Message alone, disabled.

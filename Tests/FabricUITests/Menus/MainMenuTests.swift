@@ -54,7 +54,7 @@ struct MainMenuTests {
                 "Messages",
             ] + (1...9).map { "Space \($0)" } + [
                 "Unread", "People",
-                "Mentions", "All Unreads", "Threads",
+                "Activity", "All Unreads", "Threads",
                 "Show Joins and Leaves", "Bigger", "Smaller",
                 "Actual Size", "Enter Full Screen",
             ]

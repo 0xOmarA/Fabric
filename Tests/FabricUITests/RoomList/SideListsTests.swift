@@ -1,5 +1,6 @@
 import AppKit
 import FabricCore
+import FabricNotify
 import FabricPresentation
 import FabricProtocol
 import FabricSearch
@@ -236,49 +237,39 @@ struct SideListsTests {
         ])
     }
 
-    /// The rail's Mentions count (DESIGN.md 3.5.3) never holds up the first frame: the region's first frame shows the
-    /// spaces while the count is still unknown, its query not yet started; at the frames after it the count arrives,
-    /// counting the rooms with a mention and leaving out the one whose alerts are hidden.
-    @Test func mentionsCountArrivesAfterTheFirstFrameWithoutHoldingItUp() async throws {
+    /// Activity starts its badge query after the first frame and reports the eligible invitation once it answers.
+    @Test func activityCountArrivesAfterTheFirstFrameWithoutHoldingItUp() async throws {
         // Arrange
         let store = try await ListsStore.make()
-        let id = { (name: String) in try RoomId("!\(name):example.org") }
-        let space = try id("space"), m1 = try id("m1"), m2 = try id("m2"), q1 = try id("q1"), plain = try id("plain")
-        let alice = [ListsStore.alice]
-        try await store.joinAll(
-            [m1, m2, q1, plain].map { ListsRoom(room: $0, name: $0.rawValue, members: alice) } + [
-                ListsRoom(room: space, name: "Space", kind: .space, children: [m1])
-            ])
-        try await store.syncGlobalAccountData(
-            type: "m.push_rules", content: #"{"global":{"room":[{"rule_id":"!q1:example.org","default":false,"enabled":true,"actions":[]}]}}"#)
-        let mention = #"{"msgtype":"m.text","body":"look","m.mentions":{"user_ids":["@me:example.org"]}}"#
-        try await store.sync([
-            ListsMessage("$m1", in: m1, from: ListsStore.alice, type: "m.room.message", content: mention, at: 1_700_000_100_000),
-            ListsMessage("$m2", in: m2, from: ListsStore.alice, type: "m.room.message", content: mention, at: 1_700_000_100_000),
-            ListsMessage("$q1", in: q1, from: ListsStore.alice, type: "m.room.message", content: mention, at: 1_700_000_100_000),
-            ListsMessage("$p1", in: plain, body: "plain"),
-        ])
+        let space = try RoomId("!space:example.org")
+        let invited = try RoomId("!invited:example.org")
+        try await store.joinAll([ListsRoom(room: space, name: "Space", kind: .space)])
+        try await store.invite(invited, stripped: [])
+        _ = try await store.writer.write(.commandImport(TraceID.random()), context: store.context) { txn throws(StoreFailure) in
+            guard case .interned(let row) = try txn.lookup(invited) else { return }
+            try txn.execute(SeedActivityInvite.one, Parameters(row.value, ActivityReasons.invitation.rawValue), effect: .bookkeeping)
+        }
         let frames = HandFrameSource()
         let scheduler = FrameScheduler(source: frames)
         let rail = SpacesRailViewController(
             scheduler: scheduler, reader: store.readers, feed: store.feed, locale: Locale(identifier: "en_US_POSIX"), account: ListsStore.me, choose: { _ in })
-        var heard: [Int?] = []
-        rail.mentionedRoomsChanged = { heard.append($0) }
+        var heard: [ActivityBadge] = []
+        rail.activityBadgeChanged = { heard.append($0) }
         let window = Self.window(for: rail)
 
         // Act
         await frames.run { rail.displayed.count == 1 }
-        let atFirstFrame = (spaces: rail.displayed.map(\.id), count: rail.mentionedRooms, heard: heard)
-        await frames.run { rail.mentionedRooms != nil && scheduler.state == .paused }
-        let afterwards = rail.mentionedRooms
+        let firstBadge = rail.activityBadge
+        let firstSpaces = rail.displayed.map(\.id)
+        let firstNotifications = heard
+        await frames.run { rail.activityBadge == .count(1) && scheduler.state == .paused }
         window.close()
         await store.release()
 
         // Assert
-        #expect(atFirstFrame.spaces == [space])
-        #expect(atFirstFrame.count == nil && atFirstFrame.heard.isEmpty)
-        #expect(afterwards == 2)
-        #expect(heard == [2])
+        #expect(firstSpaces == [space])
+        #expect(firstBadge == .none && firstNotifications.isEmpty)
+        #expect(heard == [.count(1)])
     }
 
     /// The foot of the rail's space region (the lead's decision of 2026-11-13): while more spaces follow than fit, the
@@ -765,4 +756,23 @@ struct SideListsTests {
 struct IgnoredMemberLoading: MemberListLoading {
     /// Does nothing.
     func loadAllMembers(of room: RoomId) async {}
+}
+
+/// Seeds only the projected occurrence so this test measures the rail's first-frame scheduling.
+private enum SeedActivityInvite: StoreStatement {
+    /// The invited room and reason bit.
+    typealias Bindings = Parameters<Int64, Int64>
+    /// The seed statement.
+    case one
+    /// Projection owner.
+    var module: SchemaModuleID { .notify }
+    /// Gives the seed the invitation's real membership epoch.
+    var sql: StaticString {
+        """
+        INSERT INTO activity_occurrence
+          (occurrence_id, room_nid, reasons, origin_ts, group_key, membership_epoch, initially_unread)
+        SELECT 'invite', room_nid, ?2, 1, 'invite', membership_epoch, 1 FROM room_meta
+        WHERE room_nid = ?1
+        """
+    }
 }

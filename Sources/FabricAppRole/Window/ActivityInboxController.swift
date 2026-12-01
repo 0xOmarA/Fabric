@@ -1,0 +1,687 @@
+internal import AppKit
+internal import FabricComponents
+internal import FabricCore
+internal import FabricNotify
+internal import FabricPresentation
+internal import FabricRuntime
+internal import FabricStore
+internal import FabricStrings
+internal import FabricSync
+internal import FabricUI
+internal import FabricWork
+
+/// One window's inbox query and selection. The reader and local commands are bound to the session's account.
+final class ActivityInboxController: NSViewController {
+    private weak var session: AccountSession?
+    private let inbox: ActivityInbox
+    private let feed = ActivityFeedPane()
+    private let tasks: ModelTasks
+    private var selected = "all"
+    private var query = ActivityQuery()
+    private var search = ""
+    private var density = ActivityFeedDensity.detailed
+    private var revision = 0
+    private var reading: ModelTask?
+    private var following: ModelTask?
+    private var page: ActivityPage?
+    private var groups: [ActivityGroup] = []
+    private var checked: [String: Set<String>] = [:]
+    private var allChecked: Set<String>?
+    private var opened: String?
+    private var failure = false
+    private var loadingMore = false
+    private var popover: CardPopover?
+    private var activationAnchor: String?
+    /// Saved definitions are refreshed from the account store. Search and selection stay with this window.
+    private var views: [String: ActivitySavedView] = [:]
+    private var savedOrder: [String] = []
+    private var portraitRequests: [MxcUri: () -> Void] = [:]
+    private var portraits: [MxcUri: NSImage] = [:]
+
+    var openTarget: (ActivityGroup, Bool) -> Void = { _, _ in }
+    var showSettings: () -> Void = {}
+    var detach: () -> Void = {}
+    var keyboardTarget: NSView { feed.keyboardTarget }
+
+    init(session: AccountSession) {
+        self.session = session
+        tasks = ModelTasks(census: session.surface.feed.census)
+        inbox = ActivityInbox(account: session.surface.key, user: session.surface.account.userId,
+                              plaintext: DecryptedRelationPlaintext(), vocabulary: AppProcess.vocabulary)
+        super.init(nibName: nil, bundle: nil)
+        feed.onAction = { [weak self] action in self?.perform(action) }
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func loadView() {
+        view = feed
+        render()
+    }
+
+    /// The old command and saved route join the same inbox with the Mentions predicate.
+    func chooseMentions() {
+        if views["mentions"]?.hidden == true {
+            select("all")
+            query.types = .mentions
+            changedQuery()
+        } else {
+            select("mentions")
+        }
+    }
+
+    func resume() {
+        guard following == nil, let session, session.ui.isLive else { return }
+        let subscription = session.surface.feed.subscribe([.activityInbox, .membership, .summary, .accountData, .trust, .redactions])
+        refresh()
+        following = tasks.spawnCancellable { [weak self] in
+            for await _ in subscription.wakeups {
+                _ = subscription.drain()
+                self?.refresh()
+                guard self != nil else { break }
+            }
+        }
+    }
+
+    func pause() {
+        revision += 1
+        following?.cancel()
+        following = nil
+        reading?.cancel()
+        reading = nil
+        popover?.close()
+        popover = nil
+        for cancel in portraitRequests.values { cancel() }
+        portraitRequests.removeAll()
+        portraits.removeAll()
+    }
+
+    func lock() {
+        pause()
+        page = nil
+        groups = []
+        opened = nil
+        checked = [:]
+        allChecked = nil
+        views.removeAll()
+        savedOrder.removeAll()
+        render()
+    }
+
+    func focusRows() {
+        FormKit.window(of: view)?.makeFirstResponder(keyboardTarget)
+        if let activationAnchor { feed.focusRow(activationAnchor) }
+    }
+
+    func searchFeed() { feed.focusSearch() }
+
+    func updateStyle(contrast: ContrastSetting, textScale: CGFloat) {
+        feed.updateStyle(.fabric(contrast: contrast, textScale: textScale))
+    }
+
+    func detailClosed() {
+        opened = nil
+        render()
+    }
+
+    private func refresh(more: Bool = false) {
+        guard let session, session.ui.isLive else { return }
+        revision += 1
+        let read = revision
+        let reader = session.surface.readers
+        let inbox = inbox
+        var query = effectiveQuery
+        if more { query.after = page?.more }
+        let request = query
+        reading?.cancel()
+        reading = tasks.spawnCancellable { [weak self, weak session] in
+            do {
+                let (page, saved) = try await reader.read { snapshot throws(StoreFailure) in
+                    (try inbox.read(request, in: snapshot), try ActivitySavedView.read(in: snapshot))
+                }.value
+                guard let self, let session, session.ui.isLive, !Task.isCancelled, read == self.revision else { return }
+                self.applySavedViews(saved)
+                guard read == self.revision else { return }
+                self.page = page
+                let earlier = Set(self.groups.map(\.id))
+                self.groups = more ? self.groups + page.groups.filter { !earlier.contains($0.id) } : page.groups
+                self.failure = false
+                self.loadingMore = false
+                self.followPortraits(for: session)
+                self.render()
+            } catch {
+                guard let self, !Task.isCancelled, read == self.revision else { return }
+                self.failure = true
+                self.loadingMore = false
+                self.render()
+            }
+        }
+    }
+
+    /// Reconciles definitions from this or another window without replacing a window's incidental filter choices.
+    private func applySavedViews(_ saved: [ActivitySavedView]) {
+        let previousSort = views[selected]?.query.oldestFirst
+        views = Dictionary(uniqueKeysWithValues: saved.map { ($0.id, $0) })
+        savedOrder = saved.map(\.id).filter { !ActivityInboxMetrics.builtInViews.contains($0) }
+        if selected != "all", views[selected]?.hidden == true || (!ActivityInboxMetrics.builtInViews.contains(selected) && views[selected] == nil) {
+            select("all")
+        } else if let preference = views[selected] {
+            density = preference.dense ? .dense : .detailed
+            if preference.query.oldestFirst != previousSort, preference.query.oldestFirst != query.oldestFirst {
+                query.oldestFirst = preference.query.oldestFirst
+                changedQuery()
+            }
+        }
+    }
+
+    /// Requests only portraits of loaded, accessible rows, releasing them when filters change or the feed closes.
+    private func followPortraits(for session: AccountSession) {
+        let visible = Set(groups.compactMap(\.preview.avatar))
+        for address in portraitRequests.keys where !visible.contains(address) {
+            portraitRequests.removeValue(forKey: address)?()
+            portraits.removeValue(forKey: address)
+        }
+        for address in visible where portraitRequests[address] == nil {
+            portraitRequests[address] = session.avatars.requestPicture(address, pixels: ActivityInboxMetrics.portraitPixels) { [weak self] state in
+                guard let self, case .ready(let portrait) = state else { return }
+                self.portraits[address] = NSImage(cgImage: portrait, size: .zero)
+                self.render()
+            }
+        }
+    }
+
+    private var effectiveQuery: ActivityQuery {
+        var effective = query
+        let base = baseline(of: selected)
+        if !base.types.isEmpty {
+            if effective.types.isEmpty {
+                effective.types = base.types
+            } else {
+                let intersection = effective.types.intersection(base.types)
+                if intersection.isEmpty { effective.rooms = [] }
+                effective.types = intersection
+            }
+        }
+        return effective
+    }
+
+    private func baseline(of tab: String) -> ActivityQuery {
+        if let saved = views[tab]?.query { return saved }
+        var initial = ActivityQuery()
+        switch tab {
+        case "direct": initial.types = .direct
+        case "mentions": initial.types = .mentions
+        case "threads": initial.types = .thread
+        default: break
+        }
+        return initial
+    }
+
+    private func select(_ tab: String) {
+        selected = tab
+        query = baseline(of: tab)
+        density = views[tab]?.dense == true ? .dense : .detailed
+        if ActivityInboxMetrics.builtInViews.contains(tab) { query.types = [] }
+        search = ""
+        changedQuery()
+    }
+
+    private func changedQuery() {
+        checked = [:]
+        allChecked = nil
+        activationAnchor = nil
+        failure = false
+        groups = []
+        page = nil
+        render()
+        refresh()
+    }
+
+    private func perform(_ action: ActivityFeedAction) {
+        switch action {
+        case .selectTab(let tab): select(tab)
+        case .addView: showViewChoices()
+        case .settings: showSettings()
+        case .filters: showFilters()
+        case .toggleUnreads:
+            query.unreadOnly.toggle()
+            if query.unreadOnly { query.cleared = false }
+            changedQuery()
+        case .search(let text):
+            search = text
+            checked = [:]
+            allChecked = nil
+            render()
+        case .setDensity(let density): setDensity(density)
+        case .sort: showSort()
+        case .reset: select(selected)
+        case .open(let id):
+            guard let group = group(id) else { return }
+            opened = id
+            activationAnchor = id
+            render()
+            openTarget(group, false)
+        case .check(let id, let range):
+            guard let group = group(id) else { return }
+            if let allChecked { self.allChecked = nil; checked = matchingLoaded(in: allChecked) }
+            if range, let previous = activationAnchor, let start = displayed.firstIndex(where: { $0.id == previous }),
+                let end = displayed.firstIndex(where: { $0.id == id })
+            {
+                for row in displayed[min(start, end)...max(start, end)] { checked[row.id] = Set(row.members) }
+            } else if checked.removeValue(forKey: id) == nil {
+                checked[id] = Set(group.members)
+            }
+            activationAnchor = id
+            render()
+        case .mark(let id, let unread):
+            if let group = group(id) { submit(unread ? .unread : .read, ids: Set(group.members)) }
+        case .clear(let id):
+            if let group = group(id) { submit(query.cleared ? .restore : .clear, ids: Set(group.members)) }
+        case .more(let id): showRowActions(id)
+        case .checkPage:
+            let page = Array(displayed.prefix(50))
+            if allChecked != nil { allChecked = nil; checked = [:] }
+            if page.allSatisfy({ checked[$0.id] != nil }) {
+                for row in page { checked[row.id] = nil }
+            } else {
+                for row in page { checked[row.id] = Set(row.members) }
+            }
+            render()
+        case .selectAll: selectAll()
+        case .markCheckedRead:
+            submit(.read, ids: checkedIDs)
+            clearSelection()
+        case .clearChecked:
+            submit(query.cleared ? .restore : .clear, ids: checkedIDs)
+            clearSelection()
+        case .cancelSelection: clearSelection()
+        case .loadMore:
+            guard !loadingMore, page?.more != nil else { return }
+            loadingMore = true
+            refresh(more: true)
+        }
+    }
+
+    /// Saves a per-view display choice while preserving its saved filters.
+    private func setDensity(_ density: ActivityFeedDensity) {
+        self.density = density
+        let label = tabs().first { $0.id == selected }?.title ?? L10n.activityInboxAll()
+        var view = views[selected] ?? ActivitySavedView(id: selected, title: UserText(label), query: baseline(of: selected))
+        view.dense = density == .dense
+        store(view)
+        render()
+    }
+
+    /// All windows observe the same account-owned change feed when a definition is saved.
+    private func store(_ view: ActivitySavedView, then finished: @escaping () -> Void = {}) {
+        guard let session else { return }
+        let owner = session.surface.owner
+        session.ui.spawn { [weak self] _ in
+            do {
+                try await owner.write { txn throws(StoreFailure) in try view.save(in: &txn) }
+                guard let self, self.session?.ui.isLive == true else { return }
+                self.views[view.id] = view
+                if !ActivityInboxMetrics.builtInViews.contains(view.id), !self.savedOrder.contains(view.id) { self.savedOrder.append(view.id) }
+                finished()
+            } catch {
+                self?.reportFailure()
+            }
+        }
+    }
+
+    private var checkedIDs: Set<String> { allChecked ?? Set(checked.values.joined()) }
+
+    private func clearSelection() {
+        checked = [:]
+        allChecked = nil
+        render()
+    }
+
+    private func matchingLoaded(in members: Set<String>) -> [String: Set<String>] {
+        Dictionary(uniqueKeysWithValues: displayed.compactMap { group in
+            let found = Set(group.members).intersection(members)
+            return found.isEmpty ? nil : (group.id, found)
+        })
+    }
+
+    private func selectAll() {
+        guard let session, session.ui.isLive else { return }
+        if !search.isEmpty {
+            checked = Dictionary(uniqueKeysWithValues: displayed.map { ($0.id, Set($0.members)) })
+            render()
+            return
+        }
+        let reader = session.surface.readers
+        let inbox = inbox
+        let query = effectiveQuery
+        session.ui.spawn { [weak self] _ in
+            do {
+                let ids = try await reader.read { snapshot throws(StoreFailure) in try inbox.matching(query, in: snapshot) }.value
+                guard let self, self.effectiveQuery == query, self.search.isEmpty else { return }
+                self.allChecked = Set(ids)
+                self.render()
+            } catch {
+                self?.reportFailure()
+            }
+        }
+    }
+
+    private func submit(_ disposition: ActivityDisposition, ids: Set<String>) {
+        guard !ids.isEmpty, let session, session.ui.isLive else { return }
+        let commands = session.surface.commands
+        session.ui.spawn { [weak self] _ in
+            do {
+                _ = try await commands.submit(Command(ActivityAttentionCommand(disposition, ids: ids), lane: .independent, origin: .ui))
+            } catch {
+                self?.reportFailure()
+            }
+        }
+    }
+
+    private func reportFailure() {
+        failure = true
+        render()
+    }
+
+    private func group(_ id: String) -> ActivityGroup? { groups.first { $0.id == id } }
+
+    private var displayed: [ActivityGroup] {
+        let terms = search.split(whereSeparator: \.isWhitespace)
+        if terms.isEmpty { return groups }
+        return groups.filter { group in
+            let row = entry(group)
+            let text = [row.sender, row.context, row.preview, group.preview.actor?.rawValue ?? ""].joined(separator: " ")
+            return terms.allSatisfy { text.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+        }
+    }
+
+    private func render() {
+        let rows = displayed
+        let marked = allChecked.map(matchingLoaded) ?? checked
+        let count = allChecked != nil ? (page?.matchingGroups ?? marked.count) : marked.count
+        let prefix = rows.prefix(50)
+        let selection: NSControl.StateValue = count == 0 ? .off : (prefix.allSatisfy { marked[$0.id] != nil } ? .on : .mixed)
+        feed.show(
+            ActivityFeedState(
+                tabs: tabs(), selectedTab: selected, rows: rows.map(entry), density: density, unreadOnly: query.unreadOnly,
+                activeFilterCount: query.types.rawValue.nonzeroBitCount + (query.cleared ? 1 : 0), cleared: query.cleared,
+                checkedCount: count, pageCheck: selection, canMarkRead: rows.contains { $0.unread > 0 && marked[$0.id] != nil },
+                isLoading: page == nil && !failure, canLoadMore: page?.more != nil, query: search,
+                emptyTitle: failure ? L10n.activityInboxLoadFailed() : query.cleared ? L10n.activityInboxNoCleared()
+                    : (search.isEmpty && query.types.isEmpty ? L10n.activityInboxCaughtUp() : L10n.activityInboxNoMatches()),
+                emptyMessage: !failure && search.isEmpty && !query.cleared ? L10n.activityInboxEmptyHint() : "",
+                filteredRowCount: search.isEmpty ? page?.matchingGroups : rows.count,
+                selectAllOffered: allChecked == nil && count > 0 && (page?.matchingGroups ?? 0) > count,
+                canReset: failure || !query.types.isEmpty || query.cleared || query.unreadOnly || !search.isEmpty,
+                notices: failure && page != nil ? L10n.activityInboxLoadFailed() : nil))
+    }
+
+    private func tabs() -> [ActivityFeedTab] {
+        let tabCounts = page?.tabs
+        let defaults: [String: (String, NSImage?, ActivityBadge?)] = [
+            "all": (L10n.activityInboxAll(), nil, page?.badge),
+            "direct": (L10n.railDirectMessages(), SlackGlyph.directMessages.image(label: L10n.railDirectMessages()), tabCounts?.directs),
+            "mentions": (L10n.railMentions(), FabricSymbol.image(SymbolUse(.atCircle, 14)), tabCounts?.mentions),
+            "threads": (L10n.menuThreads(), FabricSymbol.image(SymbolUse(.textBubble, 14)), tabCounts?.threads),
+        ]
+        return (ActivityInboxMetrics.builtInViews + savedOrder).compactMap { id in
+            guard views[id]?.hidden != true else { return nil }
+            if let tab = defaults[id] {
+                let count: Int
+                if case .count(let exact) = tab.2 { count = exact } else { count = 0 }
+                return ActivityFeedTab(id: id, title: tab.0, image: tab.1, unread: count)
+            }
+            return views[id].map { ActivityFeedTab(id: id, title: ActivityFeedCopy.title($0.title)) }
+        }
+    }
+
+    private func entry(_ group: ActivityGroup) -> ActivityFeedRow {
+        let preview = group.preview
+        let room = RoomListText.title(RoomTitle(preview.roomLabel, locale: .current), locale: .current)
+        let sender: String
+        switch preview.actorLabel {
+        case .name(let name): sender = ActivityFeedCopy.title(name)
+        case .userId(let user): sender = user.rawValue
+        case nil: sender = room
+        }
+        let reason = selected == "mentions" ? ActivityReasons.mentions : selected == "threads" ? .thread
+            : selected == "direct" ? .direct : preview.reasons
+        let context = Self.context(reason, room: room)
+        let time = Date(timeIntervalSince1970: Double(preview.time.milliseconds) / 1000)
+        let body = ActivityFeedCopy.snippet(preview.message)
+        let text = preview.reaction.map { L10n.activityInboxReactionPreview(emoji: $0, message: body) } ?? body
+        return ActivityFeedRow(
+            id: group.id, sender: sender, context: context, preview: text,
+            time: time.formatted(date: Calendar.current.isDateInToday(time) ? .omitted : .abbreviated, time: .shortened),
+            unread: group.unread, total: group.members.count, opened: opened == group.id,
+            checked: checked[group.id] != nil || (allChecked.map { !Set(group.members).isDisjoint(with: $0) } ?? false),
+            avatar: preview.avatar.flatMap { portraits[$0] }, reason: ActivityFeedCopy.glyph(reason, label: context),
+            absoluteTime: time.formatted(date: .complete, time: .shortened))
+    }
+
+    private static func context(_ reasons: ActivityReasons, room: String) -> String {
+        if reasons.contains(.invitation) { return L10n.activityInboxInvitation(room: room) }
+        if !reasons.intersection(.mentions).isEmpty { return L10n.activityInboxMention(room: room) }
+        if reasons.contains(.thread) { return L10n.activityInboxThread(room: room) }
+        if reasons.contains(.direct) { return L10n.activityInboxDirect() }
+        if reasons.contains(.reaction) { return L10n.activityInboxReaction(room: room) }
+        return L10n.activityInboxPost(room: room)
+    }
+
+}
+
+/// Menus take their anchor from the shared feed. Typing in search and clicking checkbox actions never activate a row.
+extension ActivityInboxController {
+    private func showFilters() {
+        let options: [(String, String, ActivityReasons)] = [
+            ("direct", L10n.railDirectMessages(), .direct), ("mentions", L10n.railMentions(), .mentions),
+            ("threads", L10n.menuThreads(), .thread), ("posts", L10n.activityInboxRoomPosts(), .roomPost),
+            ("reactions", L10n.activityInboxReactions(), .reaction), ("invitations", L10n.activityInboxInvitations(), .invitation),
+        ]
+        let checklist = ActivityFacetChecklist()
+        let controller = NSViewController()
+        controller.view = checklist
+        controller.preferredContentSize = ActivityInboxMetrics.filtersSize
+        func update(_ query: ActivityQuery) {
+            var values = options.map { key, label, mask in
+                ActivityFacetOption(id: key, title: label, state: query.types.intersection(mask).isEmpty ? .off : .on)
+            }
+            values.append(ActivityFacetOption(id: "cleared", title: L10n.activityInboxCleared(), state: query.cleared ? .on : .off))
+            checklist.show(values)
+        }
+        update(query)
+        checklist.onCheck = { [weak self, weak checklist] id in
+            guard let self, checklist != nil else { return }
+            if id == "cleared" {
+                self.query.cleared.toggle()
+                self.query.unreadOnly = false
+            } else if let mask = options.first(where: { $0.0 == id })?.2 {
+                if self.query.types.intersection(mask).isEmpty { self.query.types.formUnion(mask) } else { self.query.types.subtract(mask) }
+            }
+            update(self.query)
+            self.changedQuery()
+        }
+        showPopover(controller, at: feed.filterAnchor)
+    }
+
+    private func showSort() {
+        let menu = NSMenu()
+        add(L10n.activityInboxNewest(), to: menu, selected: !query.oldestFirst) { [weak self] in self?.sort(oldest: false) }
+        add(L10n.activityInboxOldest(), to: menu, selected: query.oldestFirst) { [weak self] in self?.sort(oldest: true) }
+        menu.popUp(positioning: nil, at: .zero, in: feed.sortAnchor)
+    }
+
+    private func sort(oldest: Bool) {
+        query.oldestFirst = oldest
+        let label = tabs().first { $0.id == selected }?.title ?? L10n.activityInboxAll()
+        var view = views[selected] ?? ActivitySavedView(id: selected, title: UserText(label), query: baseline(of: selected))
+        view.query.oldestFirst = oldest
+        store(view)
+        changedQuery()
+    }
+
+    private func showViewChoices() {
+        let menu = NSMenu()
+        add(L10n.activityInboxNewWindow(), to: menu) { [weak self] in self?.detach() }
+        add(L10n.activityInboxSaveView(), to: menu) { [weak self] in self?.saveView() }
+        if !ActivityInboxMetrics.builtInViews.contains(selected) {
+            add(L10n.activityInboxRenameView(), to: menu) { [weak self] in self?.saveView(renaming: true) }
+            add(L10n.activityInboxRemoveView(), to: menu) { [weak self] in self?.removeCurrentView() }
+        }
+        for id in ActivityInboxMetrics.builtInViews where id != "all" {
+            let label = builtInTitle(id)
+            add(label, to: menu, selected: views[id]?.hidden != true) { [weak self] in self?.toggleVisibility(id) }
+        }
+        menu.popUp(positioning: nil, at: .zero, in: feed.addViewAnchor)
+    }
+
+    private func saveView(renaming: Bool = false) {
+        let existing = renaming ? views[selected] : nil
+        let controller = ActivityViewNameController(title: existing.map { ActivityFeedCopy.title($0.title) } ?? "")
+        controller.validate = { [weak self] label in
+            guard let self, (1...60).contains(label.count) else { return false }
+            let names = self.views.values.filter { $0.id != existing?.id }.map { ActivityFeedCopy.title($0.title) }
+                + ActivityInboxMetrics.builtInViews.map(self.builtInTitle)
+            return !names.contains { $0.compare(label, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
+        }
+        controller.save = { [weak self] label in
+            guard let self else { return }
+            let id = existing?.id ?? UUID().uuidString
+            let saved = ActivitySavedView(id: id, title: UserText(label), query: existing?.query ?? self.effectiveQuery,
+                                          dense: existing?.dense ?? (self.density == .dense))
+            self.store(saved) { [weak self] in self?.select(id) }
+            self.popover?.close()
+        }
+        showPopover(controller, at: feed.addViewAnchor)
+        controller.focus()
+    }
+
+    private func showPopover(_ content: NSViewController, at anchor: NSView) {
+        guard let session else { return }
+        popover?.close()
+        let popup = CardPopover(content: content)
+        popover = popup
+        session.ui.show(popup, relativeTo: anchor.bounds, of: anchor, placement: .below, as: .activityInbox) { [weak self, weak popup] in
+            if self?.popover === popup { self?.popover = nil }
+        }
+    }
+
+    private func removeCurrentView() {
+        guard let session, !ActivityInboxMetrics.builtInViews.contains(selected) else { return }
+        let id = selected
+        let owner = session.surface.owner
+        session.ui.spawn { [weak self] _ in
+            do {
+                try await owner.write { txn throws(StoreFailure) in try ActivitySavedView.delete(id, in: &txn) }
+                if self?.selected == id { self?.select("all") }
+            } catch {
+                self?.reportFailure()
+            }
+        }
+    }
+
+    private func toggleVisibility(_ id: String) {
+        var view = views[id] ?? ActivitySavedView(id: id, title: UserText(builtInTitle(id)), query: baseline(of: id))
+        view.hidden.toggle()
+        store(view) { [weak self] in
+            guard let self else { return }
+            if view.hidden && self.selected == id { self.select("all") }
+            else { self.render() }
+        }
+    }
+
+    private func builtInTitle(_ id: String) -> String {
+        switch id {
+        case "direct": L10n.railDirectMessages()
+        case "mentions": L10n.railMentions()
+        case "threads": L10n.menuThreads()
+        default: L10n.activityInboxAll()
+        }
+    }
+
+    private func showRowActions(_ id: String) {
+        guard let group = group(id) else { return }
+        let menu = NSMenu()
+        let mark = group.unread > 0 ? L10n.activityInboxMarkRead() : L10n.activityInboxMarkUnread()
+        add(mark, to: menu) { [weak self] in self?.submit(group.unread > 0 ? .read : .unread, ids: Set(group.members)) }
+        add(query.cleared ? L10n.activityInboxRestore() : L10n.activityInboxClear(), to: menu) { [weak self] in
+            guard let self else { return }
+            self.submit(self.query.cleared ? .restore : .clear, ids: Set(group.members))
+        }
+        add(L10n.activityInboxOpenHome(), to: menu) { [weak self] in self?.openTarget(group, true) }
+        menu.popUp(positioning: nil, at: .zero, in: feed.sourceAnchor(for: id))
+    }
+
+    private func add(_ title: String, to menu: NSMenu, selected: Bool = false, action: @escaping () -> Void) {
+        let handler = ActivityMenuAction(perform: action)
+        let item = NSMenuItem(title: title, action: #selector(ActivityMenuAction.pick), keyEquivalent: "")
+        item.target = handler
+        item.representedObject = handler
+        item.state = selected ? .on : .off
+        menu.addItem(item)
+    }
+}
+
+/// The anchored view editor keeps invalid names in place so the user can correct them.
+private final class ActivityViewNameController: NSViewController {
+    private let field: NSTextField
+    private let error = NSTextField(labelWithString: L10n.activityInboxInvalidViewName())
+    var validate: (String) -> Bool = { _ in false }
+    var save: (String) -> Void = { _ in }
+
+    init(title: String) {
+        field = NSTextField(string: title)
+        super.init(nibName: nil, bundle: nil)
+        preferredContentSize = ActivityInboxMetrics.nameSize
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func loadView() {
+        view = NSView()
+        field.placeholderString = L10n.activityInboxViewName()
+        field.setVoiceOverLabel(L10n.activityInboxViewName())
+        field.target = self
+        field.action = #selector(submit)
+        error.textColor = FabricColor.color(.failure)
+        error.maximumNumberOfLines = 2
+        error.isHidden = true
+        let button = NSButton(title: L10n.activityInboxSave(), target: self, action: #selector(submit))
+        let form = NSStackView(views: [field, button, error])
+        form.orientation = .vertical
+        form.alignment = .leading
+        form.spacing = ActivityInboxMetrics.formSpacing
+        form.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(form)
+        let inset = ActivityInboxMetrics.formInset
+        NSLayoutConstraint.activate([
+            form.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset),
+            form.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -inset),
+            form.topAnchor.constraint(equalTo: view.topAnchor, constant: inset),
+            field.widthAnchor.constraint(equalTo: form.widthAnchor),
+            error.widthAnchor.constraint(equalTo: form.widthAnchor),
+        ])
+    }
+
+    func focus() { field.selectText(nil) }
+
+    @objc private func submit() {
+        let label = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard validate(label) else {
+            error.isHidden = false
+            field.selectText(nil)
+            return
+        }
+        save(label)
+    }
+}
+
+private final class ActivityMenuAction: NSObject {
+    private let perform: () -> Void
+
+    init(perform: @escaping () -> Void) {
+        self.perform = perform
+    }
+
+    @objc func pick() { perform() }
+}

@@ -202,7 +202,7 @@ nonisolated package struct AppProcess: Sendable {
     }
 
     /// The localised words projections insert into previews and notification texts.
-    private static var vocabulary: ProjectionVocabulary {
+    static var vocabulary: ProjectionVocabulary {
         ProjectionVocabulary(
             spoiler: L10n.a11ySpoiler(), hiddenSpoiler: L10n.a11yHiddenSpoiler(), quote: L10n.a11yQuote(), codeBlock: L10n.a11yCodeBlock(),
             listItem: L10n.a11yListItem())

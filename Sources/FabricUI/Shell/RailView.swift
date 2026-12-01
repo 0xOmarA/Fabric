@@ -23,8 +23,8 @@ nonisolated package enum RailTab: Sendable, Hashable, CaseIterable {
         case (.home, true): SlackGlyph.homeFilled.image(label: label)
         case (.directMessages, false): SlackGlyph.directMessages.image(label: label)
         case (.directMessages, true): SlackGlyph.directMessagesFilled.image(label: label)
-        case (.mentions, false): FabricSymbol.image(SymbolUse(.atCircle, 17))
-        case (.mentions, true): FabricSymbol.image(SymbolUse(.atCircleFill, 17))
+        case (.mentions, false): FabricSymbol.image(SymbolUse(.bell, 17))
+        case (.mentions, true): FabricSymbol.image(SymbolUse(.bellFill, 17))
         }
     }
 
@@ -33,7 +33,7 @@ nonisolated package enum RailTab: Sendable, Hashable, CaseIterable {
         switch self {
         case .home: L10n.railHome()
         case .directMessages: L10n.railDirectMessages()
-        case .mentions: L10n.railMentions()
+        case .mentions: L10n.activityInboxTitle()
         }
     }
 }
@@ -167,6 +167,11 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
             applyMark()
         }
     }
+    /// A thread-only Activity mark when numeric thread counts are off.
+    package var tabShowsDot = false {
+        didSet { if tabShowsDot != oldValue { applyMark() } }
+    }
+
     /// Whether the tile keeps its count and dot to itself: true while the window's account is locked, so no
     /// conversation-derived count shows or is read on a disabled tile (3.20.6). The mark and count stay stored and show
     /// again when the lock lifts.
@@ -502,7 +507,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
 
     /// The unread dot's frame in the tile, if one is shown.
     package var markDotFrame: CGRect? {
-        spaceMark == .dot && !hidesMarks ? decoration.dotFrame : nil
+        (spaceMark == .dot || tabShowsDot) && !hidesMarks ? decoration.dotFrame : nil
     }
 
     /// The mention count drawn on a space tile, nil without one (tests read it back).
@@ -548,7 +553,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     private func applyTabCount(of tab: RailTab) {
         guard tabCount > 0, !hidesMarks else {
             markPill?.isHidden = true
-            setVoiceOverLabel(tab.label)
+            setVoiceOverLabel(tabShowsDot && !hidesMarks ? [tab.label, L10n.a11yUnreadQuiet()].joined(separator: ", ") : tab.label)
             needsLayout = true
             refresh()
             return
@@ -558,9 +563,9 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
             addSubview(pill)
             markPill = pill
         }
-        markPill?.show(.count(tabCount))
+        markPill?.show(.count(min(tabCount, 100)))
         markPill?.isHidden = false
-        setVoiceOverLabel([tab.label, L10n.a11yMentionCount(count: tabCount)].joined(separator: ", "))
+        setVoiceOverLabel([tab.label, L10n.activityInboxCount(count: tabCount)].joined(separator: ", "))
         needsLayout = true
         refresh()
     }

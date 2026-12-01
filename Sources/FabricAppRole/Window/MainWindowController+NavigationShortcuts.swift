@@ -20,7 +20,7 @@ extension MainWindowController {
             dispatcher.register(command, isInScope: { [weak self, weak window] in
                 guard let self, let window, !window.isUnderSheet, inRegion(self) else { return false }
                 switch command.scope {
-                case .sidebar: return self.focusedRegion == .list
+                case .sidebar: return self.focusedRegion == .list && !self.activityHasListFocus
                 case .sidebarDivider: return window.firstResponder === self.shell.sidebarDivider
                 case .conversationTabs:
                     guard let responder = window.firstResponder as? NSView else { return false }
@@ -54,6 +54,10 @@ extension MainWindowController {
         register(NavigationShortcuts.showSpaces, enabled: \.hasNavigationSpaces) { $0.toggleWorkspaceSwitcher() }
         register(NavigationShortcuts.previousSpace, enabled: \.hasNavigationSpaces) { $0.stepSpace(by: -1) }
         register(NavigationShortcuts.nextSpace, enabled: \.hasNavigationSpaces) { $0.stepSpace(by: 1) }
+        register(WindowShortcuts.mentionsFilter, enabled: { $0.canPerform(.activityInbox) }) { $0.showMentionsView() }
+        for (offset, command) in NavigationShortcuts.railMovement {
+            register(command, enabled: { $0.canPerform(.activityInbox) }) { $0.stepRailDestination(by: offset) }
+        }
         register(NavigationShortcuts.previousTab, enabled: \.offersConversationTabs) { $0.stepConversationTab(by: -1) }
         register(NavigationShortcuts.nextTab, enabled: \.offersConversationTabs) { $0.stepConversationTab(by: 1) }
         for (tab, command) in NavigationShortcuts.tabs {
@@ -212,6 +216,27 @@ extension MainWindowController {
     /// The adjacent position, using the nearest end when no workspace is selected.
     private func workspaceIndex(from current: Int?, by offset: Int, count: Int) -> Int {
         current.map { ($0 + offset + count) % count } ?? (offset > 0 ? 0 : count - 1)
+    }
+
+    private var activityHasListFocus: Bool {
+        guard session?.listView.tab == .mentions, let activityInbox,
+            let responder = window?.firstResponder as? NSView
+        else { return false }
+        return responder === activityInbox.keyboardTarget || responder.isDescendant(of: activityInbox.view)
+    }
+
+    private func stepRailDestination(by offset: Int) {
+        guard let session else { return }
+        let tabs = RailTab.allCases
+        let current = tabs.firstIndex(of: session.railSelection.tab ?? .home) ?? 0
+        let next = tabs[(current + offset + tabs.count) % tabs.count]
+        if next == .mentions {
+            showActivityView()
+        } else {
+            session.chooseView(next)
+            followListScope()
+            focus.focus(.roomList)
+        }
     }
 
     /// Selects an adjacent conversation tab, skipping tabs the header doesn't offer.

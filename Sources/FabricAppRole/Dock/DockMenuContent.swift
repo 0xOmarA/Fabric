@@ -53,19 +53,6 @@ nonisolated package enum DockMenuContent {
             }
             entries.append(.separator)
         }
-        entries.append(.header(.mentions))
-        entries += newestFirst(readable.map(\.mentions)).map { conversation in
-            .conversation(conversation, section: .mentions, subtitle: several ? names[conversation.account] : nil)
-        }
-        if several {
-            entries.append(
-                .showAllMentions(
-                    .accounts(facts.accounts.map { account in DockAccountChoice(account: account.key, name: account.name, user: account.user, standing: account.standing) })
-                ))
-        } else if let only = facts.accounts.first {
-            entries.append(.showAllMentions(.single(account: only.key, enabled: only.standing == .readable)))
-        }
-        entries.append(.separator)
         entries.append(.newMessage(enabled: facts.newMessageEnabled))
         return entries
     }

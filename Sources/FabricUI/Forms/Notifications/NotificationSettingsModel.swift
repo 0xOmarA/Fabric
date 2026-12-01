@@ -14,6 +14,8 @@ nonisolated package enum NotificationSettingsChange: Sendable, Equatable {
     case privacy(NotificationPrivacy)
     /// Which receipt type Fabric sends.
     case receipts(ReceiptVisibility)
+    /// A local Activity inclusion or badge choice.
+    case activity(ActivitySourcePreference, enabled: Bool)
     /// Whether the background item exists at all; it lives in the registry, never in the UI database (R1-IC-15).
     case backgroundDelivery(BackgroundDeliveryPreference)
 }
@@ -114,13 +116,15 @@ nonisolated package struct NotificationSettingsSnapshot: Sendable, Equatable {
     package let roomRules: [RoomRuleEntry]
     /// Whether another client switched every notification off (`.m.rule.master`).
     package let everythingOff: Bool
+    /// The account’s Activity inbox preferences.
+    package let activity: ActivitySources
 
     /// A snapshot of its parts.
     package init(
         effective: EffectiveNotificationState, deviceDelivery: DeviceDelivery, privacy: NotificationPrivacy, receipts: ReceiptVisibility,
         background: BackgroundDeliveryPreference, agent: AgentStatusLine, groupRooms: GroupRoomsSetting, directChats: SettingSwitch,
         calls: SettingSwitch, invites: SettingSwitch, keywords: [String], roomRules: [RoomRuleEntry] = [], everythingOff: Bool,
-        backgroundUnread: Bool = false
+        backgroundUnread: Bool = false, activity: ActivitySources = ActivitySources()
     ) {
         self.effective = effective
         self.deviceDelivery = deviceDelivery
@@ -136,6 +140,7 @@ nonisolated package struct NotificationSettingsSnapshot: Sendable, Equatable {
         self.keywords = keywords
         self.roomRules = roomRules
         self.everythingOff = everythingOff
+        self.activity = activity
     }
 }
 
@@ -193,6 +198,7 @@ nonisolated package enum NotificationNoticePlace: Sendable, Hashable {
     /// No row of the pane: under the pane (receipts, which the Privacy pane draws, and an action the account is not
     /// offered).
     case pane
+    case activity(ActivitySourcePreference)
 
     /// The row of `change`.
     package init(_ change: NotificationSettingsChange) {
@@ -201,6 +207,7 @@ nonisolated package enum NotificationNoticePlace: Sendable, Hashable {
         case .deviceDelivery: self = .deviceDelivery
         case .privacy: self = .privacy
         case .receipts: self = .pane
+        case .activity(let key, _): self = .activity(key)
         case .rule(.room(let room, _)): self = .room(room)
         case .rule(.groupRooms): self = .groupRooms
         case .rule(.directChats): self = .directChats
@@ -305,7 +312,7 @@ package final class NotificationSettingsModel: StateModel<NotificationSettingsSt
         case .rule(.room): .setRoomNotificationLevel
         case .rule: .pushRules
         case .receipts: .receiptsAndTyping
-        case .deviceDelivery, .privacy, .backgroundDelivery: .localNotificationSettings
+        case .deviceDelivery, .privacy, .backgroundDelivery, .activity: .localNotificationSettings
         }
     }
 

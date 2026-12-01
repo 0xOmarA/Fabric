@@ -55,6 +55,10 @@ package final class MainSplitViewController: NSSplitViewController {
     package private(set) var listCollapse = ListPaneCollapse.shown
     /// The list pane's width when search's results took its place, which the toolbar's field keeps its place by.
     package private(set) var listWidthBeforeSearch: CGFloat = 0
+    /// Activity has its own width and collapses to a single detail below its split breakpoint.
+    private var activityDetail: Bool?
+    private var previousListCollapse: ListPaneCollapse?
+    private var previousListWidth: CGFloat = 0
     /// Called after the layout changed, so the shell places its cards and corners again.
     package var layoutChanged: () -> Void = {}
     /// The window's width, which the shell gives the split at each layout (the 1100 pt rule reads it).
@@ -308,6 +312,10 @@ package final class MainSplitViewController: NSSplitViewController {
         guard !exchangingRightCard, width > 0 else {
             return
         }
+        if activityDetail != nil {
+            fitActivity(width: width)
+            return
+        }
         let card = Self.rightCardMinimum + trailingGutter
         let content = Self.contentMinimum
         let list = Self.listMinimum
@@ -454,6 +462,43 @@ package final class MainSplitViewController: NSSplitViewController {
     /// Whether the right card is open.
     package var isRightCardShown: Bool {
         !rightCardItem.isCollapsed
+    }
+
+    /// The feed fills the card until it has a source, then uses the sidebar position at sufficient width.
+    package func showActivityLayout(detail: Bool) {
+        if activityDetail == nil {
+            previousListCollapse = listCollapse
+            previousListWidth = listItem.viewController.view.frame.width
+        }
+        activityDetail = detail
+        fitActivity(width: splitView.bounds.width)
+    }
+
+    /// Return the shared split item to Home's independent sidebar sizing.
+    package func hideActivityLayout() {
+        guard activityDetail != nil else { return }
+        activityDetail = nil
+        listItem.minimumThickness = Self.listMinimum
+        listItem.maximumThickness = Self.listMaximum
+        listCollapse = previousListCollapse ?? .shown
+        listItem.isCollapsed = listCollapse != .shown
+        if !listItem.isCollapsed, previousListWidth >= Self.listMinimum {
+            splitView.setPosition(Self.constrainedListWidth(previousListWidth), ofDividerAt: 0)
+        }
+        previousListCollapse = nil
+    }
+
+    private func fitActivity(width: CGFloat) {
+        let showsSplit = activityDetail == true && width >= 800
+        if showsSplit {
+            listItem.minimumThickness = 360
+            listItem.maximumThickness = min(760, width - 400)
+            let wasHidden = listItem.isCollapsed
+            listItem.isCollapsed = false
+            if wasHidden { splitView.setPosition(min(max(width * 0.55, 360), listItem.maximumThickness), ofDividerAt: 0) }
+        } else {
+            listItem.isCollapsed = true
+        }
     }
 
     /// Search's results take the list pane's place (3.6.3): a shown pane is hidden until `restoreListAfterSearch()`; a

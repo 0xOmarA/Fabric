@@ -1,3 +1,4 @@
+package import FabricNotify
 package import AppKit
 package import FabricCore
 package import FabricPresentation
@@ -26,7 +27,7 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     /// The live query.
     private let query: LiveQuery<SpacesRailDefinition>
     /// The Mentions tab count's live query, started only after the region's first frame (`countStart`).
-    private let mentionsQuery: LiveQuery<MentionedRoomsDefinition>
+    private let mentionsQuery: LiveQuery<ActivityBadgeDefinition>
     /// Where the count's query stands: never before the window's first frame is drawn (the launch path reads only what
     /// the first frame shows).
     private var countStart = MentionsCountStart.waitingForFirstFrame
@@ -72,9 +73,9 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     private let pendingDelay = ModelTasks()
     /// The account's rooms with a highlight, as last read: the rail's Mentions tab count (DESIGN.md 3.5.3); nil until its
     /// query, which starts after the first frame, first answers, while the tab shows no count rather than a wrong one.
-    package private(set) var mentionedRooms: Int?
+    package private(set) var activityBadge: ActivityBadge = .none
     /// Hears that the Mentions tab's count changed.
-    package var mentionedRoomsChanged: (Int?) -> Void = { _ in }
+    package var activityBadgeChanged: (ActivityBadge) -> Void = { _ in }
     /// The chosen space, if one is the list's scope.
     package private(set) var chosen: RoomId?
     /// Whether the tiles take clicks: false while the window's account is locked (3.3.4), when they are drawn disabled,
@@ -122,7 +123,7 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
         query = LiveQuery(
             definition: SpacesRailDefinition(account: account), parameters: SpacesRailParameters(locale: locale), reader: reader, feed: feed, scheduler: scheduler)
         mentionsQuery = LiveQuery(
-            definition: MentionedRoomsDefinition(account: account), parameters: MentionedRoomsParameters(), reader: reader, feed: feed, scheduler: scheduler)
+            definition: ActivityBadgeDefinition(), parameters: ActivityBadgeParameters(), reader: reader, feed: feed, scheduler: scheduler)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -335,11 +336,11 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
         case .startingAtNextFrame:
             countStart = .started
             mentionsQuery.start { [weak self] application in
-                guard case .output(let count, _) = application, let self, count != self.mentionedRooms else {
+                guard case .output(let count, _) = application, let self, count != self.activityBadge else {
                     return
                 }
-                self.mentionedRooms = count
-                self.mentionedRoomsChanged(count)
+                self.activityBadge = count
+                self.activityBadgeChanged(count)
             }
         case .started:
             break

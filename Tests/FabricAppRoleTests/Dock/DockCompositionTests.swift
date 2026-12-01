@@ -30,63 +30,27 @@ struct DockCompositionTests {
     /// The space the window is scoped to.
     nonisolated static let space = try! RoomId("!space:fabric.test")
 
-    /// Two of three group conversations hold a message that notifies and no mention, so the badge is Slack's dot and is
-    /// set on the tile. The menu
-    /// lists the conversations with highlight records newest first, one outside the window's space scope included, and
-    /// not the newer record of a room whose rule only notifies. With the window closed, Show All Mentions activates
-    /// Fabric, brings the window forward and chooses the rail's Mentions tab; on return to Home the list shows the whole
-    /// account (3.5.1: Home lights Home, never the space it was scoped to), and Unread is kept when it was on (3.5.6).
-    @Test func dockShowAllMentionsOpensTheMentionsList() async throws {
+    /// The Dock badge still reflects notifying conversations when Activity replaces the old Mentions menu.
+    @Test func dockRetainsTheBadgeAfterTheMentionsMenuIsRetired() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 3, messages: 0, unreadIn: [0, 1], space: "Design", spaceChildren: [0]) { scene, account in
-            try await DockSeeds.record(.highlight, of: "$m0-0:fabric.test", in: try RoomId("!room0:fabric.test"), at: 1_700_000_100_000, scene: scene, account: account.key)
-            try await DockSeeds.record(.highlight, of: "$m1-0:fabric.test", in: try RoomId("!room1:fabric.test"), at: 1_700_000_200_000, scene: scene, account: account.key)
-            try await DockSeeds.record(.notify, of: "$m2-x:fabric.test", in: try RoomId("!room2:fabric.test"), at: 1_700_000_300_000, scene: scene, account: account.key)
+        let open = try await OpenWindow.launch(rooms: 3, messages: 0, unreadIn: [0, 1]) { scene, account in
+            try await DockSeeds.record(.highlight, of: "$m0-0:fabric.test", in: try RoomId("!room0:fabric.test"), at: 1_700_000_100_000,
+                                       scene: scene, account: account.key)
+            try await DockSeeds.record(.highlight, of: "$m1-0:fabric.test", in: try RoomId("!room1:fabric.test"), at: 1_700_000_200_000,
+                                       scene: scene, account: account.key)
         }
         let dock = try #require(open.composition.dock)
-        let session = open.session
-        await open.scene.settle { dock.badge == .activity && dock.accounts.first?.mentions.count == 2 && !session.rail.displayed.isEmpty }
-        let shown = (dock.tile as? RecordedDockTile)?.shown
-        session.selectSpace(.one)
-        let scoped = session.listModel.filter
-        let activations = open.scene.activations.count
-        let newMessage = open.window.canPerform(.newMessage)
-        let menu = dock.menu()
-        let showAll = try #require(menu.items.first { $0.title == "Show All Mentions" })
-        guard case .offscreen(let surfaces) = open.window.parts.presentation else {
-            Issue.record("the scene's window is on screen")
-            await open.close()
-            return
-        }
-        open.window.window?.close()
 
         // Act
-        let sent = NSApplication.shared.sendAction(try #require(showAll.action), to: showAll.target, from: showAll)
-        let chosen = open.window.shell.rail.chosenTab
-        Self.chooseHome(in: open)
-        let backHome = (filter: session.listModel.filter, tab: open.window.shell.rail.chosenTab, ring: session.rail.chosen)
-        session.listModel.setFilter(.unread)
-        let again = dock.menu().items.first { $0.title == "Show All Mentions" }
-        if let again, let action = again.action {
-            _ = NSApplication.shared.sendAction(action, to: again.target, from: again)
-        }
-        let chosenAgain = open.window.shell.rail.chosenTab
-        Self.chooseHome(in: open)
-        let backUnread = session.listModel.filter
-        let broughtForward = surfaces.events.filter { $0 == .shown(.mainWindow) }.count
+        await open.scene.settle { dock.badge == .activity && dock.accounts.first?.mentions.count == 2 }
+        let shown = (dock.tile as? RecordedDockTile)?.shown
+        let menu = dock.menu()
         await open.close()
 
         // Assert
         #expect(shown?.last == "•")
-        #expect(DockSeeds.titles(menu) == ["[Mentions]", "Room 1", "Room 0", "Show All Mentions", "---", "New Message"])
-        #expect(showAll.isEnabled && menu.items.last?.isEnabled == newMessage && newMessage)
-        #expect(dock.accounts.map(\.standing) == [.readable])
-        #expect(sent && chosen == .mentions && chosenAgain == .mentions)
-        #expect(open.scene.activations.count == activations + 2)
-        #expect(broughtForward == 2)
-        #expect(scoped == .space(Self.space))
-        #expect(backHome.filter == .all && backHome.tab == .home && backHome.ring == nil, "\(backHome)")
-        #expect(backUnread == .unread)
+        #expect(DockSeeds.titles(menu) == ["New Message"])
+        #expect(menu.items.last?.isEnabled == true)
     }
 
     /// Home shows the whole account from every view and keeps its filter (3.5.1, 3.5.6), and exactly one rail tile is lit,
@@ -94,7 +58,7 @@ struct DockCompositionTests {
     /// space, the space lit and no tab; Mentions marks Mentions and lights no space; Home from there shows every
     /// conversation and marks Home, as Home chosen while shown does. Unread stays when Home is chosen while shown and
     /// comes back after DMs, Home marked; Go › Space while Mentions is shown scopes Home as a tile does, and Home after
-    /// DMs shows the whole account again. Mentions is chosen as the Dock's Show All Mentions chooses it.
+    /// DMs shows the whole account again. The legacy Mentions route selects Activity.
     @Test func homeShowsTheWholeAccountAndKeepsItsFilterAcrossTheRailsViews() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 3, messages: 0, space: "Design", spaceChildren: [0])
@@ -353,7 +317,7 @@ struct DockCompositionTests {
         // Assert
         #expect(read.undelivered.map(\.room) == expected)
         #expect(
-            DockSeeds.titles(menu) == ["[Not Delivered]", "Room 3", "Room 0", "Room 1", "---", "[Mentions]", "Show All Mentions", "---", "New Message"])
+            DockSeeds.titles(menu) == ["[Not Delivered]", "Room 3", "Room 0", "Room 1", "---", "New Message"])
         #expect(try checked(2, of: menu.items, "the Dock menu").subtitle == nil)
         #expect(opened == rooms[0])
     }
@@ -463,9 +427,7 @@ struct DockCompositionTests {
         #expect(echoed == [.item(.outgoing(reply.transaction))])
     }
 
-    /// A lock stored before the launch (a relaunch while locked) applies from the first menu: the account's highlight
-    /// records list nothing and Show All Mentions is disabled, not removed. Once the first `/sync` the server answers
-    /// lifts the lock, the conversation returns and the entry is enabled.
+    /// A stored lock keeps account actions unavailable from the first menu. New Message is restored when it lifts.
     @Test func lockedAccountListsNothingUntilTheLockLifts() async throws {
         // Arrange
         let clock = ManualTimeSource()
@@ -496,21 +458,14 @@ struct DockCompositionTests {
 
         // Assert
         #expect(standing == [.locked])
-        #expect(DockSeeds.titles(locked) == ["[Mentions]", "Show All Mentions", "---", "New Message"])
-        #expect(try checked(1, of: locked.items, "the Dock menu").isEnabled == false)
-        #expect(DockSeeds.titles(lifted) == ["[Mentions]", "Room 0", "Show All Mentions", "---", "New Message"])
-        #expect(try checked(2, of: lifted.items, "the Dock menu").isEnabled)
-    }
-
-    /// Chooses the rail's Home tab as a click on it does.
-    static func chooseHome(in open: OpenWindow) {
-        let rail = open.window.shell.rail
-        rail.choose(.home)
-        rail.onTab(.home)
+        #expect(DockSeeds.titles(locked) == ["New Message"])
+        #expect(try checked(0, of: locked.items, "the Dock menu").isEnabled == false)
+        #expect(DockSeeds.titles(lifted) == ["New Message"])
+        #expect(try checked(0, of: lifted.items, "the Dock menu").isEnabled)
     }
 }
 
-/// What the Dock's composition tests write into a scene account's store, and how they read the menu.
+/// Store and menu helpers for the Dock's composition tests.
 @MainActor
 enum DockSeeds {
     /// The locale names are formatted in.

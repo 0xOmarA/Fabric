@@ -8151,6 +8151,165 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The sidebar's notice when a space's conversations could not be read and the space has no name yet.
     case roomListThisSpaceNotLoaded
 
+    /// Activity inbox Title.
+    case activityInboxTitle
+
+    /// Activity inbox All.
+    case activityInboxAll
+
+    /// Activity inbox CaughtUp.
+    case activityInboxCaughtUp
+
+    /// Activity inbox EmptyHint.
+    case activityInboxEmptyHint
+
+    /// Activity inbox NoMatches.
+    case activityInboxNoMatches
+
+    /// Activity inbox NoCleared.
+    case activityInboxNoCleared
+
+    /// Activity inbox LoadFailed.
+    case activityInboxLoadFailed
+
+    /// Activity inbox Invitation.
+    case activityInboxInvitation
+
+    /// Activity inbox Mention.
+    case activityInboxMention
+
+    /// Activity inbox Thread.
+    case activityInboxThread
+
+    /// Activity inbox Direct.
+    case activityInboxDirect
+
+    /// Activity inbox Reaction.
+    case activityInboxReaction
+
+    /// Activity inbox Post.
+    case activityInboxPost
+
+    /// Activity inbox ReactionPreview.
+    case activityInboxReactionPreview
+
+    /// Activity inbox Image.
+    case activityInboxImage
+
+    /// Activity inbox Video.
+    case activityInboxVideo
+
+    /// Activity inbox Audio.
+    case activityInboxAudio
+
+    /// Activity inbox Sticker.
+    case activityInboxSticker
+
+    /// Activity inbox Location.
+    case activityInboxLocation
+
+    /// Activity inbox RoomPosts.
+    case activityInboxRoomPosts
+
+    /// Activity inbox Reactions.
+    case activityInboxReactions
+
+    /// Activity inbox Invitations.
+    case activityInboxInvitations
+
+    /// Activity inbox Cleared.
+    case activityInboxCleared
+
+    /// Activity inbox Newest.
+    case activityInboxNewest
+
+    /// Activity inbox Oldest.
+    case activityInboxOldest
+
+    /// Activity inbox NewWindow.
+    case activityInboxNewWindow
+
+    /// Activity inbox SaveView.
+    case activityInboxSaveView
+
+    /// Activity inbox ViewName.
+    case activityInboxViewName
+
+    /// Activity inbox Save.
+    case activityInboxSave
+
+    /// Menu action for renaming the current custom Activity view.
+    case activityInboxRenameView
+
+    /// Menu action for deleting the current custom Activity view.
+    case activityInboxRemoveView
+
+    /// Inline validation below the name of a custom Activity view.
+    case activityInboxInvalidViewName
+
+    /// Activity inbox Cancel.
+    case activityInboxCancel
+
+    /// Activity inbox MarkRead.
+    case activityInboxMarkRead
+
+    /// Activity inbox MarkUnread.
+    case activityInboxMarkUnread
+
+    /// Activity inbox Restore.
+    case activityInboxRestore
+
+    /// Activity inbox Clear.
+    case activityInboxClear
+
+    /// Activity inbox OpenHome.
+    case activityInboxOpenHome
+
+    /// Activity inbox Back.
+    case activityInboxBack
+
+    /// Activity inbox Count.
+    case activityInboxCount
+
+    /// Activity inbox Detached.
+    case activityInboxDetached
+
+    /// Activity inbox Sources.
+    case activityInboxSources
+
+    /// Activity inbox SourcesHint.
+    case activityInboxSourcesHint
+
+    /// Activity inbox IncludeDirect.
+    case activityInboxIncludeDirect
+
+    /// Activity inbox IncludeRoomPosts.
+    case activityInboxIncludeRoomPosts
+
+    /// Activity inbox CountThreads.
+    case activityInboxCountThreads
+
+    /// Activity inbox ShowRoomPosts.
+    case activityInboxShowRoomPosts
+
+    /// Activity inbox FollowEveryThread.
+    case activityInboxFollowEveryThread
+
+    /// Activity inbox FollowThread.
+    case activityInboxFollowThread
+
+    /// Activity inbox UnfollowThread.
+    case activityInboxUnfollowThread
+
+    /// A local inbox setting could not be saved.
+    case activityInboxSaveFailed
+
+    /// Move to the previous top-level navigation rail item.
+    case activityInboxPreviousDestination
+
+    /// Move to the next top-level navigation rail item.
+    case activityInboxNextDestination
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -19923,6 +20082,228 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .roomListThisSpaceNotLoaded:
             return L10nTemplate(segments: [
                 .literal("This space’s conversations couldn’t be loaded. The list shows what you had open."),
+            ])
+        case .activityInboxTitle:
+            return L10nTemplate(segments: [
+                .literal("Activity"),
+            ])
+        case .activityInboxAll:
+            return L10nTemplate(segments: [
+                .literal("All"),
+            ])
+        case .activityInboxCaughtUp:
+            return L10nTemplate(segments: [
+                .literal("All caught up"),
+            ])
+        case .activityInboxEmptyHint:
+            return L10nTemplate(segments: [
+                .literal("New mentions, direct messages and thread replies will appear here."),
+            ])
+        case .activityInboxNoMatches:
+            return L10nTemplate(segments: [
+                .literal("No matching activity"),
+            ])
+        case .activityInboxNoCleared:
+            return L10nTemplate(segments: [
+                .literal("No cleared notifications"),
+            ])
+        case .activityInboxLoadFailed:
+            return L10nTemplate(segments: [
+                .literal("Couldn’t load activity"),
+            ])
+        case .activityInboxInvitation:
+            return L10nTemplate(segments: [
+                .literal("Invitation to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .activityInboxMention:
+            return L10nTemplate(segments: [
+                .literal("Mention in "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .activityInboxThread:
+            return L10nTemplate(segments: [
+                .literal("Thread in "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .activityInboxDirect:
+            return L10nTemplate(segments: [
+                .literal("Direct message"),
+            ])
+        case .activityInboxReaction:
+            return L10nTemplate(segments: [
+                .literal("Reaction in "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .activityInboxPost:
+            return L10nTemplate(segments: [
+                .literal("Post in "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .activityInboxReactionPreview:
+            return L10nTemplate(segments: [
+                .literal("Reacted "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" to "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .activityInboxImage:
+            return L10nTemplate(segments: [
+                .literal("Image"),
+            ])
+        case .activityInboxVideo:
+            return L10nTemplate(segments: [
+                .literal("Video"),
+            ])
+        case .activityInboxAudio:
+            return L10nTemplate(segments: [
+                .literal("Audio message"),
+            ])
+        case .activityInboxSticker:
+            return L10nTemplate(segments: [
+                .literal("Sticker"),
+            ])
+        case .activityInboxLocation:
+            return L10nTemplate(segments: [
+                .literal("Location"),
+            ])
+        case .activityInboxRoomPosts:
+            return L10nTemplate(segments: [
+                .literal("Rooms set to all new posts"),
+            ])
+        case .activityInboxReactions:
+            return L10nTemplate(segments: [
+                .literal("Reactions"),
+            ])
+        case .activityInboxInvitations:
+            return L10nTemplate(segments: [
+                .literal("Invitations"),
+            ])
+        case .activityInboxCleared:
+            return L10nTemplate(segments: [
+                .literal("Cleared items"),
+            ])
+        case .activityInboxNewest:
+            return L10nTemplate(segments: [
+                .literal("Newest first"),
+            ])
+        case .activityInboxOldest:
+            return L10nTemplate(segments: [
+                .literal("Oldest first"),
+            ])
+        case .activityInboxNewWindow:
+            return L10nTemplate(segments: [
+                .literal("Open Activity in New Window"),
+            ])
+        case .activityInboxSaveView:
+            return L10nTemplate(segments: [
+                .literal("Create a custom view"),
+            ])
+        case .activityInboxViewName:
+            return L10nTemplate(segments: [
+                .literal("View name"),
+            ])
+        case .activityInboxSave:
+            return L10nTemplate(segments: [
+                .literal("Save"),
+            ])
+        case .activityInboxRenameView:
+            return L10nTemplate(segments: [
+                .literal("Rename This View"),
+            ])
+        case .activityInboxRemoveView:
+            return L10nTemplate(segments: [
+                .literal("Delete This View"),
+            ])
+        case .activityInboxInvalidViewName:
+            return L10nTemplate(segments: [
+                .literal("Choose a unique name between 1 and 60 characters."),
+            ])
+        case .activityInboxCancel:
+            return L10nTemplate(segments: [
+                .literal("Cancel"),
+            ])
+        case .activityInboxMarkRead:
+            return L10nTemplate(segments: [
+                .literal("Mark as Read"),
+            ])
+        case .activityInboxMarkUnread:
+            return L10nTemplate(segments: [
+                .literal("Mark as Unread"),
+            ])
+        case .activityInboxRestore:
+            return L10nTemplate(segments: [
+                .literal("Restore"),
+            ])
+        case .activityInboxClear:
+            return L10nTemplate(segments: [
+                .literal("Clear"),
+            ])
+        case .activityInboxOpenHome:
+            return L10nTemplate(segments: [
+                .literal("Open in Home"),
+            ])
+        case .activityInboxBack:
+            return L10nTemplate(segments: [
+                .literal("Back to Activity"),
+            ])
+        case .activityInboxCount:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" unread notifications"),
+            ])
+        case .activityInboxDetached:
+            return L10nTemplate(segments: [
+                .literal("Activity · "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .activityInboxSources:
+            return L10nTemplate(segments: [
+                .literal("What to show in Activity"),
+            ])
+        case .activityInboxSourcesHint:
+            return L10nTemplate(segments: [
+                .literal("Activity includes mentions, followed threads and reactions. These choices don’t change desktop alerts."),
+            ])
+        case .activityInboxIncludeDirect:
+            return L10nTemplate(segments: [
+                .literal("Direct and group messages"),
+            ])
+        case .activityInboxIncludeRoomPosts:
+            return L10nTemplate(segments: [
+                .literal("Rooms set to all new posts"),
+            ])
+        case .activityInboxCountThreads:
+            return L10nTemplate(segments: [
+                .literal("Count thread replies in the Activity badge"),
+            ])
+        case .activityInboxShowRoomPosts:
+            return L10nTemplate(segments: [
+                .literal("Show all new posts in Activity"),
+            ])
+        case .activityInboxFollowEveryThread:
+            return L10nTemplate(segments: [
+                .literal("Follow every thread"),
+            ])
+        case .activityInboxFollowThread:
+            return L10nTemplate(segments: [
+                .literal("Get notified about new replies"),
+            ])
+        case .activityInboxUnfollowThread:
+            return L10nTemplate(segments: [
+                .literal("Turn off notifications for replies"),
+            ])
+        case .activityInboxSaveFailed:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn’t save that Activity setting."),
+            ])
+        case .activityInboxPreviousDestination:
+            return L10nTemplate(segments: [
+                .literal("Previous Navigation View"),
+            ])
+        case .activityInboxNextDestination:
+            return L10nTemplate(segments: [
+                .literal("Next Navigation View"),
             ])
         }
     }
@@ -42841,5 +43222,438 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomListThisSpaceNotLoaded(resolver: L10nResolver = .main) -> String {
         resolver.render(.roomListThisSpaceNotLoaded, arguments: [])
+    }
+
+    /// Activity inbox Title.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxTitle, arguments: [])
+    }
+
+    /// Activity inbox All.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxAll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxAll, arguments: [])
+    }
+
+    /// Activity inbox CaughtUp.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxCaughtUp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxCaughtUp, arguments: [])
+    }
+
+    /// Activity inbox EmptyHint.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxEmptyHint(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxEmptyHint, arguments: [])
+    }
+
+    /// Activity inbox NoMatches.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxNoMatches(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxNoMatches, arguments: [])
+    }
+
+    /// Activity inbox NoCleared.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxNoCleared(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxNoCleared, arguments: [])
+    }
+
+    /// Activity inbox LoadFailed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxLoadFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxLoadFailed, arguments: [])
+    }
+
+    /// Activity inbox Invitation.
+    ///
+    /// - Parameters:
+    ///   - room: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxInvitation(room: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxInvitation, arguments: [.plain(room)])
+    }
+
+    /// Activity inbox Mention.
+    ///
+    /// - Parameters:
+    ///   - room: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxMention(room: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxMention, arguments: [.plain(room)])
+    }
+
+    /// Activity inbox Thread.
+    ///
+    /// - Parameters:
+    ///   - room: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxThread(room: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxThread, arguments: [.plain(room)])
+    }
+
+    /// Activity inbox Direct.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxDirect(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxDirect, arguments: [])
+    }
+
+    /// Activity inbox Reaction.
+    ///
+    /// - Parameters:
+    ///   - room: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxReaction(room: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxReaction, arguments: [.plain(room)])
+    }
+
+    /// Activity inbox Post.
+    ///
+    /// - Parameters:
+    ///   - room: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxPost(room: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxPost, arguments: [.plain(room)])
+    }
+
+    /// Activity inbox ReactionPreview.
+    ///
+    /// - Parameters:
+    ///   - emoji: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - message: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxReactionPreview(emoji: String, message: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxReactionPreview, arguments: [.plain(emoji), .plain(message)])
+    }
+
+    /// Activity inbox Image.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxImage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxImage, arguments: [])
+    }
+
+    /// Activity inbox Video.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxVideo(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxVideo, arguments: [])
+    }
+
+    /// Activity inbox Audio.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxAudio(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxAudio, arguments: [])
+    }
+
+    /// Activity inbox Sticker.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxSticker(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxSticker, arguments: [])
+    }
+
+    /// Activity inbox Location.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxLocation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxLocation, arguments: [])
+    }
+
+    /// Activity inbox RoomPosts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxRoomPosts(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxRoomPosts, arguments: [])
+    }
+
+    /// Activity inbox Reactions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxReactions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxReactions, arguments: [])
+    }
+
+    /// Activity inbox Invitations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxInvitations(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxInvitations, arguments: [])
+    }
+
+    /// Activity inbox Cleared.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxCleared(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxCleared, arguments: [])
+    }
+
+    /// Activity inbox Newest.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxNewest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxNewest, arguments: [])
+    }
+
+    /// Activity inbox Oldest.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxOldest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxOldest, arguments: [])
+    }
+
+    /// Activity inbox NewWindow.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxNewWindow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxNewWindow, arguments: [])
+    }
+
+    /// Activity inbox SaveView.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxSaveView(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxSaveView, arguments: [])
+    }
+
+    /// Activity inbox ViewName.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxViewName(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxViewName, arguments: [])
+    }
+
+    /// Activity inbox Save.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxSave(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxSave, arguments: [])
+    }
+
+    /// Menu action for renaming the current custom Activity view.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxRenameView(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxRenameView, arguments: [])
+    }
+
+    /// Menu action for deleting the current custom Activity view.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxRemoveView(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxRemoveView, arguments: [])
+    }
+
+    /// Inline validation below the name of a custom Activity view.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxInvalidViewName(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxInvalidViewName, arguments: [])
+    }
+
+    /// Activity inbox Cancel.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxCancel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxCancel, arguments: [])
+    }
+
+    /// Activity inbox MarkRead.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxMarkRead(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxMarkRead, arguments: [])
+    }
+
+    /// Activity inbox MarkUnread.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxMarkUnread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxMarkUnread, arguments: [])
+    }
+
+    /// Activity inbox Restore.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxRestore(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxRestore, arguments: [])
+    }
+
+    /// Activity inbox Clear.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxClear(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxClear, arguments: [])
+    }
+
+    /// Activity inbox OpenHome.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxOpenHome(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxOpenHome, arguments: [])
+    }
+
+    /// Activity inbox Back.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxBack(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxBack, arguments: [])
+    }
+
+    /// Activity inbox Count.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxCount, arguments: [.integer(count)])
+    }
+
+    /// Activity inbox Detached.
+    ///
+    /// - Parameters:
+    ///   - account: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxDetached(account: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxDetached, arguments: [.plain(account)])
+    }
+
+    /// Activity inbox Sources.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxSources(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxSources, arguments: [])
+    }
+
+    /// Activity inbox SourcesHint.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxSourcesHint(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxSourcesHint, arguments: [])
+    }
+
+    /// Activity inbox IncludeDirect.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxIncludeDirect(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxIncludeDirect, arguments: [])
+    }
+
+    /// Activity inbox IncludeRoomPosts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxIncludeRoomPosts(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxIncludeRoomPosts, arguments: [])
+    }
+
+    /// Activity inbox CountThreads.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxCountThreads(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxCountThreads, arguments: [])
+    }
+
+    /// Activity inbox ShowRoomPosts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxShowRoomPosts(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxShowRoomPosts, arguments: [])
+    }
+
+    /// Activity inbox FollowEveryThread.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxFollowEveryThread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxFollowEveryThread, arguments: [])
+    }
+
+    /// Activity inbox FollowThread.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxFollowThread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxFollowThread, arguments: [])
+    }
+
+    /// Activity inbox UnfollowThread.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxUnfollowThread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxUnfollowThread, arguments: [])
+    }
+
+    /// A local inbox setting could not be saved.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxSaveFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxSaveFailed, arguments: [])
+    }
+
+    /// Move to the previous top-level navigation rail item.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxPreviousDestination(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxPreviousDestination, arguments: [])
+    }
+
+    /// Move to the next top-level navigation rail item.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxNextDestination(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxNextDestination, arguments: [])
     }
 }

@@ -52,6 +52,8 @@ struct NotificationSettingsView: View {
                 errorLine(at: .everythingOff)
             }
             howToNotify(snapshot)
+            PrefsGroupGap()
+            activitySources(snapshot.activity)
             if full {
                 PrefsGroupGap()
                 whatToNotify(snapshot)
@@ -73,6 +75,31 @@ struct NotificationSettingsView: View {
             if let notice = model.state.notice, notice.place == .pane {
                 errorLine(notice).padding(.top, 12)
             }
+        }
+    }
+
+    private func activitySources(_ sources: ActivitySources) -> some View {
+        PrefsSection(L10n.activityInboxSources(), description: L10n.activityInboxSourcesHint()) {
+            VStack(alignment: .leading, spacing: 0) {
+                activitySwitch(.directMessages, title: L10n.activityInboxIncludeDirect(), sources: sources)
+                activitySwitch(.roomPosts, title: L10n.activityInboxIncludeRoomPosts(), sources: sources)
+                activitySwitch(.countThreadReplies, title: L10n.activityInboxCountThreads(), sources: sources)
+            }
+        }
+    }
+
+    private func activitySwitch(_ preference: ActivitySourcePreference, title: String, sources: ActivitySources) -> some View {
+        let value = Binding(
+            get: {
+                model.state.shown(preference.value(in: sources)) { change in
+                    if case .activity(let key, let enabled) = change, preference == key { return enabled }
+                    return nil
+                }
+            },
+            set: { model.apply(.activity(preference, enabled: $0)) })
+        return VStack(alignment: .leading, spacing: 0) {
+            PrefsCheckboxRow(title, help: nil, isOn: value).disabled(locked(.activity(preference)))
+            errorLine(at: .activity(preference))
         }
     }
 

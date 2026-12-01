@@ -51,6 +51,9 @@ package final class MainWindowController: NSWindowController {
     package let timeline: TimelineViewController
     /// The content pane.
     package let pane: RoomPaneController
+    var activityInbox: ActivityInboxController?
+    var activitySourceShown = false
+    var activityWindows: [AccountKey: NSWindowController] = [:]
     /// The thread card (DESIGN.md C54), shown in the right card while a thread is open.
     package let threadCard: ThreadCardController
     /// The sidebar.
@@ -1059,6 +1062,8 @@ package final class MainWindowController: NSWindowController {
             closeForm(presentingHeld: false)
         }
         closeRoomBrowser()
+        leaveActivityInbox()
+        activityInbox = nil
         if firstRun?.account == leaving.surface.key {
             firstRun?.finished()
         }
@@ -1622,6 +1627,7 @@ extension MainWindowController: DestinationNavigating {
         let account = session.surface.key
         session.stopFollowing()
         session.ui.tearDown()
+        activityWindows.removeValue(forKey: account)?.close()
         scopes.depart(account)
         settings?.departing.remove(account)
         sources.removeAll { $0.account == account }

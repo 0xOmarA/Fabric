@@ -49,20 +49,26 @@ nonisolated package enum NavigationShortcuts {
     package static let nextSpace = command("nextSpace", .shortcutNextSpace, [MenuKeyEquivalent("\t", [.control])], rows: [49])
 
     /// Moves to the preceding conversation tab.
-    package static let previousTab = command("previousTab", .shortcutPreviousTab, [MenuKeyEquivalent(MenuKeyEquivalent.pageUp, [.control])], rows: [51])
+    package static let previousTab = command("previousTab", .shortcutPreviousTab, [])
 
     /// Moves to the following conversation tab.
     package static let nextTab = command(
-        "nextTab", .shortcutNextTab, [MenuKeyEquivalent(MenuKeyEquivalent.pageDown, [.control])], rows: [52])
+        "nextTab", .shortcutNextTab, [])
+
+    /// The main navigation rail has its own shortcuts, leaving custom conversation-tab bindings in place.
+    package static let railMovement: [(Int, ShortcutCommand)] = [
+        (-1, command("previousRail", .activityInboxPreviousDestination, [MenuKeyEquivalent(MenuKeyEquivalent.pageUp, [.control])], rows: [51])),
+        (1, command("nextRail", .activityInboxNextDestination, [MenuKeyEquivalent(MenuKeyEquivalent.pageDown, [.control])], rows: [52])),
+    ]
 
     /// The conversation tabs in the order their header shows them.
     package static let tabs: [(HeaderTab, ShortcutCommand)] = [
         (.messages, ShortcutCommand(
-            "navigation.messagesTab", title: .shortcutMessagesTab, keys: [MenuKeyEquivalent("1", [.control])],
+            "navigation.messagesTab", title: .shortcutMessagesTab, keys: [],
             scope: .conversationTabs, slackRows: [53], menu: .view)),
-        (.threads, command("threadsTab", .shortcutThreadsTab, [MenuKeyEquivalent("2", [.control])], rows: [53])),
-        (.pins, command("pinsTab", .shortcutPinsTab, [MenuKeyEquivalent("3", [.control])], rows: [53])),
-        (.files, command("filesTab", .shortcutFilesTab, [MenuKeyEquivalent("4", [.control])], rows: [53])),
+        (.threads, command("threadsTab", .shortcutThreadsTab, [], rows: [53])),
+        (.pins, command("pinsTab", .shortcutPinsTab, [], rows: [53])),
+        (.files, command("filesTab", .shortcutFilesTab, [], rows: [53])),
     ]
 
     /// Toggles all sidebar sections.
@@ -250,7 +256,7 @@ nonisolated package enum NavigationShortcuts {
         help, switcher, people, status, closeRightCard, details, allUnreads, nextSection, previousSection, showSpaces,
         previousSpace, nextSpace, previousTab, nextTab, allSections, members, addAccount, accountSettings, ownProfile,
         onlineVisibility, signOut, lastHome, filterMenu, openSidebarRow, filterTags, unreadMention, updateSidebar, sidebarContextMenu, notificationsMenu, conversationActions,
-    ] + tabs.map(\.1) + railMenus.map(\.1) + sidebarMovement.map(\.1) + sidebarDisclosure.map(\.1) + SidebarAction.allCases.map(\.command) + SpaceAction.allCases.map(\.command) + sidebarResize.map(\.1)
+    ] + railMovement.map(\.1) + tabs.map(\.1) + railMenus.map(\.1) + sidebarMovement.map(\.1) + sidebarDisclosure.map(\.1) + SidebarAction.allCases.map(\.command) + SpaceAction.allCases.map(\.command) + sidebarResize.map(\.1)
 
     /// A window command with a name and a place in the menu bar.
     private static func command(

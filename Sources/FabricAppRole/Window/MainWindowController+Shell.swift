@@ -4,7 +4,7 @@ package import FabricAccount
 internal import FabricAPI
 internal import FabricE2EE
 package import FabricCore
-internal import FabricNotify
+package import FabricNotify
 package import FabricPresentation
 package import FabricProtocol
 internal import FabricRuntime
@@ -238,7 +238,7 @@ extension MainWindowController: MenuBarFacts {
             unchosenRoom = nil
         }
         conversationWatch = nil
-        showMessagesTab()
+        if !showsActivityFeedOnly { showMessagesTab() }
         closeDetailsOfAnotherConversation()
         closePromptsOfAnotherConversation()
         closeThreadOutsideShownRoom()
@@ -306,6 +306,11 @@ extension MainWindowController: MenuBarFacts {
         }
         applyCallSurfaces()
         refreshNavigation()
+        if let activityInbox, pane.tabContent === activityInbox {
+            window.title = L10n.activityInboxTitle()
+            conversationCard.showsHeader = false
+            return
+        }
         guard let session, let room = session.shownRoom, lockedSlots.state == .active else {
             window.title = session.map { Self.windowTitle(AppCopy.windowTitle, of: $0.surface.key, among: signedInAccounts) } ?? AppCopy.windowTitle
             conversationCard.showsHeader = false
@@ -1063,12 +1068,12 @@ extension MainWindowController: MenuBarFacts {
         spaces.spacesChanged = { [weak self] any in
             self?.shell.rail.hasSpaces = any
         }
-        shell.rail.mentionsTile?.tabCount = spaces.mentionedRooms ?? 0
-        spaces.mentionedRoomsChanged = { [weak self, weak session] count in
+        applyActivityBadge(spaces.activityBadge)
+        spaces.activityBadgeChanged = { [weak self, weak session] count in
             guard let self, let session, self.session === session else {
                 return
             }
-            self.shell.rail.mentionsTile?.tabCount = count ?? 0
+            self.applyActivityBadge(count)
         }
         spaces.spaceMenu = { [weak self] space in
             self?.spaceMenu(of: space)
@@ -1133,7 +1138,7 @@ extension MainWindowController: MenuBarFacts {
         if !mentions, session.listView.showsUnreads {
             showUnreadsList()
         } else {
-            showMentionsList(mentions)
+            showActivityFeed(mentions)
         }
         shell.rail.choose(session.railSelection.tab)
         session.markChosenSpace()
@@ -1184,6 +1189,7 @@ extension MainWindowController: MenuBarFacts {
         // No view and no space is chosen while the lock hides the list (3.20.6); the list's view and its space come back
         // with it.
         if isLocked {
+            lockActivityInbox()
             closeRoomBrowser()
             shell.rail.choose(nil)
             session?.rail.mark(nil)
@@ -1206,7 +1212,7 @@ extension MainWindowController: MenuBarFacts {
             switch tab {
             case .home: .showMessagesScope
             case .directMessages: .showPeople
-            case .mentions: .showMentions
+            case .mentions: .showActivity
             }
         guard router.perform(action, sender: nil) == .delivered else {
             parts.sounds.play(.beep)
@@ -1423,7 +1429,38 @@ extension MainWindowController: MenuBarFacts {
                 item.subtitle = L10n.detailsLevelSaving()
             }
         }
+        if let activity = shownFacts?.activity {
+            menu.addItem(.separator())
+            let allPosts = NSMenuItem(title: L10n.activityInboxShowRoomPosts(), action: #selector(activityRoomChoice(_:)), keyEquivalent: "")
+            let threads = NSMenuItem(title: L10n.activityInboxFollowEveryThread(), action: #selector(activityRoomChoice(_:)), keyEquivalent: "")
+            allPosts.target = self
+            allPosts.tag = 0
+            allPosts.state = activity.allPosts ? .on : .off
+            threads.target = self
+            threads.tag = 1
+            threads.state = activity.everyThread ? .on : .off
+            menu.addItem(allPosts)
+            menu.addItem(threads)
+        }
         return menu
+    }
+
+    /// Activity can opt in independently of the room's desktop delivery default.
+    @objc private func activityRoomChoice(_ item: NSMenuItem) {
+        guard let session, let room = session.shownRoom, shownFacts?.room == room, shownFacts?.activity != nil else { return }
+        let owner = session.surface.owner
+        let preference = item.tag == 0 ? ActivityRoomPreference.allPosts : .everyThread
+        let enabled = item.state != .on
+        session.ui.spawn { [weak self] scope in
+            do {
+                try await owner.write { txn throws(StoreFailure) in
+                    try ActivityPreferences.setRoom(room, preference: preference, to: enabled, in: &txn)
+                }
+            } catch {
+                guard let self, self.session?.shownRoom == room else { return }
+                scope.inform(L10n.activityInboxSaveFailed(), on: self.window)
+            }
+        }
     }
 
     /// The shown conversation's notification state while the bell may open its menu: a joined conversation whose state
@@ -1566,10 +1603,10 @@ final class ConversationWatch {
                 if let peer = face.person, peer != user {
                     peerIdentity = try TrustGraph.userIdentity(of: peer, in: snapshot) == .verified ? .verified : .notVerified
                 }
-                func facts(_ menu: MenuConversation, read: ShownReadState = .unknown) -> ShownConversationFacts {
+                func facts(_ menu: MenuConversation, read: ShownReadState = .unknown, activity: ActivityRoomPreferences? = nil) -> ShownConversationFacts {
                     ShownConversationFacts(
                         room: room, menu: menu, header: header, name: name, directness: directness, read: read, peerIdentity: peerIdentity, face: face,
-                        faceProfile: faceProfile)
+                        faceProfile: faceProfile, activity: activity)
                 }
                 let membership = try RoomFacts(account: user).ownMembership(of: room, in: snapshot)
                 switch membership {
@@ -1585,8 +1622,9 @@ final class ConversationWatch {
                 let notifications = try NotificationRulesReading.room(room, of: user, in: snapshot)
                 let setting: AlertsSetting = notifications.alertsHidden ? .muted : .alerting
                 let read = Self.readState(try UnreadRead.counts(of: room, account: user, in: snapshot))
+                let activity = try ActivityPreferences.room(room, defaultPosts: notifications.setting == .allMessages, in: snapshot)
                 return facts(
-                    .joined(JoinedConversationFacts(tags: tags, placing: placing, alerts: .read(setting), notifications: notifications)), read: read)
+                    .joined(JoinedConversationFacts(tags: tags, placing: placing, alerts: .read(setting), notifications: notifications)), read: read, activity: activity)
             }.value
         } catch {
             Log.ui.error("the shown conversation's facts could not be read: \(cases: error)")
@@ -1618,11 +1656,14 @@ nonisolated package struct ShownConversationFacts: Sendable, Equatable {
     /// The name and picture of the person `face` names, from their member event (a left member's last).
     package let faceProfile: StoredHeaderMember?
 
+    let activity: ActivityRoomPreferences?
+
     /// Facts as read; without a face, the summary's directness and the header's sole other member decide, as the rule
     /// does for a conversation marked direct.
     package init(
         room: RoomId, menu: MenuConversation, header: StoredHeaderFacts?, name: RoomDisplayName?, directness: Directness?,
-        read: ShownReadState = .unknown, peerIdentity: PeerIdentity? = nil, face: ConversationFace? = nil, faceProfile: StoredHeaderMember? = nil
+        read: ShownReadState = .unknown, peerIdentity: PeerIdentity? = nil, face: ConversationFace? = nil, faceProfile: StoredHeaderMember? = nil,
+        activity: ActivityRoomPreferences? = nil
     ) {
         self.room = room
         self.menu = menu
@@ -1633,6 +1674,7 @@ nonisolated package struct ShownConversationFacts: Sendable, Equatable {
         self.peerIdentity = peerIdentity
         self.face = face ?? (directness == .direct ? (header?.soleOther).map(ConversationFace.person) ?? .personNotKnown : .room)
         self.faceProfile = faceProfile
+        self.activity = activity
     }
 }
 

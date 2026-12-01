@@ -52,6 +52,8 @@ nonisolated package struct NotificationSettingsBackend: NotificationSettingsCont
             return await writeLedger { txn throws(StoreFailure) in try LedgerPreferences.setPrivacy(privacy, account: user, in: &txn) }
         case .receipts(let receipts):
             return await writeLedger { txn throws(StoreFailure) in try LedgerPreferences.setReceiptVisibility(receipts, in: &txn) }
+        case .activity(let key, let enabled):
+            return await writeLedger { txn throws(StoreFailure) in try ActivityPreferences.set(key, to: enabled, in: &txn) }
         case .backgroundDelivery(let preference):
             do {
                 try await preferences.setBackgroundDelivery(preference)

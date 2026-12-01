@@ -727,6 +727,8 @@ nonisolated package enum AccountPresentationKind: Sendable, Hashable {
     case profilePanel
     /// A View Source window.
     case sourceWindow
+    /// A detached Activity window or an anchored menu holding that account's filters.
+    case activityInbox
     /// A form's sheet on the window: New Room, Join Room, Invite People, Report, Explore Space, an authentication
     /// stage and re-authentication (the last two as a sign-in page in a sheet on the window that asked).
     case form

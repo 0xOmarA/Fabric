@@ -56,7 +56,8 @@ nonisolated package struct NotificationFacts: Sendable {
             stored = try await readers.read { snapshot throws(StoreFailure) -> StoredNotificationFacts in
                 let summary = try NotificationRulesReading.summary(of: user, in: snapshot)
                 return StoredNotificationFacts(
-                    summary: summary, preferences: try LedgerPreferences.read(in: snapshot), roomRules: try Self.roomRules(summary, user: user, in: snapshot))
+                    summary: summary, preferences: try LedgerPreferences.read(in: snapshot), roomRules: try Self.roomRules(summary, user: user, in: snapshot),
+                    activity: try ActivityPreferences.sources(in: snapshot))
             }.value
         } catch {
             Log.ui.error("the notification settings could not be read: \(cases: error)")
@@ -81,7 +82,8 @@ nonisolated package struct NotificationFacts: Sendable {
                 receipts: stored.preferences.receipts, background: background,
                 agent: AgentStatusLine(preference: background, registering: agentFacts.registering, availability: agentFacts.availability),
                 groupRooms: summary.groupRooms, directChats: summary.directChats, calls: summary.calls, invites: summary.invites,
-                keywords: summary.keywords, roomRules: stored.roomRules, everythingOff: everythingOff, backgroundUnread: backgroundUnread))
+                keywords: summary.keywords, roomRules: stored.roomRules, everythingOff: everythingOff, backgroundUnread: backgroundUnread,
+                activity: stored.activity))
     }
 
     /// The background-delivery preference: a code a newer build wrote reads as off, as the agent treats it. One that
@@ -131,6 +133,7 @@ nonisolated private struct StoredNotificationFacts: Sendable {
     let preferences: NotificationPreferences
     /// The rooms with a setting of their own.
     let roomRules: [RoomRuleEntry]
+    let activity: ActivitySources
 }
 
 /// The notification facts, or why they could not be read.

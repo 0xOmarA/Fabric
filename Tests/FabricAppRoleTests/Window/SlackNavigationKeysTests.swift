@@ -214,9 +214,8 @@ struct SlackNavigationKeysTests {
         #expect(tookShiftF6 && afterShiftF6 == .list, "\(SlackWindowKeysTests.takers)")
     }
 
-    /// ⌃Page Down and ⌃Page Up step through the conversation's tabs from the transcript and the message box; with
-    /// Settings in front the tab stays.
-    @Test func controlPageKeysStepTheConversationTabsOnlyInTheMainWindow() async throws {
+    /// Ctrl–Page Up and Down step through the rail destinations from the composer and wrap at the ends.
+    @Test func controlPageKeysStepTheRailOnlyInTheMainWindow() async throws {
         // Arrange
         SlackWindowKeysTests.takers = []
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
@@ -225,22 +224,25 @@ struct SlackNavigationKeysTests {
         let main = try #require(open.window.window)
         let down = MenuKeyEquivalent(MenuKeyEquivalent.pageDown, [.control])
         let up = MenuKeyEquivalent(MenuKeyEquivalent.pageUp, [.control])
-        let initial = open.window.shownTab
+        let initial = open.window.shell.rail.chosenTab
 
         // Act
         let inSettings = try SlackWindowKeysTests.inSettings(of: open) { settings in try SlackWindowKeysTests.press(down, in: settings, open: open) }
-        let afterSettings = open.window.shownTab
+        let afterSettings = open.window.shell.rail.chosenTab
         let composer = try #require(open.window.pane.composer?.textView)
         main.makeFirstResponder(composer)
         let tookDown = try SlackWindowKeysTests.press(down, in: main, open: open)
-        let afterDown = open.window.shownTab
+        let afterDown = open.window.shell.rail.chosenTab
         let tookUp = try SlackWindowKeysTests.press(up, in: main, open: open)
-        let afterUp = open.window.shownTab
+        let afterUp = open.window.shell.rail.chosenTab
+        let wrapped = try SlackWindowKeysTests.press(up, in: main, open: open)
+        let afterWrap = open.window.shell.rail.chosenTab
         await open.close()
 
         // Assert
         #expect(!inSettings && afterSettings == initial, "\(SlackWindowKeysTests.takers)")
-        #expect(tookDown && afterDown != initial, "\(SlackWindowKeysTests.takers)")
-        #expect(tookUp && afterUp == initial, "\(SlackWindowKeysTests.takers)")
+        #expect(tookDown && afterDown == .directMessages, "\(SlackWindowKeysTests.takers)")
+        #expect(tookUp && afterUp == .home, "\(SlackWindowKeysTests.takers)")
+        #expect(wrapped && afterWrap == .mentions, "\(SlackWindowKeysTests.takers)")
     }
 }

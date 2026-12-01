@@ -55,6 +55,7 @@ package final class RoomPaneController: NSViewController {
     /// Whether `tabContent` shows nothing yet (`TabContentWait`): its view stays hidden and the messages stay up until
     /// it shows something, so no frame shows an empty tab.
     private var tabWaits = false
+    private var tabKeepsStatusUpdates = false
 
     /// Whether the recipient editor covers the room without replacing its transcript or composer.
     private var conversationCovered = false
@@ -285,9 +286,15 @@ package final class RoomPaneController: NSViewController {
             banner.frame = NSRect(x: 0, y: top - height, width: bounds.width, height: height)
             top -= height
         }
+        if let tabContent {
+            let frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(top, 0))
+            if tabContent.view.frame != frame {
+                tabContent.view.frame = frame
+                tabContent.view.needsLayout = true
+            }
+        }
         switch content {
         case .room:
-            tabContent?.view.frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(top, 0))
             composerSurface.frame.size.width = bounds.width
             let accessory = composerSurface.accessoryHeight(cardHeight: bounds.height)
             let composerFrame = NSRect(x: 0, y: 0, width: bounds.width, height: accessory)
@@ -398,7 +405,7 @@ package final class RoomPaneController: NSViewController {
 
     /// Clears the room and displays the optional fallback.
     package func showStatus(_ text: String?) {
-        showTabContent(nil)
+        if !tabKeepsStatusUpdates { showTabContent(nil) }
         timeline.hide()
         apply(.status(text))
     }
@@ -407,7 +414,8 @@ package final class RoomPaneController: NSViewController {
     /// 3.7.3), or, with nil, the message list and the composer again. The transcript keeps its model, rows and scroll
     /// position and the composer its draft; while covered, the transcript reports no visible row, so nothing under the
     /// tab is marked read.
-    package func showTabContent(_ controller: NSViewController?) {
+    package func showTabContent(_ controller: NSViewController?, keepingWhenStatusChanges: Bool = false) {
+        tabKeepsStatusUpdates = controller != nil && keepingWhenStatusChanges
         guard controller !== tabContent else {
             return
         }
@@ -454,7 +462,8 @@ package final class RoomPaneController: NSViewController {
         guard isViewLoaded else {
             return
         }
-        if case .room = content {
+        switch content {
+        case .room:
             if tabShows, let tabContent, let responder = hostWindow?.firstResponder as? NSView,
                 responder.isDescendant(of: timeline.view) || responder.isDescendant(of: composerSurface)
             {
@@ -462,6 +471,11 @@ package final class RoomPaneController: NSViewController {
             }
             timeline.view.isHidden = tabShows
             composerSurface.isHidden = tabShows
+        case .newConversation:
+            composerSurface.isHidden = tabShows
+            firstMessageNote.isHidden = tabShows
+        case .status(let text):
+            status.show(tabShows ? nil : text)
         }
         view.needsLayout = true
     }
@@ -512,7 +526,7 @@ package final class RoomPaneController: NSViewController {
             composerSurface.bind(nil)
             timeline.view.isHidden = true
             composerSurface.isHidden = true
-            status.show(text)
+            status.show(tabShows ? nil : text)
         }
         view.needsLayout = true
         restoreParkedEdit()
