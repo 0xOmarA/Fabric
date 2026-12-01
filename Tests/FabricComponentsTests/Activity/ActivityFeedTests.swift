@@ -1,0 +1,132 @@
+import AppKit
+import FabricComponents
+import Testing
+
+/// Activity's notification components retain their state without a session or a frontmost window.
+@MainActor
+struct ActivityFeedTests {
+    @Test func checkingARowAndOpeningItsDetailAreSeparateActions() throws {
+        // Arrange
+        let row = ActivityNotificationRowView()
+        var actions: [ActivityFeedAction] = []
+        row.show(.init(id: "dm", sender: "Kai", context: "Direct message", preview: "Ready?", time: "09:21", unread: 2, total: 3),
+                 density: .detailed, style: .system, cleared: false, selecting: true, focused: false) { actions.append($0) }
+        let checkbox = try #require(row.subviews.compactMap { $0 as? NSButton }.first { $0.accessibilityLabel() == "Select notification" })
+        // Act
+        checkbox.performClick(nil)
+        let activated = row.accessibilityPerformPress()
+        // Assert
+        #expect(activated)
+        #expect(actions == [.check("dm", range: false), .open("dm")])
+        #expect(row.accessibilityLabel()?.contains("2 unread, 3 notifications") == true)
+    }
+
+    @Test func recycledRowsReplaceTheirTextStateAndActions() {
+        // Arrange
+        let row = ActivityNotificationRowView()
+        let old = ActivityFeedRow(id: "old", sender: "First account", context: "Mention", preview: "Old text", time: "09:03", unread: 1)
+        let fresh = ActivityFeedRow(id: "fresh", sender: "New sender", context: "Thread", preview: "New text", time: "09:20", checked: true)
+        var actions: [ActivityFeedAction] = []
+        row.show(old, density: .dense, style: .system, cleared: false, selecting: false, focused: true) { actions.append($0) }
+        // Act
+        row.show(fresh, density: .detailed, style: .system, cleared: true, selecting: true, focused: false) { actions.append($0) }
+        let activated = row.accessibilityPerformPress()
+        // Assert
+        #expect(activated)
+        #expect(actions == [.open("fresh")])
+        #expect(row.accessibilityLabel()?.contains("Old text") == false)
+        #expect(row.accessibilityLabel()?.contains("Checked") == true)
+        #expect(row.accessibilityCustomActions()?.contains(where: { $0.name == "Restore" }) == true)
+    }
+
+    @Test func aMixedFacetKeepsDisclosureSeparateFromChecking() throws {
+        // Arrange
+        let checklist = ActivityFacetChecklist(frame: CGRect(x: 0, y: 0, width: 280, height: 90))
+        var checked: [String] = []
+        var disclosed: [String] = []
+        checklist.onCheck = { checked.append($0) }
+        checklist.onDisclosure = { disclosed.append($0) }
+        checklist.show([.init(id: "mentions", title: "Mentions", state: .mixed, expanded: false)])
+        let stack = try #require(checklist.subviews.first as? NSStackView)
+        let choice = try #require(stack.arrangedSubviews.first)
+        let buttons = choice.subviews.compactMap { $0 as? NSButton }
+        let parent = try #require(buttons.first { $0.title == "Mentions" })
+        let expand = try #require(buttons.first { $0.accessibilityLabel() == "Expand Mentions" })
+        let startedMixed = parent.state == .mixed
+        // Act
+        expand.performClick(nil)
+        let checkedAfterExpansion = checked
+        parent.performClick(nil)
+        // Assert
+        #expect(startedMixed)
+        #expect(checkedAfterExpansion.isEmpty)
+        #expect(checked == ["mentions"])
+        #expect(disclosed == ["mentions"])
+    }
+
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func rendersDetailedDenseMinimumAndBulk(_ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let detailed = CGSize(width: 630, height: 485)
+        let dense = CGSize(width: 560, height: 400)
+        let compact = CGSize(width: 320, height: 440)
+        let bulk = CGSize(width: 520, height: 440)
+        // Act
+        let renders = try [
+            renderFeed(appearance, name: "detailed", size: detailed),
+            renderFeed(appearance, name: "dense", size: dense, density: .dense, open: true),
+            renderFeed(appearance, name: "minimum-large-text", size: compact, scale: 1.35),
+            renderFeed(appearance, name: "bulk", size: bulk, bulk: true),
+        ]
+        // Assert
+        for (bitmap, size) in zip(renders, [detailed, dense, compact, bulk]) {
+            #expect(bitmap.pixelsWide == Int(size.width * 2))
+            #expect(bitmap.pixelsHigh == Int(size.height * 2))
+            let middle = try #require(bitmap.colorAt(x: 10, y: 90))
+            #expect(middle.alphaComponent == 1)
+        }
+    }
+
+    private func renderFeed(
+        _ appearance: ComponentGalleryAppearance, name: String, size: CGSize,
+        density: ActivityFeedDensity = .detailed, scale: CGFloat = 1, open: Bool = false, bulk: Bool = false
+    ) throws -> NSBitmapImageRep {
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
+            var style = ActivityFeedStyle.system
+            style.scale = scale
+            let feed = ActivityFeedPane(style: style)
+            feed.show(sample(density: density, open: open, bulk: bulk))
+            return feed
+        })
+        if let directory = ProcessInfo.processInfo.environment["FABRIC_ACTIVITY_GALLERY"] {
+            let path = URL(fileURLWithPath: directory).appendingPathComponent("activity-\(name)-\(appearance).png")
+            try #require(bitmap.representation(using: .png, properties: [:])).write(to: path)
+        }
+        return bitmap
+    }
+
+    private func sample(density: ActivityFeedDensity, open: Bool, bulk: Bool) -> ActivityFeedState {
+        ActivityFeedState(
+            tabs: [
+                .init(id: "all", title: "All", unread: 104),
+                .init(id: "dms", title: "DMs", image: image("bubble.left.and.bubble.right"), unread: 2),
+                .init(id: "mentions", title: "Mentions", image: image("at"), unread: 1),
+                .init(id: "threads", title: "Threads", image: image("text.bubble")),
+            ],
+            selectedTab: "all",
+            rows: [
+                .init(id: "dm", sender: "Ava Chen", context: "Direct message", preview: "Can you check the release notes?", time: "9:12 AM",
+                      unread: 2, total: 3, opened: open, checked: bulk, reason: image("bubble.left")),
+                .init(id: "mention", sender: "Élodie 📦 أحمد أبو زيد", context: "Mention in #design-review",
+                      preview: "Is the new build ready? مراجعة الإصدار", time: "9:08 AM", unread: 1, reason: image("at")),
+                .init(id: "thread", sender: "Ben Ortiz", context: "Thread in #release", preview: "I’ve checked the new build.",
+                      time: "8:53 AM", reason: image("text.bubble"), status: "Replied"),
+                .init(id: "reaction", sender: "Maya Rao", context: "Reaction in #general", preview: "🎉 to your message",
+                      time: "8:10 AM", reason: image("face.smiling")),
+            ],
+            density: density, checkedCount: bulk ? 1 : 0, pageCheck: bulk ? .mixed : .off, canMarkRead: bulk,
+            filteredRowCount: bulk ? 4567 : nil, selectAllOffered: bulk)
+    }
+
+    private func image(_ symbol: String) -> NSImage? { NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
+}

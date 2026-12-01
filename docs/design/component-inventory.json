@@ -1,5 +1,38 @@
 [
   {
+    "name": "ActivityFeed",
+    "owners": [
+      "Sources/FabricComponents/Activity/ActivityFeedPane.swift",
+      "Sources/FabricComponents/Activity/ActivityFeedState.swift"
+    ],
+    "call": "\\bActivityFeedPane\\s*\\(",
+    "bypass": "(?:class|struct)\\s+\\w*ActivityFeedPane\\w*\\s*[:{]"
+  },
+  {
+    "name": "ActivityNotificationRow",
+    "owners": [
+      "Sources/FabricComponents/Activity/ActivityNotificationRowView.swift"
+    ],
+    "call": "\\bActivityNotificationRowView\\s*\\(",
+    "bypass": "(?:class|struct)\\s+\\w*ActivityNotificationRowView\\w*\\s*[:{]"
+  },
+  {
+    "name": "ActivityFacetChecklist",
+    "owners": [
+      "Sources/FabricComponents/Activity/ActivityFacetChecklist.swift"
+    ],
+    "call": "\\bActivityFacetChecklist\\s*\\(",
+    "bypass": "(?:class|struct)\\s+\\w*ActivityFacetChecklist\\w*\\s*[:{]"
+  },
+  {
+    "name": "ActivityBulkSelectionBar",
+    "owners": [
+      "Sources/FabricComponents/Activity/ActivityBulkSelectionBar.swift"
+    ],
+    "call": "\\bActivityBulkSelectionBar\\s*\\(",
+    "bypass": "(?:class|struct)\\s+\\w*ActivityBulkSelectionBar\\w*\\s*[:{]"
+  },
+  {
     "name": "AccountReminder",
     "owners": [
       "Sources/FabricComponents/Feedback/AccountReminderView.swift",
