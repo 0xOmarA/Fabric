@@ -337,7 +337,7 @@ extension MainWindowController: MenuBarFacts {
         // The direct intro marks the person's presence after their name, as the header marks it on their avatar (C29).
         timeline.introPresence = direct == nil ? nil : content.kindPresence
         retitleThreadCard(from: content, of: room)
-        pane.composerSurface.show(subject: ComposerSubject(header: content))
+        pane.showRoomSubject(ComposerSubject(header: content))
         threadCard.roomEncryptionChanged(notEncrypted: content.notEncrypted, in: room)
         conversationCard.showsHeader = true
         selectArrivalTab()
@@ -362,7 +362,7 @@ extension MainWindowController: MenuBarFacts {
             call: drawnCallItem, images: headerImages.images)
         window.title = Self.windowTitle(content.name.isEmpty ? AppCopy.windowTitle : content.name, of: session.surface.key, among: signedInAccounts)
         header.show(content)
-        pane.composerSurface.show(subject: ComposerSubject(header: content))
+        pane.showRoomSubject(ComposerSubject(header: content))
         conversationCard.showsHeader = true
         selectArrivalTab()
     }

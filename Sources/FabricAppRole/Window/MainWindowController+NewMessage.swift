@@ -46,6 +46,10 @@ package struct NewMessagePresence {
     var body: NewMessageBody
     /// Counts the people lookups, so only the newest one's answer shows.
     var ticket = 0
+    /// The recipient list the current lookup or composer belongs to.
+    var recipients: [UserId] = []
+    /// Hides the old conversation while resolving a changed recipient list.
+    var resolving = false
     /// The text of a held new conversation reopened from the list's top (DESIGN 3.12.3), which the first composer the
     /// pane shows takes: the new conversation's, or the existing conversation's when one with the people exists by now.
     var heldText: String?
@@ -157,7 +161,9 @@ extension MainWindowController {
         case .cancel:
             closeNewMessage(restoring: true)
         case .focusComposer:
-            guard let composer = newMessage?.composerUnder ?? pane.composer else {
+            guard !pane.view.isHidden, let composer = newMessage?.composerUnder ?? pane.composer,
+                !composer.textView.isHiddenOrHasHiddenAncestor
+            else {
                 return
             }
             window?.makeFirstResponder(composer.textView)
@@ -169,22 +175,27 @@ extension MainWindowController {
     /// Shows under the pane the conversation with exactly `people`: nothing for nobody; the existing conversation; or a
     /// composer for a new one. Only the newest lookup's answer shows.
     private func showConversation(with people: [UserId], in session: AccountSession) {
-        guard var shown = newMessage else {
+        guard var shown = newMessage, shown.recipients != people else {
             return
         }
         shown.ticket += 1
+        shown.recipients = people
+        shown.resolving = !people.isEmpty
         let ticket = shown.ticket
         newMessage = shown
         guard !people.isEmpty else {
             show(.nothing, in: session)
             return
         }
+        pane.setConversationCover(true)
         let links = session.surface.links
         let landing = newMessageLookup
-        session.ui.spawn { [weak self, weak session] _ in
+        session.ui.spawn { [weak self, weak session, weak editor = shown.pane] _ in
             let lookup = await links.conversation(with: people)
             await landing(people)
-            guard let self, let session, self.session === session, self.newMessage?.ticket == ticket else {
+            guard let self, let session, let editor, self.session === session, self.newMessage?.pane === editor,
+                self.newMessage?.ticket == ticket
+            else {
                 return
             }
             switch lookup {
@@ -210,9 +221,7 @@ extension MainWindowController {
         guard var shown = newMessage else {
             return
         }
-        if case .conversation(let room) = shown.body, case .conversation(let next) = body, room == next {
-            return
-        }
+        shown.resolving = false
         shown.body = body
         switch body {
         case .nothing:
@@ -251,7 +260,7 @@ extension MainWindowController {
                 model: model, draftKey: nil, drafts: UnsavedDrafts(), suggestions: SlashCommandSuggestions(), time: session.surface.time,
                 presentation: parts.presentation))
         giveHeldText(to: composer, in: session)
-        let starter = NewConversationStarter(window: self, session: session, people: people)
+        let starter = NewConversationStarter(window: self, session: session, people: people, draft: composer)
         let host = NewConversationHost(window: self)
         composer.starter = starter
         let names = shown.pane.field.tokens.filter { $0.user != nil }.map(\.name)
@@ -268,7 +277,7 @@ extension MainWindowController {
     /// composer. Nothing was created before; when the server does not make it, the pane stays and the composer gets the
     /// text and the chips back with the reason.
     func startConversation(
-        with people: [UserId], message: FirstMessage?, attachments: [ComposerAttachment], in session: AccountSession
+        with people: [UserId], message: FirstMessage?, attachments: [ComposerAttachment], draft: ComposerController, in session: AccountSession
     ) async -> ConversationStart {
         if let line = Self.startRestriction(of: session) {
             newMessage?.pane.restriction = line
@@ -303,7 +312,6 @@ extension MainWindowController {
         guard self.session === session, session.drawsInWindow else {
             return .started
         }
-        let draft = newMessage?.composerUnder
         closeNewMessage(restoring: false)
         session.show(room, anchor: .liveEnd, thread: .main, focusConversation: true)
         parts.recording.record(.navigated(.room(session.surface.key, room)))
@@ -317,14 +325,10 @@ extension MainWindowController {
     /// lost (DESIGN.md 3.17.1): the first send's `attachments` and the sends pressed while the conversation was being
     /// created go in the order pressed, and the text still in the draft's box (with the cursor where it was) and its
     /// chips move into `room`'s box.
-    private func carry(_ draft: ComposerController?, attachments: [ComposerAttachment], into room: ComposerController) {
+    private func carry(_ draft: ComposerController, attachments: [ComposerAttachment], into room: ComposerController) {
         var waiting: [QueuedComposerSend] = []
         if !attachments.isEmpty {
             waiting.append(QueuedComposerSend(document: RichDocument(blocks: []), attachments: attachments, mode: room.model.restingMode))
-        }
-        guard let draft else {
-            room.sendWaiting(waiting)
-            return
         }
         waiting += draft.takeWaitingSends()
         let leftover = draft.textView.document
@@ -413,7 +417,7 @@ extension MainWindowController {
     /// A message went out from the shown conversation's composer while the pane showed it: the pane becomes that
     /// conversation.
     private func newMessageSent() {
-        guard let shown = newMessage, case .conversation = shown.body else {
+        guard let shown = newMessage, !shown.resolving, case .conversation = shown.body else {
             return
         }
         closeNewMessage(restoring: false)
@@ -490,20 +494,23 @@ final class NewConversationStarter: ConversationStarting {
     private weak var session: AccountSession?
     /// The people chosen.
     private let people: [UserId]
+    /// The composer that owns this destination and its pending sends.
+    private weak var draft: ComposerController?
 
     /// A starter of `window` for `people` of `session`'s account.
-    init(window: MainWindowController, session: AccountSession, people: [UserId]) {
+    init(window: MainWindowController, session: AccountSession, people: [UserId], draft: ComposerController) {
         self.window = window
         self.session = session
         self.people = people
+        self.draft = draft
     }
 
     /// Starts the conversation; with the window or the account gone, nothing is started.
     func start(with message: FirstMessage?, attachments: [ComposerAttachment]) async -> ConversationStart {
-        guard let window, let session else {
+        guard let window, let session, let draft else {
             return .notStarted(RoomAdminCopy.failure(.connection(.cancelled)))
         }
-        return await window.startConversation(with: people, message: message, attachments: attachments, in: session)
+        return await window.startConversation(with: people, message: message, attachments: attachments, draft: draft, in: session)
     }
 }
 

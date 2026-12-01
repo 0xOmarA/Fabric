@@ -199,6 +199,13 @@ package final class RoomPaneController: NSViewController {
         return composer
     }
 
+    /// Room header refreshes can name the room's editor while it is covered by the recipient picker.
+    /// A first-message draft already has its own subject.
+    func showRoomSubject(_ subject: ComposerSubject) {
+        guard case .room = content else { return }
+        composerSurface.show(subject: subject)
+    }
+
     /// Builds the views: the body, and in it the timeline, the composer area and the status line.
     package override func loadView() {
         let container = NSView()

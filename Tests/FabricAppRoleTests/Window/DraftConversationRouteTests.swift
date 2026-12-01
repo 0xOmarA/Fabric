@@ -121,6 +121,43 @@ struct DraftConversationRouteTests {
         #expect((try? creations.first?.decode(Bool.self, at: "is_direct")) != true)
     }
 
+    /// The room underneath cannot rename the draft, and a changed recipient list covers its old editor until resolved.
+    @Test func theEditorFollowsTheResolvedRecipientsWhileTheRoomRefreshes() async throws {
+        // Arrange
+        let open = try await Self.launch(messages: 1)
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        window.showNewMessage(to: [AppScene.alice], in: open.session)
+        await open.scene.settle { window.pane.newConversationComposer != nil }
+        let editor = try #require(window.newMessage?.pane)
+        let first = try #require(window.pane.newConversationComposer)
+        let name = try #require(editor.field.tokens.first?.name)
+        let held = HeldFirstPass()
+        window.newMessageLookup = { _ in await held.pass() }
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        let carol = try UserId("@carol:fabric.test")
+
+        // Act
+        window.refreshShell()
+        let namesAfterRefresh = window.pane.composerSurface.subject.name
+        editor.field.add(PersonToken(user: carol, name: "Carol"))
+        await open.scene.settle { held.gate.waiting == 1 }
+        let previousEditorHidden = first.textView.isHiddenOrHasHiddenAncestor
+        editor.returnInEmptyField()
+        let previousEditorFocused = window.window?.firstResponder === first.textView
+        held.gate.release()
+        await open.scene.settle { window.pane.newConversationComposer !== first && window.pane.newConversationComposer != nil }
+        let namesAfterLookup = window.pane.composerSurface.subject.name
+        let newEditorVisible = window.pane.newConversationComposer?.textView.isHiddenOrHasHiddenAncestor == false
+        await open.close()
+
+        // Assert
+        #expect(namesAfterRefresh == name)
+        #expect(previousEditorHidden && !previousEditorFocused)
+        #expect(namesAfterLookup == ListFormatter.localizedString(byJoining: [name, "Carol"]))
+        #expect(newEditorVisible)
+    }
+
     /// New Message's suggestions follow only the newest search: "To:" first reads Carol's user ID, whose profile lookup
     /// the server holds; the person then types Dave's instead, whose lookup answers at once and shows Dave; then Carol's
     /// answer arrives. Dave stays suggested, and Return adds Dave's chip, never Carol's.
