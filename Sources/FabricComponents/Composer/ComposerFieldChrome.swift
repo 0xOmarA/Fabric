@@ -46,6 +46,11 @@ package final class ComposerFieldChrome {
         }
         glass.identifier = NSUserInterfaceItemIdentifier("fabric.part.composer")
         self.body.identifier = NSUserInterfaceItemIdentifier("fabric.part.composer-body")
+        // A band at the top of the field meets the same corners as its glass and outline.
+        content.wantsLayer = true
+        content.layer?.cornerRadius = ComposerFieldMetrics.radius
+        content.layer?.cornerCurve = .continuous
+        content.layer?.masksToBounds = true
         glass.contentView = content
         content.addSubview(self.body)
     }
