@@ -135,7 +135,8 @@ private struct LaidOut {
         self.boundaries = boundaries
         let highlights = request.searchHighlights?(content.text).map { boundaries.snap($0).utf16Range } ?? []
         attributed = AttributedAssembly.attributedString(of: content, metrics: metrics, width: width, searchHighlights: highlights)
-        typeset = Typesetter.typeset(attributed, content: content, boundaries: boundaries, width: width, metrics: metrics)
+        typeset = Typesetter.typeset(
+            attributed, content: content, boundaries: boundaries, width: width, metrics: metrics, alignmentDirection: request.alignmentDirection)
         LayoutMetering.record(.typesetting)
     }
 }

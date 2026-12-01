@@ -1,6 +1,6 @@
 /// The base direction of a paragraph (ES 1.7.5: paragraphs use natural base direction detected per paragraph,
 /// RENDER-09).
-enum TextDirection: Hashable {
+package enum TextDirection: Hashable, Sendable {
     /// Left to right: lines start at the leading indent on the left.
     case leftToRight
     /// Right to left: lines are flush right and indents apply on the right.
@@ -13,7 +13,7 @@ enum TextDirection: Hashable {
     /// supplementary blocks are right to left; any other alphabetic or ideographic character is left to right;
     /// digits, punctuation, symbols and whitespace are neutral. The builder feeds each paragraph's text through
     /// this as it appends it, so the direction costs no second pass, and Core Text receives the same direction
-    /// explicitly, so the bidi algorithm and the alignment always agree.
+    /// explicitly. The host may choose a different edge for the shaped paragraph.
     static func strongDirection(of scalars: String.UnicodeScalarView) -> TextDirection? {
         scalars.first(where: \.properties.isAlphabetic).map { scalar in
             rightToLeftRanges.contains(where: { $0.contains(scalar.value) }) ? .rightToLeft : .leftToRight

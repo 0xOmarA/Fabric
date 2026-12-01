@@ -2,8 +2,6 @@ package import AppKit
 
 /// The labels, rules and fitting tokens of the C35 conversation header.
 package final class ConversationHeaderChrome: NSView {
-    /// Width at which the compact tab row starts.
-    package static let symbolOnlyTabWidth: CGFloat = 480
     /// Width at which the people capsule shows just the count.
     package static let peopleCountOnlyWidth: CGFloat = 420
     /// Each compact tab's visible and reachable box.

@@ -103,13 +103,13 @@ enum SpanGeometry {
     static func blockDecorations(of frames: [ParagraphFrame], width: Double, metrics: StyleMetrics) -> [TextDecoration] {
         let blocks = frames.compactMap { frame -> TextDecoration? in
             let indents = frame.paragraph.format.indents(within: width)
-            let extent = HorizontalExtent.leading(indents.leading, width: width - indents.leading, direction: frame.paragraph.direction, in: width)
+            let extent = HorizontalExtent.leading(indents.leading, width: width - indents.leading, direction: frame.direction, in: width)
             switch frame.paragraph.format.role {
             case .code:
                 // Slack's box: from the paragraph's indent before its text's inset to the trailing edge, from the top of
                 // the paragraph's padding to the bottom of it.
                 let inset = metrics.codeInset
-                let x = frame.paragraph.direction == .rightToLeft ? extent.x : extent.x - inset
+                let x = frame.direction == .rightToLeft ? extent.x : extent.x - inset
                 return TextDecoration(
                     kind: .codeBlock,
                     rects: [LayoutRect(x: x, y: frame.top, width: extent.width + inset, height: frame.bottom - frame.top)])
@@ -128,7 +128,7 @@ enum SpanGeometry {
         let bars = frames.reduce(into: QuoteBarRuns(barWidth: metrics.quoteBarWidth)) { runs, frame in
             let positions = frame.paragraph.format.quoteBars.map { position in
                 HorizontalExtent.leading(
-                    min(position, width / 2), width: metrics.quoteBarWidth, direction: frame.paragraph.direction, in: width
+                    min(position, width / 2), width: metrics.quoteBarWidth, direction: frame.direction, in: width
                 ).x
             }
             runs.continue(with: positions, top: frame.top, bottom: frame.bottom)

@@ -13,7 +13,7 @@ enum Typesetter {
     /// The lines and paragraph frames of `attributed`, the string assembled from `content`, at `width`.
     static func typeset(
         _ attributed: NSAttributedString, content: BuiltContent, boundaries: GraphemeBoundaries, width: Double,
-        metrics: StyleMetrics
+        metrics: StyleMetrics, alignmentDirection: TextDirection? = nil
     ) -> TypesetText {
         /// The typesetting copy with inline code padding, when this text has chips.
         let code = InlineCodeTypesetting(attributed, spans: content.spans, boundaries: boundaries)
@@ -21,7 +21,8 @@ enum Typesetter {
         let typesetter = code?.typesetter ?? CTTypesetterCreateWithAttributedString(attributed as CFAttributedString)
         var stack = LineStack()
         for paragraph in content.paragraphs {
-            stack.beginParagraph(spacing: paragraph.format.spacingBefore)
+            let direction = alignmentDirection ?? paragraph.direction
+            stack.beginParagraph(spacing: paragraph.format.spacingBefore, direction: direction)
             switch paragraph.format.role {
             case .rule:
                 stack.reserve(metrics.ruleHeight)
@@ -71,7 +72,7 @@ enum Typesetter {
                 shaped = (CTTypesetterCreateLineWithOffset(typesetter, CFRange(start..<lineEnd), indent), nil)
             }
             let x: Double =
-                switch paragraph.direction {
+                switch stack.direction {
                 case .leftToRight: indent
                 case .rightToLeft: max(Double(CTLineGetPenOffsetForFlush(shaped.line, 1, available)), 0)
                 }
@@ -96,6 +97,8 @@ struct TypesetText {
 struct ParagraphFrame {
     /// The paragraph.
     let paragraph: ParagraphSpec
+    /// The edge used by the paragraph and its decorations.
+    let direction: TextDirection
     /// The top of its first line (or of its reserved space).
     let top: Double
     /// The bottom of its last line.
@@ -112,13 +115,16 @@ private struct LineStack {
     private var y = 0.0
     /// The top of the open paragraph.
     private var paragraphTop = 0.0
+    /// The edge the open paragraph aligns to.
+    private(set) var direction: TextDirection = .leftToRight
 
     /// Starts a paragraph, after `spacing` unless it is the first.
-    mutating func beginParagraph(spacing: Double) {
+    mutating func beginParagraph(spacing: Double, direction: TextDirection) {
         if !frames.isEmpty {
             y += spacing
         }
         paragraphTop = y
+        self.direction = direction
     }
 
     /// Reserves `height` of empty space in the open paragraph.
@@ -144,7 +150,7 @@ private struct LineStack {
 
     /// Closes the open paragraph.
     mutating func endParagraph(_ paragraph: ParagraphSpec) {
-        frames.append(ParagraphFrame(paragraph: paragraph, top: paragraphTop, bottom: y))
+        frames.append(ParagraphFrame(paragraph: paragraph, direction: direction, top: paragraphTop, bottom: y))
     }
 
     /// The finished stack, its height reaching the last line's bottom as `PreparedLine` computes it (a padded line's

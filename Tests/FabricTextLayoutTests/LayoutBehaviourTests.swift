@@ -65,6 +65,26 @@ struct LayoutBehaviourTests {
         #expect(english.origin.x == 0)
     }
 
+    /// A transcript's common edge moves a mixed-language line and its quote bar without reordering the glyphs.
+    @Test func transcriptAlignmentKeepsTheShapedReadingOrder() throws {
+        // Arrange
+        let natural = try LayoutFixtures.request(html: "<blockquote><p>English, then עברית!</p></blockquote>", width: 420)
+        let mirrored = LayoutRequest(
+            document: natural.document, width: natural.width, style: natural.style, names: natural.names,
+            details: natural.details, alignmentDirection: .rightToLeft)
+        // Act
+        let ordinary = TextLayoutEngine.preparedText(for: natural)
+        let aligned = TextLayoutEngine.preparedText(for: mirrored)
+        let first = try #require(ordinary.lines.first)
+        let next = try #require(aligned.lines.first)
+
+        // Assert
+        #expect(first.range == next.range && first.metrics.width == next.metrics.width)
+        #expect(next.origin.x > first.origin.x)
+        let quote = try #require(aligned.decorations.first { $0.kind == .quoteBar }?.rects.first)
+        #expect(quote.x > 200)
+    }
+
     /// A list item's marker sits at the list's indent, its text starts at the tab stop one list step further in,
     /// and its wrapped lines start there too.
     @Test func listItemTextAndContinuationLinesAlignAfterTheMarker() throws {

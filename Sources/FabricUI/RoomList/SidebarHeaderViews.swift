@@ -336,11 +336,13 @@ package final class ListHeaderView: NSView {
         true
     }
 
+    /// The original header height before adding the dedicated Unread row.
     private var titleAndTopicHeight: CGFloat {
         let heights = MetricToken.listHeader.numbers
         return content.topic == nil ? heights[1] : heights[0]
     }
 
+    /// The height of the labeled Unread row.
     private var unreadRowHeight: CGFloat { MetricToken.listHeaderButton.numbers[1] }
 
     /// DMs has room for the Unread switch on the title line. Workspace and space titles get their full width.

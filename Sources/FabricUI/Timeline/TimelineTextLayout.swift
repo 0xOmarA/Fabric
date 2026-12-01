@@ -38,6 +38,8 @@ package final class TimelineTextLayout {
     package private(set) var style: StyleSheet
     /// Where its layout work is counted.
     private let meter: any LayoutWorkMeter
+    /// The leading edge shared by the message and sender.
+    private let alignmentDirection: TextDirection?
     /// The `details` blocks the reader opened, by message: every other block shows only its summary (ES 1.7.2). Both
     /// timelines sharing this layout show a message's blocks as opened in either. Not observed: opening a block lays out
     /// its own row again, never every row.
@@ -46,13 +48,14 @@ package final class TimelineTextLayout {
     /// A layout over the shared caches, styled by `style`, counting its work on `meter` (nothing in production).
     package init(
         heights: HeightCache, prepared: PreparedTextCache, names: TimelineMentionNames = TimelineMentionNames(), style: StyleSheet,
-        meter: any LayoutWorkMeter = UnmeteredLayout()
+        meter: any LayoutWorkMeter = UnmeteredLayout(), alignmentDirection: TextDirection? = nil
     ) {
         self.heights = heights
         self.prepared = prepared
         self.names = names
         self.style = style
         self.meter = meter
+        self.alignmentDirection = alignmentDirection
     }
 
     /// The name lookup pills and accessibility labels use.
@@ -118,7 +121,7 @@ package final class TimelineTextLayout {
         let rowStyle = style.forBodyRole(item.transcriptBodyRole)
         let key = LayoutKey(
             item: identity, revision: ContentRevision(document, pills: pillTexts(of: item.content)), width: width, style: rowStyle.revision,
-            details: details(of: identity), highlightedWords: words)
+            details: details(of: identity), highlightedWords: words, alignmentDirection: alignmentDirection)
         return TextRow(row: item.id, key: key, document: document, style: rowStyle, mark: Self.editedMark(of: item, style: rowStyle))
     }
 
@@ -270,7 +273,7 @@ package final class TimelineTextLayout {
         }
         return LayoutRequest(
             document: row.document, width: row.key.width, style: row.style, names: names, details: row.key.details, searchHighlights: highlights,
-            trailingMark: row.mark)
+            trailingMark: row.mark, alignmentDirection: row.key.alignmentDirection)
     }
 }
 

@@ -1209,20 +1209,27 @@ package final class ConversationHeaderView: NSView {
         var x = Self.firstTabInk
         let labelCentre = Self.height - 1 - Self.tabCentreAboveHairline
         var underlined = false
+        var measured: CGFloat = Self.firstTabInk
         for (button, tab) in zip(tabs, HeaderTab.allCases) {
-            let shown = shows(tab)
-            button.isHidden = !shown
-            guard shown else {
+            button.isHidden = !shows(tab)
+            guard !button.isHidden else { continue }
+            (button as? HeaderTabButton)?.glyph = tab.glyph(selected: tab == markedTab)
+            (button.cell as? HeaderTabCell)?.symbolOnly = false
+            button.sizeToFit()
+            measured = (measured + button.frame.width + Self.tabPitchGap).rounded(.up)
+        }
+        // Measure all the labels together so the controls stay in place when another tab is selected.
+        let compact = measured - Self.tabPitchGap + Self.underlineOverhang > width
+        for (button, tab) in zip(tabs, HeaderTab.allCases) {
+            guard !button.isHidden else {
                 continue
             }
             let selected = tab == markedTab
-            (button as? HeaderTabButton)?.glyph = tab.glyph(selected: selected)
-            // Below the width the tabs draw their glyphs alone, unless one tab shows by itself, whose word has room
-            // (N28M-5: a lone glyph under the title named nothing).
-            let compact = width < ConversationHeaderChrome.symbolOnlyTabWidth && HeaderTab.allCases.filter(shows).count > 1
-            (button.cell as? HeaderTabCell)?.symbolOnly = compact
+            if compact {
+                (button.cell as? HeaderTabCell)?.symbolOnly = true
+                button.sizeToFit()
+            }
             button.toolTip = compact ? tab.label : nil
-            button.sizeToFit()
             // The tab takes clicks over the row's whole height, its ink centred where it was (B-29, B-115: a click 6 pt
             // above or below the label chose nothing, the target being the ink's 16 to 18 pt).
             let tall = 2 * Self.tabCentreAboveHairline

@@ -296,8 +296,8 @@ struct ThreadPanelKeepsTheMessageInViewTests {
         #expect(rootFrame.map { $0.maxY <= visible.maxY + 0.5 } == true, "the root's top \(String(describing: rootFrame?.maxY)) above the card's edge \(visible.maxY)")
     }
 
-    /// The reading anchor also holds as the independently sized Home and DM lists trade places.
-    @Test func changingListWidthKeepsTheConversationReadingAnchor() async throws {
+    /// The reading anchor holds across Home and DMs at the chosen sidebar width.
+    @Test func switchingListsKeepsTheWidthAndConversationReadingAnchor() async throws {
         // Arrange
         let (open, _) = try await Self.shown(.middle)
         let timeline = open.window.timeline
@@ -307,6 +307,9 @@ struct ThreadPanelKeepsTheMessageInViewTests {
         window.setContentSize(NSSize(width: 1440, height: 900))
         window.layoutIfNeeded()
         await open.scene.settle { !list.displayed.isEmpty }
+        split.resizeList(by: 1)
+        window.layoutIfNeeded()
+        let chosenWidth = split.listItem.viewController.view.frame.width
         let viewport = { timeline.scrollView.contentView.documentVisibleRect }
         let visible = timeline.table.rows(in: viewport())
         let indices = visible.lowerBound..<visible.upperBound
@@ -326,9 +329,8 @@ struct ThreadPanelKeepsTheMessageInViewTests {
         let sample = {
             window.layoutIfNeeded()
             let width = split.listItem.viewController.view.frame.width
-            let expected: CGFloat = list.scope == .directMessages ? 380 : 260
             tops.append(top())
-            if abs(width - expected) > 1 { mismatches.append(width) }
+            if abs(width - chosenWidth) > 1 { mismatches.append(width) }
         }
 
         // Act
@@ -349,7 +351,8 @@ struct ThreadPanelKeepsTheMessageInViewTests {
         await open.close()
 
         // Assert
-        #expect(abs(homeWidth - dmWidth - 120) <= 1)
+        #expect(chosenWidth > MainSplitViewController.listWidth)
+        #expect(abs(homeWidth - dmWidth) <= 1)
         #expect(abs(homeWidth - restoredWidth) <= 1)
         #expect(mismatches.isEmpty, "list widths paired with the wrong rows: \(mismatches)")
         #expect(tops.allSatisfy { $0.map { abs($0 - before) <= 1 } ?? false }, "the anchor began at \(before) and read \(tops)")

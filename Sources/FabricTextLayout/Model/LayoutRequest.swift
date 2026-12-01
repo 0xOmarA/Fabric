@@ -24,6 +24,8 @@ package struct LayoutRequest: Sendable {
     package let names: any MentionNameLookup
     /// Which `details` blocks show their body.
     package let details: DetailsDisclosure
+    /// The edge shared with surrounding content. Nil follows each paragraph's writing direction.
+    package let alignmentDirection: TextDirection?
     /// Locates emphasized search words in the rendered string by UTF-16 offsets.
     let searchHighlights: (@Sendable (String) -> [Range<Int>])?
     /// A quiet mark after the last word, such as "(edited)" (C-405); nil for none.
@@ -36,13 +38,15 @@ package struct LayoutRequest: Sendable {
     /// A request.
     package init(
         document: RichDocument, width: LayoutWidth, style: StyleSheet, names: any MentionNameLookup,
-        details: DetailsDisclosure, searchHighlights: (@Sendable (String) -> [Range<Int>])? = nil, trailingMark: TrailingTextMark? = nil
+        details: DetailsDisclosure, searchHighlights: (@Sendable (String) -> [Range<Int>])? = nil,
+        trailingMark: TrailingTextMark? = nil, alignmentDirection: TextDirection? = nil
     ) {
         self.document = document
         self.width = width
         self.style = style
         self.names = names
         self.details = details
+        self.alignmentDirection = alignmentDirection
         self.searchHighlights = searchHighlights
         self.trailingMark = trailingMark
     }

@@ -22,10 +22,13 @@ nonisolated package struct LayoutKey: Sendable, Hashable {
     package let details: DetailsDisclosure
     /// Words emphasized in a search result, empty for an ordinary transcript row.
     package let highlightedWords: [String]
+    /// The edge the transcript shares with the sender's name.
+    package let alignmentDirection: TextDirection?
 
     /// A key from its parts.
     package init(
-        item: TimelineItemID, revision: ContentRevision, width: LayoutWidth, style: StyleRevision, details: DetailsDisclosure, highlightedWords: [String] = []
+        item: TimelineItemID, revision: ContentRevision, width: LayoutWidth, style: StyleRevision, details: DetailsDisclosure,
+        highlightedWords: [String] = [], alignmentDirection: TextDirection? = nil
     ) {
         self.item = item
         self.revision = revision
@@ -33,6 +36,7 @@ nonisolated package struct LayoutKey: Sendable, Hashable {
         self.style = style
         self.details = details
         self.highlightedWords = highlightedWords
+        self.alignmentDirection = alignmentDirection
     }
 }
 
