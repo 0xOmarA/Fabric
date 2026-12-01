@@ -362,6 +362,12 @@ struct SidebarListTests {
             row.layoutSubtreeIfNeeded()
             return (row.partFrames.pill != nil, row.trailingDot, row.muteMarkFrame?.maxX, row.shownCount)
         }
+        let standardBells = cases.prefix(2).compactMap { item in
+            let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: 73))
+            row.configure(item, density: .standard, locale: Locale(identifier: "en_US_POSIX"), avatars: RecordingRoomAvatars())
+            row.layoutSubtreeIfNeeded()
+            return row.muteMarkFrame?.maxX
+        }
 
         // Assert
         #expect(marks.map(\.0) == [true, false, false, false, true, true])
@@ -370,6 +376,7 @@ struct SidebarListTests {
         #expect(marks.map(\.1) == [nil, nil, nil, .invitation, nil, nil])
         #expect(marks.map { $0.2 == nil } == [false, false, true, true, true, true])
         #expect(marks.compactMap(\.2) == [244, 244])
+        #expect(standardBells == [244, 244])
     }
 
     /// The compact glyph follows the join rule, never encryption (C34): `public` and `restricted` give `number`, and

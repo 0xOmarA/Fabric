@@ -5,6 +5,22 @@ import Testing
 /// The compact invitation keeps the room name usable beside its secondary address.
 @MainActor
 struct SidebarInvitationGalleryTests {
+    /// A narrow label drops whole words and keeps the full useful suffix.
+    @Test func roomTitleElisionKeepsWholeWords() {
+        // Arrange
+        let title = "Help Desk: Developer Relations"
+
+        // Act
+        let fitsSuffix = SidebarNameFit.shortened(title) { $0.count <= 22 }
+        let fitsContext = SidebarNameFit.shortened(title) { $0.count <= 26 }
+        let oneWord = SidebarNameFit.shortened("Internationalization") { $0.count <= 10 }
+
+        // Assert
+        #expect(fitsSuffix == "… Developer Relations")
+        #expect(fitsContext == "Help … Developer Relations")
+        #expect(oneWord == nil)
+    }
+
     /// The narrow row and the default row both put the name before a long address.
     @Test(arguments: ComponentGalleryAppearance.allCases, [200, 260])
     func longInviterLeavesRoomForTheRoomName(appearance: ComponentGalleryAppearance, rowWidth: Int) throws {

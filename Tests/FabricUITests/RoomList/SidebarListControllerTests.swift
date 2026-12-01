@@ -1230,6 +1230,50 @@ struct SidebarListControllerTests {
         #expect(after == (true, true))
     }
 
+    /// The DMs list leaves space after the final row and puts the jump to an earlier unread at the head.
+    @Test func theScrolledDMsListKeepsItsEndInsetAndPointsUpFromTheHead() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let rooms = (0..<20).map { Self.id("direct\($0)") }
+        try await store.joinAll(rooms.map { ListsRoom(room: $0, name: Self.name(of: $0), members: [ListsStore.alice]) })
+        let ids = rooms.map { "\"\($0.rawValue)\"" }.joined(separator: ",")
+        try await store.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:example.org":[\#(ids)]}"#)
+        try await store.sync(rooms.enumerated().map { index, room in
+            ListsMessage("$direct\(index)", in: room, from: index == 0 ? ListsStore.alice : ListsStore.me,
+                         body: "A short message", at: 1_700_000_200_000 - Int64(index) * 1_000)
+        })
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        window.model.setFilter(.people)
+        await window.run { list.scope == .directMessages && list.rows.count == rooms.count && window.scheduler.state == .paused }
+        let scroll = try #require(list.table.enclosingScrollView)
+        let clip = scroll.contentView
+        let dividerAtRest = !list.topEdge.isHidden
+
+        // Act
+        list.footerHeight = 36
+        let destination = clip.constrainBoundsRect(clip.bounds.offsetBy(dx: 0, dy: list.table.bounds.height))
+        clip.scroll(to: destination.origin)
+        scroll.reflectScrolledClipView(clip)
+        window.window.layoutIfNeeded()
+        let gap = clip.documentVisibleRect.maxY - list.table.rect(ofRow: list.rows.count - 1).maxY
+        let above = list.mentionsCapsule.direction == .above && !list.mentionsCapsule.isHidden
+        let atHead = list.mentionsCapsuleHost.frame.minY >= list.listFrame.maxY
+        let topRule = !list.topEdge.isHidden
+        let doubleFooterRule = !list.footEdge.isHidden
+        list.mentionsCapsule.button.performClick(nil)
+        window.window.layoutIfNeeded()
+        let unread = try #require(list.row(of: rooms[0]))
+        let reached = clip.documentVisibleRect.contains(list.table.rect(ofRow: unread))
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(abs(gap - 10) < 0.5)
+        #expect(above && atHead && reached)
+        #expect(!dividerAtRest && topRule && !doubleFooterRule)
+    }
+
     /// A section header scrolled out of view whose "first" flag changes (Favourites appears above Rooms) is asked for
     /// its new height: Rooms' header grows from 28 to 38 pt though its view was not loaded.
     @Test func scrolledOffHeaderTakesItsNewHeight() async throws {

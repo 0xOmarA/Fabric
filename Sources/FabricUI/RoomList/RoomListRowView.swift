@@ -40,6 +40,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     private var hasDraft = false
     /// The name.
     private let name = RowLabel()
+    /// The full title used to fit the compact label again when the pane changes width.
+    private var roomTitle = ""
     /// The grey suffix after the name ("removed", "banned").
     private let suffix = RowLabel()
     /// The standard row's time.
@@ -336,7 +338,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         time.frame
     }
 
-    /// The frame of the `bell.slash` after a muted row's name, nil on a row with alerts on (tests read it back).
+    /// The frame of the `bell.slash` at the trailing edge, nil on a row with alerts on (tests read it back).
     package var muteMarkFrame: NSRect? {
         muteMark.isHidden ? nil : muteMark.frame
     }
@@ -709,6 +711,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let row = markRow
         let appearance = sidebarPalette.appearance(effectiveAppearance, contrast: contrast)
         let title = RoomListText.title(item.title, locale: locale)
+        roomTitle = title
         let weight = nameWeight
         // Slack's list with previews names every conversation in Bold, an unread one in Black (sidebar/009).
         name.font = FabricFont.font(density == .standard && weight.role != .listRowUnread ? .listSection : weight.role, list: listSize)
@@ -978,13 +981,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             place(glyph, NSRect(x: column[0] + (columnWidth - size.width) / 2, y: ((height - size.height) / 2).rounded(), width: size.width, height: size.height))
         }
         let nameX = Self.compactNameX
-        let edge = bounds.width - FabricMetric[.listTrailingInset]
-        var marksEdge = edge
-        if !muteMark.isHidden, let image = muteMark.image {
-            place(muteMark, NSRect(x: edge - image.size.width, y: (height - image.size.height) / 2, width: image.size.width, height: image.size.height))
-            marksEdge = muteMark.frame.minX - FabricMetric[.listTrailingGap]
-        }
-        let trailingEnd = layoutTrailing(centreY: height / 2, nameStart: nameX, endingAt: marksEdge)
+        let trailingEnd = layoutTrailing(centreY: height / 2, nameStart: nameX)
         name.sizeToFit()
         suffix.sizeToFit()
         let lineHeight = name.frame.height
@@ -992,16 +989,29 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let suffixWidth = suffix.stringValue.isEmpty ? 0 : suffix.frame.width + suffixGap
         let available = max(trailingEnd - FabricMetric[.space8] - nameX, 0)
         let invitation = item.flatMap(RoomListText.inviterSuffix)
+        let padding = SidebarRowMetrics.labelHorizontalInsets
+        let attributes: [NSAttributedString.Key: Any] = [.font: name.font ?? FabricFont.font(.listRow, list: listSize)]
+        let naturalName = ceil((roomTitle as NSString).size(withAttributes: attributes).width) + padding
         let widths = invitation.map { _ in
-            let padding = SidebarRowMetrics.labelHorizontalInsets
-            let naturalName = ceil(name.attributedStringValue.size().width) + padding
             let naturalInviter = ceil(suffix.attributedStringValue.size().width) + padding
             return SidebarInvitationText(name: naturalName, inviter: naturalInviter, gap: suffixGap, available: available)
         }
-        let nameWidth = widths?.nameWidth ?? min(name.frame.width, max(available - suffixWidth, 0))
+        let nameWidth = widths?.nameWidth ?? min(naturalName, max(available - suffixWidth, 0))
         let inviterWidth = widths?.inviterWidth ?? suffix.frame.width
         suffix.isHidden = suffix.stringValue.isEmpty || inviterWidth == 0
-        let truncated = widths?.isTruncated ?? (nameWidth < name.frame.width)
+        let truncated = widths?.isTruncated ?? (nameWidth < naturalName)
+        let shortened: String?
+        if truncated, invitation == nil, item?.directPeer == nil, case .plain? = item?.title {
+            shortened = SidebarNameFit.shortened(roomTitle) { (candidate: String) in
+                ceil((candidate as NSString).size(withAttributes: attributes).width) + padding <= nameWidth
+            }
+        } else {
+            shortened = nil
+        }
+        let shown = shortened ?? roomTitle
+        if name.stringValue != shown {
+            name.stringValue = shown
+        }
         toolTip = RoomListText.helpTag(peer: item?.directPeer, truncated: truncated ? spokenLabel : nil)
         place(name, NSRect(x: nameX, y: ((height - lineHeight) / 2).rounded(), width: nameWidth, height: lineHeight))
         let suffixY = name.frame.minY + (lineHeight - suffix.frame.height) / 2 + SidebarRowMetrics.suffixBaselineAdjustment
@@ -1012,15 +1022,6 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// before it.
     static var compactNameX: CGFloat {
         MetricToken.listGlyphColumn.numbers[1] + FabricMetric[.space8] - SidebarRowMetrics.labelPadding
-    }
-
-    /// Places the `bell.slash` of a muted row `muteGap` after `x`, the name's or suffix's drawn end.
-    private func layoutMuteMark(after x: CGFloat, centreY: CGFloat) {
-        guard !muteMark.isHidden, let image = muteMark.image else {
-            return
-        }
-        let origin = NSPoint(x: (x + SidebarRowMetrics.muteGap).rounded(), y: (centreY - image.size.height / 2).rounded())
-        place(muteMark, NSRect(origin: origin, size: image.size))
     }
 
     /// The standard row, Slack's list with previews (`StandardRowGeometry`): the 36 pt avatar at (16, 16); the name's
@@ -1053,11 +1054,10 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let slotStart = layoutTrailing(centreY: nameCentre, nameStart: labelX)
         let timeEnd = slotStart < edge ? slotStart - FabricMetric[.space2] : edge + SidebarRowMetrics.labelPadding
         let suffixWidth = suffix.isHidden ? 0 : suffix.frame.width + FabricMetric[.listSuffixGap]
-        let muteWidth = muteMark.isHidden ? 0 : (muteMark.image?.size.width ?? 0) + SidebarRowMetrics.muteGap
         // The count and the glyphs keep their place, as Slack's; the time keeps its place while the name keeps its whole
         // text or `standardNameFloor`. Below that a room's time steps aside, and a direct message's date moves to the
         // trailing end of the first preview line, so the name keeps the floor (A14).
-        let nameWithTime = timeEnd - time.frame.width - FabricMetric[.space6] - labelX - suffixWidth - muteWidth
+        let nameWithTime = timeEnd - time.frame.width - FabricMetric[.space6] - labelX - suffixWidth
         let keepsDate = item?.directMessageDate != nil
         let squeezesName = nameWithTime < min(name.frame.width, SidebarRowMetrics.standardNameFloor)
         time.isHidden = time.stringValue.isEmpty || (!keepsDate && squeezesName)
@@ -1081,11 +1081,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             }
         }
         let nameEnd = time.isHidden || dateOnPreview ? timeEnd : time.frame.minX - FabricMetric[.space6]
-        place(name, NSRect(x: labelX, y: nameTop, width: min(name.frame.width, max(nameEnd - labelX - suffixWidth - muteWidth, 0)), height: lineHeight))
+        place(name, NSRect(x: labelX, y: nameTop, width: min(name.frame.width, max(nameEnd - labelX - suffixWidth, 0)), height: lineHeight))
         let suffixY = name.frame.maxY - suffix.frame.height - SidebarRowMetrics.suffixBaselineAdjustment
         place(suffix, NSRect(origin: NSPoint(x: name.frame.maxX + FabricMetric[.listSuffixGap], y: suffixY), size: suffix.frame.size))
-        let textEnd = suffix.isHidden ? name.frame.maxX : suffix.frame.maxX
-        layoutMuteMark(after: textEnd - SidebarRowMetrics.labelPadding, centreY: name.frame.midY)
         preview.stringValue = lines.first
         previewTail.stringValue = lines.second ?? ""
         preview.isHidden = lines.first.isEmpty
@@ -1098,8 +1096,12 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
 
     /// Lays the trailing slot out from the trailing inset leftwards around `centreY` (the count last, the glyphs before
     /// it in slot order, 4 pt apart; not delivered and degraded never drop); returns the slot's leading edge.
-    private func layoutTrailing(centreY: CGFloat, nameStart: CGFloat, endingAt edge: CGFloat? = nil) -> CGFloat {
-        var x = edge ?? (bounds.width - FabricMetric[.listTrailingInset])
+    private func layoutTrailing(centreY: CGFloat, nameStart: CGFloat) -> CGFloat {
+        var x = bounds.width - FabricMetric[.listTrailingInset]
+        if !muteMark.isHidden, let image = muteMark.image {
+            place(muteMark, NSRect(x: x - image.size.width, y: (centreY - image.size.height / 2).rounded(), width: image.size.width, height: image.size.height))
+            x = muteMark.frame.minX - FabricMetric[.listTrailingGap]
+        }
         if let pill, !pill.isHidden {
             let size = pill.fittingSize
             place(pill, NSRect(x: x - size.width, y: (centreY - size.height / 2).rounded(), width: size.width, height: size.height))

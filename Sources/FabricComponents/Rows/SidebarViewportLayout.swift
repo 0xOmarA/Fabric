@@ -2,6 +2,8 @@ package import AppKit
 
 /// Measures the conversation pane around its permanent chrome, recovery rows and health footer.
 nonisolated package struct SidebarViewportLayout {
+    /// Space inside the scroll document after its final conversation.
+    package static let endInset: CGFloat = 10
     /// The title and its optional bottom rule.
     package let header: CGRect
     /// The separator under Home and a space, with no pitch in DMs.

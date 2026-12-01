@@ -13,8 +13,6 @@ nonisolated enum SidebarRowMetrics {
         focusMargin: FabricMetric[.space2], focusWidth: FabricMetric[.space2])
     /// The measured baseline correction for a run-in status suffix.
     static let suffixBaselineAdjustment: CGFloat = 0.5
-    /// The gap between a muted room's text and its bell (sidebar/041).
-    static let muteGap: CGFloat = 10
     /// Padding on either side of the cell's text.
     static let labelPadding = FabricMetric[.space2]
     /// The leading and trailing padding in a label's measured width.

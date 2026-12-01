@@ -22,7 +22,7 @@ internal import SwiftUI
 /// freshness is no part of the list: the window's footer draws it as a [C36] line (`RoomListText.freshnessLine`), and
 /// while the store is being created that line reads "Loading rooms…" as each committed skeleton segment's rooms appear
 /// (R2-PERFORMANCE-09). The list ends at the footer's top line (`footerHeight`), so no row draws under the lines, and
-/// the "Unread mentions" capsule floats 8 pt above it.
+/// the "Unread mentions" capsule sits at the edge it points toward.
 ///
 /// ```swift
 /// let list = RoomListViewController(environment: environment)
@@ -98,8 +98,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The capsule's host on the list pane (DESIGN.md 5.5's `list-capsule-host`): the one place glass sits on the pane.
     package let mentionsCapsuleHost = UnreadMentionsCapsuleHost()
     /// The height of the window's footer lines over the pane's foot [C36], 0 with none: the list ends at their top
-    /// line, so no row draws under them at rest or scrolled and its last row scrolls into view above them, and the
-    /// capsule floats 8 pt above that line (3.4.8). The sidebar sets it from the foot it measures (`SessionSidebarController.footInset`).
+    /// line, so its last row scrolls into view above them (3.4.8). The sidebar sets it from the foot it measures
+    /// (`SessionSidebarController.footInset`).
     package var footerHeight: CGFloat = 0 {
         didSet {
             if footerHeight != oldValue, isViewLoaded {
@@ -279,7 +279,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             }
         }
         hover.changed = { [weak self] _, _ in self?.showHover() }
-        scrollView.show(table)
+        scrollView.show(table, endInset: SidebarViewportLayout.endInset)
         scrollView.contentView.postsBoundsChangedNotifications = true
         table.useConversationAppearance()
         table.dataSource = self
@@ -351,6 +351,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
         container.addSubview(headerRule)
         container.addSubview(scrollView)
         container.addSubview(footerEdge)
+        container.addSubview(topEdge)
+        container.addSubview(footEdge)
         container.addSubview(heldStrip)
         mentionsCapsule.isHidden = true
         mentionsCapsuleHost.autoresizingMask = [.minXMargin, .maxXMargin, .maxYMargin]
@@ -410,15 +412,15 @@ package final class RoomListViewController: NSViewController, FrameClient {
         failedScope?.notice.frame = CGRect(x: inset, y: layout.notice.maxY - noticeHeight, width: width, height: noticeHeight)
         header.frame = layout.header
         headerRule.frame = layout.headerRule
-        headerRule.isHidden = layout.headerRule.height == 0
         heldStrip.frame = layout.held
         let pair = followsFooter && scrollView.contentView.documentVisibleRect.minY <= 0 ? section(endingNear: layout.availableListHeight) : nil
         var frame = layout.listFrame(endingIn: pair)
         listFoot = frame.minY
+        listHead = frame.maxY
         if capsuleBand > 0 {
-            // The capsule's band at the list's foot: rows end above it, so the capsule covers no row in view.
-            frame.origin.y += min(capsuleBand, frame.height)
-            frame.size.height = max(frame.height - capsuleBand, 0)
+            let reserved = min(capsuleBand, frame.height)
+            if capsuleEdge == .below { frame.origin.y += reserved }
+            frame.size.height -= reserved
         }
         if scrollView.frame != frame { scrollView.frame = frame }
         footerEdge.frame = layout.footerRule
@@ -1475,24 +1477,33 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The 1 pt rule at the list's foot, shown while rows continue below the visible ones, so a row cut by the footer
     /// or the pane's edge reads as scrolled, not broken (C-421).
     package let footEdge = SidebarDropLayerView()
-    /// The height kept at the list's foot for the shown capsule (its height and a gap above and below), 0 while it
-    /// hides: the list's rows end above it, so the capsule never lies on a row in view, the selected one included.
+    /// The rule at the top of a scrolled list, where the next row may be partial.
+    package let topEdge = SidebarDropLayerView()
+    /// The height reserved at the capsule's edge for the pill and its two gaps.
     private var capsuleBand: CGFloat = 0
-    /// The list's foot before the capsule's band, where the capsule sits.
+    /// The edge where the capsule currently reserves space, nil while hidden.
+    private var capsuleEdge: UnreadMentionsDirection?
+    /// The list's foot before the capsule's band.
     private var listFoot: CGFloat = 0
+    /// The list's head before the capsule's band.
+    private var listHead: CGFloat = 0
+    /// Assigning the viewport can synchronously send another frame or scroll notification.
+    private var updatingCapsule = false
 
-    /// Places and shows the foot rule.
-    private func updateFootEdge() {
-        guard isViewLoaded else {
-            return
-        }
-        if !view.subviews.contains(where: { $0 === footEdge }) {
-            view.addSubview(footEdge, positioned: .above, relativeTo: scrollView)
-        }
+    /// Draws one boundary at a clipped edge. The health footer already has its own rule.
+    private func updateScrollEdges() {
         let visible = scrollView.contentView.documentVisibleRect
-        footEdge.isHidden = table.bounds.height - visible.maxY <= 0.5
-        footEdge.fill = sidebarPalette.color(.listRule, in: sidebarPalette.appearance(view.effectiveAppearance))
-        footEdge.frame = NSRect(x: scrollView.frame.minX, y: scrollView.frame.minY, width: scrollView.frame.width, height: SidebarFooterEdge.ruleHeight)
+        let viewport = scrollView.frame
+        let height = SidebarFooterEdge.ruleHeight
+        let ink = sidebarPalette.color(.listRule, in: sidebarPalette.appearance(view.effectiveAppearance))
+        footEdge.isHidden = followsFooter || table.bounds.height - visible.maxY <= 0.5
+        footEdge.fill = ink
+        footEdge.frame = NSRect(x: viewport.minX, y: viewport.minY, width: viewport.width, height: height)
+        let scrolled = visible.minY > 0.5
+        headerRule.isHidden = headerRule.frame.height == 0 || scrolled
+        topEdge.isHidden = !scrolled
+        topEdge.fill = ink
+        topEdge.frame = NSRect(x: viewport.minX, y: viewport.maxY - height, width: viewport.width, height: height)
     }
 
     /// The table rows in view.
@@ -1501,19 +1512,23 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return range.location..<(range.location + range.length)
     }
 
-    /// Shows the capsule while a row with an unread mention is out of view, pointing at it, centred 8 pt above the
-    /// list's bottom: the pane's foot, or the window's footer lines' top edge when they show. The capsule sits in its
+    /// Shows the capsule 8 pt from the head or foot of the list, toward the unread rows. The capsule sits in its
     /// host, the pane's `list-capsule-host`, as large as the capsule; a hidden capsule's host leaves the view tree, so no
     /// glass of it is ever drawn.
     private func updateMentionsCapsule() {
-        updateFootEdge()
-        guard isViewLoaded, let target = capsuleTarget else {
+        guard isViewLoaded, !updatingCapsule else { return }
+        updatingCapsule = true
+        defer {
+            updatingCapsule = false
+            updateScrollEdges()
+        }
+        guard let target = capsuleTarget else {
             mentionsCapsule.isHidden = true
             if case .attached = capsulePlacement {
                 mentionsCapsuleHost.removeFromSuperview()
                 capsulePlacement = .detached
             }
-            keepCapsuleBand(0)
+            keepCapsuleBand(0, at: nil)
             return
         }
         let direction = target.direction
@@ -1531,21 +1546,29 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         mentionsCapsule.isHidden = false
         let size = mentionsCapsule.intrinsicContentSize
-        keepCapsuleBand(size.height + 2 * UnreadMentionsCapsule.bottomGap)
+        keepCapsuleBand(size.height + 2 * UnreadMentionsCapsule.bottomGap, at: direction)
+        let gap = UnreadMentionsCapsule.bottomGap
         mentionsCapsuleHost.frame = NSRect(
-            x: ((view.bounds.width - size.width) / 2).rounded(), y: listFoot + UnreadMentionsCapsule.bottomGap,
+            x: ((view.bounds.width - size.width) / 2).rounded(), y: direction == .above ? listHead - gap - size.height : listFoot + gap,
             width: size.width, height: size.height)
         mentionsCapsule.frame = mentionsCapsuleHost.bounds
     }
 
-    /// Keeps `band` at the list's foot for the capsule, laying the list out again when it changes.
-    private func keepCapsuleBand(_ band: CGFloat) {
-        guard band != capsuleBand else {
-            return
-        }
+    /// Reserves the band on the indicated edge while preserving the rows' position in the pane.
+    private func keepCapsuleBand(_ band: CGFloat, at edge: UnreadMentionsDirection?) {
+        guard band != capsuleBand || edge != capsuleEdge else { return }
+        let clip = scrollView.contentView
+        let origin = clip.bounds.origin
+        let previousTop = capsuleEdge == .above ? capsuleBand : 0
         capsuleBand = band
+        capsuleEdge = edge
         frameList()
-        updateFootEdge()
+        let delta = (edge == .above ? band : 0) - previousTop
+        if delta != 0 {
+            let anchored = CGRect(x: origin.x, y: origin.y + delta, width: clip.bounds.width, height: clip.bounds.height)
+            clip.scroll(to: clip.constrainBoundsRect(anchored).origin)
+            scrollView.reflectScrolledClipView(clip)
+        }
     }
 
     /// Scrolls the nearest row with an unread mention into view; the selection stays.
@@ -1554,15 +1577,16 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return
         }
         let clearance = mentionsCapsule.intrinsicContentSize.height + UnreadMentionsCapsule.bottomGap
-        table.scrollToVisible(Self.revealRect(ofRow: table.rect(ofRow: row), clearing: clearance))
+        table.scrollToVisible(Self.revealRect(ofRow: table.rect(ofRow: row), clearing: clearance, toward: target.direction))
         updateMentionsCapsule()
     }
 
-    /// The rect to scroll into view so the whole row `row` (flipped table coordinates) shows above the floating
-    /// capsule: the row extended down by the capsule's height and its gap to the list's foot, so the jump never lands
-    /// under its own button (B-107).
-    package static func revealRect(ofRow row: NSRect, clearing clearance: CGFloat) -> NSRect {
-        NSRect(x: row.minX, y: row.minY, width: row.width, height: row.height + max(clearance, 0))
+    /// Extends the reveal toward the capsule's edge so the whole row stays in view after the jump.
+    package static func revealRect(ofRow row: NSRect, clearing clearance: CGFloat, toward direction: UnreadMentionsDirection = .below) -> NSRect {
+        let extra = max(clearance, 0)
+        let top = direction == .above ? max(row.minY - extra, 0) : row.minY
+        let bottom = direction == .below ? row.maxY + extra : row.maxY
+        return NSRect(x: row.minX, y: top, width: row.width, height: bottom - top)
     }
 
     /// Selects the selected row, or none.

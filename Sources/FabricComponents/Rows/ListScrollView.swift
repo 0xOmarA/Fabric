@@ -3,8 +3,9 @@ package import AppKit
 /// The list's scroll view: overlay scrollers whatever the pointing device, as Slack's sidebar never gives a scroller
 /// track any of its width, so rows keep their geometry (3.4.4) on every Mac.
 package final class ListScrollView: NSScrollView {
-    /// Installs a list document without taking width for a scroller track or applying window insets.
-    package func show(_ document: NSView) {
+    /// Installs a list document with optional scrollable space after it and no scroller track or window insets.
+    package func show(_ document: NSView, endInset: CGFloat = 0) {
+        if endInset > 0 { contentView = ListEndClipView(frame: contentView.frame, endInset: endInset) }
         hasVerticalScroller = true
         autohidesScrollers = true
         scrollerStyle = .overlay
@@ -17,5 +18,29 @@ package final class ListScrollView: NSScrollView {
     package override var scrollerStyle: NSScroller.Style {
         get { super.scrollerStyle }
         set { super.scrollerStyle = .overlay }
+    }
+}
+
+/// Extends the table's scroll range beyond its last row while the full clip remains available to rows and clicks.
+private final class ListEndClipView: NSClipView {
+    /// Space after the last row in the document's coordinates.
+    private let endInset: CGFloat
+
+    init(frame: NSRect, endInset: CGFloat) {
+        self.endInset = endInset
+        super.init(frame: frame)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override var documentRect: NSRect {
+        extending(super.documentRect)
+    }
+
+    private func extending(_ document: NSRect) -> NSRect {
+        guard let table = documentView as? NSTableView, table.numberOfRows > 0 else { return document }
+        var rect = document
+        rect.size.height = max(rect.height, table.rect(ofRow: table.numberOfRows - 1).maxY + endInset)
+        return rect
     }
 }

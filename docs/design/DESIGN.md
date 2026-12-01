@@ -986,7 +986,7 @@ revision 3. Decisions marked [CP2] are shown to the owner at checkpoint 2.
 | D45 | List sections, in order: Invitations, Favourites, one per user tag, Rooms, the subspace sections of a space scope, Direct Messages, Low Priority (collapsed). Fabric's names, not Slack's. | Slack's sectioned list for Matrix's tags. | Product owner, 2026-10-28 (SMAP open question 7). |
 | D46 | A run groups one sender's messages with nothing between them, on one day, each under 5 minutes after the previous one. `TranscriptRules` holds the interval, injectable. | Slack's grouping; at 60 s the name row repeats too often. | Product owner, 2026-10-28 (SMAP open question 15; was 60 s). |
 | D47 | The composer has a Send button: a 40 x 28 pt capsule in the composer's glass container, green while there is something to send and a plain glyph otherwise, with no chevron. Return sends according to Fabric's setting, and the Return hint under the composer follows it. | Slack's and GLASS's tinted Send; scheduled send is excluded (1.4). | Product owner, 2026-10-28 (SMAP open question 12). |
-| D48 | The list pane shows the glass "Unread mentions" capsule at its bottom while unread mentions are scrolled out of view, and a pencil in a row's trailing slot while the row holds a draft. | Existing Fabric state in Slack's idiom. | Product owner, 2026-10-28 (SMAP open question 13). |
+| D48 | The list pane shows the glass "Unread mentions" capsule at the edge toward unread mentions scrolled out of view, and a pencil in a row's trailing slot while the row holds a draft. | Existing Fabric state in Slack's idiom. | Product owner, 2026-10-28 (SMAP open question 13). |
 | D49 | The account-wide "Everything off" push rule stays in Settings > Notifications; the profile menu has no pause item. | Slack's timed pause is excluded (1.4). | Product owner, 2026-10-28 (SMAP open question 14). |
 | D50 | Go to Space… stays, in the View menu and the rail's context menu, for keyboard search of spaces. | Spaces in the rail scroll; the keyboard needs a way in. | Product owner, 2026-10-28 (SMAP open question 18). |
 | D51 | The date pill's menu offers Yesterday, Last Week, Last Month, The Very Beginning and Jump to a Specific Date…. Each resolves through `timestamp_to_event` (Jump to Date, [S8.6]) and is offered only where Jump to Date is. | Slack's presets over a feature Fabric already has. | Product owner, 2026-10-28 (SMAP open question 19). |
@@ -9124,8 +9124,8 @@ Compact row, 28 pt on the medium sidebar size (3.0):
   slot. When the pane leaves the name less than 80 pt, glyphs drop in this
   order: draft, typing. Not delivered, degraded and the count never drop. A
   compact row with alerts hidden shows `bell.slash` at the trailing edge
-  of the slot, after the count if present. Compact room names keep both ends
-  when truncated and show the full name on hover.
+  of the slot, after the count if present. Truncated room names keep whole words
+  around the ellipsis where space allows and show the full name on hover.
 - Presence: a one-to-one direct conversation's avatar shows its person's
   presence as Slack's DM rows do (owner-02, sidebar/036, 056): online fills;
   unavailable and offline ring, as Slack rings everyone who is not active;
@@ -9148,7 +9148,7 @@ Marks [C29 Marks: unread, counts and presence], from the room's unread state as 
 |-------|-----|
 | Read | Regular, `listText`, no mark |
 | Unread with alerts on (3.5.3: a notification or highlight count above 0, or marked unread) | Bold, `listTextUnread`, the count when there is one; Differentiate Without Color adds a 6 pt dot at the trailing end when there is no count |
-| Unread with alerts hidden (new messages past the read marker, or marked unread) | never Bold; the row at `listMuted` with `bell.slash`, at the trailing edge in compact rows, no dot |
+| Unread with alerts hidden (new messages past the read marker, or marked unread) | never Bold; the row at `listMuted` with `bell.slash` at the trailing edge, no dot |
 | Alerts hidden, read | the row at `listMuted` with `bell.slash` |
 | Invitation | Bold, an 8 pt `listCountPill` dot at the trailing end |
 | Knocked (own membership `knock`) | Regular, `listText`, no unread mark; the suffix "Request sent" in `listMeta` after the name; in Invitations after the invitations |
@@ -9170,8 +9170,8 @@ rooms with no photo get a monogram from the room ID; a direct conversation its
 person's photo or default avatar; a group its group glyph), the name's text at
 x 60 in 15 pt Bold (Black while unread), as Slack's list names every
 conversation, on a line centred at y 23 (on the avatar's centre with no
-preview), the trailing slot (the count last) ending 16 pt from the trailing
-edge on that line with the time in 13 pt `listMeta` before it, centred on it
+preview), the trailing slot ending 16 pt from the trailing edge on that line, with the count before
+the mute bell when present and the time in 13 pt `listMeta` before the slot
 (Bold `listTextUnread` while unread), as Slack's list writes it: the time today
 ("5:41 PM"), "Yesterday", the weekday within six days ("Tuesday"), then the
 month and day ("Apr 24"), with the year before this year ("Apr 24, 2025"),
@@ -9180,7 +9180,9 @@ y 35 across the row, the second truncated. The list measures each row's lines
 when its rows or its width change, so `heightOfRow` stays a lookup. Check:
 `standardRowsAreAsTallAsTheirPreview`, `standardRowTimesReadAsSlacksList`.
 A 1 pt `listTile` hairline lies across each row's foot, and the selection and
-hover fill the whole row, square. Group
+hover fill the whole row, square. A rule marks the top of the viewport when rows scroll past the header. In Home it
+takes the place of the resting header rule. The Home and DMs lists scroll to 10 pt of space after the last
+row. When the health footer is shown, its existing rule separates it from the list. Group
 previews start with the sender's first name and a colon. A room in exactly
 one top-level space, in the whole-account scope, shows that space's 14 pt
 avatar as a badge on its avatar's bottom trailing corner. Preview variants:
@@ -9508,21 +9510,21 @@ Priority, read back from the server's request log);
 
 #### 3.4.8 "Unread mentions" capsule
 
-A 28 pt glass capsule centred at the bottom of the list pane, 8 pt above the
-footer lines or the pane's bottom, only while a row with a highlight count
-is scrolled out of view: "↓ Unread mentions" when such a row lies below the
-visible rows, "↑ Unread mentions" when they all lie above. A click scrolls
-the nearest such row into view and leaves the selection alone. It appears and
-goes as 2.9.10 says (`glassEffectTransition(.materialize)` if the hosted-glass
+A 28 pt glass capsule is centred at the edge toward unread rows outside the
+viewport. "↓ Unread mentions" sits 8 pt above the footer line or the pane's bottom
+when a mention lies below. "↑ Unread mentions" sits 8 pt below the header when
+mentions only lie above. Ordinary unread messages get the same treatment when
+no mention takes precedence. A click reveals the nearest matching row on that
+side and preserves selection. It appears and goes as 2.9.10 says (`glassEffectTransition(.materialize)` if the hosted-glass
 probe passes, otherwise an alpha fade over `quick`; a fade under Reduce
 Motion), and is an opaque `floatingPillOpaque` capsule under Reduce
 Transparency. Its glass takes the pane's tone: dark over the dark aubergine pane in light mode [D43] and over the near-black plum pane in dark mode.
 It sits in its host, a clear view as large as the capsule whose identifier
 names 5.5's `list-capsule-host` region (`UnreadMentionsCapsuleHost`), the one
 place on the list pane where glass may sit; the sidebar tells the list how much
-of it the footer covers as that changes (`footerHeight`), so the capsule stays 8 pt
-above the top line and the list ends at that line, never drawing a row under
-the lines. VoiceOver: "Unread mentions below, button". Checks:
+of it the footer covers as that changes (`footerHeight`). The list reserves space
+for the capsule on its displayed edge. VoiceOver announces the side and whether
+it points to unread mentions or messages. Checks:
 `unreadMentionsCapsuleShowsOnlyWhileMentionsAreOutOfView` (rows above, below,
 in view, and none); `mentionsCapsuleShowsWhileTheMentionIsOutOfViewAndScrollsToIt`
 (its host, its place above the footer); `GlassAudit` over the s4 renders.

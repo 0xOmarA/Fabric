@@ -30,6 +30,31 @@ package final class RowLabel: NSTextField {
     }
 }
 
+/// Fits a room name by keeping the end in whole words, then adding as much leading context as fits.
+nonisolated package enum SidebarNameFit {
+    /// Returns a shortened title, or nil if the native label should fit it.
+    package static func shortened(_ title: String, fits: (String) -> Bool) -> String? {
+        let words = title.split(whereSeparator: \.isWhitespace)
+        guard words.count > 1 else { return nil }
+        var start = words.count
+        var tail = ""
+        for index in (1..<words.count).reversed() {
+            let candidate = words[index...].joined(separator: " ")
+            guard fits("… " + candidate) else { break }
+            start = index
+            tail = candidate
+        }
+        guard start < words.count else { return nil }
+        var fitted = "… " + tail
+        for end in 1..<start {
+            let candidate = words.prefix(end).joined(separator: " ") + " … " + tail
+            guard fits(candidate) else { break }
+            fitted = candidate
+        }
+        return fitted
+    }
+}
+
 /// Slack's section caret: a filled triangle 7 pt wide and 4.5 pt deep pointing down, or the same pointing toward the
 /// name for a collapsed section (right, or left in a right-to-left language), centred in a 10 pt square, in the section
 /// name's colour.
