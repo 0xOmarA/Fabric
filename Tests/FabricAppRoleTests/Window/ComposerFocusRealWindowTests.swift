@@ -72,7 +72,7 @@ struct ComposerFocusRealWindowTests {
     /// padding 4 pt inside the box's leading edge, and the empty part of the tool row between the last tool and Send.
     static func places(in surface: ComposerSurfaceView) -> [(String, CGPoint)] {
         let glass = surface.glass.convert(surface.glass.bounds, to: nil)
-        let lastTool = [surface.commandsButton, surface.moreToolsButton].first { !$0.isHidden } ?? surface.mentionButton
+        let lastTool = surface.moreToolsButton
         let tool = lastTool.convert(lastTool.bounds, to: nil)
         let send = surface.sendButton.convert(surface.sendButton.bounds, to: nil)
         var places = [("padding", CGPoint(x: glass.minX + 4, y: glass.midY)), ("tool row", CGPoint(x: (tool.maxX + send.minX) / 2, y: send.midY))]

@@ -168,18 +168,16 @@ struct ComposerFieldGalleryTests {
     }
 
 
-    /// The compact bar hides Commands and the separator while keeping the 32 pt Send face reachable in RTL.
+    /// More and Send keep the same measured targets in a wide or narrow field.
     @Test(arguments: ComponentGalleryAppearance.allCases)
-    func toolsKeepTheirMeasuredTargetsWhenCommandsOverflow(appearance: ComponentGalleryAppearance) throws {
+    func toolsKeepTheirMeasuredTargetsAtEveryWidth(appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let host = NSView()
         let tools = (0..<4).map { _ in NSButton(frame: .zero) }
         let disc = NSView()
-        let rule = NSView()
-        let commands = NSButton(frame: .zero)
         let more = NSButton(frame: .zero)
         let send = NSButton(frame: .zero)
-        for view in (tools as [NSView]) + [disc, rule, commands, more, send] {
+        for view in (tools as [NSView]) + [disc, more, send] {
             host.addSubview(view)
         }
         let wide = CGRect(x: 0, y: 0, width: 620, height: 118)
@@ -187,17 +185,15 @@ struct ComposerFieldGalleryTests {
 
         // Act
         ComposerActionStrip.placeTools(
-            in: wide, leadingTools: tools, addDisc: disc, commands: commands, more: more, separator: rule, send: send, direction: .leftToRight)
-        let regular = (commands.frame, rule.frame, more.isHidden, send.frame)
+            in: wide, leadingTools: tools, addDisc: disc, more: more, send: send, direction: .leftToRight)
+        let regular = (more.frame, send.frame)
         ComposerActionStrip.placeTools(
-            in: narrow, leadingTools: tools, addDisc: disc, commands: commands, more: more, separator: rule, send: send, direction: .rightToLeft)
+            in: narrow, leadingTools: tools, addDisc: disc, more: more, send: send, direction: .rightToLeft)
         _ = try #require(ComponentGallery.bitmap(size: narrow.size, appearance: appearance) { _ in host })
 
         // Assert
-        #expect(regular.0 == CGRect(x: 150, y: 84, width: 28, height: 28))
-        #expect(regular.1 == CGRect(x: 141, y: 88, width: 1, height: 20) && regular.2)
-        #expect(regular.3 == CGRect(x: 582, y: 84, width: 32, height: 28))
-        #expect(commands.isHidden && rule.isHidden && !more.isHidden)
+        #expect(regular.0 == CGRect(x: 137, y: 84, width: 28, height: 28))
+        #expect(regular.1 == CGRect(x: 582, y: 84, width: 32, height: 28))
         #expect(disc.frame == CGRect(x: 363, y: 84, width: 28, height: 28))
         #expect(more.frame == CGRect(x: 235, y: 84, width: 28, height: 28))
         #expect(send.frame == CGRect(x: 6, y: 84, width: 32, height: 28))

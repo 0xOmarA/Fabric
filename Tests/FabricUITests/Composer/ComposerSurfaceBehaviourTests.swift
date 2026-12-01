@@ -458,7 +458,7 @@ struct ComposerSurfaceBehaviourTests {
     }
 
     /// Mention types "@" at the caret, with a space before it after a word; Commands types "/" in an empty box once, and
-    /// as Slack's it is greyed and does nothing while the box holds text.
+    /// its menu item is disabled while the box holds text.
     @Test func mentionAndCommandsTypeTheirTriggers() {
         // Arrange
         let empty = ComposerControllerFixture()
@@ -473,25 +473,25 @@ struct ComposerSurfaceBehaviourTests {
         let commandSurface = ComposerSurfaceTests.surface(command)
         let texted = ComposerControllerFixture()
         let textedSurface = ComposerSurfaceTests.surface(texted)
-        let emptyCommands = (enabled: commandSurface.commandsButton.isEnabled, tint: commandSurface.commandsButton.tint)
+        let emptyCommands = commandSurface.moreToolsMenu()
         texted.type("hello")
-        let textCommands = (enabled: textedSurface.commandsButton.isEnabled, tint: textedSurface.commandsButton.tint)
+        let textCommands = textedSurface.moreToolsMenu()
 
         // Act
         emptySurface.mentionButton.performClick(nil)
         wordSurface.mentionButton.performClick(nil)
         spacedSurface.mentionButton.performClick(nil)
-        commandSurface.commandsButton.performClick(nil)
-        commandSurface.commandsButton.performClick(nil)
-        textedSurface.commandsButton.performClick(nil)
+        emptyCommands.performActionForItem(at: 0)
+        commandSurface.moreToolsMenu().performActionForItem(at: 0)
+        textCommands.performActionForItem(at: 0)
 
         // Assert
         #expect(empty.controller.textView.string == "@")
         #expect(word.controller.textView.string == "hi @")
         #expect(spaced.controller.textView.string == "hi @")
         #expect(command.controller.textView.string == "/")
-        #expect(emptyCommands.enabled && emptyCommands.tint == .composerGlyph)
-        #expect(!textCommands.enabled && textCommands.tint == .composerGlyphIdle)
+        #expect(emptyCommands.items.first?.isEnabled == true)
+        #expect(textCommands.items.first?.isEnabled == false)
         #expect(texted.controller.textView.string == "hello")
     }
 

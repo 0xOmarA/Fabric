@@ -101,8 +101,6 @@ nonisolated package enum ComposerLayout {
     package static let formattingLeading: CGFloat = ComposerToolbarMetrics.formattingLeading
     /// A rule between groups: its width and height.
     package static let rule = ComposerToolbarMetrics.rule
-    /// The space either side of a rule in the tool row.
-    package static let toolRuleGap: CGFloat = ComposerToolbarMetrics.ruleGap
     /// The space either side of a rule in the formatting bar.
     package static let formattingRuleGap: CGFloat = ComposerToolbarMetrics.formattingRuleGap
     /// Send: Slack's send half of its split button.
@@ -147,23 +145,6 @@ nonisolated package enum ComposerLayout {
     /// Send's leading edge.
     package static func sendLeading(glassWidth: CGFloat) -> CGFloat {
         glassWidth - sendTrailing - sendSize.width
-    }
-
-    /// The box's width under which the tool row folds Commands into an overflow "⋯" cell, as Slack's narrow boxes do (the
-    /// thread pane's and a narrow channel's, `composer/017`, `018` and the 2026 gallery's channel at about 450 pt), while a
-    /// box about 580 pt wide keeps its full row.
-    package static let toolOverflowWidth: CGFloat = ComposerToolbarMetrics.overflowWidth
-
-    /// Whether a box `glassWidth` wide folds Commands into the overflow cell.
-    package static func toolsOverflow(glassWidth: CGFloat) -> Bool {
-        glassWidth < toolOverflowWidth
-    }
-
-    /// The leading edges of the tool row's cells and rules: +, Aa, Emoji, Mention, then a rule and Commands; or, in a box
-    /// that `overflowing` folds them, the "⋯" cell right after Mention with no rule, as Slack draws `+ Aa ☺ @ ⋯`. `rules`
-    /// holds the rules' leading edges.
-    package static func toolCells(overflowing: Bool = false) -> (cells: [CGFloat], rules: [CGFloat]) {
-        cells(count: 5, groupStarts: overflowing ? [] : [4], leading: plusLeading, ruleGap: toolRuleGap)
     }
 
     /// The leading edges of `count` cells `width` wide starting at `leading`, `gap` apart, with a rule `ruleGap` either

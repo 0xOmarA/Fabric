@@ -150,7 +150,7 @@ struct ComposerSlackLookTests {
             CGRect(x: width - rect.maxX, y: rect.minY, width: rect.width, height: rect.height)
         }
         func tools(_ box: ComposerSurfaceView) -> [CGRect] {
-            let parts: [NSView] = [box.plusButton, box.formattingButton, box.emojiButton, box.mentionButton, box.commandsButton, box.toolRule, box.sendButton]
+            let parts: [NSView] = [box.plusButton, box.formattingButton, box.emojiButton, box.mentionButton, box.moreToolsButton, box.sendButton]
             return parts.map(\.frame)
         }
 
@@ -220,11 +220,8 @@ struct ComposerSlackLookTests {
         #expect(wide.formattingRow.shownCount == 10 && wide.formattingRow.more.isHidden && wide.formattingRow.moreRule.isHidden)
     }
 
-    /// A narrow box folds Commands into Slack's "⋯" right after Mention, with no rule (`+ Aa ☺ @ ⋯`: the thread's box and a
-    /// narrow channel's, `composer/017`, `018`); its menu holds Commands, which starts the message with "/" while the box is
-    /// empty and is disabled once it holds text, as the Commands cell is. A box 520 pt wide or wider keeps the rule and
-    /// Commands and no "⋯".
-    @Test func narrowBoxFoldsCommandsIntoTheOverflowCell() throws {
+    /// More opens the same labeled Commands action at any width and follows whether the editor is empty.
+    @Test func moreShowsCommandsAtEveryWidth() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
         let narrow = ComposerSurfaceTests.surface(fixture, width: 356)
@@ -241,14 +238,13 @@ struct ComposerSlackLookTests {
 
         // Assert
         #expect(!narrow.moreToolsButton.isHidden && narrow.moreToolsButton.frame.minX == narrow.mentionButton.frame.maxX + 4)
-        #expect(narrow.toolRule.isHidden && narrow.commandsButton.isHidden)
         #expect(emptyMenu.items.count == 1 && emptyItem.title == L10n.composerCommands() && emptyItem.isEnabled)
         #expect(started == "/")
         #expect(!textItem.isEnabled)
         #expect(narrow.moreToolsButton.accessibilityLabel() == L10n.composerMoreTools())
         for box in [edge, wide] {
-            #expect(box.moreToolsButton.isHidden && !box.toolRule.isHidden && !box.commandsButton.isHidden)
-            #expect(box.commandsButton.frame.minX == 150)
+            #expect(!box.moreToolsButton.isHidden && box.moreToolsButton.frame.minX == box.mentionButton.frame.maxX + 4)
+            #expect(box.moreToolsMenu().items.first?.title == L10n.composerCommands())
         }
     }
 

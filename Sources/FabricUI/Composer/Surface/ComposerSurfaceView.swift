@@ -108,12 +108,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package let emojiButton = ComposerSymbolButton(symbol: SymbolUse(.fabricFaceSmiling, ComposerSurfaceView.toolSymbol), tint: .composerGlyph, label: L10n.composerEmoji())
     /// Mention.
     package let mentionButton = ComposerSymbolButton(symbol: SymbolUse(.at, ComposerSurfaceView.toolSymbol), tint: .composerGlyph, label: L10n.composerMention())
-    /// Commands.
-    package let commandsButton = ComposerSymbolButton(
-        symbol: SymbolUse(.fabricSlashSquare, ComposerSurfaceView.toolSymbol), tint: .composerGlyph, label: L10n.composerCommands())
-    /// The rule between Mention and Commands, where Slack rules off its next group.
-    package let toolRule = ComposerFillView(fill: .composerEdge, radius: 0)
-    /// The overflow cell a narrow box shows after Mention in place of the rule and Commands, Slack's "⋯".
+    /// More tools, where the labeled Commands action is available at any composer width.
     package let moreToolsButton = ComposerSymbolButton(
         symbol: SymbolUse(.ellipsis, ComposerSurfaceView.toolSymbol), tint: .composerGlyph, label: L10n.composerMoreTools())
     /// The box's edge, over everything inside the glass.
@@ -294,8 +289,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         emojiButton.action = #selector(openEmoji(_:))
         mentionButton.target = self
         mentionButton.action = #selector(insertMention(_:))
-        commandsButton.target = self
-        commandsButton.action = #selector(insertCommand(_:))
         moreToolsButton.target = self
         moreToolsButton.action = #selector(openMoreTools(_:))
         for button in [roomSendButton, draftSendButton] {
@@ -323,7 +316,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             in: self,
             accessories: [
                 trustRow, noticeRow, replyRow, pollRow, formattingRow, textScroll, placeholderField, chipScroll, plusDisc, plusButton,
-                formattingButton, emojiButton, mentionButton, toolRule, commandsButton, moreToolsButton, roomSendButton, draftSendButton,
+                formattingButton, emojiButton, mentionButton, moreToolsButton, roomSendButton, draftSendButton,
             ],
             acceptsBackgroundHit: { $0 is ComposerFillView || $0 is ComposerNoticeBand },
             clicked: { [weak self] in self?.focusTextAtEnd() })
@@ -671,7 +664,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             textFocused = composer.window?.firstResponder === composer.textView
         }
         refreshFormatting()
-        refreshCommands()
         formattingButton.isUnderlined = formattingShown
         formattingButton.toolTip = formattingShown ? L10n.composerHideFormatting() : L10n.composerShowFormatting()
         formattingButton.setVoiceOverLabel(formattingButton.toolTip)
@@ -727,16 +719,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         formattingRow.show(active: view.formatsCoveringSelection(), focused: textFocused)
     }
 
-    /// Commands, as Slack's: offered in an empty box, and greyed and disabled once the box holds anything, since a
-    /// command starts a message (`composer/022`, `023`, `024`, `034`).
-    private func refreshCommands() {
-        let empty = composer?.textView.string.isEmpty ?? true
-        guard commandsButton.isEnabled != empty else {
-            return
-        }
-        commandsButton.isEnabled = empty
-        commandsButton.tint = empty ? .composerGlyph : .composerGlyphIdle
-    }
+    /// Commands start a message, so the action is available while the editor is empty.
+    private var canInsertCommand: Bool { composer?.textView.string.isEmpty == true }
 
     /// The placeholder hides under text, including marked text, or a block on the empty first paragraph.
     private func refreshPlaceholderVisibility() {
@@ -846,7 +830,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             x: 0, y: bounds.height - ComposerLayout.stripBottom - ComposerLayout.stripHeight, width: width, height: ComposerLayout.stripHeight)
         layoutUploadPill(glassFrame: glassFrame)
         let tools: [NSView] = [
-            textScroll, plusDisc, plusButton, formattingButton, emojiButton, mentionButton, toolRule, commandsButton, moreToolsButton,
+            textScroll, plusDisc, plusButton, formattingButton, emojiButton, mentionButton, moreToolsButton,
             roomSendButton, draftSendButton,
         ]
         if let replacement {
@@ -863,21 +847,18 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         layoutTools(glassWidth: glassWidth, glassHeight: glassHeight)
         if composer?.pollDraft != nil {
             // The poll editor hides + and the tools; Send stays (C44).
-            [plusDisc, plusButton, formattingButton, emojiButton, mentionButton, toolRule, commandsButton, moreToolsButton].forEach { $0.isHidden = true }
+            [plusDisc, plusButton, formattingButton, emojiButton, mentionButton, moreToolsButton].forEach { $0.isHidden = true }
         }
         layoutText(measured, glassWidth: glassWidth, glassHeight: glassHeight)
         layoutStrip(width: width)
     }
 
-    /// The tool row along the bottom of the box: + 9 pt in, then Aa, Emoji and Mention 4 pt apart, a rule with 8 pt either
-    /// side, Commands; in a narrow box Slack's "⋯" right after Mention instead of the rule and Commands; Send 6 pt from the
-    /// trailing edge.
+    /// The tool row, with More after Mention and Send at the trailing edge.
     private func layoutTools(glassWidth: CGFloat, glassHeight: CGFloat) {
         ComposerActionStrip.placeTools(
             in: CGRect(origin: .zero, size: CGSize(width: glassWidth, height: glassHeight)),
-            leadingTools: [plusButton, formattingButton, emojiButton, mentionButton], addDisc: plusDisc, commands: commandsButton,
-            more: moreToolsButton, separator: toolRule, send: sendButton, direction: userInterfaceLayoutDirection,
-            commandsInMenu: isFirstMessage, sendWidth: sendButton.intrinsicContentSize.width)
+            leadingTools: [plusButton, formattingButton, emojiButton, mentionButton], addDisc: plusDisc,
+            more: moreToolsButton, send: sendButton, direction: userInterfaceLayoutDirection, sendWidth: sendButton.intrinsicContentSize.width)
     }
 
     /// The bands, the text area, the placeholder and the chip band.
@@ -1034,7 +1015,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         case .emoji: return { [weak self] in self?.openEmoji(nil) }
         case .mention: return { [weak self] in self?.insertMention(nil) }
         case .slashCommands:
-            return commandsButton.isEnabled ? { [weak self] in self?.insertCommand(nil) } : nil
+            return canInsertCommand ? { [weak self] in self?.insertCommand(nil) } : nil
         case .add: return { [weak self] in self?.openAddMenu(nil) }
         case .photos: return canChooseAttachments ? { [weak self] in self?.chooseAttachments(visual: true) } : nil
         case .stickers:
@@ -1235,14 +1216,13 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         view.insertText(needsSpace ? " @" : "@", replacementRange: view.selectedRange())
     }
 
-    /// The overflow cell's menu: the tools a narrow box folds away, Commands, enabled while Commands would be.
+    /// The More menu names the Commands action and follows the editor's state.
     package func moreToolsMenu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
         let commands = NSMenuItem(title: L10n.composerCommands(), action: #selector(insertCommand(_:)), keyEquivalent: "")
         commands.target = self
-        commands.image = FabricSymbol.image(SymbolUse(.fabricSlashSquare, 15))
-        commands.isEnabled = commandsButton.isEnabled
+        commands.isEnabled = canInsertCommand
         menu.addItem(commands)
         return menu
     }
@@ -1254,13 +1234,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// Commands inserts "/" at the message's start, where commands are recognised, which opens the `/` panel.
     @objc private func insertCommand(_ sender: Any?) {
-        guard let view = composer?.textView else {
+        guard canInsertCommand, let view = composer?.textView else {
             return
         }
         composer?.window?.makeFirstResponder(view)
-        guard !view.string.hasPrefix("/") else {
-            return
-        }
         view.setSelectedRange(NSRange(location: 0, length: 0))
         view.insertText("/", replacementRange: NSRange(location: 0, length: 0))
     }
@@ -1340,7 +1317,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         view.contentChanged = { [weak self] in
             self?.refreshPlaceholderVisibility()
             self?.refreshFormatting()
-            self?.refreshCommands()
         }
         textObservers = [
             NotificationObservation(center: .default, names: [NSTextView.didChangeSelectionNotification], object: view, delivery: .duringPost) { [weak self] in

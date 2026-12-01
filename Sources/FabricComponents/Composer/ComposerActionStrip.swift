@@ -57,16 +57,15 @@ nonisolated package enum ComposerActionStrip {
         return visible
     }
 
-    /// Places the four main tools plus Commands or More, with the independent Send control at the opposite edge.
+    /// Places the tools and More, with the independent Send control at the opposite edge.
     @MainActor package static func placeTools(
-        in bounds: CGRect, leadingTools: [NSView], addDisc: NSView, commands: NSView, more: NSView, separator: NSView, send: NSView,
-        direction: NSUserInterfaceLayoutDirection, commandsInMenu: Bool = false, sendWidth: CGFloat = ComposerToolbarMetrics.sendSize.width
+        in bounds: CGRect, leadingTools: [NSView], addDisc: NSView, more: NSView, send: NSView,
+        direction: NSUserInterfaceLayoutDirection, sendWidth: CGFloat = ComposerToolbarMetrics.sendSize.width
     ) {
-        let overflow = commandsInMenu || bounds.width < ComposerToolbarMetrics.overflowWidth
-        let shown = leadingTools + [overflow ? more : commands]
+        let shown = leadingTools + [more]
         let places = positions(
-            count: shown.count, groupStarts: overflow ? [] : [leadingTools.count], leading: ComposerToolbarMetrics.leading,
-            ruleGap: ComposerToolbarMetrics.ruleGap, width: ComposerToolbarMetrics.cell, gap: ComposerToolbarMetrics.gap)
+            count: shown.count, groupStarts: [], leading: ComposerToolbarMetrics.leading,
+            ruleGap: 0, width: ComposerToolbarMetrics.cell, gap: ComposerToolbarMetrics.gap)
         let centre = bounds.height - ComposerToolbarMetrics.height / 2
         let side = ComposerToolbarMetrics.cell
         let cell = CGSize(width: side, height: side)
@@ -76,12 +75,6 @@ nonisolated package enum ComposerActionStrip {
         }
         if let add = leadingTools.first {
             addDisc.frame = add.frame
-        }
-        separator.isHidden = overflow
-        commands.isHidden = overflow
-        more.isHidden = !overflow
-        if let x = places.rules.first {
-            separator.frame = frame(x: x, midY: centre, size: ComposerToolbarMetrics.rule, width: bounds.width, rtl: rtl)
         }
         let sendSize = CGSize(width: sendWidth, height: ComposerToolbarMetrics.sendSize.height)
         let sendX = bounds.width - ComposerToolbarMetrics.sendTrailing - sendSize.width

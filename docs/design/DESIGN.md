@@ -475,11 +475,10 @@ visible difference from Slack here is a defect for the rubric unless 1.3 or
   replies and its own composer (`threads/001`, `threads/002`, `threads/009`);
   parallel work, so nothing dims.
 - The composer. One box at the foot of the card with + on the leading side,
-  formatting (Aa), emoji, mention and slash-command buttons and a green Send;
-  growth into two rows; the formatting row inside the box; the "Message #room"
-  and "Message Ava Chen" placeholders; the typing line under the box on the
-  leading side and the Return hint on the trailing side (`composer/043`,
-  `composer/045`).
+  formatting (Aa), emoji, mention, More tools and a green Send. The More menu holds Commands.
+  The formatting row sits inside the box. Placeholders include "Message #room" and
+  "Message Ava Chen". The typing line sits under the box on the leading side, with the
+  Return hint on the trailing side (`composer/043`, `composer/045`).
 - Sheets and pages. Slack's modal anatomy: 22 pt bold title, close at the top
   trailing corner, content cards with Edit links, an outlined Cancel beside a
   green primary or red destructive button (`states/046`); the channel details
@@ -2530,7 +2529,7 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | Add Reaction | `fabric.face.smiling.badge.plus` (custom) | the hover bar (15), the Add Reaction pill (14, `metaText`), the message menu (13.5) | template | [C49], [C51] |
 | Emoji | `fabric.face.smiling` (custom) | the composer's Emoji tool (15); the picker's Smileys category (15) | template; the outline face in every appearance. On macOS 27 the system's `face.smiling` draws the outline face in light and a solid disc in dark, and `face.smiling.inverse` the reverse (rendered in both appearances 2026-11-02; the 2026-10-28 comparison saw dark only), so neither keeps one shape across appearances (GL4, CR-W14-55) | [C50], [C55] |
 | Formatting toggle | `textformat` | the composer's Aa tool | 15 regular | [C55] |
-| Slash commands | `fabric.slash.square` (custom) | the composer's Commands tool | 15 regular | [C55]; 3.11 |
+| More composer tools | `ellipsis` | the composer's menu with Commands | 16 regular | [C55]; 3.11 |
 | Send | `paperplane.fill` | the composer's Send | 15; white on `primaryGreen` while there is something to send, `placeholderText` otherwise | [C55] |
 | Formatting row | `bold`, `italic`, `underline`, `strikethrough`, `link`, `list.number`, `list.bullet`, `text.quote`, `chevron.left.forwardslash.chevron.right`, `curlybraces.square` | the composer's formatting row | 15 regular, `glassSecondary` | [C56]; 3.11 |
 | Add menu | `photo.on.rectangle` (Photo), `heart.square` (Sticker), `doc` (Attach Files…), `location` (Location), `chart.bar.xaxis` (Poll) | the composer's Add menu, images shown | 13.5 regular; Sticker is not a seal, which means only a verified person (3.14.1, G19), and not `face.smiling`, which 3.14's verification choice row uses for comparing emoji | 3.11; composer/026 |
@@ -6448,7 +6447,7 @@ of the message's More actions menu [C65].
   `sendTintFollowsSendability`; `returnHintMatchesKeyHandling`;
   `typingLineWinsOverReturnHint`; `formattingRowPreferencePersists`;
   `emojiButtonInsertsFromPicker`; `mentionButtonOpensPeoplePanel`;
-  `commandsButtonInsertsAtMessageStart`; `editInPlaceKeepsTheDraftAndRecordsOneReplacement`;
+  `moreShowsCommandsAtEveryWidth`; `editInPlaceKeepsTheDraftAndRecordsOneReplacement`;
   `composerFocusRingOnlyForKeyboardFocus`; the real-window click checks
   (`ComposerFocusRealWindowTests`: placeholder, text, padding and tool row
   in a fresh room, with a draft, after a room switch, after the window came
@@ -12498,7 +12497,7 @@ What changed from revision 2:
 
 The owner's bar for the composer is Slack's own box, identical but for Liquid Glass. Where 3.11.1 to 3.11.11 give other
 numbers, these win; they were measured from Slack at 1x (`composer/018`, `composer/039`, `composer/022`, the owner's
-`02-dm-composer-dark`) and are pinned by `composerHeightsAreSlacks`, `toolsStandWhereSlacksStand` and
+`02-dm-composer-dark`) and are pinned by `composerHeightsAreSlacks`, `moreShowsCommandsAtEveryWidth` and
 `composerGeometryMatchesSpec`.
 
 - Box: one glass rectangle, radius 8, with a 1 pt edge drawn inside it (`composerEdge`, `composerEdgeFocused` while the
@@ -12521,11 +12520,8 @@ numbers, these win; they were measured from Slack at 1x (`composer/018`, `compos
   `composerFormatGlyph` with the focus, `composerFormatQuietGlyph` without. Quote and Code Block are Slack's drawn glyphs. In a
   box too narrow for every cell the rest go into a "⋯" More menu (`formattingBarGivesWayToMoreInANarrowBox`).
 - Tool row: + in its 28 pt `glassFill` disc 9 pt in, then Aa (underlined while the bar shows), Emoji and Mention 32 pt
-  apart, a 1 x 20 pt rule 8 pt either side, Commands. Glyphs 16 pt `composerGlyph`, `composerGlyphIdle` while a
-  message is edited. Fabric records no clips or voice, so Slack's video and microphone are absent. A box narrower than
-  520 pt (`ComposerLayout.toolOverflowWidth`: the thread card's, and the conversation's in a narrow window) folds the rule
-  and Commands into a "⋯" cell right after Mention, as Slack's narrow boxes draw `+ Aa ☺ @ ⋯`; the cell opens a menu
-  holding Commands, enabled as the Commands cell would be.
+  apart, followed by a "⋯" More button. It opens a menu with Commands at every width. Glyphs are 16 pt
+  `composerGlyph`, or `composerGlyphIdle` while a message is edited.
 - Send: Slack's send half, 32 x 28 pt, radius 4, 6 pt from the trailing edge, its paper plane pointing right;
   `primaryGreen` with a white glyph when Return would send, otherwise the glyph in `composerGlyphIdle` on no fill. Fabric
   schedules nothing, so Slack's chevron is not drawn.
@@ -12728,7 +12724,7 @@ Each mode is a `ComposerMode` (ES 1.8.6) or a state of the same field. One Retur
   while the message is edited in its row; Save records one `m.replace`, the editor goes and the draft is
   still there), `escapeInTheEditorRecordsNothingAndKeepsTheDraft`, `upInTheEmptyBoxHandsTheEditToTheHost`.
 
-#### 3.11.7 Tools: Add menu, Aa, Emoji, Mention, Commands, Send
+#### 3.11.7 Tools: Add menu, Aa, Emoji, Mention, More, Send
 
 **Add menu (+).** A system `NSMenu` that springs from the + circle; the circle shows its pressed fill while the menu
 is open. Items, in this order and nothing else: Photos…, Stickers, Files…, Location, Poll. Each item shows a 15 pt
@@ -12782,9 +12778,8 @@ Emoji & Symbols (⌃⌘Space) still opens the system Character Viewer. Check: `e
 **Mention.** Inserts "@" at the caret (with a space before it when the caret follows a word character) and opens the
 `@` panel. Check: `mentionButtonOpensPeoplePanel`.
 
-**Commands.** Opens the `/` panel. Slash commands are recognised only at the message start (ES rule 10), so choosing a
-command inserts it at the start of the message, before any text already typed: "waves" becomes "/me waves". Check:
-`commandsButtonInsertsAtMessageStart`.
+**More.** The Commands menu item inserts `/` and opens the command panel when the field is empty. Slash commands
+are recognised at the start of the message (ES rule 10). Check: `moreShowsCommandsAtEveryWidth`.
 
 **Send.** Tinted `primaryGreen` with a white glyph exactly when Return would send: the field holds non-whitespace
 text, or one or more chips with none marked too large, or a valid poll; and the composer is enabled and its window is

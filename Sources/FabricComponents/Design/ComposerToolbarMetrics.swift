@@ -16,12 +16,8 @@ nonisolated package enum ComposerToolbarMetrics {
     package static let gap: CGFloat = 4
     /// Leading space before Add.
     package static let leading: CGFloat = 9
-    /// The rule between the mention and command actions.
+    /// A rule between groups in the formatting bar.
     package static let rule = CGSize(width: 1, height: 20)
-    /// Space on each side of the rule.
-    package static let ruleGap: CGFloat = 8
-    /// Commands move into More when the field is narrower than this.
-    package static let overflowWidth: CGFloat = 520
     /// The composer uses a 32 pt wide Send action.
     package static let sendSize = CGSize(width: 32, height: 28)
     /// The visible Send plate's corner radius.
