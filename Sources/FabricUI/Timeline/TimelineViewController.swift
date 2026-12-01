@@ -1844,9 +1844,26 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let clip = scrollView.contentView
         let viewport = view.convert(clip.bounds, from: clip).intersection(view.bounds)
         let band = NewMessagesCapsule.gapBelowHeader + UnreadSinceBar.height
-        unreadInkCover.frame = UnreadBannerClearance.coverFrame(in: viewport, height: band, flipped: view.isFlipped)
+        let frame = UnreadBannerClearance.coverFrame(in: viewport, height: band, flipped: view.isFlipped)
+        let fragment = unreadPortraitFragment(below: frame)
+        unreadInkCover.frame = UnreadBannerClearance.coverFrame(in: viewport, height: band + fragment, flipped: view.isFlipped)
         unreadInkCover.notch = .null
         unreadInkCover.isHidden = unreadInkCover.frame.isEmpty
+    }
+
+    /// At rest, a few pixels of a portrait under the banner can resemble part of the banner itself.
+    /// Keep the extra cover local in height and leave the message and its text accessible.
+    private func unreadPortraitFragment(below frame: CGRect) -> CGFloat {
+        guard !isLiveScrolling, isPinnedToLiveEdge else { return 0 }
+        let band = table.convert(frame, from: view)
+        let row = table.row(at: CGPoint(x: band.midX, y: band.maxY))
+        guard row >= 0, let card = table.rowView(atRow: row, makeIfNecessary: false) as? TimelineRowView,
+            let portrait = card.visiblePortraitFrame else { return 0 }
+        let portraitInTable = table.convert(portrait, from: card)
+        let fragment = portraitInTable.maxY - band.maxY
+        guard portraitInTable.minY < band.maxY, fragment > 0, fragment <= FabricMetric[.space8] else { return 0 }
+        let under = CGRect(x: band.minX, y: band.maxY, width: band.width, height: fragment)
+        return visibleTextFrames(near: under).contains { $0.intersects(under) } ? 0 : fragment
     }
 
     /// How far below the bar's band a row under it may run and still be covered whole: a message line or two; a taller

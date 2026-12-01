@@ -544,6 +544,13 @@ package final class TimelineRowView: TranscriptRowChrome {
         avatar.isHidden ? nil : avatar.frame
     }
 
+    /// The visible message or introduction portrait, in the row's coordinates.
+    var visiblePortraitFrame: NSRect? {
+        if !introAvatar.isHidden { return introAvatar.frame }
+        if !invitationAvatar.isHidden { return invitationAvatar.frame }
+        return avatarFrame
+    }
+
     /// A media row's box frame in the row while it shows (tests click it).
     package var mediaFrame: NSRect? {
         media.isHidden ? nil : media.frame
