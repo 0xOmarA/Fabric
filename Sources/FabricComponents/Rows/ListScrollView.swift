@@ -26,17 +26,21 @@ private final class ListEndClipView: NSClipView {
     /// Space after the last row in the document's coordinates.
     private let endInset: CGFloat
 
+    /// A clip with scrollable space after its last row.
     init(frame: NSRect, endInset: CGFloat) {
         self.endInset = endInset
         super.init(frame: frame)
     }
 
+    /// Views are built in code only.
     required init?(coder: NSCoder) { nil }
 
+    /// The scrollable extent. The visible clip and hit area still use their native bounds.
     override var documentRect: NSRect {
         extending(super.documentRect)
     }
 
+    /// Measures from the last row and preserves AppKit's minimum extent for short or empty lists.
     private func extending(_ document: NSRect) -> NSRect {
         guard let table = documentView as? NSTableView, table.numberOfRows > 0 else { return document }
         var rect = document
