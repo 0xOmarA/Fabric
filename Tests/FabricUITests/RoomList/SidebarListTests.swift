@@ -465,7 +465,7 @@ struct SidebarListTests {
         #expect(SidebarSectionHeaderView.height(first: true) == 28 && SidebarSectionHeaderView.height(first: false) == 38)
         #expect(abs(section.chevronFrame.midX - 30) <= 0.5)
         #expect(abs(section.titleFrame.minX + 2 - 48) <= 0.5)
-        #expect(header.height == 50)
+        #expect(header.height == 74)
         #expect(abs(header.titleFrame.minX + 2 - 20) <= 0.5)
         #expect(header.newMessage.frame == NSRect(x: 222, y: header.newMessage.frame.minY, width: 26, height: 24))
         #expect(header.filter.frame.maxX == header.newMessage.frame.minX - 4)
@@ -1246,11 +1246,11 @@ struct SidebarListTests {
         let wide = (header.titleTruncated, header.switchLabelShown)
 
         // Assert
-        #expect(home.title == "example.org" && home.topic == nil && home.height == 50 && home.chevron)
-        #expect(space.title == "Climbing Club" && space.topic == "Weekend trips" && space.height == 66 && space.chevron)
+        #expect(home.title == "example.org" && home.topic == nil && home.height == 74 && home.chevron)
+        #expect(space.title == "Climbing Club" && space.topic == "Weekend trips" && space.height == 90 && space.chevron)
         #expect(chevronGap == 7)
         #expect(!homePressed && !pressed && opened == 2 && hit)
-        #expect(bare.title == "Book Club" && bare.topic == nil && bare.height == 50 && bare.chevron)
+        #expect(bare.title == "Book Club" && bare.topic == nil && bare.height == 74 && bare.chevron)
         #expect(dms.title == "DMs" && dms.height == 50 && !dms.chevron && header.unreadSwitchShown && header.filter.isHidden)
         #expect(spoken == "Direct messages" && expanded.title == "Direct messages")
         #expect(switchFrame.size == ListSwitch.size && newMessage.minX - switchFrame.maxX == 12 && abs(switchFrame.midY - newMessage.midY) <= 1)
@@ -1328,6 +1328,7 @@ struct SidebarListTests {
 
         // Act
         let offKnob = list.header.unreadSwitch.knobFrame
+        #expect(list.header.unreadSwitchShown)
         list.header.unreadSwitch.performClick(nil)
         let afterSwitch = (list.filter.unread, list.filterMenu(tags: []).items.first?.state)
         let onKnob = list.header.unreadSwitch.knobFrame

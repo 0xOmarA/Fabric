@@ -1568,8 +1568,8 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `railBadge` | 17 high, at least 17 wide, 5 pt padding | its centre 2 pt inside the tile's top trailing corner on each axis, with a 2 pt cut-out | [C29]; [SM10] |
 | `railDot` | 10 | at the same place as the badge | [C29] |
 | `railRing` | 2 | no longer drawn: the chosen space sits on the chosen tab's plate (D8, 2026-11-13) | [C31] |
-| `listWidth` | 260 default, 200 to 420; 380 in the DMs view | a drag stops at 200 and 420, in either view, as Slack's sidebar stops at its minimum (3.3.3's `listPaneStopsAtItsLimits`, `listPaneCannotBeDraggedNarrowerThanItsMinimum`; revised 2026-11-13, was: a drag ending below 200 snapped to a 56 pt icon-only list, which was never drawn); the DMs view is Slack's wider list with previews (sidebar/009 against 008: 289 px against 198 px in one window), and each view keeps the width it was last dragged to (`listPaneTakesEachViewsWidth`) | 3.3.3; [SM11] |
-| `listHeader` | 66 with a topic line, 50 without | | [C32] |
+| `listWidth` | 260 default, 200 to 420 | Home, DMs and Mentions share the current sidebar width. The divider stops at 200 and 420 pt (3.3.3). | 3.3.3; [SM11] |
+| `listHeader` | 66 with a topic line, 50 without, plus one control row for Unread in Home and spaces | | [C32] |
 | `listHeaderButton` | 26 × 24 | Filter (a 15 pt symbol) and New Message (18.5 pt) | [C32] |
 | `listRowPitch` | 28 (24 small, 32 large) | compact rows, section headers, the "N more" row | [C33], [C34]; [SM12] |
 | `listPill` | the pitch (28 at 28), the pane's width minus 16 | the hover, selection and drop pill, the row's full height, as Slack's adjacent selected and hovered rows | [C34]; [SM13] |
@@ -8730,8 +8730,7 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
   `splitView(_:constrainSplitPosition:ofSubviewAt:)`) never call `super`.
   Check: `dividersAreInvisibleAndDraggable` (a divider drag of 40 pt resizes
   the list pane and the right card; no divider pixels in the render).
-- List pane width: 260 pt by default (380 pt in the DMs view), 200 to 420 pt by
-  dragging, in either view. As Slack's sidebar, the pane stops at 200 pt however
+- List pane width: 260 pt by default, 200 to 420 pt by dragging. Home, DMs and Mentions share the same divider position. As Slack's sidebar, the pane stops at 200 pt however
   far a drag goes (the split item's minimum and the delegate's constraint agree),
   and a window resize that cannot keep it at 200 pt collapses it
   rather than squeezing its rows (3.3.1's narrowing order). At every width
@@ -8970,6 +8969,8 @@ specified here; the DMs and Mentions views and the scope are [S5].
   `listHeadersScopeNameOpensTheAccountMenu` through the composition.
 - Topic row (space scope only): the first line of the space's topic in
   12.5 pt `listMeta`, its baseline 20 pt under the name's, truncating.
+- The labeled Unread switch follows the title and optional topic in Home
+  and spaces. Its caption and switch both toggle the current list's filter.
 - Trailing, in the Home view (the DMs and Mentions headers are [S5]'s):
   Filter (`line.3.horizontal.decrease`) and New Message
   (`square.and.pencil`), 26 x 24 pt plain symbols in `listText`, 4 pt apart,

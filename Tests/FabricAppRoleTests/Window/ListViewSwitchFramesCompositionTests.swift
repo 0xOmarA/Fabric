@@ -33,9 +33,14 @@ struct ListViewSwitchFramesCompositionTests {
         await open.waitUntilOwned()
         try await open.showRoomWithRows(open.rooms[0])
         let rail = open.window.shell.rail
+        let split = open.window.split
+        split.resizeList(by: 1)
+        let sidebarWidth = split.listItem.viewController.view.frame.width
+        var sidebarWidths: [CGFloat] = []
         var frames: [String] = []
         let record = {
             let now = Self.frame(of: open)
+            sidebarWidths.append(split.listItem.viewController.view.frame.width)
             if frames.last != now {
                 frames.append(now)
             }
@@ -60,5 +65,6 @@ struct ListViewSwitchFramesCompositionTests {
         #expect(!frames.contains { $0.contains("list 0") || $0.contains("no list") || $0.hasSuffix("conversation 0") }, "\(frames)")
         let counts = Set(frames.compactMap { frame in frame.split(separator: " ").dropFirst(2).first.flatMap { Int($0.trimmingCharacters(in: .punctuationCharacters)) } })
         #expect(counts == [6, 2], "Home's six rows or the DMs' two, never another count: \(frames)")
+        #expect(sidebarWidths.allSatisfy { abs($0 - sidebarWidth) < 1 }, "The same divider position holds through every frame: \(sidebarWidths)")
     }
 }

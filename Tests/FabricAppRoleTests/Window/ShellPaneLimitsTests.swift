@@ -17,15 +17,12 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ShellPaneLimitsTests {
-    /// Drags of the list pane's divider ending at 199, 150, 120 and 60 pt leave the pane at 200 pt, in the Home list and in
-    /// the DMs view; one ending at 230 pt leaves it there.
-    @Test(arguments: [ListPaneWidthKind.home, .directMessages])
-    func listPaneCannotBeDraggedNarrowerThanItsMinimum(view: ListPaneWidthKind) throws {
+    /// Drags ending at 199, 150, 120 and 60 pt leave the sidebar at 200 pt. A drag ending at 230 pt leaves it there.
+    @Test func listPaneCannotBeDraggedNarrowerThanItsMinimum() throws {
         // Arrange
         let (scene, controller, window) = try Self.window(width: 1440)
         defer { withExtendedLifetime(scene) {} }
         let split = controller.split
-        split.showListView(view)
         window.layoutIfNeeded()
 
         // Act
@@ -43,13 +40,12 @@ struct ShellPaneLimitsTests {
     /// in either view and with the right card open, never leaves the list pane shown narrower than 200 pt, the
     /// conversation card narrower than 400 pt or the right card narrower than 320 pt; the right card never closes: it
     /// takes the conversation card's place before the list pane collapses, and is back beside it at 1440 pt.
-    @Test(arguments: [(ListPaneWidthKind.home, false), (.home, true), (.directMessages, false), (.directMessages, true)])
-    func windowResizeNeverSqueezesAPane(view: ListPaneWidthKind, rightCard: Bool) throws {
+    @Test(arguments: [false, true])
+    func windowResizeNeverSqueezesAPane(rightCard: Bool) throws {
         // Arrange
         let (scene, controller, window) = try Self.window(width: 1440)
         defer { withExtendedLifetime(scene) {} }
         let split = controller.split
-        split.showListView(view)
         if rightCard {
             split.preferredRightCardWidth = 800
             split.showRightCard(true)

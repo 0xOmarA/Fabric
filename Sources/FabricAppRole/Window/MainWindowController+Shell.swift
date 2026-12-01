@@ -1123,7 +1123,6 @@ extension MainWindowController: MenuBarFacts {
         guard let session else {
             followSidebarPalette()
             shell.rail.choose(.home)
-            split.showListView(.home)
             return
         }
         let mentions = session.listView.tab == .mentions
@@ -1138,9 +1137,6 @@ extension MainWindowController: MenuBarFacts {
         }
         shell.rail.choose(session.railSelection.tab)
         session.markChosenSpace()
-        // Follow the list on screen. A pending Home or DM page installs its own width once its rows arrive (3.3.3).
-        let width: ListPaneWidthKind = !mentions && session.list.scope == .directMessages ? .directMessages : .home
-        split.showListView(width)
     }
 
     /// Whether `session`'s list still shows the rows of another view than the one chosen (Home's for DMs, the DMs'

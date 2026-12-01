@@ -133,7 +133,7 @@ package enum SidebarHeaderLayout {
     /// Measures the header in leading-to-trailing coordinates before the host mirrors its native views.
     nonisolated package static func frames(
         width: CGFloat, metrics: Metrics, name: Label, compactName: Label? = nil, topic: Label, buttons count: Int,
-        chevron: CGSize?, unread: (caption: CGSize, control: CGSize)?
+        chevron: CGSize?, unread: (caption: CGSize, control: CGSize)?, unreadRowCentre: CGFloat? = nil
     ) -> Frames {
         let top = (metrics.baseline - name.ascent).rounded()
         let centre = top + name.size.height / 2
@@ -148,13 +148,20 @@ package enum SidebarHeaderLayout {
             edge = occupied - buttonGap
         }
         let toggle = unread.map { item in
+            if let unreadRowCentre {
+                let caption = CGRect(x: metrics.leading - labelPadding, y: (unreadRowCentre - item.caption.height / 2).rounded(),
+                                     width: item.caption.width, height: item.caption.height)
+                let control = CGRect(x: caption.maxX + captionGap - labelPadding, y: (unreadRowCentre - item.control.height / 2).rounded(),
+                                     width: item.control.width, height: item.control.height)
+                return Toggle(caption: caption, control: control)
+            }
             let x = edge - (switchToButton - buttonGap) - item.control.width
             let control = CGRect(x: x, y: (centre - item.control.height / 2).rounded(), width: item.control.width, height: item.control.height)
             let caption = CGRect(x: x - captionGap - (item.caption.width - labelPadding), y: (centre - item.caption.height / 2).rounded(),
                                  width: item.caption.width, height: item.caption.height)
             return Toggle(caption: caption, control: control)
         }
-        let textEnd = toggle?.caption.minX ?? occupied
+        let textEnd = unreadRowCentre == nil ? toggle?.caption.minX ?? occupied : occupied
         let reserve = chevron.map { $0.width + chevronGap } ?? 0
         let textStart = metrics.leading - labelPadding
         let maximum = max(textEnd - titleClearance - textStart - reserve, 0)

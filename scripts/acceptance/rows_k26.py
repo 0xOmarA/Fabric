@@ -68,7 +68,7 @@ def view_of_list(state: str, space: str) -> str:
     if state == "mentions":
         return "Mentions"
     title = state[len("header "):] if state.startswith("header ") else state
-    if title == "Direct messages":
+    if title in ("Direct messages", "DMs"):
         return "DMs"
     return "space" if title == space else "Home"
 

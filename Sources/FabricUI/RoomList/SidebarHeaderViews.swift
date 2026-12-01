@@ -243,8 +243,8 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
 /// The list header ([C32 List header], DESIGN.md 3.4.2, 3.5.5): the scope's name in 18 pt Black `listTextUnread` 20 pt
 /// from the pane's leading edge, as Slack's workspace name: in the whole account the account's server (Slack's
 /// workspace) and in a space the space's name, each with Slack's thin chevron 9 pt after it, the name and chevron one
-/// button that opens the account menu or the space menu; a space's topic under it; in the DMs view the view's name with
-/// no chevron and the Unread switch with its label on its line, trailing. It uses the rail's short title when the full
+/// button that opens the account menu or the space menu. A space's topic and the Unread switch follow the title. In DMs
+/// the Unread switch sits on the title line. It uses the rail's short title when the full
 /// name won't fit. Filter and New Message are trailing, 26 x 24 pt plain symbols in `listText`, 4 pt
 /// apart, 12 pt from the trailing edge, centred on the name row, with `listHover` fills on hover.
 /// While a filter is on, Filter shows `line.3.horizontal.decrease.circle.fill` in `listTextUnread` and its tooltip and
@@ -274,7 +274,7 @@ package final class ListHeaderView: NSView {
     package let filter = ListHeaderButton()
     /// The New Message button.
     package let newMessage = ListHeaderButton()
-    /// The DMs view's Unread switch (3.5.5), bound to the window's Unread filter: Slack's own switch.
+    /// The switch bound to the window's Unread filter.
     package let unreadSwitch = ListSwitch()
     /// The switch's label.
     private let switchLabel = RowLabel()
@@ -296,7 +296,7 @@ package final class ListHeaderView: NSView {
         unreadSwitch.performClick(nil)
     }
 
-    /// Whether the DMs view's Unread switch shows (tests read it back).
+    /// Whether the Unread switch shows (tests read it back).
     package var unreadSwitchShown: Bool {
         !unreadSwitch.isHidden
     }
@@ -336,17 +336,22 @@ package final class ListHeaderView: NSView {
         true
     }
 
-    /// The header's height: 62 pt with a space's topic on a second line, 46 pt without (the DMs view's Unread switch
-    /// sits on the title's line).
-    package var height: CGFloat {
+    private var titleAndTopicHeight: CGFloat {
         let heights = MetricToken.listHeader.numbers
         return content.topic == nil ? heights[1] : heights[0]
+    }
+
+    private var unreadRowHeight: CGFloat { MetricToken.listHeaderButton.numbers[1] }
+
+    /// DMs has room for the Unread switch on the title line. Workspace and space titles get their full width.
+    package var height: CGFloat {
+        titleAndTopicHeight + (content.kind == .directMessages ? 0 : unreadRowHeight)
     }
 
     /// Whether the title was cut short to leave room for the controls (tests read it back).
     package private(set) var titleTruncated = false
 
-    /// Whether the DMs view's Unread switch shows its label (tests read it back).
+    /// Whether the Unread switch shows its label (tests read it back).
     package var switchLabelShown: Bool {
         !switchLabel.isHidden
     }
@@ -398,8 +403,6 @@ package final class ListHeaderView: NSView {
         topic.stringValue = content.topic ?? ""
         topic.isHidden = content.topic == nil
         filter.isHidden = content.kind == .directMessages
-        unreadSwitch.isHidden = content.kind != .directMessages
-        switchLabel.isHidden = unreadSwitch.isHidden
         unreadSwitch.state = content.unread ? .on : .off
         filter.symbol = content.filter == nil ? .line3HorizontalDecrease : .line3HorizontalDecreaseCircleFill
         filter.emphasised = content.filter != nil
@@ -466,7 +469,8 @@ package final class ListHeaderView: NSView {
             name: fullTitle, compactName: compactTitle,
             topic: .init(size: topic.frame.size, ascent: FabricFont.font(.listScopeTopic).ascender), buttons: shown.count,
             chevron: chevron.isHidden ? nil : chevron.image?.size,
-            unread: unreadSwitch.isHidden ? nil : (switchLabel.frame.size, ListSwitch.size))
+            unread: (switchLabel.frame.size, ListSwitch.size),
+            unreadRowCentre: content.kind == .directMessages ? nil : titleAndTopicHeight + unreadRowHeight / 2)
         for (view, frame) in zip(shown, frames.buttons) { view.frame = frame }
         if compactTitle != nil && !frames.usesCompactName {
             name.attributedStringValue = styledTitles.full
@@ -479,7 +483,6 @@ package final class ListHeaderView: NSView {
         if let toggle = frames.unread {
             switchLabel.frame = toggle.caption
             unreadSwitch.frame = toggle.control
-            switchLabel.isHidden = false
         }
     }
 }

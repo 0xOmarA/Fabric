@@ -274,42 +274,6 @@ struct WindowShellTests {
         [root] + root.subviews.flatMap(views(in:))
     }
 
-    /// The list pane takes each view's width (3.3.3): 260 pt for the Home list, 380 pt for the DMs view, Slack's wider
-    /// list with previews; a width dragged in the DMs view comes back with it, and Home keeps its own.
-    @Test func listPaneTakesEachViewsWidth() throws {
-        // Arrange
-        let scene = try AppScene()
-        let controller = MainWindowController(parts: scene.parts)
-        let window = try #require(controller.window)
-        controller.present()
-        window.setContentSize(NSSize(width: 1440, height: 900))
-        window.layoutIfNeeded()
-        let split = controller.split
-        let width = { split.listItem.viewController.view.frame.width }
-
-        // Act
-        let home = width()
-        split.showListView(.directMessages)
-        window.layoutIfNeeded()
-        let directMessages = width()
-        split.splitView.setPosition(330, ofDividerAt: 0)
-        window.layoutIfNeeded()
-        split.showListView(.home)
-        window.layoutIfNeeded()
-        let homeAgain = width()
-        split.showListView(.directMessages)
-        window.layoutIfNeeded()
-        let dragged = width()
-        let leading = controller.shell.conversationLeading
-
-        // Assert
-        #expect(abs(home - 260) < 1)
-        #expect(abs(directMessages - 380) < 1)
-        #expect(abs(homeAgain - 260) < 1)
-        #expect(abs(dragged - 330) < 1)
-        #expect(abs(leading - (72 + 330)) < 1)
-    }
-
     /// A drag of the list pane's divider stops at 200 and 420 pt (3.3.3's cases; the drags themselves are
     /// `ShellPaneLimitsTests`').
     @Test func listPaneStopsAtItsLimits() {

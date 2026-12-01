@@ -78,12 +78,6 @@ package final class MainSplitViewController: NSSplitViewController {
     package private(set) var rightCardStacked = false
     /// AppKit can synchronously report intermediate item placements while exchanging the two cards.
     private var exchangingRightCard = false
-    /// The view of the list the pane shows, which picks its width.
-    package private(set) var listView = ListPaneWidthKind.home
-    /// The width each view of the list was last given, by dragging or by default.
-    private var listWidths: [ListPaneWidthKind: CGFloat] = [.home: MainSplitViewController.listWidth, .directMessages: MainSplitViewController.directMessagesListWidth]
-    /// Lets the shell present Home and DM width changes around the same native divider update.
-    package var listWidthPresentation: (_ apply: () -> Void) -> Void = { apply in apply() }
     /// The card width last chosen by the person, before any limit imposed by today's window width.
     package var preferredRightCardWidth = MainSplitViewController.rightCardWidth
     /// Saves a newly chosen card width in the window's preferences.
@@ -93,8 +87,6 @@ package final class MainSplitViewController: NSSplitViewController {
 
     /// The list pane's default width.
     package static let listWidth = MetricToken.listWidth.numbers[0]
-    /// The list pane's default width in the DMs view.
-    package static let directMessagesListWidth = MetricToken.listWidth.numbers[3]
     /// The narrowest the list pane can be, Slack's sidebar minimum: a drag stops here.
     package static let listMinimum = MetricToken.listWidth.numbers[1]
     /// The widest the list pane can be dragged.
@@ -303,8 +295,6 @@ package final class MainSplitViewController: NSSplitViewController {
     package func resizeList(by direction: Int) {
         guard let width = keyboardListWidth(by: direction), canResizeList(by: direction) else { return }
         splitView.setPosition(width, ofDividerAt: 0)
-        let actual = listItem.viewController.view.frame.width
-        if actual > 0 { listWidths[listView] = actual }
         layoutChanged()
     }
 
@@ -460,34 +450,6 @@ package final class MainSplitViewController: NSSplitViewController {
         }
     }
 
-    /// Shows the list pane at the width of `view` (the Home list's or the DMs view's), keeping the width the view it
-    /// leaves had, so each view returns at the width it was last dragged to. Installs the content in the same update,
-    /// including while a collapsed pane records which width comes back when it is shown.
-    package func showListView(_ view: ListPaneWidthKind, animated: Bool = false, updating: () -> Void = {}) {
-        guard view != listView else {
-            updating()
-            return
-        }
-        if !listItem.isCollapsed {
-            let current = listItem.viewController.view.frame.width
-            if current > 0 {
-                listWidths[listView] = current
-            }
-        }
-        listView = view
-        guard !listItem.isCollapsed, listItem.viewController.view.frame.width > 0, let width = listWidths[view] else {
-            updating()
-            return
-        }
-        let present = animated ? listWidthPresentation : { apply in apply() }
-        present {
-            updating()
-            self.splitView.layoutSubtreeIfNeeded()
-            self.splitView.setPosition(Self.constrainedListWidth(width), ofDividerAt: 0)
-            self.splitView.layoutSubtreeIfNeeded()
-            self.layoutChanged()
-        }
-    }
 
     /// Whether the right card is open.
     package var isRightCardShown: Bool {
@@ -521,12 +483,4 @@ package final class MainSplitViewController: NSSplitViewController {
         listCollapse = collapse ? .byPerson : .shown
         listItem.isCollapsed = collapse
     }
-}
-
-/// The view of the list the pane shows, which decides its width (DESIGN.md 3.3.3, 3.5.5).
-nonisolated package enum ListPaneWidthKind: Sendable, Hashable {
-    /// The Home list, of the whole account or a space: 260 pt.
-    case home
-    /// The DMs view, Slack's wider list with previews: 380 pt.
-    case directMessages
 }

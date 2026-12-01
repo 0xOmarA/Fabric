@@ -947,9 +947,10 @@ struct SidebarListControllerTests {
         #expect(shown)
     }
 
-    /// The DMs view's Unread switch takes keyboard focus only while Keyboard Navigation is on, as the system switch
+    /// The Unread switch takes keyboard focus only while Keyboard Navigation is on, as the system switch
     /// does; with it on, the switch draws the focus ring on its capsule and Space flips it, turning the Unread filter on.
-    @Test func unreadSwitchTakesKeyboardFocusAndSpaceFlipsIt() async throws {
+    @Test(arguments: [false, true])
+    func unreadSwitchTakesKeyboardFocusAndSpaceFlipsIt(directMessages: Bool) async throws {
         // Arrange
         let store = try await ListsStore.make()
         let ava = Self.id("ava")
@@ -958,8 +959,11 @@ struct SidebarListControllerTests {
         let window = RoomListWindow(store: store)
         let list = window.list
         await window.run { list.displayed.count == 1 && window.scheduler.state == .paused }
-        window.model.setFilter(.people)
-        await window.run { list.scope == .directMessages && list.header.unreadSwitchShown && window.scheduler.state == .paused }
+        if directMessages {
+            window.model.setFilter(.people)
+        }
+        let scope: ListScopeTitle = directMessages ? .directMessages : .account
+        await window.run { list.scope == scope && list.header.unreadSwitchShown && window.scheduler.state == .paused }
         let toggle = list.header.unreadSwitch
         let space = NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: " ", charactersIgnoringModifiers: " ",
