@@ -268,6 +268,8 @@ nonisolated package struct OutgoingEchoItem: Sendable, Equatable {
     package let phase: OutgoingPhase
     /// Where its queue stands.
     package let queue: OutgoingQueueState
+    /// The formatted message, parsed from the queued content before the echo is shown.
+    package var document: RichDocument? = nil
     /// When the timeline first showed it, which runs it with the rows above (DESIGN C40) and gives its name row a time;
     /// nil until the model stamps it.
     package var stamp: EchoStamp? = nil

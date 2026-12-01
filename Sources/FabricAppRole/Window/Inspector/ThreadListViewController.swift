@@ -340,10 +340,10 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         let renamed = services.textLayout.names.learn(people: output?.mentionedNames ?? [:])
         if !renamed.isEmpty, !rows.isEmpty, let width = layoutWidth {
             let mentioning = IndexSet(rows.indices.filter { index in
-                guard let item = rows[index].item, case .message(let message) = item.content else {
+                guard let item = rows[index].item else {
                     return false
                 }
-                return TimelineTextLayout.pillUsers(of: message).contains(where: renamed.contains)
+                return TimelineTextLayout.pillUsers(of: item.content).contains(where: renamed.contains)
             })
             for index in mentioning {
                 rowMeasurements[rows[index].id] = measure(of: rows[index], width: width)

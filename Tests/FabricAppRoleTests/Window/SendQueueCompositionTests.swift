@@ -6,10 +6,12 @@ import FabricCore
 import FabricE2EE
 import FabricJSON
 import FabricPresentation
+import FabricRichText
 import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTextLayout
 import FabricUI
 import FabricWork
 import Foundation
@@ -36,6 +38,36 @@ struct SendQueueCompositionTests {
     nonisolated static let syncPath = "/_matrix/client/v3/sync"
 
     // MARK: Unsent messages (A86)
+
+    /// The first visible echo uses the composer formatting while the server is still holding the send.
+    @Test func formattedMessageDrawsItsFirstEchoBeforeTheServerAnswers() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        try await open.showRoomWithRows(Self.room)
+        let timeline = open.window.timeline
+        let composer = try #require(open.window.pane.composer)
+        let transport = open.scene.transport
+        transport.hold(.put, under: Self.sendPrefix)
+        let draft = await RichContent.parseDocument(html: "<strong>bold</strong> and <code>code</code><blockquote>quoted</blockquote>")
+
+        // Act
+        composer.textView.setDocument(draft)
+        composer.send()
+        await open.scene.settle {
+            timeline.displayed.contains { if case .outgoing = $0.content { true } else { false } }
+        }
+        let echo = timeline.displayed.first { if case .outgoing = $0.content { true } else { false } }
+        let width = try LayoutWidth(points: 480)
+        let drawn = echo.flatMap { timeline.environment.textLayout.textRow(for: $0, width: width)?.document }
+        let stillWaiting = { transport.heldKeys.contains { $0.hasPrefix("\(HTTPMethod.put) \(Self.sendPrefix)") } }
+        await open.scene.settle { stillWaiting() }
+        let heldByServer = stillWaiting()
+        await open.close()
+
+        // Assert
+        #expect(drawn == draft)
+        #expect(heldByServer)
+    }
 
     /// Try Again on a refused message (`RoomActions.retryOutgoing`) sends it once more under the same transaction ID
     /// with the same bytes (backbone 4.5), and once the server takes it, it is delivered.

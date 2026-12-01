@@ -45,10 +45,7 @@ extension TimelineViewController {
     static func rows(mentioning people: Set<UserId>, in items: [TimelineItem]) -> IndexSet {
         IndexSet(
             items.indices.filter { index in
-                guard case .message(let message) = items[index].content else {
-                    return false
-                }
-                return TimelineTextLayout.pillUsers(of: message).contains(where: people.contains)
+                TimelineTextLayout.pillUsers(of: items[index].content).contains(where: people.contains)
             })
     }
 

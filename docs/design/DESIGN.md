@@ -13192,6 +13192,8 @@ What changed from revision 2:
 
 #### 3.12.1 Where each state shows
 
+- **First local row.** A sent rich-text message draws with its formatting from the first visible row,
+  including while waiting for the server to answer. Check: `formattedMessageDrawsItsFirstEchoBeforeTheServerAnswers`.
 - **Pending look.** After 2 s in a pending phase, every text run of the message (body, file name, quote, "(edited)")
   takes `metaText`, and everything that is not text (media, the code block's fill and edge, cards, pack images) draws
   at 60 percent opacity. The avatar, name and time it shares with its run don't change. The direction's "row at 60

@@ -5,6 +5,7 @@ package import FabricSync
 internal import FabricWork
 internal import FabricAPI
 internal import FabricJSON
+internal import FabricProtocol
 internal import FabricRichText
 package import Foundation
 internal import Observation
@@ -633,7 +634,8 @@ package final class TimelineModel: Observable {
             if case .sent(let event) = item.phase {
                 paired.insert(.item(.event(event)))
             } else if isOnItsWay(item.phase), item.media == nil, let body = item.body {
-                onItsWay[RichContent.document(plainBody: body.revealForDisplay()), default: []].append(item.transaction)
+                let document = item.document ?? RichContent.document(plainBody: body.revealForDisplay())
+                onItsWay[document, default: []].append(item.transaction)
             }
         }
         guard !onItsWay.isEmpty else {
@@ -1599,8 +1601,12 @@ package final class TimelineModel: Observable {
         }
         refusedDeletes.formIntersection(items.map(\.transaction))
         let refused = refusedDeletes
-        let records = items.filter(isInThisTimeline).compactMap(Self.echo).map { echo in
-            var echo = echo
+        let local = items.filter(isInThisTimeline)
+        let formatted = local.filter { $0.kind == .message && $0.content["formatted_body"] != nil }
+        let documents = formatted.isEmpty ? [:] : await Self.outgoingDocuments(formatted)
+        let records: [OutgoingEchoItem] = local.compactMap { item in
+            guard var echo = Self.echo(item) else { return nil }
+            echo.document = documents[item.transaction]
             if refused.contains(echo.transaction) {
                 echo.deleteRefused = .tooLate
                 echo.withdrawal = .tooLate
@@ -1869,6 +1875,19 @@ package final class TimelineModel: Observable {
         }
     }
 
+    /// Parses queued HTML on the concurrent executor, using the same Matrix reader as a placed event.
+    @concurrent private static func outgoingDocuments(_ items: [OutgoingItem]) async -> [TransactionId: RichDocument] {
+        var documents: [TransactionId: RichDocument] = [:]
+        for item in items {
+            if let json = try? JSONDocument.parse(JSONValue.object(item.content).encoded()),
+                let message = try? RoomMessageContent(json: json.root)
+            {
+                documents[item.transaction] = RichContent.document(for: message)
+            }
+        }
+        return documents
+    }
+
     /// The echo of an outgoing item that shows as a row: messages, media, stickers and polls; reactions, edits and
     /// redactions show on the rows they change instead, and verification events through their flow (EI 1.24).
     private static func echo(_ item: OutgoingItem) -> OutgoingEchoItem? {
@@ -1882,8 +1901,10 @@ package final class TimelineModel: Observable {
             echo.placement = MessagePlacement.of(outgoing: item.content)
             echo.withdrawal = item.withdrawal
             echo.writtenInOlderVersion = item.writtenInOlderVersion
-            if case .string("m.notice")? = item.content["msgtype"] {
-                echo.style = .notice
+            switch item.content["msgtype"] {
+            case .string("m.notice")?: echo.style = .notice
+            case .string("m.emote")?: echo.style = .emote
+            default: break
             }
             return echo
         case .stateChange:
@@ -2328,7 +2349,7 @@ nonisolated private struct PlacedEcho {
 nonisolated extension OutgoingEchoItem {
     /// The echo as sent to `event`: what the send queue said of it once the server answered.
     func placed(as event: EventId) -> OutgoingEchoItem {
-        var echo = OutgoingEchoItem(transaction: transaction, kind: kind, body: body, phase: .sent(event), queue: .finished)
+        var echo = OutgoingEchoItem(transaction: transaction, kind: kind, body: body, phase: .sent(event), queue: .finished, document: document)
         echo.stamp = stamp
         echo.media = media
         echo.placement = placement

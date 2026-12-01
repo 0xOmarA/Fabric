@@ -81,7 +81,7 @@ package final class TimelineTextLayout {
         openDetails[item].map(DetailsDisclosure.expanded) ?? .allCollapsed
     }
 
-    /// The text of a row that carries any: a message's document, an echo's body or a room change's sentence; nil for
+    /// The text of a row that carries any: a message, its outgoing echo or a room change's sentence; nil for
     /// every other row, and for a file's echo, whose chip names the file as the placed row's card will.
     package func textRow(for item: TimelineItem, width: LayoutWidth, highlighting words: [String] = []) -> TextRow? {
         let document: RichDocument
@@ -101,7 +101,7 @@ package final class TimelineTextLayout {
                 return nil
             }
             identity = id
-            let original = RichContent.document(plainBody: body.revealForDisplay())
+            let original = echo.document ?? RichContent.document(plainBody: body.revealForDisplay())
             if echo.style == .emote {
                 let sender = item.placement.ownSender.map { TimelineText.sender($0.label) } ?? TimelineText.you
                 document = TimelineText.emote(original, sender: sender)
@@ -117,7 +117,7 @@ package final class TimelineTextLayout {
         }
         let rowStyle = style.forBodyRole(item.transcriptBodyRole)
         let key = LayoutKey(
-            item: identity, revision: ContentRevision(document, pills: pillTexts(of: item)), width: width, style: rowStyle.revision,
+            item: identity, revision: ContentRevision(document, pills: pillTexts(of: item.content)), width: width, style: rowStyle.revision,
             details: details(of: identity), highlightedWords: words)
         return TextRow(row: item.id, key: key, document: document, style: rowStyle, mark: Self.editedMark(of: item, style: rowStyle))
     }
@@ -132,19 +132,20 @@ package final class TimelineTextLayout {
         return TrailingTextMark(text: L10n.timelineEdited(), pointSize: (style.textSize.points * share * 2).rounded() / 2)
     }
 
-    /// What the person pills of a message read now (`names`), in the order they appear; empty for any other row.
-    private func pillTexts(of item: TimelineItem) -> [String] {
-        guard case .message(let message) = item.content else {
-            return []
-        }
-        return Self.pillUsers(of: message).map { user in
+    /// What the person pills read now (`names`), in the order they appear.
+    private func pillTexts(of content: TimelineItemContent) -> [String] {
+        Self.pillUsers(of: content).map { user in
             if case .known(let name) = names.name(for: .user(user)) { name.revealForDisplay() } else { "" }
         }
     }
 
-    /// The people a message's pills name, in the order they appear.
-    package static func pillUsers(of message: MessageItem) -> [UserId] {
-        MentionExtractor.mentions(in: message.document).users
+    /// The people named by pills in a message or its local echo, in order of appearance.
+    package static func pillUsers(of content: TimelineItemContent) -> [UserId] {
+        switch content {
+        case .message(let message): MentionExtractor.mentions(in: message.document).users
+        case .outgoing(let echo): echo.document.map { MentionExtractor.mentions(in: $0).users } ?? []
+        default: []
+        }
     }
 
     /// The text height of `item` at `width` when it is measured; nil when it carries no text or is not measured yet.
