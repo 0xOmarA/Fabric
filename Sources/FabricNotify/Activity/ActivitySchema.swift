@@ -88,3 +88,18 @@ extension NotifyModule {
         """
     ]
 }
+
+extension NotifyModule {
+    static let versionFive: [StaticString] = [
+        """
+        CREATE TABLE activity_view (
+          view_id TEXT PRIMARY KEY,
+          position INTEGER NOT NULL,
+          definition BLOB NOT NULL,
+          dense INTEGER NOT NULL CHECK (dense IN (0, 1)),
+          hidden INTEGER NOT NULL CHECK (hidden IN (0, 1)),
+          deleted INTEGER NOT NULL CHECK (deleted IN (0, 1))
+        ) STRICT, WITHOUT ROWID
+        """
+    ]
+}

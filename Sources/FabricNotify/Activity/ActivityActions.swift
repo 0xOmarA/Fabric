@@ -43,8 +43,12 @@ package struct ActivityAttentionHandler: CommandHandler {
     package init() {}
 
     package func handle(_ command: ImportedCommand<ActivityAttentionCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
-        let ids = String(decoding: JSONValue.array(command.payload.ids.sorted().map(JSONValue.string)).encoded(), as: UTF8.self)
-        try txn.execute(ActivityAttentionWrite(command.payload.disposition), ids, effect: .changes([.activityInbox: [.account]]))
+        try Self.apply(command.payload, in: &txn)
+    }
+
+    static func apply(_ payload: ActivityAttentionCommand, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let ids = String(decoding: JSONValue.array(payload.ids.sorted().map(JSONValue.string)).encoded(), as: UTF8.self)
+        try txn.execute(ActivityAttentionWrite(payload.disposition), ids, effect: .changes([.activityInbox: [.account]]))
     }
 }
 

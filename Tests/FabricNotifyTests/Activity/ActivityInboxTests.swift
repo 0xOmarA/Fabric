@@ -78,6 +78,35 @@ struct ActivityInboxTests {
         await reopened.release()
     }
 
+    /// A named view's sealed predicate and display preferences survive reopening the account.
+    @Test func savedViewsKeepOrderAndRejectStaleResurrection() async throws {
+        let owner = try await LedgerFixture.make(projectsActivity: true)
+        var filter = ActivityQuery()
+        filter.types = [.direct, .personalMention]
+        filter.rooms = [Self.release]
+        filter.unreadOnly = true
+        let named = ActivitySavedView(id: "catch-up", title: UserText("Catch up"), query: filter, dense: true)
+        let hidden = ActivitySavedView(id: "mentions", title: UserText("Mentions"), query: ActivityQuery(), hidden: true)
+        try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
+            try named.save(in: &txn)
+            try hidden.save(in: &txn)
+        }
+        let reopened = try await owner.reopened()
+        var renamed = named
+        renamed.title = UserText("Today's mentions")
+        let updated = renamed
+        try await reopened.write(.commandImport(.random())) { txn throws(StoreFailure) in
+            try updated.save(in: &txn)
+        }
+        #expect(try await reopened.read { snapshot throws(StoreFailure) in try ActivitySavedView.read(in: snapshot) } == [updated, hidden])
+        try await reopened.write(.commandImport(.random())) { txn throws(StoreFailure) in
+            try ActivitySavedView.delete(named.id, in: &txn)
+            try named.save(in: &txn)
+        }
+        #expect(try await reopened.read { snapshot throws(StoreFailure) in try ActivitySavedView.read(in: snapshot) } == [hidden])
+        await reopened.release()
+    }
+
     private func inbox(_ owner: LedgerFixture) -> ActivityInbox {
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item")
         return ActivityInbox(account: LedgerFixture.account, user: LedgerFixture.me, plaintext: owner.plaintext, vocabulary: words)

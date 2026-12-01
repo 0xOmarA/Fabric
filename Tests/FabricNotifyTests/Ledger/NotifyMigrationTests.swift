@@ -12,11 +12,12 @@ import Testing
 /// The `notify` module's steps (PN 1.7.1): from version 1 to 2 (CR-W7-19 and CR-W7-21), a store created before the
 /// decision history and the suppressed rings gains both tables and their indexes exactly as a new store creates them;
 /// from version 2 to 3, no schema change, so a build that knows only version 2 refuses a store whose notification texts
-/// it could not decode (a message that arrived in clear in an encrypted room).
+/// it could not decode (a message that arrived in clear in an encrypted room). Versions 4 and 5 add the Activity
+/// projection, local attention state and saved view definitions.
 @Suite(.scratchDirectory)
 struct NotifyMigrationTests {
     /// A version 1 store migrated by its owner holds the same `notify` objects as a store created at the current version,
-    /// through both steps.
+    /// through all four steps.
     @Test func versionOneStoreGainsTheHistoryAndIgnoredRingTables() async throws {
         // Arrange
         let old = StoreLocation(root: FabricPaths(root: try TestScratch.newFolder(named: "notify-v1")), account: LedgerFixture.account)
@@ -35,18 +36,18 @@ struct NotifyMigrationTests {
         let created = try await fixture(fresh)
 
         // Assert
-        #expect(outcome == .migrated(steps: 2, followUps: []))
+        #expect(outcome == .migrated(steps: 4, followUps: [ActivityHistoryMigration.id]))
         #expect(!before.objects.contains { $0.hasPrefix("table notify_history ") || $0.hasPrefix("table notify_ring_ignored ") })
         #expect(before.version == 1)
-        #expect(migrated.version == 3)
+        #expect(migrated.version == 5)
         #expect(migrated.objects == created.objects)
         #expect(migrated.objects.contains { $0.hasPrefix("index notify_history_newest ") })
+        #expect(migrated.objects.contains { $0.hasPrefix("table activity_view ") })
         await fresh.release()
     }
 
-    /// A store made by `notify` at version 2 (its tables, catalog version 2), migrated by its owner: version 3, with the
-    /// same `notify` objects a store created at version 3 holds, in one step that changes no schema.
-    @Test func versionTwoStoreTakesVersionThree() async throws {
+    /// A store made by `notify` at version 2 gains the current schema, including both Activity migrations.
+    @Test func versionTwoStoreReachesTheCurrentSchema() async throws {
         // Arrange
         let old = StoreLocation(root: FabricPaths(root: try TestScratch.newFolder(named: "notify-v2")), account: LedgerFixture.account)
         _ = try AccountStoreFile.create(old, modules: try Self.versionTwoModules(), creator: .app)
@@ -64,17 +65,16 @@ struct NotifyMigrationTests {
         let created = try await fixture(fresh)
 
         // Assert
-        #expect(outcome == .migrated(steps: 1, followUps: []))
+        #expect(outcome == .migrated(steps: 3, followUps: [ActivityHistoryMigration.id]))
         #expect(before.version == 2)
-        #expect(migrated.version == 3)
-        #expect(NotifyModule.currentVersion == .third)
+        #expect(migrated.version == 5)
+        #expect(NotifyModule.currentVersion == .fifth)
         #expect(migrated.objects == created.objects)
         await fresh.release()
     }
 
-    /// A build whose `notify` knows only version 2 meets a store this build made at version 3: its owner refuses the
-    /// store (`schemaTooNew(3)`), so it never reads a notification text it cannot decode, and the file keeps its bytes.
-    @Test func aBuildThatKnowsVersionTwoRefusesVersionThreeAndLeavesItUnchanged() async throws {
+    /// A build at version 2 refuses a current store and leaves its bytes unchanged.
+    @Test func aBuildThatKnowsVersionTwoRefusesTheCurrentSchemaAndLeavesItUnchanged() async throws {
         // Arrange
         let made = try await LedgerFixture.make()
         let store = made.store
@@ -93,7 +93,7 @@ struct NotifyMigrationTests {
         let after = try Self.digest(store.paths.store)
 
         // Assert
-        #expect(refusal == .schemaTooNew(.third))
+        #expect(refusal == .schemaTooNew(.fifth))
         #expect(after == before)
     }
 
@@ -186,7 +186,11 @@ enum NotifySchemaQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         switch self {
-        case .objects: "SELECT type || ' ' || name || ' ' || coalesce(sql, '') FROM sqlite_schema WHERE name LIKE 'notify\\_%' ESCAPE '\\'"
+        case .objects:
+            """
+            SELECT type || ' ' || name || ' ' || coalesce(sql, '') FROM sqlite_schema
+            WHERE name LIKE 'notify\\_%' ESCAPE '\\' OR name LIKE 'activity\\_%' ESCAPE '\\'
+            """
         case .version: "SELECT CAST(version AS TEXT) FROM schema_module WHERE module = 'notify'"
         }
     }

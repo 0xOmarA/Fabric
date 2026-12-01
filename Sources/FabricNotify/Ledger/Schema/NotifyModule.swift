@@ -45,10 +45,10 @@ package import FabricStore
 package enum NotifyModule: SchemaModule {
     /// `notify`.
     package static let id = SchemaModuleID.notify
-    /// Version 4 adds the independent Activity inbox tables. Version 3: version 2's tables, whose `notify_presented.payload` may hold the text of a message that arrived in clear in
+    /// Version 5 stores saved inbox views. Version 4 adds the independent Activity inbox tables. Version 3: version 2's tables, whose `notify_presented.payload` may hold the text of a message that arrived in clear in
     /// an encrypted room (`NotificationText.messageNotEncrypted`), a tag a build of version 2 cannot decode and would read
     /// as a corrupt row. Version 2: version 1 with `notify_history` and `notify_ring_ignored`.
-    package static let currentVersion = SchemaVersion.fourth
+    package static let currentVersion = SchemaVersion.fifth
     /// Every build that knows the version reads it: version 2's additions are tables an older build never queries, and a
     /// build that knows only version 2 refuses a version 3 store as too new (`schemaTooNew`), so it never meets a payload
     /// it cannot decode.
@@ -57,7 +57,7 @@ package enum NotifyModule: SchemaModule {
     /// floor only for that).
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of PN 1.7.1 with the changes above, and the indexes the ledger's reads seek.
-    package static let creation: [StaticString] = versionOne + versionTwo + versionFour
+    package static let creation: [StaticString] = versionOne + versionTwo + versionFour + versionFive
     /// The tables of version 1.
     package static let versionOne: [StaticString] = [
         """
@@ -247,6 +247,7 @@ package enum NotifyModule: SchemaModule {
         // Version 2 to 3: no schema change; a stored payload of version 2 reads the same at version 3.
         MigrationStep(from: .second, statements: [], followUp: .schemaOnly),
         MigrationStep(from: .third, statements: versionFour, followUp: .dataJob(ActivityHistoryMigration.id)),
+        MigrationStep(from: .fourth, statements: versionFive, followUp: .schemaOnly),
     ]
 }
 
