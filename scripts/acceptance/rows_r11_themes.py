@@ -68,6 +68,14 @@ def pop_up_value(app: kit.App) -> str:
     return str((node or {}).get("value") or "")
 
 
+def close_appearance(t: Row, app: kit.App) -> None:
+    """Preferences makes the rail inaccessible until its sheet has closed."""
+    settings = t.wait("the Preferences sheet is available", lambda: (k6.sidebar(app) or {}).get("window"), 10)
+    close = t.wait("the Preferences Close button", lambda: app.find(role="AXButton", exact="Close", within=settings["path"]), 10)
+    app.press(f"path={close['path']}")
+    t.wait("the rail is accessible after Preferences closes", lambda: "Home" in owner.rail_tiles(app, []), 10)
+
+
 @row("R11T", "A theme brought in through Appearance redraws the open window in place and is drawn again after a relaunch",
      unlocked=True)
 def r11t(t: Row) -> None:
@@ -77,7 +85,11 @@ def r11t(t: Row) -> None:
     app = t.launch(agent=False, extra_env=env)
     steps.sign_in(t, app, server, alice)
     name = f"Harbour room {secrets.token_hex(2)}"
-    steps.open_room(t, app, alice, bob, name)
+    room = steps.open_room(t, app, alice, bob, name)
+    text = "The theme comparison keeps this wrapped message and its reading position in the same place. " * 7
+    bob.send_text(room, text.strip())
+    row_frame = lambda: owner.frame(app.find(role="AXCell", label="The theme comparison keeps this wrapped message"))
+    row_before = t.wait("the wrapped message is visible", row_frame, 20)
 
     before = home_fill(app)
     window = main_window(app)
@@ -89,9 +101,11 @@ def r11t(t: Row) -> None:
     t.check(pop_up_value(app).startswith("Aubergine"), f"Appearance's Theme reads Aubergine first ({pop_up_value(app)!r})")
     app.press("role=AXButton;label=Import Theme…")
     t.wait("Appearance's Theme to read Harbour", lambda: pop_up_value(app).startswith("Harbour"), 20)
+    close_appearance(t, app)
     after = t.wait("the Home tile to draw Harbour's chosen fill", lambda: (lambda f: f if is_harbour_fill(f) else None)(home_fill(app)), 10)
     window_after = main_window(app)
     t.check(owner.frame(window_after) == frame_before, f"the main window kept its frame ({frame_before} → {owner.frame(window_after)})")
+    t.check(row_frame() == row_before, "the wrapped message kept its width, height and reading position")
     steps.wait_open(t, app, name)
     t.note(f"after the import, without a relaunch: the Home tile draws {after}; the conversation “{name}” is still open")
 
@@ -104,5 +118,6 @@ def r11t(t: Row) -> None:
 
     app.press("role=AXButton;label=Remove")
     t.wait("Appearance's Theme to read Aubergine again", lambda: pop_up_value(app).startswith("Aubergine"), 20)
+    close_appearance(t, app)
     back = t.wait("the Home tile to draw Aubergine's white again", lambda: (lambda f: f if owner.is_selected_fill(f) else None)(home_fill(app)), 10)
     t.note(f"after Remove the Home tile draws {back}")

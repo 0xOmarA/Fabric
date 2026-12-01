@@ -9,10 +9,7 @@ What it shows, each part against the aiortc call peer (`callpeer.py`) and the se
 - received video: aiortc calls with video, Join in the header answers; the call connects with aiortc sending video
   Fabric negotiated to receive, and Fabric sending none of its own (no camera). The picture Fabric draws is not read:
   its remote video view carries no accessibility element and nothing is logged per frame;
-- a video call placed with no camera: Conversation › Start Video Call (the header's Call Options menu is built at the
-  press and cannot be reached, and a row never pops a menu up; a menu command acts only while the copy is in front,
-  which only a run with --may-come-forward allows, after ten minutes without input; otherwise this part is NOT RUN
-  and the row counts as not run, never as passed);
+- a video call placed with no camera: Conversation › Start Video Call through the test copy's in-app menu driver;
   aiortc answers; the invite's offer and aiortc's stats show the call connected with audio both ways and no video
   from Fabric;
 - Share My Screen in a connected call: the call window's Share My Screen ends without a share; nothing is negotiated
@@ -24,9 +21,9 @@ from __future__ import annotations
 import time
 from typing import Any, Dict, List, Optional
 
+import backends
 import callpeer
 import kit
-import notify
 import rows_g as grows
 import rows_reach_others as ro
 import steps
@@ -94,33 +91,19 @@ def g2(t: Row) -> None:
         callpeer.wait_phase(t, peer, "ended", 15, call_id)
         steps.wait_shows_anywhere(t, app, "The other person ended the call", 15)
 
-    not_run: List[str] = []
-
     def placed_without_camera() -> None:
         before_invites = {e["event_id"] for e in callpeer.call_events(bob, room, "invite")}
-        try:
-            front = notify.raise_app(app.pid)
-        except kit.MayNotComeForward as refusal:
-            # Start Video Call is a menu command, which acts only with the copy in front.
-            not_run.append(f"a video call placed with no camera: {refusal}")
-            t.note(f"[a video call placed with no camera] {refusal}")
-            return
-        try:
-            t.wait("the copy to be the frontmost application", lambda: notify.int_frontmost() == app.pid, 10)
-            name = kit.plist_value(t.bundle, "CFBundleName")
-            app.menu("Conversation/Start Video Call")
-            invite = t.wait("Alice's m.call.invite for the video call", lambda: next(
-                (e for e in callpeer.call_events(bob, room, "invite") if e["sender"] == alice.user_id
-                 and e["event_id"] not in before_invites), None), 20)
-        finally:
-            notify.give_back(front)
+        app.ax("menu", "Conversation/Start Video Call", backend=backends.IN_APP)
+        invite = t.wait("Alice's m.call.invite for the video call", lambda: next(
+            (e for e in callpeer.call_events(bob, room, "invite") if e["sender"] == alice.user_id
+             and e["event_id"] not in before_invites), None), 20)
         call_id = invite["content"]["call_id"]
         callpeer.wait_phase(t, peer, "connected", 30, call_id)
         stats = t.wait("audio both ways in the video call", lambda: (lambda s: s if s["inbound_packets"]["audio"] > 0
                                                                      and s["outbound_packets"]["audio"] > 0 else None)(
             peer.send("stats")), 30)
         t.check(stats["inbound_packets"]["video"] == 0,
-                f"{name} › Conversation › Start Video Call sent m.call.invite {call_id} whose offer's video is "
+                f"Conversation › Start Video Call sent m.call.invite {call_id} whose offer's video is "
                 f"{video_lines(offer_sdp(invite)) or 'absent'}; aiortc answered and the call connected with audio both "
                 f"ways ({stats['inbound_packets']['audio']} in, {stats['outbound_packets']['audio']} out at aiortc) and no "
                 f"video from Fabric ({stats['inbound_packets']['video']} packets: no camera, so no picture sent)")
@@ -160,6 +143,3 @@ def g2(t: Row) -> None:
     parts.run("a video call placed with no camera", placed_without_camera)
     parts.run("Share My Screen", share_screen)
     parts.end()
-    if not_run:
-        # Never a pass while a part did not run: the row counts as not run, saying which part and why.
-        raise kit.Skip(f"{'; '.join(not_run)}; the parts that ran passed (received video, Share My Screen)")

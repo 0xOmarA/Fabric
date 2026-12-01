@@ -57,6 +57,11 @@ extension MainWindowController {
         statistics.settingsOpened += 1
     }
 
+    /// Releases the main window for sign-in or setup after an account change.
+    func dismissPreferences() {
+        (settings?.window as? SheetWindow)?.dismissPresented(.cancel)
+    }
+
     /// Account Information's Sign Out… (Remove Guest Account… for a guest): asks on the Settings window first, then
     /// signs the account out of this Mac (or removes the guest) through the process; a departure that could not start
     /// says so on the Settings window (3.24.2, 3.22.11). Sign Out… first reads from the account's store the message keys

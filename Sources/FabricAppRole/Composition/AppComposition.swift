@@ -533,7 +533,9 @@ package final class AppComposition {
         let inline = window.signInPage as? SignInContainer
         if let flow = signIn {
             if case .addAccount(let model)? = window.form?.kind, model === flow.model {
+                let fromPreferences = window.form?.parent === window.settings?.window
                 window.closeForm()
+                if fromPreferences { window.dismissPreferences() }
             } else if inline === flow.controller {
                 flow.showCompletionProgress(for: account)
             }

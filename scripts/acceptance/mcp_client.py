@@ -515,15 +515,20 @@ def app_rows(app: kit.App) -> List[Dict[str, Any]]:
     return [n for n in app.tree() if n["role"] == "AXButton" and any(_label(n).endswith(", " + s) for s in statuses)]
 
 
+def _review_sheet(tree: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Finds the review controls while Preferences remains attached to the main window."""
+    paths = sorted((n["path"] for n in tree if n["role"] == "AXSheet"), key=len, reverse=True)
+    for path in paths:
+        inside = [n for n in tree if n["path"].startswith(path + "/")]
+        if any(n["role"] == "AXButton" and _label(n) == "Allow" for n in inside):
+            return {"path": path, "nodes": inside,
+                    "texts": [_clean(n.get("value") or n.get("title") or n.get("description")) for n in inside
+                              if n["role"] == "AXStaticText" and (n.get("value") or n.get("title") or n.get("description"))]}
+    return None
+
+
 def _sheet(app: kit.App) -> Optional[Dict[str, Any]]:
-    tree = app.tree()
-    sheet = next((n for n in tree if n["role"] == "AXSheet"), None)
-    if sheet is None:
-        return None
-    inside = [n for n in tree if n["path"].startswith(sheet["path"] + "/")]
-    return {"path": sheet["path"], "nodes": inside,
-            "texts": [_clean(n.get("value") or n.get("title") or n.get("description")) for n in inside
-                      if n["role"] == "AXStaticText" and (n.get("value") or n.get("title") or n.get("description"))]}
+    return _review_sheet(app.tree())
 
 
 def _in_sheet(sheet: Dict[str, Any], role: str, label: str) -> Optional[Dict[str, Any]]:
@@ -535,10 +540,10 @@ def _in_app_popup(app: kit.App, shows: str, inside_sheet: bool) -> str:
     its path in the in-app tree, whose paths differ from the outside driver's."""
     import backends
     tree = app.walk(80, backend=backends.IN_APP)
-    sheets = [n["path"] for n in tree if n["role"] == "AXSheet"]
+    sheet = _review_sheet(tree)
     pops = [n for n in tree if n["role"] == "AXPopUpButton"]
     for node in pops:
-        in_sheet = any(node["path"].startswith(p + "/") for p in sheets)
+        in_sheet = sheet is not None and node["path"].startswith(sheet["path"] + "/")
         if in_sheet == inside_sheet and (_clean(node.get("value")) == shows or _clean(node.get("title")) == shows):
             return f"path={node['path']}"
     near = [n for n in tree if any(w in json.dumps({k: n.get(k) for k in ("title", "description", "value")})

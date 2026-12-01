@@ -120,7 +120,8 @@ package final class SettingsPersonRowView: NSView {
         let accessories: [NSView?] = [button, badge, status]
         let accessory = AppKitSettingsPersonLayout.accessoryGroup(accessories.compactMap { $0 })
         AppKitSettingsPersonLayout.install(in: self, variant: variant, portrait: avatar, words: text, accessory: accessory, inset: DetailsMetrics.rowInset)
-        accessory?.hideTreeFromVoiceOver()
+        badge?.hideTreeFromVoiceOver()
+        status?.hideTreeFromVoiceOver()
         avatar.hideFromVoiceOver()
         text.hideTreeFromVoiceOver()
         if row.role != nil {

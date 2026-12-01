@@ -122,8 +122,8 @@ struct SecuritySettingsRenders {
         }
     }
 
-    /// The shipped Devices pane shows listed, loading and failed states in light and dark, with identical reading
-    /// order when the window is key or inactive.
+    /// The Devices pane shows listed, loading and failed states in light and dark. Injected SwiftUI control states
+    /// verify reading order while the window stays offscreen.
     @Test func devicesListRendersSelectionAndLoading() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "security-settings")
@@ -135,7 +135,7 @@ struct SecuritySettingsRenders {
         let pending = SessionsModel(manager: DeviceListFixture(listing: .listed(sessions)), stages: stages, time: time)
         let failed = SessionsModel(manager: DeviceListFixture(listing: .failed(.offline)), stages: stages, time: time)
         let states: [(String, SessionsModel, ControlActiveState)] = [
-            ("devices-key", loaded, .key), ("devices-not-key", loaded, .inactive),
+            ("devices-simulated-key", loaded, .key), ("devices-simulated-inactive", loaded, .inactive),
             ("devices-loading", pending, .key), ("devices-failed", failed, .key),
         ]
 
@@ -161,10 +161,10 @@ struct SecuritySettingsRenders {
 
         // Assert
         #expect(outputs.count == 8)
-        let words = try #require(drawn["devices-key"])
+        let words = try #require(drawn["devices-simulated-key"])
         #expect(RenderedText.contains("This Mac", in: words))
         #expect(RenderedText.contains("Last seen 2 days ago", in: words))
-        #expect(drawn["devices-not-key"] == words)
+        #expect(drawn["devices-simulated-inactive"] == words)
         #expect(drawn["devices-loading"].map { RenderedText.contains(SessionsCopy.loading, in: $0) } == true)
         #expect(drawn["devices-failed"].map { RenderedText.contains(SessionsCopy.retry, in: $0) } == true)
     }

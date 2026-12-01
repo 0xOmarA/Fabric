@@ -10,8 +10,7 @@ The row signs alice in through the window and works in three rooms:
   changes its level in `m.room.power_levels`; Make Someone a Moderator or Admin… makes carol a moderator and her row's
   Change makes her a member again; the published address is set (the server's directory resolves it and
   `m.room.canonical_alias` names it), an alternative is added and removed (`alt_aliases`); dave, banned over the API,
-  is listed under Banned People, and the row's VoiceOver action Unban (read and performed as an outside client reads a
-  view's actions, through the getter; the row's button is hidden from VoiceOver) lifts the ban on the server. Each time
+  is listed under Banned People, and the row's accessible Unban button lifts the ban on the server. Each time
   the card shows what the server then holds. The pop-up of a level choice is picked with the in-app menu step.
 - "Bob's room": bob created it and alice joined at power 0. The Details sheet must not offer the Settings tab, nor any
   Edit or Allow guests control.
@@ -115,16 +114,6 @@ def edit_of(app: App, label: str) -> Optional[dict]:
         return None
     prefix = found["path"] + "/"
     return next((n for n in app.tree() if n["path"].startswith(prefix) and n["role"] == "AXButton"
-                 and "Edit" in (n.get("title"), n.get("description"))), None)
-
-
-def card_edit(app: App, label: str) -> Optional[dict]:
-    """The Edit of the card holding the label row of `label` (the Permissions card's one Edit, on its heading)."""
-    found = setting_row(app, label)
-    if not found:
-        return None
-    card = found["path"].rsplit("/", 1)[0]
-    return next((n for n in app.tree() if n["path"].startswith(card + "/") and n["role"] == "AXButton"
                  and "Edit" in (n.get("title"), n.get("description"))), None)
 
 
@@ -487,11 +476,11 @@ def run_b11(t: Row) -> None:
                 f"{'the chosen file byte for byte' if same else 'not byte for byte the chosen file'})")
 
     def app_permission() -> None:
-        # Since the Permissions card's one Edit (on its heading): Edit asks which permission, Next, then its level.
+        # Edit Permissions asks which permission, then opens its level.
         label = "Invite people"
         current = levels_of(bob, room).get("invite", 0)
         target, words = (50, "Moderators and admins") if current != 50 else (100, "Admins only")
-        edit = t.wait("Edit on the Permissions card", lambda: card_edit(app, label), 20)
+        edit = app.wait_for("Edit Permissions in the room settings", 20, role="AXButton", exact="Edit Permissions…")
         t.note(f"the Permissions card reads “{setting_value(app, label)}” for {label} (the server's invite level is "
                f"{current})")
         app.press(f"path={edit['path']}")
@@ -592,12 +581,12 @@ def run_b11(t: Row) -> None:
         alice.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/ban", {"user_id": dave.user_id, "reason": "B11"})
         t.wait(f"the server to hold {dave.user_id} banned", lambda: bob.membership(room, dave.user_id) == "ban", 15)
         row = t.wait(f"Banned People to list {dave.user_id} with its VoiceOver action Unban", banned_row, 30)
-        action = next(a for a in row["actions"] if a.startswith("Name:Unban"))
-        t.note(f"the banned row reads “{row.get('description')}” and offers {row['actions']} through Accessibility")
-        app.ax("action", f"path={row['path']}", action)
+        button = app.wait_for("the row's accessible Unban button", 10, role="AXButton", exact="Unban", within=row["path"])
+        t.note(f"the banned row reads “{row.get('description')}” and offers an Unban button")
+        app.press(f"path={button['path']}")
         t.wait(f"the server to lift the ban of {dave.user_id}", lambda: bob.membership(room, dave.user_id) != "ban", 20)
         t.wait(f"Banned People to stop listing {dave.user_id}", lambda: banned_row() is None, 20)
-        t.note(f"the row's VoiceOver action Unban lifted the ban on the server ({dave.user_id} now "
+        t.note(f"the accessible Unban button lifted the ban on the server ({dave.user_id} now "
                f"{bob.membership(room, dave.user_id)}) and Banned People no longer lists the row")
 
     part("picture from the app", app_picture)

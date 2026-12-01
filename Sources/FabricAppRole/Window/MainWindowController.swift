@@ -1321,6 +1321,8 @@ package final class MainWindowController: NSWindowController {
     /// added to the shell while it is up, wait hidden under it (`FieldCover`), so they leave the accessibility tree and the
     /// key-view loop with it and never draw over it. Showing an account takes it down.
     package func showForm(_ controller: NSViewController) {
+        // Last-account sign-out returns to this page. Preferences must release the new page's input and accessibility.
+        dismissPreferences()
         leaveShownAccount(for: nil)
         session = nil
         dropSearch()
