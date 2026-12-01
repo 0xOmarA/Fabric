@@ -187,7 +187,7 @@ struct MainMenuTests {
         for (builtMenu, expected) in zip(built, Self.table) {
             #expect(builtMenu.items == expected.items, "the \(expected.menu) menu")
         }
-        #expect(Set(actions) == Set(FabricMenuAction.allCases).subtracting([.toggleUserTag, .newTag, .toggleShowTimes]))
+        #expect(Set(actions) == Set(FabricMenuAction.allCases).subtracting([.toggleUserTag, .newTag, .toggleShowTimes, .showMentions]))
         #expect(competingCommands.isEmpty, "\(competingCommands)")
         #expect(untraced == [])
         #expect(keyMismatches.isEmpty)

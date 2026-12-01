@@ -232,8 +232,10 @@ struct SlackNavigationKeysTests {
         let composer = try #require(open.window.pane.composer?.textView)
         main.makeFirstResponder(composer)
         let tookDown = try SlackWindowKeysTests.press(down, in: main, open: open)
+        await open.scene.settle { open.window.shell.rail.chosenTab == .directMessages }
         let afterDown = open.window.shell.rail.chosenTab
         let tookUp = try SlackWindowKeysTests.press(up, in: main, open: open)
+        await open.scene.settle { open.window.shell.rail.chosenTab == .home }
         let afterUp = open.window.shell.rail.chosenTab
         let wrapped = try SlackWindowKeysTests.press(up, in: main, open: open)
         let afterWrap = open.window.shell.rail.chosenTab

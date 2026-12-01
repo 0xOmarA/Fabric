@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricAPI
 internal import FabricComponents
 internal import FabricCore
 internal import FabricNotify
@@ -32,7 +33,8 @@ extension MainWindowController {
             leaveActivityInbox()
             return
         }
-        let controller = activityInbox ?? makeActivityInbox(in: session)
+        let controller = session.activityPage ?? makeActivityInbox(in: session)
+        session.activityPage = controller
         activityInbox = controller
         controller.resume()
         if activitySourceShown {
@@ -65,7 +67,14 @@ extension MainWindowController {
     func lockActivityInbox() {
         leaveActivityInbox()
         activityInbox?.lock()
-        if let account = session?.surface.key, let detached = activityWindows[account] {
+        if let session { lockDetachedActivity(for: session) }
+    }
+
+    /// A lock can arrive for an account whose Activity window is open while another account is shown in the main window.
+    func lockDetachedActivity(for session: AccountSession) {
+        guard case .restricted(.locked, _) = session.health.restriction else { return }
+        session.activityPage?.lock()
+        if let detached = activityWindows[session.surface.key] {
             (detached.contentViewController as? ActivityInboxController)?.lock()
             detached.window?.orderOut(nil)
         }
@@ -141,6 +150,7 @@ extension MainWindowController {
     }
 
     private func openDetachedActivity(for session: AccountSession) {
+        if case .restricted(.locked, _) = session.health.restriction { return }
         if let existing = activityWindows[session.surface.key] {
             (existing.contentViewController as? ActivityInboxController)?.resume()
             session.ui.reopen(existing)
@@ -160,12 +170,39 @@ extension MainWindowController {
         window.contentViewController = feed
         window.isReleasedWhenClosed = false
         window.center()
-        let controller = NSWindowController(window: window)
-        guard session.ui.open(controller, as: .activityInbox, closed: { [weak self, weak feed] in
+        let closed: @MainActor @Sendable () -> Void = { [weak self, weak feed] in
             feed?.lock()
             self?.activityWindows.removeValue(forKey: account)
-        }) != nil else { return }
+        }
+        let controller = DetachedActivityWindowController(window: window, closed: closed)
+        guard let presentation = session.ui.open(controller, as: .activityInbox, closed: closed) else { return }
+        controller.presentation = presentation
         activityWindows[account] = controller
         feed.resume()
+    }
+}
+
+/// Releases the detached window's feed, portraits and account presentation when it closes.
+private final class DetachedActivityWindowController: NSWindowController, NSWindowDelegate {
+    /// The account that owns this window's presentation lifetime.
+    var presentation: AccountPresentation?
+    /// The same cleanup is used when the account leaves and when the user closes the window.
+    private let closed: () -> Void
+
+    /// The controller takes ownership of the window delegate for the close notification.
+    init(window: NSWindow, closed: @escaping () -> Void) {
+        self.closed = closed
+        super.init(window: window)
+        window.delegate = self
+    }
+
+    /// Detached Activity is built in code.
+    required init?(coder: NSCoder) { nil }
+
+    /// Ending the scope entry prevents a later account departure from retaining this window.
+    func windowWillClose(_ notification: Notification) {
+        presentation?.end()
+        presentation = nil
+        closed()
     }
 }

@@ -17,6 +17,8 @@ final class ActivityInboxController: NSViewController {
     private let feed = ActivityFeedPane()
     private let tasks: ModelTasks
     private var selected = "all"
+    /// The old Mentions route must survive the first asynchronous read of the preset's visibility.
+    private var arrivedFromLegacyMentions = false
     private var query = ActivityQuery()
     private var search = ""
     private var density = ActivityFeedDensity.detailed
@@ -62,12 +64,22 @@ final class ActivityInboxController: NSViewController {
     /// The old command and saved route join the same inbox with the Mentions predicate.
     func chooseMentions() {
         if views["mentions"]?.hidden == true {
-            select("all")
-            query.types = .mentions
-            changedQuery()
+            showHiddenMentions()
         } else {
             select("mentions")
+            arrivedFromLegacyMentions = true
         }
+    }
+
+    /// Keeps a hidden preset hidden while reproducing its predicate in All.
+    private func showHiddenMentions() {
+        selected = "all"
+        query = baseline(of: selected)
+        query.types = .mentions
+        density = views[selected]?.dense == true ? .dense : .detailed
+        search = ""
+        arrivedFromLegacyMentions = false
+        changedQuery()
     }
 
     func resume() {
@@ -163,6 +175,10 @@ final class ActivityInboxController: NSViewController {
         let previousSort = views[selected]?.query.oldestFirst
         views = Dictionary(uniqueKeysWithValues: saved.map { ($0.id, $0) })
         savedOrder = saved.map(\.id).filter { !ActivityInboxMetrics.builtInViews.contains($0) }
+        if arrivedFromLegacyMentions && views["mentions"]?.hidden == true {
+            showHiddenMentions()
+            return
+        }
         if selected != "all", views[selected]?.hidden == true || (!ActivityInboxMetrics.builtInViews.contains(selected) && views[selected] == nil) {
             select("all")
         } else if let preference = views[selected] {
@@ -219,6 +235,7 @@ final class ActivityInboxController: NSViewController {
 
     private func select(_ tab: String) {
         selected = tab
+        arrivedFromLegacyMentions = false
         query = baseline(of: tab)
         density = views[tab]?.dense == true ? .dense : .detailed
         if ActivityInboxMetrics.builtInViews.contains(tab) { query.types = [] }

@@ -38,7 +38,7 @@ package enum ShortcutCatalog {
                 id: "slack.\(source.id)", section: shownSection(source.section), title: title(first), keys: keyLabels(keys, pointer: pointer),
                 available: true, caps: keyCaps(keys, pointer: pointer))
         }
-        let further = commands.filter { $0.slackRows.isEmpty }.compactMap { command -> Row? in
+        let further = commands.filter { $0.slackRows.isEmpty && $0.id != WindowShortcuts.mentionsFilter.id }.compactMap { command -> Row? in
             let keys = bindings.shownKeys(for: command)
             let pointer = bindings.pointerGesture(for: command)
             guard !keys.isEmpty || pointer != nil else { return nil }

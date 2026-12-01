@@ -471,10 +471,9 @@ extension MainWindowController {
             self.closeForm()
         }
         session.health.changed = { [weak self, weak session] in
-            guard let self, let session, self.session === session else {
-                return
-            }
-            self.windowHealth.show(session)
+            guard let self, let session else { return }
+            self.lockDetachedActivity(for: session)
+            if self.session === session { self.windowHealth.show(session) }
         }
         session.health.connectivityChanged = { [weak self, weak session] in
             guard let self, let session, self.session === session else {

@@ -382,10 +382,11 @@ struct ShortcutRegistryTests {
             let panel = ShortcutCatalog.panelRows(bindings: bindings, commands: [command])
             let rowIDs = command.slackRows.isEmpty ? [command.id] : command.slackRows.map { "slack.\($0)" }
             let settings = ShortcutCatalog.assignment(for: command, bindings: bindings)
-            if bound != .available || menuKeys() != [key] || settings.current != key.display || !settings.customized {
+            let compatibilityAlias = command.id == WindowShortcuts.mentionsFilter.id
+            if bound != .available || menuKeys() != (compatibilityAlias ? [] : [key]) || settings.current != key.display || !settings.customized {
                 missing.append(command.id)
             }
-            if rowIDs.contains(where: { id in !panel.contains { $0.id == id && $0.available && $0.keys == settings.current } }) {
+            if compatibilityAlias ? !panel.isEmpty : rowIDs.contains(where: { id in !panel.contains { $0.id == id && $0.available && $0.keys == settings.current } }) {
                 missing.append(command.id + " in Help")
             }
             bindings.clear(command)

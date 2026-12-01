@@ -204,7 +204,7 @@ nonisolated package enum WindowShortcuts {
         "window.peopleFilter", title: .key(.menuPeopleFilter), keys: [MenuKeyEquivalent("2", [.control]), MenuKeyEquivalent("k", [.command, .shift])], slackRows: [30],
         action: .fabric(.showPeople, tag: 0), trace: .feature("Direct messages, New Message"))
 
-    /// menuMentionsFilter command.
+    /// Compatibility for a person who assigned a shortcut to the old Mentions destination.
     package static let mentionsFilter = ShortcutCommand(
         "window.mentionsFilter", title: .key(.menuMentionsFilter), keys: [],
         action: .fabric(.showMentions, tag: 0), trace: .feature("Mentions list"))
@@ -212,7 +212,7 @@ nonisolated package enum WindowShortcuts {
     /// The top-level Activity inbox and its two factory openers.
     package static let activityInbox = ShortcutCommand(
         "window.activityInbox", title: .key(.activityInboxTitle), keys: [MenuKeyEquivalent("3", [.control]), MenuKeyEquivalent("m", [.command, .shift])],
-        slackRows: [31], action: .fabric(.showActivity, tag: 0), trace: .feature("Activity inbox"))
+        slackRows: [31], action: .fabric(.showActivity, tag: 0), trace: .windowAndNavigation)
 
     /// menuThreads command.
     package static let threads = ShortcutCommand(

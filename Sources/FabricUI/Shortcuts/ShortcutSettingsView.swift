@@ -109,6 +109,7 @@ package struct ShortcutSettingsView: View {
     private func visibleCommands(in scope: ShortcutScope) -> [ShortcutCommand] {
         ShortcutRegistry.commands.filter { command in
             guard Self.group(command.scope) == scope else { return false }
+            if command.id == WindowShortcuts.mentionsFilter.id && bindings.keys(for: command).isEmpty { return false }
             return query.isEmpty || ShortcutCatalog.title(command).localizedCaseInsensitiveContains(query)
                 || bindings.keys(for: command).contains { $0.matchesSearch(query) }
                 || command.defaultKeys.contains { $0.matchesSearch(query) }
