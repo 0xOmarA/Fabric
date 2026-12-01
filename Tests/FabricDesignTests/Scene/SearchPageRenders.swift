@@ -4,6 +4,7 @@ import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricSearch
+import FabricStrings
 import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
@@ -181,7 +182,7 @@ struct SearchPageRenders {
         #expect(outputs.count == 10)
         #expect(words["page-empty"] == "Nothing turned up")
         #expect(words["page-empty-downloading"] == "No matches so far")
-        #expect(words["page-unavailable"] == "Search isn't available right now.")
+        #expect(words["page-unavailable"] == Self.plain(L10n.searchPageQueryUnavailable(query: UserText("budget review"))))
         #expect(words["page-unresolved"] == "No person named “@nobodyatall”")
     }
 
@@ -335,16 +336,21 @@ struct SearchPageRenders {
             try await SearchRenders.type(invalidDate, in: window, scene: scene)
             outputs += try await SearchRenders.render("field-invalid-date", in: scene, into: folder, size: Self.minimum)
             let toolbar = window.searchField.driver.panel.content
-            return (outputs, scrolls, pending, afterOlder, empty, opened, committed, toolbar)
+            let previousTitle = page.titleLabel.stringValue
+            try await SearchRenders.type("on:2026-11-16", in: window, scene: scene)
+            let restoredTitle = page.titleLabel.stringValue
+            return (outputs, scrolls, pending, afterOlder, empty, opened, committed, toolbar, previousTitle, restoredTitle)
         }
 
         // Assert
-        let (outputs, scrolls, pending, afterOlder, empty, opened, committed, toolbar) = run.value
+        let (outputs, scrolls, pending, afterOlder, empty, opened, committed, toolbar, previousTitle, restoredTitle) = run.value
         #expect(outputs.count == 16)
         #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) })
         #expect(scrolls && pending == "Looking up people…" && afterOlder == ["River"] && empty)
         #expect(opened == [.with, .mentions] && committed == "pricing")
         #expect(toolbar.rows.isEmpty && toolbar.sections.compactMap(\.notice) == [.unreadableDate("2026-99-99")])
+        #expect(previousTitle == L10n.searchResultsPreviousTitle(query: UserText("pricing")))
+        #expect(restoredTitle == L10n.searchResultsTitle(query: UserText("pricing")))
     }
 
     /// Changes the native facet field using the same AppKit delegate route as typing.

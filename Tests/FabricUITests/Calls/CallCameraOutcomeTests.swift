@@ -4,19 +4,16 @@ import FabricUI
 import FabricVoIP
 import Testing
 
-/// Turn On Camera says how it ended (DESIGN.md 3.25.5, 3.25.9): a camera that did not start, a change the other side did
-/// not answer or a call that no longer offered it reads "Couldn't turn on the camera" in the audio status line for its 3 s,
-/// a refusal by the system's camera privacy setting reads "Fabric isn't allowed to use the camera", and a camera that
-/// turned on, or a call that ended first, adds no text.
+/// Turn On Camera reports the result without obscuring the identity or leaving audio continuity to inference.
 @MainActor
 @Suite
 struct CallCameraOutcomeTests {
     /// Each outcome of the press and the title the window shows after it.
     @Test(arguments: [
-        CameraPress(answer: .failed(.capture(.deviceUnavailable(.camera))), title: "Couldn't turn on the camera"),
-        CameraPress(answer: .failed(.negotiationFailed), title: "Couldn't turn on the camera"),
-        CameraPress(answer: .unavailable, title: "Couldn't turn on the camera"),
-        CameraPress(answer: .failed(.capture(.permissionDenied(.camera))), title: "Fabric isn't allowed to use the camera"),
+        CameraPress(answer: .failed(.capture(.deviceUnavailable(.camera))), title: "Couldn't turn on the camera. Audio continues."),
+        CameraPress(answer: .failed(.negotiationFailed), title: "Couldn't turn on the camera. Audio continues."),
+        CameraPress(answer: .unavailable, title: "Couldn't turn on the camera. Audio continues."),
+        CameraPress(answer: .failed(.capture(.permissionDenied(.camera))), title: "Camera access denied. Audio continues."),
         CameraPress(answer: .changed, title: nil),
         CameraPress(answer: .failed(.callEnded), title: nil),
     ])
@@ -41,6 +38,7 @@ struct CallCameraOutcomeTests {
         // Assert
         #expect(requested.map { if case .turnOnCamera = $0 { true } else { false } } == [true], "\(requested)")
         #expect(status == (press.title ?? normal))
+        #expect(controller.nameCapsuleText.hasPrefix("Call with"))
     }
 }
 

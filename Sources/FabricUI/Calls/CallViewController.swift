@@ -1054,17 +1054,20 @@ package final class CallViewController: NSViewController {
         }
     }
 
-    /// The Turn On Camera the camera control asked for ended: a camera the system's privacy setting refuses says so, any
-    /// other failure, or a call that no longer offered the change, says "Couldn't turn on the camera" (3.25.9); a call
-    /// that ended first says nothing more, since the ended window says why.
+    /// Explains the camera failure and confirms audio when the call is still connected and off hold.
     private func cameraEnded(_ outcome: MediaChangeOutcome) {
+        let audioContinues = if case .connected = content.facts.stage {
+            content.facts.streams.hold == .none && content.facts.streams.holdChange == nil
+        } else {
+            false
+        }
         switch outcome {
         case .changed, .failed(.callEnded):
             return
         case .failed(.capture(.permissionDenied(.camera))):
-            showFailure(CallStrings.cameraRefused)
+            showFailure(CallStrings.cameraRefused(audioContinues: audioContinues))
         case .unavailable, .failed(.negotiationFailed), .failed(.capture):
-            showFailure(CallStrings.cameraFailed)
+            showFailure(CallStrings.cameraFailed(audioContinues: audioContinues))
         }
     }
 

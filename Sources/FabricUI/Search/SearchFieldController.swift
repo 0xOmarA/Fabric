@@ -118,19 +118,27 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         driver = SearchPanelDriver(field: field, census: census)
         super.init()
         field.delegate = self
-        field.tokenizer = { text in
-            SearchFilterText(text).clauses.compactMap { clause in
+        field.tokenizer = { [weak self] text in
+            let clauses = SearchFilterText(text).clauses
+            let dateNames = ["before", "after", "on", "during"]
+            let includesDate = clauses.contains { clause in
+                if case .filter(let modifier, _) = clause.kind { dateNames.contains(modifier.rawValue) } else { false }
+            }
+            let badDates = includesDate ? self?.driver.feeds.reader.read(text, caret: 0).unreadableDateRanges ?? [] : []
+            return clauses.compactMap { clause in
                 guard case .filter(let modifier, _) = clause.kind else {
                     return nil
                 }
+                let range = NSRange(clause.range, in: text)
                 let kind: SearchFieldTokenKind
                 switch modifier.rawValue {
                 case "in": kind = .conversation
                 case "from", "with", "mentions": kind = .person
-                case "before", "after", "on", "during": kind = .date
+                case "before", "after", "on", "during":
+                    kind = badDates.contains(range.location..<NSMaxRange(range)) ? .notFound : .date
                 default: kind = .other
                 }
-                return SearchFieldToken(range: NSRange(clause.range, in: text), kind: kind)
+                return SearchFieldToken(range: range, kind: kind)
             }
         }
         wireDriver()

@@ -3,6 +3,7 @@ internal import FabricStrings
 package import FabricPresentation
 internal import FabricSync
 internal import FabricWork
+internal import Foundation
 
 /// Where an own message on its way stands (DESIGN 3.12.2, owner 2026-11-08). The row shows only Slack's quiet sending look
 /// (its text greys after 2 s, `PendingLook`) or, once it was blocked or failed, the failure line's words. A wait behind
@@ -84,7 +85,8 @@ nonisolated package enum SendingState: Equatable {
     /// The state of a message in `phase`, whatever its queue.
     private init(phase: OutgoingPhase) {
         switch phase {
-        case .queued, .sending, .uploading: self = .status(L10n.timelineSending())
+        case .queued, .sending: self = .status(L10n.timelineSending())
+        case .uploading(let done, let total): self = .status(Self.uploadCaption(share: Self.uploadShare(done: done, total: total)))
         case .waiting(let prerequisite): self = .status(Self.waiting(prerequisite))
         case .sent: self = .status(L10n.timelineDelivered())
         case .blocked(.contentTooLarge), .blocked(.fileTooLarge): self = .failure(L10n.timelineNotSentTooLarge())
@@ -103,6 +105,16 @@ nonisolated package enum SendingState: Equatable {
         case .withdrawn(let left):
             self = Self.notice(left, name: "")
         }
+    }
+
+    /// The share handed to the connection so far.
+    static func uploadShare(done: Int64, total: Int64) -> Double {
+        total > 0 ? min(max(Double(done) / Double(total), 0), 1) : 0
+    }
+
+    /// An upload finishes only after the server responds.
+    static func uploadCaption(share: Double) -> String {
+        share >= 1 ? L10n.composerUploadFinishing() : L10n.timelineUploadingProgress(percent: share.formatted(.percent.precision(.fractionLength(0))))
     }
 
     /// The notice of an upload cancelled after `left` reached the server, of the file named `name` (owner's words,

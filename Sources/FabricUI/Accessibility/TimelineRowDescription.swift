@@ -206,8 +206,8 @@ package struct TimelineRowDescription {
                 }
             }
             switch echo.phase {
-            case .queued, .sending, .uploading, .waiting(.targetSent): return L10n.a11ySending()
-            case .waiting: return words
+            case .queued, .sending, .waiting(.targetSent): return L10n.a11ySending()
+            case .uploading, .waiting: return words
             case .sent, .blocked, .failed, .withdrawn: return nil
             }
         }

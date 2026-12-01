@@ -890,6 +890,12 @@
 /* The call window's failure text when Turn On Camera was refused by the system's camera privacy setting for Fabric (DESIGN 3.25.9). */
 "callCameraRefused" = "Fabric isn't allowed to use the camera";
 
+/* Camera setup failed while the audio call remains active. */
+"callCameraFailedAudioContinues" = "Couldn't turn on the camera. Audio continues.";
+
+/* macOS denied camera access while the audio call remains active. */
+"callCameraRefusedAudioContinues" = "Camera access denied. Audio continues.";
+
 /* The failure text of a keypad tone the call could not take (not connected, on hold, reconnecting, or its audio carries no tones); the tones pressed after it are not sent either. */
 "callToneNotSent" = "Couldn't send the keypad tone";
 
@@ -3554,6 +3560,10 @@
 /* Delivery row of the More actions menu on the account's own message while it is on its way (owner 2026-11-08). */
 "timelineSending" = "Sending…";
 
+/* Status attached to the file or picture being uploaded. */
+/* @args percent:text */
+"timelineUploadingProgress" = "Uploading %1$@";
+
 /* The line under a message waiting in the conversation's queue behind a message that was not sent: it goes only once that one is sent or deleted. */
 "timelineWaitingBehindNotSent" = "Waiting for the unsent messages above. Open each one to see its options.";
 
@@ -5143,6 +5153,10 @@
 /* @args query:user */
 "searchResultsTitle" = "Results for: %1$@";
 
+/* Title of results kept while a draft or a replacement filter has yet to produce its own results. */
+/* @args query:user */
+"searchResultsPreviousTitle" = "Previous results for: %1$@";
+
 /* Segment of the results card's scope control that searches every conversation. */
 "searchScopeEverywhere" = "Everywhere";
 
@@ -5573,6 +5587,10 @@
 
 /* Results page when the local index cannot answer. */
 "searchPageUnavailable" = "Search isn't available right now.";
+
+/* Error beside Try Again when the results page couldn't run a query. */
+/* @args query:user */
+"searchPageQueryUnavailable" = "Couldn't search for “%1$@”.";
 
 /* A result card's date and time ("Oct 28th at 9:06 AM"). */
 /* @args date:text, time:text */
@@ -7095,7 +7113,7 @@
 
 /* Line under New Message's To row while the account is suspended: it cannot start a conversation; the server is the account's. */
 /* @args server:text */
-"newMessageSuspendedLine" = "Your account is suspended, so you can't start a conversation until %1$@ lifts the suspension.";
+"newMessageSuspendedLine" = "You can still edit recipients. New conversations are paused until %1$@ lifts your account suspension.";
 
 /* Beside the first-message composer, telling the sender what will happen when they send to one person. */
 "newMessageDraftLineOne" = "Your first message starts a direct chat and invites the recipient.";

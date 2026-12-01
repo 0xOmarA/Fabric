@@ -820,6 +820,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The call window's failure text when Turn On Camera was refused by the system's camera privacy setting for Fabric (DESIGN 3.25.9).
     case callCameraRefused
 
+    /// Camera setup failed while the audio call remains active.
+    case callCameraFailedAudioContinues
+
+    /// macOS denied camera access while the audio call remains active.
+    case callCameraRefusedAudioContinues
+
     /// The failure text of a keypad tone the call could not take (not connected, on hold, reconnecting, or its audio carries no tones); the tones pressed after it are not sent either.
     case callToneNotSent
 
@@ -3367,6 +3373,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Delivery row of the More actions menu on the account's own message while it is on its way (owner 2026-11-08).
     case timelineSending
 
+    /// Status attached to the file or picture being uploaded.
+    case timelineUploadingProgress
+
     /// The line under a message waiting in the conversation's queue behind a message that was not sent: it goes only once that one is sent or deleted.
     case timelineWaitingBehindNotSent
 
@@ -4785,6 +4794,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Title of the search results card, as Slack's: the words in regular, the query after them in Bold.
     case searchResultsTitle
 
+    /// Title of results kept while a draft or a replacement filter has yet to produce its own results.
+    case searchResultsPreviousTitle
+
     /// Segment of the results card's scope control that searches every conversation.
     case searchScopeEverywhere
 
@@ -5180,6 +5192,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Results page when the local index cannot answer.
     case searchPageUnavailable
+
+    /// Error beside Try Again when the results page couldn't run a query.
+    case searchPageQueryUnavailable
 
     /// A result card's date and time ("Oct 28th at 9:06 AM").
     case searchPageCardTime
@@ -9314,6 +9329,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Fabric isn't allowed to use the camera"),
             ])
+        case .callCameraFailedAudioContinues:
+            return L10nTemplate(segments: [
+                .literal("Couldn't turn on the camera. Audio continues."),
+            ])
+        case .callCameraRefusedAudioContinues:
+            return L10nTemplate(segments: [
+                .literal("Camera access denied. Audio continues."),
+            ])
         case .callToneNotSent:
             return L10nTemplate(segments: [
                 .literal("Couldn't send the keypad tone"),
@@ -12941,6 +12964,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Sending…"),
             ])
+        case .timelineUploadingProgress:
+            return L10nTemplate(segments: [
+                .literal("Uploading "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
         case .timelineWaitingBehindNotSent:
             return L10nTemplate(segments: [
                 .literal("Waiting for the unsent messages above. Open each one to see its options."),
@@ -15109,6 +15137,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("Results for: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
+        case .searchResultsPreviousTitle:
+            return L10nTemplate(segments: [
+                .literal("Previous results for: "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
         case .searchScopeEverywhere:
             return L10nTemplate(segments: [
                 .literal("Everywhere"),
@@ -15701,6 +15734,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .searchPageUnavailable:
             return L10nTemplate(segments: [
                 .literal("Search isn't available right now."),
+            ])
+        case .searchPageQueryUnavailable:
+            return L10nTemplate(segments: [
+                .literal("Couldn't search for “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”."),
             ])
         case .searchPageCardTime:
             return L10nTemplate(segments: [
@@ -17792,9 +17831,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .newMessageSuspendedLine:
             return L10nTemplate(segments: [
-                .literal("Your account is suspended, so you can't start a conversation until "),
+                .literal("You can still edit recipients. New conversations are paused until "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" lifts the suspension."),
+                .literal(" lifts your account suspension."),
             ])
         case .newMessageDraftLineOne:
             return L10nTemplate(segments: [
@@ -22665,6 +22704,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callCameraRefused(resolver: L10nResolver = .main) -> String {
         resolver.render(.callCameraRefused, arguments: [])
+    }
+
+    /// Camera setup failed while the audio call remains active.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callCameraFailedAudioContinues(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callCameraFailedAudioContinues, arguments: [])
+    }
+
+    /// macOS denied camera access while the audio call remains active.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callCameraRefusedAudioContinues(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callCameraRefusedAudioContinues, arguments: [])
     }
 
     /// The failure text of a keypad tone the call could not take (not connected, on hold, reconnecting, or its audio carries no tones); the tones pressed after it are not sent either.
@@ -29612,6 +29667,15 @@ package enum L10n {
         resolver.render(.timelineSending, arguments: [])
     }
 
+    /// Status attached to the file or picture being uploaded.
+    ///
+    /// - Parameters:
+    ///   - percent: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUploadingProgress(percent: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUploadingProgress, arguments: [.plain(percent)])
+    }
+
     /// The line under a message waiting in the conversation's queue behind a message that was not sent: it goes only once that one is sent or deleted.
     ///
     /// - Parameters:
@@ -33613,6 +33677,15 @@ package enum L10n {
         resolver.render(.searchResultsTitle, arguments: [.user(query)])
     }
 
+    /// Title of results kept while a draft or a replacement filter has yet to produce its own results.
+    ///
+    /// - Parameters:
+    ///   - query: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchResultsPreviousTitle(query: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchResultsPreviousTitle, arguments: [.user(query)])
+    }
+
     /// Segment of the results card's scope control that searches every conversation.
     ///
     /// - Parameters:
@@ -34710,6 +34783,15 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchPageUnavailable(resolver: L10nResolver = .main) -> String {
         resolver.render(.searchPageUnavailable, arguments: [])
+    }
+
+    /// Error beside Try Again when the results page couldn't run a query.
+    ///
+    /// - Parameters:
+    ///   - query: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageQueryUnavailable(query: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageQueryUnavailable, arguments: [.user(query)])
     }
 
     /// A result card's date and time ("Oct 28th at 9:06 AM").

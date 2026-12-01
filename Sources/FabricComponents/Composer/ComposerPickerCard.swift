@@ -8,10 +8,13 @@ open class ComposerPickerCard: NSView {
     private static let radius: CGFloat = 8
     /// Resolves the card's existing role as the picker changes appearance.
     private let fill: () -> NSColor
+    /// The optional perimeter ink for a picker over another card.
+    private let edge: (() -> NSColor)?
 
     /// Surrounds a picker with a card and its native shadow.
-    package init(size: CGSize, shadow: NSShadow, fill: @escaping () -> NSColor) {
+    package init(size: CGSize, shadow: NSShadow, edge: (() -> NSColor)? = nil, fill: @escaping () -> NSColor) {
         self.fill = fill
+        self.edge = edge
         super.init(frame: CGRect(origin: .zero, size: size))
         wantsLayer = true
         self.shadow = shadow
@@ -27,7 +30,13 @@ open class ComposerPickerCard: NSView {
     override public func draw(_ dirtyRect: NSRect) {
         fill().setFill()
         let frame = bounds.insetBy(dx: Self.inset, dy: Self.inset)
-        NSBezierPath(roundedRect: frame, xRadius: Self.radius, yRadius: Self.radius).fill()
+        let outline = NSBezierPath(roundedRect: frame, xRadius: Self.radius, yRadius: Self.radius)
+        outline.fill()
+        if let edge {
+            edge().setStroke()
+            outline.lineWidth = 1
+            outline.stroke()
+        }
     }
 
     /// Repaints the card when its appearance changes.

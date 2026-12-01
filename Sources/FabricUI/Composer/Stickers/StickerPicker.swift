@@ -416,7 +416,9 @@ package final class StickerPickerView: ComposerPickerCard {
         self.images = images
         grid = StickerGridView(images: images)
         activeTab = content.recents.isEmpty && !content.shelf.packs.isEmpty ? .pack(0) : .recents
-        super.init(size: CGSize(width: Self.width, height: Self.maximumHeight), shadow: MenuCardLayout.shadow()) { FabricColor.color(.menuCardFill) }
+        super.init(size: CGSize(width: Self.width, height: Self.maximumHeight), shadow: MenuCardLayout.shadow(), edge: { FabricColor.color(.hairline) }) {
+            FabricColor.color(.menuCardFill)
+        }
         identifier = NSUserInterfaceItemIdentifier("fabric.sticker-picker")
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
@@ -807,6 +809,7 @@ package final class StickerPickerView: ComposerPickerCard {
         retryCatalogue.frame = frames.retry(in: retryCatalogue.fittingSize)
         footerRule.frame = frames.footerRule
         footerBody.frame = frames.footer
+        footerBody.isHidden = frames.footer.isEmpty
         if content.encrypted {
             encryptionRule.frame = frames.encryptionRule
             encryptionLine.frame = frames.disclosure
@@ -1160,6 +1163,7 @@ package final class StickerTabButton: KeyStopButton {
         isBordered = false
         title = ""
         setButtonType(.momentaryChange)
+        activatesFocusedReturn = true
         setVoiceOverLabel(label)
         toolTip = label
     }

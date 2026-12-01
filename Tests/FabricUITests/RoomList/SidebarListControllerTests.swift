@@ -221,6 +221,32 @@ struct SidebarListControllerTests {
         await store.release()
     }
 
+    /// A growing footer keeps the last channel visible when the list is already at its end.
+    @Test func growingFooterKeepsTheLastChannelVisible() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.joinAll((0..<24).map { ListsRoom(room: Self.id("channel-\($0)"), name: "Channel \($0)") })
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        window.window.setContentSize(CGSize(width: 260, height: 480))
+        await window.run { list.table.numberOfRows >= 24 && window.scheduler.state == .paused }
+        let scroll = try #require(list.table.enclosingScrollView)
+        let clip = scroll.contentView
+        let lastRow = list.table.rect(ofRow: list.table.numberOfRows - 1)
+        clip.scroll(to: clip.constrainBoundsRect(clip.bounds.offsetBy(dx: 0, dy: clip.documentRect.height)).origin)
+        scroll.reflectScrolledClipView(clip)
+        let before = clip.bounds.maxY - lastRow.maxY
+
+        // Act
+        list.footerHeight = 72
+
+        // Assert
+        #expect(before > 0)
+        #expect(abs(clip.bounds.maxY - lastRow.maxY - before) < 1)
+        window.close()
+        await store.release()
+    }
+
     /// The row facts come from the store: the join rule's glyph (`public` gives `number`, `invite` and no rule `lock`),
     /// alerts hidden from a room push rule, the user tags of `m.tag` (`u.work` with its order; `m.favourite` and another
     /// client's `com.example.x` are not user tags), a space's kind, a removal's held standing; a space's scope names

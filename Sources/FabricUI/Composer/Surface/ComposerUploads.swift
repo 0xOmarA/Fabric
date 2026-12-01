@@ -46,7 +46,7 @@ nonisolated package struct ComposerUploads: Sendable, Equatable {
             return nil
         }
         let label = names.count == 1 ? L10n.composerUploadingOne(name: first) : L10n.composerUploadingMany(count: names.count)
-        self.init(label: label, fraction: total > 0 ? min(Double(done) / Double(total), 1) : 0)
+        self.init(label: label, fraction: SendingState.uploadShare(done: done, total: total))
     }
 
     /// Every byte of the running uploads was handed over and the server has not answered: the share is no longer news.

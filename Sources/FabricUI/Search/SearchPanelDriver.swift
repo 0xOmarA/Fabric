@@ -80,6 +80,8 @@ package final class SearchPanelDriver {
     private var requestedNames: Set<String> = []
     /// The page also draws the query, and refreshes when a previously unknown room is named.
     package var conversationNamesChanged: () -> Void = {}
+    /// Tells the results page when the toolbar draft contains an unreadable date.
+    package var unreadableDateDraftChanged: (Bool) -> Void = { _ in }
     /// What the panel shows for the newest text.
     package private(set) var reading: SearchTextReading
     /// What the feeds answered for the newest text.
@@ -190,6 +192,7 @@ package final class SearchPanelDriver {
         }
         let previous = reading
         reading = feeds.reader.read(text, caret: read.caret)
+        unreadableDateDraftChanged(!reading.unreadableDateRanges.isEmpty)
         if reading != previous {
             keepMatchingSuggestions(startingFromEmpty: previous.place == .nothing)
         }
@@ -408,6 +411,7 @@ package final class SearchPanelDriver {
 
     /// Clears the displayed data and reads belonging to the departing account.
     func forgetAccount() {
+        unreadableDateDraftChanged = { _ in }
         inputs = SearchPanelInputs()
         knownPeople = []
         hide()
@@ -653,6 +657,10 @@ package final class SearchPanelDriver {
         case .openMessage:
             break
         case .run(let text):
+            if let date = feeds.reader.read(text, caret: 0).unreadableDateRanges.first {
+                write(SearchFieldEdit(text: text, caret: date.upperBound))
+                return
+            }
             showQuery(text)
             remember(text)
             hide()
@@ -683,6 +691,7 @@ package final class SearchPanelDriver {
 
     /// Puts a query in the field with selected conversation IDs projected to their visible names.
     package func showQuery(_ text: String, caret: Int? = nil) {
+        if caret == nil { unreadableDateDraftChanged(false) }
         followConversationBadges(SearchConversationQuery(text, conversation: conversation, inlineIcons: true))
         field.stringValue = presentation.shown
         if let editor = field.currentEditor() as? NSTextView {
@@ -694,6 +703,7 @@ package final class SearchPanelDriver {
 
     /// A cleared field or a changed account no longer owns the former conversation projection.
     func resetConversationBadges() {
+        unreadableDateDraftChanged(false)
         conversationPhotos.clear()
         presentation = SearchConversationQuery("", conversation: { _ in nil })
         refreshConversationBadges()

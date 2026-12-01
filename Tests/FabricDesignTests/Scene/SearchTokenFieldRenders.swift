@@ -7,7 +7,7 @@ import Foundation
 import Testing
 
 /// The search field with its query's modifier clauses drawn token-like (DESIGN.md 3.6.1, C63), rendered light and dark:
-/// idle with the placeholder, idle with one and with three tokens, focused with three tokens and the caret after them,
+/// idle with the placeholder, idle with one and with three tokens, editing with three tokens,
 /// a clause that names no one (its dotted underline), and three tokens at the field's least width, which the narrow
 /// window gives it (the text scrolls in the field). A stand-in tokenizer plays the query language's parser.
 @MainActor
@@ -41,6 +41,7 @@ struct SearchTokenFieldRenders {
     }
 
     /// The native field draws its tokens, plain query and placeholder in the supported appearances.
+    /// An offscreen editor can be the first responder while its window remains inactive.
     @Test func tokenFieldRendersEveryState() throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "search-token-field")
@@ -53,14 +54,14 @@ struct SearchTokenFieldRenders {
             ("token-field-idle", "", false, Self.standardWidth),
             ("token-field-locked", "", false, Self.standardWidth),
             ("plain-token-field-idle", "budget review", false, Self.standardWidth),
-            ("plain-token-field-focused", "budget review", true, Self.standardWidth),
+            ("plain-token-field-editing", "budget review", true, Self.standardWidth),
             ("token-field-one-token", "budget from:@ava", false, Self.standardWidth),
             ("token-field-three-tokens", three, false, Self.standardWidth),
-            ("token-field-focused-three-tokens", three, true, Self.standardWidth),
+            ("token-field-editing-three-tokens", three, true, Self.standardWidth),
             ("token-field-not-found", "budget from:@nobody", false, Self.standardWidth),
             ("token-field-narrow-three-tokens", three, true, Self.narrowWidth),
         ]
-        var outputs: [(name: String, render: RenderOutput, tokens: [CGRect], acceptsEditing: Bool)] = []
+        var outputs: [(name: String, render: RenderOutput, tokens: [CGRect], acceptsEditing: Bool, editing: Bool)] = []
 
         // Act
         for state in states {
@@ -78,7 +79,9 @@ struct SearchTokenFieldRenders {
                 }
                 let size = DesignSize(width: Int(window.frame.width), height: Int(window.frame.height))
                 let key = try RenderKey(surface: "c63", state: state.name, appearance: appearance, contrast: contrast, size: size)
-                outputs.append((state.name, try WindowRenderer.render(window, RenderRequest(key: key), into: folder), field.tokenShapes, field.isEnabled))
+                let output = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+                let editing = field.currentEditor().map { $0 === window.firstResponder } ?? false
+                outputs.append((state.name, output, field.tokenShapes, field.isEnabled, editing))
                 window.close()
             }
         }
@@ -86,12 +89,14 @@ struct SearchTokenFieldRenders {
         // Assert
         #expect(outputs.count == states.count * appearances.count)
         let expectedShapes: [String: Int] = [
-            "token-field-idle": 0, "token-field-locked": 0, "plain-token-field-idle": 0, "plain-token-field-focused": 0,
-            "token-field-one-token": 1, "token-field-three-tokens": 3, "token-field-focused-three-tokens": 3,
+            "token-field-idle": 0, "token-field-locked": 0, "plain-token-field-idle": 0, "plain-token-field-editing": 0,
+            "token-field-one-token": 1, "token-field-three-tokens": 3, "token-field-editing-three-tokens": 3,
             "token-field-not-found": 0, "token-field-narrow-three-tokens": 3,
         ]
         #expect(outputs.allSatisfy { expectedShapes[$0.0] == $0.2.count })
         #expect(outputs.allSatisfy { $0.acceptsEditing == ($0.name != "token-field-locked") })
+        let editing = Set(states.filter(\.focused).map(\.name))
+        #expect(outputs.allSatisfy { $0.editing == editing.contains($0.name) })
         let plain = outputs.filter { $0.0.hasPrefix("plain-") }
         #expect(plain.count == 2 * appearances.count)
         #expect(plain.allSatisfy { RenderedText.contains("budget review", in: $0.1.sidecar) })

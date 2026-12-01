@@ -75,9 +75,13 @@ nonisolated package struct ComposerStickerFrames {
         source = CGRect(x: textStart, y: headerTop + 23, width: headerTextWidth, height: 16)
 
         let disclosureTop = headerTop + Self.headerHeight
-        let remaining = max(size.height - disclosureTop - Self.footerHeight - disclosureHeight, 0)
+        let contentHeight = max(size.height - disclosureTop - disclosureHeight, 0)
+        let desiredDetails = detailHeight + ComposerStickerMetrics.anchorGap
+        let cell = ComposerStickerMetrics.cell
+        let canKeepFooter = !detailOpen || contentHeight >= Self.footerHeight + cell + min(desiredDetails, cell)
+        let remaining = max(contentHeight - (canKeepFooter ? Self.footerHeight : 0), 0)
         let details = detailOpen
-            ? ComposerStickerPlacement.disclosureHeight(available: remaining, desired: detailHeight + ComposerStickerMetrics.anchorGap)
+            ? ComposerStickerPlacement.disclosureHeight(available: remaining, desired: desiredDetails)
             : 0
         let gridHeight = remaining - details
         let gridTop = disclosureTop + disclosureHeight + details
@@ -86,8 +90,8 @@ nonisolated package struct ComposerStickerFrames {
         emptyDetail = CGRect(x: 2 * inset, y: gridTop + 62, width: max(width - 4 * inset, 0), height: 34)
 
         let footerTop = gridTop + gridHeight
-        footerRule = CGRect(x: 0, y: footerTop, width: width, height: rule)
-        footer = CGRect(x: inset, y: footerTop + 8, width: textWidth, height: 16)
+        footerRule = canKeepFooter ? CGRect(x: 0, y: footerTop, width: width, height: rule) : .zero
+        footer = canKeepFooter ? CGRect(x: inset, y: footerTop + 8, width: textWidth, height: 16) : .zero
         encryptionRule = CGRect(x: 0, y: disclosureTop, width: width, height: rule)
         disclosure = CGRect(x: inset, y: disclosureTop + rule, width: textWidth, height: max(disclosureHeight - rule, 0))
         explanation = CGRect(x: inset, y: disclosureTop + disclosureHeight, width: textWidth, height: details)

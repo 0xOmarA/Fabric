@@ -124,6 +124,8 @@ package final class SearchResultsPageController: NSViewController {
     package private(set) var cards: [SearchPageCardView] = []
     /// The request whose result views are mounted.
     private var displayedRequest: SearchPageRequest?
+    /// Whether the draft in the toolbar was rejected because its date cannot be read.
+    private var unreadableDateDraft = false
     /// The rows of the other kinds.
     private(set) var rows: [NSView] = []
     /// The Files kind's rows with the event that carries each file, in the page's order: their leads show the file's
@@ -367,6 +369,13 @@ package final class SearchResultsPageController: NSViewController {
         view.needsLayout = true
     }
 
+    /// Identifies the committed results while the person edits a rejected draft.
+    package func showUnreadableDateDraft(_ unreadable: Bool) {
+        guard unreadableDateDraft != unreadable else { return }
+        unreadableDateDraft = unreadable
+        if isViewLoaded { refreshConversationBadges() }
+    }
+
     /// Shows what the model holds.
     package func refresh() {
         let text = model.text
@@ -374,7 +383,6 @@ package final class SearchResultsPageController: NSViewController {
         let kind = model.kind
         showCategories(state, selected: kind)
         buildChips(text: text, kind: kind, names: model.names)
-        refreshConversationBadges()
         // A menu only while the engine answering honours more than one order (the owner's report of 2026-11-18).
         let offered = model.sorts
         sortButton.show(SearchPageWords.sort(model.sort), size: 12.5, chevron: offered.count > 1)
@@ -403,6 +411,7 @@ package final class SearchResultsPageController: NSViewController {
         refreshNote(state: state)
         refreshCorrection(state: state)
         refreshList(state: state, kind: kind)
+        refreshConversationBadges()
         followItems(model.items)
         relayout()
     }
@@ -410,9 +419,12 @@ package final class SearchResultsPageController: NSViewController {
     /// Redraws the title and its In chip from the current query, including when a picture arrives.
     private func refreshConversationBadges() {
         let text = model.text
-        let title = SearchConversationQuery(text.text, conversation: conversationName, inlineIcons: true)
-        conversationPhotos.follow(title.badges, from: avatars)
-        let attributed = NSMutableAttributedString(attributedString: Self.title(title.shown))
+        let committed = displayedRequest?.text ?? text.text
+        let previous = displayedRequest != nil && (unreadableDateDraft || committed != text.text)
+        let title = SearchConversationQuery(committed, conversation: conversationName, inlineIcons: true)
+        let filterBadges = committed == text.text ? [] : SearchConversationQuery(text.text, conversation: conversationName, inlineIcons: true).badges
+        conversationPhotos.follow(title.badges + filterBadges, from: avatars)
+        let attributed = NSMutableAttributedString(attributedString: Self.title(title.shown, previous: previous))
         let range = (attributed.string as NSString).range(of: title.shown, options: .backwards)
         if range.location != NSNotFound {
             for badge in title.badges {
@@ -422,15 +434,16 @@ package final class SearchResultsPageController: NSViewController {
             }
         }
         titleLabel.attributedStringValue = attributed
-        titleLabel.setVoiceOverLabel(Self.title(SearchConversationQuery(text.text, conversation: conversationName).shown).string)
+        let spokenQuery = SearchConversationQuery(committed, conversation: conversationName).shown
+        titleLabel.setVoiceOverLabel(Self.title(spokenQuery, previous: previous).string)
         let places = text.values(of: .in)
         let place = places.count == 1 ? places.first.flatMap(conversationName) : nil
         chips.first { $0.role == .in }?.showConversation(place, photo: conversationPhotos.image(for: place?.photo))
     }
 
     /// "Results for:" in 18 pt Regular, a space, the whole query in 18 pt Bold.
-    static func title(_ query: String) -> NSAttributedString {
-        let words = L10n.searchResultsTitle(query: UserText(query))
+    static func title(_ query: String, previous: Bool = false) -> NSAttributedString {
+        let words = previous ? L10n.searchResultsPreviousTitle(query: UserText(query)) : L10n.searchResultsTitle(query: UserText(query))
         let result = NSMutableAttributedString(
             string: words, attributes: [.font: FabricFont.font(size: 18, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.bodyText)])
         let range = (words as NSString).range(of: query, options: .backwards)
@@ -650,7 +663,8 @@ package final class SearchResultsPageController: NSViewController {
             stopSkeletonTimer()
             if keepsVisibleResults(during: request) { return }
             displayedRequest = nil
-            empty = (L10n.searchPageUnavailable(), "", L10n.searchTryAgain())
+            let query = SearchConversationQuery(request.text, conversation: conversationName).shown
+            empty = (L10n.searchPageQueryUnavailable(query: UserText(query)), "", L10n.searchTryAgain())
         }
         let showSkeletons = loading && (skeletonsDue || clock == nil)
         if showSkeletons != !skeletons.isEmpty {

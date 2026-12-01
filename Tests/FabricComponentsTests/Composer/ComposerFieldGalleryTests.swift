@@ -236,6 +236,7 @@ struct ComposerFieldGalleryTests {
         let filled = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in choice })
 
         // Assert
+        #expect(choice.usesSingleLineMode && choice.cell?.wraps == false && choice.cell?.isScrollable == true)
         #expect(empty.pixelsHigh == 64 && filled.pixelsHigh == 64)
         #expect(placeholder == choice.lineFrame)
         #expect(placeholder.midY == 16 && (14...21).contains(placeholder.height))
@@ -591,6 +592,21 @@ struct ComposerFieldGalleryTests {
         #expect(frames.grid.height == 152 && frames.searchBox.minY == 38)
         #expect(frames.disclosure.maxY == frames.explanation.minY && frames.explanation.height > 0)
         #expect(frames.explanation.maxY == frames.grid.minY && frames.document.height == 160)
+    }
+
+    /// At a shorter height, the open explanation and a complete sticker can use the preview footer's space.
+    @Test func compactStickerCardShowsOpenedPrivacyDetails() {
+        // Arrange
+        let size = CGSize(width: 344, height: 280)
+
+        // Act
+        let frames = ComposerStickerFrames(size: size, hasAvatar: false, hasSource: true, disclosureHeight: 28, detailHeight: 48, detailOpen: true)
+
+        // Assert
+        #expect(frames.explanation.height >= frames.document.height)
+        #expect(frames.grid.minY == frames.explanation.maxY)
+        #expect(frames.grid.height >= ComposerStickerMetrics.cell)
+        #expect(frames.footer.isEmpty)
     }
 
     /// The emoji chooser fits the search, category underline and six native tone actions.

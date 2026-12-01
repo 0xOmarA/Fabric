@@ -402,6 +402,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Frames the list from the footer lines' top edge (`footerHeight`, the pane's foot while none show) up to the
     /// header's rule: the footer has no backdrop, so a list that ran on under it would draw its rows under the lines.
     private func frameList() {
+        let clip = scrollView.contentView
+        let wasAtEnd = listIsAtEnd
         let inset = FabricMetric[.listRowInset]
         let width = max(view.bounds.width - inset * 2, 0)
         let noticeHeight = failedScope?.notice.height(forWidth: width) ?? 0
@@ -422,11 +424,24 @@ package final class RoomListViewController: NSViewController, FrameClient {
             if capsuleEdge == .below { frame.origin.y += reserved }
             frame.size.height -= reserved
         }
-        if scrollView.frame != frame { scrollView.frame = frame }
+        if scrollView.frame != frame {
+            scrollView.frame = frame
+            if wasAtEnd {
+                let end = clip.bounds.offsetBy(dx: 0, dy: clip.documentRect.maxY - clip.bounds.maxY)
+                clip.scroll(to: clip.constrainBoundsRect(end).origin)
+                scrollView.reflectScrolledClipView(clip)
+            }
+        }
         footerEdge.frame = layout.footerRule
         footerEdge.isHidden = !layout.showsFooterRule
         emptyView?.frame = scrollView.frame
         placeLoadingRows()
+    }
+
+    /// Keep the end of a scrolled list visible if a footer, banner or unread capsule changes its viewport.
+    private var listIsAtEnd: Bool {
+        let clip = scrollView.contentView
+        return clip.bounds.minY > 0 && clip.bounds.maxY >= clip.documentRect.maxY - 0.5
     }
 
     /// Gives the visible part of the first-sync placeholder the space beyond the last committed row.
@@ -1563,12 +1578,13 @@ package final class RoomListViewController: NSViewController, FrameClient {
         guard band != capsuleBand || edge != capsuleEdge else { return }
         let clip = scrollView.contentView
         let origin = clip.bounds.origin
+        let wasAtEnd = listIsAtEnd
         let previousTop = capsuleEdge == .above ? capsuleBand : 0
         capsuleBand = band
         capsuleEdge = edge
         frameList()
         let delta = (edge == .above ? band : 0) - previousTop
-        if delta != 0 {
+        if delta != 0, !wasAtEnd {
             let anchored = CGRect(x: origin.x, y: origin.y + delta, width: clip.bounds.width, height: clip.bounds.height)
             clip.scroll(to: clip.constrainBoundsRect(anchored).origin)
             scrollView.reflectScrolledClipView(clip)

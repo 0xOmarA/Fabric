@@ -259,14 +259,14 @@ struct TranscriptSendingTests {
     /// A photo uploading shows its share on the photo, not in a line under it: the 3 pt `accent` bar
     /// runs along the bottom of the photo's frame (fitted to 360 x 270 pt from its declared 1600 x 1200), as wide as 40
     /// percent of the frame inside its corners; the row is as tall as the placed photo's will be, and the bar goes once
-    /// the upload ends. A file's echo is its card naming the file, with the bar along the card's bottom and no text row.
+    /// the upload ends. A file names its upload state beneath its name without adding a separate row.
     @Test func uploadBarSitsOnTheMediaFrameOfAnyUploadingEcho() throws {
         // Arrange
         let size = DeclaredSize.valid(try PixelSize(width: 1600, height: 1200))
         let uploading = try Self.echo("photo", phase: .uploading(done: 40, total: 100), media: .visual(size))
         let sent = try Self.echo("photo", phase: .sent(try EventId("$photo")), media: .visual(size))
         let plain = try Self.echo("plain", phase: .uploading(done: 40, total: 100))
-        let file = try Self.echo("file", phase: .uploading(done: 40, total: 100), media: .file)
+        let file = try Self.echo("file", phase: .uploading(done: 100, total: 100), media: .file)
 
         // Act
         let height = TimelineRowMetrics.height(of: uploading, textHeight: 18, textWidth: 600)
@@ -282,8 +282,12 @@ struct TranscriptSendingTests {
         #expect(height == TimelineRowMetrics.height(of: plain, textHeight: 18, textWidth: 600) + TimelineRowMetrics.mediaAbove + 270)
         #expect(bar.height == 3 && bar.maxY == frame.maxY && bar.minX == frame.minX + 8)
         #expect(abs(bar.width - (frame.width - 16) * 0.4) < 0.01)
+        let uploadCaption = L10n.timelineUploadingProgress(percent: 0.4.formatted(.percent.precision(.fractionLength(0))))
+        #expect(drawing.lines.contains { $0.style == .fileName && $0.text == uploadCaption && frame.contains($0.frame) })
         #expect(!afterwards.marks.contains { Self.fill($0) == .accent })
+        #expect(!afterwards.lines.contains { $0.text == uploadCaption })
         #expect(card.lines.contains { $0.style == .fileTitle && $0.text == "Hi" })
+        #expect(card.lines.contains { $0.style == .fileName && $0.text == "Finishing…" })
         #expect(card.marks.first { Self.fill($0) == .accent && $0.frame.height == 3 }?.frame.maxY == fileHeight - TimelineRowMetrics.runBottom)
         let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), style: .standard)
         #expect(layout.textRow(for: file, width: try LayoutWidth(points: 600)) == nil)

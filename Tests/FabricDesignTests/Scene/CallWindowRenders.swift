@@ -210,7 +210,7 @@ struct CallWindowRenders {
         let controller = call.callViewController
         let window = try #require(call.window)
         defer { window.close() }
-        let text = "Couldn't turn on the camera"
+        let text = "Camera access denied. Audio continues."
         let states: [(name: String, advance: Duration, showingFailure: Bool)] = [
             ("live-failure-entry", .zero, true),
             ("live-failure-resting", .milliseconds(150), true),

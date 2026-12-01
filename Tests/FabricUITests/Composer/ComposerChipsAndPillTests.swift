@@ -77,10 +77,8 @@ struct ComposerChipsAndPillTests {
         #expect(surface.sendButton.isEnabled && surface.noticeRow.sentence.stringValue.isEmpty)
     }
 
-    /// While the card's own uploads run, Slack's blue pill floats over the list, centred above the box with its bottom
-    /// 14 pt above the box's top edge, reading "Uploading launch-plan.pdf" and "40%" in white; the box keeps the height it
-    /// had, with no band of its own for the upload, and the pill goes when the uploads end.
-    @Test func uploadPillFloatsAboveTheBoxWhichKeepsItsHeight() {
+    /// The upload summary has a reserved band so the file card in the transcript stays visible.
+    @Test func uploadPillReservesSpaceAboveTheBox() {
         // Arrange
         let fixture = ComposerControllerFixture()
         let host = ComposerFlippedView(frame: CGRect(x: 0, y: 0, width: 900, height: 600))
@@ -91,19 +89,22 @@ struct ComposerChipsAndPillTests {
         surface.bind(fixture.controller)
         ComposerSurfaceTests.lay(surface)
         let resting = surface.glassContainer.frame
+        let restingHeight = surface.frame.height
 
         // Act
         surface.uploads = ComposerUploads(label: L10n.composerUploadingOne(name: "launch-plan.pdf"), fraction: 0.4)
         ComposerSurfaceTests.lay(surface)
         let glass = surface.convert(surface.glassContainer.frame, to: host)
         let pill = surface.uploadPill
-        let uploading = (shown: !pill.isHidden, frame: pill.frame, rows: surface.fillRows, box: surface.glassContainer.frame)
+        let uploading = (shown: !pill.isHidden, frame: pill.frame, rows: surface.fillRows, box: surface.glassContainer.frame, height: surface.frame.height)
         surface.uploads = nil
         ComposerSurfaceTests.lay(surface)
 
         // Assert
         #expect(host.subviews.contains { $0 === pill })
-        #expect(uploading.shown && uploading.rows == [.formatting] && uploading.box == resting)
+        #expect(uploading.shown && uploading.rows == [.formatting] && uploading.box.size == resting.size)
+        #expect(uploading.height == restingHeight + 42 && surface.frame.height == restingHeight)
+        #expect(uploading.frame.minY >= surface.frame.minY)
         #expect(uploading.frame.height == 28 && abs(uploading.frame.maxY - (glass.minY - 14)) < 0.5, "\(uploading.frame) over \(glass)")
         #expect(abs(uploading.frame.midX - glass.midX) <= 1, "\(uploading.frame) over \(glass)")
         #expect(pill.label.stringValue == L10n.composerUploadingOne(name: "launch-plan.pdf") && pill.percentage.stringValue == "40%")

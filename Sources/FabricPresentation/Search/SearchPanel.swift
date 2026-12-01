@@ -117,15 +117,21 @@ nonisolated package struct SearchTextReading: Sendable, Hashable, KeyedEquatable
     package let lastTerm: (text: String, range: Range<Int>)?
     /// Whether the query holds an `in:` clause.
     package let hasConversationFilter: Bool
+    /// UTF-16 spans of date clauses the parser could not resolve, regardless of the caret.
+    package let unreadableDateRanges: [Range<Int>]
 
     /// A reading of these parts.
-    package init(text: String, caret: Int, place: SearchCaretPlace, terms: [String], lastTerm: (text: String, range: Range<Int>)?, hasConversationFilter: Bool) {
+    package init(
+        text: String, caret: Int, place: SearchCaretPlace, terms: [String], lastTerm: (text: String, range: Range<Int>)?,
+        hasConversationFilter: Bool, unreadableDateRanges: [Range<Int>] = []
+    ) {
         self.text = text
         self.caret = caret
         self.place = place
         self.terms = terms
         self.lastTerm = lastTerm
         self.hasConversationFilter = hasConversationFilter
+        self.unreadableDateRanges = unreadableDateRanges
     }
 
     /// The letters, digits and marks of the plain terms: a field of one or two of them shows no filter or message rows
@@ -156,13 +162,15 @@ nonisolated package struct SearchTextReading: Sendable, Hashable, KeyedEquatable
         let lastTermRange: Range<Int>?
         /// Whether the query holds an `in:` clause.
         let hasConversationFilter: Bool
+        /// The dates that could not be read.
+        let unreadableDateRanges: [Range<Int>]
     }
 
     /// Readings are equal when their text, caret and what was read are.
     package var equalityKey: ReadingKey {
         ReadingKey(
             text: text, caret: caret, place: place, terms: terms, lastTermText: lastTerm?.text, lastTermRange: lastTerm?.range,
-            hasConversationFilter: hasConversationFilter)
+            hasConversationFilter: hasConversationFilter, unreadableDateRanges: unreadableDateRanges)
     }
 
     /// Hashes what equality compares.
@@ -174,6 +182,7 @@ nonisolated package struct SearchTextReading: Sendable, Hashable, KeyedEquatable
         hasher.combine(lastTerm?.text)
         hasher.combine(lastTerm?.range)
         hasher.combine(hasConversationFilter)
+        hasher.combine(unreadableDateRanges)
     }
 }
 

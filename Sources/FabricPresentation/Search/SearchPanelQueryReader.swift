@@ -45,7 +45,11 @@ nonisolated package struct SearchPanelQueryReader: SearchTextReader {
             if let term = offers.term, !term.excluded, caret == term.span.end { (term.text, term.span.start..<term.span.end) } else { nil }
         return SearchTextReading(
             text: text, caret: caret, place: place, terms: clauses.compactMap(Self.term(of:)), lastTerm: lastTerm,
-            hasConversationFilter: clauses.contains(where: Self.namesAConversation))
+            hasConversationFilter: clauses.contains(where: Self.namesAConversation),
+            unreadableDateRanges: clauses.compactMap { clause in
+                guard case .filter(.date(_, let date)) = clause.body, date.interval == nil else { return nil }
+                return clause.span.start..<clause.span.end
+            })
     }
 
     /// Where the caret is, from the offers at it: a sentence's clause first (a modifier Fabric does not have, a prefix

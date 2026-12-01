@@ -205,6 +205,8 @@ def measure(t: Row, app: kit.App, where: str, problems: List[str]) -> int:
     tree = app.tree()
     seen = foot(tree)
     after = lists(tree, left, right)
+    if where == "dark 760x480 Home":
+        app.in_app_picture("compact-home-at-list-end", "the last Home channel and the sidebar footer")
     if seen and after:
         top = seen[0]
         a, rows = max(after, key=lambda pair: len(pair[1]))

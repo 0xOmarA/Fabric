@@ -154,6 +154,10 @@ package final class ComposerPollChoiceField: NSTextField {
         isSelectable = true
         isBordered = false
         drawsBackground = false
+        usesSingleLineMode = true
+        lineBreakMode = .byTruncatingTail
+        cell?.wraps = false
+        cell?.isScrollable = true
         focusRingType = .none
         wantsLayer = true
         layer?.cornerRadius = ComposerPollChoiceList.fieldRadius

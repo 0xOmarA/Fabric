@@ -27,8 +27,10 @@ nonisolated package enum ComposerStickerPlacement {
         min(max(Int((width / ComposerStickerMetrics.cell).rounded(.down)), 1), ComposerStickerMetrics.columns)
     }
 
-    /// Reserves two whole grid rows whenever space permits, then fits the disclosure above the pane boundary.
+    /// Keeps two grid rows where they fit and gives an open disclosure a readable viewport in a short picker.
     package static func disclosureHeight(available: CGFloat, desired: CGFloat) -> CGFloat {
-        min(desired, max(available - ComposerStickerMetrics.protectedRows * ComposerStickerMetrics.cell, 0))
+        let preservingGrid = available - ComposerStickerMetrics.protectedRows * ComposerStickerMetrics.cell
+        let readingHeight = preservingGrid >= ComposerStickerFrames.encryptionLineHeight ? preservingGrid : ComposerStickerMetrics.cell
+        return min(desired, available, readingHeight)
     }
 }

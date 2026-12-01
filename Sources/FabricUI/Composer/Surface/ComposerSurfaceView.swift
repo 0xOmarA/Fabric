@@ -154,10 +154,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package var showPeople: (([UserId]) -> Void)?
     /// Verify This Mac… on the trust row, while this Mac is not verified.
     package var verifyThisMac: (() -> Void)?
-    /// Slack's upload pill above the box, over the list, in the host's `overlayHost`.
+    /// The upload summary in the band above the box.
     package let uploadPill = ComposerUploadPill()
-    /// The view the host lays the card out in, over whose list the upload pill floats: the host sets it once it has
-    /// added the surface, so the pill lies above the list and the surface.
+    /// The card that draws the upload summary above the composer's field chrome.
     package weak var overlayHost: NSView? {
         didSet {
             uploadPill.removeFromSuperview()
@@ -487,13 +486,20 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         refresh()
     }
 
-    /// The accessory's height in a card `cardHeight` tall: the glass and the 20 pt under it.
+    /// The space for the upload summary and its separation from the field.
+    private var uploadBandHeight: CGFloat {
+        guard uploads != nil, overlayHost != nil, replacement == nil else { return 0 }
+        return ComposerUploadPill.height + ComposerUploadPill.gapAboveBox
+    }
+
+    /// The accessory's height in a card `cardHeight` tall, including any upload summary and the bottom strip.
     package func accessoryHeight(cardHeight: CGFloat) -> CGFloat {
         self.cardHeight = cardHeight
         let size = measure(width: bounds.width)
-        reportedHeight = size.glassHeight
+        let height = size.glassHeight + uploadBandHeight
+        reportedHeight = height
         reportedTextHeight = size.textHeight
-        return size.glassHeight + ComposerLayout.bottomInset
+        return height + ComposerLayout.bottomInset
     }
 
     /// Takes the motion request once. Offscreen layouts and Reduce Motion use the same destination immediately.
@@ -529,8 +535,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             let chipRows = ComposerChipContent.rows(of: chips.map(\.content), width: max(innerWidth, 1))
             let collapsed = rows + [.poll(fields: fields, viewport: 0)]
             let fixed = ComposerLayout.glassHeightWithoutText(fillRows: collapsed, chipRows: chipRows) + ComposerLayout.lineHeight
+            let availableHeight = max(cardHeight - uploadBandHeight, 0)
             let viewport = ComposerPollChoiceList.viewportHeight(
-                target: cardHeight * ComposerLayout.capShare - fixed, available: cardHeight - ComposerLayout.bottomInset - fixed, fields: fields)
+                target: availableHeight * ComposerLayout.capShare - fixed, available: availableHeight - ComposerLayout.bottomInset - fixed, fields: fields)
             rows.append(.poll(fields: fields, viewport: viewport))
         } else if formattingShown {
             // The poll editor hides the tools, Aa's bar with them (C44).
@@ -690,9 +697,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         needsLayout = true
         let size = measure(width: bounds.width)
-        if size.glassHeight != reportedHeight {
+        let height = size.glassHeight + uploadBandHeight
+        if height != reportedHeight {
             if let previous = reportedHeight, let previousText = reportedTextHeight, replacement == nil {
-                wrapsAtNextLayout = size.textHeight != previousText && size.glassHeight - previous == size.textHeight - previousText
+                wrapsAtNextLayout = size.textHeight != previousText && height - previous == size.textHeight - previousText
             }
             statistics.hostLayouts &+= 1
             heightChanged()
@@ -820,7 +828,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         statistics.textMeasures &+= 1
         let height = ComposerLayout.glassHeight(
-            lineBottoms: view.lineBottoms(width: textWidth), fillRows: fills, chipRows: chipRows, cardHeight: cardHeight)
+            lineBottoms: view.lineBottoms(width: textWidth), fillRows: fills, chipRows: chipRows, cardHeight: max(cardHeight - uploadBandHeight, 0))
         let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fills, chipRows: chipRows)
         let textHeight = max(height.glass - fixed, minimumTextHeight)
         return ComposerMeasure(glassHeight: fixed + textHeight, textHeight: textHeight, chipRows: chipRows)
@@ -914,8 +922,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             height: ComposerLayout.chipBandHeight(chipRows: measured.chipRows), direction: userInterfaceLayoutDirection)
     }
 
-    /// Slack's upload pill, centred above the box with its bottom 14 pt above the box's top edge, over the list, while the
-    /// card's own uploads run; it lies in the host's `overlayHost`, above the list and the surface.
+    /// Centres the summary in the reserved space above the field so the transcript stays clear.
     private func layoutUploadPill(glassFrame: CGRect) {
         guard let host = overlayHost, uploads != nil, replacement == nil, !isHiddenOrHasHiddenAncestor else {
             uploadPill.isHidden = true

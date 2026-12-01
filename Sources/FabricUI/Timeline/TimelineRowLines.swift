@@ -705,8 +705,7 @@ nonisolated package enum TimelineRowLines {
 
     /// The media an echo reserves (DESIGN C42, 3.12.1): a picture's frame of its declared size under its file name, or a
     /// file's card naming the file as the placed row's will, placed from the row's bottom so the row keeps its height
-    /// when the placed event replaces it; while it uploads, a 3 pt `accent` bar runs along the frame's bottom edge,
-    /// inside its corners, as wide as the share sent.
+    /// when the placed event replaces it. Each pending tile carries its own progress caption and bar.
     private static func echoMedia(
         _ media: EchoMedia, of item: TimelineItem, name: String, phase: OutgoingPhase, rowHeight: CGFloat, textWidth: CGFloat,
         into drawing: inout RowDrawing
@@ -715,9 +714,25 @@ nonisolated package enum TimelineRowLines {
         let size = TimelineRowMetrics.echoMediaSize(of: media, textWidth: textWidth)
         let frame = NSRect(x: TimelineRowMetrics.textLeading, y: bottom - size.height, width: size.width, height: size.height)
         let radius: CGFloat = 8
+        let share: Double? = if case .uploading(let done, let total) = phase {
+            SendingState.uploadShare(done: done, total: total)
+        } else {
+            nil
+        }
+        let caption = share.map(SendingState.uploadCaption)
         switch media {
         case .visual:
             drawing.marks.append(RowMark(frame: frame, shape: .rounded(radius: radius, fill: .tileFill, edge: nil)))
+            if let caption {
+                let font = RowLineStyle.fileName.font
+                let width = ceil(measure(caption, font: font)) + radius * 2
+                let height = ceil(font.ascender - font.descender) + radius
+                let badge = NSRect(x: frame.minX + radius, y: frame.maxY - radius - height, width: width, height: height)
+                if badge.maxX <= frame.maxX - radius, badge.minY >= frame.minY + radius {
+                    drawing.marks.append(RowMark(frame: badge, shape: .rounded(radius: height / 2, fill: .cardBackground, edge: .hairline)))
+                    drawing.lines.append(RowLine(text: caption, frame: badge, style: .fileName, alignment: .center))
+                }
+            }
         case .file:
             drawing.marks.append(RowMark(frame: frame, shape: .rounded(radius: radius, fill: .cardBackground, edge: .hairline)))
             let tile = NSRect(x: frame.minX + 10, y: frame.minY + 10, width: 40, height: 40)
@@ -727,15 +742,12 @@ nonisolated package enum TimelineRowLines {
             let nameWidth = max(frame.maxX - 12 - textX, 0)
             drawing.lines.append(RowLine(text: name, frame: NSRect(x: textX, y: frame.minY + 11, width: nameWidth, height: 19), style: .fileTitle))
             let fileExtension = (name as NSString).pathExtension.uppercased()
+            let detail = caption ?? (fileExtension.isEmpty ? L10n.timelineFileKind() : fileExtension)
             drawing.lines.append(
                 RowLine(
-                    text: fileExtension.isEmpty ? L10n.timelineFileKind() : fileExtension, frame: NSRect(x: textX, y: frame.minY + 31, width: nameWidth, height: 17),
-                    style: .fileName))
+                    text: detail, frame: NSRect(x: textX, y: frame.minY + 31, width: nameWidth, height: 17), style: .fileName))
         }
-        guard case .uploading(let done, let total) = phase else {
-            return
-        }
-        let share = total > 0 ? min(max(Double(done) / Double(total), 0), 1) : 0
+        guard let share else { return }
         let track = NSRect(x: frame.minX + radius, y: frame.maxY - 3, width: max(frame.width - 2 * radius, 0), height: 3)
         drawing.marks.append(RowMark(frame: track, shape: .rounded(radius: 1.5, fill: .tileFill, edge: nil)))
         drawing.marks.append(

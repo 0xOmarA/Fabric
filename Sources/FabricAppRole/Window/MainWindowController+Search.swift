@@ -188,6 +188,9 @@ extension MainWindowController {
             guard let search = self?.search, search.isOpen else { return }
             search.page.closePopover()
         }
+        field.driver.unreadableDateDraftChanged = { [weak self] unreadable in
+            self?.search?.page.showUnreadableDateDraft(unreadable)
+        }
         field.onSubmit = { [weak self] text in
             self?.openSearch(text)
         }
@@ -420,6 +423,7 @@ extension MainWindowController {
         }
         search.recommit = nil
         search.page.select(nil)
+        search.page.showUnreadableDateDraft(false)
         search.page.model.search(text, showing: kind)
         refreshNavigation()
     }
@@ -443,6 +447,7 @@ extension MainWindowController {
             return
         }
         search.presenter.close()
+        search.page.showUnreadableDateDraft(false)
         search.recommit = nil
         publisher.showsSearchPreview = false
         let origin = search.origin

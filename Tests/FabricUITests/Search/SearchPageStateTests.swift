@@ -4,6 +4,7 @@ import FabricCore
 import FabricPresentation
 import FabricRuntime
 import FabricSearch
+import FabricStrings
 import FabricTestTime
 import FabricUI
 import Foundation
@@ -118,11 +119,11 @@ struct SearchPageStateTests {
         #expect(complete.emptyButton.isHidden)
         #expect(complete.note.isHidden)
         #expect(downloading.emptyTitle.stringValue == "No matches so far")
-        #expect(downloading.emptyHint.stringValue == "More results will appear as older messages finish downloading.")
+        #expect(downloading.emptyHint.isHidden)
         #expect(!downloading.note.isHidden)
         #expect(downloading.note.frame.maxY <= downloading.emptyTitle.frame.minY)
         #expect(preparing.emptyTitle.stringValue == "No matches so far")
-        #expect(preparing.emptyHint.stringValue == "More results will appear as Fabric finishes preparing search.")
+        #expect(preparing.emptyHint.isHidden && !preparing.note.isHidden)
         #expect(clearOffered.0)
         #expect(clearOffered.1 == "Clear Filters")
         #expect(filtered.model.text.text == "zzqqxx")
@@ -150,7 +151,7 @@ struct SearchPageStateTests {
         page.refresh()
 
         // Assert
-        #expect(failed.0 == "Search isn't available right now.")
+        #expect(failed.0 == L10n.searchPageQueryUnavailable(query: UserText("pricing")))
         #expect(failed.1 == 13)
         #expect(failed.2 == false)
         #expect(failed.3 == "Try Again")
