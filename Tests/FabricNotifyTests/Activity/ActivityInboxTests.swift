@@ -14,10 +14,15 @@ struct ActivityInboxTests {
     private static let ava = try! UserId("@ava:example.org")
 
     @Test func reasonSetsAndBadgeCountOccurrences() {
+        // Arrange
         var direct = ActivityPost()
         direct.conversation = .direct
         direct.addressed = .personalMention
+
+        // Act
         let directAndMention = direct.reasons
+
+        // Assert
         #expect(directAndMention == [.personalMention, .direct])
 
         var settings = ActivitySources()
@@ -42,13 +47,18 @@ struct ActivityInboxTests {
     }
 
     @Test func ordinaryRoomTrafficAndReplayDoNotInflateTheInbox() async throws {
+        // Arrange
         let owner = try await LedgerFixture.make(projectsActivity: true)
         let inbox = self.inbox(owner)
         try await owner.createRoom(Self.release, members: [Self.ben, Self.ava])
         let root = TestEvent.text("$release-root", from: LedgerFixture.me, "Plans")
         let ordinary = (0..<400).map { TestEvent.text("$ordinary-\($0)", from: Self.ben, "Routine post \($0)") }
+
+        // Act
         try await owner.sync(Self.release, [root] + ordinary, origin: LedgerOrigins.live())
         let empty = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+
+        // Assert
         #expect(empty.badge == .none)
         #expect(empty.groups.isEmpty)
 
@@ -80,6 +90,7 @@ struct ActivityInboxTests {
 
     /// A named view's sealed predicate and display preferences survive reopening the account.
     @Test func savedViewsKeepOrderAndRejectStaleResurrection() async throws {
+        // Arrange
         let owner = try await LedgerFixture.make(projectsActivity: true)
         var filter = ActivityQuery()
         filter.types = [.direct, .personalMention]
@@ -87,6 +98,8 @@ struct ActivityInboxTests {
         filter.unreadOnly = true
         let named = ActivitySavedView(id: "catch-up", title: UserText("Catch up"), query: filter, dense: true)
         let hidden = ActivitySavedView(id: "mentions", title: UserText("Mentions"), query: ActivityQuery(), hidden: true)
+
+        // Act
         try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
             try named.save(in: &txn)
             try hidden.save(in: &txn)
@@ -98,6 +111,8 @@ struct ActivityInboxTests {
         try await reopened.write(.commandImport(.random())) { txn throws(StoreFailure) in
             try updated.save(in: &txn)
         }
+
+        // Assert
         #expect(try await reopened.read { snapshot throws(StoreFailure) in try ActivitySavedView.read(in: snapshot) } == [updated, hidden])
         try await reopened.write(.commandImport(.random())) { txn throws(StoreFailure) in
             try ActivitySavedView.delete(named.id, in: &txn)
@@ -105,6 +120,26 @@ struct ActivityInboxTests {
         }
         #expect(try await reopened.read { snapshot throws(StoreFailure) in try ActivitySavedView.read(in: snapshot) } == [hidden])
         await reopened.release()
+    }
+
+    /// An invitation disappears from counts and selections when the account blocks invitations.
+    @Test func blockingInvitationsRetractsFeedAndBadgeTogether() async throws {
+        // Arrange
+        let owner = try await LedgerFixture.make(projectsActivity: true)
+        let inbox = self.inbox(owner)
+        try await owner.invite(Self.release, from: Self.ben)
+        let before = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+
+        // Act
+        try await owner.setGlobalAccountData("m.invite_permission_config", content: #"{"default_action":"block"}"#)
+        let after = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+        let matching = try await owner.read { snapshot throws(StoreFailure) in try inbox.matching(ActivityQuery(), in: snapshot) }
+        await owner.release()
+
+        // Assert
+        #expect(before.groups.map(\.open) == [.invitation(Self.release)])
+        #expect(before.badge == .count(1))
+        #expect(after.badge == .none && after.groups.isEmpty && matching.isEmpty)
     }
 
     private func inbox(_ owner: LedgerFixture) -> ActivityInbox {

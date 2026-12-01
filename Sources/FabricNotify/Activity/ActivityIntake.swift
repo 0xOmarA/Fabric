@@ -16,7 +16,8 @@ struct ActivityIntake {
     static func apply(configuration: LedgerConfiguration, dirty: DirtySet, in txn: inout WriteTransaction) throws(StoreFailure) {
         let relevant: Set<InputKind> = [.timeline, .relations, .redactions, .decryption, .receipts, .membership, .accountData]
         let marks = dirty.restricted(to: relevant, .everything)
-        guard !marks.isEmpty, case .interned(let own) = try txn.lookup(configuration.account) else { return }
+        guard !marks.isEmpty else { return }
+        let own = try txn.intern(configuration.account)
         let account = try AccountPushFacts.read(account: configuration.account, in: txn)
         let intake = Self(configuration: configuration, account: account, own: own)
         if marks.scopes(of: .accountData).contains(.account) {

@@ -80,8 +80,9 @@ package struct ActivityInbox: Sendable {
     /// A complete versioned page. The read runs in its caller's account-store pool.
     package func read(_ query: ActivityQuery, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ActivityPage {
         let sources = try snapshot.query(ActivitySourcesRead.all, NoBindings()).first?.value ?? ActivitySources()
-        let selection = try filter(query, sources: sources, in: snapshot)
-        let counts = try Self.counts(sources: sources, in: snapshot)
+        let visible = try Self.visibleReasons(sources: sources, in: snapshot)
+        let selection = try filter(query, visible: visible, in: snapshot)
+        let counts = try Self.counts(sources: sources, visible: visible, in: snapshot)
         let groupRows = try snapshot.query(
             ActivityGroupQuery.page, Parameters(selection, query.oldestFirst ? 1 : 0, query.after?.time, query.after?.occurrence, query.after?.group))
         let builder = NotificationContentBuilder(account: account, user: user, storeTag: StoreTag(storeID: []), privacy: .full, vocabulary: vocabulary)
@@ -101,28 +102,37 @@ package struct ActivityInbox: Sendable {
     /// Current count and tabs without reading or constructing a single preview.
     package static func badge(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ActivityBadge {
         let sources = try snapshot.query(ActivitySourcesRead.all, NoBindings()).first?.value ?? ActivitySources()
-        return try counts(sources: sources, in: snapshot).0
+        let visible = try visibleReasons(sources: sources, in: snapshot)
+        return try counts(sources: sources, visible: visible, in: snapshot).0
     }
 
     /// A frozen matching selection. Keys are captured from one reader version, even across a live input change.
     package func matching(_ query: ActivityQuery, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [String] {
         let sources = try snapshot.query(ActivitySourcesRead.all, NoBindings()).first?.value ?? ActivitySources()
-        let bindings = try filter(query, sources: sources, in: snapshot)
+        let visible = try Self.visibleReasons(sources: sources, in: snapshot)
+        let bindings = try filter(query, visible: visible, in: snapshot)
         return try snapshot.query(ActivityMatchingQuery.all, bindings)
     }
 
-    private static func counts(sources: ActivitySources, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> (ActivityBadge, ActivityTabCounts) {
-        let visible = ActivityReasons(rawValue: Int64.max).visible(with: sources).rawValue
+    /// Applies the same account-wide source visibility to unread counts, pages and frozen selections.
+    private static func visibleReasons(sources: ActivitySources, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ActivityReasons {
+        var reasons = ActivityReasons(rawValue: Int64.max).visible(with: sources)
+        if try InvitePermissionSetting.read(in: snapshot) == .blockAll { reasons.remove(.invitation) }
+        return reasons
+    }
+
+    private static func counts(sources: ActivitySources, visible: ActivityReasons, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> (ActivityBadge, ActivityTabCounts)
+    {
         let numbered = sources.countThreadReplies ? ActivityReasons.numbered : ActivityReasons.numbered.subtracting(.thread)
         let counts = try snapshot.query(
-            ActivityBadgeQuery.all, Parameters(visible, numbered.rawValue, ActivityReasons.direct.rawValue, ActivityReasons.mentions.rawValue,
+            ActivityBadgeQuery.all, Parameters(visible.rawValue, numbered.rawValue, ActivityReasons.direct.rawValue, ActivityReasons.mentions.rawValue,
                                                 ActivityReasons.thread.rawValue)).first
         return (counts?.badge ?? .none,
                 ActivityTabCounts(directs: counts?.directs ?? .none, mentions: counts?.mentions ?? .none, threads: counts?.threads ?? .none))
     }
 
-    private func filter(_ query: ActivityQuery, sources: ActivitySources, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ActivityFilterBindings {
-        let visible = ActivityReasons(rawValue: Int64.max).visible(with: sources).rawValue
+    private func filter(_ query: ActivityQuery, visible: ActivityReasons, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ActivityFilterBindings {
         var scoped: [String] = []
         if let rooms = query.rooms {
             for room in rooms {
@@ -130,7 +140,7 @@ package struct ActivityInbox: Sendable {
             }
         }
         let scope = query.rooms == nil ? nil : "[\(scoped.joined(separator: ","))]"
-        return Parameters(visible, query.types.rawValue, query.cleared ? 1 : 0, query.unreadOnly && !query.cleared ? 1 : 0, scope)
+        return Parameters(visible.rawValue, query.types.rawValue, query.cleared ? 1 : 0, query.unreadOnly && !query.cleared ? 1 : 0, scope)
     }
 
     private func target(for member: ActivityMember, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ActivityTarget? {
