@@ -156,6 +156,8 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
 
     /// A pane exchange must finish in the window's current allocation.
     private var keepsFrameDuringLayout = false
+    /// Supplies the Window Server's frame while AppKit dispatches one of its move events.
+    private var frameDuringWindowMove: (() -> NSRect?)?
 
     /// A window of content size `size`, with 3.3.1's chrome.
     package init(
@@ -178,13 +180,19 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     /// Records the requested frame before handing it to AppKit.
     override package func setFrame(_ frameRect: NSRect, display flag: Bool) {
         guard !keepsFrameDuringLayout || frameRect == frame else { return }
-        movementLog?.frameRequest(.setFrame, from: frame, to: frameRect)
-        super.setFrame(frameRect, display: flag)
+        let requested = frameDuringWindowMove?() ?? frameRect
+        movementLog?.frameRequest(.setFrame, from: frame, to: requested)
+        super.setFrame(requested, display: flag)
     }
 
     /// Records the animation-capable frame request before handing it to AppKit.
     override package func setFrame(_ frameRect: NSRect, display flag: Bool, animate animateFlag: Bool) {
         guard !keepsFrameDuringLayout || frameRect == frame else { return }
+        if let actual = frameDuringWindowMove?() {
+            movementLog?.frameRequest(.setFrameAnimate, from: frame, to: actual)
+            super.setFrame(actual, display: flag)
+            return
+        }
         movementLog?.frameRequest(.setFrameAnimate, from: frame, to: frameRect)
         super.setFrame(frameRect, display: flag, animate: animateFlag)
     }
@@ -327,7 +335,38 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
         if takesTypingForTheComposer(event), typing(event) == .handled {
             return
         }
-        super.sendEvent(event)
+        dispatchWindowMove(event) {
+            super.sendEvent(event)
+        }
+    }
+
+    /// Lets AppKit adopt the Window Server's new frame instead of restoring another display's saved frame.
+    /// A move event can request that adjustment both during the drag and on release.
+    func dispatchWindowMove(_ event: NSEvent, actualFrame: (() -> NSRect?)? = nil, deliver: () -> Void) {
+        guard event.type == .appKitDefined, event.subtype == .windowMoved else {
+            deliver()
+            return
+        }
+        let previousFrameSource = frameDuringWindowMove
+        frameDuringWindowMove = actualFrame ?? { [weak self] in self?.windowServerFrame() }
+        defer { frameDuringWindowMove = previousFrameSource }
+        deliver()
+    }
+
+    /// The actual frame of this window. Quartz's desktop coordinates go down from the primary display's top edge.
+    private func windowServerFrame() -> NSRect? {
+        guard let number = CGWindowID(exactly: windowNumber), number != kCGNullWindowID,
+              let entries = CGWindowListCopyWindowInfo(.optionIncludingWindow, number) as? [[String: Any]],
+              let entry = entries.first(where: { $0[kCGWindowNumber as String] as? CGWindowID == number }),
+              let bounds = entry[kCGWindowBounds as String] as? [String: Any],
+              let rawFrame = CGRect(dictionaryRepresentation: bounds as CFDictionary)
+        else { return nil }
+        return Self.appKitFrame(from: rawFrame, topOfPrimaryDisplay: CGDisplayBounds(CGMainDisplayID()).height)
+    }
+
+    /// Converts Window Server points to AppKit points without depending on which display is underneath the window.
+    static func appKitFrame(from frame: CGRect, topOfPrimaryDisplay: CGFloat) -> CGRect {
+        CGRect(x: frame.minX, y: topOfPrimaryDisplay - frame.maxY, width: frame.width, height: frame.height)
     }
 
     /// Whether `event` is typing the composer should take: a printable key with no Command or Control (key equivalents
