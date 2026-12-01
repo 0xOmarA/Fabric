@@ -172,11 +172,12 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
     }
 
     private func updateTabs() {
-        tabs.show(state.tabs.map { StripItem(id: $0.id, title: $0.visibleTitle, image: $0.image) }, selected: state.selectedTab) { [weak self] id in
-            self?.onAction(.selectTab(id))
+        let items = state.tabs.map {
+            StripItem(id: $0.id, title: $0.title, image: $0.image, count: $0.unread,
+                      accessibilityTitle: $0.unread == 0 ? $0.title : "\($0.title), \($0.unread) unread")
         }
-        for (tab, button) in zip(state.tabs, tabs.buttons) {
-            button.setAccessibilityLabel(tab.unread == 0 ? tab.title : "\(tab.title), \(tab.unread) unread")
+        tabs.show(items, selected: state.selectedTab) { [weak self] id in
+            self?.onAction(.selectTab(id))
         }
     }
 

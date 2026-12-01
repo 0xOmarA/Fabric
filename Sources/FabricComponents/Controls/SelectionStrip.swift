@@ -10,13 +10,22 @@ package struct StripItem {
     package let image: NSImage?
     /// Whether the host can open this section.
     package let isEnabled: Bool
+    /// A passive count alongside the title, where the host uses one.
+    package let count: Int
+    /// The complete title read by Accessibility.
+    package let accessibilityTitle: String
 
     /// Describes an item in the strip's displayed order.
-    package init(id: String, title: String, image: NSImage? = nil, isEnabled: Bool = true) {
+    package init(
+        id: String, title: String, image: NSImage? = nil, isEnabled: Bool = true,
+        count: Int = 0, accessibilityTitle: String? = nil
+    ) {
         self.id = id
         self.title = title
         self.image = image
         self.isEnabled = isEnabled
+        self.count = count
+        self.accessibilityTitle = accessibilityTitle ?? title
     }
 }
 
@@ -319,6 +328,10 @@ private final class StripTabButton: ActionButtonView {
     private var selected = false
     /// The passive hover region of a tab hosted in a window that shares its cursor.
     private let hoverRegion = ControlHoverView(frame: .zero)
+    /// A count uses the library's passive badge and the tab's spoken title.
+    private var badge: CountBadgeView?
+    private let badgeGap: CGFloat = 6
+    private var badgeWidth: CGFloat { badge.map { $0.fittingSize.width + badgeGap } ?? 0 }
     /// Whether the shared cursor is installed over this native button.
     private var observesPointer = false
 
@@ -369,10 +382,36 @@ private final class StripTabButton: ActionButtonView {
     func show(_ item: StripItem, selected: Bool) {
         title = item.title
         image = item.image
-        cell?.setAccessibilityLabel(item.title)
+        cell?.setAccessibilityLabel(item.accessibilityTitle)
+        if item.count > 0 { setAccessibilityLabel(item.accessibilityTitle) }
         isEnabled = item.isEnabled
         hoverRegion.enabled = item.isEnabled
         setSelected(selected)
+        showCount(item.count)
+    }
+
+    private func showCount(_ count: Int) {
+        guard count > 0 else {
+            if let badge {
+                badge.removeFromSuperview()
+                setAccessibilityLabel(nil)
+            }
+            badge = nil
+            return
+        }
+        let mark = badge ?? CountBadgeView(style: .hidden) { [weak self] appearance in
+            guard let self else { return CountBadgeColours(fill: .clear, ink: .labelColor) }
+            let palette = self.colours(appearance)
+            return CountBadgeColours(
+                fill: self.selected ? palette.underline.withAlphaComponent(0.18) : .clear,
+                ink: self.selected ? palette.selected : palette.rest)
+        }
+        if badge == nil { addSubview(mark) }
+        badge = mark
+        let font = NSFontManager.shared.convert(style.font, toSize: max(10, style.font.pointSize - 1))
+        let value = CountBadgeText(count > 99 ? "99+" : String(count), font: font)
+        mark.show(style: .notification(height: 16, minimumWidth: 16, padding: 4), digits: value)
+        needsLayout = true
     }
 
     /// Sets the selection in both the visual face and the accessible cell.
@@ -400,13 +439,23 @@ private final class StripTabButton: ActionButtonView {
     private func measuredSize() -> CGSize {
         let size = NSAttributedString(string: title, attributes: titleAttributes).size()
         return CGSize(
-            width: (size.width + titleStart).rounded(.up),
+            width: (size.width + titleStart + badgeWidth).rounded(.up),
             height: max(size.height, image?.size.height ?? 0).rounded(.up) + style.underlineGap + style.underlineHeight)
     }
 
     /// The heading remains at the first point when there is no symbol.
     private var titleStart: CGFloat {
         image.map { $0.size.width + style.glyphGap } ?? 0
+    }
+
+    override func layout() {
+        super.layout()
+        guard let badge else { return }
+        let size = badge.fittingSize
+        let titleWidth = NSAttributedString(string: title, attributes: titleAttributes).size().width
+        let foot = style.underlineHeight + style.underlineGap
+        badge.frame = CGRect(x: titleStart + titleWidth + badgeGap, y: foot + (bounds.height - foot - size.height) / 2,
+                             width: size.width, height: size.height)
     }
 
     /// Paints the heading and one underline at the current selection.
