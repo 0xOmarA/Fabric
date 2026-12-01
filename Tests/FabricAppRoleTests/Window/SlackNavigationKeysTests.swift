@@ -2,7 +2,9 @@ import AppKit
 import FabricAPI
 @testable import FabricAppRole
 import FabricCore
+import FabricNotify
 import FabricPresentation
+import FabricStore
 import FabricTestScratchTesting
 import FabricUI
 import Testing
@@ -246,5 +248,57 @@ struct SlackNavigationKeysTests {
         #expect(tookDown && afterDown == .directMessages, "\(SlackWindowKeysTests.takers)")
         #expect(tookUp && afterUp == .home, "\(SlackWindowKeysTests.takers)")
         #expect(wrapped && afterWrap == .mentions, "\(SlackWindowKeysTests.takers)")
+    }
+
+    /// Option–Down from Activity's Mentions view opens its matching source regardless of a newer direct message.
+    @Test func optionTraversalStaysInsideTheCurrentActivityView() async throws {
+        // Arrange
+        SlackWindowKeysTests.takers = []
+        let mention = "$m0-0:fabric.test"
+        let direct = "$m1-0:fabric.test"
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, account in
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try txn.execute(SeedActivityTraversal.one, Parameters(mention, Int64(1), ActivityReasons.personalMention.rawValue), effect: .bookkeeping)
+                try txn.execute(SeedActivityTraversal.one, Parameters(direct, Int64(2), ActivityReasons.direct.rawValue), effect: .bookkeeping)
+            }
+        }
+        let main = try #require(open.window.window)
+        open.window.showMentionsView()
+        let inbox = try #require(open.window.activityInbox)
+        await open.scene.settle { inbox.adjacentActivity(.next, unreadOnly: true) == mention }
+
+        // Act
+        let key = MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.option, .shift])
+        let took = try SlackWindowKeysTests.press(key, in: main, open: open)
+        await open.scene.settle { open.session.shownRoom == open.rooms[0] }
+        let selected = open.session.shownRoom
+        let next = inbox.adjacentActivity(.next, unreadOnly: false)
+        await open.close()
+
+        // Assert
+        #expect(took && selected == open.rooms[0])
+        #expect(next == nil)
+    }
+}
+
+/// Adds accessible, already seeded source events to the exact Activity query this keyboard test uses.
+private enum SeedActivityTraversal: StoreStatement {
+    /// Event ID, display time and reason.
+    typealias Bindings = Parameters<String, Int64, Int64>
+    /// The row to add.
+    case one
+    /// Activity's schema owner.
+    var module: SchemaModuleID { .notify }
+    /// Uses the existing event and its current room membership epoch.
+    var sql: StaticString {
+        """
+        INSERT INTO activity_occurrence
+          (occurrence_id, room_nid, event_nid, target_nid, actor_nid, reasons, origin_ts, group_key, membership_epoch, initially_unread)
+        SELECT ?1, e.room_nid, e.event_nid, e.event_nid, e.sender_nid, ?3, ?2, ?1, m.membership_epoch, 1
+        FROM event_ref AS r
+        JOIN event AS e ON e.event_nid = r.event_nid
+        JOIN room_meta AS m ON m.room_nid = e.room_nid
+        WHERE r.event_id = ?1
+        """
     }
 }

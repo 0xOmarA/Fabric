@@ -127,6 +127,32 @@ final class ActivityInboxController: NSViewController {
 
     func searchFeed() { feed.focusSearch() }
 
+    /// True while the feed's native control, rather than the source conversation, owns the keyboard.
+    var ownsKeyboardFocus: Bool {
+        guard let responder = FormKit.window(of: view)?.firstResponder as? NSView else { return false }
+        return responder.isDescendant(of: feed)
+    }
+
+    /// Finds the adjacent visible activity in the shown query without wrapping at its ends.
+    func adjacentActivity(_ step: TraversalStep, unreadOnly: Bool) -> String? {
+        let rows = displayed
+        let focused = (keyboardTarget as? NSTableView)?.selectedRow
+        let current = focused.flatMap { rows.indices.contains($0) ? $0 : nil }
+            ?? opened.flatMap { id in rows.firstIndex { $0.id == id } }
+        let match: (ActivityGroup) -> Bool = { !unreadOnly || $0.unread > 0 }
+        switch step {
+        case .next: return rows.dropFirst((current ?? -1) + 1).first(where: match)?.id
+        case .previous: return rows.prefix(current ?? rows.count).last(where: match)?.id
+        }
+    }
+
+    /// Opens the matching activity and keeps the feed row available for keyboard return.
+    func stepActivity(_ step: TraversalStep, unreadOnly: Bool) {
+        guard let id = adjacentActivity(step, unreadOnly: unreadOnly) else { return }
+        perform(.open(id))
+        feed.focusRow(id)
+    }
+
     func updateStyle(contrast: ContrastSetting, textScale: CGFloat) {
         feed.updateStyle(.fabric(contrast: contrast, textScale: textScale))
     }

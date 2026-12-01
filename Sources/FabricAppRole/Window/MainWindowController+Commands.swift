@@ -67,7 +67,7 @@ extension MainWindowController: MenuCommandHandling {
         case .searchAllRooms, .home, .directMessages, .mentions, .activityInbox, .allUnreads:
             session != nil && lockedSlots.state == .active
         case .findInConversation:
-            lockedSlots.state == .active && (showsActivityFeedOnly || (session?.shownRoom != nil && conversationHasMessages))
+            lockedSlots.state == .active && (findsInActivity || (session?.shownRoom != nil && conversationHasMessages))
         case .toggleInspector:
             offersDetails && lockedSlots.state == .active
         case .roomInfo:
@@ -94,13 +94,13 @@ extension MainWindowController: MenuCommandHandling {
         case .forward:
             lockedSlots.state == .active && (searchCanStep(.forward) || (!searchHoldsHistory && history.canStep(.forward)))
         case .previousRoom:
-            lockedSlots.state == .active && traversal(.previous, rooms: .any) != .none
+            lockedSlots.state == .active && canTraverse(.previous, rooms: .any)
         case .nextRoom:
-            lockedSlots.state == .active && traversal(.next, rooms: .any) != .none
+            lockedSlots.state == .active && canTraverse(.next, rooms: .any)
         case .previousUnread:
-            lockedSlots.state == .active && traversal(.previous, rooms: .unread) != .none
+            lockedSlots.state == .active && canTraverse(.previous, rooms: .unread)
         case .nextUnread:
-            lockedSlots.state == .active && traversal(.next, rooms: .unread) != .none
+            lockedSlots.state == .active && canTraverse(.next, rooms: .unread)
         case .space(let slot):
             workspaceShortcutNames.count >= slot.rawValue && (usesAccountWorkspaces || lockedSlots.state == .active)
         case .reply:
@@ -145,7 +145,7 @@ extension MainWindowController: MenuCommandHandling {
             searchField.noteFocus()
             searchField.driver.removeConversationScope()
         case .findInConversation:
-            if showsActivityFeedOnly { activityInbox?.searchFeed() } else { findInConversation() }
+            if findsInActivity { activityInbox?.searchFeed() } else { findInConversation() }
         case .home: session?.chooseScope(.all)
         case .directMessages: session?.chooseView(.directMessages)
         case .mentions: showMentionsView()
@@ -212,6 +212,19 @@ extension MainWindowController: MenuCommandHandling {
 
     // MARK: Navigation
 
+    /// Command-F uses the Activity list when it is frontmost, or has focus beside a source.
+    private var findsInActivity: Bool {
+        session?.listView.tab == .mentions && (showsActivityFeedOnly || activityInbox?.ownsKeyboardFocus == true)
+    }
+
+    /// Activity traversal stays inside the active feed query instead of falling through to unrelated rooms.
+    private func canTraverse(_ step: TraversalStep, rooms: TraversalRooms) -> Bool {
+        if session?.listView.tab == .mentions {
+            return activityInbox?.adjacentActivity(step, unreadOnly: rooms == .unread) != nil
+        }
+        return traversal(step, rooms: rooms) != .none
+    }
+
     /// The row one `step` from the shown room's row in the list as drawn.
     private func traversal(_ step: TraversalStep, rooms: TraversalRooms) -> TraversalTarget {
         guard let session else {
@@ -225,6 +238,10 @@ extension MainWindowController: MenuCommandHandling {
     /// keeping focus there. The row is selected first, so a room listed in two sections keeps the copy the step reached
     /// (also when it is the room already shown, whose other copy lies one step on).
     private func traverse(_ step: TraversalStep, rooms: TraversalRooms) {
+        if session?.listView.tab == .mentions {
+            activityInbox?.stepActivity(step, unreadOnly: rooms == .unread)
+            return
+        }
         guard let session, case .room(let room, let section) = traversal(step, rooms: rooms) else {
             return
         }
