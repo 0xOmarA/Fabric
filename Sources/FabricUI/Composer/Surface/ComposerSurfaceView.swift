@@ -403,6 +403,14 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         refresh()
     }
 
+    /// Applies the window’s message size to the draft, placeholder and editor measurement in the same turn.
+    package func setTextSize(_ pointSize: Double) {
+        guard let editor = composer?.textView, editor.typography.pointSize != pointSize else { return }
+        editor.setTextSize(pointSize)
+        fittedPlaceholder = nil
+        refresh()
+    }
+
     /// Puts `bar` in the composer's place, size and glass, or brings the composer back with `nil`.
     package func showReplacement(_ bar: (any ComposerReplacementBar)?) {
         let leaving = replacement != nil && bar == nil
@@ -435,7 +443,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
                 copy.offersReview
                 ? L10n.timelineFixReviewDevices()
                 : copy.offersVerifyThisMac ? L10n.timelineVerifyThisMac() : copy.showsPeople.isEmpty ? nil : L10n.composerTrustShowPeople()
-            trustRow.show(copy.sentence, help: copy.help, actionTitle: action, dismissible: copy.closable, wraps: copy.wraps)
+            trustRow.show(copy.sentence, help: copy.help, actionTitle: action, dismissible: copy.closable)
         }
         refresh()
     }
@@ -804,10 +812,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let chipRows = ComposerChipContent.rows(of: chips.map(\.content), width: max(textWidth, 1))
         let fills = fillRows
         let minimumLines = isFirstMessage ? 2 : 1
-        let minimumTextHeight = CGFloat(minimumLines) * ComposerLayout.lineHeight
+        let lineHeight = composer?.textView.typography.lineHeight(of: nil) ?? ComposerLayout.lineHeight
+        let minimumTextHeight = CGFloat(minimumLines) * lineHeight
         guard let view = composer?.textView, let text = view.storage, text.length > 0, textWidth > 0 else {
-            let height = ComposerLayout.glassHeight(lines: minimumLines, fillRows: fills, chipRows: chipRows, cardHeight: cardHeight)
-            return ComposerMeasure(glassHeight: height.glass, textHeight: minimumTextHeight, chipRows: chipRows)
+            let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fills, chipRows: chipRows)
+            return ComposerMeasure(glassHeight: fixed + minimumTextHeight, textHeight: minimumTextHeight, chipRows: chipRows)
         }
         statistics.textMeasures &+= 1
         let height = ComposerLayout.glassHeight(
@@ -945,35 +954,39 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private func layoutPlaceholder(in textFrame: CGRect) {
         refreshPlaceholderVisibility()
         let purpose = purpose
+        let typography = composer?.textView.typography ?? .standard
         if let fitted = fittedPlaceholder, fitted.subject == subject, fitted.purpose == purpose, fitted.width == textFrame.width {
             placeholder = fitted.value
         } else {
             let full = ComposerPlaceholder(subject: subject, purpose: purpose)
             let ink: ColourRole = isFirstMessage ? .composerGlyph : .composerPlaceholder
-            placeholder = full.fitted(to: textFrame.width) { Self.placeholderText($0, ink: ink).size().width }
+            placeholder = full.fitted(to: textFrame.width) { Self.placeholderText($0, ink: ink, typography: typography).size().width }
             fittedPlaceholder = (subject, purpose, textFrame.width, placeholder)
-            placeholderField.attributedStringValue = Self.placeholderText(placeholder, ink: ink)
+            placeholderField.attributedStringValue = Self.placeholderText(placeholder, ink: ink, typography: typography)
             composer?.textView.setAccessibilityPlaceholderValue(placeholder.spoken)
             composer?.textView.setAccessibilityLabel(placeholder.spoken)
         }
         // A label draws its text 2 pt inside its frame; the frame starts 2 pt early so the placeholder stands where typed
         // text starts.
-        placeholderField.place(over: textFrame)
+        placeholderField.place(over: textFrame, lineHeight: typography.lineHeight(of: nil))
     }
 
     /// The placeholder drawn as Slack writes it, in `composerPlaceholder` at the text's 15 pt: "Message #design-review"
     /// with the "#" against the name for a room anyone can join; for a room people must be invited to or ask to join, the
     /// sidebar's lock glyph against the name instead; "Message Ava Chen" for a person.
-    package static func placeholderText(_ placeholder: ComposerPlaceholder, ink: ColourRole = .composerPlaceholder) -> NSAttributedString {
-        let font = FabricFont.font(.composerText)
+    package static func placeholderText(
+        _ placeholder: ComposerPlaceholder, ink: ColourRole = .composerPlaceholder, typography: ComposerTypography = .standard
+    ) -> NSAttributedString {
+        let font = typography.font(for: .plain, in: nil)
         let mark: ComposerAccessoryText.RoomMark = switch placeholder.glyph {
         case .number: .number
         case .lock: .icon(FabricSymbol.image(SymbolUse(.lock, ComposerAccessoryText.lockSize)))
         case .none: .none
         }
+        let lineHeight = typography.lineHeight(of: nil)
         return ComposerAccessoryText.placeholder(
             lead: placeholder.lead, name: placeholder.name, suffix: placeholder.suffix, mark: mark, font: font,
-            ink: FabricColor.color(ink), baseline: ComposerTypography.centring(font, inLine: ComposerLayout.lineHeight))
+            ink: FabricColor.color(ink), baseline: ComposerTypography.centring(font, inLine: lineHeight), lineHeight: lineHeight)
     }
 
     /// The typing line from the box's leading edge; the new-line hint, shown while there is text Return would send and

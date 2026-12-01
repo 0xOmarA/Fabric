@@ -77,19 +77,22 @@ package final class QuickLookSeriesWindowController: NSWindowController, NSWindo
     private var generation: UInt64 = 0
     /// Informs the account owner of a load outcome.
     private let onOpened: () -> Void
-    /// Gives the owner the reason and a retry scoped to the failed selection.
-    private let onFailure: (MediaOpenFailure, @escaping () -> Void) -> Void
+    /// Reports the failure to the owner.
+    private let onFailure: (MediaOpenFailure) -> Void
+    /// Reports when the user retries the current file.
+    private let onRetry: () -> Void
     /// Told when the window closes.
     private let onClose: (QuickLookSeriesWindowController) -> Void
     /// The account's clock also drives the standard loading grace period.
     private let clock: any InstantClock
 
-    /// Fetch the selected file. The owner orders the window and presents any download alert.
+    /// Fetch the selected file and keep its progress and recovery in this window.
     package init?(
         series: QuickLookSeries, clock: any InstantClock = TimeSourceInstantClock(.system),
         open: @escaping @MainActor (GalleryEntry) async -> Result<OpenedFile, MediaOpenFailure>,
         onOpened: @escaping () -> Void = {},
-        onFailure: @escaping (MediaOpenFailure, @escaping () -> Void) -> Void = { _, _ in },
+        onFailure: @escaping (MediaOpenFailure) -> Void = { _ in },
+        onRetry: @escaping () -> Void = {},
         onClose: @escaping (QuickLookSeriesWindowController) -> Void
     ) {
         guard let view = QLPreviewView(frame: NativeMediaPreviewWindow.Kind.quickLook.frame, style: .normal) else {
@@ -99,6 +102,7 @@ package final class QuickLookSeriesWindowController: NSWindowController, NSWindo
         self.open = open
         self.onOpened = onOpened
         self.onFailure = onFailure
+        self.onRetry = onRetry
         self.onClose = onClose
         self.clock = clock
         preview = view
@@ -176,13 +180,18 @@ package final class QuickLookSeriesWindowController: NSWindowController, NSWindo
         }
     }
 
-    /// Shows native no-preview and scopes Retry to the selected document.
+    /// Shows the error in the preview and scopes Retry to the selected document.
     private func failed(_ failure: MediaOpenFailure, generation request: UInt64) {
-        pane.update(.unavailable)
-        onFailure(failure) { [weak self] in
+        let action = StateAction.tryAgain { [weak self] in
             guard let self, self.generation == request else { return }
+            self.onRetry()
             self.load()
         }
+        let state = TextStateView(
+            title: nil, body: failure.explanation, actions: failure.mayHelpToRetry ? [action] : [],
+            appearance: DesignAppearance(pane.effectiveAppearance))
+        pane.showFailure(state)
+        onFailure(failure)
     }
 
     /// Release decrypted plaintext only after the native renderer no longer refers to the item.
@@ -197,7 +206,7 @@ package final class QuickLookSeriesWindowController: NSWindowController, NSWindo
         generation &+= 1
         tasks.cancelAll()
         clearPreview()
-        pane.update(.unavailable)
+        pane.update(.loading(showProgress: false))
         onClose(self)
     }
     /// Arrows page. Escape and Space close the series.
@@ -209,6 +218,7 @@ package final class QuickLookSeriesWindowController: NSWindowController, NSWindo
             guard event.keyCode == 53 || event.charactersIgnoringModifiers == " " else {
                 return false
             }
+            if event.keyCode != 53, window?.firstResponder is NSButton { return false }
             window?.performClose(nil)
         }
         return true

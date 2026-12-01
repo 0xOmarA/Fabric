@@ -12,8 +12,8 @@ package final class MentionsEndCell: NSTableCellView {
     private static let bottom: CGFloat = 4
     /// One line of ordinary history status.
     private static let lineHeight: CGFloat = 16
-    /// The inline AppKit command's usual measured height.
-    private static let retryHeight: CGFloat = 20
+    /// The inline recovery action's measured height.
+    private static let retryHeight: CGFloat = 22
     /// The cell padding inside the label's frame.
     private static let labelPadding: CGFloat = 4
 
@@ -22,10 +22,9 @@ package final class MentionsEndCell: NSTableCellView {
     /// A separate native action which the caller connects to the current history request.
     package let retry: NSButton
 
-    /// A passive status or a failure with a native retry button drawn as a link in `retryInk` on no plate, as the
-    /// transcript's inline fixes are (V2N-22: AppKit's grey inline pill read as a disabled control).
-    package init(line text: String, font: NSFont, ink: NSColor, retryTitle: String?, retryInk: NSColor = .linkColor) {
-        retry = NSButton(title: retryTitle ?? "", target: nil, action: nil)
+    /// A passive status or a failure with a compact recovery button.
+    package init(line text: String, font: NSFont, ink: NSColor, retryButton: NSButton?) {
+        retry = retryButton ?? NSButton(frame: .zero)
         super.init(frame: .zero)
         line.stringValue = text
         line.font = font
@@ -33,9 +32,7 @@ package final class MentionsEndCell: NSTableCellView {
         line.alignment = .center
         line.maximumNumberOfLines = 0
         line.lineBreakMode = .byWordWrapping
-        retry.isBordered = false
-        LinkButtonPresentation.setTitle(retryTitle ?? "", on: retry, font: font, ink: retryInk, alignment: .center)
-        retry.isHidden = retryTitle == nil
+        retry.isHidden = retryButton == nil
         addSubview(line)
         addSubview(retry)
     }
@@ -67,7 +64,7 @@ package final class MentionsEndCell: NSTableCellView {
         let height = Self.captionHeight(text: line.stringValue, font: line.font ?? .systemFont(ofSize: 12), width: bounds.width)
         let y = retry.isHidden ? bounds.midY - height / 2 : bounds.maxY - Self.top - height
         line.frame = CGRect(x: bounds.minX + inset, y: y, width: width, height: height)
-        let size = retry.fittingSize
-        retry.frame = CGRect(x: bounds.midX - size.width / 2, y: bounds.minY + Self.bottom, width: size.width, height: size.height)
+        let size = retry.intrinsicContentSize
+        retry.frame = CGRect(x: bounds.midX - size.width / 2, y: bounds.minY + Self.bottom, width: size.width, height: Self.retryHeight)
     }
 }

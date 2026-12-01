@@ -201,12 +201,12 @@ open class ToolbarSearchField: NSSearchField {
     /// The placeholder, kept to draw in the field's colours.
     private var placeholder = ""
 
-    /// Whether the field draws as the first row of the suggestions panel (DESIGN.md 3.6.8.2): no fill and no focus ring,
+    /// Whether the field draws as the first row of the suggestions panel (DESIGN.md 3.6.8.2): no fill,
     /// the panel's surface behind it, the query in `bodyText`, the placeholder, magnifier and cross in `metaText`, as
-    /// Slack's field reads once it has grown into its panel (`search/005`, `search/008`).
+    /// Slack's field reads once it has grown into its panel (`search/005`, `search/008`). The keyboard focus ring
+    /// stays on the editor while the highlighted suggestion moves independently.
     package var drawsAsPanelRow = false {
         didSet {
-            focusRingType = drawsAsPanelRow ? .none : .exterior
             applyColours()
         }
     }

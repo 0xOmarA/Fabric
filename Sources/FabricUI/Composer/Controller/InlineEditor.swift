@@ -95,6 +95,7 @@ package final class InlineEditor {
     /// another room or thread was shown): what it hands on goes there, and it may end again.
     package func reattach(to origin: ComposerController) {
         self.origin = origin
+        composer.textView.setTextSize(origin.textView.typography.pointSize)
         composer.window = origin.window
         ended = false
     }

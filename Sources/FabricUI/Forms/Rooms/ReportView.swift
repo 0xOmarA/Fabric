@@ -74,8 +74,14 @@ struct ReportView: View {
         } footer: {
             switch model.state {
             case .editing:
-                button(RoomCopy.cancel) { close() }.keyboardShortcut(.cancelAction)
-                button(RoomCopy.reportButton, kind: .primary, reach: .others) { model.send(reason: reason, choice: choice >= 0 ? choice : nil) }.keyboardShortcut(.defaultAction)
+                if model.submissionBlocked {
+                    button(FormsCopy.close, kind: .primary) { close() }.keyboardShortcut(.defaultAction)
+                } else {
+                    button(RoomCopy.cancel) { close() }.keyboardShortcut(.cancelAction)
+                    button(RoomCopy.reportButton, kind: .primary, reach: .others) {
+                        model.send(reason: reason, choice: choice >= 0 ? choice : nil)
+                    }.keyboardShortcut(.defaultAction)
+                }
             case .sending, .withdrawing:
                 EmptyView()
             case .sent:
@@ -87,7 +93,7 @@ struct ReportView: View {
                 button(RoomCopy.done, kind: .primary) { close() }.keyboardShortcut(.defaultAction)
             case .waiting:
                 button(RoomCopy.reportDontSend, reach: .others) { model.dontSend() }
-                button(FormsCopy.close, kind: .primary) { close() }.keyboardShortcut(.defaultAction)
+                button(RoomCopy.reportKeepSending, kind: .primary) { close() }.keyboardShortcut(.defaultAction)
             }
         }
     }

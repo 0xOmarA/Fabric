@@ -66,6 +66,7 @@ func statePushButton(_ action: StateAction, size: NSControl.ControlSize, appeara
     let button = NSButton(title: action.title, target: target, action: #selector(ClosureButtonTarget.run(_:)))
     button.bezelStyle = .push
     button.controlSize = size
+    button.font = (size == .small ? ContentButtonStyle.smallOutlined : .outlined).font
     if action.isDestructive {
         ContentStateView.recolourDestructiveButton(
             button, title: action.title, ink: FabricColor.color(.fixed(.destructive), contrast: ContrastSetting(appearance)))

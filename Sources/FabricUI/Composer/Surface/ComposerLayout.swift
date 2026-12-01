@@ -7,8 +7,7 @@ internal import FabricComponents
 /// to its box (a notice, the message replied to) and the formatting bar. Uploads are no band: Slack shows them in a pill
 /// above the box (`ComposerUploadPill`, `composer/020`).
 nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
-    /// The trust row: what the conversation says about the trust of the people in it: one line for the closable line about
-    /// devices their owners have not verified, else two or three.
+    /// The trust row wraps the full verification message at the available width.
     case trust(lines: Int)
     /// The notice row: one line, or two when its sentence wraps.
     case notice(lines: Int)
@@ -22,7 +21,7 @@ nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
     /// The band's height, its 1 pt rule under a context row included.
     package var height: CGFloat {
         switch self {
-        case .trust(let lines): ComposerNoticeBand.height(lines: min(lines, 3))
+        case .trust(let lines): ComposerNoticeBand.height(lines: lines)
         case .notice(let lines): ComposerNoticeBand.height(lines: min(lines, 2))
         case .reply: ComposerReplyMetrics.height
         case .formatting: ComposerLayout.formattingBarHeight

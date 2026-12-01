@@ -828,18 +828,16 @@ package final class CallViewController: NSViewController {
     private func stillEnded() {
         waitingToHide = false
         guard CallWindowMetrics.hidesIdleChrome(isExpanded: windowSize == .large, displaysVideo: content.layout == .video),
-            controlsShown, chromeFade == nil, !controlsHeld
+            controlsShown, chromeFade == nil, !controlsHeld, failureText == nil
         else {
             return
         }
         fadeOut()
     }
 
-    /// The views of the large window's chrome that fade: the bands, the title, the size button, the status pill and the
-    /// control row; a failure text keeps the title and its band, as it shows while the controls are hidden (3.25.5).
+    /// The views of the large window's chrome that fade together.
     private var fadingChrome: [NSView] {
-        let chrome: [NSView] = [controlBand, sizeButton, statusPill, row]
-        return failureText == nil ? chrome + [titleView, titleBand] : chrome
+        [controlBand, sizeButton, statusPill, row, titleView, titleBand]
     }
 
     /// The controls start to hide: they fade out over `standard` and then hide (3.25.4). They take no click from the
@@ -948,13 +946,16 @@ package final class CallViewController: NSViewController {
         show(content)
     }
 
-    /// Shows `text` for 3 s in the title, also while the large window's controls are hidden; a second failure within the
-    /// 3 s replaces the text and restarts them (3.25.5). Each failure is announced once.
+    /// Shows the failure beside the call controls and keeps the caller's title visible. Each failure is announced once.
     package func showFailure(_ text: String, afterTheEnd: Bool = false) {
         failureCount += 1
         let count = failureCount
         failureText = text
         failureAfterTheEnd = afterTheEnd
+        if content.layout != .ended {
+            endFade()
+            controlsShown = true
+        }
         if isViewLoaded {
             captions.crossfadeCaption(duration: MotionToken.quick.seconds)
             show(content)
@@ -1004,6 +1005,7 @@ package final class CallViewController: NSViewController {
         }
         failureText = nil
         failureAfterTheEnd = false
+        stir()
         if isViewLoaded {
             captions.crossfadeCaption(duration: MotionToken.quick.seconds)
             show(content)
@@ -1107,7 +1109,7 @@ package final class CallViewController: NSViewController {
         let chrome = !large || controlsShown
         stage.setAccessibilityLabel(CallStrings.windowTitle(with: name))
         let failure = ended && !failureAfterTheEnd ? nil : failureText
-        let titleFailure = content.layout == .audio ? nil : failure
+        let titleFailure = ended ? failure : nil
         let words =
             if let titleFailure {
                 titleFailure
@@ -1162,7 +1164,7 @@ package final class CallViewController: NSViewController {
         endedReason.isHidden = !ended
         endedAvatar.show(face)
         endedReason.stringValue = ended ? content.statusLine.text(name: name) : ""
-        let status = content.layout == .audio ? failure : nil
+        let status = ended ? nil : failure
         statusPill.show(status ?? content.statusLine.text(name: name))
         statusPill.isHidden = status == nil && (ended || !chrome || (large && content.held != nil))
         attachPictures(content)

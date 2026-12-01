@@ -108,8 +108,8 @@ struct CallWindowTests {
         #expect(stopRequests == [.setSharing(false, sharing.room)])
     }
 
-    /// A failure takes the video title even with the controls hidden, or the audio status line.
-    @Test func failureTextTakesTheNameCapsuleOrTheStatusLine() async throws {
+    /// A failure appears in the status of both call layouts with the title and controls visible.
+    @Test func failureTextKeepsCallIdentityAndControlsVisible() async throws {
         // Arrange
         let video = makeWindow(CallFacts.test(.connected(.good), media: .video, streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true)))
         let audio = makeWindow(CallFacts.test(.connected(.good), media: .voice, streams: CallMediaFacts(negotiated: Self.offered)))
@@ -122,15 +122,16 @@ struct CallWindowTests {
         audio.controller.showFailure("Couldn't share your screen")
 
         // Assert
-        #expect(video.controller.nameCapsuleText == "Couldn't share your screen" && video.controller.titleShown)
+        #expect(video.controller.nameCapsuleText.hasPrefix("Call with") && video.controller.titleShown)
+        #expect(video.controller.statusText == "Couldn't share your screen" && video.controller.controlsShown)
         #expect(audio.controller.statusText == "Couldn't share your screen")
         #expect(audio.controller.nameCapsuleText.hasPrefix("Call with"))
         #expect(audio.controller.content.layout == .audio && video.controller.content.layout == .video)
     }
 
-    /// A failure's words cross-fade into the title, also while the video controls are hidden (C-296): the caption's
+    /// A failure's words cross-fade into the status, including when the video controls were hidden: the caption's
     /// layer takes the quick fade the moment the failure shows. Fails if the words cut in outside any transition.
-    @Test func aFailureCrossFadesIntoTheTitle() async throws {
+    @Test func aFailureCrossFadesIntoTheStatus() async throws {
         // Arrange
         let video = makeWindow(CallFacts.test(.connected(.good), media: .video, streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true)))
         video.controller.loadViewIfNeeded()
@@ -151,7 +152,7 @@ struct CallWindowTests {
         #expect(before.isEmpty)
         #expect(after.count == 1, "\(after.count) caption fades over \(overlays.count) overlays")
         #expect(after.allSatisfy { $0.type == .fade && $0.duration == MotionToken.quick.seconds })
-        #expect(video.controller.nameCapsuleText == "Couldn't share your screen")
+        #expect(video.controller.statusText == "Couldn't share your screen")
     }
 
     /// Every view under `view`, depth first.

@@ -48,8 +48,12 @@ nonisolated package enum MediaViewerMetrics {
     static let playPressedStep: CGFloat = 0.3
     /// Side of the spinner and width of the warning glyph.
     static let spinnerSide: CGFloat = 32
-    /// Thickness of the preview's bottom-edge progress bar.
+    /// Thickness of the progress bar on the viewer's backdrop.
     package static let barHeight: CGFloat = 3
+    /// Standard bar measure.
+    static let loadingBarWidth: CGFloat = 120
+    /// Separation between the loading bar and its caption.
+    static let loadingLabelGap: CGFloat = 8
     /// Fraction of the track occupied by the indeterminate segment.
     static let progressSegment: CGFloat = 0.25
     /// Seconds per indeterminate progress sweep.

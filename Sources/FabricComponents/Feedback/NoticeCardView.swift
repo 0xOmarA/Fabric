@@ -232,8 +232,9 @@ open class NoticeCardView: NSView {
             x += button.frame.width + Metrics.actionGap
         }
         contentBottom = max(textBottom, actionControls.map(\.frame.maxY).max() ?? textBottom)
+        let closeY = besideText ? (((top + textBottom) - Metrics.closeSide) / 2).rounded() : Metrics.closeInset
         closeControl?.frame = CGRect(
-            x: bounds.width - Metrics.closeInset - Metrics.closeSide, y: Metrics.closeInset, width: Metrics.closeSide, height: Metrics.closeSide)
+            x: bounds.width - Metrics.closeInset - Metrics.closeSide, y: closeY, width: Metrics.closeSide, height: Metrics.closeSide)
         paint()
     }
 

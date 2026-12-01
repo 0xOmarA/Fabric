@@ -1463,7 +1463,23 @@ package final class TimelineRowView: TranscriptRowChrome {
         for element in elements {
             element.setAccessibilityParent(host)
         }
-        return children + elements
+        let parts = children + elements
+        guard case .poll(let poll)? = configuration?.item.content, !pollOptionButtons.isEmpty else {
+            return parts
+        }
+        pollAnswersGroup.setAccessibilityRole(poll.maxSelections > 1 ? .group : .radioGroup)
+        pollAnswersGroup.setAccessibilityLabel(L10n.a11yPoll(question: poll.question))
+        let grouped = pollAnswersGroup.gather(parts)
+        pollAnswersGroup.setAccessibilityParent(host)
+        return grouped ?? parts
+    }
+
+    /// Names the options by their question while preserving each native answer control.
+    private lazy var pollAnswersGroup = makePollAnswersGroup()
+
+    /// Looks up the visible controls whenever the row's accessible children are read.
+    private func makePollAnswersGroup() -> VoiceOverGroup {
+        VoiceOverGroup(role: .radioGroup, label: "", host: self) { [weak self] in self?.pollOptionButtons ?? [] }
     }
 
     /// What pressing the row's message does for an assistive application: Open on a picture, video, audio or file, as

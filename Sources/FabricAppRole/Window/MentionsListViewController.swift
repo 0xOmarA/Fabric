@@ -82,7 +82,7 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     /// The local retry, distinct from the server history footer's retry.
     package var localReadRetry: NSButton? { initialFailure?.retry ?? localFailure?.notice.retry }
     /// The first read's failure with no row listed, in the rows' place: the end line's cell, so it reads as a failed page
-    /// of older mentions does, the sentence centred with Try Again under it as a link (one look for every retry of the
+    /// of older mentions does, the sentence centred with a compact Try Again action (one look for every retry of the
     /// list); nil otherwise.
     package var initialFailure: MentionsEndCell? { firstFailure?.cell }
     /// The view holding `initialFailure` at the top of the pane.
@@ -435,12 +435,17 @@ package final class MentionsListViewController: NSViewController, FrameClient {
 
     /// The first read's failure as the end line draws a failed page, its Try Again reading the store again.
     private func makeFirstFailure() -> MentionsFailureState {
-        let cell = MentionsEndCell(
-            line: L10n.mentionsLocalReadFailed(), font: footerFont, ink: FabricColor.color(.metaText), retryTitle: L10n.mentionsOlderRetry(),
-            retryInk: FabricColor.color(.link))
-        cell.retry.target = self
-        cell.retry.action = #selector(retryLocalRead(_:))
+        let retry = recoveryButton(action: #selector(retryLocalRead(_:)))
+        let cell = MentionsEndCell(line: L10n.mentionsLocalReadFailed(), font: footerFont, ink: FabricColor.color(.metaText), retryButton: retry)
         return MentionsFailureState(cell: cell, font: footerFont)
+    }
+
+    /// Uses the shared compact recovery face for the initial read and later pages.
+    private func recoveryButton(action: Selector) -> ContentButton {
+        let button = ContentButton(title: L10n.mentionsOlderRetry(), style: .smallOutlined)
+        button.target = self
+        button.action = action
+        return button
     }
 
     /// The first read's Try Again: the store is read again.
@@ -548,12 +553,10 @@ extension MentionsListViewController: NSTableViewDataSource, NSTableViewDelegate
                 return nil
             }
             askForMore()
-            let end = MentionsEndCell(
+            let button = serverRetryAvailable ? recoveryButton(action: #selector(retryOlder(_:))) : nil
+            return MentionsEndCell(
                 line: line, font: footerFont, ink: FabricColor.color(.metaText),
-                retryTitle: serverRetryAvailable ? L10n.mentionsOlderRetry() : nil, retryInk: FabricColor.color(.link))
-            end.retry.target = self
-            end.retry.action = #selector(retryOlder(_:))
-            return end
+                retryButton: button)
         }
         // No cell view in front of the mention's row: AppKit then serves the row view itself as the row's cell, which
         // reads its sender, conversation and words through its press target, as the sidebar's rows do. A blank cell

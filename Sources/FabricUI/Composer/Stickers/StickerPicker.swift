@@ -101,8 +101,8 @@ package enum StickerTab: Equatable {
 /// was never put on screen (row B17, 2026-11-18), and a transient popover closes, losing the person's place, whenever
 /// the app loses focus. A click outside the card, or Escape, closes it choosing nothing. A strip of
 /// tabs (Recents, then one per pack), a search over every pack's stickers, the pack header, a grid of four columns,
-/// and a footer with the hovered or selected sticker's body and, in an encrypted conversation, the line saying pack
-/// images are not encrypted, which opens to say more. A click on a sticker, or Return or Space on the selected one,
+/// and a footer with the hovered or selected sticker's body. In an encrypted conversation the privacy disclosure
+/// follows the pack header. A click on a sticker, or Return or Space on the selected one,
 /// chooses it: the picker closes, then hands it on to be sent. Hovering, selecting, searching and switching tabs send
 /// nothing, and a click that only brings Fabric forward chooses nothing (`StickerCell.acceptsFirstMouse`).
 ///
@@ -654,13 +654,13 @@ package final class StickerPickerView: ComposerPickerCard {
         if let last = tabs.last {
             KeyViewLinkIsland.link(last, to: search)
         }
-        KeyViewLinkIsland.link(search, to: grid)
         if content.encrypted {
-            KeyViewLinkIsland.link(grid, to: encryptionLine)
-            KeyViewLinkIsland.link(encryptionLine, to: tabs.first)
+            KeyViewLinkIsland.link(search, to: encryptionLine)
+            KeyViewLinkIsland.link(encryptionLine, to: grid)
         } else {
-            KeyViewLinkIsland.link(grid, to: tabs.first)
+            KeyViewLinkIsland.link(search, to: grid)
         }
+        KeyViewLinkIsland.link(grid, to: tabs.first)
     }
 
     /// Shows `tab`: its stickers in the grid, its pack in the header.

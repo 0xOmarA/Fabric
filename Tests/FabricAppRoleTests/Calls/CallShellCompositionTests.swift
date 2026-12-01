@@ -84,7 +84,7 @@ struct CallShellCompositionTests {
         let enabledAgain = { controller.content.state(of: .screenShare)?.isEnabled == true && control.isEnabled }
         await open.scene.settle { controller.failureText != nil && enabledAgain() }
         let captureFailed = (
-            text: controller.content.layout == .audio ? controller.statusText : controller.nameCapsuleText, layout: controller.content.layout,
+            text: controller.statusText, layout: controller.content.layout,
             enabled: enabledAgain())
         let spoken = open.scene.announcements.spoken.filter { $0 == "Couldn't share your screen" }.count
         await calls.registry.hangUp(in: room)

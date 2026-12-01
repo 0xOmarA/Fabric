@@ -7,20 +7,21 @@ import Testing
 /// The neutral activity viewport shows the full empty state and fits the history status at minimum width.
 @MainActor
 struct MentionsListPaneGalleryTests {
-    /// The end line's Try Again after older mentions were refused reads as the one action it is: link ink on no plate, as
-    /// the transcript's inline fixes, not AppKit's grey inline pill, which read as disabled (V2N-22).
-    @Test func theOlderMentionsRetryIsALinkNotAGreyPill() {
+    /// The end line keeps the supplied compact action and its target fully below the reason.
+    @Test func theOlderMentionsRetryFitsItsOwnRow() {
         // Arrange
-        let footer = MentionsEndCell(line: "Older mentions couldn't be loaded from the server.", font: .systemFont(ofSize: 12), ink: .secondaryLabelColor, retryTitle: "Try Again")
-
-        let link = NSButton(title: "", target: nil, action: nil)
+        let retry = NSButton(title: "Try Again", target: nil, action: nil)
+        let footer = MentionsEndCell(line: "Older mentions couldn't be loaded from the server.", font: .systemFont(ofSize: 12), ink: .secondaryLabelColor,
+                                    retryButton: retry)
 
         // Act
-        LinkButtonPresentation.setTitle("Try Again", on: link, font: .systemFont(ofSize: 12), ink: .linkColor, alignment: .center)
+        let height = MentionsEndCell.height(forWidth: 200, text: footer.line.stringValue, font: .systemFont(ofSize: 12), showsRetry: true)
+        footer.frame = CGRect(x: 0, y: 0, width: 200, height: height)
+        footer.layoutSubtreeIfNeeded()
 
         // Assert
-        #expect(!footer.retry.isBordered)
-        #expect(footer.retry.attributedTitle == link.attributedTitle, "\(footer.retry.attributedTitle)")
+        #expect(footer.retry === retry && retry.isEnabled && !retry.isHidden)
+        #expect(retry.frame.height == 22 && retry.frame.maxY <= footer.line.frame.minY)
     }
 
     /// The empty state keeps the header, at sign and C38 spacing in the same viewport as the list.
@@ -178,7 +179,7 @@ struct MentionsListPaneGalleryTests {
         let font = NSFont.systemFont(ofSize: 12)
         let sentence = refused ? "Older mentions couldn't be loaded from the server." :
             "Older encrypted messages are checked for mentions once this Mac can read them."
-        let footer = MentionsEndCell(line: sentence, font: font, ink: ink, retryTitle: refused ? "Try Again" : nil)
+        let footer = MentionsEndCell(line: sentence, font: font, ink: ink, retryButton: refused ? NSButton(title: "Try Again", target: nil, action: nil) : nil)
         let footerHeight = MentionsEndCell.height(forWidth: size.width, text: sentence, font: font, showsRetry: refused)
         let fixture = MentionsSceneFixture(rows: [(card, 96), (footer, footerHeight)])
         defer { withExtendedLifetime(fixture) {} }
@@ -292,7 +293,7 @@ struct MentionsListPaneGalleryTests {
         let dark = appearance == .dark || appearance == .increasedDark
         let ink: NSColor = dark ? .white : .black
         let fill: NSColor = dark ? NSColor(white: 0.13, alpha: 1) : NSColor(white: 0.98, alpha: 1)
-        let footer = MentionsEndCell(line: sentence, font: font, ink: ink, retryTitle: refused ? "Try Again" : nil)
+        let footer = MentionsEndCell(line: sentence, font: font, ink: ink, retryButton: refused ? NSButton(title: "Try Again", target: nil, action: nil) : nil)
 
         // Act
         let height = MentionsEndCell.height(forWidth: width, text: sentence, font: font, showsRetry: refused)

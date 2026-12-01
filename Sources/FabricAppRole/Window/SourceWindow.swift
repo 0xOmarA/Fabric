@@ -70,7 +70,7 @@ package final class SourceWindowController: NSWindowController, NSWindowDelegate
         case .unreadable:
             showBody(ReferenceSourceStatusView(
                 text: text, font: FabricFont.font(.prefsDescription), waiting: false,
-                retry: (SetupCopy.tryAgain, { [weak self] in self?.retry?() })))
+                retry: (ContentButton(title: L10n.designTryAgain(), style: .smallOutlined), { [weak self] in self?.retry?() })))
         }
     }
 

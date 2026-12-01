@@ -141,6 +141,8 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
     /// Shows `draft`: the pull-down's checks, and a field per choice with its placeholder and remove button.
     package func show(_ draft: ComposerPollDraft) {
         self.draft = draft
+        let count = draft.choices.count { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        title.stringValue = count > 1 ? L10n.pollEditorChoiceCount(count: count) : L10n.pollEditorTitle()
         rebuildOptions()
         while fields.count < draft.choices.count {
             let field = ComposerPollChoiceField(fill: FabricColor.color(.tileFill), focusInk: FabricColor.color(.link))

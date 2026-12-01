@@ -24,7 +24,7 @@ final class ComposerInlineCode: NSObject, NSTextContentStorageDelegate {
     static let lineAdvance = topPadding + bottomPadding + 2 * (border + clearance)
 
     /// The field's fonts and paragraph styles.
-    private let typography: ComposerTypography
+    var typography: ComposerTypography
 
     /// Supplies padded layout using the field's current typography.
     init(typography: ComposerTypography) {

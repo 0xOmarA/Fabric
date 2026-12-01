@@ -57,7 +57,7 @@ struct ComposerTrustRowTests {
         #expect(row.sentence.accessibilityRole() == .staticText)
         #expect(row.sentence.toolTip == "Those devices can't read what you send here. Only their owners can verify them.")
         #expect(row.sentence.accessibilityHelp() == row.sentence.toolTip)
-        #expect(row.sentence.maximumNumberOfLines == 1)
+        #expect(row.sentence.maximumNumberOfLines == 0)
         #expect(row.frame.height == 36)
         #expect(!surface.trustReview.isHidden)
         #expect(surface.trustReview.title == "Show Devices…")
@@ -131,8 +131,7 @@ struct ComposerTrustRowTests {
     }
 
     /// The line about this Mac at the narrowest composer (the critic's A124): it wraps instead of being cut, every word of
-    /// it shows, and its link and close sit beside its first line; the closable line about unverified devices still takes
-    /// one line.
+    /// it shows, and the link and close move together to a second row when the text would otherwise be squeezed.
     @Test func theUnverifiedMacLineWrapsWholeAtTheNarrowestWidth() {
         // Arrange
         let fixture = ComposerControllerFixture()
@@ -151,7 +150,7 @@ struct ComposerTrustRowTests {
         #expect(row.sentence.frame.height >= needed.rounded(.down))
         #expect(row.sentence.lineBreakMode == .byWordWrapping)
         #expect(abs(surface.trustClose.frame.midY - surface.trustReview.frame.midY) <= 4)
-        #expect(surface.trustClose.frame.minY < row.sentence.frame.midY)
+        #expect(surface.trustClose.frame.minY >= row.sentence.frame.maxY)
     }
 
     /// Review Devices sits on the first line of a wrapped trust notice.

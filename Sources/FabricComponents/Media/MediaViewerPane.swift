@@ -97,8 +97,10 @@ open class MediaViewerPane: NSView {
     private var autoplays: Bool?
     /// The host starts or stops one run and tracks when it finishes.
     package var onAnimationToggle: () -> Void = {}
-    /// The loading bar along the picture's bottom edge.
+    /// The loading bar over the viewer's backdrop.
     package let progressBar = MediaViewerProgressBar()
+    /// The visible name of the progress shown while the preview is retained.
+    private let loadingLabel = NSTextField(labelWithString: "")
     /// The indicator while there is nothing to show yet.
     package let spinner = NSProgressIndicator()
     /// The failure veil over a retained preview.
@@ -207,7 +209,7 @@ open class MediaViewerPane: NSView {
         identifier = NSUserInterfaceItemIdentifier("fabric.design.media-viewer")
         buildHeader(fonts)
         buildControls()
-        buildPicture(loadingTitle)
+        buildPicture(loadingTitle, font: fonts.secondary)
         buildFailure(
             fonts, symbol: symbol("exclamationmark.triangle", MediaViewerMetrics.failureGlyph, .regular))
         setAccessibilityElement(true)
@@ -426,6 +428,7 @@ open class MediaViewerPane: NSView {
             setFailureHidden(false)
             retry.isHidden = !canRetry
         }
+        loadingLabel.isHidden = progressBar.isHidden
         let loaded = phase == .shown
         saveButton.isEnabled = loaded || saveWithoutPreview
         copyButton.isEnabled = loaded
@@ -511,6 +514,7 @@ open class MediaViewerPane: NSView {
         failureTitle.textColor = ink
         failureReason.textColor = colours.secondaryText
         failureSymbol.contentTintColor = colours.secondaryText
+        loadingLabel.textColor = colours.secondaryText
         failureDim.colour = colours.failureVeil
         progressBar.apply(track: colours.progressTrack, fill: ink)
         let playFill = colours.playFill
@@ -559,7 +563,15 @@ open class MediaViewerPane: NSView {
         let playInset = MediaViewerMetrics.playInset
         let playSide = MediaViewerMetrics.playSide
         playButton.frame = CGRect(x: shown.maxX - playInset - playSide, y: shown.maxY - playInset - playSide, width: playSide, height: playSide)
-        progressBar.frame = CGRect(x: shown.minX, y: shown.maxY - MediaViewerMetrics.barHeight, width: shown.width, height: MediaViewerMetrics.barHeight)
+        let gap = MediaViewerMetrics.loadingLabelGap
+        let barWidth = min(MediaViewerMetrics.loadingBarWidth, area.width / 3)
+        let labelMeasure = loadingLabel.attributedStringValue.size().width.rounded(.up) + gap
+        let labelWidth = min(labelMeasure, max(area.width - barWidth - gap, 0))
+        let x = area.midX - (labelWidth + gap + barWidth) / 2
+        let middle = area.maxY + (MediaViewerMetrics.footRoom - MediaViewerMetrics.inset - MediaViewerMetrics.controlSide) / 2
+        loadingLabel.frame = CGRect(x: x, y: middle - MediaViewerMetrics.subtitleLine / 2, width: labelWidth, height: MediaViewerMetrics.subtitleLine)
+        progressBar.frame = CGRect(
+            x: loadingLabel.frame.maxX + gap, y: middle - MediaViewerMetrics.barHeight / 2, width: barWidth, height: MediaViewerMetrics.barHeight)
         let spinnerSide = MediaViewerMetrics.spinnerSide
         spinner.frame = CGRect(x: area.midX - spinnerSide / 2, y: area.midY - spinnerSide / 2, width: spinnerSide, height: spinnerSide)
         placeFailure(in: area)
@@ -627,7 +639,7 @@ open class MediaViewerPane: NSView {
 
     /// The buttons whose bezel is glass, with the shape it takes.
     private var glassButtons: [(ActionButtonView, NSControl.BorderShape)] {
-        [(moreButton, .circle), (closeButton, .circle), (previousButton, .circle), (nextButton, .circle), (retryButton, .capsule)]
+        [(moreButton, .circle), (closeButton, .circle), (previousButton, .circle), (nextButton, .circle)]
     }
 
     /// Gives every glass control the form `transparency` asks for: the glass bezel, or none over an opaque shape.
@@ -652,9 +664,10 @@ open class MediaViewerPane: NSView {
                 continue
             }
             let radius = min(view.bounds.width, view.bounds.height) / 2
-            layer.backgroundColor = reduced ? colours.opaqueGlass.cgColor : nil
-            layer.cornerRadius = reduced ? radius : 0
-            placeEdge(view, radius, reduced ? colours.glassEdge : nil)
+            let opaque = reduced || view === retryButton
+            layer.backgroundColor = opaque ? colours.opaqueGlass.cgColor : nil
+            layer.cornerRadius = opaque ? radius : 0
+            placeEdge(view, radius, opaque ? colours.glassEdge : nil)
         }
     }
 
@@ -811,7 +824,7 @@ open class MediaViewerPane: NSView {
     }
 
     /// The picture, its bar and the indicator.
-    private func buildPicture(_ loadingTitle: String) {
+    private func buildPicture(_ loadingTitle: String, font: NSFont) {
         picture.onBackgroundPress = { [weak self] in self?.mouseDown(with: $0) }
         picture.onBackgroundRelease = { [weak self] in self?.mouseUp(with: $0) }
         picture.imageView.panReleaseCursor = { [weak self] in self?.panReleaseCursor(at: $0) ?? .arrow }
@@ -824,6 +837,12 @@ open class MediaViewerPane: NSView {
         spinner.isDisplayedWhenStopped = false
         spinner.setAccessibilityLabel(loadingTitle)
         progressBar.setAccessibilityLabel(loadingTitle)
+        loadingLabel.stringValue = loadingTitle
+        loadingLabel.font = font
+        loadingLabel.lineBreakMode = .byTruncatingTail
+        loadingLabel.setAccessibilityElement(false)
+        loadingLabel.cell?.setAccessibilityElement(false)
+        loadingLabel.isHidden = true
         addSubview(picture)
         // A layer of its own from the start, so the original replacing the preview crossfades whether or not the
         // window has drawn yet.
@@ -834,6 +853,7 @@ open class MediaViewerPane: NSView {
         playButton.action = #selector(playClicked(_:))
         addSubview(playButton)
         addSubview(progressBar)
+        addSubview(loadingLabel)
         addSubview(spinner)
         addSubview(paging)
         addSubview(zoomControls)
@@ -853,8 +873,8 @@ open class MediaViewerPane: NSView {
         failureReason.cell?.wraps = true
         retry.identifier = NSUserInterfaceItemIdentifier("fabric.design.media-viewer-retry")
         retry.spacing = 0
-        retryButton.bezelStyle = .glass
-        retryButton.borderShape = .capsule
+        retryButton.isBordered = false
+        retryButton.font = fonts.secondary
         retryButton.controlSize = .large
         retryButton.title = controlTitle(.tryAgain)
         Self.label(retryButton, retryButton.title)

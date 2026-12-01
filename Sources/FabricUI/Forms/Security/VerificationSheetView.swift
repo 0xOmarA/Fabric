@@ -214,7 +214,7 @@ struct VerificationSheetView: View {
                 button(VerificationCopy.scan, style: .outlined) { model.openCamera() }
             }
             if choices.canCompare {
-                button(VerificationCopy.compare, style: .outlined, reach: .others) { model.perform(.startSas) }
+                button(VerificationCopy.compare, style: .green, reach: .others) { model.perform(.startSas) }
             }
         case .comparing:
             button(VerificationCopy.mismatch, style: .outlined, reach: .others) { model.perform(.rejectSas) }

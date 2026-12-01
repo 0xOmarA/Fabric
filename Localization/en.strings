@@ -2945,6 +2945,18 @@
 /* Accessibility label and tooltip of the composer's emoji button. */
 "composerEmoji" = "Emoji";
 
+/* VoiceOver label of the mention suggestions table in the composer. */
+"autocompletePeopleSuggestions" = "People suggestions";
+
+/* VoiceOver label of the conversation suggestions table in the composer. */
+"autocompleteRoomSuggestions" = "Conversation suggestions";
+
+/* VoiceOver label of the emoji suggestions table in the composer. */
+"autocompleteEmojiSuggestions" = "Emoji suggestions";
+
+/* VoiceOver label of the command suggestions table in the composer. */
+"autocompleteCommandSuggestions" = "Command suggestions";
+
 /* Accessibility label of the emoji picker that the composer's Emoji button opens. */
 "emojiPickerLabel" = "Emoji picker";
 
@@ -3543,7 +3555,7 @@
 "timelineSending" = "Sending…";
 
 /* The line under a message waiting in the conversation's queue behind a message that was not sent: it goes only once that one is sent or deleted. */
-"timelineWaitingBehindNotSent" = "Waiting for the messages above that weren't sent. Send or delete them first.";
+"timelineWaitingBehindNotSent" = "Waiting for the unsent messages above. Open each one to see its options.";
 
 /* Delivery row of the More actions menu on the account's own message once its server accepted it, before the conversation shows the placed message (owner 2026-11-08). */
 "timelineDelivered" = "Delivered";
@@ -5527,13 +5539,13 @@
 "searchPageNothingHint" = "You may want to try using different keywords, checking for typos, or adjusting filters.";
 
 /* Title of an empty results page while older history is still downloading. */
-"searchPageNothingYet" = "Nothing turned up yet.";
+"searchPageNothingYet" = "No matches so far";
 
-/* Sentence under the title of an empty results page while older history is still downloading. */
-"searchPageNothingYetHint" = "More results will appear as older messages finish downloading.";
+/* Progress in the From, With, or Mentions filter picker. */
+"searchPageLookingUpPeople" = "Looking up people…";
 
-/* Sentence under the title of an empty results page while search is still preparing this Mac's messages (C-399). */
-"searchPageNothingYetPreparingHint" = "More results will appear as Fabric finishes preparing search.";
+/* Progress in the In filter picker. */
+"searchPageLookingUpConversations" = "Looking up conversations…";
 
 /* Results page when a person filter names nobody (S7). */
 /* @args name:user */
@@ -5545,7 +5557,7 @@
 
 /* Results page when a date filter cannot be read (S7). */
 /* @args value:user */
-"searchPageUnreadableDate" = "Can't read the date “%1$@”";
+"searchPageUnreadableDate" = "Can't read “%1$@”. Use YYYY-MM-DD.";
 
 /* Placeholder of the From popover's search field on the results page. */
 "searchPageFromPlaceholder" = "e.g. Ava Chen";
@@ -5832,7 +5844,7 @@
 
 /* One-line notice of the search suggestions: the date of a date filter cannot be read. */
 /* @args date:user */
-"searchUnreadableDate" = "Can't read the date “%1$@”";
+"searchUnreadableDate" = "Can't read “%1$@”. Use YYYY-MM-DD.";
 
 /* One-line notice of the search suggestions: the name in a person filter names several people. */
 /* @args name:user */
@@ -5938,7 +5950,7 @@
 "designToastLinkCopied" = "Link copied";
 
 /* The toast after a code block's copy button (DESIGN.md C70). */
-"designToastCopied" = "Copied";
+"designToastCopied" = "Code copied";
 
 /* The toast after Forward… to another conversation, naming the destination (DESIGN.md C70). */
 /* @args destination:text */
@@ -6340,7 +6352,7 @@
 "detailsShowMore" = "Show more";
 
 /* The action that asks the server again after it did not answer. */
-"detailsTryAgain" = "Try again";
+"detailsTryAgain" = "Try Again";
 
 /* Title of the space details page that adds the user's conversations to the space. */
 "detailsAddConversationsPage" = "Add conversations";
@@ -6918,8 +6930,8 @@
 /* Line under New Message's To row when Start Chat is pressed with no one chosen. */
 "newMessageNobodyChosen" = "Choose who to write to by name or Matrix ID.";
 
-/* Line under New Message's To row when Start Chat is pressed while a grey chip finds no one. */
-"newMessageUnknownChosen" = "A name in To: finds no one. Remove it, or type the person's full Matrix ID.";
+/* Line under New Message's To row when a recipient cannot be found. */
+"newMessageUnknownChosen" = "Remove the marked recipient or enter their full Matrix ID, such as @alex:example.org.";
 
 /* Accessibility label of a people suggestion: the person's name, then their Matrix ID. */
 /* @args name:user, userID:text */
@@ -7438,6 +7450,10 @@
 
 /* The title at the top of the poll editor in the message box. */
 "pollEditorTitle" = "Poll";
+
+/* The poll editor's heading while two or more choices have been entered. */
+/* @args count:int */
+"pollEditorChoiceCount" = "Poll · %1$d choices";
 
 /* Label and tooltip of the poll editor's ✕, which cancels the poll and gives the message box back. */
 "pollEditorCancel" = "Cancel Poll";

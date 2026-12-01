@@ -134,7 +134,7 @@ struct ComposerFieldGalleryTests {
         // Assert
         #expect(bitmap.pixelsHigh == 330)
         #expect(list.frame == CGRect(x: 0, y: 36, width: 320, height: viewport))
-        #expect(viewport == ComposerPollChoiceList.contentHeight(fields: 2) + ComposerPollChoiceList.fieldGap + ComposerPollChoiceList.fieldHeight / 2)
+        #expect(viewport == ComposerPollChoiceList.contentHeight(fields: 2))
         #expect(list.choices.frame.height == 754)
         #expect(standardViewport == 146)
         #expect(list.hasVerticalScroller)
@@ -277,7 +277,7 @@ struct ComposerFieldGalleryTests {
         #expect(waiting.pixelsWide == 120 && delivered.pixelsHigh == 120)
         #expect(before.0 && !before.1 && !after.0 && after.1)
         #expect(chip.lengthBadge.frame.origin.x == 4 && chip.lengthBadge.frame.height == 16)
-        #expect(chip.remove.frame == CGRect(x: 46, y: -6, width: 20, height: 20))
+        #expect(chip.remove.frame == CGRect(x: 36, y: 4, width: 20, height: 20))
         #expect(visibleLimit && chip.bounds.contains(warningFrame))
         #expect(!refusedShowsDuration && chip.showsLength)
         #expect(chip.accessibilityLabel() == "Video")
@@ -590,7 +590,7 @@ struct ComposerFieldGalleryTests {
         #expect(ComposerStickerPlacement.columns(for: frames.grid.width) == 3)
         #expect(frames.grid.height == 152 && frames.searchBox.minY == 38)
         #expect(frames.disclosure.maxY == frames.explanation.minY && frames.explanation.height > 0)
-        #expect(frames.explanation.maxY == card.bounds.maxY && frames.document.height == 160)
+        #expect(frames.explanation.maxY == frames.grid.minY && frames.document.height == 160)
     }
 
     /// The emoji chooser fits the search, category underline and six native tone actions.

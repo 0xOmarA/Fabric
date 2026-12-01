@@ -45,7 +45,7 @@ extension TimelineViewController {
         if let previous, previous != item {
             remeasure(previous)
         }
-        applyInlineEditHeight(pinned: pinned, animated: true)
+        applyInlineEditHeight(pinned: pinned)
         cover.enter(fromWindow: source, motion: inlineEditMotion)
         return true
     }
@@ -164,16 +164,11 @@ extension TimelineViewController {
 
     /// Gives the edited row the editor's height, keeps a list that was `pinned` to the newest message pinned, places the
     /// editor and scrolls the row into view.
-    private func applyInlineEditHeight(pinned: Bool, animated: Bool = false) {
+    private func applyInlineEditHeight(pinned: Bool) {
         guard let item = inlineEdit?.item, let height = measuredInlineEditorHeight(of: item), let index = index(of: item) else {
             return
         }
-        let start = rowMeasurements[item]?.height ?? table.rect(ofRow: index).height
-        if animated {
-            changeInlineEditHeight(of: item, from: start, to: height, pinned: pinned, revealsEditor: true)
-        } else {
-            placeInlineEditHeight(height, at: index, pinned: pinned, revealsEditor: true)
-        }
+        placeInlineEditHeight(height, at: index, pinned: pinned, revealsEditor: true)
     }
 
     /// Advances actual table geometry, so neighboring rows and pointer targets move together.

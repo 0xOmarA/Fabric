@@ -212,9 +212,9 @@ package final class ComposerPlaceholderLabel: NSTextField {
     }
 
     /// Aligns the placeholder's ink with the native text container.
-    package func place(over editor: CGRect) {
+    package func place(over editor: CGRect, lineHeight: CGFloat = ComposerFieldMetrics.lineHeight) {
         let inset = ComposerFieldMetrics.placeholderInset
-        frame = CGRect(x: editor.minX - inset, y: editor.minY, width: editor.width + 2 * inset, height: ComposerFieldMetrics.lineHeight)
+        frame = CGRect(x: editor.minX - inset, y: editor.minY, width: editor.width + 2 * inset, height: min(editor.height, lineHeight))
     }
 
     /// Clicks pass through to the editor.

@@ -168,7 +168,7 @@ final class AutocompleteController {
         let footerHeight = footer.map { SuggestionFooter.height(of: $0, width: SuggestionPlacement.panelWidth(commands: commands, composer: composer)) } ?? 0
         let placement = SuggestionPlacement(caret: anchor(), composer: composer, rows: results.count, sections: AutocompletePopup.sectionCount(in: results), commands: commands, footerHeight: footerHeight)
         popup.images = view.emoteImages
-        popup.show(results, typed: query?.text ?? "", selected: selection, at: placement, footer: footer)
+        popup.show(results, typed: query?.text ?? "", selected: selection, at: placement, footer: footer, kind: query?.kind)
     }
 
     /// Moves the selection, wrapping around.

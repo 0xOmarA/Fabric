@@ -180,7 +180,10 @@ struct PollKeyboardTests {
         let singleRead = read(single)
         let multipleRead = read(multiple)
         let hiddenRead = read(hidden)
-        let children = single.row.accessibilityChildren()?.count ?? 0
+        let answers = single.row.accessibilityChildren()?.compactMap { $0 as? VoiceOverGroup }.first
+        let answerCount = answers?.accessibilityChildren()?.count
+        let answerGroupRole = answers?.accessibilityRole()
+        let answerGroupLabel = answers?.accessibilityLabel()
         [single, multiple, hidden].forEach { $0.window.close() }
 
         // Assert
@@ -191,7 +194,8 @@ struct PollKeyboardTests {
             ])
         #expect(multipleRead.map { $0.split(separator: "|").prefix(3).joined(separator: "|") } == ["AXCheckBox|Tuesday|1", "AXCheckBox|Wednesday|1", "AXCheckBox|Thursday|0"])
         #expect(hiddenRead == ["AXRadioButton|Tuesday|0|-", "AXRadioButton|Wednesday|1|-", "AXRadioButton|Thursday|0|-"])
-        #expect(children >= 3)
+        #expect(answerCount == 3 && answerGroupRole == .radioGroup)
+        #expect(answerGroupLabel?.isEmpty == false)
     }
 
     /// An ended poll's answers are not controls, Tab from it moves on as usual, and its label says the winner.

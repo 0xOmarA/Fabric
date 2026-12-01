@@ -1,5 +1,6 @@
 internal import FabricRichText
 package import FabricComponents
+internal import FabricStrings
 internal import FabricTextLayout
 package import AppKit
 package import FabricCore
@@ -131,8 +132,19 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
 
     /// Shows `suggestions` for the typed text `typed` with `selected` chosen, at `placement` (screen coordinates) when one
     /// is known.
-    package func show(_ suggestions: [AutocompleteSuggestion], typed: String, selected: Int, at placement: SuggestionPlacement, footer: String? = nil) {
+    package func show(
+        _ suggestions: [AutocompleteSuggestion], typed: String, selected: Int, at placement: SuggestionPlacement,
+        footer: String? = nil, kind: AutocompleteKind? = nil
+    ) {
         let sameRows = self.suggestions == suggestions
+        let label = switch kind {
+        case .member: L10n.autocompletePeopleSuggestions()
+        case .room: L10n.autocompleteRoomSuggestions()
+        case .emoji: L10n.autocompleteEmojiSuggestions()
+        case .command: L10n.autocompleteCommandSuggestions()
+        case nil: L10n.searchPageSuggestions()
+        }
+        table.setAccessibilityLabel(label)
         let wantedImages: Set<MxcUri> = Set(suggestions.compactMap { suggestion in
             if case .packImage(let source) = suggestion.leading { return source }
             return nil

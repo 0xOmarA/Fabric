@@ -75,7 +75,7 @@ package final class ManagePacksViewController: NSViewController {
     /// The C67 empty list card surrounds the original explanation.
     package let emptyCard = FormSurfaceView(fill: .cardBackground, edge: .hairline, radius: FabricMetric[.searchCardRadius])
     /// The dialog's default Done action.
-    package let done = FormKit.dialogFilledButton(L10n.managePacksDone(), style: .green)
+    package let done = FormKit.dialogButton(L10n.managePacksDone(), style: .green)
     /// Describes a refused removal or a local read we cannot complete.
     package let feedback = ComposerPickerText.label(
         font: FabricFont.font(size: ComposerPickerText.titleSize, weight: .regular, design: .standard), ink: FabricColor.color(.metaText), wrapping: true)

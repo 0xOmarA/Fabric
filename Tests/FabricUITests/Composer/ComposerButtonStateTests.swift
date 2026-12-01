@@ -148,8 +148,8 @@ struct ComposerButtonStateTests {
         #expect(after == 0)
     }
 
-    /// The chip keeps its entire 20 pt Remove target when the pointer crosses either 6 pt overhang.
-    @Test func chipRemoveKeepsItsHitTargetThroughBothOverhangs() throws {
+    /// The chip reveals a complete 20 pt Remove target when the pointer reaches it.
+    @Test func chipRemoveKeepsItsHitTargetWithinTheChip() throws {
         // Arrange
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -160,9 +160,10 @@ struct ComposerButtonStateTests {
         content.addSubview(chip)
         chip.layoutSubtreeIfNeeded()
         let inside = chip.convert(NSPoint(x: chip.bounds.midX, y: chip.bounds.midY), to: nil)
-        let top = chip.convert(NSPoint(x: chip.remove.frame.midX, y: -3), to: nil)
-        let end = chip.convert(NSPoint(x: chip.bounds.maxX + 3, y: chip.remove.frame.midY), to: nil)
-        let corner = chip.convert(NSPoint(x: chip.bounds.maxX + 3, y: -3), to: nil)
+        let remove = chip.remove.frame
+        let top = chip.convert(NSPoint(x: remove.midX, y: remove.minY + 1), to: nil)
+        let end = chip.convert(NSPoint(x: remove.maxX - 1, y: remove.midY), to: nil)
+        let corner = chip.convert(NSPoint(x: remove.maxX - 1, y: remove.minY + 1), to: nil)
         let enter = try Self.hoverEvent(at: inside)
         let topMove = try Self.hoverEvent(at: top)
         let endMove = try Self.hoverEvent(at: end)
@@ -184,6 +185,7 @@ struct ComposerButtonStateTests {
 
         // Assert
         #expect(!hidden)
+        #expect(chip.bounds.contains(remove))
         #expect(chip.remove.frame.size == CGSize(width: 20, height: 20))
         #expect(atTop && atEnd && atCorner)
         #expect(left == 0)

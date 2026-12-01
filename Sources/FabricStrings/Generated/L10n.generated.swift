@@ -2788,6 +2788,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Accessibility label and tooltip of the composer's emoji button.
     case composerEmoji
 
+    /// VoiceOver label of the mention suggestions table in the composer.
+    case autocompletePeopleSuggestions
+
+    /// VoiceOver label of the conversation suggestions table in the composer.
+    case autocompleteRoomSuggestions
+
+    /// VoiceOver label of the emoji suggestions table in the composer.
+    case autocompleteEmojiSuggestions
+
+    /// VoiceOver label of the command suggestions table in the composer.
+    case autocompleteCommandSuggestions
+
     /// Accessibility label of the emoji picker that the composer's Emoji button opens.
     case emojiPickerLabel
 
@@ -5139,11 +5151,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Title of an empty results page while older history is still downloading.
     case searchPageNothingYet
 
-    /// Sentence under the title of an empty results page while older history is still downloading.
-    case searchPageNothingYetHint
+    /// Progress in the From, With, or Mentions filter picker.
+    case searchPageLookingUpPeople
 
-    /// Sentence under the title of an empty results page while search is still preparing this Mac's messages (C-399).
-    case searchPageNothingYetPreparingHint
+    /// Progress in the In filter picker.
+    case searchPageLookingUpConversations
 
     /// Results page when a person filter names nobody (S7).
     case searchPageNoPerson
@@ -6441,7 +6453,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Line under New Message's To row when Start Chat is pressed with no one chosen.
     case newMessageNobodyChosen
 
-    /// Line under New Message's To row when Start Chat is pressed while a grey chip finds no one.
+    /// Line under New Message's To row when a recipient cannot be found.
     case newMessageUnknownChosen
 
     /// Accessibility label of a people suggestion: the person's name, then their Matrix ID.
@@ -6935,6 +6947,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The title at the top of the poll editor in the message box.
     case pollEditorTitle
+
+    /// The poll editor's heading while two or more choices have been entered.
+    case pollEditorChoiceCount
 
     /// Label and tooltip of the poll editor's ✕, which cancels the poll and gives the message box back.
     case pollEditorCancel
@@ -12092,6 +12107,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Emoji"),
             ])
+        case .autocompletePeopleSuggestions:
+            return L10nTemplate(segments: [
+                .literal("People suggestions"),
+            ])
+        case .autocompleteRoomSuggestions:
+            return L10nTemplate(segments: [
+                .literal("Conversation suggestions"),
+            ])
+        case .autocompleteEmojiSuggestions:
+            return L10nTemplate(segments: [
+                .literal("Emoji suggestions"),
+            ])
+        case .autocompleteCommandSuggestions:
+            return L10nTemplate(segments: [
+                .literal("Command suggestions"),
+            ])
         case .emojiPickerLabel:
             return L10nTemplate(segments: [
                 .literal("Emoji picker"),
@@ -12912,7 +12943,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .timelineWaitingBehindNotSent:
             return L10nTemplate(segments: [
-                .literal("Waiting for the messages above that weren't sent. Send or delete them first."),
+                .literal("Waiting for the unsent messages above. Open each one to see its options."),
             ])
         case .timelineDelivered:
             return L10nTemplate(segments: [
@@ -15623,15 +15654,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .searchPageNothingYet:
             return L10nTemplate(segments: [
-                .literal("Nothing turned up yet."),
+                .literal("No matches so far"),
             ])
-        case .searchPageNothingYetHint:
+        case .searchPageLookingUpPeople:
             return L10nTemplate(segments: [
-                .literal("More results will appear as older messages finish downloading."),
+                .literal("Looking up people…"),
             ])
-        case .searchPageNothingYetPreparingHint:
+        case .searchPageLookingUpConversations:
             return L10nTemplate(segments: [
-                .literal("More results will appear as Fabric finishes preparing search."),
+                .literal("Looking up conversations…"),
             ])
         case .searchPageNoPerson:
             return L10nTemplate(segments: [
@@ -15647,9 +15678,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .searchPageUnreadableDate:
             return L10nTemplate(segments: [
-                .literal("Can't read the date “"),
+                .literal("Can't read “"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal("”"),
+                .literal("”. Use YYYY-MM-DD."),
             ])
         case .searchPageFromPlaceholder:
             return L10nTemplate(segments: [
@@ -16029,9 +16060,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .searchUnreadableDate:
             return L10nTemplate(segments: [
-                .literal("Can't read the date “"),
+                .literal("Can't read “"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal("”"),
+                .literal("”. Use YYYY-MM-DD."),
             ])
         case .searchSeveralPeople:
             return L10nTemplate(segments: [
@@ -16175,7 +16206,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .designToastCopied:
             return L10nTemplate(segments: [
-                .literal("Copied"),
+                .literal("Code copied"),
             ])
         case .designToastForwarded:
             return L10nTemplate(segments: [
@@ -16726,7 +16757,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsTryAgain:
             return L10nTemplate(segments: [
-                .literal("Try again"),
+                .literal("Try Again"),
             ])
         case .detailsAddConversationsPage:
             return L10nTemplate(segments: [
@@ -17535,7 +17566,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .newMessageUnknownChosen:
             return L10nTemplate(segments: [
-                .literal("A name in To: finds no one. Remove it, or type the person's full Matrix ID."),
+                .literal("Remove the marked recipient or enter their full Matrix ID, such as @alex:example.org."),
             ])
         case .peopleSuggestionSpoken:
             return L10nTemplate(segments: [
@@ -18248,6 +18279,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .pollEditorTitle:
             return L10nTemplate(segments: [
                 .literal("Poll"),
+            ])
+        case .pollEditorChoiceCount:
+            return L10nTemplate(segments: [
+                .literal("Poll · "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" choices"),
             ])
         case .pollEditorCancel:
             return L10nTemplate(segments: [
@@ -27990,6 +28027,38 @@ package enum L10n {
         resolver.render(.composerEmoji, arguments: [])
     }
 
+    /// VoiceOver label of the mention suggestions table in the composer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func autocompletePeopleSuggestions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.autocompletePeopleSuggestions, arguments: [])
+    }
+
+    /// VoiceOver label of the conversation suggestions table in the composer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func autocompleteRoomSuggestions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.autocompleteRoomSuggestions, arguments: [])
+    }
+
+    /// VoiceOver label of the emoji suggestions table in the composer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func autocompleteEmojiSuggestions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.autocompleteEmojiSuggestions, arguments: [])
+    }
+
+    /// VoiceOver label of the command suggestions table in the composer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func autocompleteCommandSuggestions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.autocompleteCommandSuggestions, arguments: [])
+    }
+
     /// Accessibility label of the emoji picker that the composer's Emoji button opens.
     ///
     /// - Parameters:
@@ -34560,20 +34629,20 @@ package enum L10n {
         resolver.render(.searchPageNothingYet, arguments: [])
     }
 
-    /// Sentence under the title of an empty results page while older history is still downloading.
+    /// Progress in the From, With, or Mentions filter picker.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func searchPageNothingYetHint(resolver: L10nResolver = .main) -> String {
-        resolver.render(.searchPageNothingYetHint, arguments: [])
+    package static func searchPageLookingUpPeople(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageLookingUpPeople, arguments: [])
     }
 
-    /// Sentence under the title of an empty results page while search is still preparing this Mac's messages (C-399).
+    /// Progress in the In filter picker.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func searchPageNothingYetPreparingHint(resolver: L10nResolver = .main) -> String {
-        resolver.render(.searchPageNothingYetPreparingHint, arguments: [])
+    package static func searchPageLookingUpConversations(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageLookingUpConversations, arguments: [])
     }
 
     /// Results page when a person filter names nobody (S7).
@@ -38149,7 +38218,7 @@ package enum L10n {
         resolver.render(.newMessageNobodyChosen, arguments: [])
     }
 
-    /// Line under New Message's To row when Start Chat is pressed while a grey chip finds no one.
+    /// Line under New Message's To row when a recipient cannot be found.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -39505,6 +39574,15 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func pollEditorTitle(resolver: L10nResolver = .main) -> String {
         resolver.render(.pollEditorTitle, arguments: [])
+    }
+
+    /// The poll editor's heading while two or more choices have been entered.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEditorChoiceCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEditorChoiceCount, arguments: [.integer(count)])
     }
 
     /// Label and tooltip of the poll editor's ✕, which cancels the poll and gives the message box back.

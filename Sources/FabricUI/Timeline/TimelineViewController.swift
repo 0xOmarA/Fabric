@@ -1455,8 +1455,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         let gap = NewMessagesCapsule.gapBelowHeader
         if !unreadBar.isHidden {
+            let clip = scrollView.contentView
+            let viewport = view.convert(clip.bounds, from: clip).intersection(view.bounds)
             unreadBar.frame = UnreadBannerClearance.frame(
-                in: view.bounds, height: UnreadSinceBar.height, gap: gap, flipped: view.isFlipped)
+                in: viewport, height: UnreadSinceBar.height, gap: gap, flipped: view.isFlipped)
         }
         // The pills sit under the bar while it shows.
         let below = unreadBar.isHidden ? gap : gap + UnreadSinceBar.height + TranscriptOverlayMetrics.gap

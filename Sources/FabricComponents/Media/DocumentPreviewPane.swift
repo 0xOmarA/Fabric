@@ -8,7 +8,7 @@ package final class DocumentPreviewPane: NSView {
         case loading(showProgress: Bool)
         /// The native renderer has the requested item.
         case ready
-        /// The native renderer draws its empty preview.
+        /// The file could not be opened.
         case unavailable
     }
 
@@ -20,6 +20,8 @@ package final class DocumentPreviewPane: NSView {
     package private(set) var phase: Phase = .loading(showProgress: false)
     /// Whether the indicator should animate.
     private let reducesMotion: () -> Bool
+    /// The available explanation and recovery for the current file.
+    private var failure: NSView?
 
     /// A renderer in the standard document window with an accessible waiting affordance.
     package init(preview: NSView, waiting: String, reducesMotion: @escaping () -> Bool) {
@@ -42,10 +44,15 @@ package final class DocumentPreviewPane: NSView {
 
     /// Updates the loading affordance and exposes the native preview when appropriate.
     package func update(_ phase: Phase) {
+        if phase != .unavailable {
+            failure?.removeFromSuperview()
+            failure = nil
+        }
         self.phase = phase
         preview.isHidden = switch phase {
         case .loading: true
-        case .ready, .unavailable: false
+        case .ready: false
+        case .unavailable: failure != nil
         }
         progress.isHidden = phase != .loading(showProgress: true)
         if progress.isHidden || reducesMotion() {
@@ -55,10 +62,20 @@ package final class DocumentPreviewPane: NSView {
         }
     }
 
+    /// Replaces the native renderer with an explanation and action in this window.
+    package func showFailure(_ content: NSView) {
+        failure?.removeFromSuperview()
+        failure = content
+        content.frame = bounds
+        addSubview(content)
+        update(.unavailable)
+    }
+
     /// Keep the system preview on the full rect and center the waiting mark.
     override package func layout() {
         super.layout()
         preview.frame = bounds
+        failure?.frame = bounds
         let side = NativeMediaPreviewMetrics.progressSide
         progress.frame = CGRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side)
     }

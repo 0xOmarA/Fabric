@@ -352,10 +352,12 @@ nonisolated package enum RoomCopy {
     /// While the report is on its way.
     package static let reportSending = "Sending your report…"
     /// Under the spinner while the report is on its way: nothing claims to stop it.
-    package static let reportCannotBeStopped = "A report can't be taken back once it reaches your server. Closing this window won't stop it."
+    package static let reportCannotBeStopped = "You can close this dialog while Fabric sends the report. Once it reaches your server, it cannot be withdrawn."
     /// The server has not answered in time.
     package static let reportWaiting =
-        "Your server hasn't answered yet. Fabric keeps sending your report until it does, even after you quit. If nothing of it has left this Mac yet, Don't Send takes it back."
+        "Your server hasn't answered yet. Close and Keep Sending lets delivery continue in the background. Don't Send withdraws the report if it is still on this Mac."
+    /// Dismisses the dialog while the queued report continues.
+    package static let reportKeepSending = "Close and Keep Sending"
     /// Don't Send, offered once the server has not answered in time.
     package static let reportDontSend = "Don't Send"
     /// While Don't Send takes the report back.

@@ -151,7 +151,7 @@ package struct ComposerTypography {
         if case .codeBlock = block {
             return CodeType.blockLineHeight(besideBody: pointSize)
         }
-        return (Double(Self.bodyLine) * Self.scale(of: block)).rounded()
+        return (Double(Self.bodyLine) * (pointSize / Self.standard.pointSize) * Self.scale(of: block)).rounded()
     }
 
     /// The body line, the one the composer's box counts in.

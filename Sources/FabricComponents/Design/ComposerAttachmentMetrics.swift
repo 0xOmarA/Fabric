@@ -4,8 +4,8 @@ package import Foundation
 nonisolated package enum ComposerAttachmentMetrics {
     /// The visible glyph and the hit target use the same side.
     package static let removeSide: CGFloat = 20
-    /// The parts of the target above and after the chip.
-    package static let removeOverlap: CGFloat = 6
+    /// The target's inset from the edges of the chip.
+    package static let removeInset: CGFloat = 4
     /// The file or visual chip height.
     package static let height: CGFloat = 60
     /// The file chip width.

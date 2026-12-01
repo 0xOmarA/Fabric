@@ -2,8 +2,6 @@ package import AppKit
 
 /// The composer shows up to two wrapping chip rows and scrolls the rest (DESIGN C56).
 package final class ComposerAttachmentBand: NSScrollView {
-    /// Six points of clear space leave room for the Remove overhang.
-    private static let overhang = ComposerAttachmentMetrics.removeOverlap
     /// The scrollable chip group.
     package let chips = ChipDocument()
 
@@ -32,23 +30,22 @@ package final class ComposerAttachmentBand: NSScrollView {
         return CGFloat(visible) * ComposerAttachmentMetrics.height + CGFloat(visible - 1) * ComposerAttachmentMetrics.gap
     }
 
-    /// Places both the viewport and the full chip list, leaving room for the top trailing Remove buttons.
+    /// Places both the viewport and the full chip list.
     package func place(
         chipViews: [NSView], sizes: [CGSize], under editor: CGRect, height: CGFloat, direction: NSUserInterfaceLayoutDirection
     ) {
         isHidden = chipViews.isEmpty
         guard !isHidden else { return }
-        let width = editor.width + 2 * Self.overhang
-        let top = editor.maxY + ComposerAttachmentMetrics.gap - Self.overhang
-        frame = CGRect(x: editor.minX - Self.overhang, y: top, width: width, height: height + Self.overhang)
+        let width = editor.width
+        let top = editor.maxY + ComposerAttachmentMetrics.gap
+        frame = CGRect(x: editor.minX, y: top, width: width, height: height)
         let rows = Self.wrapping(widths: sizes.map(\.width), available: editor.width) { index, offset, row in
             let size = sizes[index]
-            let leading = Self.overhang + offset
-            let x = direction == .rightToLeft ? width - leading - size.width : leading
-            let y = Self.overhang + CGFloat(row) * (ComposerAttachmentMetrics.height + ComposerAttachmentMetrics.gap)
+            let x = direction == .rightToLeft ? width - offset - size.width : offset
+            let y = CGFloat(row) * (ComposerAttachmentMetrics.height + ComposerAttachmentMetrics.gap)
             chipViews[index].frame = CGRect(origin: CGPoint(x: x, y: y), size: size)
         }
-        let contentHeight = Self.overhang + CGFloat(rows) * ComposerAttachmentMetrics.height + CGFloat(max(rows - 1, 0)) * ComposerAttachmentMetrics.gap
+        let contentHeight = CGFloat(rows) * ComposerAttachmentMetrics.height + CGFloat(max(rows - 1, 0)) * ComposerAttachmentMetrics.gap
         chips.frame = CGRect(x: 0, y: 0, width: width, height: contentHeight)
     }
 
@@ -67,7 +64,7 @@ package final class ComposerAttachmentBand: NSScrollView {
         return rows
     }
 
-    /// The first row and its overhang start at the top of the document.
+    /// The first row starts at the top of the document.
     package final class ChipDocument: NSView {
         /// Arranges wrapping rows from the leading top edge.
         override package var isFlipped: Bool { true }

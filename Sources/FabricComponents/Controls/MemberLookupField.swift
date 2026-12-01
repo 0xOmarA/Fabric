@@ -234,6 +234,8 @@ open class MemberLookupCell: AccessibleSearchCell {
     private func holdPlaceholder() {
         guard !hold.editing else { return }
         let placeholder = SetupPlaceholderHold.release(from: self)
+        // An unspecified search placeholder defaults to “Search” in AppKit. The centered line draws its own.
+        super.placeholderString = ""
         hold.begin(holding: placeholder)
     }
 

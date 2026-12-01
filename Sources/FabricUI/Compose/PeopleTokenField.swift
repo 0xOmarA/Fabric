@@ -147,7 +147,7 @@ package final class PersonChipView: RecipientTokenView {
     /// Supplies the Matrix identity, palette and glyphs to the kit's recipient token.
     package init(_ token: PersonToken, compact: Bool = false) {
         self.token = token
-        let ink: ColourRole = token.isUnknown ? .metaText : .bodyText
+        let ink: ColourRole = token.isUnknown ? .destructive : .bodyText
         let leading: NSView?
         if let user = token.user {
             let side: CGFloat = compact ? 20 : Self.height
@@ -159,7 +159,9 @@ package final class PersonChipView: RecipientTokenView {
             leading = avatar
         } else {
             avatar = nil
-            leading = token.email == nil ? nil : FormKit.symbol(.envelope, size: Self.glyphSize, weight: .regular, ink: ink)
+            let symbol = token.isUnknown ? SymbolName.exclamationmarkCircle : .envelope
+            leading = FormKit.symbol(symbol, size: Self.glyphSize, weight: .regular, ink: ink)
+            leading?.hideFromVoiceOver()
         }
         super.init(
             title: token.title, spokenName: token.isCoCreator ? FormsCopy.coCreatorAccessibility(token.name) : token.name,
@@ -169,7 +171,7 @@ package final class PersonChipView: RecipientTokenView {
             maximumTitleWidth: compact ? 260 : nil,
             height: compact ? PeopleTokenLayout.compactHeight : Self.height
         ) {
-            (token.isUnknown ? nil : FabricColor.color(.mentionOtherFill), token.isUnknown ? FabricColor.color(.controlEdge) : nil)
+            (token.isUnknown ? nil : FabricColor.color(.mentionOtherFill), token.isUnknown ? FabricColor.color(.destructive) : nil)
         }
     }
 

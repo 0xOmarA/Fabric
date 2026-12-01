@@ -144,7 +144,7 @@ package final class SearchResultsPageController: NSViewController {
     /// The unresolved filter shown, whose candidates the links name.
     private var unresolvedShown: SearchUnresolvedFilter?
     /// Clear Filters under an empty result, or Try Again under the error.
-    package let emptyButton = SearchOutlinedButton()
+    package let emptyButton = SearchOutlinedButton(style: .smallOutlined)
     /// The chosen card's event.
     package private(set) var chosen: EventId?
     /// The From or In popover, while open.
@@ -638,13 +638,11 @@ package final class SearchResultsPageController: NSViewController {
                 empty = (Self.unresolved(unresolved), "", nil)
                 unresolvedNow = unresolved
             } else if items.isEmpty {
-                // History still downloading, or search still preparing its messages, says "yet" and why, never the
-                // typo advice of a search that read everything (C-399: 'Nothing turned up' beside "89% searchable").
-                let downloading = model.coverage.downloading != nil
-                let preparing = !downloading && model.coverage.indexingPercent != nil
+                // Coverage already explains the progress beside the count.
+                let partial = model.coverage.downloading != nil || model.coverage.indexingPercent != nil
                 empty = (
-                    downloading || preparing ? L10n.searchPageNothingYet() : L10n.searchPageNothing(),
-                    downloading ? L10n.searchPageNothingYetHint() : preparing ? L10n.searchPageNothingYetPreparingHint() : L10n.searchPageNothingHint(),
+                    partial ? L10n.searchPageNothingYet() : L10n.searchPageNothing(),
+                    partial ? "" : L10n.searchPageNothingHint(),
                     model.text.hasFilters ? L10n.searchPageClearFilters() : nil
                 )
             }

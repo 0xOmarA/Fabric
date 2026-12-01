@@ -943,7 +943,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
             let text = stateText(L10n.roomListReadFailed(), role: .listEmptyLine, colour: .theme(.listMeta), appearance: appearance, alignment: .center)
             let heading = NSMutableAttributedString(attributedString: text)
             heading.addAttribute(.foregroundColor, value: sidebarPalette.color(.listMeta, in: appearance), range: NSRange(location: 0, length: heading.length))
-            let retry = SidebarEmptyFilterView.Command(pushTitle: L10n.designTryAgain()) { [weak self] in self?.model?.refresh() }
+            let retry = SidebarEmptyFilterView.Command(pushTitle: L10n.designTryAgain(), font: ContentButtonStyle.smallOutlined.font) {
+                [weak self] in self?.model?.refresh()
+            }
             let tone = sidebarPalette.paneTone(in: appearance)
             let status = SidebarEmptyFilterView(
                 heading: heading, command: retry, buttonAppearance: tone.controlAppearance(contrast: appearance), wrapsHeading: true)
@@ -1008,7 +1010,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The action available below the short message, if one applies to the scope.
     private func emptyFilterCommand(unjoined: Int, appearance: DesignAppearance) -> SidebarEmptyFilterView.Command? {
         if scope != .directMessages, filter.tag != nil {
-            return .init(pushTitle: L10n.searchPageClearFilters()) { [weak self] in self?.setFilter(SidebarFilter()) }
+            return .init(pushTitle: L10n.searchPageClearFilters(), font: ContentButtonStyle.smallOutlined.font) {
+                [weak self] in self?.setFilter(SidebarFilter())
+            }
         }
         if case .space(let space, _, _) = scope, unjoined > 0, let explore = exploreUnjoined(space) {
             let count = unjoined.formatted(.number.locale(environment.locale))
@@ -1017,7 +1021,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return .init(title: title, kind: .joinableRooms, perform: explore)
         }
         if scope == .directMessages, !filter.unread, let action = emptyAccountActions().first(where: { $0.title == L10n.menuNewMessage() }) {
-            return .init(pushTitle: action.title, perform: action.perform)
+            return .init(pushTitle: action.title, font: ContentButtonStyle.smallOutlined.font, perform: action.perform)
         }
         return nil
     }

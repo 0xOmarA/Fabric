@@ -792,6 +792,12 @@ extension MainWindowController: MenuCommandHandling {
     func applyTextSize(_ size: TextSize) {
         parts.preferences.textSize = size
         textLayout.restyle(.transcript(textSize: size, appearance: textLayout.style.appearance))
+        pane.composerSurface.setTextSize(size.points)
+        threadCard.composerSurface.setTextSize(size.points)
+        pane.inlineEditor?.composer.textView.setTextSize(size.points)
+        threadCard.inlineEditor?.composer.textView.setTextSize(size.points)
+        timeline.inlineEditorHeightChanged()
+        threadCard.timeline.inlineEditorHeightChanged()
         settingsValuesChanged()
     }
 

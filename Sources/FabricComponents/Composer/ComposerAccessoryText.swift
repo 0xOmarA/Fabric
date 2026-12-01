@@ -52,11 +52,12 @@ package enum ComposerAccessoryText {
 
     /// Assembles the visible placeholder on the same line as the native editor.
     package static func placeholder(
-        lead: String, name: String?, suffix: String?, mark: RoomMark, font: NSFont, ink: NSColor, baseline: CGFloat
+        lead: String, name: String?, suffix: String?, mark: RoomMark, font: NSFont, ink: NSColor, baseline: CGFloat,
+        lineHeight: CGFloat = ComposerFieldMetrics.lineHeight
     ) -> NSAttributedString {
         let paragraph = NSMutableParagraphStyle()
-        paragraph.minimumLineHeight = ComposerFieldMetrics.lineHeight
-        paragraph.maximumLineHeight = ComposerFieldMetrics.lineHeight
+        paragraph.minimumLineHeight = lineHeight
+        paragraph.maximumLineHeight = lineHeight
         paragraph.lineBreakMode = .byClipping
         let attributes: [NSAttributedString.Key: Any] = [
             .font: font, .foregroundColor: ink, .paragraphStyle: paragraph, .baselineOffset: baseline,

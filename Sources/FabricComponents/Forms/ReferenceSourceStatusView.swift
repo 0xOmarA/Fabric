@@ -8,7 +8,7 @@ package final class ReferenceSourceStatusView: NSView {
     private let row: SetupRow
 
     /// Shows only the actions the current read can honour.
-    package init(text: String, font: NSFont, waiting: Bool, retry: (title: String, action: () -> Void)? = nil) {
+    package init(text: String, font: NSFont, waiting: Bool, retry: (button: NSButton, action: () -> Void)? = nil) {
         let label = SetupFormLabel(text: NSAttributedString(
             string: text, attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor]))
         let size = ReferenceWindow.sourceSize
@@ -18,8 +18,8 @@ package final class ReferenceSourceStatusView: NSView {
             let spinner = ProgressArcView(side: side, variant: .tracked, animates: true, ink: { _ in .secondaryLabelColor })
             row = SetupNoticeLayout.status(label, spinner: spinner, side: side, lineHeight: SetupTextMetrics.helpLineHeight, width: width, centred: false)
         } else {
-            let button = retry.map { NSButton(title: $0.title, target: nil, action: nil) }
-            button?.sizeToFit()
+            let button = retry?.button
+            if let button { button.frame.size = button.intrinsicContentSize }
             let notice = InlineNoticeView(
                 sentence: label, tint: .secondaryLabelColor, placement: .retry, actions: button.map { [$0] } ?? [],
                 showsMarker: retry != nil, retryAction: retry?.action)

@@ -122,7 +122,7 @@ struct ComponentRuleTests {
     /// close button) and 12 pt bottom; the glyph's ink centred in its 20 pt column with its top on the title's cap
     /// height; the text column 12 pt after it; the title 13 pt Bold and the body 13 pt; Slack's outlined buttons, never
     /// the system's push bezel: 28 pt tall, radius 6, a 1 pt edge, the title in 13 pt Lato Bold, 8 pt apart, trailing,
-    /// with no key equivalent; the close button a 20 pt cell 8 pt from the top and trailing edges.
+    /// with no key equivalent; the close button a 20 pt cell centred on the action row.
     @Test func bannerGeometryMatchesSpec() throws {
         // Arrange
         let text = BannerText(title: "Your Session Ended", body: "Sign in again to keep receiving messages on this Mac.")
@@ -155,7 +155,9 @@ struct ComponentRuleTests {
             #expect(abs(inkMidX - (14 + 10)) <= 0.5, "glyph ink centre \(inkMidX)")
             #expect(abs(inkTop - capTop) <= 0.5, "glyph ink top \(inkTop), cap top \(capTop)")
         }
-        #expect(closable.closeButton?.frame == CGRect(x: 640 - 8 - 20, y: 8, width: 20, height: 20))
+        let close = try #require(closable.closeButton)
+        #expect(close.frame.minX == 640 - 8 - 20 && close.frame.size == CGSize(width: 20, height: 20))
+        #expect(close.frame.midY == closable.buttons.last?.frame.midY)
     }
 
     /// The conversation card's banner announces its title once at high priority when first shown, and never again
@@ -243,7 +245,7 @@ struct ComponentRuleTests {
     }
 
     /// Only C70's listed actions make a toast, each with its words and symbol: Copy Link and Copy Link to Conversation
-    /// ("Link copied", `link`), a code block's copy button ("Copied", `doc.on.doc`) and Forward… ("Forwarded to" the
+    /// ("Link copied", `link`), a code block's copy button ("Code copied", `doc.on.doc`) and Forward… ("Forwarded to" the
     /// destination, `arrowshape.turn.up.right`), withdrawal of a join request and a declined invitation (`checkmark`).
     /// `ToastAction.of(_:)` lists these without a default.
     @Test func toastsOnlyForTheListedActions() {
@@ -255,7 +257,7 @@ struct ComponentRuleTests {
 
         // Assert
         #expect(shown.map(\.action) == [.copyLink, .copyCode, .forward, .withdrawRequest, .declineInvitation])
-        #expect(shown.map(\.text) == ["Link copied", "Copied", "Forwarded to \u{2068}design-review\u{2069}", "Join request withdrawn", "Invitation declined"])
+        #expect(shown.map(\.text) == ["Link copied", "Code copied", "Forwarded to \u{2068}design-review\u{2069}", "Join request withdrawn", "Invitation declined"])
         #expect(shown.map(\.symbol) == [.link, .docOnDoc, .arrowshapeTurnUpRight, .checkmark, .checkmark])
     }
 

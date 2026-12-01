@@ -47,12 +47,12 @@ package final class ComposerPollChoiceList: NSScrollView {
     }
 
     /// Reserves the same viewport as answers are added, within the available card height.
-    /// Never less than two whole fields, the least a poll needs, and half of a third where the poll has more, so a short
-    /// composer still shows that the choices go on below (A134: one field showed of three, or of twenty).
+    /// Ends at a complete choice when space permits, so a resting viewport does not slice the next Remove button.
     nonisolated package static func viewportHeight(target: CGFloat, available: CGFloat, fields: Int = visibleSlots) -> CGFloat {
-        let least = contentHeight(fields: min(max(fields, 1), 2)) + (fields > 2 ? (fieldGap + fieldHeight / 2) : 0)
-        // The glass snaps its origin to points. A fractional viewport otherwise puts the header a fraction above it.
-        return min(contentHeight(fields: visibleSlots), max(target, least), max(available, 0)).rounded(.down)
+        let least = contentHeight(fields: min(max(fields, 1), 2))
+        let cap = min(contentHeight(fields: visibleSlots), max(target, least), max(available, 0)).rounded(.down)
+        let complete = Int((cap + fieldGap) / (fieldHeight + fieldGap))
+        return complete == 0 ? cap : contentHeight(fields: complete)
     }
 
     /// Fixes the viewport beneath the header while keeping every choice in the scrollable document.

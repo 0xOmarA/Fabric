@@ -43,7 +43,7 @@ package final class NewMessagePaneController: NSViewController {
     /// The people token field and its suggestions.
     package let picker: PeoplePicker
     /// Closes the draft and returns to the previous conversation.
-    package let cancelButton = FormKit.button(FormsCopy.cancel, style: .outlined, font: FormKit.metaFont)
+    package let cancelButton = FormKit.button(FormsCopy.cancel, style: .outlined)
     /// The line under the To row: why Return did not move on.
     package let notice = FormKit.label("", font: FormKit.metaFont, ink: .metaText, lines: 2)
     /// Called with what the pane asks.

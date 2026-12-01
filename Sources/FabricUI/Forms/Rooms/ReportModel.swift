@@ -1,3 +1,4 @@
+internal import FabricAPI
 package import FabricCore
 package import FabricPresentation
 internal import Foundation
@@ -174,7 +175,7 @@ package final class ReportModel: StateModel<ReportState> {
 
     /// Sends the report with `reason`: once per press, and only from the form.
     package func send(reason: String) {
-        guard case .editing = state else {
+        guard case .editing = state, !submissionBlocked else {
             return
         }
         let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -196,6 +197,14 @@ package final class ReportModel: StateModel<ReportState> {
             case .finished(.failed(let failure)): move(to: .editing(nil, failure))
             case .timedOut: move(to: .waiting(withdrawFailed: false))
             }
+        }
+    }
+
+    /// Permission and a missing target cannot be corrected in the report form.
+    var submissionBlocked: Bool {
+        switch state {
+        case .editing(_, .connection(.refused(.forbidden))?), .editing(_, .connection(.refused(.notFound))?): true
+        default: false
         }
     }
 

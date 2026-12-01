@@ -232,7 +232,7 @@ struct ComponentTests {
             host: host, words: { toast in
                 switch toast {
                 case .linkCopied: "Link copied"
-                case .codeCopied: "Copied"
+                case .codeCopied: "Code copied"
                 case .forwarded(let destination): "Forwarded to \(destination)"
                 case .joinRequestWithdrawn: "Join request withdrawn"
                 case .invitationDeclined: "Invitation declined"
@@ -251,7 +251,7 @@ struct ComponentTests {
         // Assert
         #expect(first?.isDescendant(of: host) == false)
         #expect(toasts.count == 1 && toasts.first?.toast == .codeCopied)
-        #expect(announced == ["Link copied", "Copied"])
+        #expect(announced == ["Link copied", "Code copied"])
         #expect(buttons.isEmpty)
         #expect(toasts.first?.acceptsFirstResponder == false)
         #expect(afterDeparture == nil)

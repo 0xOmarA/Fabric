@@ -74,12 +74,13 @@ nonisolated package struct ComposerStickerFrames {
         title = CGRect(x: textStart, y: headerTop + (hasSource ? 5 : 13), width: headerTextWidth, height: hasSource ? 17 : 18)
         source = CGRect(x: textStart, y: headerTop + 23, width: headerTextWidth, height: 16)
 
-        let gridTop = headerTop + Self.headerHeight
-        let remaining = max(size.height - gridTop - Self.footerHeight - disclosureHeight, 0)
+        let disclosureTop = headerTop + Self.headerHeight
+        let remaining = max(size.height - disclosureTop - Self.footerHeight - disclosureHeight, 0)
         let details = detailOpen
             ? ComposerStickerPlacement.disclosureHeight(available: remaining, desired: detailHeight + ComposerStickerMetrics.anchorGap)
             : 0
         let gridHeight = remaining - details
+        let gridTop = disclosureTop + disclosureHeight + details
         grid = CGRect(x: inset - 4, y: gridTop, width: textWidth + 8, height: gridHeight)
         emptyTitle = CGRect(x: inset, y: gridTop + 40, width: textWidth, height: 18)
         emptyDetail = CGRect(x: 2 * inset, y: gridTop + 62, width: max(width - 4 * inset, 0), height: 34)
@@ -87,7 +88,6 @@ nonisolated package struct ComposerStickerFrames {
         let footerTop = gridTop + gridHeight
         footerRule = CGRect(x: 0, y: footerTop, width: width, height: rule)
         footer = CGRect(x: inset, y: footerTop + 8, width: textWidth, height: 16)
-        let disclosureTop = footerTop + Self.footerHeight
         encryptionRule = CGRect(x: 0, y: disclosureTop, width: width, height: rule)
         disclosure = CGRect(x: inset, y: disclosureTop + rule, width: textWidth, height: max(disclosureHeight - rule, 0))
         explanation = CGRect(x: inset, y: disclosureTop + disclosureHeight, width: textWidth, height: details)

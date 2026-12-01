@@ -41,9 +41,9 @@ struct ComposerNoticeBandGalleryTests {
         /// The independently measured height of this band, including the edge.
         var height: CGFloat {
             switch self {
-            case .validation, .dismissible: 36
-            case .wrappedValidation, .passive: 52
-            case .review: 68
+            case .validation: 36
+            case .wrappedValidation, .passive, .dismissible: 52
+            case .review: 100
             }
         }
 
@@ -56,14 +56,14 @@ struct ComposerNoticeBandGalleryTests {
             }
         }
 
-        /// A dismissible trust notice truncates, keeping the action and the close cell reachable.
+        /// A dismissible trust notice keeps the action and the close cell reachable.
         var acceptsDismiss: Bool { self == .dismissible }
 
         /// Validation shares the band with the trust warning, with its original line limits.
         var isValidation: Bool { self == .validation || self == .wrappedValidation }
     }
 
-    /// The edge follows the band's height and a wrapped sentence aligns its link to the first baseline in either direction.
+    /// The edge follows the band's height and the action either aligns with the first baseline or moves below the text.
     @Test(arguments: Variant.allCases, ComponentGalleryAppearance.allCases)
     func bandKeepsItsEdgeAndUsableControls(_ variant: Variant, _ appearance: ComponentGalleryAppearance) throws {
         // Arrange
@@ -107,12 +107,16 @@ struct ComposerNoticeBandGalleryTests {
         if let action = variant.action {
             let top = try #require(titleTop)
             #expect(review.title == action)
-            #expect(first.link.minX - first.text.maxX == 12)
             #expect(review.frame.maxX == variant.width - first.link.minX)
-            #expect(abs(review.frame.minY + top + review.firstBaselineOffsetFromTop - leftBaseline) <= 0.5)
+            if variant == .review {
+                #expect(first.link.minY >= first.text.maxY)
+            } else {
+                #expect(first.link.minX - first.text.maxX == 12)
+                #expect(abs(review.frame.minY + top + review.firstBaselineOffsetFromTop - leftBaseline) <= 0.5)
+            }
         }
         if variant.acceptsDismiss {
-            #expect(band.sentence.maximumNumberOfLines == 1)
+            #expect(band.sentence.maximumNumberOfLines == 0)
             #expect(first.close.maxX == variant.width - 13 && first.close.width == 24)
             #expect(first.close.minX - first.link.maxX == 8)
             #expect(close.frame.maxX == variant.width - first.close.minX)

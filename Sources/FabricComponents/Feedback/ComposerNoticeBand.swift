@@ -6,7 +6,7 @@ package final class ComposerNoticeBand: NSView {
     package enum Kind {
         /// A validation sentence occupies one or two rows of text.
         case validation
-        /// A trust explanation uses two or three lines, or one when closable.
+        /// A trust explanation keeps all of its text visible.
         case trust
     }
 
@@ -48,8 +48,10 @@ package final class ComposerNoticeBand: NSView {
         static let extraLine: CGFloat = 16
         /// The boundary between a one-line and two-line validation sentence.
         static let validationWrap: CGFloat = 20
-        /// The boundary between a two-line and three-line trust sentence.
-        static let trustWrap: CGFloat = 36
+        /// The minimum usable trust text column beside the actions.
+        static let trustColumn: CGFloat = 152
+        /// Space below the sentence when the actions need their own row.
+        static let actionGap: CGFloat = 4
     }
 
     /// The warning symbol sits in a 16 pt slot.
@@ -72,10 +74,6 @@ package final class ComposerNoticeBand: NSView {
     private let look: () -> Look
     /// Help supplied by the host, independent of any visible truncation.
     private var help: String?
-    /// Whether a closable trust sentence wraps to up to three lines instead of being cut on one: a warning whose words
-    /// must all show at every width (the owner's report 9; the critic's A124).
-    private var wrapsClosable = false
-
     /// Creates a band with the caller's symbol, font, and available native controls.
     package init(kind: Kind, inset: CGFloat, image: NSImage?, font: NSFont, look: @escaping () -> Look, review: NSButton? = nil, close: NSButton? = nil) {
         self.kind = kind
@@ -90,9 +88,6 @@ package final class ComposerNoticeBand: NSView {
         glyph.setAccessibilityElement(false)
         glyph.cell?.setAccessibilityElement(false)
         sentence.font = font
-        if kind == .trust {
-            sentence.cell?.truncatesLastVisibleLine = true
-        }
         setVoiceOverRole(.staticText)
         addSubview(rule)
         addSubview(glyph)
@@ -116,8 +111,7 @@ package final class ComposerNoticeBand: NSView {
     override package var isFlipped: Bool { true }
 
     /// Updates the sentence, its optional help, and which controls are reachable.
-    package func show(_ text: String, help: String? = nil, actionTitle: String? = nil, dismissible: Bool = false, wraps: Bool = false) {
-        wrapsClosable = wraps
+    package func show(_ text: String, help: String? = nil, actionTitle: String? = nil, dismissible: Bool = false) {
         sentence.stringValue = text
         sentence.setAccessibilityLabel(text)
         sentence.cell?.setAccessibilityLabel(text)
@@ -125,8 +119,8 @@ package final class ComposerNoticeBand: NSView {
         sentence.toolTip = help
         sentence.setAccessibilityHelp(help)
         sentence.cell?.setAccessibilityHelp(help)
-        sentence.maximumNumberOfLines = kind == .validation ? 2 : dismissible && !wraps ? 1 : 3
-        sentence.lineBreakMode = kind == .trust && (!dismissible || wraps) ? .byWordWrapping : .byTruncatingTail
+        sentence.maximumNumberOfLines = kind == .validation ? 2 : 0
+        sentence.lineBreakMode = kind == .trust ? .byWordWrapping : .byTruncatingTail
         review?.isHidden = actionTitle == nil
         if let actionTitle, review?.title != actionTitle {
             review?.title = actionTitle
@@ -147,14 +141,9 @@ package final class ComposerNoticeBand: NSView {
         case .validation:
             return sentenceHeight(at: textWidth, rounding: false) > Metrics.validationWrap ? 2 : 1
         case .trust:
-            if close?.isHidden == false {
-                guard wrapsClosable else {
-                    return 1
-                }
-                let height = sentenceHeight(at: textWidth, rounding: true)
-                return height > Metrics.trustWrap ? 3 : height > Metrics.validationWrap ? 2 : 1
-            }
-            return sentenceHeight(at: textWidth, rounding: true) > Metrics.trustWrap ? 3 : 2
+            let height = sentenceHeight(at: textWidth, rounding: true) + actionSpace(in: width)
+            let additional = Int(max(0, (height - Metrics.validationWrap) / Metrics.extraLine).rounded(.up))
+            return max(close?.isHidden == false ? 1 : 2, 1 + additional)
         }
     }
 
@@ -184,7 +173,9 @@ package final class ComposerNoticeBand: NSView {
         let width = max(availableTextWidth(in: bounds.width), kind == .validation ? 0 : 1)
         let measured = sentenceHeight(at: max(width, 1), rounding: true)
         let height = kind == .validation ? min(measured, Metrics.validationWrap + Metrics.extraLine, inner) : measured
-        let textTop = ((inner - height) / 2).rounded()
+        let below = actionSpace(in: bounds.width)
+        let textTop = ((inner - height - below) / 2).rounded()
+        let actionsY = textTop + height + Metrics.actionGap
         let glyphTop = kind == .validation ? textTop + max(min(height, Metrics.validationWrap) - Metrics.glyphSide, 0) / 2 : (inner - Metrics.glyphSide) / 2
         if kind == .validation {
             sentence.toolTip = help ?? (measured > height ? sentence.stringValue : nil)
@@ -195,13 +186,14 @@ package final class ComposerNoticeBand: NSView {
         if let close, !close.isHidden {
             // A wrapped sentence keeps its close beside its first line, as its link is.
             let firstLine = NSLayoutManager().defaultLineHeight(for: sentence.font ?? NSFont.systemFont(ofSize: 13))
-            let y = wrapsClosable ? (sentence.frame.minY + (firstLine - Metrics.closeSide) / 2).rounded() : ((inner - Metrics.closeSide) / 2).rounded()
+            let y = below > 0 ? actionsY : (sentence.frame.minY + (firstLine - Metrics.closeSide) / 2).rounded()
             close.frame = placed(CGRect(x: bounds.width - inset - Metrics.closeSide, y: y, width: Metrics.closeSide, height: Metrics.closeSide))
         }
         if let review, !review.isHidden {
             let link = review.intrinsicContentSize
             review.frame = placed(CGRect(x: bounds.width - inset - closingWidth - link.width, y: 0, width: link.width, height: link.height))
-            review.frame.origin.y = sentence.frame.minY + sentence.firstBaselineOffsetFromTop - review.contentTitleBaselineFromTop
+            review.frame.origin.y = below > 0 ? actionsY + (below - Metrics.actionGap - link.height) / 2 :
+                sentence.frame.minY + sentence.firstBaselineOffsetFromTop - review.contentTitleBaselineFromTop
         }
     }
 
@@ -226,8 +218,21 @@ package final class ComposerNoticeBand: NSView {
 
     /// Space between the symbol and the trailing controls.
     private func availableTextWidth(in width: CGFloat) -> CGFloat {
+        let whole = width - textLeading - inset
+        let inline = inlineTextWidth(in: width)
+        return actionSpace(in: width) > 0 ? whole : inline
+    }
+
+    /// The remaining width after placing both actions beside the sentence.
+    private func inlineTextWidth(in width: CGFloat) -> CGFloat {
         let link = review.flatMap { $0.isHidden ? nil : $0.intrinsicContentSize.width + Metrics.linkGap } ?? 0
         return width - textLeading - inset - link - closingWidth
+    }
+
+    /// Reserves a separate action row if the trailing controls would squeeze the warning.
+    private func actionSpace(in width: CGFloat) -> CGFloat {
+        guard kind == .trust, let review, !review.isHidden, inlineTextWidth(in: width) < Metrics.trustColumn else { return 0 }
+        return Metrics.actionGap + max(review.intrinsicContentSize.height, close?.isHidden == false ? Metrics.closeSide : 0)
     }
 
     /// Uses each band's existing native text measurement.

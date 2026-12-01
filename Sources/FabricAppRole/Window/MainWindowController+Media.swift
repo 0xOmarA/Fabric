@@ -150,10 +150,11 @@ extension MainWindowController {
             }
         } onOpened: { [weak self] in
             self?.statistics.mediaFilesOpened += 1
-        } onFailure: { [weak self, weak ui] failure, retry in
-            if let ui {
-                self?.mediaOpenFailed(failure, in: ui, retry: retry)
-            }
+        } onFailure: { [weak self] failure in
+            self?.statistics.mediaOpenFailures += 1
+            Log.media.notice("a document preview did not open: \(cases: failure)")
+        } onRetry: { [weak self] in
+            self?.statistics.mediaRetries += 1
         } onClose: { [weak self] closed in
             self?.quickLooks.removeAll { $0 === closed }
             shown.presentation?.end()

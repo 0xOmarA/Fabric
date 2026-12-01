@@ -76,7 +76,8 @@ struct ReferenceWindowGalleryTests {
         let pending = ReferenceSourceStatusView(text: "Reading the event source…", font: font, waiting: true)
         let absent = ReferenceSourceStatusView(text: "The event source is no longer stored.", font: font, waiting: false)
         let failed = ReferenceSourceStatusView(
-            text: "Couldn’t read the event source.", font: font, waiting: false, retry: ("Try Again", { didRetry = true }))
+            text: "Couldn’t read the event source.", font: font, waiting: false,
+            retry: (NSButton(title: "Try Again", target: nil, action: nil), { didRetry = true }))
 
         // Act
         for (state, view) in [("loading", pending), ("missing", absent), ("failed", failed)] {

@@ -2011,7 +2011,7 @@ exemption for code.
 | `viewerBackdrop` | #1D1C1D | #1D1C1D | #1D1C1D | #1D1C1D | the window, edge to edge, opaque: nothing of the window shows through (the lead, 2026-11-17, on the assembled render) | decorative; carries `viewerText` | C71: the media viewer's surround, Slack's near-black, dark in both appearances (`rich-content/066`, sampled) (new role, 2026-11-16) |
 | `viewerText` | #FFFFFF | #FFFFFF | #FFFFFF | #FFFFFF | `viewerBackdrop` | text 17.0 | C71: the file name line, the failure line, the progress bar's fill |
 | `viewerSecondaryText` | white 70% | white 70% | white 85% | white 85% | `viewerBackdrop` | text 8.85, IC 12.5 | C71: sender and time, the failure's reason, the loading indicator and the failure symbol |
-| `viewerProgressTrack` | white 20% | white 20% | white 30% | white 30% | `viewerBackdrop`, the picture's bottom edge | decorative; the fill carries the value | C71: the loading bar's track |
+| `viewerProgressTrack` | white 20% | white 20% | white 30% | white 30% | `viewerBackdrop` | decorative; the fill carries the value | C71: the loading bar's track |
 
 Red stays for a send that definitely failed, for destructive actions (3.0) and for a refusal of what the user typed
 (`inputError`); there is no red banner. `systemRed` is not used for text: on white it gives 3.55:1, under 4.5:1. The call
@@ -8149,8 +8149,8 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   With one item there are no arrows.
 - Loading. The viewer opens at once with the picture the row already shows (its thumbnail, scaled to the fitted size
   of the original's `info.w` and `info.h`, else of the thumbnail) and replaces it with the original when that arrives,
-  in one crossfade over `quick`. While the original loads, a 3 pt bar along the picture's bottom edge shows the
-  progress in `viewerText` over `viewerProgressTrack` (determinate when the size is known, indeterminate otherwise).
+  in one crossfade over `quick`. While the original loads, the viewer backdrop below the picture contains a loading
+  label and a 3 pt bar in `viewerText` over `viewerProgressTrack`. The bar is determinate when the size is known.
   With nothing to show yet, a 32 pt spinning indicator in `viewerSecondaryText` at the area's centre. Zooming works on
   the preview and keeps its scale when the original arrives. A video shows its thumbnail with the indicator until it
   can play.
@@ -8158,7 +8158,7 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   4.5:1 or higher over pure white. Without a preview, the area remains empty. The centered failure stack contains `exclamationmark.triangle` at 28 pt in `viewerSecondaryText`, "Couldn't load this
   picture" ("Couldn't load this video") in 15 pt Semibold `viewerText`, the reason under it in 13 pt
   `viewerSecondaryText` (the plain-words explanation of `MediaOpenFailure`, one per cause: no connection, too large,
-  damaged, cannot be decrypted, the disk) wrapped at up to 420 pt, and a 28 pt glass capsule button "Try Again", 14 pt
+  damaged, cannot be decrypted, the disk) wrapped at up to 420 pt, and a 28 pt "Try Again" capsule with a solid backing, 14 pt
   below the last line when retry can help. A permanent failure takes no button space. The original
   is decoded within the received-media bounds (hostile-input audit B5): at most 50 MP, a larger picture shown scaled
   down to that; one past the decode cap (200 MP), or whose file states no size, is not decoded, and the viewer says
@@ -8180,7 +8180,7 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   changes. Check: `viewerMenusOnlyWhileOpen`.
 - Glass. Region `media-viewer-controls`: the actions capsule, More and Close in one container (`spacing` 0, so they
   read as three shapes); region `media-viewer-paging`: the two arrows, one container; region `media-viewer-zoom`: the
-  zoom capsule; region `media-viewer-retry`: Try Again. All regular glass on the dark backdrop, no tint, symbols in the
+  zoom capsule; region `media-viewer-retry`: Try Again with a solid backing. The other controls use regular glass, symbols in the
   label roles (2.9.7 rule 7). The header's text, the picture, the progress bar and the failure text are content, never
   glass. Reduce Transparency: each takes `floatingPillOpaque`'s dark value (#2A2D31) with a 1 pt `hairline`, as 2.9.9
   says for floating controls, at the frame its glass had (`reduceTransparencyMakesEveryGlassControlOpaque`). Increase

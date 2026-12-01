@@ -12,7 +12,7 @@ internal import FabricStrings
 /// name in 13.5 pt at 74. Checking a row applies
 /// at once and the popover stays open; several checked are ORed (Q5). It is drawn in the page, over the results, as a
 /// floating card: the page's tests and renders reach it, and Escape or a click outside closes it.
-package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
+package final class SearchFacetPopover: NSView, NSSearchFieldDelegate {
     /// Its width: Slack's about 300 at 0.9.
     package static let width: CGFloat = 270
     /// A row's height: Slack's about 34 at 0.9.
@@ -30,7 +30,20 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
     /// The modifier its rows write.
     package let modifier: SearchModifier
     /// The search field.
-    package let field: NSTextField = AccessibleTextFieldView(frame: .zero)
+    package let field: NSTextField = MemberLookupField(
+        editorFont: FabricFont.font(size: SearchPageMetrics.facetEntryFont, weight: .regular, design: .standard),
+        palette: { appearance in
+            /// The display roles for the picker.
+            let display = DesignAppearance(appearance)
+            return .init(
+                ink: FabricColor.resolved(.bodyText, in: display).color,
+                fill: FabricColor.resolved(.cardBackground, in: display).color,
+                edge: FabricColor.resolved(.pickerSearchEdge, in: display).color,
+                placeholder: FabricColor.resolved(.metaText, in: display).color)
+        },
+        magnifier: { ink in
+            FabricSymbol.image(SymbolUse(.magnifyingglass, 14, .medium)).map { BandSearchField.tinted($0, ink) }
+        })
     /// The choices scroll independently beneath the fixed editor.
     private let scroller = ListScrollView()
     /// The full choice list measures independently of the viewport.
@@ -63,7 +76,7 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
         let sentence = SetupFormLabel(
             text: L10n.searchPageUnavailable(), font: FabricFont.font(size: SearchPageMetrics.facetEntryFont, weight: .regular, design: .standard),
             ink: FabricColor.color(.metaText))
-        let retry = SearchOutlinedButton()
+        let retry = SearchOutlinedButton(style: .smallOutlined)
         retry.showTitle(L10n.searchTryAgain())
         retry.frame.size = retry.intrinsicContentSize
         return InlineNoticeView(sentence: sentence, tint: FabricColor.color(.metaText), placement: .retry, actions: [retry]) { [weak self] in
@@ -107,8 +120,6 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
         addSubview(plate)
         addSubview(operation)
         field.placeholderString = facet == .people ? L10n.searchPageFromPlaceholder() : L10n.searchPageInPlaceholder()
-        field.font = FabricFont.font(size: SearchPageMetrics.facetEntryFont, weight: .regular, design: .standard)
-        field.bezelStyle = .roundedBezel
         field.delegate = self
         field.setVoiceOverLabel(field.placeholderString)
         addSubview(field)
@@ -198,7 +209,11 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
             old.removeFromSuperview()
         }
         lookupNotice.isHidden = !rows.isEmpty || state == .failed
-        lookupNotice.stringValue = state == .loading ? L10n.searchPageSearching() : L10n.searchPageNothing()
+        lookupNotice.stringValue = switch (state, facet) {
+        case (.loading, .people): L10n.searchPageLookingUpPeople()
+        case (.loading, _): L10n.searchPageLookingUpConversations()
+        default: L10n.searchPageNothing()
+        }
         failureNotice.isHidden = state != .failed
         frame.size.height = height(forWidth: bounds.width)
         contentChanged()

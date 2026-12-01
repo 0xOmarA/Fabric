@@ -387,6 +387,10 @@ package final class ProfilePanelController: NSViewController {
     package let scrollView: NSScrollView
     /// The body.
     package let body: ProfileBodyView
+    /// Shows that the profile continues below the viewport.
+    private let moreBelow = WindowFieldSurface.EdgeFade(edge: .bottom)
+    /// Moves the overflow cue as the reader scrolls.
+    private var scrolling: NotificationObservation?
     /// The pages pushed over the profile (Encryption, Shared Conversations), innermost last.
     package private(set) var pages: [DetailsPage] = []
     /// What the panel's controls ask.
@@ -418,6 +422,7 @@ package final class ProfilePanelController: NSViewController {
         pages.append(page)
         view.addSubview(page.body)
         header.showPage(page.title)
+        moreBelow.isHidden = true
         view.needsLayout = true
     }
 
@@ -448,6 +453,18 @@ package final class ProfilePanelController: NSViewController {
             (FabricColor.resolved(.cardBackground, in: DesignAppearance(native)).color, nil)
         }
         container.addSubview(scrollView)
+        moreBelow.isHidden = true
+        moreBelow.useField(container) { [weak container] context, rect in
+            guard let container else { return }
+            let appearance = DesignAppearance(container.effectiveAppearance)
+            context.setFillColor(FabricColor.resolved(.cardBackground, in: appearance).color.cgColor)
+            context.fill(rect)
+        }
+        container.addSubview(moreBelow)
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        scrolling = NotificationObservation(
+            center: .default, names: [NSView.boundsDidChangeNotification], object: scrollView.contentView, delivery: .duringPost
+        ) { [weak self] in self?.updateOverflowCue() }
         if embedsHeader {
             container.addSubview(header)
         }
@@ -484,9 +501,17 @@ package final class ProfilePanelController: NSViewController {
         }
         scrollView.frame = CGRect(x: 0, y: top, width: bounds.width, height: max(bounds.height - top, 0))
         scrollView.tile()
+        let reach = min(12, scrollView.frame.height)
+        moreBelow.frame = CGRect(x: scrollView.frame.minX, y: scrollView.frame.maxY - reach, width: scrollView.contentSize.width, height: reach)
+        updateOverflowCue()
         for page in pages {
             page.body.frame = scrollView.frame
         }
+    }
+
+    /// Lets the last row read in full when it reaches the end.
+    private func updateOverflowCue() {
+        moreBelow.isHidden = !pages.isEmpty || scrollView.documentVisibleRect.maxY >= body.bounds.maxY - 0.5
     }
 
     /// Escape closes the panel.

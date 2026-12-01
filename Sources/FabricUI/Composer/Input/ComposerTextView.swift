@@ -32,7 +32,7 @@ package final class ComposerTextView: ComposerNativeEditorView {
     /// surface showing the box sets it.
     package weak var dropCard: ConversationDropView?
     /// Fonts and paragraph styles.
-    package let typography: ComposerTypography
+    package private(set) var typography: ComposerTypography
     /// Which Markdown shortcuts apply.
     package var shortcutSettings = ShortcutSettings.standard
     /// What Return does.
@@ -57,6 +57,28 @@ package final class ComposerTextView: ComposerNativeEditorView {
     private let contentStorage: NSTextContentStorage
     /// Supplies the padded paragraph TextKit lays out for inline code.
     private let inlineCodeLayout: ComposerInlineCode
+
+    /// Restyles the existing native storage without moving the caret, replacing attachments, or recording a draft edit.
+    package func setTextSize(_ pointSize: Double) {
+        guard typography.pointSize != pointSize else { return }
+        typography = ComposerTypography(pointSize: pointSize)
+        inlineCodeLayout.typography = typography
+        let format = InlineFormat(attributes: typingAttributes)
+        if let storage {
+            let runs = ComposerRuns.runs(of: storage)
+            editingAsComposer {
+                storage.beginEditing()
+                for run in runs {
+                    storage.addAttributes(typography.attributes(for: run.format, in: run.paragraph), range: run.range)
+                }
+                storage.endEditing()
+            }
+        }
+        typingAttributes = typography.attributes(for: format, in: paragraph(at: selectedRange().location))
+        caretToReveal = true
+        needsDisplay = true
+        contentChanged()
+    }
     /// Counts of the keystroke path, so tests check rule 5 (one reaction per committed change, no layout beyond the
     /// caret's) with numbers instead of a stopwatch.
     package internal(set) var statistics = ComposerTypingStatistics()

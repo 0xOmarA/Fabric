@@ -15,6 +15,7 @@ internal import FabricAPI
 internal import FabricProtocol
 internal import FabricStrings
 package import FabricUI
+internal import FabricTextLayout
 internal import os
 
 /// The shown account of the main window (ES 1.8.2 to 1.8.7): its room list, the room shown in the timeline with its
@@ -1123,6 +1124,7 @@ package final class AccountSession {
                 suggestions: ComposerSuggestions(
                     room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId),
                     packs: surface.imagePacks, locale: services.locale),
+                typography: ComposerTypography(pointSize: services.timeline.environment.textLayout.style.textSize.points),
                 time: surface.time, presentation: services.presentation, attention: services.attention,
                 sent: RecordedFileSend(echoes: surface.echoes, readers: surface.readers)))
         composer.signalSink = composing
@@ -1230,6 +1232,7 @@ package final class AccountSession {
                 suggestions: ComposerSuggestions(
                     room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId),
                     packs: surface.imagePacks, locale: services.locale),
+                typography: ComposerTypography(pointSize: services.timeline.environment.textLayout.style.textSize.points),
                 time: surface.time, presentation: services.presentation, attention: services.attention,
                 sent: RecordedFileSend(echoes: surface.echoes, readers: surface.readers)))
         composer.signalSink = composing

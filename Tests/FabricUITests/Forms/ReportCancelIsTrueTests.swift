@@ -88,7 +88,7 @@ struct ReportCancelIsTrueTests {
 
         // Assert
         #expect(waiting.texts.contains(RoomCopy.reportWaiting))
-        #expect(waiting.buttons.contains(RoomCopy.reportDontSend) && waiting.buttons.contains(FormsCopy.close), "\(waiting.buttons)")
+        #expect(waiting.buttons.contains(RoomCopy.reportDontSend) && waiting.buttons.contains(RoomCopy.reportKeepSending), "\(waiting.buttons)")
         #expect(!waiting.buttons.contains(RoomCopy.tryAgain) && !waiting.buttons.contains(RoomCopy.reportButton), "\(waiting.buttons)")
         #expect(model.state == .withdrawn)
         #expect(withdrawn.texts.contains(RoomCopy.reportWithdrawn))

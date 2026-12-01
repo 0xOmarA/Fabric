@@ -22,18 +22,16 @@ struct ComposerPollCritiqueGalleryTests {
         // Assert
         #expect(bitmap.pixelsHigh == 330)
         #expect(list.frame == CGRect(x: 0, y: 36, width: 320, height: viewport))
-        #expect(viewport == ComposerPollChoiceList.contentHeight(fields: 2) + ComposerPollChoiceList.fieldGap + ComposerPollChoiceList.fieldHeight / 2)
+        #expect(viewport == ComposerPollChoiceList.contentHeight(fields: 2))
         #expect(list.choices.frame.height == 754)
         #expect(standardViewport == 146)
         #expect(list.hasVerticalScroller)
     }
 
-    /// In a short composer (a 760 × 480 window) the choices still show at least two whole fields, and half of a third
-    /// where the poll has more, so a person sees that the choices go on; a two-choice poll shows exactly its two (A134).
-    @Test func aShortComposerShowsTwoChoicesAndACutThird() {
+    /// In a short composer, the viewport ends at a whole choice.
+    @Test func aShortComposerShowsTwoWholeChoices() {
         // Arrange
         let two = ComposerPollChoiceList.contentHeight(fields: 2)
-        let cut = two + ComposerPollChoiceList.fieldGap + ComposerPollChoiceList.fieldHeight / 2
 
         // Act
         let twoChoices = ComposerPollChoiceList.viewportHeight(target: 16, available: 300, fields: 2)
@@ -43,8 +41,8 @@ struct ComposerPollCritiqueGalleryTests {
 
         // Assert
         #expect(twoChoices == two)
-        #expect(threeChoices == cut && twentyChoices == cut)
-        #expect(noRoom == 40)
+        #expect(threeChoices == two && twentyChoices == two)
+        #expect(noRoom == ComposerPollChoiceList.fieldHeight)
     }
 
     /// B-100: a new choice fills the reserved space without moving or narrowing the choice being edited.

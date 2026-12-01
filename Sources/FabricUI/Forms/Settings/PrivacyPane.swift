@@ -1153,6 +1153,7 @@ package struct EncryptionGroupRow: View {
         } content: {
             if let backup = content.toggle {
                 PrefsCheckboxRow(PrivacyCopy.backUpKeys, help: content.line, isOn: Binding(get: { backup.isOn }, set: toggle))
+                    .help(content.line)
                     .gated(availability(.recoveryAndBackup), .recoveryAndBackup)
             } else {
                 VStack(alignment: .leading, spacing: PrefsStatusLine.buttonGap) {

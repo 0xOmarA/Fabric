@@ -9,8 +9,7 @@ package final class SearchOutlinedButton: ContentButtonView, PointerHoverable {
     package let pointerHand = PointerHand()
 
     /// Builds the shared secondary action with the search surface visible through its resting face.
-    init() {
-        let style = ContentButtonStyle.outlined
+    init(style: ContentButtonStyle = .outlined) {
         let edge = InsideEdgeLayer()
         super.init(
             .title("", style.font),

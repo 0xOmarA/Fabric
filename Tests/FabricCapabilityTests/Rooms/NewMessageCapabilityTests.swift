@@ -353,7 +353,7 @@ struct NewMessageCapabilityTests {
             // Assert
             #expect(notice == "No one found. Type their full Matrix ID, such as @name:\(scenario.server.serverName).")
             #expect(pane.field.tokens.map(\.isUnknown) == [true])
-            #expect(pane.notice.stringValue == "A name in To: finds no one. Remove it, or type the person's full Matrix ID.")
+            #expect(pane.notice.stringValue == "Remove the marked recipient or enter their full Matrix ID, such as @alex:example.org.")
             #expect(window.pane.newConversationComposer == nil)
             #expect(window.pane.composer == nil)
         }

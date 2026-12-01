@@ -73,8 +73,6 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
     package let remove: ComposerIconAction
     /// Owns the whole hit target and tracks visibility across the chip's edges.
     private let removeControl: AttachmentRemoveControl
-    /// The view whose coordinates AppKit supplies during hit testing.
-    private weak var hitHost: NSView?
     /// The existing explanatory colour used when the known limit refuses this file.
     private var failureInk: NSColor?
     /// The reason read by VoiceOver and on pointer dwell.
@@ -97,7 +95,6 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
         colours = { [weak self] in
             (style.colours.body, self?.failure == nil ? style.colours.edge : self?.failureInk ?? style.colours.edge)
         }
-        layer?.masksToBounds = false
         addSubview(tile)
         if visual {
             glyph.image = style.glyphs.fallback
@@ -259,22 +256,13 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
         let leading = tile.frame.maxX + ComposerAttachmentMetrics.labelGap
         let labelX = leading - ComposerFieldMetrics.placeholderInset
         let width = max(bounds.width - leading - ComposerAttachmentMetrics.labelTrailing, 0)
-        name.frame = CGRect(x: labelX, y: ComposerAttachmentMetrics.titleTop, width: width, height: ComposerAttachmentMetrics.titleHeight)
+        let titleTrailing = ComposerAttachmentMetrics.removeSide + 2 * ComposerAttachmentMetrics.removeInset
+        let titleWidth = max(bounds.width - leading - titleTrailing, 0)
+        name.frame = CGRect(x: labelX, y: ComposerAttachmentMetrics.titleTop, width: titleWidth, height: ComposerAttachmentMetrics.titleHeight)
         detail.frame = CGRect(x: labelX, y: ComposerAttachmentMetrics.typeTop, width: width, height: ComposerAttachmentMetrics.typeHeight)
     }
 
-    /// Keeps the safe parent reference supplied by AppKit.
-    override public func viewWillMove(toSuperview newSuperview: NSView?) {
-        super.viewWillMove(toSuperview: newSuperview)
-        hitHost = newSuperview
-    }
-
-    /// Offers the visible Remove overhang before AppKit tests the chip bounds.
-    override public func hitTest(_ point: NSPoint) -> NSView? {
-        removeControl.hitTest(convert(point, from: hitHost)) ?? super.hitTest(point)
-    }
-
-    /// Tracks both overhangs as part of the chip's native control.
+    /// Tracks the chip and its Remove control.
     override public func updateTrackingAreas() {
         super.updateTrackingAreas()
         removeControl.installTracking(on: self)
