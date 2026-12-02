@@ -5,7 +5,7 @@ reaching the foot's link).
 The row signs in to the first-run account of `first_run_account.py` (150 conversations, 102,060 messages), so the
 history sync runs for minutes and its share stands at the foot; a member of an unencrypted direct conversation mentions
 the account eight times, so the Mentions view holds more cards than fit. In a light and then a dark launch, at three window
-sizes, for Home, DMs, Mentions and View › All Unreads, it reads from outside (Accessibility, by process id) the foot's
+sizes, for Home, DMs and View › All Unreads, it reads from outside (Accessibility, by process id) the foot's
 lines and the list's rows with their frames: the top of the foot is the top of the highest frame among the foot's words
 ("Syncing history", its "Open Settings…", "N more…", the unverified Mac's line, offline); no row's visible part (its
 frame within its scroll area) and no list scroll area may reach below it, nor end more than 16 pt above it plus the
@@ -46,7 +46,8 @@ from rows_d8 import Proxy
 LIGHT = ["-NSRequiresAquaSystemAppearance", "YES"]
 DARK = ["-AppleInterfaceStyle", "Dark"]
 SIZES = ((760, 480), (1180, 760), (1500, 950))
-VIEWS = ("Home", "DMs", "Mentions", "All Unreads")
+# The Activity feed now occupies the content pane and has no conversation-list footer.
+VIEWS = ("Home", "DMs", "All Unreads")
 MENTIONS = 8
 # Words of the foot's lines (C36): the running sync's share and its button, the folded row, the unverified Mac, offline.
 FOOT_WORDS = ("Syncing history", "Open Settings…", " more…", "This Mac isn't verified", "This Mac isn’t verified", "Offline · ",
@@ -200,13 +201,24 @@ def measure(t: Row, app: kit.App, where: str, problems: List[str]) -> int:
                                     f"reaches the list: {chain[:160]}")
     area, _ = max(found, key=lambda pair: len(pair[1]))
     scrolled = area["path"]
+    capture = where.endswith("760x480 Home") or where.endswith("1180x760 Home")
+    name = where.lower().replace(" ", "-")
+    if capture:
+        app.in_app_picture(name + "-before", "the Home header and footer before scrolling")
     app.scroll(f"path={scrolled}", by=2000, times=40)
-    time.sleep(0.5)
-    tree = app.tree()
+    def at_end():
+        snapshot = app.tree()
+        bar = next((n for n in snapshot if n["role"] == "AXScrollBar" and n["path"].startswith(scrolled + "/")), None)
+        if bar is None or float(bar.get("value") or 0) >= 0.9999:
+            return snapshot
+        # Sync and list pagination can add rows after the wheel events have finished.
+        app.scroll(f"path={scrolled}", by=2000)
+        return None
+    tree = t.wait(f"{where}: the scroll bar to reach the end of the current document", at_end, 15)
     seen = foot(tree)
     after = lists(tree, left, right)
-    if where == "dark 760x480 Home":
-        app.in_app_picture("compact-home-at-list-end", "the last Home channel and the sidebar footer")
+    if capture:
+        app.in_app_picture(name + "-after", "the Home header and footer at the last channel")
     if seen and after:
         top = seen[0]
         a, rows = max(after, key=lambda pair: len(pair[1]))
@@ -241,8 +253,13 @@ def kit_server_at(url: str) -> Any:
 
 
 def choose(t: Row, app: kit.App, view: str) -> None:
-    if view == "All Unreads":
-        app.menu("View/All Unreads")
+    if view == "Home":
+        app.press("role=AXRadioButton;label=Home")
+        t.wait("Home channel rows", lambda: app.find(role="AXTable", exact="Rooms"), 15)
+    elif view == "All Unreads":
+        if not app.find(role="AXTable", exact="Unread messages"):
+            app.menu("View/All Unreads")
+        t.wait("the unread feed", lambda: app.find(role="AXTable", exact="Unread messages"), 15)
     else:
         app.press(f"role=AXRadioButton;label={view}")
     time.sleep(1.0)
@@ -299,7 +316,6 @@ def k21(t: Row) -> None:
                 for line in found:
                     t.note(f"PROBLEM {line}")
                 problems += found
-            app.press("role=AXRadioButton;label=Home")
         app.quit()
     t.note(json.dumps(problems[:30], indent=1) if problems else "no row met the foot")
     t.check(rows_read > 0, f"rows read in every view ({rows_read})")

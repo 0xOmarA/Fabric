@@ -1490,6 +1490,32 @@ case "lines":
     if all.length == 0 || all.hasSuffix("\n") {
         print(json(["line": number, "text": ""]))
     }
+case "text-viewport":
+    // Read the actual viewport and glyphs in the same screen coordinates, including after an editor scroll.
+    guard arguments.count >= 3, let pid = pid_t(arguments[1]) else { fail(64, "usage: axdrive text-viewport <pid> <query> [offsets]") }
+    let editor = find(pid, arguments[2])
+    let length = (text(editor, kAXValueAttribute) as NSString).length
+    var ancestor = attribute(editor, kAXParentAttribute).map { $0 as! AXUIElement }
+    while let current = ancestor, text(current, kAXRoleAttribute) != kAXScrollAreaRole {
+        ancestor = attribute(current, kAXParentAttribute).map { $0 as! AXUIElement }
+    }
+    guard let ancestor, let viewport = frame(ancestor) else { fail(4, "text-viewport: missing scroll area") }
+    var selection = CFRange()
+    guard let selected = attribute(editor, kAXSelectedTextRangeAttribute), CFGetTypeID(selected) == AXValueGetTypeID(),
+          AXValueGetValue(selected as! AXValue, .cfRange, &selection) else { fail(4, "text-viewport: missing text selection") }
+    let caret = selection.location + selection.length
+    var glyphs: [String: [CGFloat]] = [:]
+    for offset in Set([0, max(0, length - 1), caret - 1, caret] + arguments.dropFirst(3).compactMap { Int($0) }) where offset < length && offset >= 0 {
+        var range = CFRange(location: offset, length: 1)
+        var reply: CFTypeRef?
+        var rect = CGRect.zero
+        if let asked = AXValueCreate(.cfRange, &range),
+           AXUIElementCopyParameterizedAttributeValue(editor, kAXBoundsForRangeParameterizedAttribute as CFString, asked, &reply) == .success,
+           let reply, CFGetTypeID(reply) == AXValueGetTypeID(), AXValueGetValue(reply as! AXValue, .cgRect, &rect) {
+            glyphs[String(offset)] = [rect.minX, rect.minY, rect.width, rect.height]
+        }
+    }
+    print(json(["viewport": viewport, "glyphs": glyphs, "length": length, "caret": caret]))
 case "focused":
     // The element that has the keyboard in the app (its AXFocusedUIElement) as a tree line with its selected range, or
     // status 3 when nothing in the app has it: a read, for checking what a click gave the keyboard to.
@@ -1948,6 +1974,28 @@ case "scroll":
         usleep(40_000)
     }
     print("scroll: posted \(times) event(s) of \(by) points at \(Int(point.x)),\(Int(point.y)) in window \(number)")
+case "restore-frame":
+    // Measure the window without raising it. Only the acceptance copy may be repositioned.
+    guard arguments.count == 3, let pid = pid_t(arguments[1]), pid > 1,
+          NSRunningApplication(processIdentifier: pid)?.bundleIdentifier?.hasPrefix("app.fabric.mac.acceptance.") == true
+    else { fail(64, "usage: axdrive restore-frame <acceptance PID> read|builtin|external") }
+    let operation = arguments[2]
+    let window = windows(of: pid).1.first { text($0, kAXSubroleAttribute) == "AXStandardWindow" }
+    guard let window else { fail(2, "no standard window") }
+    if operation != "read" {
+        guard operation == "builtin" || operation == "external" else { fail(64, "unknown display") }
+        guard let area = screenArea(builtin: operation == "builtin") else { fail(3, "display unavailable") }
+        let extent = CGSize(width: min(operation == "builtin" ? 842 : 965, area.width - 60),
+                            height: min(operation == "builtin" ? 558 : 653, area.height - 80))
+        let target = CGPoint(x: area.minX + 37, y: area.minY + 53)
+        setPoint(window, kAXPositionAttribute, target)
+        setSize(window, kAXSizeAttribute, extent)
+        print(json([target.x, target.y, extent.width, extent.height]))
+        exit(0)
+    }
+    let origin = point(window, kAXPositionAttribute)
+    let extent = size(window, kAXSizeAttribute)
+    print("[\(origin.x),\(origin.y),\(extent.width),\(extent.height)]")
 case "resize":
     // Sets the size of the app's standard window through Accessibility, as `place` does, kept inside the built-in
     // display's visible area (never another display): the window's top-left stays where it is unless the size would
@@ -2218,13 +2266,16 @@ enum Banners {
 
 /// The built-in display's visible area (without the menu bar and Dock) in the global top-left coordinates
 /// Accessibility and the window list use.
-func builtinArea() -> CGRect? {
+func builtinArea() -> CGRect? { screenArea(builtin: true) }
+
+/// A display’s usable bounds in global AX coordinates.
+func screenArea(builtin: Bool) -> CGRect? {
     guard let primary = NSScreen.screens.first else {
         return nil
     }
     for screen in NSScreen.screens {
         guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
-              CGDisplayIsBuiltin(number.uint32Value) != 0 else {
+              (CGDisplayIsBuiltin(number.uint32Value) != 0) == builtin else {
             continue
         }
         let visible = screen.visibleFrame

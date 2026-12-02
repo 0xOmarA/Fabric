@@ -3145,12 +3145,12 @@ For readers of citations to revision 2's 2.9:
 
 | Token | Value | Use |
 |-------|-------|-----|
-| `quick` | 0.15 s ease out | crossfades, status text changes, hover fills, the hover bar's materialise, the sticky date pill's detach, jump pills in and out, marks appearing, chevrons turning |
-| `standard` | 0.25 s ease out | the composer's growth morph, the composer becoming the inline editor, the list pane collapsing and returning, the icon-only snap, sections collapsing, row inserts |
+| `quick` | 0.15 s ease out | crossfades, status text changes, hover fills, the hover bar's materialise, jump pills in and out, marks appearing, chevrons turning |
+| `standard` | 0.25 s ease out | the composer becoming the inline editor, the list pane collapsing and returning, the icon-only snap, sections collapsing, row inserts |
 | `reactionAdd` | 0.15 s ease out, from scale 0.9 | a new reaction pill, or a pill that becomes the user's; its count rolls 4 pt vertically |
 | `typingCycle` | 1.2 s; three dots at phase 0, 0.2 and 0.4 s; opacity 0.35 to 1 | typing dots in the typing line and in a list row's trailing slot |
 | `jumpFlash` | 1 s | a message reached from search, a link (in a message or from another app), a thread reply, Mentions, Pins or a quote shows the jump flash tint and bar for 1 s, then nothing of it: no tint stays (owner, 2026-11-17) |
-| `datePillLinger` | 1.5 s | the sticky date pill stays this long after scrolling stops, then fades over `quick` |
+| `datePillLinger` | 0.9 s | the floating date stays visible through short pauses in scrolling |
 | `newLineLinger` | 1 s | after the New line has scrolled above the visible rows, it waits this long, then fades over `quick` |
 | `hoverBarLinger` | 0.1 s | the hover bar goes this long after the pointer leaves both the row and the bar |
 | `tooltipDelay` | 0.5 s | hover bar and rail tooltips ("Reply in Thread ⇧⌘R"); elsewhere the system's delay |
@@ -3165,9 +3165,9 @@ For readers of citations to revision 2's 2.9:
 | Hover bar appears | a fade over `quick`, no delay, no bounce (R8: hosted SwiftUI glass draws nothing offscreen, so no `glassEffectTransition`) | fade |
 | Menus, popovers, sheets | the system's presentations, springing from their control | system |
 | Right card opens or closes | none: in one frame, as Slack's side panel (the owner's report of 2026-11-24) | none |
-| Composer grows or shrinks | `glassEffectID` morph over `standard` | instant |
+| Composer grows or shrinks | text, viewport and container resize in the same layout pass | same |
 | Composer becomes the inline editor | matched geometry from the composer's glass to the row's editor over `standard` | crossfade over `quick` |
-| Sticky date pill | the content pill crossfades into glass as it detaches (`quick`); fades after `datePillLinger` | appears and hides with no fade |
+| Sticky date pill | appears during sustained scrolling and disappears after `datePillLinger` | same |
 | Jump pills, "Unread mentions" capsule | fade in and out over `quick` (R8) | fade |
 | Reaction added | `reactionAdd` | fade, no scale, no roll |
 | Jump to a message | scroll, then `jumpFlash` | the flash without the scroll animation |
@@ -5123,13 +5123,10 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   top of the visible rows floats centred 8 pt under the header's hard edge as
   a 24 pt glass capsule (`NSGlassEffectView` with a transparent full-size
   button, regular, in the card's floating-controls view, 2.9) with the same
-  label and chevron. It crossfades from
-  the content pill as it detaches (`quick`). As Slack's, it floats over its
-  day's rows while they scroll under it, and at rest it never lies over
-  words: once a live scroll ends, a pill that would cover a visible row's
-  words does not show, and it shows again while the next scroll runs
-  (`StickyDatePlacement.shows`, owner decision, round 3;
-  `stickyDatePillNeverCoversWordsAtRest`). Clicking it opens the same menu. It
+  label and chevron. Slight wheel or trackpad movements leave the inline dividers in place.
+  The floating date appears after travelling one third of the viewport height, bounded to
+  32–96 pt. It stays visible through momentum and brief pauses, then disappears after
+  0.9 seconds at rest. Clicking it opens the same menu. It
   belongs to its day, as Slack's does: its bottom never passes the day's
   last row, so the next day's divider pushes it up and out under the
   header's edge, which clips it, and two day pills never show at once.
@@ -12938,7 +12935,9 @@ Return and Escape reach it through `doCommand(by:)` only while it is visible.
   (`suggestionMatchSelectedText`).
 - `@` rows (32 pt): a 20 pt avatar [C28] 16 pt in; the display name in 15 pt, 8 pt after it; the user ID in 13 pt
   `metaText`, 8 pt after it, cut first. Choosing inserts a pill and
-  adds the user to `m.mentions`. An "@room" row (`megaphone` in a 20 pt tile, "@room" Semibold, "Notify everyone in
+  adds the user to `m.mentions`. Members and pending invitees appear first. The account directory
+  can add other people, preserving the keyboard selection. A full Matrix user ID can be selected
+  even when its owner is outside the room or directory lookup is unavailable. An "@room" row (`megaphone` in a 20 pt tile, "@room" Semibold, "Notify everyone in
   this conversation" in secondary) is listed only where the user's power reaches the room's `notifications.room` level
   (default 50), and while it is unknown; a lower user's `@room` would notify no one (`push.md`
   `.m.rule.is_room_mention`). Check: `roomMentionListedOnlyWithPower`.
@@ -13127,8 +13126,8 @@ Motion:
 
 | Event | Motion | Reduce Motion |
 |-------|--------|---------------|
-| One row to two rows and back; a fill row or chip band appears or goes | the glass view's frame animates inside its container (2.10; `glassEffectID` morph only if 2.9.10's probe passes), `standard` (0.25 s) | instant |
-| A line is added or removed while typing | height change, `quick` (0.15 s), so typing never waits on it | instant |
+| A line wraps or unwraps, a fill row changes, or a chip band changes height | update the glass and adjacent transcript together | same |
+| A deletion makes the draft fit in the editor again | shrink the document and reset its scroll offset in the same edit | same |
 | Send's tint | crossfade, `quick` | crossfade |
 | Edit started from Up | matched geometry from the composer's glass to the row's edit field, `standard` | crossfade |
 | Add menu, Emoji picker, sticker picker | system presentations springing from the control | system |

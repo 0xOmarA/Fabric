@@ -136,6 +136,7 @@ struct WindowScreenShowTests {
         scene.parts.presentation = .onScreen
         scene.parts.screen = Self.farPlacement()
         let composition = scene.composition()
+        let delegate = AppDelegate(composition: composition, events: AppEvents())
         composition.ordersWindowAtLaunchEnd = true
         let controller = composition.prepareWindow()
         let shown = Self.recorder()
@@ -145,7 +146,7 @@ struct WindowScreenShowTests {
 
         // Act
         composition.ordersWindowAtLaunchEnd = isSuite
-        composition.launchEnded()
+        delegate.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
 
 
         // Assert
