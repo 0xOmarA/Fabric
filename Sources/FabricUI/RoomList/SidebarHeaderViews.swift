@@ -312,8 +312,8 @@ package final class ListHeaderView: NSView {
         name.passesClicks = true
         chevron.hideFromVoiceOver()
         unreadSwitch.setVoiceOverLabel(L10n.a11yUnreadOnly())
-        unreadSwitch.toolTip = L10n.menuUnreadFilter()
-        switchLabel.stringValue = L10n.menuUnreadFilter()
+        unreadSwitch.toolTip = L10n.a11yUnreadOnly()
+        switchLabel.stringValue = L10n.a11yUnreadOnly()
         // The caption is part of the switch, as a titled macOS switch's title is: a click on it, acting on release,
         // flips the switch (B-117).
         switchLabel.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(captionClicked(_:))))

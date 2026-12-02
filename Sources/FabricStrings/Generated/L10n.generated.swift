@@ -8199,6 +8199,36 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Activity inbox LoadFailed.
     case activityInboxLoadFailed
 
+    /// Activity reports the specific operation that can be tried again.
+    case activityInboxSaveViewFailed
+
+    /// Activity reports the specific operation that can be tried again.
+    case activityInboxClearFailed
+
+    /// Activity reports the specific operation that can be tried again.
+    case activityInboxRestoreFailed
+
+    /// Activity reports the specific operation that can be tried again.
+    case activityInboxMarkFailed
+
+    /// Activity reports the specific operation that can be tried again.
+    case activityInboxSelectFailed
+
+    /// Activity reports the specific operation that can be tried again.
+    case activityInboxRemoveViewFailed
+
+    /// Activity reports the specific operation that can be tried again.
+    case activityInboxScopesFailed
+
+    /// Activity reports the specific operation that can be tried again.
+    case activityInboxActionsFailed
+
+    /// Activity reports the specific operation that can be tried again.
+    case activityInboxThreadFailed
+
+    /// A reaction with no readable target preview.
+    case activityInboxReacted
+
     /// Activity while older coverage is incomplete and no matching record is visible.
     case activityInboxNoVisible
 
@@ -8525,6 +8555,72 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Override an unmetered network deferral for this download.
     case updatesDownloadNow
+
+    /// Activity feed controls, including the compact menu.
+    case activityFeedViews
+
+    /// Activity feed controls, including the compact menu.
+    case activityFeedSettings
+
+    /// Activity feed controls, including the compact menu.
+    case activityFeedManageViews
+
+    /// Activity feed controls, including the compact menu.
+    case activityFeedAllViews
+
+    /// Activity feed controls, including the compact menu.
+    case activityFeedResetFilters
+
+    /// Activity feed controls, including the compact menu.
+    case activityFeedMore
+
+    /// Activity feed controls, including the compact menu.
+    case activityFeedDensity
+
+    /// Activity feed controls, including the compact menu.
+    case activityFeedDetailed
+
+    /// Activity feed controls, including the compact menu.
+    case activityFeedDense
+
+    /// Activity feed controls, including the compact menu.
+    case activityFeedNotifications
+
+    /// Activity feed controls, including the compact menu.
+    case activityFeedLoading
+
+    /// Activity feed controls, including the compact menu.
+    case activityFeedDeselect
+
+    /// Activity feed controls, including the compact menu.
+    case activityFeedSelectPage
+
+    /// Activity feed controls, including the compact menu.
+    case activityFeedFilterCount
+
+    /// Activity feed controls, including the compact menu.
+    case activityFeedSelected
+
+    /// Activity feed controls, including the compact menu.
+    case activityFeedSelectAll
+
+    /// Activity feed controls, including the compact menu.
+    case activityFeedSortOrder
+
+    /// Activity feed controls, including the compact menu.
+    case activityFeedSelectedView
+
+    /// A reaction in a one-to-one direct conversation.
+    case activityInboxDirectReaction
+
+    /// A reaction in a group direct conversation.
+    case activityInboxGroupReaction
+
+    /// No available Activity scope, even with the search field empty.
+    case activityInboxNoScopes
+
+    /// No Activity scope matches the current search.
+    case activityInboxNoMatchingScopes
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -20364,6 +20460,47 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Couldn’t load activity"),
             ])
+        case .activityInboxSaveViewFailed:
+            return L10nTemplate(segments: [
+                .literal("Couldn’t save this Activity view."),
+            ])
+        case .activityInboxClearFailed:
+            return L10nTemplate(segments: [
+                .literal("Couldn’t clear the selected notifications."),
+            ])
+        case .activityInboxRestoreFailed:
+            return L10nTemplate(segments: [
+                .literal("Couldn’t restore the selected notifications."),
+            ])
+        case .activityInboxMarkFailed:
+            return L10nTemplate(segments: [
+                .literal("Couldn’t change the read status of the selected notifications."),
+            ])
+        case .activityInboxSelectFailed:
+            return L10nTemplate(segments: [
+                .literal("Couldn’t select all matching notifications."),
+            ])
+        case .activityInboxRemoveViewFailed:
+            return L10nTemplate(segments: [
+                .literal("Couldn’t delete this Activity view."),
+            ])
+        case .activityInboxScopesFailed:
+            return L10nTemplate(segments: [
+                .literal("Couldn’t load the available conversations and sections."),
+            ])
+        case .activityInboxActionsFailed:
+            return L10nTemplate(segments: [
+                .literal("Couldn’t load the actions for this notification."),
+            ])
+        case .activityInboxThreadFailed:
+            return L10nTemplate(segments: [
+                .literal("Couldn’t change notifications for this thread."),
+            ])
+        case .activityInboxReacted:
+            return L10nTemplate(segments: [
+                .literal("Reacted "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
         case .activityInboxNoVisible:
             return L10nTemplate(segments: [
                 .literal("No activity to show yet"),
@@ -20825,6 +20962,105 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .updatesDownloadNow:
             return L10nTemplate(segments: [
                 .literal("Download Now"),
+            ])
+        case .activityFeedViews:
+            return L10nTemplate(segments: [
+                .literal("Activity views"),
+            ])
+        case .activityFeedSettings:
+            return L10nTemplate(segments: [
+                .literal("Activity settings"),
+            ])
+        case .activityFeedManageViews:
+            return L10nTemplate(segments: [
+                .literal("Add or manage Activity views"),
+            ])
+        case .activityFeedAllViews:
+            return L10nTemplate(segments: [
+                .literal("All Activity views"),
+            ])
+        case .activityFeedResetFilters:
+            return L10nTemplate(segments: [
+                .literal("Reset filters"),
+            ])
+        case .activityFeedMore:
+            return L10nTemplate(segments: [
+                .literal("More Activity controls"),
+            ])
+        case .activityFeedDensity:
+            return L10nTemplate(segments: [
+                .literal("Row density"),
+            ])
+        case .activityFeedDetailed:
+            return L10nTemplate(segments: [
+                .literal("Detailed"),
+            ])
+        case .activityFeedDense:
+            return L10nTemplate(segments: [
+                .literal("Dense"),
+            ])
+        case .activityFeedNotifications:
+            return L10nTemplate(segments: [
+                .literal("Activity notifications"),
+            ])
+        case .activityFeedLoading:
+            return L10nTemplate(segments: [
+                .literal("Loading activity…"),
+            ])
+        case .activityFeedDeselect:
+            return L10nTemplate(segments: [
+                .literal("Deselect all"),
+            ])
+        case .activityFeedSelectPage:
+            return L10nTemplate(segments: [
+                .literal("Select "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+            ])
+        case .activityFeedFilterCount:
+            return L10nTemplate(segments: [
+                .literal("Filters ("),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(")"),
+            ])
+        case .activityFeedSelected:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" selected"),
+            ])
+        case .activityFeedSelectAll:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" selected. Select all "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+            ])
+        case .activityFeedSortOrder:
+            return L10nTemplate(segments: [
+                .literal("Sort activity ("),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(")"),
+            ])
+        case .activityFeedSelectedView:
+            return L10nTemplate(segments: [
+                .literal("All Activity views ("),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" selected)"),
+            ])
+        case .activityInboxDirectReaction:
+            return L10nTemplate(segments: [
+                .literal("Reaction in your direct messages"),
+            ])
+        case .activityInboxGroupReaction:
+            return L10nTemplate(segments: [
+                .literal("Reaction in group message · "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .activityInboxNoScopes:
+            return L10nTemplate(segments: [
+                .literal("No conversations or sections available. Return to filters to choose a notification type."),
+            ])
+        case .activityInboxNoMatchingScopes:
+            return L10nTemplate(segments: [
+                .literal("No matching conversations or sections. Try a different name."),
             ])
         }
     }
@@ -43874,6 +44110,87 @@ package enum L10n {
         resolver.render(.activityInboxLoadFailed, arguments: [])
     }
 
+    /// Activity reports the specific operation that can be tried again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxSaveViewFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxSaveViewFailed, arguments: [])
+    }
+
+    /// Activity reports the specific operation that can be tried again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxClearFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxClearFailed, arguments: [])
+    }
+
+    /// Activity reports the specific operation that can be tried again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxRestoreFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxRestoreFailed, arguments: [])
+    }
+
+    /// Activity reports the specific operation that can be tried again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxMarkFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxMarkFailed, arguments: [])
+    }
+
+    /// Activity reports the specific operation that can be tried again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxSelectFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxSelectFailed, arguments: [])
+    }
+
+    /// Activity reports the specific operation that can be tried again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxRemoveViewFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxRemoveViewFailed, arguments: [])
+    }
+
+    /// Activity reports the specific operation that can be tried again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxScopesFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxScopesFailed, arguments: [])
+    }
+
+    /// Activity reports the specific operation that can be tried again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxActionsFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxActionsFailed, arguments: [])
+    }
+
+    /// Activity reports the specific operation that can be tried again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxThreadFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxThreadFailed, arguments: [])
+    }
+
+    /// A reaction with no readable target preview.
+    ///
+    /// - Parameters:
+    ///   - emoji: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxReacted(emoji: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxReacted, arguments: [.plain(emoji)])
+    }
+
     /// Activity while older coverage is incomplete and no matching record is visible.
     ///
     /// - Parameters:
@@ -44762,5 +45079,189 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func updatesDownloadNow(resolver: L10nResolver = .main) -> String {
         resolver.render(.updatesDownloadNow, arguments: [])
+    }
+
+    /// Activity feed controls, including the compact menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedViews(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedViews, arguments: [])
+    }
+
+    /// Activity feed controls, including the compact menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedSettings, arguments: [])
+    }
+
+    /// Activity feed controls, including the compact menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedManageViews(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedManageViews, arguments: [])
+    }
+
+    /// Activity feed controls, including the compact menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedAllViews(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedAllViews, arguments: [])
+    }
+
+    /// Activity feed controls, including the compact menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedResetFilters(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedResetFilters, arguments: [])
+    }
+
+    /// Activity feed controls, including the compact menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedMore(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedMore, arguments: [])
+    }
+
+    /// Activity feed controls, including the compact menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedDensity(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedDensity, arguments: [])
+    }
+
+    /// Activity feed controls, including the compact menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedDetailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedDetailed, arguments: [])
+    }
+
+    /// Activity feed controls, including the compact menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedDense(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedDense, arguments: [])
+    }
+
+    /// Activity feed controls, including the compact menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedNotifications(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedNotifications, arguments: [])
+    }
+
+    /// Activity feed controls, including the compact menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedLoading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedLoading, arguments: [])
+    }
+
+    /// Activity feed controls, including the compact menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedDeselect(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedDeselect, arguments: [])
+    }
+
+    /// Activity feed controls, including the compact menu.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedSelectPage(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedSelectPage, arguments: [.integer(count)])
+    }
+
+    /// Activity feed controls, including the compact menu.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedFilterCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedFilterCount, arguments: [.integer(count)])
+    }
+
+    /// Activity feed controls, including the compact menu.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedSelected(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedSelected, arguments: [.integer(count)])
+    }
+
+    /// Activity feed controls, including the compact menu.
+    ///
+    /// - Parameters:
+    ///   - selected: The integer for `%1$d`.
+    ///   - total: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedSelectAll(selected: Int, total: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedSelectAll, arguments: [.integer(selected), .integer(total)])
+    }
+
+    /// Activity feed controls, including the compact menu.
+    ///
+    /// - Parameters:
+    ///   - order: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedSortOrder(order: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedSortOrder, arguments: [.plain(order)])
+    }
+
+    /// Activity feed controls, including the compact menu.
+    ///
+    /// - Parameters:
+    ///   - view: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedSelectedView(view: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedSelectedView, arguments: [.plain(view)])
+    }
+
+    /// A reaction in a one-to-one direct conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxDirectReaction(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxDirectReaction, arguments: [])
+    }
+
+    /// A reaction in a group direct conversation.
+    ///
+    /// - Parameters:
+    ///   - room: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxGroupReaction(room: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxGroupReaction, arguments: [.plain(room)])
+    }
+
+    /// No available Activity scope, even with the search field empty.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxNoScopes(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxNoScopes, arguments: [])
+    }
+
+    /// No Activity scope matches the current search.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxNoMatchingScopes(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxNoMatchingScopes, arguments: [])
     }
 }

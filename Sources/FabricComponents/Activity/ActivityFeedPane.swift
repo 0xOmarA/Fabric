@@ -5,10 +5,10 @@ internal import FabricCore
 package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
     package var onAction: (ActivityFeedAction) -> Void = { _ in }
     package var keyboardTarget: NSView { table }
-    package var filterAnchor: NSView { filters }
+    package var filterAnchor: NSView { filters.isHidden ? overflow : filters }
     package var addViewAnchor: NSView { addView }
     package var settingsAnchor: NSView { settings }
-    package var sortAnchor: NSView { sort }
+    package var sortAnchor: NSView { sort.isHidden ? overflow : sort }
     package var surfaceFill: NSColor { style.surface }
 
     private let heading = NSTextField(labelWithString: "Activity")
@@ -35,17 +35,20 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     private let empty = NSTextField(wrappingLabelWithString: "")
     private let emptyHistory = NSButton(title: "", target: nil, action: nil)
     private lazy var emptyState = ContentStateView(placement: .card, spokenText: "", heading: emptyHeading, details: [empty], actions: [emptyHistory])
+    private let historyFooter = ActivityHistoryFooter()
     private let notice = NSTextField(wrappingLabelWithString: "")
     private let olderMentions = NSButton(title: "", target: nil, action: nil)
     private var state = ActivityFeedState(tabs: [], selectedTab: "", rows: [])
     private var searching = false
     private var measuredRowWidth: CGFloat = 0
+    private let labels: ActivityFeedLabels
     private var style: ActivityFeedStyle
     private weak var hostingWindow: NSWindow?
     private var scrollObservation: NotificationObservation?
     private var actions: [NSView] { [pageCheck, unread, filters, search, reset, sort, density, scope, overflow] }
 
-    package init(style: ActivityFeedStyle = .system) {
+    package init(style: ActivityFeedStyle = .system, labels: ActivityFeedLabels = .init()) {
+        self.labels = labels
         self.style = style
         tabs = TabStripView(
             style: TabStripStyle(font: style.font(13, emphasized: true), spacing: 18, underlineGap: 6, underlineHeight: 2, underlineRadius: 1)
@@ -78,35 +81,38 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     }
 
     private func configureHeading() {
+        heading.stringValue = labels.heading
         heading.setAccessibilityRole(NSAccessibility.Role(rawValue: "AXHeading"))
-        tabs.setAccessibilityLabel("Activity views")
+        tabs.setAccessibilityLabel(labels.views)
         tabs.allowsArrowSelection = true
         tabs.moveFocus = { [weak self] view in self?.hostingWindow?.makeFirstResponder(view) }
         rule.boxType = .separator
         settings.reach = .local
         settings.setAccessibilityIdentifier("activity-settings")
-        icon(settings, "gearshape", "Activity settings", #selector(openSettings))
+        icon(settings, "gearshape", labels.settings, #selector(openSettings))
         addView.reach = .local
         addView.setAccessibilityIdentifier("activity-manage-views")
-        icon(addView, "plus", "Add or manage Activity views", #selector(createView))
-        icon(viewOverflow, "chevron.down", "All Activity views", #selector(showViews))
+        icon(addView, "plus", labels.manageViews, #selector(createView))
+        icon(viewOverflow, "chevron.down", labels.allViews, #selector(showViews))
     }
 
     private func configureActions() {
-        pageCheck.setAccessibilityLabel("Select this page")
-        unread.setAccessibilityLabel("Unreads")
+        pageCheck.setAccessibilityIdentifier("activity-select-page")
+        unread.title = labels.unreadOnly
+        reset.title = labels.reset
+        unread.setAccessibilityLabel(labels.unreadOnly)
         bind(pageCheck, #selector(checkPage))
         bind(unread, #selector(toggleUnreads))
         bind(filters, #selector(openFilters))
         bind(reset, #selector(resetQuery))
         bind(expand, #selector(expandSelection))
-        icon(search, "magnifyingglass", "Search Activity", #selector(revealSearch))
-        icon(sort, "arrow.up.arrow.down", "Sort activity", #selector(openSort))
-        icon(overflow, "ellipsis", "More Activity controls", #selector(showOverflow))
-        density.setAccessibilityLabel("Row density")
-        query.placeholderString = "Search activity"
+        icon(search, "magnifyingglass", labels.search, #selector(revealSearch))
+        icon(sort, "arrow.up.arrow.down", labels.sortOrder(labels.newest), #selector(openSort))
+        icon(overflow, "ellipsis", labels.more, #selector(showOverflow))
+        density.setAccessibilityLabel(labels.density)
+        query.placeholderString = labels.search
         query.setAccessibilityIdentifier("activity-search")
-        query.setAccessibilityLabel("Search activity")
+        query.setAccessibilityLabel(labels.search)
         query.delegate = self
         query.sendsSearchStringImmediately = true
         query.target = self
@@ -126,7 +132,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         table.backgroundColor = .clear
         table.usesAlternatingRowBackgroundColors = false
         table.allowsEmptySelection = true
-        table.setAccessibilityLabel("Activity notifications")
+        table.setAccessibilityLabel(labels.notifications)
         table.target = self
         table.action = #selector(openClickedRow)
         table.command = { [weak self] key in self?.applyListKey(key) ?? false }
@@ -158,7 +164,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     /// Installs a presentation snapshot while preserving the focused ID and the bounding row at the top.
     package func show(_ state: ActivityFeedState) {
         let previous = self.state
-        let sameView = previous.selectedTab == state.selectedTab && previous.query == state.query && previous.cleared == state.cleared
+        let sameView = previous.selectedTab == state.selectedTab && previous.cleared == state.cleared
         let atTop = scroll.contentView.bounds.minY <= 0
         let anchor = sameView && !atTop ? scrollAnchor() : nil
         let selection = sameView ? row(at: table.selectedRow)?.id : nil
@@ -166,11 +172,12 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         updateTabs()
         updateToolbar()
         updateList(previous: previous, sameView: sameView, resetOffset: !sameView || atTop, anchor: anchor, selection: selection)
+        updateSelectionTitle()
         needsLayout = true
     }
 
     private func updateList(previous: ActivityFeedState, sameView: Bool, resetOffset: Bool, anchor: ScrollAnchor?, selection: String?) {
-        let sameRows = sameView && previous.rows.map(\.id) == state.rows.map(\.id)
+        let sameRows = sameView && previous.rows.map(\.id) == state.rows.map(\.id) && previous.hasHistoryFooter == state.hasHistoryFooter
         let baseHeight = ActivityNotificationRowView.height(for: state.density, scale: style.scale)
         let remeasure = previous.density != state.density || table.rowHeight != baseHeight
         if remeasure { table.rowHeight = baseHeight }
@@ -178,14 +185,16 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
             if sameView {
                 // Keep the row views and their tracking areas for notifications that stayed in the feed.
                 let difference = state.rows.map(\.id).difference(from: previous.rows.map(\.id))
-                let removed = IndexSet(difference.removals.compactMap { change in
+                var removed = IndexSet(difference.removals.compactMap { change in
                     if case .remove(let index, _, _) = change { return index }
                     return nil
                 })
-                let inserted = IndexSet(difference.insertions.compactMap { change in
+                var inserted = IndexSet(difference.insertions.compactMap { change in
                     if case .insert(let index, _, _) = change { return index }
                     return nil
                 })
+                if previous.hasHistoryFooter && !state.hasHistoryFooter { removed.insert(previous.rows.count) }
+                if state.hasHistoryFooter && !previous.hasHistoryFooter { inserted.insert(state.rows.count) }
                 table.beginUpdates()
                 table.removeRows(at: removed, withAnimation: [])
                 table.insertRows(at: inserted, withAnimation: [])
@@ -195,6 +204,8 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
             }
             if let selection, let index = index(of: selection) {
                 table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+            } else {
+                table.deselectAll(nil)
             }
         }
         let resized = if !sameRows || remeasure {
@@ -207,6 +218,14 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
             })
         }
         if !resized.isEmpty { table.noteHeightOfRows(withIndexesChanged: resized) }
+        if state.hasHistoryFooter {
+            historyFooter.show(message: state.notices, action: state.olderMentionsAction, style: style) { [weak self] in
+                self?.onAction(.loadOlderMentions)
+            }
+            if !sameRows || previous.notices != state.notices || previous.olderMentionsAction != state.olderMentionsAction {
+                table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: state.rows.count))
+            }
+        }
         if !sameRows || !resized.isEmpty {
             if let anchor, let index = index(of: anchor.id) {
                 scroll.contentView.scroll(to: CGPoint(x: 0, y: max(0, table.rect(ofRow: index).minY + anchor.offset)))
@@ -216,15 +235,16 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         }
         updateVisibleRows()
         if state.rows.last?.id != requestedPage || !state.canLoadMore { requestedPage = nil }
-        emptyHeading.stringValue = state.isLoading && state.rows.isEmpty ? "Loading activity…" : state.emptyTitle
+        emptyHeading.stringValue = state.isLoading && state.rows.isEmpty ? labels.loading : state.emptyTitle
         empty.stringValue = state.emptyMessage
         emptyState.setAccessibilityLabel([emptyHeading.stringValue, state.emptyMessage].filter { !$0.isEmpty }.joined(separator: ". "))
         notice.stringValue = state.notices ?? ""
+        let title = state.retryTitle ?? state.olderMentionsAction
         for action in [olderMentions, emptyHistory] {
-            action.title = state.olderMentionsAction ?? ""
-            action.isEnabled = state.olderMentionsAction != nil && !state.isLoading
+            action.title = title ?? ""
+            action.isEnabled = title != nil && !state.isLoading
         }
-        emptyHistory.isHidden = state.olderMentionsAction == nil
+        emptyHistory.isHidden = title == nil
         emptyHistory.sizeToFit()
     }
 
@@ -238,22 +258,47 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         }
     }
 
+    private var sortTitle: String { labels.sortOrder(state.oldestFirst ? labels.oldest : labels.newest) }
+    private var filterTitle: String { state.activeFilterCount == 0 ? labels.filters : labels.filterCount(state.activeFilterCount) }
+
+    /// The leading visible notification determines the current block of up to 50.
+    package func selectionPage(groupCount: Int) -> Range<Int> {
+        let visible = table.rows(in: table.visibleRect)
+        let atEnd = groupCount == state.rows.count && groupCount > 0 && visible.location != NSNotFound
+            && visible.location > 0 && NSMaxRange(visible) >= groupCount
+            && table.rect(ofRow: groupCount - 1).maxY <= table.visibleRect.maxY + 1
+        let row = atEnd ? groupCount - 1 : visible.location
+        let start = (0..<groupCount).contains(row) ? row / 50 * 50 : 0
+        return start..<min(groupCount, start + 50)
+    }
+
+    private func updateSelectionTitle() {
+        let title = labels.selectPage(selectionPage(groupCount: state.rows.count).count)
+        guard pageCheck.title != title else { return }
+        pageCheck.title = title
+        pageCheck.setAccessibilityLabel(title)
+        bulk.setPageLabel(title)
+        needsLayout = true
+    }
+
     private func updateToolbar() {
+        updateSelectionTitle()
         pageCheck.isEnabled = !state.rows.isEmpty
         unread.state = state.unreadOnly ? .on : .off
         unread.isEnabled = !state.cleared
-        filters.title = state.activeFilterCount == 0 ? "Filters" : "Filters (\(state.activeFilterCount))"
-        filters.setAccessibilityLabel(filters.title)
+        filters.setAccessibilityLabel(filterTitle)
+        sort.toolTip = sortTitle
+        sort.setAccessibilityLabel(sortTitle)
         scope.stringValue = state.scope ?? ""
-        density.show([StripItem(id: "detailed", title: "Detailed"), StripItem(id: "dense", title: "Dense")],
+        density.show([StripItem(id: "detailed", title: labels.detailed), StripItem(id: "dense", title: labels.dense)],
                      selected: state.density == .detailed ? "detailed" : "dense") { [weak self] id in
             self?.onAction(.setDensity(id == "dense" ? .dense : .detailed))
         }
         if !state.query.isEmpty { searching = true }
         if state.query != query.stringValue { query.stringValue = state.query }
-        bulk.show(state, style: style) { [weak self] in self?.onAction($0) }
+        bulk.show(state, style: style, labels: labels) { [weak self] in self?.onAction($0) }
         if let count = state.filteredRowCount {
-            expand.title = "\(state.checkedCount) selected on this page. Select all \(count)"
+            expand.title = labels.selectAll(state.checkedCount, count)
         }
     }
 
@@ -262,6 +307,9 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         layer?.backgroundColor = style.surface.cgColor
         heading.font = style.headingFont
         heading.textColor = style.ink
+        for control: NSControl in [pageCheck, unread, filters, search, sort, reset, density, expand] {
+            control.font = style.font(13)
+        }
         emptyHeading.font = style.font(17, emphasized: true)
         emptyHeading.textColor = style.ink
         for label in [empty, notice, scope] {
@@ -300,14 +348,19 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         return table.view(atColumn: 0, row: index, makeIfNecessary: false) ?? table
     }
 
-    package func numberOfRows(in tableView: NSTableView) -> Int { state.rows.count }
+    package func numberOfRows(in tableView: NSTableView) -> Int { state.rows.count + (state.hasHistoryFooter ? 1 : 0) }
+
+    package func tableView(_ tableView: NSTableView, shouldSelectRow index: Int) -> Bool { state.rows.indices.contains(index) }
 
     package func tableView(_ tableView: NSTableView, heightOfRow index: Int) -> CGFloat {
-        guard let row = row(at: index) else { return tableView.rowHeight }
+        guard let row = row(at: index) else {
+            return ActivityHistoryFooter.height(message: state.notices, hasAction: state.olderMentionsAction != nil, width: measuredRowWidth, style: style)
+        }
         return ActivityNotificationRowView.height(for: row, density: state.density, style: style, width: measuredRowWidth)
     }
 
     package func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row index: Int) -> NSView? {
+        if index == state.rows.count && state.hasHistoryFooter { return historyFooter }
         let identifier = NSUserInterfaceItemIdentifier("activity-row")
         let cell = (tableView.makeView(withIdentifier: identifier, owner: self) as? ActivityNotificationRowView)
             ?? ActivityNotificationRowView(style: style)
@@ -394,6 +447,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     private var requestedPage: String?
 
     private func didScroll() {
+        updateSelectionTitle()
         guard state.canLoadMore, !state.isLoading, let last = state.rows.last?.id, requestedPage != last,
               table.bounds.height - scroll.contentView.bounds.maxY < table.rowHeight * 2 else { return }
         requestedPage = last
@@ -410,7 +464,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     @objc private func resetQuery() { onAction(.reset) }
     @objc private func expandSelection() { onAction(.selectAll) }
     @objc private func openSort() { onAction(.sort) }
-    @objc private func loadOlderMentions() { onAction(.loadOlderMentions) }
+    @objc private func loadOlderMentions() { onAction(state.retryTitle == nil ? .loadOlderMentions : .retry) }
     @objc private func detailed() { onAction(.setDensity(.detailed)) }
     @objc private func dense() { onAction(.setDensity(.dense)) }
 
@@ -431,13 +485,19 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
 
     @objc private func showOverflow() {
         let menu = NSMenu()
-        for (title, action) in [("Sort activity…", #selector(openSort)), ("Detailed", #selector(detailed)), ("Dense", #selector(dense))] {
+        func add(_ title: String, _ action: Selector, checked: Bool = false) {
             let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
             item.target = self
+            item.state = checked ? .on : .off
         }
-        if state.canReset {
-            menu.addItem(withTitle: "Reset filters", action: #selector(resetQuery), keyEquivalent: "").target = self
-        }
+        if pageCheck.isHidden { add(pageCheck.title, #selector(checkPage)) }
+        if unread.isHidden { add(labels.unreadOnly, #selector(toggleUnreads), checked: state.unreadOnly) }
+        if filters.isHidden { add(filterTitle, #selector(openFilters)) }
+        if search.isHidden { add(labels.search, #selector(revealSearch)) }
+        add(sortTitle, #selector(openSort))
+        add(labels.detailed, #selector(detailed), checked: state.density == .detailed)
+        add(labels.dense, #selector(dense), checked: state.density == .dense)
+        if state.canReset { add(labels.resetFilters, #selector(resetQuery)) }
         menu.popUp(positioning: nil, at: CGPoint(x: 0, y: overflow.bounds.height), in: overflow)
     }
 
@@ -456,7 +516,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         viewOverflow.isHidden = size.width <= width - 66
         place(addView, x: viewOverflow.isHidden ? 16 + size.width + 8 : width - 44, y: 48, w: 28, h: 28)
         let selected = state.tabs.first { $0.id == state.selectedTab }
-        viewOverflow.toolTip = selected.map { "All Activity views (\($0.visibleTitle) selected)" } ?? "All Activity views"
+        viewOverflow.toolTip = selected.map { labels.selectedView($0.visibleTitle) } ?? labels.allViews
         if !viewOverflow.isHidden { place(viewOverflow, x: width - 74, y: 48, w: 28, h: 28) }
         let tabWidth = max(0, width - (viewOverflow.isHidden ? 66 : 96))
         place(tabs, x: 16, y: 48, w: tabWidth, h: max(29, size.height))
@@ -472,9 +532,10 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         let selected = state.checkedCount > 0
         bulk.isHidden = !selected
         actions.forEach { $0.isHidden = selected }
-        var y = start + 44
+        let barHeight = max(44, ceil(unread.intrinsicContentSize.height) + 16)
+        var y = start + barHeight
         if selected {
-            place(bulk, x: 0, y: start, w: bounds.width, h: 44)
+            place(bulk, x: 0, y: start, w: bounds.width, h: barHeight)
         } else {
             layoutActions(y: start + 8)
         }
@@ -493,45 +554,60 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     }
 
     private func layoutActions(y: CGFloat) {
-        let width = bounds.width
-        let compact = width < 540
-        let iconOnly = width < 640
-        var leading: CGFloat = 16
-        for (control, size) in [(pageCheck, 102.0), (unread, 78), (filters, iconOnly ? 30 : 94), (search, 30)] {
-            place(control, x: leading, y: y, w: size, h: 28)
-            leading += size + 6
-        }
-        filters.image = iconOnly ? NSImage(systemSymbolName: "line.3.horizontal.decrease", accessibilityDescription: nil) : nil
-        filters.imagePosition = iconOnly ? .imageOnly : .noImage
-        density.isHidden = compact
-        sort.isHidden = compact
+        let gap: CGFloat = 6
+        let inset: CGFloat = 16
+        let available = max(0, bounds.width - 2 * inset)
+        let buttonHeight = max(28, ceil(unread.intrinsicContentSize.height))
+        let filterIcon = NSImage(systemSymbolName: "line.3.horizontal.decrease", accessibilityDescription: nil)
+        // Measure the complete captions before moving secondary controls into the menu.
+        filters.image = nil
+        filters.imagePosition = .noImage
+        filters.title = filterTitle
+        func width(_ control: NSControl) -> CGFloat { max(28, ceil(control.intrinsicContentSize.width)) }
+        let leading: [NSControl] = [pageCheck, unread, filters, search]
+        let trailing: [NSControl] = (state.canReset ? [reset] : []) + [sort, density]
+        let all = leading + trailing
+        let compact = all.reduce(CGFloat(0)) { $0 + width($1) } + CGFloat(all.count - 1) * gap > available
+        trailing.forEach { $0.isHidden = compact }
         reset.isHidden = compact || !state.canReset
-        scope.isHidden = compact || scope.stringValue.isEmpty
         overflow.isHidden = !compact
-        if compact {
-            place(overflow, x: width - 44, y: y, w: 28, h: 28)
-        } else {
-            place(density, x: width - 145, y: y, w: 129, h: 28)
-            place(sort, x: width - 179, y: y, w: 28, h: 28)
-            if state.canReset {
-                place(reset, x: leading, y: y, w: 58, h: 28)
-                leading += 64
-            }
-            place(scope, x: leading, y: y + 5, w: width - 185 - leading, h: 20)
+        let end: [NSControl] = compact ? [overflow] : trailing
+        var limit = bounds.width - inset
+        for control in end.reversed() {
+            let size = width(control)
+            limit -= size
+            place(control, x: limit, y: y, w: size, h: buttonHeight)
+            limit -= gap
         }
+        if compact && leading.reduce(inset, { $0 + width($1) + gap }) - gap > limit {
+            filters.title = state.activeFilterCount == 0 ? "" : state.activeFilterCount.formatted()
+            filters.image = filterIcon
+            filters.imagePosition = state.activeFilterCount == 0 ? .imageOnly : .imageLeading
+        }
+        var x = inset
+        for control in leading {
+            let size = width(control)
+            control.isHidden = x + size > limit + 0.5
+            if !control.isHidden {
+                place(control, x: x, y: y, w: size, h: buttonHeight)
+                x += size + gap
+            }
+        }
+        scope.isHidden = compact || scope.stringValue.isEmpty || limit <= x
+        if !scope.isHidden { place(scope, x: x, y: y + 5, w: limit - x, h: 20) }
     }
 
     private func layoutContent(start: CGFloat) {
         let width = bounds.width
         var bottom = bounds.height
         let isEmpty = state.rows.isEmpty
-        olderMentions.isHidden = isEmpty || state.olderMentionsAction == nil
+        olderMentions.isHidden = isEmpty || state.retryTitle == nil
         if !olderMentions.isHidden {
             bottom -= 38
             let buttonWidth = min(max(0, width - 32), max(100, olderMentions.intrinsicContentSize.width + 12))
             place(olderMentions, x: 16, y: bottom + 4, w: buttonWidth, h: 28)
         }
-        notice.isHidden = notice.stringValue.isEmpty
+        notice.isHidden = state.hasHistoryFooter || notice.stringValue.isEmpty
         if !notice.isHidden {
             bottom -= 44
             place(notice, x: 16, y: bottom + 5, w: width - 32, h: 38)

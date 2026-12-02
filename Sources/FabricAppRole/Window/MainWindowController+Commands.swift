@@ -220,7 +220,7 @@ extension MainWindowController: MenuCommandHandling {
     /// Activity traversal stays inside the active feed query instead of falling through to unrelated rooms.
     private func canTraverse(_ step: TraversalStep, rooms: TraversalRooms) -> Bool {
         if session?.listView.tab == .mentions {
-            return activityInbox?.adjacentActivity(step, unreadOnly: rooms == .unread) != nil
+            return activityInbox?.canStep(step, unreadOnly: rooms == .unread) == true
         }
         return traversal(step, rooms: rooms) != .none
     }

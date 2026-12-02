@@ -8705,6 +8705,37 @@
 /* Activity inbox LoadFailed. */
 "activityInboxLoadFailed" = "Couldn’t load activity";
 
+/* Activity reports the specific operation that can be tried again. */
+"activityInboxSaveViewFailed" = "Couldn’t save this Activity view.";
+
+/* Activity reports the specific operation that can be tried again. */
+"activityInboxClearFailed" = "Couldn’t clear the selected notifications.";
+
+/* Activity reports the specific operation that can be tried again. */
+"activityInboxRestoreFailed" = "Couldn’t restore the selected notifications.";
+
+/* Activity reports the specific operation that can be tried again. */
+"activityInboxMarkFailed" = "Couldn’t change the read status of the selected notifications.";
+
+/* Activity reports the specific operation that can be tried again. */
+"activityInboxSelectFailed" = "Couldn’t select all matching notifications.";
+
+/* Activity reports the specific operation that can be tried again. */
+"activityInboxRemoveViewFailed" = "Couldn’t delete this Activity view.";
+
+/* Activity reports the specific operation that can be tried again. */
+"activityInboxScopesFailed" = "Couldn’t load the available conversations and sections.";
+
+/* Activity reports the specific operation that can be tried again. */
+"activityInboxActionsFailed" = "Couldn’t load the actions for this notification.";
+
+/* Activity reports the specific operation that can be tried again. */
+"activityInboxThreadFailed" = "Couldn’t change notifications for this thread.";
+
+/* A reaction with no readable target preview. */
+/* @args emoji:text */
+"activityInboxReacted" = "Reacted %1$@";
+
 /* Activity while older coverage is incomplete and no matching record is visible. */
 "activityInboxNoVisible" = "No activity to show yet";
 
@@ -8997,3 +9028,76 @@
 "updatesRepair" = "Fabric needs attention before it can update.";
 /* Override an unmetered network deferral for this download. */
 "updatesDownloadNow" = "Download Now";
+
+/* Activity feed controls, including the compact menu. */
+"activityFeedViews" = "Activity views";
+
+/* Activity feed controls, including the compact menu. */
+"activityFeedSettings" = "Activity settings";
+
+/* Activity feed controls, including the compact menu. */
+"activityFeedManageViews" = "Add or manage Activity views";
+
+/* Activity feed controls, including the compact menu. */
+"activityFeedAllViews" = "All Activity views";
+
+/* Activity feed controls, including the compact menu. */
+"activityFeedResetFilters" = "Reset filters";
+
+/* Activity feed controls, including the compact menu. */
+"activityFeedMore" = "More Activity controls";
+
+/* Activity feed controls, including the compact menu. */
+"activityFeedDensity" = "Row density";
+
+/* Activity feed controls, including the compact menu. */
+"activityFeedDetailed" = "Detailed";
+
+/* Activity feed controls, including the compact menu. */
+"activityFeedDense" = "Dense";
+
+/* Activity feed controls, including the compact menu. */
+"activityFeedNotifications" = "Activity notifications";
+
+/* Activity feed controls, including the compact menu. */
+"activityFeedLoading" = "Loading activity…";
+
+/* Activity feed controls, including the compact menu. */
+"activityFeedDeselect" = "Deselect all";
+
+/* Activity feed controls, including the compact menu. */
+/* @args count:int */
+"activityFeedSelectPage" = "Select %1$d";
+
+/* Activity feed controls, including the compact menu. */
+/* @args count:int */
+"activityFeedFilterCount" = "Filters (%1$d)";
+
+/* Activity feed controls, including the compact menu. */
+/* @args count:int */
+"activityFeedSelected" = "%1$d selected";
+
+/* Activity feed controls, including the compact menu. */
+/* @args selected:int, total:int */
+"activityFeedSelectAll" = "%1$d selected. Select all %2$d";
+
+/* Activity feed controls, including the compact menu. */
+/* @args order:text */
+"activityFeedSortOrder" = "Sort activity (%1$@)";
+
+/* Activity feed controls, including the compact menu. */
+/* @args view:text */
+"activityFeedSelectedView" = "All Activity views (%1$@ selected)";
+
+/* A reaction in a one-to-one direct conversation. */
+"activityInboxDirectReaction" = "Reaction in your direct messages";
+
+/* A reaction in a group direct conversation. */
+/* @args room:text */
+"activityInboxGroupReaction" = "Reaction in group message · %1$@";
+
+/* No available Activity scope, even with the search field empty. */
+"activityInboxNoScopes" = "No conversations or sections available. Return to filters to choose a notification type.";
+
+/* No Activity scope matches the current search. */
+"activityInboxNoMatchingScopes" = "No matching conversations or sections. Try a different name.";

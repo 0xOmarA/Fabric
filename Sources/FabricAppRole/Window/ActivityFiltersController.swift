@@ -9,6 +9,7 @@ final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
     var onChangePicker: () -> Void = {}
     var onSearch: (String) -> Void = { _ in }
     private let scroll = NSScrollView()
+    private let explanation = NSTextField(wrappingLabelWithString: "")
     private let style: ActivityFeedStyle
     private let seeksScopes: Bool
     private let search = NSSearchField()
@@ -37,8 +38,12 @@ final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
         toggle.title = seeksScopes ? L10n.activityInboxScopeBack() : L10n.activityInboxScopePicker()
         toggle.target = self
         toggle.action = #selector(changePicker)
-        let stack = NSStackView(views: seeksScopes ? [heading, search, scroll, toggle] : [heading, scroll, toggle])
+        let stack = NSStackView(views: seeksScopes ? [heading, search, explanation, scroll, toggle] : [heading, scroll, toggle])
         if seeksScopes {
+            explanation.isHidden = true
+            explanation.textColor = style.metadata
+            explanation.font = style.timeFont ?? style.baseFont
+            explanation.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
             search.placeholderString = L10n.activityInboxScopeSearch()
             search.setVoiceOverLabel(L10n.activityInboxScopeSearch())
             search.setAccessibilityIdentifier("activity-scope-search")
@@ -65,8 +70,10 @@ final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
     }
 
     /// Updates the stable checked controls and grows only the scrollable document.
-    func show(_ values: [ActivityFacetOption]) {
+    func show(_ values: [ActivityFacetOption], emptyMessage: String = "") {
         _ = view
+        explanation.stringValue = emptyMessage
+        explanation.isHidden = emptyMessage.isEmpty
         checklist.show(values, style: style)
         resizeChecklist()
     }

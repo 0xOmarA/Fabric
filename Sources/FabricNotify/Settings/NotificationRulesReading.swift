@@ -96,7 +96,7 @@ package enum NotificationRulesReading {
 
     /// The room's joined member count, read as the ledger reads it (`RoomPushFacts.joinedCount`); a room the store never
     /// saw is not known.
-    private static func joinedCount(of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Knowledge<Int> {
+    static func joinedCount(of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Knowledge<Int> {
         guard case .interned(let nid) = try snapshot.lookup(room) else {
             return .unknown(.notYetLoaded)
         }

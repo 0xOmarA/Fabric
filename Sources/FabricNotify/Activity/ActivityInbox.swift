@@ -4,6 +4,11 @@ package import FabricRichText
 package import FabricStore
 package import FabricSync
 
+package struct ActivityFrozenSelection: Sendable {
+    package var members: [String: Set<String>] = [:]
+    package var unreadGroups: Set<String> = []
+}
+
 /// The immutable, account-bound result of one inbox read. Only the requested groups resolve previews and names.
 package struct ActivityPage: Sendable, Equatable {
     /// Last visible store commit, used to fence a later bulk selection to this publication.
@@ -37,6 +42,7 @@ package struct ActivityGroup: Sendable, Equatable, Identifiable {
     package let open: ActivityTarget
     /// The current room summary, independent of the notification sources enabled in this view.
     package let isDirect: Bool
+    package let isOneToOne: Bool
     /// At least one captured member has a queued or accepted response.
     package let replied: Bool
 }
@@ -191,18 +197,28 @@ package struct ActivityInbox: Sendable {
         _ query: ActivityQuery, through published: CommitSeq? = nil, matching search: ActivitySearchPredicate? = nil,
         in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> [String: Set<String>] {
+        try frozenSelection(query, through: published, matching: search, in: snapshot).members
+    }
+
+    /// Captures the unread state together with the occurrence IDs, including groups beyond the displayed page.
+    package func frozenSelection(
+        _ query: ActivityQuery, through published: CommitSeq? = nil, matching search: ActivitySearchPredicate? = nil,
+        in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> ActivityFrozenSelection {
         let sources = try snapshot.query(ActivitySourcesRead.all, NoBindings()).first?.value ?? ActivitySources()
         let visible = try Self.visibleReasons(sources: sources, in: snapshot)
         let bindings = try filter(query, visible: visible, in: snapshot)
         if let search {
             let groups = try searchMatches(search, selection: bindings, through: published, in: snapshot)
-            return Dictionary(uniqueKeysWithValues: groups.map { ($0.id, Set($0.members.map(\.id))) })
+            return ActivityFrozenSelection(members: Dictionary(uniqueKeysWithValues: groups.map { ($0.id, Set($0.members.map(\.id))) }),
+                                           unreadGroups: Set(groups.filter { $0.members.contains(where: \.unread) }.map(\.id)))
         }
-        var groups: [String: Set<String>] = [:]
+        var selection = ActivityFrozenSelection()
         for member in try snapshot.query(ActivityMatchingQuery.all, Parameters(bindings, published?.value)) {
-            groups[member.group, default: []].insert(member.id)
+            selection.members[member.group, default: []].insert(member.id)
+            if member.unread { selection.unreadGroups.insert(member.group) }
         }
-        return groups
+        return selection
     }
 
     /// Pages only after each occurrence matches, so a newer nonmatching member cannot hide an older match.
@@ -271,13 +287,16 @@ package struct ActivityInbox: Sendable {
         let open = try earliestUnread.flatMap { member throws(StoreFailure) in try target(for: member, in: snapshot) } ?? preview.target
         let ids = members.map(\.id)
         let isDirect: Bool
+        let isOneToOne: Bool
         if case .message(let room, _, _) = open, case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) {
             isDirect = summary.directness == .direct
+            isOneToOne = if isDirect { try NotificationRulesReading.joinedCount(of: room, in: snapshot) == .known(2) } else { false }
         } else {
             isDirect = false
+            isOneToOne = false
         }
         return ActivityGroup(id: id, members: ids, unread: members.count { $0.unread }, preview: preview, open: open,
-                             isDirect: isDirect, replied: try ActivityReply.shows(in: ids, snapshot: snapshot))
+                             isDirect: isDirect, isOneToOne: isOneToOne, replied: try ActivityReply.shows(in: ids, snapshot: snapshot))
     }
 
     /// Applies the same account-wide source visibility to unread counts, pages and frozen selections.

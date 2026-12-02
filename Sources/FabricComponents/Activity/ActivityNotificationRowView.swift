@@ -140,7 +140,8 @@ package final class ActivityNotificationRowView: NSTableCellView {
         timestamp.toolTip = row.absoluteTime
         let unread = row.unread > 0
         let count = row.unread > 99 ? "99+" : String(row.unread)
-        stateLabel.stringValue = row.status ?? (unread ? (row.unread == 1 ? "•" : count) : "")
+        let unreadMark = unread ? (row.unread == 1 ? "•" : count) : nil
+        stateLabel.stringValue = [unreadMark, row.status].compactMap { $0 }.joined(separator: " ")
         sender.font = style.senderFont ?? style.font(15, emphasized: unread)
         context.font = style.font(13)
         preview.font = style.messageFont ?? style.font(15)
@@ -166,13 +167,14 @@ package final class ActivityNotificationRowView: NSTableCellView {
 
     private func applyActions(_ row: ActivityFeedRow) {
         checkbox.state = row.checked ? .on : .off
-        checkbox.setAccessibilityLabel(row.checked ? "Deselect notification" : "Select notification")
+        let selectionAction = row.checked ? "Deselect notification" : "Select notification"
+        checkbox.setAccessibilityLabel([selectionAction, row.sender, row.context].filter { !$0.isEmpty }.joined(separator: ", "))
         let markTitle = row.unread > 0 ? "Mark as Read" : "Mark as Unread"
         let clearTitle = isCleared ? "Restore" : "Clear"
         Self.icon(mark, symbol: row.unread > 0 ? "checkmark" : "circle", label: markTitle)
         Self.icon(clear, symbol: isCleared ? "arrow.uturn.backward" : "archivebox", label: clearTitle)
         setAccessibilityCustomActions([
-            NSAccessibilityCustomAction(name: checkbox.accessibilityLabel() ?? "Select notification") { [weak self] in self?.check(); return self != nil },
+            NSAccessibilityCustomAction(name: selectionAction) { [weak self] in self?.check(); return self != nil },
             NSAccessibilityCustomAction(name: markTitle) { [weak self] in self?.markRow(); return self != nil },
             NSAccessibilityCustomAction(name: clearTitle) { [weak self] in self?.clearRow(); return self != nil },
             NSAccessibilityCustomAction(name: "More actions") { [weak self] in self?.moreActions(); return self != nil },

@@ -14,7 +14,7 @@ internal import FabricWork
 final class ActivityInboxController: NSViewController {
     private weak var session: AccountSession?
     private let inbox: ActivityInbox
-    private let feed = ActivityFeedPane()
+    private let feed = ActivityFeedPane(labels: .localized)
     private let tasks: ModelTasks
     private var selected = "all"
     /// The old Mentions route must survive the first asynchronous read of the preset's visibility.
@@ -37,7 +37,11 @@ final class ActivityInboxController: NSViewController {
     /// Rejects a pending bulk read after selection changes, even when the new predicate looks identical.
     private var selectionRevision = 0
     private var opened: String?
-    private var failure = false
+    private var failedPageRequest: Bool?
+    private var readFailed: Bool { failedPageRequest != nil }
+    private var actionFailure: (message: String, retry: () -> Void)?
+    private var unreadInFrozenSelection: Set<String> = []
+    private var pendingNextUnreadOnly: Bool?
     private var loadingMore = false
     private var popover: CardPopover?
     private var rowMenu: MenuCard?
@@ -50,6 +54,8 @@ final class ActivityInboxController: NSViewController {
     private var viewBadges: [String: ActivityBadge] = [:]
     private var portraitRequests: [MxcUri: () -> Void] = [:]
     private var portraits: [MxcUri: NSImage] = [:]
+    private var fallbackPortraits: [UserId: NSImage] = [:]
+    private lazy var unknownPortrait = AvatarContent.personNotKnown.image(side: 36)
     private var feedStyle = ActivityFeedStyle.system
 
     var openTarget: (ActivityGroup, ActivitySourceAction) -> Void = { _, _ in }
@@ -111,6 +117,8 @@ final class ActivityInboxController: NSViewController {
 
     func pause() {
         revision += 1
+        pendingNextUnreadOnly = nil
+        actionFailure = nil
         selectionRevision += 1
         following?.cancel()
         following = nil
@@ -123,6 +131,7 @@ final class ActivityInboxController: NSViewController {
         for cancel in portraitRequests.values { cancel() }
         portraitRequests.removeAll()
         portraits.removeAll()
+        fallbackPortraits.removeAll()
     }
 
     func lock() {
@@ -136,6 +145,7 @@ final class ActivityInboxController: NSViewController {
         groups = []
         opened = nil
         checked = [:]
+        unreadInFrozenSelection = []
         selectionExpanded = false
         search = ""
         views.removeAll()
@@ -172,9 +182,19 @@ final class ActivityInboxController: NSViewController {
 
     /// Opens the matching activity and keeps the feed row available for keyboard return.
     func stepActivity(_ step: TraversalStep, unreadOnly: Bool) {
-        guard let id = adjacentActivity(step, unreadOnly: unreadOnly) else { return }
+        guard let id = adjacentActivity(step, unreadOnly: unreadOnly) else {
+            guard step == .next, page?.more != nil, !readFailed else { return }
+            pendingNextUnreadOnly = unreadOnly
+            perform(.nextPage)
+            return
+        }
+        pendingNextUnreadOnly = nil
         perform(.open(id))
         feed.focusRow(id)
+    }
+
+    func canStep(_ step: TraversalStep, unreadOnly: Bool) -> Bool {
+        adjacentActivity(step, unreadOnly: unreadOnly) != nil || (step == .next && !readFailed && page?.more != nil)
     }
 
     func updateStyle(contrast: ContrastSetting, textScale: CGFloat) {
@@ -228,13 +248,18 @@ final class ActivityInboxController: NSViewController {
                     self.opened = nil
                     self.closeUnavailableTarget()
                 }
-                self.failure = false
+                self.failedPageRequest = nil
                 self.loadingMore = false
                 self.followPortraits(for: session)
                 self.render()
+                if let unreadOnly = self.pendingNextUnreadOnly {
+                    self.pendingNextUnreadOnly = nil
+                    self.stepActivity(.next, unreadOnly: unreadOnly)
+                }
             } catch {
                 guard let self, !Task.isCancelled, read == self.revision else { return }
-                self.failure = true
+                self.failedPageRequest = more
+                self.pendingNextUnreadOnly = nil
                 self.loadingMore = false
                 self.render()
             }
@@ -263,6 +288,8 @@ final class ActivityInboxController: NSViewController {
 
     /// Requests only portraits of loaded, accessible rows, releasing them when filters change or the feed closes.
     private func followPortraits(for session: AccountSession) {
+        let actors = Set(groups.compactMap(\.preview.actor))
+        fallbackPortraits = fallbackPortraits.filter { actors.contains($0.key) }
         let visible = Set(groups.compactMap(\.preview.avatar))
         for address in portraitRequests.keys where !visible.contains(address) {
             portraitRequests.removeValue(forKey: address)?()
@@ -314,15 +341,22 @@ final class ActivityInboxController: NSViewController {
         changedQuery()
     }
 
-    private func changedQuery() {
+    private func changedQuery(keepingMatches: Bool = false) {
         dismissRowMenu()
         selectionRevision += 1
         checked = [:]
+        unreadInFrozenSelection = []
         selectionExpanded = false
         loadingMore = false
         activationAnchor = nil
-        failure = false
-        groups = []
+        pendingNextUnreadOnly = nil
+        failedPageRequest = nil
+        actionFailure = nil
+        if keepingMatches {
+            if let match = ActivityFeedCopy.search(search, locale: .current) { groups.removeAll { !match($0.preview) } }
+        } else {
+            groups = []
+        }
         page = nil
         render()
         refresh()
@@ -330,7 +364,8 @@ final class ActivityInboxController: NSViewController {
 
     private func perform(_ action: ActivityFeedAction) {
         switch action {
-        case .selectTab(let tab): select(tab)
+        case .selectTab(let tab):
+            if tab != selected { select(tab) }
         case .addView: showViewChoices()
         case .settings: showSettings()
         case .filters: showFilters()
@@ -341,10 +376,14 @@ final class ActivityInboxController: NSViewController {
         case .search(let text):
             guard search != text else { return }
             search = text
-            changedQuery()
+            changedQuery(keepingMatches: true)
         case .setDensity(let density): setDensity(density)
         case .sort: showSort()
         case .reset: select(selected)
+        case .retry:
+            let retry = actionFailure?.retry
+            actionFailure = nil
+            if let retry { render(); retry() } else { refresh(more: failedPageRequest == true) }
         case .open(let id): openSource(id, as: .detail)
         case .reply(let id): openSource(id, as: .reply)
         case .check(let id, let range):
@@ -395,6 +434,7 @@ final class ActivityInboxController: NSViewController {
     }
 
     private func openSource(_ id: String, as action: ActivitySourceAction) {
+        pendingNextUnreadOnly = nil
         guard let group = group(id), group.open != .invitationUnavailable else { return }
         opened = id
         activationAnchor = id
@@ -475,22 +515,20 @@ final class ActivityInboxController: NSViewController {
                 if !ActivityInboxMetrics.builtInViews.contains(view.id), !self.savedOrder.contains(view.id) { self.savedOrder.append(view.id) }
                 finished()
             } catch {
-                self?.reportFailure()
+                self?.reportFailure(L10n.activityInboxSaveViewFailed()) { [weak self] in self?.store(view, then: finished) }
             }
         }
     }
 
     /// The 50-group page at the top of the viewport. Selecting another page keeps the existing checked groups.
     private var currentSelectionPage: ArraySlice<ActivityGroup> {
-        guard let table = keyboardTarget as? NSTableView else { return groups.prefix(50) }
-        let first = table.rows(in: table.visibleRect).location
-        guard groups.indices.contains(first) else { return groups.prefix(50) }
-        return groups.dropFirst((first / 50) * 50).prefix(50)
+        groups[feed.selectionPage(groupCount: groups.count)]
     }
 
     private func clearSelection() {
         selectionRevision += 1
         checked = [:]
+        unreadInFrozenSelection = []
         selectionExpanded = false
         render()
     }
@@ -505,15 +543,18 @@ final class ActivityInboxController: NSViewController {
         let selection = selectionRevision
         session.ui.spawn { [weak self] _ in
             do {
-                let groups = try await reader.read { snapshot throws(StoreFailure) in
-                    try inbox.freeze(query, through: commit, matching: predicate, in: snapshot)
+                let selectionState = try await reader.read { snapshot throws(StoreFailure) in
+                    try inbox.frozenSelection(query, through: commit, matching: predicate, in: snapshot)
                 }.value
                 guard let self, self.selectionRevision == selection, self.session?.ui.isLive == true, !Task.isCancelled else { return }
-                self.checked = groups
+                self.checked = selectionState.members
+                self.unreadInFrozenSelection = selectionState.unreadGroups
                 self.selectionExpanded = true
                 self.render()
             } catch {
-                if let self, self.selectionRevision == selection { self.reportFailure() }
+                if let self, self.selectionRevision == selection {
+                    self.reportFailure(L10n.activityInboxSelectFailed()) { [weak self] in self?.selectAll() }
+                }
             }
         }
     }
@@ -535,13 +576,18 @@ final class ActivityInboxController: NSViewController {
                 _ = try await commands.submit(Command(ActivityAttentionCommand(disposition, ids: ids), lane: .independent, origin: .ui))
                 afterEnqueue?()
             } catch {
-                self?.reportFailure()
+                let message = switch disposition {
+                case .clear: L10n.activityInboxClearFailed()
+                case .restore: L10n.activityInboxRestoreFailed()
+                case .read, .unread: L10n.activityInboxMarkFailed()
+                }
+                self?.reportFailure(message) { [weak self] in self?.submit(disposition, ids: ids, afterEnqueue: afterEnqueue) }
             }
         }
     }
 
-    private func reportFailure() {
-        failure = true
+    private func reportFailure(_ message: String, retry: @escaping () -> Void) {
+        actionFailure = (message, retry)
         render()
     }
 
@@ -556,7 +602,10 @@ final class ActivityInboxController: NSViewController {
         let filterCount = query.types.rawValue.nonzeroBitCount + query.scopes.count + (query.cleared ? 1 : 0)
         let historyUnknown = !query.cleared && !query.unreadOnly && (importingHistory || (showsMentionHistory && olderMentions.mayHaveMore))
         let historyNotice = importingHistory && !query.cleared ? L10n.activityInboxImportingHistory() : mentionHistoryNotice
-        let emptyMessage = if failure || query.cleared { "" }
+        let failureMessage = actionFailure?.message ?? (readFailed ? L10n.activityInboxLoadFailed() : nil)
+        let matchingUnread = rows.contains { $0.unread > 0 && checked[$0.id] != nil }
+            || !unreadInFrozenSelection.intersection(checked.keys).subtracting(rows.map(\.id)).isEmpty
+        let emptyMessage = if failureMessage != nil || query.cleared { "" }
             else if let historyNotice { historyNotice }
             else if !search.isEmpty { "" }
             else if selected == "mentions" { L10n.mentionsEmptyLine() }
@@ -565,17 +614,18 @@ final class ActivityInboxController: NSViewController {
             ActivityFeedState(
                 tabs: tabs(), selectedTab: selected, rows: rows.map(entry), density: density, unreadOnly: query.unreadOnly,
                 activeFilterCount: filterCount, cleared: query.cleared,
-                checkedCount: count, pageCheck: selection, canMarkRead: rows.contains { $0.unread > 0 && checked[$0.id] != nil },
-                isLoading: page == nil && !failure, canLoadMore: !failure && !loadingMore && page?.more != nil, query: search,
-                emptyTitle: failure ? L10n.activityInboxLoadFailed() : query.cleared ? L10n.activityInboxNoCleared()
+                checkedCount: count, pageCheck: selection, canMarkRead: matchingUnread,
+                isLoading: page == nil && failureMessage == nil, canLoadMore: !readFailed && !loadingMore && page?.more != nil, query: search,
+                emptyTitle: failureMessage ?? (!search.isEmpty ? L10n.activityInboxNoMatches() : query.cleared ? L10n.activityInboxNoCleared()
                     : (historyUnknown ? L10n.activityInboxNoVisible() : search.isEmpty && query.types.isEmpty && query.scopes.isEmpty
-                       ? L10n.activityInboxCaughtUp() : L10n.activityInboxNoMatches()),
+                       ? L10n.activityInboxCaughtUp() : L10n.activityInboxNoMatches())),
                 emptyMessage: emptyMessage,
                 filteredRowCount: page?.matchingGroups,
                 selectAllOffered: !selectionExpanded && count > 0 && (page?.matchingGroups ?? 0) > count,
-                canReset: failure || refined,
-                notices: failure && page != nil ? L10n.activityInboxLoadFailed() : rows.isEmpty ? nil : historyNotice,
-                olderMentionsAction: mentionHistoryAction))
+                canReset: refined,
+                notices: rows.isEmpty ? nil : failureMessage ?? historyNotice,
+                olderMentionsAction: mentionHistoryAction, retryTitle: failureMessage == nil ? nil : L10n.searchTryAgain(),
+                oldestFirst: query.oldestFirst))
     }
 
     private func tabs() -> [ActivityFeedTab] {
@@ -608,30 +658,45 @@ final class ActivityInboxController: NSViewController {
         }
         let reason = selected == "mentions" ? ActivityReasons.mentions : selected == "threads" ? .thread
             : selected == "direct" ? .direct : preview.reasons
-        let context = available ? Self.context(reason, room: room) : ""
+        let context = available ? Self.context(reason, room: room, group: group) : ""
         let time = Date(timeIntervalSince1970: Double(preview.time.milliseconds) / 1000)
         let body = ActivityFeedCopy.snippet(preview.message)
-        let text = preview.reaction.map { L10n.activityInboxReactionPreview(emoji: $0, message: body) } ?? body
+        let text = preview.reaction.map { body.isEmpty ? L10n.activityInboxReacted(emoji: $0) : L10n.activityInboxReactionPreview(emoji: $0, message: body) } ?? body
         let status: String? = switch preview.invitation {
         case .pending: group.replied ? L10n.activityInboxReplied() : nil
         case .joined: L10n.detailsGroupJoined()
         case .declined: L10n.designToastInvitationDeclined()
         }
+        let dayStyle = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        let day = Calendar.current.isDate(time, equalTo: Date(), toGranularity: .year) ? dayStyle : dayStyle.year()
         return ActivityFeedRow(
             id: group.id, sender: sender, context: context, preview: text,
-            time: Calendar.current.isDateInToday(time) ? time.formatted(date: .omitted, time: .shortened) : time.formatted(.dateTime.month(.abbreviated).day()),
+            time: Calendar.current.isDateInToday(time) ? time.formatted(date: .omitted, time: .shortened) : time.formatted(day),
             unread: group.unread, total: group.members.count, opened: opened == group.id,
             checked: checked[group.id] != nil,
-            avatar: preview.avatar.flatMap { portraits[$0] }, reason: ActivityFeedCopy.glyph(reason, label: context),
+            avatar: portrait(for: preview), reason: ActivityFeedCopy.glyph(reason, label: context),
             absoluteTime: time.formatted(date: .complete, time: .shortened), status: status)
     }
 
-    private static func context(_ reasons: ActivityReasons, room: String) -> String {
+    private func portrait(for preview: ActivityPreview) -> NSImage {
+        if let address = preview.avatar, let image = portraits[address] { return image }
+        guard let actor = preview.actor else { return unknownPortrait }
+        if let image = fallbackPortraits[actor] { return image }
+        let image = AvatarContent.defaultAvatar(userID: actor).image(side: 36)
+        fallbackPortraits[actor] = image
+        return image
+    }
+
+    private static func context(_ reasons: ActivityReasons, room: String, group: ActivityGroup) -> String {
         if reasons.contains(.invitation) { return L10n.activityInboxInvitation(room: room) }
         if !reasons.intersection(.mentions).isEmpty { return L10n.activityInboxMention(room: room) }
         if reasons.contains(.thread) { return L10n.activityInboxThread(room: room) }
         if reasons.contains(.direct) { return L10n.activityInboxDirect() }
-        if reasons.contains(.reaction) { return L10n.activityInboxReaction(room: room) }
+        if reasons.contains(.reaction) {
+            if group.isOneToOne { return L10n.activityInboxDirectReaction() }
+            if group.isDirect { return L10n.activityInboxGroupReaction(room: room) }
+            return L10n.activityInboxReaction(room: room)
+        }
         return L10n.activityInboxPost(room: room)
     }
 
@@ -694,6 +759,7 @@ extension ActivityInboxController {
         let picker = ActivityFiltersController(style: feedStyle, seeksScopes: true)
         let reader = session.surface.readers
         var choices: [ActivityScope: String] = [:]
+        var catalogLoaded = false
         var search = ""
         func update(_ checked: Set<ActivityScope>, picker: ActivityFiltersController) {
             let all = Set(choices.keys).union(checked)
@@ -705,7 +771,11 @@ extension ActivityInboxController {
                 if left.label == right.label { return left.scope.storedID < right.scope.storedID }
                 return left.label.localizedStandardCompare(right.label) == .orderedAscending
             }
-            picker.show(values.map { ActivityFacetOption(id: $0.scope.storedID, title: $0.label, state: checked.contains($0.scope) ? .on : .off) })
+            let emptyMessage = if !catalogLoaded || !values.isEmpty { "" }
+                else if all.isEmpty { L10n.activityInboxNoScopes() }
+                else { L10n.activityInboxNoMatchingScopes() }
+            picker.show(values.map { ActivityFacetOption(id: $0.scope.storedID, title: $0.label, state: checked.contains($0.scope) ? .on : .off) },
+                        emptyMessage: emptyMessage)
         }
         picker.onChangePicker = { [weak self] in self?.showFilters() }
         picker.onSearch = { [weak self, weak picker] text in
@@ -726,10 +796,13 @@ extension ActivityInboxController {
             do {
                 let catalog = try await reader.read { snapshot throws(StoreFailure) in try ActivityScopeChoice.read(in: snapshot) }.value
                 guard let self, let picker, self.popover?.content === picker, !Task.isCancelled else { return }
+                catalogLoaded = true
                 choices = Dictionary(uniqueKeysWithValues: catalog.map { ($0.scope, Self.scopeLabel($0)) })
                 update(self.query.scopes, picker: picker)
             } catch {
-                if !Task.isCancelled { self?.reportFailure() }
+                if !Task.isCancelled {
+                    self?.reportFailure(L10n.activityInboxScopesFailed()) { [weak self] in self?.showFilters() }
+                }
             }
         }
     }
@@ -819,7 +892,9 @@ extension ActivityInboxController {
                 try await owner.write { txn throws(StoreFailure) in try ActivitySavedView.delete(id, in: &txn) }
                 if self?.selected == id { self?.select("all") }
             } catch {
-                self?.reportFailure()
+                self?.reportFailure(L10n.activityInboxRemoveViewFailed()) { [weak self] in
+                    if self?.selected == id { self?.removeCurrentView() }
+                }
             }
         }
     }
@@ -867,7 +942,9 @@ extension ActivityInboxController {
                 else { return }
                 self.presentRowMenu(group, cleared: cleared, members: members, follows: follows)
             } catch {
-                if !Task.isCancelled { self?.reportFailure() }
+                if !Task.isCancelled {
+                    self?.reportFailure(L10n.activityInboxActionsFailed()) { [weak self] in self?.showRowActions(id) }
+                }
             }
         }
     }
@@ -899,7 +976,9 @@ extension ActivityInboxController {
             add(L10n.activityInboxOpenHome(), to: menu) { [weak self] in self?.openTarget(group, .home) }
         }
         if let follows, let session, case .message(let room, _, .some(let root)) = group.open {
-            menu.addItem(session.activityThreadItem(root: root, room: room, follows: follows) { [weak self] in self?.reportFailure() })
+            menu.addItem(session.activityThreadItem(root: root, room: room, follows: follows) { [weak self] in
+                self?.reportFailure(L10n.activityInboxThreadFailed()) { [weak self] in self?.showRowActions(group.id) }
+            })
         }
         rowMenu = MenuCard.show(menu, from: feed.sourceAnchor(for: group.id)) { [weak self] _ in
             self?.rowMenu = nil

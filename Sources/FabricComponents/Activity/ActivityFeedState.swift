@@ -74,9 +74,9 @@ package struct ActivityFeedRow {
     /// The row's spoken state distinguishes exact counts, selection, and the open source detail.
     var spokenLabel: String {
         [
-            sender, context, preview, absoluteTime ?? time, status ?? "",
-            unread == 0 ? "Read" : "\(unread) unread", total > 1 ? "\(total) notifications" : "",
-            checked ? "Checked" : "", opened ? "Detail open" : "",
+            sender, context, unread == 0 ? "Read" : "\(unread) unread", checked ? "Checked" : "",
+            opened ? "Detail open" : "", status ?? "", total > 1 ? "\(total) notifications" : "",
+            absoluteTime ?? time, preview,
         ].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }
@@ -103,7 +103,10 @@ package struct ActivityFeedState {
     package var selectAllOffered: Bool
     package var canReset: Bool
     package var notices: String?
+    package var retryTitle: String?
+    package var oldestFirst: Bool
     package var olderMentionsAction: String?
+    var hasHistoryFooter: Bool { !rows.isEmpty && retryTitle == nil && (notices != nil || olderMentionsAction != nil) }
 
     package init(
         tabs: [ActivityFeedTab], selectedTab: String, rows: [ActivityFeedRow], density: ActivityFeedDensity = .detailed,
@@ -111,7 +114,7 @@ package struct ActivityFeedState {
         pageCheck: NSControl.StateValue = .off, canMarkRead: Bool = false, isLoading: Bool = false,
         canLoadMore: Bool = false, query: String = "", emptyTitle: String = "No activity",
         emptyMessage: String = "", scope: String? = nil, filteredRowCount: Int? = nil,
-        selectAllOffered: Bool = false, canReset: Bool = false, notices: String? = nil, olderMentionsAction: String? = nil
+        selectAllOffered: Bool = false, canReset: Bool = false, notices: String? = nil, olderMentionsAction: String? = nil, retryTitle: String? = nil, oldestFirst: Bool = false
     ) {
         self.tabs = tabs
         self.selectedTab = selectedTab
@@ -133,6 +136,8 @@ package struct ActivityFeedState {
         self.selectAllOffered = selectAllOffered
         self.canReset = canReset
         self.notices = notices
+        self.retryTitle = retryTitle
+        self.oldestFirst = oldestFirst
         self.olderMentionsAction = olderMentionsAction
     }
 }
@@ -148,6 +153,7 @@ nonisolated package enum ActivityFeedAction: Equatable, Sendable {
     case setDensity(ActivityFeedDensity)
     case sort
     case reset
+    case retry
     case open(String)
     case reply(String)
     case check(String, range: Bool)

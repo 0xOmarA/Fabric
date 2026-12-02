@@ -252,7 +252,7 @@ def activity_retained_search(t):
     capture(app, "activity-search-before")
     t.check(not includes(app, [old]), "the retained old mention begins outside the loaded page")
 
-    app.press("role=AXButton;exact=Search Activity")
+    app.press("role=AXButton;exact=Search activity")
     field = t.wait("the Activity search field", lambda: local_search_field(app), 12)
     app.set(f"path={field['path']}", "CAFE HANDOFF")
     t.wait("the accent-insensitive older result", lambda: len(feed_rows(app)) == 1 and includes(app, [old]), 20)
@@ -320,7 +320,7 @@ def activity_frozen_bulk_selection(t):
     t.wait("the empty DMs tab", lambda: not feed_rows(app), 15)
     press_tab(t, app, "Mentions")
     t.wait("one page of the matching set", lambda: len(feed_rows(app)) == 50, 15)
-    app.press("role=AXCheckBox;exact=Select this page")
+    app.press("role=AXButton;exact=Select 50")
     expand = app.wait_for("the select-all offer", 12, role="AXButton", label="Select all 56")
     app.press(f"path={expand['path']}")
     app.wait_for("all 56 matching rows to be checked", 15, role="AXStaticText", label="56 selected")
@@ -749,7 +749,7 @@ def activity_saved_view_badge(t):
 
     t.wait("a new tab with the exact baseline count", lambda: count(2) and includes(app, [first, second]), 20)
     capture(app, "activity-saved-mentions")
-    app.press("role=AXButton;exact=Search Activity")
+    app.press("role=AXButton;exact=Search activity")
     search = t.wait("the saved view's temporary search", lambda: local_search_field(app), 15)
     app.set(f"path={search['path']}", "checklist")
     t.wait("search keeps only the checklist", lambda: len(feed_rows(app)) == 1 and includes(app, [first]), 15)
@@ -1426,3 +1426,179 @@ def sidebar_channel_cursor(t):
     app.hover(f"role=AXCell;label={names[1]}")
     check_cursor(names[1])
     capture(app, "sidebar-channel-after-click")
+
+
+def fixture_database(t, filename):
+    """Open only the account created inside this acceptance instance."""
+    import sqlite3
+    paths = list((t.root / "accounts").glob(f"*/{filename}"))
+    t.check(len(paths) == 1, "the fixture has exactly one isolated account database")
+    return sqlite3.connect(paths[0].as_uri() + "?mode=rw", uri=True, timeout=8)
+
+
+@kit.row("V989", "Activity retries the same filtered search and failed clear, retaining selection and query", unlocked=True)
+def retry_activity_operations(t):
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    room = bob.create_room("Release planning", invite=[alice.user_id])
+    alice.join(room)
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    steps.wait_listed(t, app, "Release planning")
+    rail = t.wait("Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={rail['path']}")
+    for body in ["Launch checklist", "Launch times", "Arrival notes"]:
+        send(bob, room, {"msgtype": "m.text", "body": body, "m.mentions": {"user_ids": [alice.user_id]}})
+    t.wait("all three live notifications", lambda: len(feed_rows(app)) == 3, 20)
+    app.wait_for("select exactly these three", 12, role="AXButton", exact="Select 3")
+    capture(app, "activity-three-mentions")
+    press_tab(t, app, "Mentions")
+    app.press("role=AXCheckBox;exact=Unread only")
+    app.press("role=AXButton;exact=Search activity")
+    field = t.wait("the visible Activity query", lambda: local_search_field(app), 12)
+    selector = f"path={field['path']}"
+    app.set(selector, "Launch")
+    t.wait("both retained matches", lambda: len(feed_rows(app)) == 2, 15)
+    with fixture_database(t, "store.sqlite") as db:
+        definition = db.execute("SELECT sql FROM sqlite_master WHERE type='view' AND name='activity_visible'").fetchone()[0]
+        db.execute("DROP VIEW activity_visible")
+        db.execute(definition + " AND abs(-9223372036854775808) > 0")
+        db.commit()
+        try:
+            app.set(selector, "Launch check")
+            app.wait_for("the local search failure", 15, role="AXStaticText", label="Couldn’t load activity")
+            t.check(len(feed_rows(app)) == 1 and includes(app, ["Launch checklist"]), "the surviving match stays on screen")
+            capture(app, "activity-search-retry")
+        finally:
+            db.execute("DROP VIEW activity_visible")
+            db.execute(definition)
+    app.press("role=AXButton;exact=Try Again")
+    t.wait("successful retry for the existing query", lambda: includes(app, ["Launch checklist"]) and
+           not app.find(role="AXButton", exact="Try Again", quick=True), 15)
+    t.check(local_search_field(app).get("value") == "Launch check", "the original query is still in its field")
+    press_tab(t, app, "Mentions")
+    t.check(len(feed_rows(app)) == 1 and local_search_field(app).get("value") == "Launch check",
+            "pressing the active tab retained its filters and query")
+    capture(app, "activity-search-restored")
+    app.press("role=AXButton;exact=Select 1")
+    with fixture_database(t, "inbox.sqlite") as db:
+        db.execute("CREATE TRIGGER refuse_fixture_clear BEFORE INSERT ON command BEGIN SELECT RAISE(ABORT,'fixture refusal'); END")
+        db.commit()
+        try:
+            app.press("role=AXButton;exact=Clear")
+            app.wait_for("the local queue failure names Clear", 15, role="AXStaticText", label="Couldn’t clear the selected notifications.")
+            app.wait_for("one selected item remains available", 10, role="AXStaticText", label="1 selected")
+            capture(app, "activity-clear-retry")
+        finally:
+            db.execute("DROP TRIGGER refuse_fixture_clear")
+    app.press("role=AXButton;exact=Try Again")
+    t.wait("the selected notification was cleared", lambda: len(feed_rows(app)) == 0, 20)
+    app.wait_for("the original search is empty", 12, role="AXHeading", label="No matching activity")
+    capture(app, "activity-after-retrying-clear")
+
+
+@kit.row("V990", "Bulk read and Next Unread reach the only unread Activity on the second page", unlocked=True)
+def unread_after_a_full_activity_page(t):
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    room = bob.create_room("Build rotation", invite=[alice.user_id])
+    alice.join(room)
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    steps.wait_listed(t, app, "Build rotation")
+    tile = t.wait("Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={tile['path']}")
+    def mention(number):
+        send(bob, room, {"msgtype": "m.text", "body": f"Rotation handoff {number:02d}", "m.mentions": {"user_ids": [alice.user_id]}})
+    for n in range(51):
+        mention(n)
+        if n % 10 == 0:
+            t.wait(f"live mention {n}", lambda: includes(app, [f"Rotation handoff {n:02d}"]), 20)
+    t.wait("all 51 occurrences synced", lambda: "51" in kit.name_of(activity_tile(app)), 20)
+    # Reconstruct the persisted state of fifty individually read mentions, retaining the oldest as unread.
+    with fixture_database(t, "store.sqlite") as db:
+        db.execute("""INSERT OR REPLACE INTO activity_attention(occurrence_id, manual_read)
+                      SELECT occurrence_id, 1 FROM activity_occurrence ORDER BY origin_ts DESC, occurrence_id DESC LIMIT 50""")
+    def enter():
+        press_tab(t, app, "DMs")
+        t.wait("the unrelated DMs view", lambda: not feed_rows(app), 12)
+        press_tab(t, app, "Mentions")
+        t.wait("fifty read notifications on the first page", lambda: len(feed_rows(app)) == 50 and
+               all(", Read," in kit.name_of(node) for node in feed_rows(app)), 20)
+    enter()
+    capture(app, "activity-first-fifty-read")
+    app.press("role=AXButton;exact=Select 50")
+    offer = app.wait_for("the matching 51 groups can be selected", 12, role="AXButton", label="Select all 51")
+    app.press(f"path={offer['path']}")
+    app.wait_for("51 selected", 15, role="AXStaticText", label="51 selected")
+    mark = app.wait_for("the unloaded unread member enables marking", 12, role="AXButton", exact="Mark as Read")
+    t.check(mark.get("enabled") is not False, "Mark as Read includes the unread member outside this page")
+    capture(app, "activity-mark-all-fifty-one")
+    app.press(f"path={mark['path']}")
+    t.wait("all 51 occurrences are read in the store", lambda: unread_count(t) == 0, 20)
+    with fixture_database(t, "store.sqlite") as db:
+        db.execute("""UPDATE activity_attention SET manual_read=0, read_baseline=x'ffffffffffffffffffffffffffffffff'
+                      WHERE occurrence_id=(SELECT occurrence_id FROM activity_occurrence ORDER BY origin_ts, occurrence_id LIMIT 1)""")
+    enter()
+    t.check(unread_count(t) == 1, "only the last member is unread")
+    app.menu("Conversation/Next Unread")
+    t.wait("Next Unread reaches the source exactly once",
+           lambda: any("Rotation handoff 00" in kit.name_of(row) and "Detail open" in kit.name_of(row) for row in feed_rows(app)), 20)
+    capture(app, "activity-next-unread-on-second-page")
+    t.wait("the last block contains just one notification", lambda: app.find(role="AXButton", exact="Select 1", quick=True), 12)
+    app.press("role=AXButton;exact=Select 1")
+    app.wait_for("only the last member was selected", 12, role="AXStaticText", label="1 selected")
+    capture(app, "activity-last-block-selection")
+
+
+def unread_count(t):
+    with fixture_database(t, "store.sqlite") as db:
+        return db.execute("SELECT count(*) FROM activity_visible WHERE unread=1 AND cleared=0").fetchone()[0]
+
+
+@kit.row("V991", "Activity distinguishes January dates, keeps its sort order, and restores a searched cleared view", unlocked=True)
+def activity_calendar_and_cleared_search(t):
+    from datetime import datetime, timezone
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    room = bob.create_room("Assembly", invite=[alice.user_id])
+    alice.join(room)
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    steps.wait_listed(t, app, "Assembly")
+    app.resize(1120, 690)
+    tile = t.wait("Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={tile['path']}")
+    for body in ["First January status", "Second January status"]:
+        send(bob, room, {"msgtype": "m.text", "body": body, "m.mentions": {"user_ids": [alice.user_id]}})
+        t.wait("the January notification arrived", lambda: includes(app, [body]), 15)
+    year = datetime.now().year
+    with fixture_database(t, "store.sqlite") as db:
+        ids = db.execute("SELECT occurrence_id FROM activity_occurrence ORDER BY origin_ts, occurrence_id").fetchall()
+        for row, date_year in zip(ids, (year - 1, year)):
+            epoch = int(datetime(date_year, 1, 4, 12, tzinfo=timezone.utc).timestamp() * 1000)
+            db.execute("UPDATE activity_occurrence SET origin_ts=? WHERE occurrence_id=?", (epoch, row[0]))
+    press_tab(t, app, "Mentions")
+    sort = "role=AXButton;label=Sort activity"
+    app.in_app_built_menu(sort, "Oldest first", "change the visible Activity to oldest first")
+    t.wait("sort announces oldest first", lambda: app.find(role="AXButton", label="Oldest first", quick=True), 15)
+    t.wait("the older January notification leads", lambda: feed_rows(app) and "First January" in kit.name_of(feed_rows(app)[0]), 15)
+    for density in ["Dense", "Detailed"]:
+        app.press(f"role=AXRadioButton;exact={density}")
+        capture(app, f"activity-january-{density.lower()}")
+    row_action(t, app, "First January", "Clear")
+    t.wait("only the current January remains", lambda: len(feed_rows(app)) == 1, 15)
+    capture(app, "activity-one-with-history-note")
+    app.press("role=AXButton;label=Filters")
+    app.press("role=AXCheckBox;exact=Cleared items")
+    app.in_app_step("keys", "role=AXCheckBox;exact=Cleared items", "dismiss the filters", "escape")
+    t.wait("one cleared item displayed", lambda: len(feed_rows(app)) == 1 and includes(app, ["First January"]), 12)
+    app.press("role=AXButton;exact=Search activity")
+    t.wait("the cleared view search", lambda: local_search_field(app), 12)
+    target = "id=activity-search"
+    app.set(target, "Mira")
+    app.wait_for("a search miss instead of an empty history", 12, role="AXHeading", label="No matching activity")
+    capture(app, "activity-cleared-search-miss")
+    app.set(target, "")
+    t.wait("removing the search restores the cleared January notification", lambda: includes(app, ["First January"]), 15)
+    capture(app, "activity-cleared-search-restored")

@@ -30,15 +30,20 @@ package final class ActivityBulkSelectionBar: NSView {
 
     package required init?(coder: NSCoder) { nil }
 
-    package func show(_ state: ActivityFeedState, style: ActivityFeedStyle, onAction: @escaping (ActivityFeedAction) -> Void) {
+    func setPageLabel(_ title: String) { check.setAccessibilityLabel(title) }
+
+    package func show(_ state: ActivityFeedState, style: ActivityFeedStyle, labels: ActivityFeedLabels = .init(), onAction: @escaping (ActivityFeedAction) -> Void) {
         self.onAction = onAction
         count.font = style.font(13, emphasized: true)
         count.textColor = style.ink
-        count.stringValue = "\(state.checkedCount) selected"
+        count.stringValue = labels.selected(state.checkedCount)
+        read.title = labels.markRead
+        cancel.setAccessibilityLabel(labels.deselect)
+        cancel.toolTip = labels.deselect
         check.state = state.pageCheck
         read.isEnabled = state.canMarkRead && !state.isLoading
         clear.isEnabled = !state.isLoading
-        clear.title = state.cleared ? "Restore" : "Clear"
+        clear.title = state.cleared ? labels.restore : labels.clear
     }
 
     private func put(_ views: [NSView]) {

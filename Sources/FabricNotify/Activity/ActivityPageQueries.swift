@@ -159,7 +159,7 @@ enum ActivityMatchingQuery: StoreQuery {
     var module: SchemaModuleID { .notify }
     var sql: StaticString {
         """
-        SELECT occurrence_id, group_key FROM activity_visible AS visible
+        SELECT occurrence_id, group_key, unread FROM activity_visible AS visible
         WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
           AND cleared = ?3 AND (?4 = 0 OR unread = 1)
           AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
@@ -175,10 +175,13 @@ struct ActivitySelectionMember: Sendable, SQLRowDecodable {
     /// The group the occurrence matched under.
     let group: String
 
-    /// Decodes the selection's two stable identities.
+    let unread: Bool
+
+    /// Decodes the identities and disposition from the same store snapshot.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         id = try row.text(0)
         group = try row.text(1)
+        unread = try row.int64(2) != 0
     }
 }
 
