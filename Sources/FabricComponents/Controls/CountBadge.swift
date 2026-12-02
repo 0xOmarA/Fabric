@@ -10,8 +10,8 @@ nonisolated package enum CountBadgeStyle: Equatable {
     case iconOnly
     /// The 18 pt Settings pending-count capsule (DESIGN 3.24).
     case settingsCount
-    /// The 8 pt Settings security dot (DESIGN 3.24).
-    case settingsDot
+    /// The compact 8 pt status dot used in Settings and Activity.
+    case dot
     /// The fixed paper-plane badge flush with the invited participant's tile (huddles/037).
     case callInvitation
     /// The call stage's spoken status or elapsed time (DESIGN 3.25.4).
@@ -32,7 +32,7 @@ nonisolated package enum CountBadgeStyle: Equatable {
         case .notification(let height, _, _): height
         case .iconOnly: 14
         case .settingsCount: 18
-        case .settingsDot: 8
+        case .dot: 8
         case .callInvitation: 26
         case .callStatus: 24
         }
@@ -42,7 +42,7 @@ nonisolated package enum CountBadgeStyle: Equatable {
     package var minimumWidth: CGFloat {
         switch self {
         case .notification(_, let width, _): width
-        case .hidden, .iconOnly, .settingsCount, .settingsDot, .callInvitation: height
+        case .hidden, .iconOnly, .settingsCount, .dot, .callInvitation: height
         case .callStatus: 2 * padding
         }
     }
@@ -54,7 +54,7 @@ nonisolated package enum CountBadgeStyle: Equatable {
         case .iconOnly: 2.5
         case .settingsCount: 5
         case .callStatus: Self.callStatusPadding
-        case .hidden, .settingsDot, .callInvitation: 0
+        case .hidden, .dot, .callInvitation: 0
         }
     }
 
@@ -65,7 +65,7 @@ nonisolated package enum CountBadgeStyle: Equatable {
 
     /// Marks that are meaningful even while their symbol is unavailable.
     fileprivate var drawsWithoutContents: Bool {
-        self == .settingsDot || self == .callInvitation
+        self == .dot || self == .callInvitation
     }
 
     /// Whether the visible text uses the Settings optical baseline rather than the list's native line box.
@@ -358,7 +358,7 @@ open class CountBadgeView: NSView {
         layer?.backgroundColor = badgeStyle.drawsWithoutContents ? nil : fill
         digitsLabel.textColor = colours.ink
         symbol.contentTintColor = colours.ink
-        if badgeStyle == .settingsDot {
+        if badgeStyle == .dot {
             let mark = dot ?? installDot()
             mark.show(.disc, in: bounds, colour: fill)
             mark.isHidden = false
@@ -367,7 +367,7 @@ open class CountBadgeView: NSView {
         }
     }
 
-    /// Adds the dot renderer without mounting another view in the Settings list.
+    /// Adds the dot renderer without mounting another view.
     private func installDot() -> DotBadgeLayer {
         let mark = DotBadgeLayer()
         layer?.addSublayer(mark)

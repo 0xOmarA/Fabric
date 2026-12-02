@@ -45,7 +45,7 @@ struct CountBadgeTests {
             (.notification(height: 20, minimumWidth: 28, padding: 5.5), CGSize(width: 28, height: 20)),
             (.notification(height: 17, minimumWidth: 17, padding: 5), CGSize(width: 17, height: 17)),
             (.iconOnly, CGSize(width: 14, height: 14)),
-            (.settingsDot, CGSize(width: 8, height: 8)),
+            (.dot, CGSize(width: 8, height: 8)),
         ]
         let glyph = CountBadgeGlyph(image: NSImage(size: CGSize(width: 5, height: 5)), ink: CGRect(x: 0, y: 0, width: 5, height: 5))
 
@@ -95,7 +95,7 @@ struct CountBadgeTests {
         let last = try #require(columns.last)
         badge.show(style: style, digits: many)
         let manySize = badge.fittingSize
-        badge.show(style: .settingsDot)
+        badge.show(style: .dot)
         let dot = (badge.fittingSize, badge.digitsLabel.stringValue, badge.isHidden)
         badge.show(style: .hidden)
 
@@ -144,7 +144,7 @@ struct CountBadgeTests {
         let attached = badge.subviews.contains { $0 === badge.symbol } && !badge.symbol.isHidden
         badge.show(style: .settingsCount, digits: digits)
         let plainCountDetached = !badge.subviews.contains { $0 === badge.symbol } && badge.symbol.image == nil
-        badge.show(style: .settingsDot)
+        badge.show(style: .dot)
 
         // Assert
         #expect(initiallyDetached && attached && plainCountDetached)
@@ -198,7 +198,7 @@ struct CountBadgeTests {
         let textFrame = badge.digitsLabel.frame
         let lineBreak = badge.digitsLabel.lineBreakMode
         let spoken = (badge.isAccessibilityElement(), badge.accessibilityRole(), badge.accessibilityLabel())
-        badge.show(style: .settingsDot)
+        badge.show(style: .dot)
 
         // Assert
         #expect(natural.height == 24 && natural.width > assigned.width)

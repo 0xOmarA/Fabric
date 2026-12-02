@@ -211,7 +211,7 @@ package final class SettingsCountBadgeView: CountBadgeView {
                 String(count), font: FabricFont.font(size: 11, weight: .bold, design: .standard), attributes: FabricFont.attributes(.prefsNavAccountDetail))
             restingFill = .prefsNavSelected
         case .dot:
-            style = .settingsDot
+            style = .dot
             digits = nil
             restingFill = .securityMark
         case nil:

@@ -12,19 +12,22 @@ package struct StripItem {
     package let isEnabled: Bool
     /// A passive count alongside the title, where the host uses one.
     package let count: Int
+    /// A passive dot for unread items the host does not represent as a count.
+    package let showsDot: Bool
     /// The complete title read by Accessibility.
     package let accessibilityTitle: String
 
     /// Describes an item in the strip's displayed order.
     package init(
         id: String, title: String, image: NSImage? = nil, isEnabled: Bool = true,
-        count: Int = 0, accessibilityTitle: String? = nil
+        count: Int = 0, showsDot: Bool = false, accessibilityTitle: String? = nil
     ) {
         self.id = id
         self.title = title
         self.image = image
         self.isEnabled = isEnabled
         self.count = count
+        self.showsDot = showsDot && count == 0
         self.accessibilityTitle = accessibilityTitle ?? title
     }
 }
@@ -330,6 +333,8 @@ private final class StripTabButton: ActionButtonView {
     private let hoverRegion = ControlHoverView(frame: .zero)
     /// A count uses the library's passive badge and the tab's spoken title.
     private var badge: CountBadgeView?
+    /// Whether the current mark paints a dot instead of digits.
+    private var showsDot = false
     private let badgeGap: CGFloat = 6
     private var badgeWidth: CGFloat { badge.map { $0.fittingSize.width + badgeGap } ?? 0 }
     /// Whether the shared cursor is installed over this native button.
@@ -383,19 +388,18 @@ private final class StripTabButton: ActionButtonView {
         title = item.title
         image = item.image
         cell?.setAccessibilityLabel(item.accessibilityTitle)
-        if item.count > 0 { setAccessibilityLabel(item.accessibilityTitle) }
+        setAccessibilityLabel(item.count > 0 || item.showsDot ? item.accessibilityTitle : nil)
         isEnabled = item.isEnabled
         hoverRegion.enabled = item.isEnabled
         setSelected(selected)
-        showCount(item.count)
+        showBadge(item.count, dot: item.showsDot)
     }
 
-    private func showCount(_ count: Int) {
-        guard count > 0 else {
-            if let badge {
-                badge.removeFromSuperview()
-                setAccessibilityLabel(nil)
-            }
+    /// Updates the shared badge without replacing the native tab or its focus stop.
+    private func showBadge(_ count: Int, dot: Bool) {
+        showsDot = dot
+        guard count > 0 || dot else {
+            badge?.removeFromSuperview()
             badge = nil
             return
         }
@@ -403,14 +407,18 @@ private final class StripTabButton: ActionButtonView {
             guard let self else { return CountBadgeColours(fill: .clear, ink: .labelColor) }
             let palette = self.colours(appearance)
             return CountBadgeColours(
-                fill: self.selected ? palette.underline.withAlphaComponent(0.18) : .clear,
+                fill: self.showsDot ? palette.underline : (self.selected ? palette.underline.withAlphaComponent(0.18) : .clear),
                 ink: self.selected ? palette.selected : palette.rest)
         }
         if badge == nil { addSubview(mark) }
         badge = mark
-        let font = NSFontManager.shared.convert(style.font, toSize: max(10, style.font.pointSize - 1))
-        let value = CountBadgeText(count > 99 ? "99+" : String(count), font: font)
-        mark.show(style: .notification(height: 16, minimumWidth: 16, padding: 4), digits: value)
+        if dot {
+            mark.show(style: .dot)
+        } else {
+            let font = NSFontManager.shared.convert(style.font, toSize: max(10, style.font.pointSize - 1))
+            let value = CountBadgeText(count > 99 ? "99+" : String(count), font: font)
+            mark.show(style: .notification(height: 16, minimumWidth: 16, padding: 4), digits: value)
+        }
         needsLayout = true
     }
 

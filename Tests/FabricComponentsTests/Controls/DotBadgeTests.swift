@@ -39,14 +39,14 @@ struct DotBadgeTests {
         let text = CountBadgeText("10", font: .systemFont(ofSize: 11))
 
         // Act
-        badge.show(style: .settingsDot)
+        badge.show(style: .dot)
         let frame = badge.fittingSize
         let bitmap = try #require(ComponentGallery.bitmap(size: frame, appearance: appearance) { _ in badge })
         let mark = try #require(badge.layer?.sublayers?.first { $0 is DotBadgeLayer })
         let initiallyVisible = !mark.isHidden
         badge.show(style: .settingsCount, digits: text)
         let hiddenUnderCount = mark.isHidden
-        badge.show(style: .settingsDot)
+        badge.show(style: .dot)
 
         // Assert
         #expect(frame == CGSize(width: 8, height: 8) && initiallyVisible)

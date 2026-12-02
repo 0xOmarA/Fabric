@@ -12,16 +12,26 @@ package struct ActivityFeedTab {
     package var title: String
     package var image: NSImage?
     package var unread: Int
+    /// A view with unnumbered unread thread replies retains a passive mark.
+    package var showsUnreadDot: Bool
 
-    package init(id: String, title: String, image: NSImage? = nil, unread: Int = 0) {
+    package init(id: String, title: String, image: NSImage? = nil, unread: Int = 0, showsUnreadDot: Bool = false) {
         self.id = id
         self.title = title
         self.image = image
         self.unread = unread
+        self.showsUnreadDot = showsUnreadDot
     }
 
     var visibleTitle: String {
         unread > 0 ? "\(title)  \(unread > 99 ? "99+" : String(unread))" : title
+    }
+
+    /// The exact count or quiet unread indication for VoiceOver.
+    var accessibilityTitle: String {
+        if unread > 0 { return "\(title), \(unread) unread" }
+        if showsUnreadDot { return "\(title), unread messages" }
+        return title
     }
 }
 

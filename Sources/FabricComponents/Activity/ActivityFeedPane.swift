@@ -11,7 +11,7 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
     package var sortAnchor: NSView { sort }
 
     private let heading = NSTextField(labelWithString: "Activity")
-    private let settings = NSButton(title: "", target: nil, action: nil)
+    private let settings = ActivitySettingsButton(frame: .zero)
     private let addView = NSButton(title: "", target: nil, action: nil)
     private let viewOverflow = NSButton(title: "", target: nil, action: nil)
     private let tabs: TabStripView
@@ -78,6 +78,8 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
         tabScroll.hasHorizontalScroller = false
         tabScroll.horizontalScrollElasticity = .none
         rule.boxType = .separator
+        settings.reach = .local
+        settings.setAccessibilityIdentifier("activity-settings")
         icon(settings, "gearshape", "Activity settings", #selector(openSettings))
         icon(addView, "plus", "Add or manage Activity views", #selector(createView))
         icon(viewOverflow, "chevron.down", "All Activity views", #selector(showViews))
@@ -173,8 +175,8 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
 
     private func updateTabs() {
         let items = state.tabs.map {
-            StripItem(id: $0.id, title: $0.title, image: $0.image, count: $0.unread,
-                      accessibilityTitle: $0.unread == 0 ? $0.title : "\($0.title), \($0.unread) unread")
+            StripItem(id: $0.id, title: $0.title, image: $0.image, count: $0.unread, showsDot: $0.showsUnreadDot,
+                      accessibilityTitle: $0.accessibilityTitle)
         }
         tabs.show(items, selected: state.selectedTab) { [weak self] id in
             self?.onAction(.selectTab(id))
@@ -493,6 +495,13 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
         button.setAccessibilityLabel(title)
         button.toolTip = title
         bind(button, action)
+    }
+}
+
+/// VoiceOver uses the same Preferences action as the visible gear.
+private final class ActivitySettingsButton: ActionButtonView {
+    override func accessibilityPerformPress() -> Bool {
+        isEnabled && sendAction(action, to: target)
     }
 }
 

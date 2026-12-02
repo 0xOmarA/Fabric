@@ -64,6 +64,27 @@ struct ActivityFeedTests {
         #expect(disclosed == ["mentions"])
     }
 
+    @Test func anUnreadTabKeepsItsButtonAndBadgeWhenTheCountBecomesADot() throws {
+        // Arrange
+        let feed = ActivityFeedPane()
+        feed.show(ActivityFeedState(tabs: [.init(id: "threads", title: "Threads", unread: 2)], selectedTab: "threads", rows: []))
+        let scroller = try #require(feed.subviews.compactMap { $0 as? NSScrollView }.first { $0.documentView is TabStripView })
+        let strip = try #require(scroller.documentView as? TabStripView)
+        let button = try #require(strip.buttons.first)
+        let badge = try #require(button.subviews.compactMap { $0 as? CountBadgeView }.first)
+        let counted = button.accessibilityLabel()
+
+        // Act
+        feed.show(ActivityFeedState(tabs: [.init(id: "threads", title: "Threads", showsUnreadDot: true)], selectedTab: "threads", rows: []))
+
+        // Assert
+        #expect(counted == "Threads, 2 unread")
+        #expect(strip.buttons.first === button)
+        #expect(button.accessibilityLabel() == "Threads, unread messages")
+        #expect(button.subviews.contains { $0 === badge })
+        #expect(badge.fittingSize == CGSize(width: 8, height: 8))
+    }
+
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func rendersDetailedDenseMinimumAndBulk(_ appearance: ComponentGalleryAppearance) throws {
         // Arrange
@@ -111,7 +132,7 @@ struct ActivityFeedTests {
                 .init(id: "all", title: "All", unread: 104),
                 .init(id: "dms", title: "DMs", image: image("bubble.left.and.bubble.right"), unread: 2),
                 .init(id: "mentions", title: "Mentions", image: image("at"), unread: 1),
-                .init(id: "threads", title: "Threads", image: image("text.bubble")),
+                .init(id: "threads", title: "Threads", image: image("text.bubble"), showsUnreadDot: true),
             ],
             selectedTab: "all",
             rows: [
