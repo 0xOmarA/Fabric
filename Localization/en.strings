@@ -3818,6 +3818,9 @@
 /* The failure line's inline fix and the fix menu's item that sends a too-long text message as a text file (DESIGN 3.12.2). */
 "timelineFixSendAsFile" = "Send as File";
 
+/* Opens the file chooser to replace an upload the server refused for its size. */
+"timelineFixChooseSmallerFile" = "Choose Smaller File…";
+
 /* The fix menu's item that opens the server's page about the account limit a message reached (DESIGN 3.12.2). */
 "timelineFixLearnMore" = "Learn More";
 

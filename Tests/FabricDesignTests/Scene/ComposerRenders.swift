@@ -390,7 +390,10 @@ struct ComposerRenders {
 
     /// A visible file provides the single progress readout while its upload is held at 40 percent.
     @Test func composerRendersTheUploadRow() async throws {
+        // Arrange
         let folder = try DesignRenders.folder(named: "composer")
+
+        // Act
         let run = try await DesignScene.run(seeding: CorpusRecipe(parts: [.row(.delays)], entering: false)) { scene, corpus in
             let entry = try await corpus.enter(.pacedUpload)
             let window = try #require(scene.composition.window)
@@ -406,6 +409,8 @@ struct ComposerRenders {
             try await entry.withdraw()
             return outputs
         }
+
+        // Assert
         #expect(run.value.count == 2)
         for output in run.value {
             let shown = output.sidecar.views.filter { $0.visibility == .shown }

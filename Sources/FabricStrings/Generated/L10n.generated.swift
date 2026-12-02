@@ -3619,6 +3619,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The failure line's inline fix and the fix menu's item that sends a too-long text message as a text file (DESIGN 3.12.2).
     case timelineFixSendAsFile
 
+    /// Opens the file chooser to replace an upload the server refused for its size.
+    case timelineFixChooseSmallerFile
+
     /// The fix menu's item that opens the server's page about the account limit a message reached (DESIGN 3.12.2).
     case timelineFixLearnMore
 
@@ -13469,6 +13472,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineFixSendAsFile:
             return L10nTemplate(segments: [
                 .literal("Send as File"),
+            ])
+        case .timelineFixChooseSmallerFile:
+            return L10nTemplate(segments: [
+                .literal("Choose Smaller File…"),
             ])
         case .timelineFixLearnMore:
             return L10nTemplate(segments: [
@@ -30715,6 +30722,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineFixSendAsFile(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineFixSendAsFile, arguments: [])
+    }
+
+    /// Opens the file chooser to replace an upload the server refused for its size.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFixChooseSmallerFile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFixChooseSmallerFile, arguments: [])
     }
 
     /// The fix menu's item that opens the server's page about the account limit a message reached (DESIGN 3.12.2).

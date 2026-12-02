@@ -747,6 +747,14 @@ package final class MainWindowController: NSWindowController {
         pane.sendAsFile = { [weak self] file, placement, transaction, timeline in
             self?.sendAsFile(file, placement: placement, replacing: transaction, in: timeline)
         }
+        pane.chooseSmallerFile = { [weak self] key in
+            guard let self else { return }
+            if threadCard.composerTimeline?.key == key {
+                threadCard.composerSurface.chooseAttachments()
+            } else if pane.timeline.model?.key == key {
+                pane.composerSurface.chooseAttachments()
+            }
+        }
         pane.reviewDevices = { [weak self] transaction, people, timeline in
             self?.reviewHeldDevices(of: transaction, holding: people, in: timeline)
         }
