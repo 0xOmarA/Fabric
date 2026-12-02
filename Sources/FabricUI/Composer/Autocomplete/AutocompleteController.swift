@@ -29,6 +29,8 @@ final class AutocompleteController {
     private(set) var query: AutocompleteQuery?
     /// The suggestions shown.
     private(set) var suggestions: [AutocompleteSuggestion] = []
+    /// The query that produced the visible choices. A newer lookup can be pending while these still draw.
+    private var displayedQuery: AutocompleteQuery?
     /// The selected suggestion's index.
     private(set) var selection = 0
     /// The number of the latest query, so a late answer to an earlier one is dropped.
@@ -140,6 +142,8 @@ final class AutocompleteController {
             dismiss()
             return
         }
+        let caret = view.selectedRange()
+        guard displayedQuery == query, caret.length == 0, Self.query(in: view, at: caret.location) == query else { return }
         let suggestion = suggestions[selection]
         dismiss()
         switch suggestion.insertion {
@@ -153,6 +157,7 @@ final class AutocompleteController {
     func dismiss() {
         request.cancelAll()
         query = nil
+        displayedQuery = nil
         suggestions = []
         selection = 0
         popup.close()
@@ -160,6 +165,7 @@ final class AutocompleteController {
 
     /// Shows `results` for the current query.
     private func show(_ results: [AutocompleteSuggestion], for view: ComposerTextView, selecting index: Int = 0) {
+        displayedQuery = query
         suggestions = results
         selection = index
         guard !results.isEmpty else {
