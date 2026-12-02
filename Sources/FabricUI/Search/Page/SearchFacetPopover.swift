@@ -235,7 +235,7 @@ package final class SearchFacetPopover: NSView, NSSearchFieldDelegate {
 
     /// The measured document extends beyond the viewport when necessary.
     private func listHeight(forWidth width: CGFloat) -> CGFloat {
-        let rowsHeight = if failureNotice.isHidden { CGFloat(rows.count) * Self.rowHeight } else { failureHeight(forWidth: width) }
+        let rowsHeight = if failureNotice.isHidden { rows.reduce(CGFloat(0)) { $0 + $1.rowHeight } } else { failureHeight(forWidth: width) }
         return CGFloat(headers.count) * Self.headerHeight + max(rowsHeight, Self.rowHeight) + SearchPageMetrics.facetBottom
     }
 
@@ -274,8 +274,8 @@ package final class SearchFacetPopover: NSView, NSSearchFieldDelegate {
             y += Self.headerHeight
             let count = index == 0 && recentCount > 0 ? recentCount : rows.count - rowIndex
             for row in rows[rowIndex..<min(rowIndex + count, rows.count)] {
-                row.frame = CGRect(x: 0, y: y, width: listWidth, height: Self.rowHeight)
-                y += Self.rowHeight
+                row.frame = CGRect(x: 0, y: y, width: listWidth, height: row.rowHeight)
+                y += row.rowHeight
             }
             rowIndex += count
         }
@@ -336,6 +336,10 @@ package final class SearchFacetRow: NSView {
     private let address = searchLabel(FabricFont.font(size: SearchPageMetrics.identityFont, weight: .regular, design: .standard))
     /// The secondary address shown in the current row, if any.
     package var shownAddress: String? { address.isHidden ? nil : address.stringValue }
+    /// An identity never shares a line with the display name.
+    var rowHeight: CGFloat {
+        shownAddress == nil ? SearchFacetPopover.rowHeight : SearchFacetPopover.rowHeight + SearchPageMetrics.choiceAddressHeight
+    }
     /// The entire row uses native press tracking while the checkbox remains its spoken action.
     private let press = ContentButtonView(
         .title("", FabricFont.font(size: SearchPageMetrics.facetEntryFont, weight: .regular, design: .standard)),
@@ -425,13 +429,11 @@ package final class SearchFacetRow: NSView {
         checkbox.frame = CGRect(x: layout.checkbox - 2, y: (bounds.height - 18) / 2, width: 18, height: 18)
         picture.frame = CGRect(x: layout.picture, y: (bounds.height - layout.pictureSide) / 2, width: layout.pictureSide, height: layout.pictureSide)
         let textWidth = max(bounds.width - layout.name - SearchPageMetrics.facetTrailingInset, 0)
-        let gap = address.isHidden ? 0 : SearchPageMetrics.choiceAddressGap
-        let reserved = address.isHidden ? 0 : min(ceil(address.intrinsicContentSize.width), textWidth * 2 / 3)
-        let nameWidth = address.isHidden ? textWidth : min(ceil(name.intrinsicContentSize.width), max(textWidth - gap - reserved, 0))
-        name.frame = CGRect(x: layout.name, y: (bounds.height - 18) / 2, width: nameWidth, height: 18)
-        let addressHeight = SearchPageMetrics.choiceAddressHeight
-        address.frame = CGRect(x: name.frame.maxX + gap, y: (bounds.height - addressHeight) / 2,
-                               width: max(textWidth - nameWidth - gap, 0), height: addressHeight)
+        let addressHeight = address.isHidden ? 0 : SearchPageMetrics.choiceAddressHeight
+        let titleHeight = SearchFacetPopover.rowHeight - SearchPageMetrics.choiceAddressGap * 2
+        let top = (bounds.height - titleHeight - addressHeight) / 2
+        name.frame = CGRect(x: layout.name, y: top, width: textWidth, height: titleHeight)
+        address.frame = CGRect(x: layout.name, y: name.frame.maxY, width: textWidth, height: addressHeight)
         press.frame = bounds
     }
 

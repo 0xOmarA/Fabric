@@ -421,34 +421,26 @@ package final class SearchResultsPageController: NSViewController {
         let text = model.text
         let committed = displayedRequest?.text ?? text.text
         let previous = displayedRequest != nil && (unreadableDateDraft || committed != text.text)
-        let title = SearchConversationQuery(committed, conversation: conversationName, inlineIcons: true)
-        let filterBadges = committed == text.text ? [] : SearchConversationQuery(text.text, conversation: conversationName, inlineIcons: true).badges
-        conversationPhotos.follow(title.badges + filterBadges, from: avatars)
-        let attributed = NSMutableAttributedString(attributedString: Self.title(title.shown, previous: previous))
-        let range = (attributed.string as NSString).range(of: title.shown, options: .backwards)
-        if range.location != NSNotFound {
-            for badge in title.badges {
-                badge.attach(
-                    to: attributed, at: range.location, font: FabricFont.font(size: 18, weight: .bold, design: .standard),
-                    photo: conversationPhotos.image(for: badge.photo))
-            }
-        }
-        titleLabel.attributedStringValue = attributed
-        let spokenQuery = SearchConversationQuery(committed, conversation: conversationName).shown
-        titleLabel.setVoiceOverLabel(Self.title(spokenQuery, previous: previous).string)
+        let subject = SearchFilterText(committed).clearingFilters().text
+        conversationPhotos.follow(SearchConversationQuery(text.text, conversation: conversationName, inlineIcons: true).badges, from: avatars)
+        let title = subject.isEmpty
+            ? NSAttributedString(string: "Search Results", attributes: [.font: FabricFont.font(.headerTitle), .foregroundColor: FabricColor.color(.nameText)])
+            : Self.title(subject, previous: previous)
+        titleLabel.attributedStringValue = title
+        titleLabel.setVoiceOverLabel(title.string)
         let places = text.values(of: .in)
         let place = places.count == 1 ? places.first.flatMap(conversationName) : nil
         chips.first { $0.role == .in }?.showConversation(place, photo: conversationPhotos.image(for: place?.photo))
     }
 
-    /// "Results for:" in 18 pt Regular, a space, the whole query in 18 pt Bold.
+    /// The query carries the same title emphasis as the name in a conversation header.
     static func title(_ query: String, previous: Bool = false) -> NSAttributedString {
         let words = previous ? L10n.searchResultsPreviousTitle(query: UserText(query)) : L10n.searchResultsTitle(query: UserText(query))
         let result = NSMutableAttributedString(
             string: words, attributes: [.font: FabricFont.font(size: 18, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.bodyText)])
         let range = (words as NSString).range(of: query, options: .backwards)
         if range.location != NSNotFound {
-            result.addAttribute(.font, value: FabricFont.font(size: 18, weight: .bold, design: .standard), range: range)
+            result.addAttribute(.font, value: FabricFont.font(.headerTitle), range: range)
         }
         return result
     }
@@ -497,7 +489,7 @@ package final class SearchResultsPageController: NSViewController {
                 wanted.append((.toggle(toggle), Self.symbol(of: toggle), words, model.isOn(toggle), words))
             }
             if !honoured.toggles.isEmpty {
-                wanted.append((.more, .line3HorizontalDecrease, L10n.searchPageMore(), false, L10n.searchPageMore()))
+                wanted.append((.more, .line3HorizontalDecrease, "Filters", false, "Filters"))
             }
             for (modifier, words) in chosenThroughMore(text) {
                 wanted.append((.chosen(modifier), Self.symbol(of: modifier), words, true, words))
@@ -1291,6 +1283,12 @@ package final class SearchResultsPageController: NSViewController {
             dates.addItem(item)
         }
         menu.addItem(Self.submenu(L10n.searchPageMoreDate(), dates))
+        for (modifier, value, title) in [
+            (SearchModifier.mentions, "me", SearchPageWords.toggle(.mentionsMe)),
+            (.is, "thread", SearchPageWords.toggle(.inThread)),
+        ] {
+            menu.addItem(moreItem(title, MoreChoice(modifier: modifier, value: value), on: text.holds(modifier, value)))
+        }
         let holds = NSMenu()
         let link = moreItem(L10n.searchPageMoreHasLink(), MoreChoice(modifier: .has, value: "link"), on: text.holds(.has, "link"))
         if let command = SearchCallFileShortcuts.searchResultChips.first(where: { $0.1 == .toggle(.hasLink) })?.0 {
@@ -1668,9 +1666,11 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
         }
         layoutPasses += 1
         SuiteRows.noteLayout("search-results")
-        // One centred column at most 1,180 wide with at least 24 each side; everything shares its edges (`search/022`).
-        let column = max(min(width - 2 * SearchPageMetrics.wideMargin, SearchPageMetrics.widest), 1)
-        let left = ((width - column) / 2).rounded()
+        let margin = WorkspaceCollectionMetrics.inset
+        let measure = page.cards.isEmpty && !page.rows.isEmpty
+            ? WorkspaceCollectionMetrics.denseWidth : WorkspaceCollectionMetrics.detailedWidth
+        let column = max(min(width - 2 * margin, measure - 2 * margin), 1)
+        let left = userInterfaceLayoutDirection == .rightToLeft ? width - column - margin : margin
         let inset: CGFloat = 0
         let lineWidth = column
         page.titleLabel.frame = CGRect(x: left + inset, y: (SearchPageMetrics.titleRow - 24) / 2, width: lineWidth, height: 24)
@@ -1696,11 +1696,20 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
         // The divider follows the last available From or In chip.
         let lastPopoverChip = page.chips.last { $0.role == .from || $0.role == .in }
         page.divider.isHidden = true
-        for (index, chip) in page.chips.enumerated() {
+        let compactFilters = lineWidth < SearchPageMetrics.compactFiltersWidth
+        for chip in page.chips {
+            if case .toggle = chip.role {
+                chip.isHidden = compactFilters && !chip.chosen
+            } else {
+                chip.isHidden = false
+            }
+        }
+        let visibleChips = page.chips.filter { !$0.isHidden }
+        for (index, chip) in visibleChips.enumerated() {
             chip.frame = place(chip.intrinsicContentSize.width, SearchPageMetrics.chipHeight)
-            if chip === lastPopoverChip, page.chips.indices.contains(index + 1), case .toggle = page.chips[index + 1].role {
+            if chip === lastPopoverChip, visibleChips.indices.contains(index + 1), case .toggle = visibleChips[index + 1].role {
                 let gap = SearchPageMetrics.divider.side
-                let nextWidth = min(page.chips[index + 1].intrinsicContentSize.width, lineWidth)
+                let nextWidth = min(visibleChips[index + 1].intrinsicContentSize.width, lineWidth)
                 let logicalChipEnd = x - SearchPageMetrics.chipGap
                 if page.divider.fits(after: logicalChipEnd, before: nextWidth, gap: gap, lineEnd: lineEnd) {
                     x = logicalChipEnd + gap
@@ -1722,20 +1731,19 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
         y += SearchPageMetrics.sortTop
         let countX = left + inset + (page.spinner.isHidden ? 0 : SearchPageMetrics.countSpinnerSide + SearchPageMetrics.countSpinnerGap)
         let countEnd = left + inset + lineWidth
+        var countLimit = countEnd
         if !page.sortButton.isHidden {
-            page.sortedBy.sizeToFit()
-            let labelWidth = min(ceil(page.sortedBy.frame.width), lineWidth)
-            let sortX = left + inset + labelWidth + SearchPageMetrics.sortLabelGap
-            let sortWidth = min(page.sortButton.intrinsicContentSize.width, max(countEnd - sortX, 0))
-            page.sortedBy.frame = CGRect(x: left + inset, y: y, width: labelWidth, height: SearchPageMetrics.metaLine)
+            let sortWidth = min(page.sortButton.intrinsicContentSize.width, lineWidth / 2)
+            let sortX = countEnd - sortWidth
             page.sortButton.frame = CGRect(x: sortX, y: y, width: sortWidth, height: SearchPageMetrics.metaLine)
-            y += SearchPageMetrics.metaLine + SearchPageMetrics.countTop
+            page.sortedBy.frame = .zero
+            countLimit = sortX - SearchPageMetrics.sortLabelGap
         }
         if !page.spinner.isHidden {
             let side = SearchPageMetrics.countSpinnerSide
             page.spinner.frame = CGRect(x: left + inset, y: y + (SearchPageMetrics.metaLine - side) / 2, width: side, height: side)
         }
-        page.countLine.frame = CGRect(x: countX, y: y, width: max(countEnd - countX, 0), height: SearchPageMetrics.metaLine)
+        page.countLine.frame = CGRect(x: countX, y: y, width: max(countLimit - countX, 0), height: SearchPageMetrics.metaLine)
         y += SearchPageMetrics.metaLine
         if !page.note.isHidden {
             y += SearchPageMetrics.noteTop
@@ -1796,7 +1804,8 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
             y += 34
         }
         if !page.emptyTitle.isHidden {
-            y += 48 - SearchPageMetrics.firstResultTop
+            let minimum = y + SearchPageMetrics.stateGap
+            y = max(minimum, (visibleHeight + y) / 2 - SearchPageMetrics.stateLine * 2)
             let width = min(SearchPageMetrics.stateColumn, lineWidth)
             let titleHeight: CGFloat
             if page.emptyGlyph.isHidden {

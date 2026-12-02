@@ -423,7 +423,7 @@ open class ToolbarSearchField: NSSearchField {
     /// Refreshes the token appearance without changing the editor's text.
     private func styleEditor(_ tokens: [SearchFieldToken]) {
         let palette = style.palette(effectiveAppearance)
-        editor.show(tokens, fill: palette.tokenFill, ink: palette.tokenInk, unresolvedInk: palette.meta)
+        editor.show(tokens, fill: palette.tokenFill, ink: palette.tokenInk, unresolvedInk: palette.tokenInk)
     }
 
     /// Asks `tokenizer` about the text now and draws its answer, in the editor while one edits the field.
@@ -460,25 +460,53 @@ open class ToolbarSearchField: NSSearchField {
         let base: [NSAttributedString.Key: Any] = [
             .font: font ?? style.font, .foregroundColor: textColor ?? NSColor.textColor, .paragraphStyle: paragraph,
         ]
-        let storage = NSTextStorage(string: text, attributes: base)
-        for token in tokens where NSMaxRange(token.range) <= storage.length {
-            storage.addAttributes(SearchTokenLook.attributes(of: token.kind, ink: palette.tokenInk, unresolvedInk: palette.meta), range: token.range)
-        }
-        let layout = SearchTokenLayoutManager()
-        layout.tokens = tokens
-        layout.badges = queryBadges(text)
-        layout.length = storage.length
-        layout.fill = palette.tokenFill
-        storage.addLayoutManager(layout)
         let rect = (cell as? NSSearchFieldCell)?.searchTextRect(forBounds: cellFrame) ?? cellFrame
         let inset = editor.textContainerInset
         let viewport = viewport(in: cellFrame)
         let container = viewport.idleContainer(in: rect, inset: inset.width, padding: SearchTokenLook.padding)
+        let usableWidth = container.size.width - (SearchTokenLook.padding + SearchTokenLook.sidePadding) * 2
+        let shown = idleQuery(text, width: usableWidth, attributes: base)
+        let storage = NSTextStorage(string: shown.text, attributes: base)
+        for token in shown.tokens {
+            storage.addAttributes(SearchTokenLook.attributes(of: token.kind, ink: palette.tokenInk, unresolvedInk: palette.tokenInk), range: token.range)
+        }
+        let layout = SearchTokenLayoutManager()
+        layout.tokens = shown.tokens
+        layout.badges = queryBadges(text).filter { $0.key < shown.prefixLength }
+        layout.length = storage.length
+        layout.fill = palette.tokenFill
+        layout.unresolvedInk = palette.tokenInk
+        storage.addLayoutManager(layout)
         layout.addTextContainer(container)
         layout.ensureLayout(for: container)
         let used = layout.usedRect(for: container)
         let origin = CGPoint(x: rect.minX + inset.width, y: rect.minY + inset.height + max((rect.height - used.height) / 2 - inset.height, 0))
         return (storage, layout, container, origin, viewport.textClip(in: rect))
+    }
+
+    /// A compact idle query ends at a whole filter boundary and reports the omitted filters.
+    /// The editor and accessible field keep the complete original query.
+    private func idleQuery(_ text: String, width: CGFloat, attributes: [NSAttributedString.Key: Any]) -> (
+        text: String, tokens: [SearchFieldToken], prefixLength: Int
+    ) {
+        let original = text as NSString
+        let fitting = SearchFieldToken.fitting(tokens, length: original.length)
+        func fits(_ value: String) -> Bool { (value as NSString).size(withAttributes: attributes).width <= width }
+        if fitting.isEmpty || fits(text) { return (text, fitting, original.length) }
+
+        for count in stride(from: fitting.count - 1, through: 0, by: -1) {
+            let end = fitting[count].range.location
+            let prefix = original.substring(to: end).replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression)
+            let remaining = fitting.count - count
+            let unresolved = fitting.dropFirst(count).filter { $0.kind == .notFound }.count
+            let filters = remaining == 1 ? "+1 filter" : "+\(remaining) filters"
+            let detail = unresolved > 0 ? filters + " · \(unresolved) unresolved" : filters
+            let candidate = prefix.isEmpty ? detail : prefix + "  " + detail
+            if fits(candidate) { return (candidate, Array(fitting.prefix(count)), end) }
+            if count == 0 && fits(detail) { return (detail, [], 0) }
+        }
+        let count = fitting.count
+        return (count == 1 ? "1 filter" : "\(count) filters", [], 0)
     }
 
     /// Draws the idle text, badges and token fills only in the lane between the magnifier and clear button.
@@ -504,7 +532,7 @@ open class ToolbarSearchField: NSSearchField {
         }
         let idle = idleLayout(in: bounds)
         defer { withExtendedLifetime(idle.storage) {} }
-        return SearchTokenLook.shapes(of: tokens, in: idle.layout, length: idle.storage.length, at: idle.origin)
+        return SearchTokenLook.shapes(of: idle.layout.tokens, in: idle.layout, length: idle.storage.length, at: idle.origin)
             .map { $0.intersection(idle.viewport) }.filter { !$0.isEmpty }
     }
 }

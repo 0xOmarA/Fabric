@@ -2,6 +2,8 @@ package import QuartzCore
 
 /// The geometry of the results page (DESIGN.md 3.6.3, C64).
 nonisolated package enum SearchPageMetrics {
+    /// Width below which unused quick filters move into the Filters menu.
+    static let compactFiltersWidth: CGFloat = 700
     /// The title row's height.
     package static let titleRow: CGFloat = 44
     /// The space between the header’s control rows.

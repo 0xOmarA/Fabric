@@ -102,8 +102,11 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
     }
 
     private func configureList() {
-        table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("activity-notification")))
-        table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("activity-notification"))
+        column.minWidth = 0
+        column.resizingMask = []
+        table.addTableColumn(column)
+        table.columnAutoresizingStyle = .noColumnAutoresizing
         table.headerView = nil
         table.style = .plain
         table.intercellSpacing = .zero
@@ -475,13 +478,18 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
         }
         scroll.isHidden = state.rows.isEmpty
         place(scroll, x: 0, y: start, w: width, h: max(0, bottom - start))
-        let rowWidth = width
+        let rowWidth = scroll.contentView.bounds.width
         if rowWidth != measuredRowWidth {
             let anchor = scrollAnchor()
             measuredRowWidth = rowWidth
+            table.tableColumns.first?.width = rowWidth
+            table.tile()
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: state.rows.indices))
             if let anchor, let index = index(of: anchor.id) {
-                scroll.contentView.scroll(to: CGPoint(x: 0, y: max(0, table.rect(ofRow: index).minY + anchor.offset)))
+                let row = table.rect(ofRow: index)
+                let y = row.minY + min(anchor.offset, max(0, row.height - 1))
+                let origin = scroll.contentView.constrainBoundsRect(CGRect(origin: CGPoint(x: 0, y: y), size: scroll.contentView.bounds.size)).origin
+                scroll.contentView.scroll(to: origin)
             }
         }
         emptyState.isHidden = !state.rows.isEmpty

@@ -1,4 +1,4 @@
-package import CoreGraphics
+package import AppKit
 
 /// Aligns the reading columns of workspace result lists and notification feeds.
 nonisolated package enum WorkspaceCollectionMetrics {

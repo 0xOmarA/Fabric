@@ -27,23 +27,23 @@ package enum ShortcutCatalog {
     package static func panelRows(
         bindings: ShortcutBindings, commands: [ShortcutCommand] = ShortcutRegistry.commands
     ) -> [Row] {
-        let published = SlackShortcutCensus.rows.compactMap { source -> Row? in
+        let published = SlackShortcutCensus.rows.flatMap { source -> [Row] in
             let matching = commands.filter { $0.slackRows.contains(source.id) }
-            guard let first = matching.first else {
-                return nil
+            return matching.map { command in
+                let keys = bindings.shownKeys(for: command)
+                let pointer = bindings.pointerGesture(for: command)
+                let id = matching.count == 1 ? "slack.\(source.id)" : "slack.\(source.id).\(command.id)"
+                return Row(
+                    id: id, section: shownSection(source.section), title: panelTitle(command), keys: keyLabels(keys, pointer: pointer),
+                    available: true, caps: keyCaps(keys, pointer: pointer))
             }
-            let keys = matching.flatMap { bindings.shownKeys(for: $0) }
-            let pointer = matching.compactMap { bindings.pointerGesture(for: $0) }.first
-            return Row(
-                id: "slack.\(source.id)", section: shownSection(source.section), title: title(first), keys: keyLabels(keys, pointer: pointer),
-                available: true, caps: keyCaps(keys, pointer: pointer))
         }
         let further = commands.filter { $0.slackRows.isEmpty && $0.id != WindowShortcuts.mentionsFilter.id }.compactMap { command -> Row? in
             let keys = bindings.shownKeys(for: command)
             let pointer = bindings.pointerGesture(for: command)
             guard !keys.isEmpty || pointer != nil else { return nil }
             return Row(
-                id: command.id, section: L10n.shortcutsFurther(), title: title(command), keys: keyLabels(keys, pointer: pointer), available: true,
+                id: command.id, section: L10n.shortcutsFurther(), title: panelTitle(command), keys: keyLabels(keys, pointer: pointer), available: true,
                 caps: keyCaps(keys, pointer: pointer))
         }
         return published + further
@@ -77,6 +77,12 @@ package enum ShortcutCatalog {
         case "Reload the current Slack window": "Reload the current window"
         default: title
         }
+    }
+
+    /// Help names the focus requirement of divider shortcuts.
+    private static func panelTitle(_ command: ShortcutCommand) -> String {
+        let name = title(command)
+        return command.scope == .sidebarDivider ? name + " (when the sidebar divider is focused)" : name
     }
 
     /// The localized command name displayed in Settings.

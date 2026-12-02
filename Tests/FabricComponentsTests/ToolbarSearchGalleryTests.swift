@@ -5,7 +5,7 @@ import Testing
 /// The native toolbar field and the conversation card use the package's search controls.
 @MainActor
 struct ToolbarSearchGalleryTests {
-    /// A long idle token elides at the text edge and leaves the clear control visible.
+    /// A long idle token becomes a summary and leaves the clear control visible.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func fieldStatesAndCard(appearance: ComponentGalleryAppearance) throws {
         // Arrange
@@ -23,8 +23,8 @@ struct ToolbarSearchGalleryTests {
         }
         let queryText = "budget "
         let longText = queryText + "in:#" + String(repeating: "quarterly-planning-", count: 12) + "rooms"
-        let shortText = "from:@lee:example.org"
-        let states: [(String, Bool, CGFloat)] = [("", false, 214), (shortText, true, 214), (longText, false, 214), (longText, false, 400)]
+        let shortText = "in:#lab"
+        let states: [(String, Bool, CGFloat)] = [("", false, 214), (shortText, true, 320), (longText, false, 214), (longText, false, 400)]
         let height: CGFloat = 28
         let sample = NSView(frame: CGRect(x: 0, y: 0, width: 424, height: 152))
         var fields: [ToolbarSearchField] = []
@@ -74,9 +74,13 @@ struct ToolbarSearchGalleryTests {
         let inkBlue = token.ink.blueComponent - token.ink.redComponent
         let inkThreshold = (fillBlue + inkBlue) / 2
         for field in fields.suffix(2) {
-            let shape = try #require(field.tokenShapes.first)
             #expect(field.stringValue == longText)
-            #expect(field.tokens.first?.range.length == longText.utf16.count - queryText.utf16.count)
+            #expect(field.tokenShapes.isEmpty)
+            #expect(field.idleLayout(in: field.bounds).storage.string == "budget  +1 filter")
+        }
+        for field in fields[1..<2] {
+            let shape = try #require(field.tokenShapes.first)
+            #expect(field.stringValue == shortText)
             #expect(shape.maxX <= field.bounds.width - ToolbarSearchMetrics.clearReach)
             let drawn = field.convert(shape, to: sample).insetBy(dx: 5, dy: 2)
             try #require(drawn.width > 1 && drawn.height > 1)
