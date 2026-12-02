@@ -494,7 +494,7 @@ package final class SuggestionCell: NSView, PointerHoverable {
         }
         packImage?.hideFromVoiceOver()
         if case .person(let id) = suggestion.leading {
-            detail.lineBreakMode = .byTruncatingMiddle
+            detail.lineBreakMode = .byTruncatingHead
             toolTip = id
             setAccessibilityHelp(id)
         }
