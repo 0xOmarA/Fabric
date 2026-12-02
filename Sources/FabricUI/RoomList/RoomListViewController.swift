@@ -302,6 +302,24 @@ package final class RoomListViewController: NSViewController, FrameClient {
         table.onUpdateOrder = { [weak self] in
             self?.refreshOrder()
         }
+        table.dialogFocus = { [weak self] in
+            guard let self, rows.indices.contains(cursorIndex), case .room(let room, let section) = rows[cursorIndex] else { return nil }
+            let original = room.id
+            let index = cursorIndex
+            return { [weak self] in
+                guard let self, table.hasKeyboardFocus, !rows.contains(where: { $0.id == .room(original, section) }) else { return }
+                let candidates = rows.indices.filter { index in
+                    if case .room(_, let current) = rows[index] { return current == section }
+                    return false
+                }
+                guard let nearest = candidates.min(by: { abs($0-index) < abs($1-index) }),
+                      case .room(let room, _) = rows[nearest] else { return }
+                focus(nil)
+                cursorRoom = (room.id, section)
+                restoreSelection()
+                table.scrollRowToVisible(nearest)
+            }
+        }
         table.onKeyboardFocus = { [weak self] focus in
             self?.policy.keyboard = focus
             if focus == .unfocused, self?.cursorRoom != nil {

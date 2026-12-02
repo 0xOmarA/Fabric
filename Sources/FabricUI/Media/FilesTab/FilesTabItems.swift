@@ -49,6 +49,7 @@ class FilesThumbnailItem: FileCardItem {
     /// The selection draws the selected look.
     override var isSelected: Bool {
         didSet {
+            view.setAccessibilitySelected(isSelected)
             drawLook()
         }
     }
@@ -113,6 +114,7 @@ class FilesThumbnailItem: FileCardItem {
         drawsThumbnail = false
         drawnThumbnail = nil
         view.setAccessibilityLabel(entry.spokenDescription)
+        view.setAccessibilitySelected(isSelected)
         guard let target = try? TargetPixels(pixels), case .request(let request) = GalleryMediaRequests.thumbnail(of: entry, pixels: target, automaticLimit: limit)
         else {
             return

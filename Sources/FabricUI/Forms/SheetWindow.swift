@@ -45,6 +45,8 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
     private var presentedResize: NotificationObservation?
     /// The parent's focused control before this dialog took the keyboard.
     private weak var previousFocus: NSResponder?
+    private weak var previousList: NSView?
+    private var restoreListCursor: (() -> Void)?
     /// The dim over this sheet's page while a form shows over it as AppKit's sheet (Add People over the details sheet).
     private var formScrim: ModalScrimView?
     /// The forms shown over this sheet as AppKit's sheets, shown or queued: the dim stays while any is.
@@ -218,6 +220,11 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
         presentedOver = shell
         presentedEnded = ended
         previousFocus = shell.firstResponder
+        if let view = previousFocus as? NSView, let document = view.enclosingScrollView?.documentView,
+           document is NSTableView || document is NSCollectionView {
+            previousList = document
+        }
+        restoreListCursor = ((previousFocus as? RoomListTableView) ?? (previousList as? RoomListTableView))?.dialogFocus()
         if let dialog = shell as? SheetWindow, dialog.sheetParent != nil {
             coveredDialog = dialog
             dialog.alphaValue = 0
@@ -294,8 +301,15 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
         if shell.isVisible {
             shell.makeKey()
         }
-        if let focus = previousFocus { _ = shell.makeFirstResponder(focus) }
+        let candidates = [previousFocus as? NSView, previousList].compactMap { $0 }
+        for view in candidates where FormKit.window(of: view) === shell && !view.isHiddenOrHasHiddenAncestor &&
+            (view as? NSControl)?.isEnabled != false {
+            if shell.makeFirstResponder(view) { break }
+        }
+        restoreListCursor?()
+        restoreListCursor = nil
         previousFocus = nil
+        previousList = nil
         NotificationCenter.default.post(name: NSWindow.didEndSheetNotification, object: shell)
         let listener = presentedEnded
         presentedEnded = nil

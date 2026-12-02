@@ -152,6 +152,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         olderButton.target = self
         olderButton.action = #selector(loadOlder)
         grid.collectionViewLayout = FilesCollectionView.flowLayout()
+        grid.setAccessibilityIdentifier("fabric.files.grid")
         grid.isSelectable = true
         grid.delegate = self
         grid.backgroundColors = [.clear]
@@ -878,7 +879,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     }
 
     /// The selected item whose context menu would be offered now.
-    private var selectedEntry: GalleryEntry? {
+    fileprivate var selectedEntry: GalleryEntry? {
         guard let index = grid.selectionIndexPaths.first?.item, shownEntries.indices.contains(index) else {
             return nil
         }
@@ -895,7 +896,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
 
     /// Opens the tab's items from `entry`.
     private func open(_ entry: GalleryEntry) {
-        guard let index = shownEntries.firstIndex(where: { $0.id == entry.id }) else {
+        guard reveal(entry), let index = shownEntries.firstIndex(where: { $0.id == entry.id }) else {
             return
         }
         actions.open(shownEntries, index)
@@ -1111,6 +1112,12 @@ nonisolated final class FilesItemElement: NSAccessibilityElement {
         setAccessibilityRole(.button)
         setAccessibilityLabel(entry.spokenDescription)
         setAccessibilityParent(parent)
+    }
+
+    override func isAccessibilitySelected() -> Bool {
+        let tab = tab
+        let event = entry.id
+        return MainActor.assumeIsolated { tab?.selectedEntry?.id == event }
     }
 
     /// Where the grid lays the entry out now, on the screen.

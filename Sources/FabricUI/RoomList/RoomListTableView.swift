@@ -4,6 +4,9 @@ internal import FabricStrings
 
 /// Binds the kit's native conversation table to the application's row types and copy.
 package final class RoomListTableView: SidebarListTable {
+    /// Captures the logical sidebar row before a dialog takes the keyboard.
+    var dialogFocus: () -> (() -> Void)? = { nil }
+
     /// The application receives its row focus value when the table gains or loses the keyboard.
     package var onKeyboardFocus: (RowFocus) -> Void = { _ in }
 

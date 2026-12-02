@@ -139,3 +139,43 @@ def search_landings(t):
         top = offset(row)
         t.check(top >= 0 and top + min(row["frame"][3], 45) <= row["viewport"][3], f"the name and match are fully inside the reading viewport at {top} pt")
         app.press("id=fabric.toolbar.back")
+
+
+@kit.row("UX97", "A room removed under its details sheet returns keyboard navigation to the rooms list", unlocked=True)
+def remove_while_reading_details(t):
+    import matrix
+    server = t.server()
+    alice, sam = server.register("alice"), server.register("sam")
+    names = ("Apples", "Blueberries", "Currants", "Damsons")
+    rooms = [sam.create_room(name, invite=[alice.user_id]) for name in names]
+    from rows_b16_b17 import put_tag, delete_tag
+    for index, room in enumerate(rooms):
+        alice.join(room)
+        put_tag(alice, room, "m.favourite", {"order": (index+1)/5})
+    app = t.launch(agent=False, attention="attended")
+    steps.sign_in(t, app, server, alice)
+    for name in names: steps.wait_listed(t, app, name)
+    row = "role=AXCell;label=Blueberries"
+    app.select(row)
+    app.ax("keys", "role=AXTable;label=Rooms", "focus-only", backend=backends.IN_APP)
+    app.in_app_menu(row, "View Details", "the selected room’s details")
+    app.wait_for("room details", 15, exact="About")
+    capture(app, "room-before-removal")
+    delete_tag(alice, rooms[1], "m.favourite")
+    t.wait("the remote update removed the source from Favourites", lambda: "m.favourite" not in alice.call("GET", f"/_matrix/client/v3/user/{matrix.quote(alice.user_id)}/rooms/{matrix.quote(rooms[1])}/tags").get("tags", {}), 15)
+    time.sleep(.6)
+    close = app.find(role="AXButton", exact="Close")
+    if close: app.press("path=" + close["path"])
+    def moved_out():
+        cells = [kit.name_of(n) for n in app.tree(38) if n["role"] == "AXCell"]
+        before = next((i for i, label in enumerate(cells) if "Blueberries" in label), None)
+        last_favourite = next((i for i, label in enumerate(cells) if "Damsons" in label), None)
+        return last_favourite is not None and (before is None or before > last_favourite)
+    t.wait("the old row no longer exists between Apples and Currants", moved_out, 15)
+    state = json.loads(app.ax("keys", "role=AXWindow", "focus-state", backend=backends.IN_APP).stdout)
+    t.check("Table" in state["type"], "the owning rooms list receives the keyboard: " + str(state))
+    app.ax("keys", "role=AXWindow", "down", "return", backend=backends.IN_APP)
+    destination = t.wait("the next arrow and Return open a surviving room", lambda: next((name for name in names if name!=names[1] and steps.header_title(app.tree(), name)), None), 15)
+    t.note("Opened by keyboard after dismissal: " + destination)
+    time.sleep(.6)
+    capture(app, "room-after-removal")
