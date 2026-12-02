@@ -45,6 +45,16 @@ final class UpdateGateChanges: Sendable {
         source.resume()
     }
 
+    /// Merge the coordinator's exit into the filesystem wakeups. Lock acquisition still determines ownership.
+    func watchExit(of process: Int32) -> any DispatchSourceProcess {
+        let watcher = DispatchSource.makeProcessSource(identifier: process, eventMask: .exit,
+                                                        queue: DispatchQueue(label: "app.fabric.updates.coordinator"))
+        let continuation = continuation
+        watcher.setEventHandler { continuation.yield() }
+        watcher.resume()
+        return watcher
+    }
+
     deinit {
         source.cancel()
         continuation.finish()

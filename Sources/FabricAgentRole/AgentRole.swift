@@ -70,6 +70,9 @@ package enum AgentRole {
                     case .coordinate:
                         try await rehearsal?.coordinate()
                         return EXIT_SUCCESS
+                    case .preferences:
+                        try await rehearsal?.configurePreferences()
+                        return EXIT_SUCCESS
                     case .pairWorker:
                         try await rehearsal?.pairWorker()
                         return EXIT_SUCCESS

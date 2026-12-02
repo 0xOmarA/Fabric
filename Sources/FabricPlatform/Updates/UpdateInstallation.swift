@@ -309,5 +309,6 @@ struct UpdateInstallJournal: Codable, Equatable, Sendable {
     let oldNode: UpdateNode
     let newNode: UpdateNode
     let stageDirectory: UpdateNode
+    var coordinatorPID: Int32?
     var phase = Phase.draining
 }

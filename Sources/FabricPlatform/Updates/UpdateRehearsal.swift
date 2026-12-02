@@ -1,5 +1,6 @@
 package import FabricCore
 package import Foundation
+internal import Dispatch
 internal import FabricRuntime
 internal import FabricStore
 internal import Darwin
@@ -14,6 +15,7 @@ package struct UpdateRehearsal: Sendable {
         case coordinate
         case probe
         case pairWorker
+        case preferences
     }
 
     package let mode: Mode
@@ -79,6 +81,10 @@ package struct UpdateRehearsal: Sendable {
         let watch = try UpdateGateChanges(installation.control)
         defer { withExtendedLifetime(watch) {} }
         var changes = watch.events.makeAsyncIterator()
+        var attemptedRecovery: UUID?
+        var observedCoordinator: Int32?
+        var ownerWatch: (any DispatchSourceProcess)?
+        defer { ownerWatch?.cancel() }
         while !Task.isCancelled {
             switch try installation.roleAdmission(stamp: stamp) {
             case .running(let lock): return Lease(lock)
@@ -86,10 +92,44 @@ package struct UpdateRehearsal: Sendable {
             case .parked:
                 try writePresence(role, ready: false, parked: true)
                 try? UpdateFiles.write(stamp, to: root.appending(path: role == .app ? "app-parked.json" : "worker-parked.json"))
+                let journal = try installation.journal()
+                let coordinator = journal?.coordinatorPID
+                if coordinator != observedCoordinator {
+                    ownerWatch?.cancel()
+                    observedCoordinator = coordinator
+                    ownerWatch = coordinator.flatMap { $0 > 0 ? watch.watchExit(of: $0) : nil }
+                }
+                if let journal, journal.phase != .repair, journal.id != attemptedRecovery,
+                   try orphanedInstallation() {
+                    attemptedRecovery = journal.id
+                    try startRecovery(transaction: journal.id)
+                }
                 guard await changes.next() != nil else { return nil }
             }
         }
         return nil
+    }
+
+    private func orphanedInstallation() throws -> Bool {
+        // The process watcher is only a wakeup. An actually held kernel lock always wins.
+        let lease = try installation.coordinate()
+        return lease != nil
+    }
+
+    private func startRecovery(transaction: UUID) throws {
+        var setup = environment
+        setup[Self.modeVariable] = Mode.coordinate.rawValue
+        let program = installation.target.appending(path: "Contents/MacOS/Fabric")
+        let process = Process()
+        process.executableURL = program
+        process.arguments = [LaunchRole.agentArgument]
+        process.environment = setup
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        try UpdateFiles.write(RehearsalRecovery(transaction: transaction, process: process.processIdentifier),
+                              to: root.appending(path: "recovery-started.json"))
     }
 
     /// Report readiness only after the role reaches its normal startup milestone.
@@ -129,6 +169,19 @@ package struct UpdateRehearsal: Sendable {
         let running = try BundleBuildReader.stamp(of: stamp)
         try await preferences.writeStamp(RegistrationStamp(build: running, path: BundlePath(installation.target)))
         try await preferences.setBackgroundDelivery(.on)
+    }
+
+    package func configurePreferences() async throws {
+        guard mode == .preferences else { throw UpdateProblem.protectedLocation }
+        let configuration = try UpdateFiles.read(root.appending(path: "change-preferences.json"), as: RehearsalPreferences.self, limit: 256)
+        guard let configuration else { throw UpdateProblem.protectedLocation }
+        let installed = try RehearsalBundleValidator(bundleID: bundleID).validate(installation.target).version
+        let store = try UpdateDeviceStore(root: data.appending(path: "Software Updates"))
+        let updater = UpdateCoordinator(store: store, lookup: RehearsalReleaseSource(root: root),
+                                       installed: installed, architecture: .hardware, clock: .system(time),
+                                       canonical: installation.target, mayCheck: true, sameRunningBuild: { true })
+        if let checks = configuration.checks { try await updater.setChecks(checks) }
+        if let installs = configuration.installs { try await updater.setInstalls(installs) }
     }
 
     package func probe() throws {
@@ -242,6 +295,16 @@ package struct UpdateRehearsal: Sendable {
     }
 }
 
+private struct RehearsalRecovery: Codable {
+    let transaction: UUID
+    let process: Int32
+}
+
+private struct RehearsalPreferences: Codable {
+    let checks: Bool?
+    let installs: Bool?
+}
+
 private struct RehearsalPresence: Codable, Sendable {
     let process: Int32
     let stamp: String
@@ -260,6 +323,7 @@ private actor RehearsalRuntime: UpdateRuntime {
     let clock: UpdateClock
     private var participants: [UpdateRole: RehearsalPresence] = [:]
     private var pending: UUID?
+    private var workerOnlySince: TimeInterval?
 
     init(session: UpdateRehearsal, clock: UpdateClock) {
         self.session = session
@@ -269,7 +333,13 @@ private actor RehearsalRuntime: UpdateRuntime {
     func state() -> UpdateRuntimeState {
         let gui = session.active(.app)
         let worker = session.active(.worker)
-        return UpdateRuntimeState(guiRunning: gui != nil, systemIdle: .seconds(600), workerSafeFor: .seconds(60), callActive: false,
+        if gui != nil || worker?.ready != true {
+            workerOnlySince = nil
+        } else if workerOnlySince == nil {
+            workerOnlySince = clock.uptime()
+        }
+        let workerSafeFor = workerOnlySince.map { Duration.seconds(max(0, clock.uptime() - $0)) } ?? .zero
+        return UpdateRuntimeState(guiRunning: gui != nil, systemIdle: .seconds(600), workerSafeFor: workerSafeFor, callActive: false,
                                   canCheckpoint: (gui != nil || worker != nil) && (gui == nil || gui?.ready == true) &&
                                       (worker == nil || worker?.ready == true),
                                   insufficientPower: false, lowPowerMode: false)

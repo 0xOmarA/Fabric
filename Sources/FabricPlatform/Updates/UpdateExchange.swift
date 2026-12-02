@@ -29,7 +29,8 @@ struct UpdateExchange: Sendable {
         let stageDirectory = try UpdateNode(directory: installation.stageDirectory(id))
         let preparation = try await runtime.prepare(id)
         var journal = UpdateInstallJournal(id: id, offer: offer.identity, old: old, new: new,
-                                           oldNode: oldNode, newNode: newNode, stageDirectory: stageDirectory)
+                                           oldNode: oldNode, newNode: newNode, stageDirectory: stageDirectory,
+                                           coordinatorPID: ProcessInfo.processInfo.processIdentifier)
         try installation.saveIntent(preparation.intent, for: id)
         try installation.save(journal)
         do {
@@ -75,6 +76,8 @@ struct UpdateExchange: Sendable {
         guard let coordinator = try installation.coordinate() else { throw UpdateProblem.busy }
         defer { withExtendedLifetime(coordinator) {} }
         guard var journal = try installation.journal(), journal.phase != .finished, journal.phase != .aborted else { return }
+        journal.coordinatorPID = ProcessInfo.processInfo.processIdentifier
+        try installation.save(journal)
         if journal.phase != .dataMayOpen {
             guard let gate = try installation.exclusive() else { throw UpdateProblem.busy }
             journal = try await recoverBeforeData(journal)

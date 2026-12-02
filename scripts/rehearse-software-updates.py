@@ -98,6 +98,15 @@ def open_gui(bundle, environment):
     run("/usr/bin/open", "-g", "-j", "-n", *args, bundle, "--args", *suite_args, "--no-agent-registration")
 
 
+def set_preferences(root, program, install_environment, log, **changes):
+    path = root / "change-preferences.json"
+    path.write_text(json.dumps(changes))
+    path.chmod(0o600)
+    run(program, AGENT_ARGUMENT, env=dict(install_environment, FABRIC_UPDATE_REHEARSAL_MODE="preferences"),
+        stdout=log, stderr=log)
+    path.unlink()
+
+
 def publish(root, candidate, version):
     destination = root / "Candidate.dmg"
     run("/usr/bin/hdiutil", "create", "-quiet", "-srcfolder", candidate.parent, "-format", "UDZO", "-fs", "HFS+", destination)
@@ -120,11 +129,23 @@ def publish(root, candidate, version):
     temporary.replace(root / "Latest.json")
 
 
+def stop_fixture_process(record, executable):
+    if record.is_file():
+        pid = json.loads(record.read_text())["process"]
+        process = subprocess.run(["/bin/ps", "-p", str(pid), "-o", "command="], text=True, capture_output=True)
+        if process.stdout.strip().startswith(str(executable)):
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("role", choices=["gui", "worker"])
     parser.add_argument("--scratch-path", required=True, type=Path)
     parser.add_argument("--skip-build", action="store_true", help="use existing Fabric and FabricMCPBridge build products")
+    parser.add_argument("--exercise-preferences", action="store_true", help="verify disabled and check-only preferences before installing")
     parser.add_argument("--disabled-worker", action="store_true", help="check that a disabled fixture job stays disabled")
     parser.add_argument("--interrupt-exchange", action="store_true", help="stop the fixture coordinator after swap and recover in B")
     parser.add_argument("--axdrive", type=Path, help="use the in-app driver to verify account continuity")
@@ -171,6 +192,7 @@ def main():
         plistlib.dump({
             "Label": label, "ProgramArguments": [str(program), AGENT_ARGUMENT],
             "EnvironmentVariables": environment, "RunAtLoad": True, "KeepAlive": True, "ThrottleInterval": 1,
+            "AbandonProcessGroup": True,
             "StandardOutPath": str(root / "worker.log"), "StandardErrorPath": str(root / "worker.error"),
         }, out)
     try:
@@ -200,7 +222,21 @@ def main():
             publish(root, b, "1.10.0")
             if options.interrupt_exchange:
                 (root / "hold-probe").touch()
+            if options.exercise_preferences:
+                set_preferences(root, program, install_environment, log, checks=False)
             installer = subprocess.Popen([program, AGENT_ARGUMENT], env=install_environment, stdout=log, stderr=log)
+            if options.exercise_preferences:
+                updater = data / "Software Updates"
+                wait_for("the coordinator to see disabled checks", lambda: (updater / "observation.json").is_file())
+                assert read(updater, "observation").get("lastAttempt") is None
+                assert not (updater / "Download").exists()
+                set_preferences(root, program, install_environment, log, checks=True)
+                wait_for("the check-only offer", lambda: read(updater, "observation").get("offer"))
+                assert not read(updater, "preferences")["installs"]
+                assert not (updater / "Download").exists()
+                assert info(target)["FabricBuildID"] == stamp_a
+                print("Checks off made no request. Turning checks back on found the offer and left installation off.", flush=True)
+                set_preferences(root, program, install_environment, log, installs=True)
             if options.interrupt_exchange:
                 journal = root / ".Fabric.Update"
                 wait_for("physical exchange before the writable barrier", lambda: read(journal, "transaction")["phase"] == "exchanged")
@@ -209,10 +245,14 @@ def main():
                 installer.kill()
                 installer.wait(timeout=5)
                 (root / "hold-probe").unlink()
-                installer = subprocess.Popen([program, AGENT_ARGUMENT], env=install_environment, stdout=log, stderr=log)
-                print("Restarted the fixture coordinator after exchange and before bootstrap", flush=True)
-            wait_for("B committed and healthy", lambda: read(root, "completed") == stamp_b, 90)
-            if installer.wait(timeout=5) != 0:
+                installer = None
+                if options.disabled_worker:
+                    # With no worker allowed, the next normal GUI launch must recover before opening its stores.
+                    open_gui(target, environment)
+                wait_for("a parked role starts an orphan recovery helper", lambda: read(root, "recovery-started"), 25)
+                print("The parked role restarted the coordinator after exchange and before bootstrap", flush=True)
+            wait_for("B committed and healthy", lambda: read(root, "completed") == stamp_b, 120)
+            if installer and installer.wait(timeout=5) != 0:
                 raise RuntimeError("the update helper failed")
             if loaded:
                 worker_b = wait_for("B worker ready", lambda: ready(root, "worker", stamp_b))
@@ -256,11 +296,8 @@ def main():
             subprocess.run(["/bin/launchctl", "bootout", service], check=False, capture_output=True)
         if disabled:
             subprocess.run(["/bin/launchctl", "enable", service], check=False, capture_output=True)
-        if (root / "app.json").is_file():
-            app_pid = read(root, "app")["process"]
-            process = subprocess.run(["/bin/ps", "-p", str(app_pid), "-o", "command="], text=True, capture_output=True)
-            if process.stdout.strip().startswith(str(program)):
-                os.kill(app_pid, signal.SIGTERM)
+        stop_fixture_process(root / "app.json", program)
+        stop_fixture_process(root / "recovery-started.json", program)
         if account:
             account.stop()
 

@@ -1,3 +1,4 @@
+import Darwin
 @testable import FabricPlatform
 import FabricTestScratch
 import FabricTestScratchTesting
@@ -172,6 +173,18 @@ struct SoftwareUpdateExchangeTests {
         let bundle = parent.appending(path: "Fabric.app")
         try FileManager.default.createSymbolicLink(at: bundle, withDestinationURL: different)
         #expect(throws: UpdateProblem.protectedLocation) { try UpdateInstallation(target: bundle, allowedParent: parent) }
+    }
+
+    @Test(.enabled(if: geteuid() != 0))
+    func readOnlyParentKeepsTheInstalledCopyAndCreatesNoControlDirectory() throws {
+        let parent = try TestScratch.newFolder(named: "Applications").resolvingSymlinksInPath()
+        let target = parent.appending(path: "Fabric.app")
+        try ExchangeFixture.write(ExchangeFixture.old, at: target)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: parent.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: parent.path) }
+        #expect(throws: UpdateProblem.protectedLocation) { try UpdateInstallation(target: target, allowedParent: parent) }
+        #expect(try FixtureUpdateValidator().validate(target) == ExchangeFixture.old)
+        #expect(!FileManager.default.fileExists(atPath: parent.appending(path: ".Fabric.Update").path))
     }
 
     private func runtimeState(gui: Bool, idle: Int, call: Bool = false, canCheckpoint: Bool = true,
