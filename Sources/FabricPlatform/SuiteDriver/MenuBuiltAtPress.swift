@@ -24,7 +24,7 @@ package enum MenuBuiltAtPress {
         /// Armed; no menu yet.
         case waiting(control: String)
         /// The item was performed; `items` are the titles of the menu it was in, as the app had validated them.
-        case picked(control: String, item: String, items: [String])
+        case picked(control: String, item: String, items: [String], checked: [String] = [])
         /// The menu came but the item was missing or disabled; `reason` says which.
         case refused(control: String, reason: String)
         /// No menu came within the window.
@@ -88,7 +88,8 @@ package enum MenuBuiltAtPress {
                 return false
             }
             if index == current.titles.count - 1 {
-                last = .picked(control: current.control, item: current.titles.joined(separator: "/"), items: shown)
+                let checked = owner.items.filter { !$0.isHidden && $0.state == .on }.map(\.title)
+                last = .picked(control: current.control, item: current.titles.joined(separator: "/"), items: shown, checked: checked)
                 owner.performActionForItem(at: owner.index(of: item))
                 return true
             }

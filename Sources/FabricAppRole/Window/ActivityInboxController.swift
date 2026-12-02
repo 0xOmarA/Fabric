@@ -219,9 +219,16 @@ final class ActivityInboxController: NSViewController {
         let keep = more ? 0 : groups.count
         let matching = ActivityFeedCopy.search(search, locale: .current)
         let builtIn = Set(ActivityInboxMetrics.builtInViews)
+        #if DEBUG
+        let delayedSearch = matching != nil && SuiteMark(bundle: .main) == .suite("gui") &&
+            ProcessInfo.processInfo.environment["FABRIC_SUITE_DELAY_ACTIVITY_SEARCH"] == "1"
+        #endif
         reading?.cancel()
         reading = tasks.spawnCancellable { [weak self, weak session] in
             do {
+                #if DEBUG
+                if delayedSearch { try await Task.sleep(for: .seconds(2)) }
+                #endif
                 let (page, saved, badges, importing) = try await reader.read { snapshot throws(StoreFailure) in
                     let saved = try ActivitySavedView.read(in: snapshot)
                     let custom = saved.filter { !builtIn.contains($0.id) }

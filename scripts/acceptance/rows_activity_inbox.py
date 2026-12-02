@@ -89,10 +89,10 @@ def row_action(t, app, text, action):
     app.ax("action", f"id={row['identifier']}", rows_b4_b5.action_name(row, action))
 
 
-def launch(t, attention="idle"):
+def launch(t, attention="idle", env=None):
     dark = os.environ.get("FABRIC_ACTIVITY_E2E_THEME", "dark") == "dark"
     args = ["-AppleInterfaceStyle", "Dark"] if dark else ["-NSRequiresAquaSystemAppearance", "YES"]
-    return t.launch(agent=False, arguments=args, attention=attention)
+    return t.launch(agent=False, arguments=args, attention=attention, extra_env=env)
 
 
 @kit.row("V961", "Activity counts messages once while Mentions is a tab and reactions stay quiet", unlocked=True)
@@ -1583,6 +1583,9 @@ def unread_after_a_full_activity_page(t):
     t.wait("Next Unread reaches the source exactly once",
            lambda: any("Rotation handoff 00" in kit.name_of(row) and "Detail open" in kit.name_of(row) for row in feed_rows(app)), 20)
     capture(app, "activity-next-unread-on-second-page")
+    app.ax("menu", "Conversation/Next Unread", check=False)
+    t.check(sum("Detail open" in kit.name_of(r) and "Rotation handoff 00" in kit.name_of(r) for r in feed_rows(app)) == 1,
+            "a second Next Unread at the real end keeps the same detail")
     t.wait("the last block contains just one notification", lambda: app.find(role="AXButton", exact="Select 1", quick=True), 12)
     app.press("role=AXButton;exact=Select 1")
     app.wait_for("only the last member was selected", 12, role="AXStaticText", label="1 selected")
@@ -1684,9 +1687,33 @@ def localized_activity_toolbar(t):
     more = app.wait_for("translated compact controls", 10, role="AXButton", label="المزيد من عناصر التحكم")
     capture(app, "activity-arabic-compact")
     menu = app.in_app_built_menu(f"path={more['path']}", "مكثّف", "the Arabic compact Activity menu")
-    t.note(f"Translated compact menu: {menu}")
+    t.check(menu["checked"] == ["مكثّف"], "Dense is the single checked native density command before selection")
+    app.resize(1100, 650)
+    for _ in range(3):
+        app.menu("View/Bigger")
+    def settled(width):
+        app.resize(width, 650)
+        def rendered():
+            shot = app.in_app_picture("toolbar-width", "the settled toolbar width")
+            return abs(shot["width"] / shot["scale"] - width) < 0.6
+        t.wait("the rendered window reached its requested width", rendered, 5, interval=0.15)
+    low, high = 472, 1100
+    while high - low > 1:
+        width = (low + high) // 2
+        settled(width)
+        if app.find(role="AXRadioButton", exact="مكثّف", quick=True):
+            high = width
+        else:
+            low = width
+    for w, expanded in [(high, True), (low, False)]:
+        settled(w)
+        target = "مكثّف" if expanded else "المزيد من عناصر التحكم"
+        app.wait_for("the appropriate complete control at the breakpoint", 10,
+                     role="AXRadioButton" if expanded else "AXButton", label=target)
+        capture(app, "activity-arabic-big-" + ("full" if expanded else "compact"))
+    settled(472)
     button = app.wait_for("the translated count before selecting", 10, role="AXButton", label="تحديد")
-    app.press(f"path={button['path']}")
+    app.press("role=AXButton;exact=" + kit.name_of(button))
     app.wait_for("the translated bulk action", 12, role="AXButton", exact="تحديد كمقروء")
     capture(app, "activity-arabic-selected")
 
@@ -1704,3 +1731,49 @@ def no_activity_scopes(t):
     capture(app, "activity-empty-scope-catalog", window_of="role=AXButton;exact=Back to filters")
     app.press("role=AXButton;exact=Back to filters")
     app.wait_for("the original notification type list", 12, role="AXCheckBox", exact="Mentions")
+
+@kit.row("UX5", "Activity retains matching rows through six slow reads and opens the current match", unlocked=True)
+def slow_activity_search(t):
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    room = bob.create_room("Garden", invite=[alice.user_id])
+    alice.join(room)
+    app = launch(t, env={"FABRIC_SUITE_DELAY_ACTIVITY_SEARCH": "1"})
+    steps.sign_in(t, app, server, alice)
+    app.press("role=AXRadioButton;label=Activity")
+    for word in ("Window cleaning", "Winter planting"):
+        send(bob, room, {"msgtype": "m.text", "body": word, "m.mentions": {"user_ids": [alice.user_id]}})
+    t.wait("both results start visible", lambda: len(feed_rows(app)) == 2, 15)
+    app.press("role=AXButton;exact=Search activity")
+    field = "role=AXTextField;exact=Search activity"
+    for length in range(1, 7):
+        value = "Winter"[:length]
+        app.set(field, value)
+        rows = feed_rows(app)
+        t.check(any("Winter planting" in kit.name_of(row) for row in rows), f"the retained match is visible during the read for {value}")
+        t.check(length < 4 or len(rows) == 1, f"non-matching actions leave with their row for {value}")
+        if length in (1, 4, 6):
+            capture(app, "activity-refining-" + value.lower())
+    app.in_app_step("keys", "role=AXTable;exact=Activity notifications", "open the focused match during its delayed read", "down", "return")
+    t.wait("only the surviving notification opened", lambda: any("Winter planting" in kit.name_of(r) and
+           "Detail open" in kit.name_of(r) for r in feed_rows(app)), 12)
+    capture(app, "activity-refined-detail")
+
+
+@kit.row("UX34", "Two active Activity filters are visible and available at minimum width", unlocked=True)
+def compact_active_filters(t):
+    server = t.server()
+    alice = server.register("alice")
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    app.press("role=AXRadioButton;label=Activity")
+    app.press("role=AXButton;exact=Filters")
+    for name in ("DMs", "Reactions"):
+        app.press("role=AXCheckBox;exact=" + name)
+    app.in_app_step("keys", "role=AXButton;exact=Specific conversation or section", "close the active filters", "escape")
+    app.resize(472, 480)
+    app.wait_for("the compact control retains its active count", 10, role="AXButton", exact="Filters (2)")
+    capture(app, "activity-compact-two-filters")
+    app.press("role=AXButton;exact=Filters (2)")
+    t.check(all(str(app.find(role="AXCheckBox", exact=n)["value"]).lower() in ("1", "true", "on") for n in ("DMs", "Reactions")),
+            "both checked types remain reachable from the compact button")

@@ -637,8 +637,8 @@ package enum SuiteDriverCommands {
             return .failed(4, "no press-pick was asked for")
         case .waiting(let control)?:
             return .failed(3, "pressing \(control) has built no menu yet")
-        case .picked(let control, let item, let items)?:
-            return .done(json(["control": control, "item": item, "items": items]) + "\n")
+        case .picked(let control, let item, let items, let checked)?:
+            return .done(json(["control": control, "item": item, "items": items, "checked": checked]) + "\n")
         case .refused(let control, let reason)?:
             return .failed(4, "the menu pressing \(control) built: \(reason)")
         case .noMenu(let control)?:
