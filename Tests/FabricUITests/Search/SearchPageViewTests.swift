@@ -80,7 +80,7 @@ struct SearchPageViewTests {
     @Test func theFilterStripMirrorsAllOfItsWrappedLines() async throws {
         // Arrange
         let page = try Self.loadedPage()
-        page.view.frame.size = CGSize(width: 420, height: 340)
+        page.view.frame.size = CGSize(width: 315, height: 340)
         await Self.shown(page)
         let placed: [NSView] = [page.categoryPicker] + page.chips.filter { !$0.isHidden }
         page.document.userInterfaceLayoutDirection = .leftToRight

@@ -54,10 +54,8 @@ nonisolated package enum SearchPageMetrics {
     static let facetNameFont: CGFloat = 13.5
     /// The secondary account or room address in suggestions and facet choices.
     static let identityFont: CGFloat = 12
-    /// Horizontal space between a choice name and its secondary address.
+    /// Vertical inset around the text of a facet choice.
     static let choiceAddressGap: CGFloat = 6
-    /// The line height of a choice's secondary address.
-    static let choiceAddressHeight: CGFloat = 16
     /// A Files result row's height (DESIGN 3.6.3).
     static let fileRowHeight: CGFloat = 52
     /// The space under a Files result row.
