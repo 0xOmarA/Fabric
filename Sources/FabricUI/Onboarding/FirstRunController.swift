@@ -465,7 +465,7 @@ package final class FirstRunController: NSViewController {
             return SetupPage(
                 layout: .step, header: .none, kicker: base.kicker, title: base.title, body: base.body,
                 parts: base.parts + [.notice(.status(SetupCopy.awaitingNotificationPermission))]
-                    + (securityReadNotice.map(securityReadParts) ?? []),
+                    + (securityReadNotice.map { securityReadParts(.weather($0.sentence, [])) } ?? []),
                 footer: SetupFooter(
                     leading: SetupFooterButton(SetupCopy.notNow, action: .skipStep, isEnabled: false),
                     trailing: SetupFooterButton(SetupCopy.turnOnNotifications, action: .turnOnNotifications, isEnabled: false, isRunning: true)),

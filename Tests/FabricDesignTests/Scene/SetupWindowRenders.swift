@@ -231,6 +231,7 @@ struct SetupWindowRenders {
         #expect(RenderedText.contains(SetupCopy.awaitingNotificationPermission, in: waiting.sidecar))
         #expect(RenderedText.contains("Security setup", in: waiting.sidecar))
         #expect(RenderedText.contains(SetupCopy.firstRunSecurityReadFailed, in: waiting.sidecar))
+        #expect(RenderedText.buttons(titled: SetupCopy.tryAgain, in: waiting.sidecar).isEmpty)
         #expect(RenderedText.contains(SetupCopy.loginItemsTitle, in: answer.sidecar))
         #expect(RenderedText.contains(SetupCopy.notificationPermissionDeclined, in: answer.sidecar))
         #expect(RenderedText.contains("First Run Review", in: final.sidecar))
