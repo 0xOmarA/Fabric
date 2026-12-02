@@ -784,7 +784,7 @@ def activity_activation_read(t):
     t.wait("the checked row to stay unread", lambda: reaction("1 unread") and reaction("Checked"), 10)
     row_action(t, app, emoji, "Deselect notification")
     unread = t.wait("the quiet reaction still unread", lambda: reaction("1 unread"), 10)
-    app.press(f"path={unread['path']}")
+    app.press(f"role=AXButton;id={unread['identifier']}")
     t.wait("the actual reaction target in the opened transcript", lambda: rows_b4_b5.timeline_rows(app, target), 20)
     t.check(reaction("1 unread") is not None, "opening behind another window preserves the unread flag")
     capture(app, "activity-source-in-unattended-window")
