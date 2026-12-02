@@ -368,7 +368,7 @@ package final class SearchFacetRow: NSView {
             picture = avatar
         case .room(let mark):
             let glyph = DecorativeImageView()
-            glyph.image = FabricSymbol.image(SymbolUse(mark == .privateRoom ? .lock : .number, 14))
+            glyph.image = FabricSymbol.image(SymbolUse(mark == .privateRoom ? .person2 : .number, 14))
             glyph.contentTintColor = FabricColor.color(.metaText)
             picture = glyph
         }

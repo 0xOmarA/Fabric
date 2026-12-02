@@ -1329,7 +1329,7 @@ package enum DetailsPlan {
     /// otherwise; none for a group or a space, which Slack has no form of.
     static func nameGlyph(of kind: DetailsSheetKind) -> DetailsValueGlyph? {
         if case .room(let isPublic) = kind {
-            return isPublic ? .number : .lock
+            return isPublic ? .number : .person2
         }
         return nil
     }
