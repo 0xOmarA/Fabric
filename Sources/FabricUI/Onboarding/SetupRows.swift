@@ -559,7 +559,7 @@ private final class SetupQRDisclosure: NSView {
     }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
-        if newWindow !== window { codeCard?.close() }
+        codeCard?.close()
         super.viewWillMove(toWindow: newWindow)
     }
 
