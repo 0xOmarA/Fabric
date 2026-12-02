@@ -304,8 +304,13 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
         super.layout()
         let direction = userInterfaceLayoutDirection
         ComposerPollHeader.place(width: bounds.width, title: title, options: options, close: close, direction: direction)
+        let previous = focusedChoice?.frame
+        let viewportHeight = choiceList.bounds.height
         choiceList.place(width: bounds.width, bandHeight: bounds.height, fields: draft.choices.count)
         choiceList.placeChoices(fields: fields, removeButtons: removeButtons, direction: direction)
+        if let field = focusedChoice, field.frame != previous || choiceList.bounds.height != viewportHeight {
+            choiceList.choices.scrollToVisible(field.frame)
+        }
     }
 }
 

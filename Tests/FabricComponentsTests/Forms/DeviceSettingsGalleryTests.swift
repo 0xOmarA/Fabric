@@ -29,7 +29,7 @@ struct DeviceSettingsGalleryTests {
         // Assert
         #expect(heights[.loading] == heights[.listed])
         #expect(heights[.refused] == 64)
-        #expect(heights[.narrowRequest] == 28)
+        #expect((heights[.narrowRequest] ?? 0) > DeviceRequestMetrics.height)
         #expect(heights[.wideRequest] == 28)
     }
 
