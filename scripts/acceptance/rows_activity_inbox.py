@@ -86,7 +86,7 @@ def press_tab(t, app, name):
 def row_action(t, app, text, action):
     row = t.wait(f"{action} on the row containing {text}", lambda: next(
         (node for node in feed_rows(app) if text in kit.name_of(node) and rows_b4_b5.action_name(node, action)), None), 15)
-    app.ax("action", f"path={row['path']}", rows_b4_b5.action_name(row, action))
+    app.ax("action", f"id={row['identifier']}", rows_b4_b5.action_name(row, action))
 
 
 def launch(t, attention="idle"):
@@ -320,6 +320,21 @@ def activity_frozen_bulk_selection(t):
     t.wait("the empty DMs tab", lambda: not feed_rows(app), 15)
     press_tab(t, app, "Mentions")
     t.wait("one page of the matching set", lambda: len(feed_rows(app)) == 50, 15)
+    for index in (55, 54):
+        row_action(t, app, f"Bulk review update {index:02d}", "Select notification")
+    viewport = viewport_of(app, feed_rows(app)[0])
+    app.scroll(f"path={viewport['path']}", by=1800, times=5)
+    t.wait("the second page is loaded", lambda: includes(app, ["Bulk review update 00"]), 20)
+    app.scroll(f"path={viewport['path']}", by=1800, times=4)
+    for index in (2, 1, 0):
+        row_action(t, app, f"Bulk review update {index:02d}", "Select notification")
+    app.wait_for("five selected across both pages", 12, role="AXStaticText", label="5 selected")
+    capture(app, "activity-five-across-pages")
+    app.press("role=AXButton;exact=Deselect all")
+    capture(app, "activity-full-mentions-footer")
+    press_tab(t, app, "DMs")
+    press_tab(t, app, "Mentions")
+    app.wait_for("the first page can be selected again", 12, role="AXButton", exact="Select 50")
     app.press("role=AXButton;exact=Select 50")
     expand = app.wait_for("the select-all offer", 12, role="AXButton", label="Select all 56")
     app.press(f"path={expand['path']}")
@@ -741,7 +756,17 @@ def activity_saved_view_badge(t):
     title = "Release mentions"
     app.set(f"path={field['path']}", title)
     save = app.wait_for("Save in the custom view editor", 15, role="AXButton", exact="Save")
-    app.press(f"path={save['path']}")
+    with fixture_database(t, "store.sqlite") as db:
+        db.execute("CREATE TRIGGER refuse_fixture_view BEFORE INSERT ON activity_view BEGIN SELECT RAISE(ABORT,'fixture refusal'); END")
+        db.commit()
+        try:
+            app.press(f"path={save['path']}")
+            app.wait_for("the view write failure is identified", 15, role="AXStaticText", label="Couldn’t save this Activity view.")
+            t.check(includes(app, [first, second]), "both notifications survive the failed save")
+            capture(app, "activity-view-save-failed")
+        finally:
+            db.execute("DROP TRIGGER refuse_fixture_view")
+    app.press("role=AXButton;exact=Try Again")
 
     def count(expected):
         view = tab(app, title)
@@ -1104,6 +1129,12 @@ def activity_scope_filters(t):
     def shows_only(text):
         return len(feed_rows(app)) == 1 and includes(app, [text])
 
+    app.in_app_step("set", search, "misspell a room name", "Bloo Horizon")
+    app.wait_for("why the search was empty", 12, role="AXStaticText", label="No matching conversations")
+    capture(app, "activity-no-matching-scopes", window_of=search)
+    app.in_app_step("set", search, "clear the scope search", "")
+    app.wait_for("the scope list returned after clearing", 12, role="AXCheckBox", exact="Blue Horizon")
+    capture(app, "activity-restored-scopes", window_of=search)
     choose("Blue", "Blue Horizon")
     t.wait("the room scope matches only the Blue mention", lambda: shows_only(blue_text), 15)
     capture(app, "activity-room-scope-picker", window_of=search)
@@ -1495,6 +1526,13 @@ def retry_activity_operations(t):
     t.wait("the selected notification was cleared", lambda: len(feed_rows(app)) == 0, 20)
     app.wait_for("the original search is empty", 12, role="AXHeading", label="No matching activity")
     capture(app, "activity-after-retrying-clear")
+    app.resize(1280, 700)
+    reset = app.wait_for("the explicit reset", 12, role="AXButton", label="Reset")
+    app.press(f"path={reset['path']}")
+    t.wait("reset restores both remaining mentions", lambda: includes(app, ["Launch times", "Arrival notes"])
+           and not (local_search_field(app) or {}).get("value"), 15)
+    capture(app, "activity-after-explicit-reset")
+
 
 
 @kit.row("V990", "Bulk read and Next Unread reach the only unread Activity on the second page", unlocked=True)
@@ -1651,3 +1689,18 @@ def localized_activity_toolbar(t):
     app.press(f"path={button['path']}")
     app.wait_for("the translated bulk action", 12, role="AXButton", exact="تحديد كمقروء")
     capture(app, "activity-arabic-selected")
+
+
+@kit.row("UX41", "An account with no conversations or spaces can return from the empty scope chooser", unlocked=True)
+def no_activity_scopes(t):
+    server = t.server()
+    alice = server.register("alice")
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    app.press("role=AXRadioButton;label=Activity")
+    app.press("role=AXButton;exact=Filters")
+    app.press("role=AXButton;exact=Specific conversation or section")
+    app.wait_for("an empty account can return to filters", 12, role="AXStaticText", label="No conversations or sections available")
+    capture(app, "activity-empty-scope-catalog", window_of="role=AXButton;exact=Back to filters")
+    app.press("role=AXButton;exact=Back to filters")
+    app.wait_for("the original notification type list", 12, role="AXCheckBox", exact="Mentions")

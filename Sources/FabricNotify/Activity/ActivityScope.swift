@@ -84,9 +84,7 @@ package struct ActivityScopeChoice: Sendable {
 
     /// A picker derives all available conversations, spaces and tags from this account alone.
     package static func read(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [ActivityScopeChoice] {
-        var choices = ListSection.allCases.filter { $0 != .serverNotices }.map {
-            ActivityScopeChoice(scope: .section($0), roomName: nil, tagLabel: nil)
-        }
+        var choices: [ActivityScopeChoice] = []
         for tag in try UserTagReads.tags(in: snapshot) {
             choices.append(ActivityScopeChoice(scope: .tag(tag.name.wireValue), roomName: nil, tagLabel: tag.displayName))
         }
@@ -95,6 +93,12 @@ package struct ActivityScopeChoice: Sendable {
             let name = try RoomSummaryRead.storedDisplayName(of: room, in: snapshot) ?? .roomId(room)
             let scope: ActivityScope = row.isSpace ? .space(room) : .conversation(room)
             choices.append(ActivityScopeChoice(scope: scope, roomName: name, tagLabel: nil))
+        }
+        // Home sections can scope future arrivals, but an empty account has nothing to narrow yet.
+        if !choices.isEmpty {
+            choices.append(contentsOf: ListSection.allCases.filter { $0 != .serverNotices }.map {
+                ActivityScopeChoice(scope: .section($0), roomName: nil, tagLabel: nil)
+            })
         }
         return choices
     }
