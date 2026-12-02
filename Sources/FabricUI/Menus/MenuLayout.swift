@@ -20,6 +20,7 @@ nonisolated package enum MenuLayout {
         title: .menuFabric, role: .application,
         entries: [
             .item(WindowShortcuts.about.menuItem),
+            .item(MenuItemSpec(title: .key(.menuCheckForUpdates), key: nil, action: .responderChain("checkForUpdates:", tag: 0), trace: .platform)),
             .separator,
             .item(WindowShortcuts.settings.menuItem),
             .separator,

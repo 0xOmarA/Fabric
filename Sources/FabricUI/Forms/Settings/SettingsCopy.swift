@@ -81,6 +81,7 @@ nonisolated package enum SettingsCopy {
         case .agents: L10n.settingsPaneAgents()
         case .storage: L10n.settingsPaneStorage()
         case .sync: SyncPageCopy.pane
+        case .softwareUpdates: L10n.settingsPaneSoftwareUpdates()
         case .advanced: L10n.settingsPaneAdvanced()
         }
     }
@@ -98,6 +99,7 @@ nonisolated package enum SettingsCopy {
         case .agents: .point3ConnectedTrianglepathDotted
         case .storage: .internaldrive
         case .sync: .arrowTriangle2Circlepath
+        case .softwareUpdates: .arrowDown
         case .advanced: .gearshape
         }
     }

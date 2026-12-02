@@ -8151,6 +8151,150 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The sidebar's notice when a space's conversations could not be read and the space has no name yet.
     case roomListThisSpaceNotLoaded
 
+    /// Application menu command that immediately checks for a software update.
+    case menuCheckForUpdates
+
+    /// About link to the Software Updates pane.
+    case aboutSoftwareUpdates
+
+    /// Title of the device-wide software updates pane.
+    case settingsPaneSoftwareUpdates
+
+    /// Automatic updates section heading.
+    case updatesAutomatic
+
+    /// Automatic update check switch.
+    case updatesChecks
+
+    /// Help for automatic update checks.
+    case updatesChecksHelp
+
+    /// Automatic update installation switch.
+    case updatesInstalls
+
+    /// Help for automatic update installation.
+    case updatesInstallsHelp
+
+    /// Immediate check control.
+    case updatesCheckNow
+
+    /// Retry a failed check.
+    case updatesTryAgain
+
+    /// Release notes action.
+    case updatesNotes
+
+    /// Open the public list of releases.
+    case updatesOpenReleases
+
+    /// Manual installation website.
+    case updatesOpenStable
+
+    /// The first check has yet to complete.
+    case updatesNeverChecked
+
+    /// Last successful software update check.
+    case updatesLastCheck
+
+    /// Update discovery in progress.
+    case updatesChecking
+
+    /// Installed version is current.
+    case updatesCurrent
+
+    /// Installed version is newer than Latest.
+    case updatesAhead
+
+    /// A newer stable version is available.
+    case updatesAvailable
+
+    /// Installation is waiting for an idle moment.
+    case updatesReady
+
+    /// Installer verification is in progress.
+    case updatesVerifying
+
+    /// Bundle replacement in progress.
+    case updatesInstalling
+
+    /// Package download status.
+    case updatesDownloading
+
+    /// Automatic updates are disabled.
+    case updatesDisabled
+
+    /// Last update check failed.
+    case updatesFailed
+
+    /// GitHub release fetch is temporarily unavailable.
+    case updatesUnavailable
+
+    /// Network error while checking.
+    case updatesNetwork
+
+    /// Invalid update metadata.
+    case updatesInvalidRelease
+
+    /// Rate limit retry date.
+    case updatesRateLimited
+
+    /// Package verification failure.
+    case updatesVerificationFailed
+
+    /// Unwritable install location.
+    case updatesProtected
+
+    /// Non-install location.
+    case updatesMove
+
+    /// Duplicate copy.
+    case updatesOtherCopy
+
+    /// Organization-managed preference.
+    case updatesManaged
+
+    /// An update needs a newer OS.
+    case updatesIncompatible
+
+    /// No validated update source for this distribution.
+    case updatesUnavailableBuild
+
+    /// Download and install action.
+    case updatesDownloadAndInstall
+
+    /// Confirm one version for installation.
+    case updatesInstall
+
+    /// Explain the restart before authorizing an update.
+    case updatesRestartExplanation
+
+    /// Restart and update action.
+    case updatesRestartNow
+
+    /// Stop a transfer or dismiss a confirmation.
+    case updatesCancel
+
+    /// Defer an update for a day.
+    case updatesRemindTomorrow
+
+    /// Wait for a current call.
+    case updatesWaitingCall
+
+    /// Wait for current work to complete.
+    case updatesFinishingWork
+
+    /// Wait for an unconstrained network.
+    case updatesWaitingNetwork
+
+    /// Wait for space.
+    case updatesWaitingDisk
+
+    /// Wait for sufficient power.
+    case updatesWaitingPower
+
+    /// Installation cannot be safely recovered automatically.
+    case updatesRepair
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -19923,6 +20067,214 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .roomListThisSpaceNotLoaded:
             return L10nTemplate(segments: [
                 .literal("This space’s conversations couldn’t be loaded. The list shows what you had open."),
+            ])
+        case .menuCheckForUpdates:
+            return L10nTemplate(segments: [
+                .literal("Check for Updates…"),
+            ])
+        case .aboutSoftwareUpdates:
+            return L10nTemplate(segments: [
+                .literal("Software Updates…"),
+            ])
+        case .settingsPaneSoftwareUpdates:
+            return L10nTemplate(segments: [
+                .literal("Software Updates"),
+            ])
+        case .updatesAutomatic:
+            return L10nTemplate(segments: [
+                .literal("Automatic updates"),
+            ])
+        case .updatesChecks:
+            return L10nTemplate(segments: [
+                .literal("Automatically check for updates"),
+            ])
+        case .updatesChecksHelp:
+            return L10nTemplate(segments: [
+                .literal("Check for stable releases about once an hour."),
+            ])
+        case .updatesInstalls:
+            return L10nTemplate(segments: [
+                .literal("Automatically download and install updates"),
+            ])
+        case .updatesInstallsHelp:
+            return L10nTemplate(segments: [
+                .literal("Update when you’re away or when Fabric is closed."),
+            ])
+        case .updatesCheckNow:
+            return L10nTemplate(segments: [
+                .literal("Check Now"),
+            ])
+        case .updatesTryAgain:
+            return L10nTemplate(segments: [
+                .literal("Try Again"),
+            ])
+        case .updatesNotes:
+            return L10nTemplate(segments: [
+                .literal("Release Notes"),
+            ])
+        case .updatesOpenReleases:
+            return L10nTemplate(segments: [
+                .literal("Open Releases"),
+            ])
+        case .updatesOpenStable:
+            return L10nTemplate(segments: [
+                .literal("Open Stable Download"),
+            ])
+        case .updatesNeverChecked:
+            return L10nTemplate(segments: [
+                .literal("No check completed yet."),
+            ])
+        case .updatesLastCheck:
+            return L10nTemplate(segments: [
+                .literal("Last successful check "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .updatesChecking:
+            return L10nTemplate(segments: [
+                .literal("Checking for updates…"),
+            ])
+        case .updatesCurrent:
+            return L10nTemplate(segments: [
+                .literal("Fabric is up to date."),
+            ])
+        case .updatesAhead:
+            return L10nTemplate(segments: [
+                .literal("This version of Fabric is newer than the latest public release."),
+            ])
+        case .updatesAvailable:
+            return L10nTemplate(segments: [
+                .literal("Fabric "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" is available."),
+            ])
+        case .updatesReady:
+            return L10nTemplate(segments: [
+                .literal("Fabric "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" is ready. It will install when you’re away."),
+            ])
+        case .updatesVerifying:
+            return L10nTemplate(segments: [
+                .literal("Verifying update…"),
+            ])
+        case .updatesInstalling:
+            return L10nTemplate(segments: [
+                .literal("Installing Fabric "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("…"),
+            ])
+        case .updatesDownloading:
+            return L10nTemplate(segments: [
+                .literal("Downloading Fabric "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" · "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" of "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .text)),
+            ])
+        case .updatesDisabled:
+            return L10nTemplate(segments: [
+                .literal("Automatic updates are off. You can still check manually."),
+            ])
+        case .updatesFailed:
+            return L10nTemplate(segments: [
+                .literal("Couldn’t check for updates."),
+            ])
+        case .updatesUnavailable:
+            return L10nTemplate(segments: [
+                .literal("GitHub’s latest release is unavailable."),
+            ])
+        case .updatesNetwork:
+            return L10nTemplate(segments: [
+                .literal("Check your internet connection and try again."),
+            ])
+        case .updatesInvalidRelease:
+            return L10nTemplate(segments: [
+                .literal("The latest release doesn’t have a valid installer for this Mac."),
+            ])
+        case .updatesRateLimited:
+            return L10nTemplate(segments: [
+                .literal("GitHub asked Fabric to wait until "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
+            ])
+        case .updatesVerificationFailed:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn’t verify this update. Your installed version is still running."),
+            ])
+        case .updatesProtected:
+            return L10nTemplate(segments: [
+                .literal("This copy needs administrator permission to be replaced."),
+            ])
+        case .updatesMove:
+            return L10nTemplate(segments: [
+                .literal("Move Fabric to Applications to enable automatic updates."),
+            ])
+        case .updatesOtherCopy:
+            return L10nTemplate(segments: [
+                .literal("Waiting for the other copy of Fabric to close."),
+            ])
+        case .updatesManaged:
+            return L10nTemplate(segments: [
+                .literal("Updates are managed by your organization."),
+            ])
+        case .updatesIncompatible:
+            return L10nTemplate(segments: [
+                .literal("This update requires macOS "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
+            ])
+        case .updatesUnavailableBuild:
+            return L10nTemplate(segments: [
+                .literal("Automatic installation is unavailable for this build."),
+            ])
+        case .updatesDownloadAndInstall:
+            return L10nTemplate(segments: [
+                .literal("Download and Install…"),
+            ])
+        case .updatesInstall:
+            return L10nTemplate(segments: [
+                .literal("Install"),
+            ])
+        case .updatesRestartExplanation:
+            return L10nTemplate(segments: [
+                .literal("Fabric will restart when it can update safely."),
+            ])
+        case .updatesRestartNow:
+            return L10nTemplate(segments: [
+                .literal("Restart and Update Now"),
+            ])
+        case .updatesCancel:
+            return L10nTemplate(segments: [
+                .literal("Cancel"),
+            ])
+        case .updatesRemindTomorrow:
+            return L10nTemplate(segments: [
+                .literal("Remind Me Tomorrow"),
+            ])
+        case .updatesWaitingCall:
+            return L10nTemplate(segments: [
+                .literal("Waiting for your call to end."),
+            ])
+        case .updatesFinishingWork:
+            return L10nTemplate(segments: [
+                .literal("Finishing current work…"),
+            ])
+        case .updatesWaitingNetwork:
+            return L10nTemplate(segments: [
+                .literal("Waiting for an unmetered connection."),
+            ])
+        case .updatesWaitingDisk:
+            return L10nTemplate(segments: [
+                .literal("Waiting for sufficient disk space."),
+            ])
+        case .updatesWaitingPower:
+            return L10nTemplate(segments: [
+                .literal("Waiting for sufficient power."),
+            ])
+        case .updatesRepair:
+            return L10nTemplate(segments: [
+                .literal("Fabric needs attention before it can update."),
             ])
         }
     }
@@ -42841,5 +43193,398 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomListThisSpaceNotLoaded(resolver: L10nResolver = .main) -> String {
         resolver.render(.roomListThisSpaceNotLoaded, arguments: [])
+    }
+
+    /// Application menu command that immediately checks for a software update.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuCheckForUpdates(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuCheckForUpdates, arguments: [])
+    }
+
+    /// About link to the Software Updates pane.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func aboutSoftwareUpdates(resolver: L10nResolver = .main) -> String {
+        resolver.render(.aboutSoftwareUpdates, arguments: [])
+    }
+
+    /// Title of the device-wide software updates pane.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsPaneSoftwareUpdates(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsPaneSoftwareUpdates, arguments: [])
+    }
+
+    /// Automatic updates section heading.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesAutomatic(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesAutomatic, arguments: [])
+    }
+
+    /// Automatic update check switch.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesChecks(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesChecks, arguments: [])
+    }
+
+    /// Help for automatic update checks.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesChecksHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesChecksHelp, arguments: [])
+    }
+
+    /// Automatic update installation switch.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesInstalls(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesInstalls, arguments: [])
+    }
+
+    /// Help for automatic update installation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesInstallsHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesInstallsHelp, arguments: [])
+    }
+
+    /// Immediate check control.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesCheckNow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesCheckNow, arguments: [])
+    }
+
+    /// Retry a failed check.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesTryAgain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesTryAgain, arguments: [])
+    }
+
+    /// Release notes action.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesNotes(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesNotes, arguments: [])
+    }
+
+    /// Open the public list of releases.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesOpenReleases(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesOpenReleases, arguments: [])
+    }
+
+    /// Manual installation website.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesOpenStable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesOpenStable, arguments: [])
+    }
+
+    /// The first check has yet to complete.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesNeverChecked(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesNeverChecked, arguments: [])
+    }
+
+    /// Last successful software update check.
+    ///
+    /// - Parameters:
+    ///   - date: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesLastCheck(date: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesLastCheck, arguments: [.plain(date)])
+    }
+
+    /// Update discovery in progress.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesChecking(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesChecking, arguments: [])
+    }
+
+    /// Installed version is current.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesCurrent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesCurrent, arguments: [])
+    }
+
+    /// Installed version is newer than Latest.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesAhead(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesAhead, arguments: [])
+    }
+
+    /// A newer stable version is available.
+    ///
+    /// - Parameters:
+    ///   - version: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesAvailable(version: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesAvailable, arguments: [.plain(version)])
+    }
+
+    /// Installation is waiting for an idle moment.
+    ///
+    /// - Parameters:
+    ///   - version: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesReady(version: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesReady, arguments: [.plain(version)])
+    }
+
+    /// Installer verification is in progress.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesVerifying(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesVerifying, arguments: [])
+    }
+
+    /// Bundle replacement in progress.
+    ///
+    /// - Parameters:
+    ///   - version: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesInstalling(version: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesInstalling, arguments: [.plain(version)])
+    }
+
+    /// Package download status.
+    ///
+    /// - Parameters:
+    ///   - version: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - downloaded: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - total: Text for `%3$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesDownloading(version: String, downloaded: String, total: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesDownloading, arguments: [.plain(version), .plain(downloaded), .plain(total)])
+    }
+
+    /// Automatic updates are disabled.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesDisabled(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesDisabled, arguments: [])
+    }
+
+    /// Last update check failed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesFailed, arguments: [])
+    }
+
+    /// GitHub release fetch is temporarily unavailable.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesUnavailable, arguments: [])
+    }
+
+    /// Network error while checking.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesNetwork(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesNetwork, arguments: [])
+    }
+
+    /// Invalid update metadata.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesInvalidRelease(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesInvalidRelease, arguments: [])
+    }
+
+    /// Rate limit retry date.
+    ///
+    /// - Parameters:
+    ///   - date: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesRateLimited(date: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesRateLimited, arguments: [.plain(date)])
+    }
+
+    /// Package verification failure.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesVerificationFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesVerificationFailed, arguments: [])
+    }
+
+    /// Unwritable install location.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesProtected(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesProtected, arguments: [])
+    }
+
+    /// Non-install location.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesMove(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesMove, arguments: [])
+    }
+
+    /// Duplicate copy.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesOtherCopy(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesOtherCopy, arguments: [])
+    }
+
+    /// Organization-managed preference.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesManaged(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesManaged, arguments: [])
+    }
+
+    /// An update needs a newer OS.
+    ///
+    /// - Parameters:
+    ///   - version: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesIncompatible(version: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesIncompatible, arguments: [.plain(version)])
+    }
+
+    /// No validated update source for this distribution.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesUnavailableBuild(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesUnavailableBuild, arguments: [])
+    }
+
+    /// Download and install action.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesDownloadAndInstall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesDownloadAndInstall, arguments: [])
+    }
+
+    /// Confirm one version for installation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesInstall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesInstall, arguments: [])
+    }
+
+    /// Explain the restart before authorizing an update.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesRestartExplanation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesRestartExplanation, arguments: [])
+    }
+
+    /// Restart and update action.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesRestartNow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesRestartNow, arguments: [])
+    }
+
+    /// Stop a transfer or dismiss a confirmation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesCancel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesCancel, arguments: [])
+    }
+
+    /// Defer an update for a day.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesRemindTomorrow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesRemindTomorrow, arguments: [])
+    }
+
+    /// Wait for a current call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesWaitingCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesWaitingCall, arguments: [])
+    }
+
+    /// Wait for current work to complete.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesFinishingWork(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesFinishingWork, arguments: [])
+    }
+
+    /// Wait for an unconstrained network.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesWaitingNetwork(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesWaitingNetwork, arguments: [])
+    }
+
+    /// Wait for space.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesWaitingDisk(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesWaitingDisk, arguments: [])
+    }
+
+    /// Wait for sufficient power.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesWaitingPower(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesWaitingPower, arguments: [])
+    }
+
+    /// Installation cannot be safely recovered automatically.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesRepair(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesRepair, arguments: [])
     }
 }

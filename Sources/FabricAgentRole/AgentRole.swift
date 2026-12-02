@@ -68,7 +68,7 @@ package enum AgentRole {
                     Log.launch.fault("the headless role could not be composed: \(cases: error)")
                     return EX_CONFIG
                 }
-                return await composition.run(system)
+                return await AgentMain.run(system: system, events: composition.events, scheduleUpdates: true)
             }
             withExtendedLifetime(termination) {}
             _exit(status)
@@ -119,7 +119,7 @@ enum AgentMain {
     /// lifecycle's own lock step could delete the pending activations of the instance that runs, and a notification
     /// click would open Fabric without its conversation (U-C-6).
     @MainActor
-    static func run(system: AgentSystem, events: AgentEventFeed) async -> Int32 {
+    static func run(system: AgentSystem, events: AgentEventFeed, scheduleUpdates: Bool = false) async -> Int32 {
         let options = system.options
         let lock: AgentRoleLock
         do {
@@ -158,6 +158,14 @@ enum AgentMain {
         let lifecycle = AgentLifecycle(parts: process.lifecycleParts(runtimes: runtimes, lock: lock))
         let access = await AgentAccessComposition.service(process: process, runtimes: runtimes, events: events)
         var companions = companions(process: process, system: system, relay: relay, events: events)
+        if scheduleUpdates, let updates = UpdateCoordinator.production(root: process.paths.root, time: options.time) {
+            companions.append(AgentCompanion("agent.updates") {
+                await updates.schedule(role: .worker, authorized: {
+                    guard await lifecycle.currentPhase != .launching else { return false }
+                    return await system.registration.status() == .enabled
+                })
+            })
+        }
         if let access {
             companions.append(AgentCompanion("agent.access") { await access.run() })
         }

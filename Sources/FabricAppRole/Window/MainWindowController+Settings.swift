@@ -285,6 +285,7 @@ extension MainWindowController {
             addAccount: process.addAccountFromSettings,
             leaveAccount: { [weak self] account, guest in self?.askToLeave(account, guest: guest) },
             departures: process.departures, guestUpgrades: process.guestUpgrades, upgradeGuest: process.upgradeGuest, guestRemoval: process.guestRemoval)
+        made.softwareUpdates = softwareUpdates
         made.activityLinesOffered = parts.activityLinesOffered
         made.showConversation = { [weak self] account, room in
             let destination = Destination.room(account, .room(room), via: [])

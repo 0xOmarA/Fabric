@@ -1,3 +1,4 @@
+internal import FabricPresentation
 package import AppKit
 package import FabricCore
 internal import FabricPlatform
@@ -112,11 +113,16 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVali
         }
     }
 
+    private let updateActions = ModelTasks()
+
     /// The actions this delegate hands to the main window's router whatever window is key (3.29.2).
     package static let appWideActions: Set<FabricMenuAction> = FabricMenuAction.appWide
 
     /// About Fabric when its dialog can be shown, and app-wide actions as the main window's router enables them.
     package func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(checkForUpdates(_:)) {
+            return about?.isVisible == true || (composition.window?.canShowUtility ?? true)
+        }
         if menuItem.action == #selector(showAboutFabric(_:)) {
             return composition.window?.canShowUtility ?? true
         }
@@ -195,12 +201,25 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVali
     /// Fabric › About Fabric, with Acknowledgements opening over it.
     @objc package func showAboutFabric(_ sender: Any?) {
         let main = composition.prepareWindow()
-        let window = about ?? AboutPanel.window(AboutPanel.Lines(info: Bundle.main.infoDictionary ?? [:]), icon: NSApplication.shared.applicationIconImage) {
+        let window = about ?? AboutPanel.window(AboutPanel.Lines(info: Bundle.main.infoDictionary ?? [:]),
+                                                 icon: NSApplication.shared.applicationIconImage,
+                                                 updates: { [weak self, weak main] in
+            self?.about?.dismissPresented(.cancel)
+            main?.openSettings(.softwareUpdates)
+        }) {
             [weak main] dialog in
             main?.showUtility(dialog)
         }
         about = window
         main.showUtility(window)
+    }
+
+    /// Checks once and displays the same status as the Settings pane.
+    @objc package func checkForUpdates(_ sender: Any?) {
+        about?.dismissPresented(.cancel)
+        let main = composition.prepareWindow()
+        main.openSettings(.softwareUpdates)
+        if let updates = composition.softwareUpdates { updateActions.spawn { await updates.checkNow() } }
     }
 
     /// Fabric › Settings….

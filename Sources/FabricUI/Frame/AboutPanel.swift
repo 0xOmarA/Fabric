@@ -23,15 +23,29 @@ package enum AboutPanel {
     }
 
     /// Fits the shared bundle identity above the link whose notices `present` attaches.
-    package static func window(_ lines: Lines, icon: NSImage, present: @escaping @MainActor (SheetWindow) -> Void) -> SheetWindow {
-        let opener = AboutAcknowledgementsOpener(present: present)
+    package static func window(
+        _ lines: Lines, icon: NSImage, updates: (() -> Void)? = nil, present: @escaping @MainActor (SheetWindow) -> Void
+    ) -> SheetWindow {
+        let opener = AboutAcknowledgementsOpener(present: present, updates: updates)
         let link = ContentLinkButton(title: L10n.aboutAcknowledgements(), font: FabricFont.AboutWindow.detail)
         link.target = opener
         link.action = #selector(AboutAcknowledgementsOpener.open(_:))
+        let actions: NSView
+        if updates != nil {
+            let updateLink = ContentLinkButton(title: L10n.aboutSoftwareUpdates(), font: FabricFont.AboutWindow.detail)
+            updateLink.target = opener
+            updateLink.action = #selector(AboutAcknowledgementsOpener.openUpdates(_:))
+            let links = NSStackView(views: [link, updateLink])
+            links.orientation = .vertical
+            links.alignment = .centerX
+            actions = links
+        } else {
+            actions = link
+        }
         let identity = AboutIdentityView(
             icon: icon, name: lines.name, version: lines.version, copyright: lines.copyright,
             nameFont: FabricFont.AboutWindow.name, detailFont: FabricFont.AboutWindow.detail,
-            nameInk: FabricColor.color(.bodyText), detailInk: FabricColor.color(.metaText), accessory: link)
+            nameInk: FabricColor.color(.bodyText), detailInk: FabricColor.color(.metaText), accessory: actions)
         let size = CGSize(width: identity.fittedSize.width + 64, height: identity.fittedSize.height + SettingsWindowMetrics.headerHeight)
         let window = ReferenceDialog.make(title: L10n.menuAbout(), content: identity, size: size)
         openers[ObjectIdentifier(window)] = opener
@@ -57,9 +71,14 @@ final class AboutAcknowledgementsOpener: NSObject {
     private(set) var window: SheetWindow?
 
     /// An opener whose window `present` shows.
-    init(present: @escaping @MainActor (SheetWindow) -> Void) {
+    private let updates: (() -> Void)?
+
+    init(present: @escaping @MainActor (SheetWindow) -> Void, updates: (() -> Void)?) {
         self.present = present
+        self.updates = updates
     }
+
+    @objc func openUpdates(_ sender: Any?) { updates?() }
 
     /// Acknowledgements… was pressed.
     @objc func open(_ sender: Any?) {
