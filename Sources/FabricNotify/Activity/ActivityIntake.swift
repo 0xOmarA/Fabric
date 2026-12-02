@@ -153,7 +153,7 @@ struct ActivityIntake {
             try txn.query(ActivityReceiptRead(), Parameters(context.nid, own, root?.value ?? -1)).first
         }
         let time = stored.originTimestamp.milliseconds
-        let unread = Self.live(stored) || (edit != nil && Self.live(contentEvent))
+        let unread = try Self.observedArrival(of: edit ?? stored.nid, room: context.nid, in: txn)
         let group = try groupKey(id: id, root: root, in: context, direct: reasons.contains(.direct), time: time, txn: txn)
         try txn.execute(
             ActivityOccurrenceWrite(),
@@ -269,9 +269,14 @@ struct ActivityIntake {
         }
     }
 
-    private static func live(_ event: StoredEvent) -> Bool {
-        event.firstArrival == Arrival.liveSync.rawValue || event.firstArrival == Arrival.catchUpSync.rawValue
-            || event.firstArrival == Arrival.notificationGapFill.rawValue
+    /// The ledger independently records where a comparable event was placed relative to the membership horizon.
+    /// A notification gap fill uses the pagination importer, so the raw event's first-arrival code cannot tell it
+    /// apart from someone scrolling through older history. OS posting and ranking decisions have no bearing here.
+    private static func observedArrival(of event: EventNid, room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        guard let candidate = try txn.query(CandidateQuery.bySubject, Parameters(room.value, event.value)).first,
+            candidate.source == .timeline, candidate.state != .suppressed(.missedWhileIgnored), candidate.state != .withdrawn(.senderIgnored)
+        else { return false }
+        return candidate.placement == .stream || candidate.placement == .notificationGapFill
     }
 }
 

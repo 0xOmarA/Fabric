@@ -124,6 +124,34 @@ struct ActivityInboxTests {
         await owner.release()
     }
 
+    /// A sync gap fill uses the same pagination importer as history browsing, but only the former witnessed an arrival.
+    @Test func notificationGapFillIsUnreadAndHistoryBrowsingStaysRead() async throws {
+        // Arrange
+        let owner = try await LedgerFixture.make(projectsActivity: true)
+        let inbox = self.inbox(owner)
+        try await owner.createRoom(Self.release, members: [Self.ben])
+        let witness = TestEvent.text("$start", from: Self.ben, "At the start")
+        let edge = TestEvent.text("$live-end", from: Self.ben, "Back at the live end")
+        try await owner.sync(Self.release, [witness], origin: LedgerOrigins.initialSkeleton())
+        try await owner.sync(Self.release, [edge], limited: true, origin: LedgerOrigins.live())
+        let gaps = try await owner.gaps(Self.release)
+        let gap = try #require(gaps.last)
+        let fetched = TestEvent.text("$recent-gap", from: Self.ben, "A recent mention", mentions: [LedgerFixture.me])
+        let older = TestEvent.text("$history-gap", from: Self.ben, "An older mention", mentions: [LedgerFixture.me])
+
+        // Act
+        try await owner.page(Self.release, gap: gap, [fetched], closing: false, origin: .pagination(.random(), .notificationGapFill))
+        try await owner.page(Self.release, gap: gap, [older], closing: true, origin: .pagination(.random(), .visibleGap(Self.release)))
+        let result = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+
+        // Assert
+        #expect(Set(result.groups.flatMap(\.members)) == [fetched.id.rawValue, older.id.rawValue])
+        #expect(result.groups.first { $0.members == [fetched.id.rawValue] }?.unread == 1)
+        #expect(result.groups.first { $0.members == [older.id.rawValue] }?.unread == 0)
+        #expect(result.badge == .count(1))
+        await owner.release()
+    }
+
     /// A named view's sealed predicate and display preferences survive reopening the account.
     @Test func savedViewsKeepOrderAndRejectStaleResurrection() async throws {
         // Arrange
