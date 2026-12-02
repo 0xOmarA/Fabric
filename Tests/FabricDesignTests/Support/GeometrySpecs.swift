@@ -16,9 +16,14 @@ enum GeometrySpecs {
         let size = listSize(of: sidecar.render.variant)
         let margin = Double(FabricMetric[.messageMargin])
         let avatar = Double(FabricMetric[.messageAvatar])
+        let anchor = Double(FabricMetric[.railWidth]) + number(.listWidth, at: 0)
+        let halfControl = value(.toolbarItem) / 2
+        let floor = value(.bandArrowsFloor) + number(.backForward, at: 2) + number(.backForward, at: 1) + halfControl
+        let end = Double(sidecar.render.size.width) - value(.bandHelpTrailing) - halfControl - value(.space8)
+        let leading = min(anchor, max(floor, end - number(.searchFieldWidth, at: 0)))
         return GeometrySpec(
             band: Double(FabricMetric[.toolbarBand]), toolbarItem: Double(FabricMetric[.toolbarItem]),
-            searchFieldWidths: number(.searchFieldWidth, at: 0)...number(.searchFieldWidth, at: 1), searchFollowsListFrom: number(.listWidth, at: 1),
+            searchFieldWidths: number(.searchFieldWidth, at: 0)...number(.searchFieldWidth, at: 1), searchLeading: leading,
             trafficLightCentres: trafficLightCentres, trafficLightTop: trafficLightTop, railWidth: Double(FabricMetric[.railWidth]),
             listRowPitch: Double(FabricMetric.listValue(.listRowPitch, size)),
             narrowWidth: ShellLayout.floatingAllowed ? Double(FabricMetric[.narrowWidth]) : .infinity, cardGutter: Double(FabricMetric[.cardGutter]),

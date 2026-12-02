@@ -53,7 +53,12 @@ package final class MainWindowController: NSWindowController {
     /// The content pane.
     package let pane: RoomPaneController
     var activityInbox: ActivityInboxController?
-    var activitySourceShown = false
+    /// Whether Activity is presenting a conversation or thread as its detail.
+    var activitySourceShown = false {
+        didSet {
+            if activitySourceShown != oldValue { followBesideClose() }
+        }
+    }
     /// The captured Activity membership awaiting its explicitly opened source's first visible frame.
     var activitySourceReading: ActivitySourceReading?
     var activityReplySource: ActivityReplySource?
@@ -582,8 +587,8 @@ package final class MainWindowController: NSWindowController {
         focus.register(toolbar.searchField, as: .searchField, in: window)
         searchField.band = toolbar.band
         searchField.attach(to: window, host: shell.field)
-        shell.contentLeadingChanged = { [weak self] leading, width in
-            self?.toolbar.band.contentLeading = leading
+        header.onClose = { [weak self] in self?.closeBesideCard() }
+        shell.windowWidthChanged = { [weak self] width in
             self?.toolbar.band.windowWidth = width
         }
         // The one hook of the split view's layout the results card follows; each account's presenter is reached through

@@ -30,7 +30,7 @@ struct SearchHeaderPointerWindowTests {
         await open.scene.settle { open.session.shownRoom == other && !controller.paneCurtainShows }
         window.layoutIfNeeded()
         let controls: [NSView] = [page.categoryPicker] + page.chips
-        let close = search.besideClose.button
+        let close = controller.header.closeControl
 
         // Act
         let reaches = (controls + [close]).map { control in

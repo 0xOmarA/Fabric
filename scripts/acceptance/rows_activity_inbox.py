@@ -13,6 +13,8 @@ import rows_a17
 import rows_b4_b5
 import rows_d7
 import rows_h
+from rows_k7 import Picture
+from rows_k25 import relative
 import steps
 
 
@@ -20,16 +22,18 @@ def send(user, room, content, event_type="m.room.message"):
     return user.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/{event_type}/{uuid.uuid4().hex}", content)["event_id"]
 
 
-def capture(app, name, *, window_of=None):
+def capture(app, name, *, window_of=None, measure=False):
     path = os.environ.get("FABRIC_ACTIVITY_E2E_DIR")
-    if not path:
+    if not (path or measure):
         return
     shot = app.in_app_picture(name, name, including_sheets=window_of is None, window_of=window_of)
-    folder = Path(path)
-    folder.mkdir(parents=True, exist_ok=True)
-    kit.run(["/usr/bin/sips", "-s", "format", "png", str(shot["path"]), "--out", str(folder / f"{name}.png")], check=True)
-    nodes = app.tree(30)
-    (folder / f"{name}.json").write_text(json.dumps(nodes, ensure_ascii=False, indent=2))
+    if path:
+        folder = Path(path)
+        folder.mkdir(parents=True, exist_ok=True)
+        kit.run(["/usr/bin/sips", "-s", "format", "png", str(shot["path"]), "--out", str(folder / f"{name}.png")], check=True)
+        nodes = app.tree(30)
+        (folder / f"{name}.json").write_text(json.dumps(nodes, ensure_ascii=False, indent=2))
+    return Path(shot["path"])
 
 
 def activity_tile(app):
@@ -1332,3 +1336,61 @@ def activity_card_text_click(t):
         t.wait(f"the {density} text click to open its own conversation",
                lambda: rows_b4_b5.timeline_rows(app, body), 12)
         capture(app, f"activity-{density.lower()}-after-text-click")
+
+
+@kit.row("V987", "Activity details close back to the feed and leave global search in place", unlocked=True)
+def activity_close_detail(t):
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    direct = bob.create_room("Review DM", invite=[alice.user_id], direct=True)
+    channel = bob.create_room("Review channel", invite=[alice.user_id])
+    for room in (direct, channel):
+        alice.join(room)
+    alice.call("PUT", f"/_matrix/client/v3/user/{matrix.quote(alice.user_id)}/account_data/m.direct", {bob.user_id: [direct]})
+
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    steps.wait_listed(t, app, "Review DM")
+    steps.wait_listed(t, app, "Review channel")
+    app.resize(1280, 800)
+    rail = t.wait("Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={rail['path']}")
+    dm = "A direct message to review"
+    mention = "A channel mention to review"
+    thread = "A thread reply to review"
+    bob.send_text(direct, dm)
+    original = alice.send_text(direct, "The message with a reaction")
+    send(bob, direct, {"m.relates_to": {"rel_type": "m.annotation", "event_id": original, "key": "🎉"}}, "m.reaction")
+    root = alice.send_text(channel, "Thread root")
+    send(bob, channel, {"msgtype": "m.text", "body": thread, "m.relates_to": {
+        "rel_type": "m.thread", "event_id": root, "is_falling_back": True, "m.in_reply_to": {"event_id": root},
+    }})
+    send(bob, channel, {"msgtype": "m.text", "body": mention, "m.mentions": {"user_ids": [alice.user_id]}})
+    t.wait("all four sources in Activity", lambda: includes(app, [dm, mention, thread, "🎉"]), 25)
+
+    def search_frame():
+        return app.find(role="AXTextField", label="fabric.toolbar.search")["frame"]
+
+    for width, height in ((1280, 800), (472, 480)):
+        app.resize(width, height)
+        resting = search_frame()
+        for kind, text, close_name in (("dm", dm, "Close Conversation"), ("reaction", "🎉", "Close Conversation"),
+                                       ("mention", mention, "Close Conversation"), ("thread", thread, "Close Thread")):
+            row = t.wait(f"{kind} in the feed", lambda: next(
+                (node for node in feed_rows(app) if text in kit.name_of(node)), None), 12)
+            app.press(f"role=AXButton;id={row['identifier']}")
+            close = app.wait_for(f"{close_name} on the {kind} detail", 12, role="AXButton", exact=close_name)
+            source = "The message with a reaction" if kind == "reaction" else text
+            t.wait(f"the {kind} source message in the transcript", lambda: rows_b4_b5.timeline_rows(app, source), 20)
+            t.check(search_frame() == resting, f"opening {kind} at {width} pt keeps the search field at {resting}")
+            window = app.find(role="AXWindow")["frame"]
+            shot = Picture(capture(app, f"activity-{kind}-detail-{width}", measure=True), window)
+            x, y, w, h = relative(close["frame"], window)
+            glyph = (x + w / 2 - 8, y + h / 2 - 8, 16, 16)
+            t.check(shot.ink_area(glyph, shot.background(glyph)) > 8, f"a visible × is drawn in the {kind} close button")
+            app.click(f"role=AXButton;exact={close_name}", modifiers=("command",))
+            t.wait("the same row back in the feed with its detail closed", lambda: any(
+                node["identifier"] == row["identifier"] and "Detail open" not in kit.name_of(node)
+                for node in feed_rows(app)) and not app.find(role="AXButton", exact=close_name, quick=True), 15)
+            t.check(search_frame() == resting, "closing the detail keeps the search field in place")
+        capture(app, f"activity-closed-{width}")

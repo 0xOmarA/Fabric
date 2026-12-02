@@ -303,10 +303,8 @@ final class GlassShell: NSObject {
         content.addSubview(cornerBackdrop)
     }
 
-    /// Gives the band the conversation's leading edge (the list wash's trailing edge) and the window's width, as the
-    /// main window's shell does.
+    /// Sizes the global toolbar to the probe window as the main shell does.
     private func followWidth() {
-        toolbar.band.contentLeading = wash.isHidden ? rail.frame.maxX : wash.frame.maxX
         toolbar.band.windowWidth = window.frame.width
     }
 

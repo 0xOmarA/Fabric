@@ -1559,7 +1559,7 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `bandArrowsFloor` | 84 | Back's leading edge at the least, from the window's leading edge, clear of the traffic lights (the zoom button ends at x 72) | 3.3.2 |
 | `bandHelpTrailing` | 21 | Help's centre before the window's trailing edge; Slack's band has no Show Sidebar | 3.3.2; owner/02 |
 | `backForward` | 28; centres 32 apart; Forward's centre 25 before the search field | plain arrows, no capsule, as Slack's title bar draws them | 3.3.2; owner/02 |
-| `searchFieldWidth` | 200 to 680 | the band's search field, from the conversation's leading edge (later only when the list pane is too narrow for the arrows): half the room to the window's trailing edge (owner/02: 406 of 803 pt), within these bounds; `toolbarItem` high with `cardRadius` corners, flat, in `bandSearchFill` | 3.3.2; [SM4]; owner/02, shell/002 |
+| `searchFieldWidth` | 200 to 680 | the band's search field, from its fixed window anchor at the rail plus the default sidebar width: half the room to the window's trailing edge (owner/02: 406 of 803 pt), within these bounds; `toolbarItem` high with `cardRadius` corners, flat, in `bandSearchFill` | 3.3.2; [SM4]; owner/02, shell/002 |
 | `railWidth` | 72 | on the field, outside the sidebar split item; every tile centred on x 36 | [C31]; [SM5] |
 | `railTile` | 36 | the account tile, tab tiles, the + circle and the own avatar | [C31]; [SM6] |
 | `railSpaceTile` | 32 | a space tile in the rail under the tabs: smaller than the 36 pt tab tiles, so the labelled tabs lead (D8) | [C31] |
@@ -2665,7 +2665,7 @@ the band and the rail are one surface and hiding the list leaves the rail.
 #### 2.9.2 Where glass goes
 
 This table lists every glass shape Fabric shows. Nothing else is glass: the band's search field (3.6) is a flat
-28 pt field with 6 pt corners in `bandSearchFill`, starting at the conversation's leading edge and taking half the room
+28 pt field with 6 pt corners in `bandSearchFill`, anchored to the window and taking half the room
 to the window's trailing edge, 200 to 680 pt (2.5's `searchFieldWidth`, [SM4], 3.3.2), as Slack's on owner/02.
 "Area" in the tint column is the unit of the one-tint rule (2.9.7 rule 6).
 
@@ -2674,7 +2674,6 @@ to the window's trailing edge, 200 to 680 pt (2.5's `searchFieldWidth`, [SM4], 3
 | Show Sidebar | show and hide the list pane | 28 pt circle, alone | `NSToolbarItem.Identifier.toggleSidebar` | none | REC §5.2 [Sys] |
 | Back, Forward | navigation history (3.29) | one 66 x 28 pt capsule; Forward at the disabled alpha when there is nothing forward | `NSToolbarItemGroup` of two `NSToolbarItem`s | none | REC §5.2 [Sys] |
 | Side card header: ⋯ and close | the thread card and the profile in the same slot | one 28 pt capsule | `NSGlassEffectView` capsule with borderless `NSButton`s in its `contentView` | none | REC §10 |
-| Search preview close | close the chosen result's preview | 28 pt circle | `NSButton`, `bezelStyle = .glass`, `borderShape = .circle`, `controlSize = .large` | none | REC §5.2 |
 | Composer | sending (3.11, [C55]) | one rounded rectangle, fixed 14 pt radius, 44 pt at one row and growing per [C55]; plain symbols and the fill rows of [C56] inside; Send inside the shape | `NSGlassEffectContainerView(spacing: 10)` holding an `NSGlassEffectView` (`cornerRadius = 14`, `effectIsInteractive = true`) whose `contentView` holds the text view and the plain buttons, and Send as a sibling `NSButton` (`bezelStyle = .glass`, `borderShape = .capsule`) over the shape's trailing end, so the container merges the two into one surface; growth animates the glass view's frame inside its container (2.10), since AppKit has no glass morph (API §2.2) | Send: `tintProminence = .primary`, `bezelColor` = `primaryGreen`, only while there is something to send, `.none` otherwise | REC §5.2, §10 |
 | Edit in place | editing a message, `m.replace` ([C61]) | the composer's recipe on the edited row, while editing only: the field's glass with its formatting row, and Cancel and Save where [C61] places them, in one container | as the composer | Save, `primaryGreen` | GLASS §3, `message-actions/033` |
 | Join bar and the other replacement bars: invite, preview, knock, held room, upgraded room, guest, no permission, trust pause | [C60], 3.15 | the composer's shape, size and slot; push buttons and at most one caption inside | the composer's container holding buttons instead of a field | the bar's one forward action as [C60] names it (Join, Accept, Rejoin, Send Request, Go to New Room), `primaryGreen`; none on a bar without one | REC §11.7 |
@@ -8611,14 +8610,15 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
 > field, a flat 28 pt field with 6 pt corners in `bandSearchFill`, the magnifier's ink 9 pt in and the placeholder's
 > ink 31.5 pt in at 13 pt Lato in `railLabel` (shell/002); and Help, Slack's plain question mark in a circle (2.8)
 > centred 21 pt before the window's trailing edge (`bandHelpTrailing`), which opens Fabric Help as Help › Fabric Help
-> does. Check: `bandInkMatchesSlacksTitleBar`; the band's wiring to the shell, `bandFollowsTheShell`.
-> The field starts at the conversation's leading edge (later only when the list pane is too narrow for the arrows) and
+> does. Check: `bandInkMatchesSlacksTitleBar`; the band's wiring to the shell, `globalToolbarStaysInPlaceWhenTogglingTheSidebar`.
+> The field starts 332 pt from the window’s leading edge at normal widths. Opening, closing or dragging a panel keeps
+> the search field and the history arrows in place. The field
 > takes half the room to the window's trailing edge, 200 to 680 pt (`searchFieldWidth`), as Slack's on owner/02 (406
 > of the 803 pt from x 323). A drag on the band's empty part moves the window and a double click acts as the title
 > bar's. No history clock (Fabric has none). In a right-to-left language every part takes the mirrored place,
 > measured from the window's right edge, and Back points right (`bandMirrorsForRightToLeft`); inside the field the
 > magnifier, the text and the clear button mirror too (`searchFieldMirrorsForRightToLeft`); the shell under the band
-> mirrors with it, so the field still starts where the conversation does (3.3.3, `rightToLeftMirrorsTheShell`). Check:
+> mirrors with it, and the toolbar keeps its window-relative anchor (3.3.3, `rightToLeftMirrorsTheShell`). Check:
 > `toolbarItemsAreInOrder` and `bandPlacesItsControlsAsSlacksTitleBar`. Should the
 > toolbar give the band less room than its window positions need, Help keeps the band's trailing end and the field
 > keeps what there is up to its 200 pt minimum, ending 8 pt before Help, and the arrows move with it, so search never
@@ -10254,9 +10254,9 @@ window's search model that asked the server is gone (2026-11-29); only the agent
   - A space: closes search and chooses the space's rail tile ([S5]).
   - A file: its message, as a message result. Space or a double-click opens an image or a video in the media viewer
     [C71] (paging through its conversation's pictures) and any other file in Quick Look over the tab's files.
-- The card beside the results is the real conversation: its header (3.7) with a 28 pt glass close circle after the
-  header's buttons, its messages and its composer, which sends as usual. The close circle closes that card, and the
-  results card widens to the content area. In a right-to-left language the circle mirrors with the header: at its left
+- The card beside the results is the real conversation: its header (3.7) with a trailing × button matching the thread header after the
+  header's buttons, its messages and its composer, which sends as usual. The button closes that card, and the
+  results card widens to the content area. In a right-to-left language the button mirrors with the header: at its left
   end, More to its right (`besideCardsCloseCircleMirrorsForRightToLeft`).
 - Return or a double-click on a message or conversation result makes that conversation the window's conversation at
   that event: the list pane selects its row and search closes. Back returns to the results as they were.
@@ -10747,9 +10747,9 @@ This is the window's summary of the spec; the statements are the requirement.
     chooses the space's rail tile ([S5]). A person: the profile panel (3.13). A file: its message; Space or a double
     click opens a photo or a video in the media viewer [C71] and any other file in Quick Look over the listed files that
     are not photos or videos.
-- The card beside the results is the real conversation: its header (3.7) with a 28 pt glass close circle after the
-  header's buttons, its messages and its composer, which sends as usual. The close circle closes that card and the
-  results card widens to the content area; in a right-to-left language the circle mirrors with the header
+- The card beside the results is the real conversation: its header (3.7) with a trailing × button matching the thread header after the
+  header's buttons, its messages and its composer, which sends as usual. The button closes that card and the
+  results card widens to the content area; in a right-to-left language the button mirrors with the header
   (`besideCardsCloseCircleMirrorsForRightToLeft`).
 - Return or a double-click on a message or conversation result makes that conversation the window's conversation at that
   event: the list pane selects its row and search closes. Back returns to the results as they were.

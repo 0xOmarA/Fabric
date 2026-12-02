@@ -44,8 +44,6 @@ package final class WindowSearch {
     /// Results that gave way to a navigation the person asked for (`searchGivesWay()`), parked again at the history
     /// entry that navigation lands on, so Back from there shows them; the person's next navigation drops it.
     var landing: ((HistoryEntry?) -> ParkedSearch)?
-    /// The close circle of the card beside the results, in the conversation header while that card is beside them.
-    package let besideClose = SearchBesideCloseView()
 
     /// Search over an account's results page and window presentation.
     init(
@@ -162,9 +160,6 @@ extension MainWindowController {
         self.search = search
         presenter.arranged = { [weak self] in
             self?.followBesideClose()
-        }
-        search.besideClose.onClose = { [weak self] in
-            self?.closeBesideCard()
         }
         let field = searchField
         field.avatars = session.avatars
@@ -366,9 +361,8 @@ extension MainWindowController {
         if search != nil {
             closeSearch(restore: false)
         }
-        search?.besideClose.removeFromSuperview()
-        header.trailingReserve = 0
         search = nil
+        followBesideClose()
         searchNamings += 1
         searchField.clear()
         searchField.forgetAccount()
@@ -649,37 +643,19 @@ extension MainWindowController {
         refreshNavigation()
     }
 
-    /// Shows the close circle in the conversation header, after its buttons, exactly while the conversation
-    /// card is beside the results (3.6.5). The circle sits at the header's trailing end, where the header keeps room for
-    /// it: the right end, or the left end in a right-to-left language (DESIGN.md 3.0), and it stays at that end as the
-    /// header's width changes.
+    /// Search and Activity share the conversation header and its close control.
     func followBesideClose() {
-        guard let search else {
-            return
+        if let search, search.isOpen {
+            header.showsClose = search.presenter.arrangement == .beside
+        } else {
+            header.showsClose = activitySourceShown
         }
-        let shows = search.isOpen && search.presenter.arrangement == .beside
-        let circle = search.besideClose
-        header.trailingReserve = shows ? SearchBesideCloseView.side + SearchBesideCloseView.gap : 0
-        guard shows else {
-            circle.removeFromSuperview()
-            return
-        }
-        if !header.subviews.contains(circle) {
-            header.addSubview(circle)
-        }
-        let side = SearchBesideCloseView.side
-        let mirror = LayoutMirror(header)
-        circle.frame = mirror(
-            CGRect(
-                x: header.bounds.width - FabricMetric[.headerTrailing] - side, y: ((ConversationHeaderView.titleRow - side) / 2).rounded(), width: side,
-                height: side))
-        circle.autoresizingMask = mirror.rightToLeft ? [.maxXMargin] : [.minXMargin]
     }
 
-    /// The close circle: the card beside the results closes and the results card widens to the content area; the
-    /// chosen result, if any, opens again when chosen.
+    /// Returns to the feed that opened this conversation.
     func closeBesideCard() {
         guard let search, search.isOpen else {
+            _ = returnFromActivityDetail()
             return
         }
         search.presenter.closeBeside(windowWidth: window?.frame.width ?? 0)

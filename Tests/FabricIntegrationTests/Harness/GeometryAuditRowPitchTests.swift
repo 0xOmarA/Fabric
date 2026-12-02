@@ -32,7 +32,7 @@ struct GeometryAuditRowPitchTests {
 
     /// A spec whose list row pitch is 44 pt; the other values judge nothing this test reads.
     static let spec = GeometrySpec(
-        band: 40, toolbarItem: 28, searchFieldWidths: 0...10_000, searchFollowsListFrom: 10_000, trafficLightCentres: [], trafficLightTop: 20,
+        band: 40, toolbarItem: 28, searchFieldWidths: 0...10_000, searchLeading: 332, trafficLightCentres: [], trafficLightTop: 20,
         railWidth: 72, listRowPitch: 44, narrowWidth: 10_000, cardGutter: 0, headerHeight: 87, messageAvatar: 36, messageMargin: 20,
         textColumn: 68,
         parts: GeometryPartSpec(

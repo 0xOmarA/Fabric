@@ -374,27 +374,27 @@ struct SearchNavigationTests {
         let secondCard = try #require(cards.dropFirst().first)
         await open.scene.settled { search.page.choose(firstCard.result.record.event) }
         await open.scene.settle { open.session.shownRoom == open.rooms[1] }
-        let circle = search.besideClose
+        let circle = controller.header.closeControl
         let beside = (
-            controller.header.subviews.contains(circle), controller.header.trailingReserve, search.presenter.arrangement,
+            !circle.isHidden, controller.header.trailingReserve, search.presenter.arrangement,
             search.presenter.host.view.frame.width
         )
 
         // Act
-        circle.button.performClick(nil)
+        circle.performClick(nil)
         window.layoutIfNeeded()
         let closed = (
-            search.presenter.arrangement, controller.split.conversationItem.isCollapsed, !controller.header.subviews.contains(circle),
+            search.presenter.arrangement, controller.split.conversationItem.isCollapsed, circle.isHidden,
             controller.header.trailingReserve,
             search.presenter.host.view.frame.width, search.isOpen, window.firstResponder === search.page.document
         )
         await open.scene.settled { search.page.choose(secondCard.result.record.event) }
-        let chosenAgain = (search.presenter.arrangement, controller.header.subviews.contains(circle))
+        let chosenAgain = (search.presenter.arrangement, !circle.isHidden)
         await open.close()
 
         // Assert
         #expect(beside.0)
-        #expect(beside.1 == SearchBesideCloseView.side + SearchBesideCloseView.gap)
+        #expect(beside.1 == ConversationHeaderView.buttonSide + FabricMetric[.space8])
         #expect(beside.2 == .beside)
         #expect(closed.0 == .resultsOnly)
         #expect(closed.1)
@@ -422,7 +422,7 @@ struct SearchNavigationTests {
         await open.scene.settled { search.search(for: "message") }
         await open.scene.settle { search.page.cards.count == 4 }
         let card = try #require(search.page.cards.first { $0.result.record.room == open.rooms.last })
-        let circle = search.besideClose
+        let circle = controller.header.closeControl
         func placed() -> (width: CGFloat, circle: CGRect, more: CGRect, star: CGRect) {
             header.layoutSubtreeIfNeeded()
             return (header.bounds.width, circle.frame, header.more.frame, header.star.frame)
@@ -431,7 +431,7 @@ struct SearchNavigationTests {
         // Act
         await open.scene.settled { search.page.choose(card.result.record.event) }
         await open.scene.settle { open.session.shownRoom == open.rooms[1] }
-        let beside = (search.presenter.arrangement, header.subviews.contains(circle), placed())
+        let beside = (search.presenter.arrangement, !circle.isHidden, placed())
         SearchWindowTests.resize(window, to: NSSize(width: 1600, height: 900))
         let widened = (search.presenter.arrangement, placed())
         await open.close()
@@ -441,12 +441,12 @@ struct SearchNavigationTests {
         #expect(beside.0 == .beside)
         #expect(beside.1)
         #expect(beside.2.circle.minX == trailing, "\(beside.2)")
-        #expect(beside.2.more.minX == beside.2.circle.maxX + SearchBesideCloseView.gap, "\(beside.2)")
+        #expect(beside.2.more.minX == beside.2.circle.maxX + FabricMetric[.space8], "\(beside.2)")
         #expect(beside.2.star.minX > beside.2.width / 2, "\(beside.2)")
         #expect(widened.0 == .beside)
         #expect(widened.1.width > beside.2.width, "\(widened.1) \(beside.2)")
         #expect(widened.1.circle.minX == trailing, "\(widened.1)")
-        #expect(widened.1.more.minX == widened.1.circle.maxX + SearchBesideCloseView.gap, "\(widened.1)")
+        #expect(widened.1.more.minX == widened.1.circle.maxX + FabricMetric[.space8], "\(widened.1)")
     }
 
     /// A document whose name matches "photo": photo-notes.pdf in the first room, older than the photos.

@@ -460,13 +460,8 @@ struct WindowShellTests {
         #expect(same)
     }
 
-    /// The band is wired to the shell: View › Show Sidebar collapses the list pane and brings it back (the band has no
-    /// Show Sidebar of its own, as Slack's has none), the band hears the conversation's leading edge (the list pane's
-    /// trailing edge, or the rail's while the pane is collapsed) and the window's width, from which it places the search
-    /// field (its placing is `ToolbarBandTests`'), and its Help opens Fabric Help as Help › Fabric Help does. Toolbar
-    /// items do not lay out offscreen (3.3.2), so the field's start is read from the band's own placing of what it
-    /// heard.
-    @Test func bandFollowsTheShell() throws {
+    /// The toolbar follows window resizing and stays in place when the sidebar opens and closes.
+    @Test func globalToolbarStaysInPlaceWhenTogglingTheSidebar() throws {
         // Arrange
         let scene = try AppScene()
         let controller = MainWindowController(parts: scene.parts)
@@ -494,13 +489,11 @@ struct WindowShellTests {
 
         // Assert
         let card = controller.shell.conversationCard.card
-        #expect(open.leading == controller.shell.conversationLeading)
         #expect(open.leading > 72)
         #expect(open.width == 1300)
         #expect(ToolbarBandView.searchLeading(contentLeading: open.leading) == open.leading)
         #expect(collapsed.pane)
-        #expect(collapsed.leading == 72)
-        #expect(ToolbarBandView.searchLeading(contentLeading: collapsed.leading) < open.leading)
+        #expect(collapsed.leading == open.leading)
         #expect(reopened.pane == false)
         #expect(reopened.leading == open.leading)
         #expect(abs(card.convert(card.bounds, to: nil).minX - reopened.leading) < 0.5)

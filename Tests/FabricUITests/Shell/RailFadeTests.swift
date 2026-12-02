@@ -96,7 +96,7 @@ struct SingleRailColumnTests {
         let spaces = rail.spaceRegion.frame
         let leftOfRail = shell.field.subviews.filter { !$0.isHidden && $0.frame.maxX <= rail.frame.minX && $0.frame.width > 0 && $0 !== rail }
         let with = (rail.frame, shell.split.view.frame.minX)
-        let leading = shell.conversationLeading
+        let leading = shell.conversationCard.card.convert(shell.conversationCard.card.bounds, to: nil).minX
         window.close()
 
         // Assert

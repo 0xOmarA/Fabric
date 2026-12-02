@@ -8,7 +8,7 @@ package import FabricComponents
 /// field shows in the band, the rail, the gutters and the corners outside the rounded list pane. In a right-to-left
 /// language the shell mirrors as the band over it does: the space column and the rail run along the window's right
 /// edge, the split view (which lays its items out from its right edge) fills the rest, the field's glows mirror, and the
-/// conversation starts `conversationLeading` from the window's right edge, where the band starts its search field.
+/// conversation follows the list pane.
 ///
 /// Above the narrow width the list pane and the cards are one container, as Slack's sidebar, conversation and thread
 /// are: they meet one another with no field between them, and the container stops `cardGutter` (4 pt) of field before
@@ -41,9 +41,8 @@ package final class ShellRootController: NSViewController {
     package let sidebarDivider = SidebarResizeHandle()
     /// The layout applied last.
     package private(set) var layout = CardLayout.floating
-    /// Called with the window x at which the conversation starts, and the window's width, whenever the list pane or the
-    /// layout changes, so the toolbar's search field starts there and takes its share, as Slack's does.
-    package var contentLeadingChanged: (_ leading: CGFloat, _ windowWidth: CGFloat) -> Void = { _, _ in }
+    /// Supplies the window width for the global toolbar, independently of the panels below it.
+    package var windowWidthChanged: (CGFloat) -> Void = { _ in }
     /// The docked call bar along the window's foot, under the rail, the list pane and the cards, while a call's window
     /// is hidden (DESIGN.md 3.25.2, Slack's docked huddle bar): the rail and the split view stop above it.
     package var dockBar: NSView? {
@@ -210,6 +209,7 @@ package final class ShellRootController: NSViewController {
         let rightToLeft = field.userInterfaceLayoutDirection == .rightToLeft
         layout = Self.layout(width: bounds.width, fullScreen: isFullScreen)
         split.windowWidth = bounds.width
+        windowWidthChanged(bounds.width)
         fieldState.direction = rightToLeft ? .rightToLeft : .leftToRight
         let gutter = layout == .edgeToEdge ? 0 : FabricMetric[.cardGutter]
         let placement = WindowFieldSurface.ShellPlacement(
@@ -259,7 +259,6 @@ package final class ShellRootController: NSViewController {
         rightCard.card.placement = CardPlacement(
             layout: layout, isLeadingPane: stacked && !listShown, isTrailingPane: true, follows: stacked ? (listShown ? .listPane : .field) : .card)
         placeSidebarDivider(shown: listShown)
-        contentLeadingChanged(conversationLeading, field.bounds.width)
     }
 
     /// Places the focus stop over the existing drag gutter, without changing its hit testing.
@@ -280,20 +279,6 @@ package final class ShellRootController: NSViewController {
         let gapEnd = rightToLeft ? edge : card.minX
         let band = CGRect(x: gapStart, y: gutter.minY, width: max(gapEnd - gapStart, 0), height: gutter.height)
         sidebarDivider.accessibilityBand = sidebarDivider.convert(band, from: field)
-    }
-
-    /// How far from the window's leading edge the conversation card starts: after the list pane, or after the rail
-    /// while the list pane is collapsed. It is a window x in a left-to-right language, and measured from the window's
-    /// right edge in a right-to-left one, as the band measures it.
-    /// While search's results hold the list pane's place it is where the conversation started before, so the toolbar's
-    /// field, which starts there, stays under the query being typed.
-    package var conversationLeading: CGFloat {
-        let list: CGFloat =
-            switch split.listCollapse {
-            case .search: split.listWidthBeforeSearch
-            case .shown, .automatic, .byPerson, .narrowWindow: split.listItem.isCollapsed ? 0 : listPane.view.frame.width
-            }
-        return FabricMetric[.railWidth] + list + FabricMetric[.cardSharedInset]
     }
 }
 

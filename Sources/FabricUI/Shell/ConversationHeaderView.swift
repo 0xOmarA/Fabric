@@ -308,11 +308,21 @@ package final class ConversationHeaderView: NSView {
     private var optionsRegistration: DisplayOptionsRegistration?
     /// The title and tab rows' parts, mirrored in a right-to-left language.
     private var mirrored = MirroredParts()
-    /// The width kept free at the trailing end of the title row, before the buttons: the close circle of the card beside
-    /// the search results (3.6.5) sits there.
-    package var trailingReserve: CGFloat = 0 {
-        didSet { needsLayout = true }
+    /// Closes a conversation opened from Activity or Search.
+    package let closeControl = HeaderGlyphButton()
+    /// Returns from the conversation to the feed that opened it.
+    package var onClose: () -> Void = {}
+    /// Whether this conversation can be dismissed back to its owning feed.
+    package var showsClose: Bool {
+        get { !closeControl.isHidden }
+        set {
+            guard showsClose != newValue else { return }
+            closeControl.isHidden = !newValue
+            needsLayout = true
+        }
     }
+    /// Space for the close control beyond the conversation actions.
+    package var trailingReserve: CGFloat { showsClose ? Self.buttonSide + FabricMetric[.space8] : 0 }
     /// The tabs beyond Messages the window can show content for: a tab whose content is not connected is not shown, so
     /// no tab only changes its highlight (the window gives the set; every tab by default).
     package var servedTabs = Set(HeaderTab.allCases) {
@@ -619,6 +629,13 @@ package final class ConversationHeaderView: NSView {
         callBox.onHoverChanged = { [weak self] _ in
             self?.refreshCallFillHover()
         }
+        closeControl.isHidden = true
+        closeControl.image = FabricSymbol.image(SymbolUse(.xmark, ThreadHeaderTokens.closeGlyph))
+        closeControl.reach = .local
+        closeControl.toolTip = L10n.searchCloseConversation()
+        closeControl.setVoiceOverLabel(L10n.searchCloseConversation())
+        closeControl.target = self
+        closeControl.action = #selector(closeClicked(_:))
         titleHover.isHidden = true
         titleButton.hovered = { [weak self] over in
             self?.titleHover.isHidden = !over
@@ -634,7 +651,7 @@ package final class ConversationHeaderView: NSView {
         // ("Not encrypted" in its label), so it is not an element of its own that offers nothing.
         badge.passesClicks = true
         badge.setAccessibilityElement(false)
-        for view in [star, titleHover, kindGlyph, kindMark, kindAvatar, name, chevron, titleButton, seal, badge, topic, facepileBox, callBox, bell, find, more]
+        for view in [star, titleHover, kindGlyph, kindMark, kindAvatar, name, chevron, titleButton, seal, badge, topic, facepileBox, callBox, bell, find, more, closeControl]
             as [NSView]
         {
             addSubview(view)
@@ -729,7 +746,7 @@ package final class ConversationHeaderView: NSView {
 
     /// The parts the header places on its title and tab rows, each measured from its leading edge.
     private var parts: [NSView] {
-        [star, titleHover, kindGlyph, kindMark, kindAvatar, name, chevron, titleButton, seal, badge, topic, facepileBox, callBox, bell, find, more, underline] + tabs
+        [star, titleHover, kindGlyph, kindMark, kindAvatar, name, chevron, titleButton, seal, badge, topic, facepileBox, callBox, bell, find, more, closeControl, underline] + tabs
     }
 
     /// The verified seal's box: the 13 pt `checkmark.seal.fill` (3.14.1) with its stroke.
@@ -1100,6 +1117,7 @@ package final class ConversationHeaderView: NSView {
         let side = Self.buttonSide
         let gap = FabricMetric[.headerCapsuleGap]
         let top = (centre - side / 2).rounded()
+        closeControl.frame = CGRect(x: width - FabricMetric[.headerTrailing] - side, y: top, width: side, height: side)
         more.frame = CGRect(x: width - FabricMetric[.headerTrailing] - trailingReserve - side, y: top, width: side, height: side)
         bell.isHidden = bell.image == nil
         find.isHidden = !(content?.find ?? true) || dropping >= 2
@@ -1268,7 +1286,7 @@ package final class ConversationHeaderView: NSView {
             chevron.contentTintColor = roleColour(.nameText)
             star.contentTintColor = content?.star == .on ? roleColour(.favouriteStar) : roleColour(.bodyText)
             memberCount.textColor = roleColour(.headerGlyph)
-            for button in [bell, find, callChevron, more] {
+            for button in [bell, find, callChevron, more, closeControl] {
                 button.contentTintColor = roleColour(.headerGlyph)
             }
             callDivider.show(roleColour(.headerButtonEdge))
@@ -1320,7 +1338,7 @@ package final class ConversationHeaderView: NSView {
             hairline.show(roleColour(.hairline))
             titleHover.show(ButtonBackground(geometry: ConversationHeaderChrome.titleHover, fill: roleColour(.rowHover)))
         }
-        for part in [star, bell, find, more] {
+        for part in [star, bell, find, more, closeControl] {
             part.contrast = contrast
         }
         facepileBox.contrast = contrast
@@ -1349,6 +1367,11 @@ package final class ConversationHeaderView: NSView {
             }
         }
         readSelection()
+    }
+
+    /// Dismisses the conversation detail and returns to its feed.
+    @objc private func closeClicked(_ sender: NSButton) {
+        onClose()
     }
 
     /// Opens the header menu under `more`.

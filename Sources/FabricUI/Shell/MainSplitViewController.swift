@@ -53,8 +53,6 @@ package final class MainSplitViewController: NSSplitViewController {
     package let rightCardItem: NSSplitViewItem
     /// Who collapsed the list pane.
     package private(set) var listCollapse = ListPaneCollapse.shown
-    /// The list pane's width when search's results took its place, which the toolbar's field keeps its place by.
-    package private(set) var listWidthBeforeSearch: CGFloat = 0
     /// Activity has its own width and collapses to a single detail below its split breakpoint.
     private var activityDetail: Bool?
     private var previousListCollapse: ListPaneCollapse?
@@ -510,7 +508,6 @@ package final class MainSplitViewController: NSSplitViewController {
         guard !listItem.isCollapsed else {
             return
         }
-        listWidthBeforeSearch = listItem.viewController.view.frame.width
         listCollapse = .search
         listItem.isCollapsed = true
     }

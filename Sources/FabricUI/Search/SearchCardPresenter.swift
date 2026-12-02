@@ -1,7 +1,6 @@
 package import AppKit
 internal import FabricComponents
 internal import FabricPresentation
-internal import FabricStrings
 
 /// How the results card and the conversation card share the content area (DESIGN.md 3.6.3, DIR §4.2 and §4.4), as
 /// Slack's search shares it: the results take the list pane's place and fill the area beside the rail until a result is
@@ -317,60 +316,5 @@ package final class SearchResultsCardHost: NSViewController {
         card.frame = CGRect(x: leading, y: 0, width: max(bounds.width - leading - trailingInset, 0), height: bounds.height)
         card.placement = CardPlacement(layout: layout, isLeadingPane: !followsList, isTrailingPane: isTrailing, follows: followsList ? .listPane : .field)
         page.view.frame = card.contentView.bounds
-    }
-}
-
-/// The 28 pt glass close circle of the card beside the results (DESIGN.md 3.6.5, 2.9.2's "Search preview close"), after its
-/// header's actions capsule: `xmark` 12.5 pt semibold on a system glass circle (`bezelStyle = .glass`,
-/// `borderShape = .circle`, `controlSize = .large`), which draws its own hover and press. It closes that card, and the
-/// results card widens to the content area.
-package final class SearchBesideCloseView: NSView {
-    /// The circle's side.
-    package static let side: CGFloat = 28
-    /// The gap between the actions capsule and the circle.
-    package static let gap: CGFloat = 8
-    /// The button: a window button (`KeyStopButton`), so it shows the pointing hand, and, as AppKit's buttons do, it acts
-    /// on the first click into a window that is not the active one (a header button, the lead's list of 2026-11-13).
-    package let button = KeyStopButton()
-    /// What the button does.
-    package var onClose: () -> Void = {}
-
-    /// A close circle.
-    package init() {
-        super.init(frame: CGRect(x: 0, y: 0, width: Self.side, height: Self.side))
-        button.bezelStyle = .glass
-        button.borderShape = .circle
-        button.controlSize = .large
-        button.image = FabricSymbol.image(SymbolUse(.xmark, 12.5, .semibold))
-        button.imagePosition = .imageOnly
-        button.title = ""
-        button.toolTip = L10n.searchCloseConversation()
-        button.setVoiceOverLabel(L10n.searchCloseConversation())
-        button.target = self
-        button.action = #selector(closeClicked(_:))
-        addSubview(button)
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The circle fills the view; the glyph follows the appearance.
-    override package func layout() {
-        super.layout()
-        button.frame = bounds
-        button.contentTintColor = FabricColor.resolved(.bodyText, in: DesignAppearance(effectiveAppearance)).color
-    }
-
-    /// Colours follow the appearance.
-    override package func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsLayout = true
-    }
-
-    /// The button closes the card.
-    @objc private func closeClicked(_ sender: Any?) {
-        onClose()
     }
 }

@@ -4,7 +4,7 @@
 ///
 /// Each part is found by its class or its design region, and a part the window does not have is not judged (the
 /// package that draws it checks it is there): the 40 pt band; the 28 pt toolbar items; the band's search field 28 pt
-/// high, within `searchFieldWidth`'s bounds and starting at the list pane's trailing edge as Slack's does; the traffic
+/// high, within `searchFieldWidth`'s bounds and anchored to the window; the traffic
 /// lights centred 20 pt from the top at x 19, 42 and 65; the 72 pt rail and the
 /// list pane's 0 pt join with it; list rows on the list size's pitch; the 4 pt container inset above the narrow width
 /// and none below it; the 87 pt headers; the 36 pt message avatar at 20 pt from the card's edge and the text column at
@@ -31,11 +31,14 @@ package enum GeometryAudit {
             let view = shown.first { $0.parent == item.id && !$0.className.hasPrefix("NSToolbar") }
             checks.append(GeometryCheck(element: "toolbar item height", measured: (view ?? item).frame.height, expected: spec.toolbarItem))
         }
+        let rail = shown.first { $0.region == .rail }
         if let search = shown.first(where: { $0.className.hasSuffix("SearchField") && inToolbar($0, byID) }) {
             checks.append(GeometryCheck(element: "search field height", measured: search.frame.height, expected: spec.toolbarItem))
             checks.append(GeometryCheck(element: "search field width", measured: search.frame.width, range: spec.searchFieldWidths))
-            if let list = shown.first(where: { $0.region == .listPane }), list.frame.width >= spec.searchFollowsListFrom {
-                checks.append(GeometryCheck(element: "search field leading", measured: search.frame.x, expected: list.frame.maxX))
+            if let rail {
+                let width = Double(sidecar.render.size.width)
+                let leading = rail.frame.x > width / 2 ? width - search.frame.maxX : search.frame.x
+                checks.append(GeometryCheck(element: "search field leading", measured: leading, expected: spec.searchLeading))
             }
         }
         for (index, name) in trafficLightClasses.enumerated() {
@@ -45,7 +48,6 @@ package enum GeometryAudit {
             checks.append(GeometryCheck(element: "\(name) centre x", measured: light.frame.x + light.frame.width / 2, expected: spec.trafficLightCentres[index]))
             checks.append(GeometryCheck(element: "\(name) centre y", measured: light.frame.y + light.frame.height / 2, expected: spec.trafficLightTop))
         }
-        let rail = shown.first { $0.region == .rail }
         if let rail {
             checks.append(GeometryCheck(element: "rail width", measured: rail.frame.width, expected: spec.railWidth))
         }
@@ -189,9 +191,8 @@ package struct GeometrySpec: Sendable, Equatable {
     package let toolbarItem: Double
     /// The search field's narrowest and widest (`searchFieldWidth`).
     package let searchFieldWidths: ClosedRange<Double>
-    /// The list pane width from which the search field starts at the list pane's trailing edge: a narrower pane leaves
-    /// too little room for Back and Forward before it.
-    package let searchFollowsListFrom: Double
+    /// The global search field's resting distance from the window's leading edge at this width.
+    package let searchLeading: Double
     /// The traffic lights' centres from the left, close to zoom.
     package let trafficLightCentres: [Double]
     /// The traffic lights' centre from the top.
@@ -219,7 +220,7 @@ package struct GeometrySpec: Sendable, Equatable {
 
     /// A spec from its values.
     package init(
-        band: Double, toolbarItem: Double, searchFieldWidths: ClosedRange<Double>, searchFollowsListFrom: Double, trafficLightCentres: [Double],
+        band: Double, toolbarItem: Double, searchFieldWidths: ClosedRange<Double>, searchLeading: Double, trafficLightCentres: [Double],
         trafficLightTop: Double, railWidth: Double,
         listRowPitch: Double, narrowWidth: Double, cardGutter: Double, headerHeight: Double, messageAvatar: Double, messageMargin: Double,
         textColumn: Double, parts: GeometryPartSpec, tolerance: Double = 0.5
@@ -227,7 +228,7 @@ package struct GeometrySpec: Sendable, Equatable {
         self.band = band
         self.toolbarItem = toolbarItem
         self.searchFieldWidths = searchFieldWidths
-        self.searchFollowsListFrom = searchFollowsListFrom
+        self.searchLeading = searchLeading
         self.trafficLightCentres = trafficLightCentres
         self.trafficLightTop = trafficLightTop
         self.railWidth = railWidth
