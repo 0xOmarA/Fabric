@@ -1,5 +1,6 @@
 internal import FabricCore
 internal import AppKit
+package import FabricPlatform
 internal import FabricPresentation
 
 /// Where the call surfaces learn whether the app is frontmost.
@@ -19,6 +20,7 @@ package protocol AppActivitySource: AnyObject {
 package final class ActivityObservation {
     /// The notification observations, ended with this one.
     private let observations: [NotificationObservation]
+    fileprivate var changed: (@MainActor (AppActivity) -> Void)?
 
     /// An observation owning `observations`.
     init(observations: [NotificationObservation]) {
@@ -33,16 +35,27 @@ package final class ActivityObservation {
 
 /// The application's own activation state, from `NSApplication`'s notifications.
 package final class ApplicationActivity: AppActivitySource {
-    /// A source over the shared application.
-    package init() {}
+    private let reading: AttentionReading
+
+    /// Suite copies read the same attendance as the rest of their window.
+    package init(reading: AttentionReading = .observed) { self.reading = reading }
 
     /// `.active` while the shared application is frontmost.
     package var current: AppActivity {
-        NSApplication.shared.isActive ? .active : .inactive
+        switch reading {
+        case .observed: NSApplication.shared.isActive ? .active : .inactive
+        case .standIn(let person): person.attendance == .attended ? .active : .inactive
+        }
     }
 
     /// Observes activation and deactivation.
     package func observe(_ onChange: @escaping @MainActor (AppActivity) -> Void) -> ActivityObservation {
+        if case .standIn(let person) = reading {
+            let token = ActivityObservation()
+            token.changed = onChange
+            person.observe { [weak token] state in token?.changed?(state == .attended ? .active : .inactive) }
+            return token
+        }
         let became = NotificationObservation(
             center: .default, names: [NSApplication.didBecomeActiveNotification], object: nil, delivery: .mainQueue
         ) {

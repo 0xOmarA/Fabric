@@ -128,6 +128,11 @@ package enum SuiteDriverCommands {
             return Outcome(answer: .done(json(line) + "\n"), then: nil)
         case "keys":
             guard rest.count >= 2 else { return usage(command) }
+            if rest[1] == "focus-state", let node = find(Query(rest[0]), in: application),
+               let window = node.element.object as? NSWindow, let view = window.firstResponder as? NSView {
+                return Outcome(answer: .done(json(["type": String(describing: type(of: view)), "id": view.accessibilityIdentifier(),
+                                                  "label": view.accessibilityLabel() ?? view.toolTip ?? ""]) + "\n"), then: nil)
+            }
             if rest[0].hasPrefix("view-id=") {
                 // AppKit synthesizes accessibility children for table cells in the outside AX tree.
                 let id = String(rest[0].dropFirst("view-id=".count))

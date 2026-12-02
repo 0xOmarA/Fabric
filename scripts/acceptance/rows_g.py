@@ -416,3 +416,53 @@ def g6(t: Row) -> None:
     t.note(f"answered on Alice's other device: the ring {ring.req} was in Notification Center's delivered list and "
            f"left it {time.monotonic() - left:.1f} s after the answer")
 
+
+
+@row("UX99", "A second incoming invitation preserves the first caller's focused Decline", unlocked=True)
+def two_ring_decisions(t: Row) -> None:
+    from rows_activity_inbox import capture
+    server = t.server()
+    alice, first, second = [server.register(name) for name in ("alice", "samnorth", "samsouth")]
+    peers, rooms = [], []
+    app = t.launch(agent=False, attention="attended")
+    sign_in(t, app, server, alice)
+    for user, place in ((first, "North"), (second, "South")):
+        name = "Sam Green, " + place
+        user.call("PUT", f"/_matrix/client/v3/profile/{matrix.quote(user.user_id)}/displayname", {"displayname": name})
+        peers.append(callpeer.start(t, server, user, auto_answer=False))
+        rooms.append(steps.open_room(t, app, alice, user, name))
+
+    def ring(index):
+        return peers[index].send("call", {"room": rooms[index], "video": False, "invitee": alice.user_id})["call_id"]
+
+    def mirror(place):
+        nodes = app.tree(30)
+        for w in nodes:
+            if w.get("role") != "AXWindow" or place not in kit.name_of(w): continue
+            button = next((n for n in nodes if n["path"].startswith(w["path"] + "/") and
+                           n.get("identifier") == "decline"), None)
+            if button: return w, button
+        return None
+
+    call = ring(0)
+    window, button = t.wait("Sam North's incoming call panel", lambda: mirror("North"), 15)
+    app.ax("keys", "id=decline", "focus-only", backend=backends.IN_APP)
+    capture(app, "north-call-before-second", window_of="role=AXWindow;label=North")
+    time.sleep(1)
+    other = ring(1)
+    t.wait("Sam South's incoming call panel", lambda: mirror("South"), 15)
+    capture(app, "north-call-after-second", window_of="role=AXWindow;label=North")
+    capture(app, "south-call-after-second", window_of="role=AXWindow;label=South")
+    # Send Space to whichever control the first panel still owns. Targeting the button here would refocus it.
+    north = "role=AXWindow;label=North"
+    focused = json.loads(app.ax("keys", north, "focus-state", backend=backends.IN_APP).stdout)
+    t.check(focused["id"] == "decline", "the original window still focuses its own decline control: " + str(focused))
+    t.note(app.ax("keys", north, "space", backend=backends.IN_APP).stdout)
+    def responses(user, room, identifier):
+        return [e for kind in ("reject", "hangup", "answer") for e in callpeer.call_events(user, room, kind)
+                if e.get("sender") == alice.user_id and e["content"].get("call_id") == identifier]
+    rejected = t.wait("only the first invite is declined", lambda: responses(first, rooms[0], call), 12)
+    t.check(rejected[0]["type"] in ("m.call.reject", "m.call.hangup"), "the response to the focused control declined the first call")
+    t.check(not responses(second, rooms[1], other) and bool(mirror("South")), "the second caller still rings with its own controls")
+    capture(app, "south-call-still-ringing", window_of="role=AXWindow;label=South")
+    peers[1].send("hangup", {"reason": "user_hangup"})

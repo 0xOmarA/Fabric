@@ -221,7 +221,7 @@ package struct InterfaceParts {
             webSessions: browser.sessionStarter(), prompts: SheetPrompts(windows: .running(screen: screen)),
             preferences: DefaultsWindowPreferences(defaults: .standard),
             calls: WebRTCMedia(time: time, configuration: devices.callMedia), systemSettings: WorkspaceSettingsOpener(),
-            timeZone: .system, conversations: .standardDefaults(), echoClock: WallEchoClock(clock: TimeSourceInstantClock(time)),
+            timeZone: .system, conversations: .standardDefaults(), appActivity: ApplicationActivity(reading: attention), echoClock: WallEchoClock(clock: TimeSourceInstantClock(time)),
             sounds: devices.alertSounds(), capture: devices.capture(), screen: screen, panels: panels, attention: attention, links: links.opener(), callSurfaces: devices.callSurfaces)
         parts.storedRowCap = storedRowCap
         parts.applyAppearance = { mode in

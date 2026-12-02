@@ -101,7 +101,7 @@ package final class RingMirrorPanel {
         case .window(let parent, let origin):
             panel.appearance = NSAppearance(named: .darkAqua)
             let screenOrigin = parent.convertPoint(toScreen: origin)
-            let placementBounds = display.isOnScreen ? (parent.screen?.visibleFrame ?? parent.frame) : parent.frame
+            let placementBounds = display == .onScreen ? (parent.screen?.visibleFrame ?? parent.frame) : parent.frame
             let goesLeft = parent.contentView?.userInterfaceLayoutDirection == .rightToLeft
             place(at: screenOrigin, slot: slot, in: placementBounds, goesLeft: goesLeft)
             host = parent
@@ -146,10 +146,7 @@ package final class RingMirrorPanel {
             panel.alphaValue = 1
             return
         }
-        guard !hasPresented else {
-            display.order(panel)
-            return
-        }
+        guard !hasPresented else { return }
         hasPresented = true
         let reduced = reducesMotion
         let offset = RingInvitationMetrics.entryOffset(reducingMotion: reduced)
@@ -215,6 +212,12 @@ private final class MirrorPanel: NSPanel, ShortcutWindowDispatching {
 
     /// Handles rebindings whose key-down reaches the panel directly.
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, event.charactersIgnoringModifiers == " ",
+           event.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty,
+           let response = firstResponder as? CallControlButton, response.isEnabled, !response.isHiddenOrHasHiddenAncestor {
+            if !event.isARepeat { response.performClick(nil) }
+            return
+        }
         if !isKeyWindow || !takesRegisteredShortcut(event) {
             super.sendEvent(event)
         }

@@ -90,7 +90,7 @@ package enum SuiteKeys {
     /// takes, and (64) on a token it cannot read, before any key is pressed.
     static func press(_ tokens: [String], into view: NSView, in window: NSWindow?) -> SuiteDriverCommands.Answer {
         var presses: [(String, [Key])] = []
-        for token in tokens {
+        for token in tokens where token != "focus-only" {
             guard let keys = keys(token) else {
                 return .failed(64, "keys: cannot read the key “\(token)” (text:<characters>, or [shift+][cmd+][opt+][ctrl+] and return, tab, backspace, escape, space, left, right, up, down, home, end, pageup, pagedown or one character)")
             }
