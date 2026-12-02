@@ -6,6 +6,8 @@ package import FabricSync
 
 /// The immutable, account-bound result of one inbox read. Only the requested groups resolve previews and names.
 package struct ActivityPage: Sendable, Equatable {
+    /// Last visible store commit, used to fence a later bulk selection to this publication.
+    package let commit: CommitSeq
     package let groups: [ActivityGroup]
     package let badge: ActivityBadge
     package let tabs: ActivityTabCounts
@@ -108,7 +110,8 @@ package struct ActivityInbox: Sendable {
         }
         let cursor = groupRows.count > 50 ? groupRows[49].cursor : nil
         let matching = try snapshot.query(ActivityGroupCount.all, selection).first ?? 0
-        return ActivityPage(groups: groups, badge: counts.0, tabs: counts.1, more: cursor, matchingGroups: Int(clamping: matching))
+        return ActivityPage(commit: snapshot.version.commitSeq, groups: groups, badge: counts.0, tabs: counts.1, more: cursor,
+                            matchingGroups: Int(clamping: matching))
     }
 
     /// Current count and tabs without reading or constructing a single preview.
@@ -122,13 +125,27 @@ package struct ActivityInbox: Sendable {
     package func matching(
         _ query: ActivityQuery, search: ActivitySearchPredicate? = nil, in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> [String] {
+        try freeze(query, matching: search, in: snapshot).values.flatMap { $0 }
+    }
+
+    /// Captures stable member IDs keyed by group. A delayed read cannot select occurrences first observed after the
+    /// feed revision the user acted on. A group may subsequently gain new members without changing this selection.
+    package func freeze(
+        _ query: ActivityQuery, through published: CommitSeq? = nil, matching search: ActivitySearchPredicate? = nil,
+        in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> [String: Set<String>] {
         let sources = try snapshot.query(ActivitySourcesRead.all, NoBindings()).first?.value ?? ActivitySources()
         let visible = try Self.visibleReasons(sources: sources, in: snapshot)
         let bindings = try filter(query, visible: visible, in: snapshot)
         if let search {
-            return try searchMatches(search, selection: bindings, in: snapshot).flatMap { $0.members.map(\.id) }
+            let groups = try searchMatches(search, selection: bindings, through: published, in: snapshot)
+            return Dictionary(uniqueKeysWithValues: groups.map { ($0.id, Set($0.members.map(\.id))) })
         }
-        return try snapshot.query(ActivityMatchingQuery.all, bindings)
+        var groups: [String: Set<String>] = [:]
+        for member in try snapshot.query(ActivityMatchingQuery.all, Parameters(bindings, published?.value)) {
+            groups[member.group, default: []].insert(member.id)
+        }
+        return groups
     }
 
     /// Pages only after each occurrence matches, so a newer nonmatching member cannot hide an older match.
@@ -147,25 +164,28 @@ package struct ActivityInbox: Sendable {
         var cursor: ActivityCursor?
         for match in remaining {
             if groups.count == 50 {
-                return ActivityPage(groups: groups, badge: counts.0, tabs: counts.1, more: cursor, matchingGroups: found.count)
+                return ActivityPage(commit: snapshot.version.commitSeq, groups: groups, badge: counts.0, tabs: counts.1, more: cursor,
+                                    matchingGroups: found.count)
             }
             if let group = try group(match.id, members: match.members, builder: builder, in: snapshot) {
                 groups.append(group)
                 cursor = match.cursor
             }
         }
-        return ActivityPage(groups: groups, badge: counts.0, tabs: counts.1, more: nil, matchingGroups: found.count)
+        return ActivityPage(commit: snapshot.version.commitSeq, groups: groups, badge: counts.0, tabs: counts.1, more: nil,
+                            matchingGroups: found.count)
     }
 
     /// Scans only authorized stored occurrences. A canceled read is discarded by its caller and releases the reader.
     private func searchMatches(
-        _ search: ActivitySearchPredicate, selection: ActivityFilterBindings, in snapshot: borrowing ReadTransaction
+        _ search: ActivitySearchPredicate, selection: ActivityFilterBindings, through published: CommitSeq? = nil,
+        in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> [ActivitySearchGroup] {
         guard !Task.isCancelled else { return [] }
         let builder = previewBuilder
         var positions: [String: Int] = [:]
         var groups: [ActivitySearchGroup] = []
-        for candidate in try snapshot.query(ActivitySearchCandidates.all, selection) {
+        for candidate in try snapshot.query(ActivitySearchCandidates.all, Parameters(selection, published?.value)) {
             if Task.isCancelled { break }
             let member = candidate.member
             guard let preview = try preview(member, builder: builder, includingAvatar: false, in: snapshot), search(preview) else { continue }

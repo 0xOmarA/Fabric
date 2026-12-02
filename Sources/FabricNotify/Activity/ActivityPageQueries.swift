@@ -68,8 +68,8 @@ enum ActivityMembersQuery: StoreQuery {
 enum ActivitySearchCandidates: StoreQuery {
     /// All retained members allowed by the current account, view and temporary filters.
     case all
-    /// The same filter as the ordinary Activity page.
-    typealias Bindings = ActivityFilterBindings
+    /// The ordinary Activity filter and, for bulk selection, the last published commit.
+    typealias Bindings = Parameters<ActivityFilterBindings, Int64?>
     /// A member and the group it would join if its rendered content matches.
     typealias Row = ActivitySearchCandidate
     /// The Activity schema owner.
@@ -78,10 +78,11 @@ enum ActivitySearchCandidates: StoreQuery {
     var sql: StaticString {
         """
         SELECT occurrence_id, room_nid, target_nid, actor_nid, root_nid, reasons & ?1, origin_ts, unread, reaction, group_key
-        FROM activity_visible
+        FROM activity_visible AS visible
         WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
           AND cleared = ?3 AND (?4 = 0 OR unread = 1)
           AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
+          AND (?6 IS NULL OR (SELECT first_seen_commit FROM activity_occurrence WHERE occurrence_id = visible.occurrence_id) <= ?6)
         ORDER BY origin_ts DESC, occurrence_id DESC
         """
     }
@@ -150,16 +151,31 @@ enum ActivityGroupCount: StoreQuery {
 enum ActivityMatchingQuery: StoreQuery {
     case all
 
-    typealias Bindings = ActivityFilterBindings
-    typealias Row = String
+    typealias Bindings = Parameters<ActivityFilterBindings, Int64?>
+    typealias Row = ActivitySelectionMember
     var module: SchemaModuleID { .notify }
     var sql: StaticString {
         """
-        SELECT occurrence_id FROM activity_visible
+        SELECT occurrence_id, group_key FROM activity_visible AS visible
         WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
           AND cleared = ?3 AND (?4 = 0 OR unread = 1)
           AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
+          AND (?6 IS NULL OR (SELECT first_seen_commit FROM activity_occurrence WHERE occurrence_id = visible.occurrence_id) <= ?6)
         """
+    }
+}
+
+/// An eligible notification and its group for a bulk operation.
+struct ActivitySelectionMember: Sendable, SQLRowDecodable {
+    /// The exact occurrence the operation may affect.
+    let id: String
+    /// The group the occurrence matched under.
+    let group: String
+
+    /// Decodes the selection's two stable identities.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        id = try row.text(0)
+        group = try row.text(1)
     }
 }
 

@@ -90,6 +90,12 @@ extension NotifyModule {
 }
 
 extension NotifyModule {
+    /// Keeps the commit when an occurrence first became eligible, even when its preview or attention changes later.
+    static let versionSix: [StaticString] = [
+        "ALTER TABLE activity_occurrence ADD COLUMN first_seen_commit INTEGER NOT NULL DEFAULT 0 CHECK (first_seen_commit >= 0)",
+    ]
+
+    /// Sealed definitions of built-in and custom Activity views.
     static let versionFive: [StaticString] = [
         """
         CREATE TABLE activity_view (

@@ -51,10 +51,10 @@ private enum ActivityHistoryImport: StoreStatement {
         """
         INSERT INTO activity_occurrence (
           occurrence_id, room_nid, event_nid, target_nid, actor_nid, root_nid, reasons,
-          origin_ts, group_key, membership_epoch, initially_unread
+          origin_ts, group_key, membership_epoch, initially_unread, first_seen_commit
         )
         SELECT h.event_id, h.room_nid, e.event_nid, e.event_nid, e.sender_nid, root.event_nid,
-          ?3, h.origin_ts, h.event_id, m.membership_epoch, 0
+          ?3, h.origin_ts, h.event_id, m.membership_epoch, 0, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
         FROM notify_history AS h
         JOIN room_meta AS m ON m.room_nid = h.room_nid AND m.own_membership = 1
         JOIN event_ref AS ref ON ref.event_id = h.event_id

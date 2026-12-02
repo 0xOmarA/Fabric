@@ -17,7 +17,7 @@ import Testing
 @Suite(.scratchDirectory)
 struct NotifyMigrationTests {
     /// A version 1 store migrated by its owner holds the same `notify` objects as a store created at the current version,
-    /// through all four steps.
+    /// through all five steps.
     @Test func versionOneStoreGainsTheHistoryAndIgnoredRingTables() async throws {
         // Arrange
         let old = StoreLocation(root: FabricPaths(root: try TestScratch.newFolder(named: "notify-v1")), account: LedgerFixture.account)
@@ -36,17 +36,18 @@ struct NotifyMigrationTests {
         let created = try await fixture(fresh)
 
         // Assert
-        #expect(outcome == .migrated(steps: 4, followUps: [ActivityHistoryMigration.id]))
+        #expect(outcome == .migrated(steps: 5, followUps: [ActivityHistoryMigration.id]))
         #expect(!before.objects.contains { $0.hasPrefix("table notify_history ") || $0.hasPrefix("table notify_ring_ignored ") })
         #expect(before.version == 1)
-        #expect(migrated.version == 5)
+        #expect(migrated.version == 6)
         #expect(migrated.objects == created.objects)
         #expect(migrated.objects.contains { $0.hasPrefix("index notify_history_newest ") })
         #expect(migrated.objects.contains { $0.hasPrefix("table activity_view ") })
+        #expect(migrated.objects.contains { $0.hasPrefix("table activity_occurrence ") && $0.contains("first_seen_commit") })
         await fresh.release()
     }
 
-    /// A store made by `notify` at version 2 gains the current schema, including both Activity migrations.
+    /// A store made by `notify` at version 2 gains the current schema and all Activity migrations.
     @Test func versionTwoStoreReachesTheCurrentSchema() async throws {
         // Arrange
         let old = StoreLocation(root: FabricPaths(root: try TestScratch.newFolder(named: "notify-v2")), account: LedgerFixture.account)
@@ -65,10 +66,10 @@ struct NotifyMigrationTests {
         let created = try await fixture(fresh)
 
         // Assert
-        #expect(outcome == .migrated(steps: 3, followUps: [ActivityHistoryMigration.id]))
+        #expect(outcome == .migrated(steps: 4, followUps: [ActivityHistoryMigration.id]))
         #expect(before.version == 2)
-        #expect(migrated.version == 5)
-        #expect(NotifyModule.currentVersion == .fifth)
+        #expect(migrated.version == 6)
+        #expect(NotifyModule.currentVersion == .sixth)
         #expect(migrated.objects == created.objects)
         await fresh.release()
     }
@@ -93,7 +94,7 @@ struct NotifyMigrationTests {
         let after = try Self.digest(store.paths.store)
 
         // Assert
-        #expect(refusal == .schemaTooNew(.fifth))
+        #expect(refusal == .schemaTooNew(.sixth))
         #expect(after == before)
     }
 

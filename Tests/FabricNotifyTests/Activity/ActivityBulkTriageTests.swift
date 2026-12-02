@@ -25,16 +25,18 @@ struct ActivityBulkTriageTests {
         }
         let selectedView = filtered()
         let page = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(selectedView, in: snapshot) }
-        let snapshot = try await owner.read { snapshot throws(StoreFailure) in try inbox.matching(selectedView, in: snapshot) }
-        let captured = Set(snapshot)
         let late = TestEvent.text("$late-arrival", from: member, "Review this new request", mentions: [LedgerFixture.me])
-        let alreadyCleared = try #require(snapshot.first)
 
         // Act
+        try await owner.sync(room, [late], origin: LedgerOrigins.live(since: "late"))
+        let frozen = try await owner.read { snapshot throws(StoreFailure) in
+            try inbox.freeze(selectedView, through: page.commit, in: snapshot)
+        }
+        let captured = Set(frozen.values.joined())
+        let alreadyCleared: String = try #require(captured.first)
         try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
             try ActivityAttentionHandler.apply(.init(.clear, ids: [alreadyCleared]), in: &txn)
         }
-        try await owner.sync(room, [late], origin: LedgerOrigins.live(since: "late"))
         try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
             try ActivityAttentionHandler.apply(.init(.clear, ids: captured), in: &txn)
         }
@@ -47,7 +49,9 @@ struct ActivityBulkTriageTests {
         #expect(page.groups.count == 50)
         #expect(page.matchingGroups == 4567)
         #expect(page.more != nil)
+        #expect(frozen.count == 4567)
         #expect(captured.count == 4567)
+        #expect(!captured.contains(late.id.rawValue))
         #expect(remaining.groups.flatMap(\.members) == [late.id.rawValue])
         #expect(remaining.badge == .count(1))
         #expect(archive.matchingGroups == 4567)

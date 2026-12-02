@@ -12,8 +12,9 @@ struct ActivityOccurrenceWrite: StoreStatement {
             """
             INSERT INTO activity_occurrence
               (occurrence_id, room_nid, event_nid, target_nid, actor_nid, root_nid, reasons, origin_ts,
-               group_key, membership_epoch, attention_key, receipt_key, reaction, initially_unread)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+               group_key, membership_epoch, attention_key, receipt_key, reaction, initially_unread, first_seen_commit)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,
+                    (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
             ON CONFLICT(occurrence_id) DO UPDATE SET
               actor_nid = excluded.actor_nid, reasons = excluded.reasons, root_nid = excluded.root_nid,
               group_key = excluded.group_key, attention_key = excluded.attention_key,

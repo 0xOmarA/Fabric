@@ -254,3 +254,84 @@ def activity_room_enrollment(t):
     t.check(len(feed_rows(app)) == 1, "only the explicitly enrolled room contributes an Activity row")
     t.check(not includes(app, ["Ordinary update in the nonenrolled room"]), "the account-wide push default does not enroll another room")
     capture(app, "activity-room-enrollment")
+
+
+@kit.row("V965", "Activity bulk selection keeps unloaded rows checked and excludes a later arrival", unlocked=True)
+def activity_frozen_bulk_selection(t):
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    room = bob.create_room("Handoff review", invite=[alice.user_id])
+    alice.join(room)
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    steps.wait_listed(t, app, "Handoff review")
+    rail = t.wait("Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={rail['path']}")
+    t.wait("Activity layout", lambda: feed_laid_out(app), 15)
+
+    def mention(body):
+        return send(bob, room, {"msgtype": "m.text", "body": body, "m.mentions": {"user_ids": [alice.user_id]}})
+
+    for start in range(0, 56, 8):
+        for index in range(start, start + 8):
+            mention(f"Bulk review update {index:02d}")
+        t.wait("the next block of live mentions", lambda: includes(app, [f"Bulk review update {start + 7:02d}"]), 15)
+    t.wait("the rail to report 56 live mentions", lambda: "56" in kit.name_of(activity_tile(app)), 15)
+    press_tab(t, app, "DMs")
+    t.wait("the empty DMs tab", lambda: not feed_rows(app), 15)
+    press_tab(t, app, "Mentions")
+    t.wait("one page of the matching set", lambda: len(feed_rows(app)) == 50, 15)
+    app.press("role=AXCheckBox;exact=Select this page")
+    expand = app.wait_for("the select-all offer", 12, role="AXButton", label="Select all 56")
+    app.press(f"path={expand['path']}")
+    app.wait_for("all 56 matching rows to be checked", 15, role="AXStaticText", label="56 selected")
+    capture(app, "activity-bulk-expanded")
+
+    keep = "Bulk review update 55"
+    row = t.wait("the selected row to leave intact", lambda: next(
+        (node for node in feed_rows(app) if keep in kit.name_of(node) and rows_b4_b5.action_name(node, "Deselect notification")), None), 12)
+    app.ax("action", f"path={row['path']}", rows_b4_b5.action_name(row, "Deselect notification"))
+    app.wait_for("55 rows still selected across both pages", 12, role="AXStaticText", label="55 selected")
+    late = "A new personal mention after expanding the selection"
+    mention(late)
+    t.wait("the late mention and 57 unread", lambda: includes(app, [late]) and "57" in kit.name_of(activity_tile(app)), 20)
+    app.wait_for("the selection to stay at 55", 12, role="AXStaticText", label="55 selected")
+    app.press("role=AXButton;exact=Clear")
+    t.wait("only the deselected item and late mention to remain", lambda: len(feed_rows(app)) == 2 and includes(app, [keep, late]), 20)
+    t.check(all(", 1 unread" in kit.name_of(node) for node in feed_rows(app)), "both surviving mentions remain unread")
+    capture(app, "activity-bulk-after-clear")
+
+
+@kit.row("V966", "Activity removes a blocked sender from a muted room", unlocked=True)
+def activity_mute_and_block(t):
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    room = bob.create_room("Muted release room", invite=[alice.user_id])
+    alice.join(room)
+    rule = f"/_matrix/client/v3/pushrules/global/override/{matrix.quote(room)}"
+    alice.call("PUT", rule, {"conditions": [{"kind": "event_match", "key": "room_id", "pattern": room}], "actions": []})
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    steps.wait_listed(t, app, "Muted release room")
+    rail = t.wait("Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={rail['path']}")
+    t.wait("Activity layout", lambda: feed_laid_out(app), 15)
+
+    root = alice.send_text(room, "My root before the muted replies")
+    bob.send_text(room, "Ordinary post in the muted room")
+    send(bob, room, {"msgtype": "m.text", "body": "Broadcast in the muted room", "m.mentions": {"room": True}})
+    mention = "A personal mention in the muted room"
+    reply = "A reply to the account’s own thread"
+    send(bob, room, {"msgtype": "m.text", "body": mention, "m.mentions": {"user_ids": [alice.user_id]}})
+    send(bob, room, {"msgtype": "m.text", "body": reply, "m.relates_to": {
+        "rel_type": "m.thread", "event_id": root, "is_falling_back": True, "m.in_reply_to": {"event_id": root},
+    }})
+    t.wait("the personal mention and followed reply", lambda: includes(app, [mention, reply]), 25)
+    t.check(len(feed_rows(app)) == 2, "mute excludes routine traffic and broadcasts while keeping intentional notifications")
+    capture(app, "activity-muted-room")
+
+    alice.call("PUT", f"/_matrix/client/v3/user/{matrix.quote(alice.user_id)}/account_data/m.ignored_user_list",
+               {"ignored_users": {bob.user_id: {}}})
+    t.wait("both rows to leave after blocking the sender", lambda: not feed_rows(app), 20)
+    t.wait("the Activity badge to clear", lambda: kit.name_of(activity_tile(app)) == "Activity", 15)
+    capture(app, "activity-blocked-sender")
