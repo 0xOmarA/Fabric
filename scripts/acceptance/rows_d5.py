@@ -372,12 +372,13 @@ def close_settings(t: Row, app: kit.App) -> None:
     window = settings_window_of(tree)
     if window is None:
         return
+    nested = [n["path"] + "/" for n in tree if n["role"] == "AXSheet" and n["path"].startswith(window + "/")]
     button = next((n for n in tree if n["path"].startswith(window + "/") and n["role"] == "AXButton"
                    and (n["subrole"] == "AXCloseButton" or n.get("description") == "Close")
-                   and "AXSheet" not in [m["role"] for m in tree if n["path"].startswith(m["path"] + "/")]), None)
-    if button:
-        app.press(f"path={button['path']}")
-        t.wait("the Settings window to close", lambda: settings_window(app) is None, 30)
+                   and not any(n["path"].startswith(child) for child in nested)), None)
+    t.check(button is not None, "Preferences has its own Close control")
+    app.press(f"path={button['path']}")
+    t.wait("the Settings window to close", lambda: settings_window(app) is None, 30)
 
 
 def log_leaks(t: Row, watch: kit.LogWatch, words: List[str]) -> List[str]:
@@ -674,6 +675,7 @@ def d5_steps(t: Row) -> None:
                     lambda: published_device_signed(alice, new_device), 120, interval=2)
     t.note(f"the server shows device {new_device} signed by alice's self-signing key: {bool(signed)}")
     press_titled(t, second_mac, "Done", 30, role="AXButton", within="settings")
+    close_settings(t, second_mac)
     for text in (first, second):
         started = time.monotonic()
         t.wait(f"“{text}” in the timeline of “{name}”", lambda: timeline_shows(second_mac, text), 180)

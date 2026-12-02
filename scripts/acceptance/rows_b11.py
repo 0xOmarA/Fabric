@@ -601,8 +601,8 @@ def run_b11(t: Row) -> None:
     alice.join(other)
 
     def no_power() -> None:
-        steps.wait_shows_anywhere(t, app, plain, timeout=30)
         close_details(t, app)
+        steps.wait_shows_anywhere(t, app, plain, timeout=30)
         open_details(t, app, plain)
         tab = app.find(role="AXRadioButton", exact="Settings")
         offered = controls(app)
