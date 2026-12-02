@@ -348,11 +348,22 @@ nonisolated package enum TimelineRowLines {
         drawing.notEncrypted = NotEncryptedMark(frame: glyph.union(text), help: help)
     }
 
-    /// `name` within `width`: unchanged when it fits, else cut with an ellipsis, so what is drawn dimmed beside it
-    /// (`PersonAside`) is kept whole: the name gives way first.
-    package static func fitted(_ name: String, font: NSFont, width: CGFloat) -> String {
+    /// Fits a single line and optionally preserves its distinguishing trailing characters.
+    package static func fitted(_ name: String, font: NSFont, width: CGFloat, keepsEnd: Bool = false) -> String {
         guard measure(name, font: font) > width else {
             return name
+        }
+        guard width >= measure("…", font: font) else {
+            return ""
+        }
+        if keepsEnd {
+            var tail = ""
+            for character in name.reversed() {
+                let candidate = String(character) + tail
+                guard measure("…" + candidate, font: font) <= width else { break }
+                tail = candidate
+            }
+            return "…" + tail
         }
         var kept = name
         while !kept.isEmpty, measure(kept + "…", font: font) > width {
@@ -428,16 +439,20 @@ nonisolated package enum TimelineRowLines {
             } else {
                 warningWidth = 0
             }
-            // What tells the sender apart (`PersonAside`) is drawn dimmed after the name, never inside it, and kept whole.
-            let asideWidth = aside.map { ceil(measure($0, font: timeFont)) + 1 } ?? 0
-            let available = max(textWidth - timeWidth - nameToTime - warningWidth - (aside == nil ? 0 : asideWidth + nameToTime), 0)
-            let shown = aside == nil ? sender : fitted(sender, font: nameFont, width: available - 1)
+            // Preserve a readable piece of the name and the end of the identity when all three cannot fit in full.
+            let headerWidth = max(textWidth - timeWidth - nameToTime - warningWidth, 0)
+            let senderWidth = min(ceil(measure(sender, font: nameFont)) + 1, headerWidth / 2)
+            let fittedAside = aside.map { fitted($0, font: timeFont, width: headerWidth - senderWidth - nameToTime - 1, keepsEnd: true) }
+            let shownAside = fittedAside.flatMap { $0.isEmpty || $0 == "…" ? nil : $0 }
+            let asideWidth = shownAside.map { ceil(measure($0, font: timeFont)) + 1 } ?? 0
+            let available = max(headerWidth - (shownAside == nil ? 0 : asideWidth + nameToTime), 0)
+            let shown = fitted(sender, font: nameFont, width: available - 1)
             let nameWidth = min(ceil(measure(shown, font: nameFont)) + 1, available)
             let nameHeight = ceil(nameFont.ascender - nameFont.descender) + 1
             drawing.lines.append(
                 RowLine(text: shown, frame: NSRect(x: leading, y: top(of: nameFont, onBaseline: baseline), width: nameWidth, height: nameHeight), style: .sender, font: nameFont))
             var timeX = leading + nameWidth + nameToTime
-            if let aside {
+            if let aside = shownAside {
                 let asideHeight = ceil(timeFont.ascender - timeFont.descender) + 1
                 let frame = NSRect(x: timeX, y: top(of: timeFont, onBaseline: baseline), width: asideWidth, height: asideHeight)
                 drawing.lines.append(RowLine(text: aside, frame: frame, style: .secondary, font: timeFont))
