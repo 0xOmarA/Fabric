@@ -693,6 +693,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         refreshFormatting()
         formattingButton.isUnderlined = formattingShown
+        formattingButton.imagePosition = usesLargeText ? .noImage : .imageOnly
+        formattingButton.attributedTitle = usesLargeText ? Self.formattingTitle : NSAttributedString()
         formattingButton.toolTip = usesLargeText ? L10n.composerFormatting() : (formattingShown ? L10n.composerHideFormatting() : L10n.composerShowFormatting())
         formattingButton.setVoiceOverLabel(formattingButton.toolTip)
         let setting = composer.textView.returnSetting
@@ -886,10 +888,19 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// The tool row, with More after Mention and Send at the trailing edge.
     private func layoutTools(glassWidth: CGFloat, glassHeight: CGFloat) {
+        let formatWidth = ceil(Self.formattingTitle.size().width) + 2 * FabricMetric[.space8]
+        let widths = usesLargeText ? [ObjectIdentifier(formattingButton): formatWidth] : [:]
         ComposerActionStrip.placeTools(
             in: CGRect(origin: .zero, size: CGSize(width: glassWidth, height: glassHeight)),
             leadingTools: [plusButton, formattingButton, emojiButton, mentionButton], addDisc: plusDisc,
-            more: moreToolsButton, send: sendButton, direction: userInterfaceLayoutDirection, sendWidth: sendButton.intrinsicContentSize.width)
+            more: moreToolsButton, send: sendButton, direction: userInterfaceLayoutDirection,
+            sendWidth: sendButton.intrinsicContentSize.width, toolWidths: widths)
+    }
+
+    private static var formattingTitle: NSAttributedString {
+        NSAttributedString(string: L10n.composerFormatting(), attributes: [
+            .font: FabricFont.font(size: 13, weight: .bold, design: .standard), .foregroundColor: FabricColor.color(.composerGlyph),
+        ])
     }
 
     /// The bands, the text area, the placeholder and the chip band.

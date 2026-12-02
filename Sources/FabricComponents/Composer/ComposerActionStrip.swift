@@ -60,18 +60,17 @@ nonisolated package enum ComposerActionStrip {
     /// Places the tools and More, with the independent Send control at the opposite edge.
     @MainActor package static func placeTools(
         in bounds: CGRect, leadingTools: [NSView], addDisc: NSView, more: NSView, send: NSView,
-        direction: NSUserInterfaceLayoutDirection, sendWidth: CGFloat = ComposerToolbarMetrics.sendSize.width
+        direction: NSUserInterfaceLayoutDirection, sendWidth: CGFloat = ComposerToolbarMetrics.sendSize.width,
+        toolWidths: [ObjectIdentifier: CGFloat] = [:]
     ) {
-        let shown = leadingTools + [more]
-        let places = positions(
-            count: shown.count, groupStarts: [], leading: ComposerToolbarMetrics.leading,
-            ruleGap: 0, width: ComposerToolbarMetrics.cell, gap: ComposerToolbarMetrics.gap)
         let centre = bounds.height - ComposerToolbarMetrics.height / 2
         let side = ComposerToolbarMetrics.cell
-        let cell = CGSize(width: side, height: side)
         let rtl = direction == .rightToLeft
-        for (control, x) in zip(shown, places.cells) {
+        var x = ComposerToolbarMetrics.leading
+        for control in leadingTools + [more] {
+            let cell = CGSize(width: toolWidths[ObjectIdentifier(control)] ?? side, height: side)
             control.frame = frame(x: x, midY: centre, size: cell, width: bounds.width, rtl: rtl)
+            x += cell.width + ComposerToolbarMetrics.gap
         }
         if let add = leadingTools.first {
             addDisc.frame = add.frame
