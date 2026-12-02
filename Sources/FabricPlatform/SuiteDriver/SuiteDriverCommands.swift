@@ -867,7 +867,13 @@ package enum SuiteDriverCommands {
         // or not) are its subviews' superview coordinates, so each subview, front to back, is asked with the point in
         // them; the content view itself takes a point inside it that none of them does.
         let local = content.convert(point, from: nil)
-        let hit = content.subviews.reversed().lazy.compactMap { $0.hitTest(local) }.first
+        let toolbarHit = window.toolbar?.items.lazy.compactMap { item -> NSView? in
+            guard let root = item.view, !root.isHiddenOrHasHiddenAncestor else { return nil }
+            let inside = root.convert(point, from: nil)
+            guard root.bounds.contains(inside) else { return nil }
+            return root.subviews.reversed().lazy.compactMap { $0.hitTest(inside) }.first ?? root
+        }.first
+        let hit = toolbarHit ?? content.subviews.reversed().lazy.compactMap { $0.hitTest(local) }.first
             ?? (content.bounds.contains(local) ? content : nil)
         let path = hit.map { viewPath(from: content, to: $0) } ?? []
         var chain: [[String: Any]] = []
@@ -883,6 +889,7 @@ package enum SuiteDriverCommands {
         let summary: [String: Any] = [
             "window": window.windowNumber, "key": window.isKeyWindow, "active": appActive, "point": [point.x, point.y],
             "hit": hit.map { String(describing: type(of: $0)) } ?? NSNull(), "takesFirstClick": takes,
+            "movesWindow": window.isMovable && hit?.mouseDownCanMoveWindow == true,
             "hitView": hit.map { String(describing: ObjectIdentifier($0)) } ?? NSNull(),
             "hoverOwners": hit.map { hoverOwners(at: point, for: $0, among: path.dropLast().last?.subviews ?? [$0]) } ?? [],
             "delivered": window.isKeyWindow || takes,

@@ -22,12 +22,18 @@ enum MainWindowPlacement {
         let name = MainWindowController.frameAutosaveName
         let hasNativeFrame = window.setFrameUsingName(name)
         window.setFrameAutosaveName(name)
+        let fallback = window.screen ?? NSScreen.main ?? NSScreen.screens.first
         guard let entry = UserDefaults.standard.dictionary(forKey: key),
-              let display = entry["display"] as? String, let screen = NSScreen.screens.first(where: { PlacementScreen.identifier(of: $0) == display }),
+              let display = entry["display"] as? String,
+              let screen = NSScreen.screens.first(where: { PlacementScreen.identifier(of: $0) == display }) ?? fallback,
               let left = entry["left"] as? CGFloat, let top = entry["top"] as? CGFloat,
               let width = entry["width"] as? CGFloat, let height = entry["height"] as? CGFloat,
               [left, top, width, height].allSatisfy(\.isFinite), width > 0, height > 0 else {
-            if !hasNativeFrame { window.center() }
+            if hasNativeFrame, let area = fallback?.visibleFrame {
+                window.setFrame(WindowScreenPlacement.pulledInside(window.frame, area), display: false)
+            } else {
+                window.center()
+            }
             return
         }
         let area = screen.visibleFrame
