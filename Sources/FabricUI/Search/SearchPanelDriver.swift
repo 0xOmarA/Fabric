@@ -162,7 +162,7 @@ package final class SearchPanelDriver {
             }
             self.searchAbilities = supported
             if !self.panel.isHidden {
-                self.show(selection: self.panel.selection)
+                self.show()
             }
         }
     }
@@ -201,7 +201,7 @@ package final class SearchPanelDriver {
         if selectFirst {
             automaticSelection = firstSelection
         }
-        show(selection: selectFirst ? firstSelection : panel.selection)
+        show(selection: selectFirst ? firstSelection : nil)
     }
 
     /// Keeps known matches in place while the new text is being read and drops rows tied to the preceding read.
@@ -243,7 +243,7 @@ package final class SearchPanelDriver {
             return
         }
         inputs.people = Self.merged(knownPeople, lookupPeople)
-        show(selection: panel.selection)
+        show()
     }
 
     /// The lookup's published rows if they answer the panel's current terms.
@@ -360,11 +360,11 @@ package final class SearchPanelDriver {
         }
         inputs.valuePeople = answer.valuePeople
         inputs.valueConversations = answer.valueConversations
-        show(selection: panel.selection)
+        show()
     }
 
-    /// Shows the content of the reading and inputs, keeping `selection` where it still points at something.
-    private func show(selection: SearchPanelSelection) {
+    /// Shows an explicit selection for a new query or preserves the chosen result when its matches change.
+    private func show(selection: SearchPanelSelection? = nil) {
         guard !closedByEscape else {
             return
         }
@@ -380,7 +380,13 @@ package final class SearchPanelDriver {
         inputs.calendar = feeds.calendar
         let content = showsShortcutFilters ? SearchPanelRules.filterList(inputs: inputs)
             : SearchPanelRules.content(reading: reading, inputs: inputs, label: panel.label)
-        var kept: SearchPanelSelection = content == panel.content ? panel.selection : selection
+        var kept = content == panel.content ? panel.selection : selection ?? panel.selection
+        if selection == nil, automaticSelection == nil, case .row(let index) = kept,
+            panel.content.rows.indices.contains(index), content != panel.content
+        {
+            let chosen = SearchPanelRowView.key(of: panel.content.rows[index])
+            kept = content.rows.firstIndex { SearchPanelRowView.key(of: $0) == chosen }.map(SearchPanelSelection.row) ?? .none
+        }
         if jumpsToConversations, let automatic = automaticSelection, kept == automatic,
             let jump = SearchPanelRules.firstConversation(in: content)
         {
@@ -393,7 +399,7 @@ package final class SearchPanelDriver {
 
     /// Rebuilds the visible actions after an account capability check finishes.
     func refreshAvailability() {
-        show(selection: panel.selection)
+        show()
     }
 
     /// Closes the panel and invalidates any pending answer.
@@ -817,7 +823,7 @@ package final class SearchPanelDriver {
         }
         askNumber &+= 1
         inputs.recentSearches.removeAll { $0 == query }
-        show(selection: panel.selection)
+        show()
         tasks.spawn { [weak self] in
             await recents.forget(query)
             guard let self, !Task.isCancelled, !self.panel.isHidden else {
@@ -834,7 +840,7 @@ package final class SearchPanelDriver {
         }
         askNumber &+= 1
         inputs.recentSearches = []
-        show(selection: .none)
+        show(selection: SearchPanelSelection.none)
         tasks.spawn { [weak self] in
             await recents.forgetAll()
             guard let self, !Task.isCancelled, !self.panel.isHidden else {

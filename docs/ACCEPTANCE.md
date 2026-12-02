@@ -213,6 +213,7 @@ happened".
 | H26 | A folded result displays and highlights a match beyond the fold. | `scripts/acceptance.sh --only H26`; needs an unlocked screen. A real window capture compares the marked word in a folded result with the same word highlighted in a short control. |
 | H27 | Search exposes no control for earlier search. | `scripts/acceptance.sh --only H27`; needs an unlocked screen. Reads the suggestions, matching and empty result pages, and Settings › Advanced after verifying each surface has loaded. |
 | H28 | A settled results page stays still for two seconds. | `scripts/acceptance.sh --only H28`; needs an unlocked screen. Uses display frames. Counts AppKit paints of the results document and cards, plus page layout passes, while the query is idle. |
+| H29 | New directory matches preserve the room selected with the keyboard. | Type a shared prefix, arrow to the second recent match before the directory answers, then open it with Return. |
 
 ## I. Performance (counts gate, figures are reported)
 
