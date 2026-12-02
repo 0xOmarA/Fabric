@@ -1298,3 +1298,37 @@ def sidebar_long_names(t):
     for name in names:
         steps.wait_listed(t, app, name)
     capture(app, "sidebar-tail-truncation")
+
+
+@kit.row("V986", "Clicking the text of an Activity card opens its source in both densities", unlocked=True)
+def activity_card_text_click(t):
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    rooms = {}
+    for density in ("Detailed", "Dense"):
+        room = bob.create_room(f"{density} review", invite=[alice.user_id])
+        alice.join(room)
+        rooms[density] = room
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    for density in rooms:
+        steps.wait_listed(t, app, f"{density} review")
+    app.resize(1280, 800)
+    rail = t.wait("Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={rail['path']}")
+
+    for density, room in rooms.items():
+        app.press(f"role=AXRadioButton;exact={density}")
+        body = f"Please review the {density.lower()} notification"
+        send(bob, room, {"msgtype": "m.text", "body": body, "m.mentions": {"user_ids": [alice.user_id]}})
+        row = t.wait(f"the {density} notification", lambda: next(
+            (node for node in feed_rows(app) if body in kit.name_of(node)), None), 20)
+        # The excerpt in Detailed and the sender in Dense, in points from the top-left of the cell.
+        point = (105, 55) if density == "Detailed" else (72, 18)
+        query = f"role=AXButton;id={row['identifier']}"
+        capture(app, f"activity-{density.lower()}-before-text-click")
+        # Command delivers the mouse click to this background test window without taking desktop focus.
+        app.click(query, at=point, modifiers=("command",))
+        t.wait(f"the {density} text click to open its own conversation",
+               lambda: rows_b4_b5.timeline_rows(app, body), 12)
+        capture(app, f"activity-{density.lower()}-after-text-click")

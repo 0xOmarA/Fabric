@@ -5,6 +5,35 @@ import Testing
 /// Activity's notification components retain their state without a session or a frontmost window.
 @MainActor
 struct ActivityFeedTests {
+    @Test(arguments: [ActivityFeedDensity.detailed, .dense])
+    func cardContentSharesTheRowClickTargetWhileButtonsKeepTheirOwn(_ density: ActivityFeedDensity) {
+        // Arrange
+        let host = NSView(frame: CGRect(x: 0, y: 0, width: 800, height: 100))
+        let row = ActivityNotificationRowView()
+        row.frame = host.bounds
+        host.addSubview(row)
+        row.show(.init(id: "mention", sender: "Kai", context: "Mention in Review", preview: "Ready?", time: "09:21",
+                       unread: 1, reason: image("at")), density: density, style: .system,
+                 cleared: false, selecting: false, focused: true) { _ in }
+        row.layoutSubtreeIfNeeded()
+
+        // Act
+        let visible = row.subviews.filter { !$0.isHidden && !$0.frame.isEmpty }
+        let hits = visible.map { view in
+            let point = CGPoint(x: view.frame.midX, y: view.frame.midY)
+            return host.hitTest(row.convert(point, to: host))
+        }
+
+        // Assert
+        for (view, hit) in zip(visible, hits) {
+            if let button = view as? NSButton {
+                #expect(hit === button || hit?.isDescendant(of: button) == true, "Click on \(button.accessibilityLabel() ?? "")")
+            } else {
+                #expect(hit === row, "Click on \(view)")
+            }
+        }
+    }
+
     @Test func checkingARowAndOpeningItsDetailAreSeparateActions() throws {
         // Arrange
         let row = ActivityNotificationRowView()

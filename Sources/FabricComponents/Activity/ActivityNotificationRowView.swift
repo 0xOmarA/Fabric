@@ -59,6 +59,13 @@ package final class ActivityNotificationRowView: NSTableCellView {
 
     package override var isFlipped: Bool { true }
 
+    /// Labels and artwork share the card's click target. Row action buttons keep their native hit areas.
+    package override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        if hit is NSTextField || hit is NSImageView, subviews.contains(hit) { return self }
+        return hit
+    }
+
     private static let denseInlineWidth: CGFloat = 560
     private static let actionWidth: CGFloat = 24
     private static let reasonWidth: CGFloat = 16
