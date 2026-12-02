@@ -273,6 +273,11 @@ package final class PointerCursor {
         guard shape != shown else {
             return
         }
+        apply(shape)
+    }
+
+    /// Answers a native cursor update even if AppKit replaced the last shape this owner set.
+    package func apply(_ shape: PointerShape) {
         shown = shape
         show(shape)
     }

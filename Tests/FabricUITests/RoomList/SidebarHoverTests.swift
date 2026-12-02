@@ -219,7 +219,7 @@ struct SidebarHoverTests {
     }
 
     /// Over a row the pointer is the pointing hand, as over anything a click acts on (Slack shows it over a hovered row);
-    /// moving to another row keeps it without setting it again; onto the capsule, where no row is hovered, it goes back
+    /// moving to another row reasserts it after a native cursor reset; onto the capsule, where no row is hovered, it goes back
     /// to the arrow, and leaving the list sets nothing more.
     @Test func pointingHandWhileARowIsHovered() async throws {
         // Arrange
@@ -234,6 +234,7 @@ struct SidebarHoverTests {
 
         // Act
         pointer.move(to: CGPoint(x: 60, y: shown.minY + shown.height * 0.6))
+        list.table.didTrackClick()
         pointer.move(to: CGPoint(x: 60, y: shown.minY + shown.height * 0.4))
         pointer.move(to: CGPoint(x: capsule.midX, y: capsule.midY))
         pointer.leave()
@@ -241,7 +242,7 @@ struct SidebarHoverTests {
         await store.release()
 
         // Assert
-        #expect(shapes == [.pointingHand, .arrow], "\(shapes)")
+        #expect(shapes == [.pointingHand, .pointingHand, .pointingHand, .arrow], "\(shapes)")
     }
 }
 

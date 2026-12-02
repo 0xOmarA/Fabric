@@ -19,7 +19,7 @@ internal import Foundation
 /// | `pressed-menu <pid>` | in-app only: what the last `press-pick` led to: one JSON line (control, item, the menu's titles) once the item was performed; status 3 while no menu came yet; 4 when the item was missing or disabled, no menu came within 5 s, or a menu began tracking past the catch |
 /// | `watch-menu <pid> <item> <control>` | in-app only: prepares the same menu capture before a real click on a view without an accessibility press, such as a drawn link. Read the result with `pressed-menu`. |
 /// | `keys <pid> <query> <key>...` | in-app only: the element's view (the text view it is, the control whose cell it is) takes its window's keyboard, then each key is pressed in order, handed to that window in process (`SuiteKeys`), never posted to the session: `text:<characters>` types each character; `[shift+][cmd+][opt+][ctrl+]<key>` presses one key (return, tab, backspace, escape, space, left, right, up, down, home, end, pageup, pagedown, or one character), a key with Command as a key equivalent (the window's views, then the copy's own menu bar item, no menu shown); one line per key with what took it, then the first responder; 4 at the first key equivalent nothing takes, 64 on a key it cannot read |
-/// | `row-input <pid> <query> <inspect\|swipe\|click> [distance or title]` | in-app only: a conversation row’s window-local title and action frames, or the wheel phases or native button release that change them. No input is posted and the window stays in the background. |
+/// | `row-input <pid> <query> <inspect\|cursor\|swipe\|click> [distance or title]` | in-app only: a conversation row’s cursor, window-local title and action frames, or the wheel phases or native button release that change them. No input is posted and the window stays in the background. |
 /// | `first-click <pid> <query> [x,y]` | in-app only: what a first click there meets, for a point in the element (its middle, or x,y from its top left): a summary line (the window, whether it is key, whether the app is active, the view the window's own hit test finds, whether that view takes a first click, so whether AppKit delivers a mouse-down to it in a window that is not key), then one line per view from it up through its superviews to the first row or control (class, whether it takes the first click, frame in the window) |
 /// | `marks <pid> <query>` | in-app only: the text of every text field among the element's view and its descendants, one JSON line each with its runs drawn with a background colour (a search result's marks): start, length and text (`SuiteDrawnState.marks`) |
 /// | `drawn <pid> <query>` | in-app only: what the element's view draws, read from its layers, never from pixels (`SuiteDrawnState`): one JSON line with the view's class, bounds, whether it is hidden, its layer's background colour (sRGB components, or null), its image's size, each direct sublayer's class, frame, whether it is hidden, its background colour and, for a shape layer, its fill and stroke colours and its path's bounding box, and each descendant view's class, screen frame from the top left, whether it is hidden, and its layer's background and border |
@@ -762,6 +762,11 @@ package enum SuiteDriverCommands {
                   swipeRow(at: point, in: window, distance: distance) else { return usage("row-input") }
         case "inspect":
             break
+        case "cursor":
+            guard let cursor = rowCursor(at: point, on: view, in: window) else {
+                return Outcome(answer: .failed(3, "no cursor update handler at the row"), then: nil)
+            }
+            return Outcome(answer: .done(json(["cursor": cursor]) + "\n"), then: nil)
         case "click":
             guard let title = args.dropFirst(2).first, let button = row.suiteSwipeButtons.first(where: { $0.title == title }) else {
                 return Outcome(answer: .failed(3, "the exposed row has no matching button"), then: nil)

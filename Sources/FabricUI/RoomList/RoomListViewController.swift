@@ -278,7 +278,15 @@ package final class RoomListViewController: NSViewController, FrameClient {
             case nil: .none
             }
         }
-        hover.changed = { [weak self] _, _ in self?.showHover() }
+        hover.changed = { [weak self] _, _ in
+            self?.updateRowCursor()
+            self?.showHover()
+        }
+        table.didTrackClick = { [weak self] in
+            guard let self else { return }
+            hover.recompute(.move)
+            updateRowCursor()
+        }
         scrollView.show(table, endInset: SidebarViewportLayout.endInset)
         scrollView.contentView.postsBoundsChangedNotifications = true
         table.useConversationAppearance()
@@ -384,7 +392,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         if let tracking {
             scrollView.removeTrackingArea(tracking)
         }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .cursorUpdate, .activeAlways, .inVisibleRect], owner: self)
         scrollView.addTrackingArea(area)
         tracking = area
         hover.install(on: scrollView)
@@ -580,6 +588,15 @@ package final class RoomListViewController: NSViewController, FrameClient {
         model.setUnreadRows(needsUnreadRows)
         header.show(headerContent)
         view.needsLayout = true
+    }
+
+    /// AppKit can restore its arrow during selection while the same room is still hovered.
+    package override func cursorUpdate(with event: NSEvent) {
+        if hoverRow(at: event.locationInWindow) != nil {
+            pointerCursor.apply(.pointingHand)
+        } else {
+            pointerCursor.leave()
+        }
     }
 
     /// The pointer entered the list.
@@ -1346,13 +1363,17 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return SidebarSectionHeaderView.face(of: table.rect(ofRow: index), first: header.first).contains(point)
     }
 
-    /// Shows the hover look on the loaded row the hover is on and on no other, and the pointing hand while one is.
-    private func showHover() {
+    /// Reclaims the hand when the pointer crosses rows or native click tracking ends on a room.
+    private func updateRowCursor() {
         if hover.current == nil {
             pointerCursor.leave()
         } else {
-            pointerCursor.follow(.pointingHand)
+            pointerCursor.apply(.pointingHand)
         }
+    }
+
+    /// Applies the hover highlight to the row under the pointer.
+    private func showHover() {
         table.enumerateAvailableRowViews { view, index in
             (view as? any HoverLook)?.showHover(rows.indices.contains(index) && rows[index].id == hover.current)
         }

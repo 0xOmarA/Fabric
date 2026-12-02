@@ -184,7 +184,11 @@ open class SidebarListTable: NSTableView {
     public override func mouseDown(with event: NSEvent) {
         notePointerPress()
         super.mouseDown(with: event)
+        didTrackClick()
     }
+
+    /// Lets the host restore the row cursor after native selection or dragging ends.
+    package var didTrackClick: () -> Void = {}
 
     /// A pointer press reached the list: until the next key it takes, its focus draws no keyboard ring.
     package func notePointerPress() {

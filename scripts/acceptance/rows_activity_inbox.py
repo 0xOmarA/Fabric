@@ -1394,3 +1394,35 @@ def activity_close_detail(t):
                 for node in feed_rows(app)) and not app.find(role="AXButton", exact=close_name, quick=True), 15)
             t.check(search_frame() == resting, "closing the detail keeps the search field in place")
         capture(app, f"activity-closed-{width}")
+
+
+@kit.row("V988", "The sidebar keeps its pointing hand over a selected channel and the next channel", unlocked=True)
+def sidebar_channel_cursor(t):
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    names = ("Cursor one", "Cursor two")
+    for name in names:
+        room = bob.create_room(name, invite=[alice.user_id])
+        alice.join(room)
+        bob.send_text(room, f"Welcome to {name}")
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    for name in names:
+        steps.wait_listed(t, app, name)
+    app.resize(1280, 800)
+
+    def check_cursor(name):
+        query = f"role=AXCell;label={name}"
+        result = app.in_app_step("row-input", query, f"read the cursor over {name}", "cursor")
+        t.check(json.loads(result.stdout)["cursor"] == "pointingHand", f"{name} restores the pointing hand")
+
+    app.select(f"role=AXCell;label={names[1]}")
+    steps.wait_open(t, app, names[1])
+    app.hover(f"role=AXCell;label={names[0]}")
+    check_cursor(names[0])
+    app.click(f"role=AXCell;label={names[0]}")
+    steps.wait_open(t, app, names[0])
+    check_cursor(names[0])
+    app.hover(f"role=AXCell;label={names[1]}")
+    check_cursor(names[1])
+    capture(app, "sidebar-channel-after-click")

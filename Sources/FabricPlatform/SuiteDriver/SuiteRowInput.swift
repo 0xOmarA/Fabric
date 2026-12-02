@@ -79,6 +79,22 @@ extension SuiteDriverCommands {
         ]
     }
 
+    /// Asks the visible sidebar's installed cursor handler after a native arrow reset in the test process.
+    /// The test keeps its window in the background and restores the previous cursor before returning.
+    static func rowCursor(at point: CGPoint, on view: NSView, in window: NSWindow) -> String? {
+        guard let scroll = view.enclosingScrollView,
+              let area = scroll.trackingAreas.first(where: { $0.options.contains(.cursorUpdate) && $0.owner is NSViewController }),
+              let responder = area.owner as? NSResponder,
+              let event = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [], timestamp: 0,
+                                             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)
+        else { return nil }
+        let previous = NSCursor.current
+        defer { previous.set() }
+        NSCursor.arrow.set()
+        responder.cursorUpdate(with: event)
+        return NSCursor.current == .pointingHand ? "pointingHand" : "other"
+    }
+
     /// Converts an AppKit window rectangle to the driver's plain JSON number list.
     private static func rowInputBox(_ rect: CGRect) -> [Double] {
         [rect.minX, rect.minY, rect.width, rect.height].map(Double.init)
