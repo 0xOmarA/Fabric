@@ -129,14 +129,19 @@ struct InvitationBarRenders {
         // Arrange
         let folder = try DesignRenders.folder(named: "invitation-bar")
         let removedBy = try UserId("@sam:example.org")
-        let held: [(state: String, standing: RoomStanding, words: [String])] = [
+        let successor = try RoomId("!new-book-club:example.org")
+        let held: [(state: String, pane: PaneStanding, words: [String])] = [
             (
                 "held-room-removed-may-rejoin",
-                .left(DepartureLine(departure: .removed(by: removedBy, reason: UserText("Off topic")), removerName: UserText("Sam Taylor")), reentry: .rejoin),
+                RoomStandingBar.content(of: .left(
+                    DepartureLine(departure: .removed(by: removedBy, reason: UserText("Off topic")), removerName: UserText("Sam Taylor")),
+                    reentry: .rejoin)),
                 ["Sam Taylor", "Off topic", "Rejoin"]
             ),
-            ("held-room-replaced", .replaced(ReplacedRoom(successor: try RoomId("!new-book-club:example.org"), joined: true)),
-             [L10n.standingReplacedLine(), L10n.standingGoToNewRoom()]),
+            ("held-room-replaced", RoomStandingBar.replacedContent(offering: .open(successor)),
+             [successor.rawValue, L10n.standingGoToNewRoom()]),
+            ("held-room-successor-unavailable", RoomStandingBar.replacedContent(offering: .some(.none)),
+             ["The new room is unavailable."]),
         ]
 
         // Act
@@ -147,9 +152,9 @@ struct InvitationBarRenders {
             var outputs: [(RenderOutput, [String], CGFloat)] = []
             for appearance in RenderSet.a.appearances {
                 try await ShellRenders.appear(appearance, in: scene)
-                for (state, standing, words) in held {
+                for (state, pane, words) in held {
                     await scene.rest()
-                    window.pane.showStanding(RoomStandingBar.content(of: standing))
+                    window.pane.showStanding(pane)
                     let key = try RenderKey(surface: "s15", state: state, appearance: appearance)
                     let output = try WindowRenderer.render(try #require(window.window), RenderRequest(key: key), into: folder)
                     outputs.append((output, words, window.pane.standingBar?.frame.height ?? 0))
@@ -159,7 +164,7 @@ struct InvitationBarRenders {
         }
 
         // Assert
-        #expect(run.value.count == 4)
+        #expect(run.value.count == held.count * RenderSet.a.appearances.count)
         for (output, words, height) in run.value {
             let lines = RenderedText.texts(in: output.sidecar)
             for word in words {

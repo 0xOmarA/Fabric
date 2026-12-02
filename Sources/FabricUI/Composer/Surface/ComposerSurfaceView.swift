@@ -307,6 +307,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         replyRow.close.target = self
         replyRow.close.action = #selector(cancelReply(_:))
+        pollQuestionLabel.identifier = NSUserInterfaceItemIdentifier("fabric.part.poll-question-label")
         pollRow.close.target = self
         pollRow.close.action = #selector(cancelPoll(_:))
         pollRow.choiceChanged = { [weak self] index, text in self?.composer?.setPollChoice(index, text) }

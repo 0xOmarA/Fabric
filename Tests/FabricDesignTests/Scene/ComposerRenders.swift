@@ -188,7 +188,9 @@ struct ComposerRenders {
             #expect(window.contains(header.frame) && window.contains(choices.frame))
             #expect(window.contains(cancel.frame) && window.contains(send.frame))
             #expect((32..<108).contains(choices.frame.height))
-            #expect(send.frame.y - header.frame.maxY >= 22)
+            let question = try #require(sidecar.views.first { $0.identifier == "fabric.part.poll-question-label" && $0.visibility == .shown })
+            #expect(header.frame.y - question.frame.maxY >= 22)
+            #expect(send.frame.y >= header.frame.maxY)
             #expect(render.tinted)
             #expect(RenderedTranscript.drawn(in: sidecar).contains { $0.contains("Which day works for the crit?") })
         }
@@ -386,47 +388,29 @@ struct ComposerRenders {
             eventNumber: 0, clickCount: 0, pressure: 0))
     }
 
-    /// Row 17's paced upload held at 40 percent (DESIGN.md 5.2): Slack's upload pill reads "Uploading" with the file's
-    /// name and the percentage the transfer board counts, centred above the box with its bottom 14 pt above the box's top,
-    /// in light and dark; the box keeps its height.
+    /// A visible file provides the single progress readout while its upload is held at 40 percent.
     @Test func composerRendersTheUploadRow() async throws {
-        // Arrange
         let folder = try DesignRenders.folder(named: "composer")
-
-        // Act
         let run = try await DesignScene.run(seeding: CorpusRecipe(parts: [.row(.delays)], entering: false)) { scene, corpus in
             let entry = try await corpus.enter(.pacedUpload)
             let window = try #require(scene.composition.window)
-            try await scene.settle("the upload row") { (window.pane.composerSurface.uploads?.fraction ?? 0) > 0 }
-            var outputs: [ComposerRender] = []
+            try await scene.settle("the upload row") {
+                ComposerUploads(items: window.pane.timeline.displayed)?.percentage == "40%"
+            }
+            var outputs: [RenderOutput] = []
             for appearance in RenderSet.a.appearances {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s11", state: "upload", appearance: appearance)
-                let output = try await scene.render(RenderRequest(key: key), of: entry.window, into: folder)
-                outputs.append(ComposerRender(state: "upload", output: output, tinted: window.pane.composerSurface.sendButton.isTinted))
+                outputs.append(try await scene.render(RenderRequest(key: key), of: entry.window, into: folder))
             }
-            let uploads = window.pane.composerSurface.uploads
-            _ = try DesignAudits.write(outputs.map(\.output), surface: "s11-upload", context: .other, into: folder)
             try await entry.withdraw()
-            return (outputs, uploads)
+            return outputs
         }
-
-        // Assert
-        let (renders, uploads) = run.value
-        #expect(uploads?.percentage == "40%")
-        #expect(uploads.map { $0.label.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }.hasPrefix("Uploading ") } == true)
-        #expect(renders.count == 2)
-        for render in renders {
-            let shown = render.output.sidecar.views.filter { $0.visibility == .shown }
-            let glass = try #require(shown.first { $0.part == .composer }, "\(render.output.sidecar.render)")
-            let pill = try #require(shown.first { $0.identifier == "fabric.part.composer-upload" }, "\(render.output.sidecar.render)")
-            let pillBottom: Double = pill.frame.y + pill.frame.height
-            let pillCentre: Double = pill.frame.x + pill.frame.width / 2
-            let glassCentre: Double = glass.frame.x + glass.frame.width / 2
-            #expect(glass.frame.height == 118, "\(render.output.sidecar.render)")
-            #expect(pill.frame.height == 28 && abs(pillBottom - (glass.frame.y - 14)) < 0.5, "\(pill.frame) over \(glass.frame)")
-            #expect(abs(pillCentre - glassCentre) <= 1, "\(pill.frame) over \(glass.frame)")
-            let drawn = RenderedTranscript.drawn(in: render.output.sidecar)
+        #expect(run.value.count == 2)
+        for output in run.value {
+            let shown = output.sidecar.views.filter { $0.visibility == .shown }
+            #expect(!shown.contains { $0.identifier == "fabric.part.composer-upload" })
+            let drawn = RenderedTranscript.drawn(in: output.sidecar)
             #expect(drawn.contains { $0.contains("40%") }, "\(drawn)")
         }
     }
@@ -746,7 +730,9 @@ struct ComposerRenders {
                 if choices.frame.y - header.frame.y != 36 || choices.frame.height < 32 || choices.frame.height >= 754 {
                     problems.append("unbounded or clipped choice viewport \(choices.frame)")
                 }
-                if send.frame.y - header.frame.maxY < 22 { problems.append("no room for one full question line") }
+                let question = sidecar.views.first { $0.identifier == "fabric.part.poll-question-label" && $0.visibility == .shown }
+                if question.map({ header.frame.y - $0.frame.maxY >= 22 }) != true { problems.append("no room for one full question line") }
+                if send.frame.y < header.frame.maxY { problems.append("Send overlaps the choices") }
             } else {
                 problems.append("missing poll header, choice viewport or Send")
             }
