@@ -134,6 +134,7 @@ struct UpdateInstallation: Sendable {
     func userStage() throws -> UUID {
         guard mayCoordinate else { throw UpdateProblem.protectedLocation }
         try validateDirectories()
+        try verifySwapSupport()
         let id = UUID()
         try UpdateFiles.makePrivateDirectory(stageDirectory(id))
         return id
@@ -237,6 +238,19 @@ struct UpdateInstallation: Sendable {
               try FileIdentity(file: runtimeLock) == readerIdentity else { throw UpdateProblem.protectedLocation }
         var info = stat()
         guard unsafe lstat(control.path, &info) == 0, info.st_mode & 0o022 == 0 else { throw UpdateProblem.protectedLocation }
+    }
+
+    /// Detect a filesystem that cannot exchange directories while both roles can still work.
+    private func verifySwapSupport() throws {
+        let first = control.appending(path: ".swap-probe-\(UUID().uuidString)")
+        let second = control.appending(path: ".swap-probe-\(UUID().uuidString)")
+        try UpdateFiles.makePrivateDirectory(first)
+        defer { try? FileManager.default.removeItem(at: first) }
+        try UpdateFiles.makePrivateDirectory(second)
+        defer { try? FileManager.default.removeItem(at: second) }
+        guard unsafe renamex_np(first.path, second.path, UInt32(RENAME_SWAP)) == 0 else {
+            throw UpdateProblem.protectedLocation
+        }
     }
 
     private static func supportsLocalExchange(_ parent: URL) -> Bool {

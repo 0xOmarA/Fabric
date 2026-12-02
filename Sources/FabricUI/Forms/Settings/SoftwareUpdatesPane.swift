@@ -35,6 +35,9 @@ struct SoftwareUpdatesPane: View {
                     }
                 }
                 status
+                if case .available = snapshot.status, !snapshot.canInstall {
+                    detail(L10n.updatesUnavailableBuild())
+                }
                 if let last = snapshot.lastSuccess {
                     detail(L10n.updatesLastCheck(date: date(last)))
                 } else if snapshot.status != .firstCheck || !snapshot.preferences.checks {
@@ -145,6 +148,9 @@ struct SoftwareUpdatesPane: View {
         case .available(let offer):
             Button(L10n.updatesOpenStable()) { open(offer.notesURL) }.buttonStyle(PrefsButtonStyle())
             notesButton(offer)
+        case .waiting(let offer, .network):
+            Button(L10n.updatesDownloadNow()) { confirmInstall = true }.buttonStyle(PrefsButtonStyle(.primary))
+            notesButton(offer)
         case .ready(let offer), .waiting(let offer, _):
             Button(L10n.updatesRestartNow()) { install(offer.identity) }.buttonStyle(PrefsButtonStyle(.primary))
             Button(L10n.updatesRemindTomorrow()) { perform { try await $0.snooze(offer.identity) } }.buttonStyle(PrefsButtonStyle())
@@ -155,6 +161,11 @@ struct SoftwareUpdatesPane: View {
             EmptyView()
         case .failed(.managed):
             EmptyView()
+        case .failed(.couldNotVerify) where snapshot.canInstall:
+            if let offer = snapshot.offer {
+                Button(L10n.updatesDownloadAndInstall()) { confirmInstall = true }.buttonStyle(PrefsButtonStyle(.primary))
+                notesButton(offer)
+            }
         case .failed(.protectedLocation), .failed(.moveToApplications), .failed(.anotherCopy):
             Button(L10n.updatesOpenStable()) { open(GitHubLatestRelease.stableDownloadURL) }.buttonStyle(PrefsButtonStyle())
         default:

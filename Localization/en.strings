@@ -8759,3 +8759,5 @@
 "updatesWaitingPower" = "Waiting for sufficient power.";
 /* Installation cannot be safely recovered automatically. */
 "updatesRepair" = "Fabric needs attention before it can update.";
+/* Override an unmetered network deferral for this download. */
+"updatesDownloadNow" = "Download Now";

@@ -74,8 +74,8 @@ actor UpdateDelivery: UpdateDelivering {
         let fresh = Mutex<TimeInterval?>(nil)
         do {
             try await exchange.install(id: ready.stage, offer: offer, manual: manual, revalidate: {
-                try await self.revalidate(offer)
-                fresh.withLock { $0 = self.clock.uptime() }
+                let authorizedAt = try await self.revalidate(offer)
+                fresh.withLock { $0 = authorizedAt }
             }, commit: { journal, perform in
                 try self.store.locked {
                     let now = self.clock.uptime()
@@ -102,7 +102,7 @@ actor UpdateDelivery: UpdateDelivering {
     }
 
     /// No network may reauthorize a withdrawn, changed or inaccessible offer.
-    private func revalidate(_ offer: UpdateOffer) async throws {
+    private func revalidate(_ offer: UpdateOffer) async throws -> TimeInterval {
         let cache = try store.locked { try store.observation().cache }
         let latest: LatestUpdate
         let representation: LatestResponse
@@ -116,12 +116,14 @@ actor UpdateDelivery: UpdateDelivering {
             }
             throw error
         }
+        let receivedAt = clock.uptime()
         try store.locked {
             var observation = try store.observation()
             observation.recordSuccess(latest, response: representation, clock: clock)
             try store.save(observation)
         }
         guard latest.offer?.identity == offer.identity else { throw UpdateProblem.invalidRelease }
+        return receivedAt
     }
 
     private struct Permit: Sendable {

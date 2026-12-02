@@ -59,6 +59,24 @@ struct SoftwareUpdateDeliveryTests {
         #expect(try fixture.bundle.installation.journal()?.phase == .aborted)
     }
 
+    @Test func twoFailedBootstrapsSuppressAutomaticRetryButManualRetryCanInstall() async throws {
+        let probe = FixtureBootstrap()
+        let fixture = try DeliveryFixture(probe: { _, _ in try await probe.run() })
+        await fixture.coordinator.checkNow()
+        await fixture.coordinator.tick(role: .worker)
+        await fixture.coordinator.tick(role: .worker)
+        #expect(await probe.count == 2)
+        #expect(await fixture.fetcher.count == 1)
+        #expect(await fixture.coordinator.snapshot().status == .failed(.couldNotVerify))
+        #expect(try fixture.bundle.validator.validate(fixture.bundle.installation.target) == fixture.bundle.old)
+        let offered = await fixture.coordinator.snapshot().offer
+        let offer = try #require(offered)
+        await probe.allow()
+        try await fixture.coordinator.installOnce(offer.identity)
+        #expect(await probe.count == 3)
+        #expect(try fixture.bundle.validator.validate(fixture.bundle.installation.target) == fixture.bundle.new)
+    }
+
     @Test func fixtureValidationRejectsWrongBuildAndAnExternalLink() async throws {
         let fixture = try DeliveryFixture()
         let staged = fixture.bundle.installation.stagedApp(fixture.bundle.stage)
@@ -83,7 +101,7 @@ private struct DeliveryFixture {
     let lookup = ReleaseFixtureSource()
     let fetcher = FixtureUpdateFetcher()
 
-    init(window: UpdateWindowIntent = .quit) throws {
+    init(window: UpdateWindowIntent = .quit, probe: @escaping UpdateExchange.Probe = { _, _ in }) throws {
         let fixture = try ExchangeFixture(window: window)
         bundle = fixture
         let root = try TestScratch.newFolder(named: "device-updater")
@@ -91,7 +109,7 @@ private struct DeliveryFixture {
         let clock = UpdateTestClock().clock
         let mounted = FixtureDiskImage(app: fixture.installation.stagedApp(fixture.stage))
         let stage = UpdateStaging(installation: fixture.installation, images: mounted, validator: fixture.validator)
-        let engine = fixture.engine { _, _ in }
+        let engine = fixture.engine(probe: probe)
         let delivery = UpdateDelivery(store: store, source: lookup, staging: stage, exchange: engine, fetcher: fetcher,
                                       installed: ReleaseFixture.installed, architecture: .arm64, clock: clock,
                                       unmetered: { true })
@@ -118,5 +136,18 @@ private actor FixtureUpdateFetcher: UpdateFetching {
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         try progress(Int64(ReleaseFixture.bytes.count))
         return url
+    }
+}
+
+
+private actor FixtureBootstrap {
+    private(set) var count = 0
+    private var allowed = false
+
+    func allow() { allowed = true }
+
+    func run() throws {
+        count += 1
+        if !allowed { throw UpdateProblem.couldNotVerify }
     }
 }

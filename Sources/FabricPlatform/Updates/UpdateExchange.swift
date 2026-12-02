@@ -1,3 +1,4 @@
+internal import FabricRuntime
 internal import Foundation
 
 /// The exchange and recovery engine. The fixture runtime can rehearse every journal transition without account data.
@@ -40,7 +41,8 @@ struct UpdateExchange: Sendable {
                 throw UpdateProblem.busy
             }
             try await revalidate()
-            guard !Task.isCancelled, await runtime.readyToExchange(id),
+            guard !Task.isCancelled,
+                  try await withDeadline(seconds: 30, operation: { await runtime.readyToExchange(id) }),
                   let gate = try installation.exclusive() else { throw UpdateProblem.busy }
             defer { withExtendedLifetime(gate) {} }
             guard try validator.validate(installation.target) == old, try validator.validate(installation.stagedApp(id)) == new
@@ -119,6 +121,11 @@ struct UpdateExchange: Sendable {
 
     private func bootstrapOrRollBack(_ saved: UpdateInstallJournal) async throws -> UpdateInstallJournal {
         var journal = saved
+        guard try layout(journal) == .swapped else {
+            journal.phase = .repair
+            try installation.save(journal)
+            throw UpdateProblem.needsRepair
+        }
         let expected = journal.new
         do {
             try await withDeadline(seconds: 30) { try await probe(installation.target, expected) }
@@ -167,7 +174,16 @@ struct UpdateExchange: Sendable {
 
     private func withDeadline<T: Sendable>(seconds: Int, operation: @escaping @Sendable () async throws -> T) async throws -> T {
         try await withThrowingTaskGroup(of: T.self) { group in
-            group.addTask { try await operation() }
+            group.addTask {
+                let bounded = await AbandonableWork.run("softwareUpdates.phase", {
+                    do { return Result<T, any Error>.success(try await operation()) }
+                    catch { return .failure(error) }
+                }, disposingLate: { _ in })
+                switch bounded {
+                case .finished(let value): return try value.get()
+                case .abandoned: throw CancellationError()
+                }
+            }
             group.addTask {
                 try await clock.sleep(.seconds(seconds))
                 throw UpdateProblem.busy

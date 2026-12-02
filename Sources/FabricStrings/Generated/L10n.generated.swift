@@ -8295,6 +8295,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Installation cannot be safely recovered automatically.
     case updatesRepair
 
+    /// Override an unmetered network deferral for this download.
+    case updatesDownloadNow
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -20275,6 +20278,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .updatesRepair:
             return L10nTemplate(segments: [
                 .literal("Fabric needs attention before it can update."),
+            ])
+        case .updatesDownloadNow:
+            return L10nTemplate(segments: [
+                .literal("Download Now"),
             ])
         }
     }
@@ -43586,5 +43593,13 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func updatesRepair(resolver: L10nResolver = .main) -> String {
         resolver.render(.updatesRepair, arguments: [])
+    }
+
+    /// Override an unmetered network deferral for this download.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesDownloadNow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesDownloadNow, arguments: [])
     }
 }
