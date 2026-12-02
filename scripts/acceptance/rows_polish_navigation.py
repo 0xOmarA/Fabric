@@ -1,0 +1,141 @@
+"""Reading positions across a quote jump, a search landing and a responsive thread layout."""
+import datetime
+import json
+import time
+from types import SimpleNamespace
+
+import backends
+import kit
+import rows_h as search
+import steps
+from rows_activity_inbox import capture, send
+from rows_b40 import drawn_rows
+from rows_d8 import Proxy
+from rows_polish_conversation import editor, message_action, open_garden
+
+
+def visible(app, event):
+    for row in drawn_rows(app):
+        if row.get("event") == event and row.get("shown") and row.get("viewport"):
+            return row
+    return None
+
+
+def offset(row):
+    _, y, _, h = row["frame"]
+    _, vy, _, vh = row["viewport"]
+    return vy + vh - y - h
+
+
+def scroll_area(app, thread=False):
+    tree = app.tree(40)
+    tables = [n for n in tree if n["role"] == "AXTable" and kit.name_of(n).startswith("Messages")]
+    table = tables[-1 if thread else 0]
+    area = next(n for n in reversed(tree) if n["role"] == "AXScrollArea" and table["path"].startswith(n["path"] + "/"))
+    return "path=" + area["path"]
+
+
+@kit.row("UX71", "Back restores the pressed reply's exact reading line after an older quote is opened", unlocked=True)
+def return_from_original(t):
+    app, _, room, (sam,) = open_garden(t, people=("Sam",))
+    app.resize(960, 570)
+    original = sam.send_text(room, "Check the readings on the greenhouse wall.")
+    for i in range(80): sam.send_text(room, f"Morning observations, bed {i + 1}")
+    words = "Confirmed the greenhouse wall readings."
+    reply = send(sam, room, {"msgtype": "m.text", "body": words, "m.relates_to": {"m.in_reply_to": {"event_id": original}}})
+    for i in range(9): sam.send_text(room, f"Afternoon observations, bed {i + 1}")
+    t.wait("the afternoon entries arrive", lambda: any("Afternoon observations" in kit.name_of(n) for n in app.tree(35)), 20)
+    app.ax("keys", "role=AXTable;label=Messages", "cmd+down", backend=backends.IN_APP)
+    area = scroll_area(app)
+    def reach_reply():
+        row = visible(app, reply)
+        if row and 10 < offset(row) < row["viewport"][3] - row["frame"][3]: return row
+        app.scroll(area, by=-90 if not row else (28 if offset(row) > 10 else -28))
+    before = t.wait("the reply above the live end is completely on screen", reach_reply, 20)
+    top = offset(before)
+    capture(app, "reading-at-reply")
+    message_action(t, app, words, "Show Original")
+    t.wait("the older original actually enters view", lambda: visible(app, original), 20)
+    capture(app, "reading-quoted-original")
+    app.press("id=fabric.toolbar.back")
+    row = t.wait("the same reply returns to its reading line", lambda: (r := visible(app, reply)) and abs(offset(r) - top) <= 1 and r, 20)
+    t.note(f"Reply {reply} started {top} pt below the viewport top and returned at {offset(row)} pt")
+    capture(app, "reading-back-at-reply")
+
+
+@kit.row("UX87", "Widening and narrowing a long thread retains the same reply and keyboard responder", unlocked=True)
+def compact_thread(t):
+    from rows_b6 import reply_in_thread
+    from rows_b43 import in_thread
+    app, _, room, (sam,) = open_garden(t, people=("Sam",))
+    root = sam.send_text(room, "Propagation journal")
+    replies = [send(sam, room, in_thread(root, f"Bench reading {i + 1:02} at noon")) for i in range(64)]
+    app.resize(472, 640)
+    reply_in_thread(t, app, "Propagation journal")
+    t.wait("the complete thread opens", lambda: visible(app, replies[-1]), 25)
+    field = "role=AXTextArea;label=Reply"
+    app.ax("keys", field, "text:Review the records", backend=backends.IN_APP)
+    area = scroll_area(app, thread=True)
+    def midway():
+        for row in drawn_rows(app):
+            if row.get("event") in replies[24:40] and row.get("shown") and 30 < offset(row) < 200:
+                return row
+        app.scroll(area, by=-4, times=2)
+    mid = t.wait("a middle reply in the thread", midway, 30)
+    anchor, baseline = mid["event"], offset(mid)
+    for index, width in enumerate((472, 1180, 472)):
+        app.resize(width, 640)
+        time.sleep(0.5)
+        row = visible(app, anchor)
+        capture(app, "reading-thread-" + str(width) + ("-return" if index == 2 else ""))
+        t.check(row is not None and abs(offset(row) - baseline) <= 1, f"at {width} pt {anchor} stays at {baseline} pt, observed {offset(row) if row else 'off screen'}")
+        state = editor(app, field, "state")
+        t.check(state["focused"] and state["text"] == "Review the records", "the thread composer still has the keyboard and its unsent draft")
+
+
+@kit.row("UX64", "Search shows the first matching line at the start of history and beside a day boundary", unlocked=True)
+def search_landings(t):
+    import search_switch
+    class DatedEvents(Proxy):
+        def rewrite(self, method, bare, data):
+            data = super().rewrite(method, bare, data)
+            if not data.startswith((b"{", b"[")): return data
+            root = json.loads(data)
+            def date_events(value):
+                if isinstance(value, list):
+                    for child in value: date_events(child)
+                elif isinstance(value, dict):
+                    body = (value.get("content") or {}).get("body", "") if isinstance(value.get("content"), dict) else ""
+                    if " from the orchard beds, entry " in str(body) and value.get("event_id"):
+                        value["origin_server_ts"] = yesterday + (int(body.rsplit(" ", 1)[1]) - 1) * 15000
+                    for child in value.values(): date_events(child)
+            date_events(root)
+            return json.dumps(root, separators=(",", ":")).encode()
+    server = t.server()
+    alice, sam = server.register("alice"), server.register("sam")
+    room = sam.create_room("Orchard log", invite=[alice.user_id])
+    alice.join(room)
+    hits, dates = [], {}
+    yesterday = int((datetime.datetime.now().astimezone().replace(hour=23, minute=56, second=0) - datetime.timedelta(days=1)).timestamp() * 1000)
+    proxy = DatedEvents(t, server.port, t.instance.port_base + 7)
+    app = t.launch(agent=False)
+    steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
+    app.resize(960, 480)
+    steps.wait_listed(t, app, "Orchard log")
+    app.select("role=AXCell;label=Orchard log")
+    for i in range(30):
+        word = {0: "seedinventory", 16: "morningreview"}.get(i)
+        event = sam.send_text(room, f"{word or 'Observations'} from the orchard beds, entry {i+1}")
+        dates[event] = yesterday + i * 15000
+        if word: hits.append((word, event))
+    t.wait("the latest orchard entry reaches Fabric", lambda: any("entry 30" in kit.name_of(n) for n in app.tree(40)), 20)
+    for word, event in hits:
+        search_switch.wait_until_the_file_answers(t, app, word)
+        search.open_results(t, app, word)
+        search.hits(t, app, word, 25)
+        app.menu("Edit/Find/Find Next")
+        row = t.wait("the source row at " + word, lambda: visible(app, event), 20)
+        capture(app, "short-search-" + word)
+        top = offset(row)
+        t.check(top >= 0 and top + min(row["frame"][3], 45) <= row["viewport"][3], f"the name and match are fully inside the reading viewport at {top} pt")
+        app.press("id=fabric.toolbar.back")

@@ -698,6 +698,7 @@ extension TimelineViewController {
             return
         }
         if case .showOriginal(let event) = interaction, TimelineItem.contains(row: .item(.event(event)), in: displayed) {
+            willFollowOriginal(event, model.key)
             showOriginal(event)
             return
         }

@@ -353,6 +353,7 @@ package enum SuiteRows {
             "window": window.windowNumber, "lines": state.lines.map { part(text: $0) }, "marks": state.marks.map { part(shape: $0) },
             "parts": state.parts.map { part(named: $0) },
         ]
+        read["viewport"] = clipFrame.map(rounded)
         read["room"] = state.room
         read["thread"] = state.thread
         read["event"] = state.event

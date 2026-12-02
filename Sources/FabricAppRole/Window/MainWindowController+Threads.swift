@@ -17,6 +17,13 @@ extension MainWindowController {
     /// is drawn (beside the conversation or the Threads tab), its composer's host calls too, and its close button and
     /// Escape close it.
     func configureThreadCard() {
+        for feed in [timeline, threadCard.timeline] {
+            feed.willFollowOriginal = { [weak self] event, key in
+                guard let self else { return }
+                self.visit(HistoryEntry(account: key.account, room: key.room, target: .message(event)), leaving: self.readingPlaces())
+                self.refreshNavigation()
+            }
+        }
         threadCard.fallback = pane
         pane.drawsThread = { [weak self] key in
             guard let self, self.lockedSlots.state == .active,
