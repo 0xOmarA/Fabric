@@ -421,7 +421,10 @@ struct SetupRowBuilder {
             let edge = dark ? FabricColor.resolved(.controlEdge, in: appearance).color : nil
             return (fill, edge)
         }
-        return SetupQRDisclosure(plate: plate).row()
+        let button = ContentButton(title: "Show QR Code", style: .outlined)
+        button.setVoiceOverLabel(button.title)
+        host.bindDeviceCode(button, plate: plate)
+        return SetupInlineRows.aligned(.qrCode, view: button, size: button.intrinsicContentSize, alignment: .center)
     }
 
     /// Slack's 16 pt spinner in `metaText`, centred.
@@ -529,57 +532,5 @@ enum SetupRegions {
         popUp.addItem(withTitle: region.code)
         popUp.lastItem?.representedObject = region.code
         popUp.select(popUp.lastItem)
-    }
-}
-
-/// Shows the complete code at its scan size, outside the scrollable instructions.
-private final class SetupQRDisclosure: NSView {
-    private let button = ContentButton(title: "Show QR Code", style: .outlined)
-    private let code: DeviceGrantCodeView
-    private var codeCard: HealthDetailSurface?
-
-    init(plate: DeviceGrantCodeView) {
-        code = plate
-        super.init(frame: .zero)
-        button.setVoiceOverLabel(button.title)
-        button.target = self
-        button.action = #selector(showCode)
-        addSubview(button)
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    func row() -> SetupRow {
-        let size = button.intrinsicContentSize
-        return SetupRow(kind: .qrCode, height: size.height, views: [self]) { frame in
-            self.frame = frame
-            let width = min(size.width, frame.width)
-            self.button.frame = CGRect(x: (frame.width - width) / 2, y: 0, width: width, height: frame.height)
-        }
-    }
-
-    override func viewWillMove(toWindow newWindow: NSWindow?) {
-        codeCard?.close()
-        super.viewWillMove(toWindow: newWindow)
-    }
-
-    @objc private func showCode() {
-        guard codeCard == nil, let window = FormKit.window(of: self), let host = window.contentView else { return }
-        let side = QRCodeMetrics.deviceGrantSide
-        let inset = FabricMetric[.space12]
-        let plate = NSView(frame: CGRect(x: 0, y: 0, width: HealthDetailSurface.width, height: side + 2 * inset))
-        code.frame = CGRect(x: (plate.bounds.width - side) / 2, y: inset, width: side, height: side)
-        code.autoresizingMask = [.minXMargin, .maxXMargin]
-        plate.addSubview(code)
-        let controller = NSViewController()
-        controller.view = plate
-        let card = HealthLinesView.makeDetailSurface(content: controller, label: "Sign-in QR code") { [weak self] _ in
-            self?.codeCard = nil
-        }
-        code.code.setAccessibilityElement(true)
-        code.code.setAccessibilityRole(.image)
-        card.card.setAccessibilityChildren([code.code])
-        codeCard = card
-        card.mount(in: window, over: host, beside: host.convert(button.bounds, from: button), fallbackFocus: button)
     }
 }
