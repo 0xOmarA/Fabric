@@ -117,7 +117,7 @@ package struct ComposerTypography {
     func textIndent(of paragraph: ComposerParagraph?) -> Double {
         switch paragraph?.block {
         case .bulletedItem, .numberedItem: listStep * Double((paragraph?.depth ?? 0) + 1)
-        case .quote: quoteStep
+        case .quote: quoteStep * Double((paragraph?.depth ?? 0) + 1)
         case .codeBlock: codeInset
         case .heading, .none: 0
         }

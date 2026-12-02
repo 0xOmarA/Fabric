@@ -553,3 +553,66 @@ def message_selection(t):
     t.wait("the last new event arrived", lambda: message_cell(app, "Sprinkler reading 7"), 12)
     t.check(copied().encode() == selected.encode(), "copy still returns the same UTF-8 bytes")
     capture(app, "transcript-selection-after-burst")
+
+
+@kit.row("UX86", "A formatted offline send keeps its quote, link and list on every frame through retry and echo", unlocked=True)
+def rich_retry(t):
+    import threading
+    from types import SimpleNamespace
+    from rows_a17 import RefusingProxy, failure_line
+    from rows_b30 import record
+
+    class SendGate(RefusingProxy):
+        def handle(self, request):
+            if request.command == "PUT" and "/send/m.room.message/" in request.path:
+                self.waiting.set()
+                self.release.wait(15)
+            super().handle(request)
+
+    server = t.server()
+    alice, sam = server.register("alice"), server.register("sam")
+    proxy = SendGate(t, server.port, t.instance.port_base + 7)
+    proxy.waiting, proxy.release = threading.Event(), threading.Event()
+    app = t.launch(agent=False, extra_env={"FABRIC_SUITE_PRIVATE_PASTEBOARD": "1"})
+    steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
+    room = steps.open_room(t, app, alice, sam, "Garden notes")
+    field = "role=AXTextArea;label=Message"
+    subject = "Garden temperature"
+    html = ('<blockquote><p>Garden temperature</p><blockquote><p>Nested observation</p></blockquote></blockquote>'
+            '<ul><li><a href="https://example.org/garden">Thermometer</a></li><li>Watering schedule</li></ul>')
+    editor(app, field, "paste-html", html)
+    capture(app, "garden-retry-composer")
+    proxy.refusing = True
+    record(app, "start")
+    app.press("role=AXButton;exact=Send")
+    t.wait("the pending send at the interrupted connection", proxy.waiting.is_set, 10)
+    capture(app, "garden-pending-send")
+    proxy.release.set()
+    t.wait("the failed send offers recovery", lambda: failure_line(app, subject), 12)
+    capture(app, "garden-refused-send")
+    proxy.waiting.clear()
+    proxy.release.clear()
+    proxy.refusing = False
+    message_action(t, app, subject, "Try Again")
+    t.wait("the retried send in flight", proxy.waiting.is_set, 10)
+    capture(app, "garden-retried-send")
+    proxy.release.set()
+    delivered = t.wait("one acknowledged event on the server", lambda: next((e for e in sam.history(room)
+                       if subject in e.get("content", {}).get("body", "")), None), 12)
+    from rows_b40 import drawn_rows
+    t.wait("the acknowledged message in the transcript", lambda: any(r.get("event") == delivered["event_id"] for r in drawn_rows(app)), 12)
+    capture(app, "garden-acknowledged-send")
+    ticks = record(app, "stop")
+    samples = []
+    for tick in ticks:
+        for row in tick["rows"]:
+            if subject in row.get("label", "") and row.get("room") == room and row.get("shown"):
+                samples.append([(p["name"], p["frame"]) for p in row["parts"] if p["name"] in ("bodyLine", "quoteBar", "bodyLink")])
+    t.check(bool(samples), "the frame recorder saw the sending and acknowledged message")
+    signature = samples[-1]
+    t.check(sum(k == "quoteBar" for k, _ in signature) >= 2 and any(k == "bodyLink" for k, _ in signature),
+            "the rendered message has nested quote bars and an interactive link: " + str(signature))
+    t.check(all(s == signature for s in samples), f"all {len(samples)} visible frames have the same rich line geometry")
+    content = delivered["content"].get("formatted_body", "")
+    t.check("<ul>" in content and content.count("<blockquote>") >= 2 and "https://example.org/garden" in content,
+            "the homeserver got the same quote depth, list and link as the composer")

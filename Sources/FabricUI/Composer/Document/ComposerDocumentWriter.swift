@@ -30,7 +30,9 @@ struct ComposerDocumentWriter {
         case .paragraph(let inlines): split(inlines, kind: .plain)
         case .heading(let level, let inlines): split(inlines, kind: .heading(level))
         case .quote(let blocks):
-            blocks.isEmpty ? [WrittenLine(kind: .quote, pieces: [])] : blocks.flatMap { lines(of: $0) }.map { WrittenLine(kind: .quote, pieces: $0.pieces) }
+            blocks.isEmpty ? [WrittenLine(kind: .quote, pieces: [])] : blocks.flatMap { lines(of: $0) }.map { line in
+                WrittenLine(kind: .quote, pieces: line.pieces, depth: line.kind == .quote ? line.depth + 1 : 0)
+            }
         case .list(let style, let items):
             items.flatMap { item -> [WrittenLine] in
                 let kind: ComposerLineKind =

@@ -20,10 +20,10 @@ package enum SuiteTextInput {
     static func perform(_ arguments: ArraySlice<String>, on view: NSTextView, in window: NSWindow) -> SuiteDriverCommands.Answer {
         let words = Array(arguments)
         switch words.first {
-        case "paste":
+        case "paste", "paste-html":
             guard words.count == 2, let pasteboard else { return .failed(64, "paste requires an isolated pasteboard") }
             pasteboard.clearContents()
-            pasteboard.setString(words[1], forType: .string)
+            pasteboard.setString(words[1], forType: words.first == "paste-html" ? .html : .string)
             view.paste(nil)
         case "select":
             guard words.count == 3, let start = Int(words[1]), let length = Int(words[2]),

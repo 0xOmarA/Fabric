@@ -170,7 +170,8 @@ enum ComposerMarkPainter {
             }
         }
         var marks: [ComposerDrawnMark] = []
-        var openBox: (kind: ComposerMarkKind, top: CGFloat)?
+        var openBox: CGFloat?
+        var quoteTops: [CGFloat] = []
         for (index, line) in blocks.lines.enumerated() {
             let lineRows = rowsOfLine[index]
             let top = lineRows.map(\.minY).min() ?? (rows.last?.maxY ?? origin.y)
@@ -184,22 +185,23 @@ enum ComposerMarkPainter {
                     let x = left + typography.listStep * Double(list.depth)
                     marks.append(ComposerDrawnMark(kind: .marker(list.marker), rect: CGRect(x: x, y: top, width: typography.listStep, height: bottom - top)))
                 }
-            case .quote, .codeBlock:
-                let kind: ComposerMarkKind = line.paragraph?.block.isSameKind(as: .quote) == true ? .quoteBar : .codeBox
-                if line.startsBlock {
-                    openBox = (kind, top)
+            case .quote:
+                let depth = (line.paragraph?.depth ?? 0) + 1
+                while quoteTops.count < depth { quoteTops.append(top) }
+                let next = blocks.lines.indices.contains(index + 1) ? blocks.lines[index + 1].paragraph : nil
+                let nextDepth = next?.block == .quote ? (next?.depth ?? 0) + 1 : 0
+                let nextTop = rowsOfLine.indices.contains(index + 1) ? rowsOfLine[index + 1].first?.minY : nil
+                while quoteTops.count > nextDepth, let start = quoteTops.popLast() {
+                    let x = left + CGFloat(quoteTops.count) * typography.quoteStep
+                    marks.append(ComposerDrawnMark(kind: .quoteBar, rect: CGRect(x: x, y: start, width: typography.quoteBarWidth,
+                                                                                height: max(0, min(bottom, nextTop ?? bottom) - start))))
                 }
-                if line.endsBlock, let box = openBox {
-                    // TextKit can omit trailing line spacing between physical paragraphs. Stop the mark at
-                    // the next paragraph's actual top as soon as that paragraph exists.
+            case .codeBlock:
+                if line.startsBlock { openBox = top }
+                if line.endsBlock, let start = openBox {
                     let nextTop = rowsOfLine.indices.contains(index + 1) ? rowsOfLine[index + 1].first?.minY : nil
-                    let height = max(0, min(bottom, nextTop ?? bottom) - box.top)
-                    let rect: CGRect =
-                        switch kind {
-                        case .quoteBar: CGRect(x: left, y: box.top, width: typography.quoteBarWidth, height: height)
-                        case .codeBox, .marker, .inlineCode: CGRect(x: left, y: box.top, width: right - left, height: height)
-                        }
-                    marks.append(ComposerDrawnMark(kind: kind, rect: rect))
+                    marks.append(ComposerDrawnMark(kind: .codeBox, rect: CGRect(x: left, y: start, width: right - left,
+                                                                               height: max(0, min(bottom, nextTop ?? bottom) - start))))
                     openBox = nil
                 }
             case .heading, .none:

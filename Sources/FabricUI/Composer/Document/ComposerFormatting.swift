@@ -38,8 +38,8 @@ extension NSAttributedString.Key {
     nonisolated static let composerInlineCode = NSAttributedString.Key("app.fabric.composer.inlineCode")
 }
 
-/// A paragraph's block and, for a list item, how deep it is nested: 0 for an item of a top-level list, 1 for an item
-/// of a list inside an item, and so on up to `maximumDepth`. Every other block has depth 0. The sent format carries
+/// A paragraph's block and its list or quote nesting: 0 for an item of a top-level list, 1 for an item
+/// of a list inside an item, and so on up to `maximumDepth`. Other blocks have depth 0. The sent format carries
 /// nested lists (HTML `ul` and `ol` inside `li`, the body's indented markers), so Tab and Shift-Tab nest an item.
 nonisolated struct ComposerParagraph: Sendable, Hashable {
     /// The deepest list item: four levels, Slack's own limit for a list typed in its box.
@@ -47,13 +47,13 @@ nonisolated struct ComposerParagraph: Sendable, Hashable {
 
     /// The block.
     let block: ComposerBlock
-    /// The list depth; 0 outside lists.
+    /// List or quote nesting, starting at zero.
     let depth: Int
 
-    /// A paragraph of `block` at `depth` (clamped to 0 outside lists and to `maximumDepth` inside them).
+    /// A paragraph of `block` at `depth` (bounded for lists and quotes).
     init(_ block: ComposerBlock, depth: Int = 0) {
         self.block = block
-        self.depth = block.isListItem ? min(max(depth, 0), Self.maximumDepth) : 0
+        self.depth = block.isListItem || block == .quote ? min(max(depth, 0), Self.maximumDepth) : 0
     }
 
     /// The same block at `depth`.

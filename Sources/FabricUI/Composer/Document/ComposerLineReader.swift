@@ -54,8 +54,7 @@ enum ComposerLineReader {
         }
         switch kind {
         case .code: return ComposerLine(kind: kind, inlines: builder.plainText.isEmpty ? [] : [.text(builder.plainText)], text: builder.plainText)
-        case .plain, .quote, .heading: return ComposerLine(kind: kind, inlines: builder.inlines(), text: builder.plainText)
-        case .bulletedItem, .numberedItem: return ComposerLine(kind: kind, inlines: builder.inlines(), text: builder.plainText, depth: depth)
+        case .plain, .quote, .heading, .bulletedItem, .numberedItem: return ComposerLine(kind: kind, inlines: builder.inlines(), text: builder.plainText, depth: depth)
         }
     }
 }

@@ -205,10 +205,30 @@ nonisolated enum ComposerLineGrouping {
         switch first.kind {
         case .plain: return joined.isEmpty ? nil : .paragraph(joined)
         case .bulletedItem, .numberedItem: return lists(of: group).first
-        case .quote: return .quote(joined.isEmpty ? [] : [.paragraph(joined)])
+        case .quote:
+            var index = 0
+            return quote(group, at: 0, from: &index)
         case .heading(let level): return .heading(level, joined)
         case .code(let language): return .codeBlock(language, UserText(group.map(\.text).joined(separator: "\n")))
         }
+    }
+
+    /// Each deeper run stays inside the quote that contains it; adjacent lines at one depth share a paragraph.
+    private static func quote(_ lines: [ComposerLine], at depth: Int, from index: inout Int) -> RichBlock {
+        var blocks: [RichBlock] = []
+        while index < lines.count, lines[index].depth >= depth {
+            if lines[index].depth > depth {
+                blocks.append(quote(lines, at: depth + 1, from: &index))
+            } else {
+                let start = index
+                repeat { index += 1 } while index < lines.count && lines[index].depth == depth
+                let content = lines[start..<index].enumerated().flatMap { offset, line in
+                    (offset == 0 ? [] : [RichInline.lineBreak]) + line.inlines
+                }
+                if !content.isEmpty { blocks.append(.paragraph(content)) }
+            }
+        }
+        return .quote(blocks)
     }
 
     /// One list item of a line.

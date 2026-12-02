@@ -3,6 +3,7 @@ package import FabricComponents
 internal import FabricCore
 package import FabricPlatform
 internal import FabricPresentation
+internal import FabricTextLayout
 
 /// The one cell view of a timeline row, which exists only for Accessibility: it draws nothing, takes no clicks and is
 /// no element itself; its one subview is the message's element (`TimelineMessageElement`).
@@ -89,12 +90,24 @@ extension TimelineMessageElement: SuiteDrawnRow {
         let timeline = (row.configuration?.handler as? TimelineViewController)?.shownTimeline
         let thread: String? =
             if case .thread(root: let root)? = timeline?.thread { root.rawValue } else { nil }
+        var parts = row.partsInWindow.map { SuiteDrawnPart(name: $0.name, frame: $0.frame) }
+        if SuiteRows.isRecording, let body = row.textView.text {
+            for frame in row.textView.lineFrames { parts.append(SuiteDrawnPart(name: "bodyLine", frame: frame)) }
+            for region in row.textView.regionFrames {
+                for frame in region.rects { parts.append(SuiteDrawnPart(name: "bodyLink", frame: frame)) }
+            }
+            for decoration in body.decorations where decoration.kind == .quoteBar {
+                for box in decoration.rects {
+                    parts.append(SuiteDrawnPart(name: "quoteBar", frame: CGRect(x: box.x, y: box.y, width: box.width, height: box.height)))
+                }
+            }
+        }
         return SuiteRowState(
             view: "\(ObjectIdentifier(row))", configurations: row.configurationCount, label: accessibilityLabel() ?? "",
             kind: row.identifier?.rawValue ?? "", textDrawn: !row.textView.isHidden && !row.textView.lineFrames.isEmpty,
             lines: drawn.lines.map { SuiteDrawnPart(name: $0.text, frame: $0.frame) },
             marks: drawn.marks.map { SuiteDrawnPart(name: $0.shape, frame: $0.frame) },
-            parts: row.partsInWindow.map { SuiteDrawnPart(name: $0.name, frame: $0.frame) }, room: timeline?.room.rawValue, thread: thread,
+            parts: parts, room: timeline?.room.rawValue, thread: thread,
             event: row.configuration?.item.shownEvent?.rawValue)
     }
 }
