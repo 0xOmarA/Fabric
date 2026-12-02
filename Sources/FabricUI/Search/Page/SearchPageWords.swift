@@ -117,19 +117,19 @@ nonisolated package enum SearchPageWords {
         }
         if let downloading = facts.downloading {
             let text = L10n.searchPageCoverageDownloading(
-                date: coverageDate(downloading.oldest, now: now, calendar: calendar, locale: locale), conversations: conversations(downloading.conversations))
+                date: coverageDate(downloading.oldest, now: now, calendar: calendar, locale: locale), conversations: conversations(downloading.conversations, locale: locale))
             sentences.append(SearchCoverageSentence(text: text, link: .showConversations))
         }
         if let waiting = facts.waitingForKeys {
             sentences.append(
                 SearchCoverageSentence(
-                    text: L10n.searchPageCoverageWaiting(messages: messages(waiting.messages), conversations: conversations(waiting.conversations)),
+                    text: L10n.searchPageCoverageWaiting(messages: messages(waiting.messages, locale: locale), conversations: conversations(waiting.conversations, locale: locale)),
                     link: facts.downloading == nil ? .showConversations : nil))
         }
         if let never = facts.neverReadable {
             sentences.append(
                 SearchCoverageSentence(
-                    text: L10n.searchPageCoverageNeverReadable(messages: messages(never.messages), conversations: conversations(never.conversations)), link: nil))
+                    text: L10n.searchPageCoverageNeverReadable(messages: messages(never.messages, locale: locale), conversations: conversations(never.conversations, locale: locale)), link: nil))
         }
         if facts.publicStillReading {
             sentences.append(SearchCoverageSentence(text: L10n.searchPageCoveragePublicReading(), link: nil))
@@ -148,7 +148,7 @@ nonisolated package enum SearchPageWords {
             sentences.append(
                 SearchCoverageSentence(
                     text: L10n.searchPageCoverageUnsupported(
-                        server: server, date: coverageDate(before, now: now, calendar: calendar, locale: locale), conversations: conversations(count)), link: nil))
+                        server: server, date: coverageDate(before, now: now, calendar: calendar, locale: locale), conversations: conversations(count, locale: locale)), link: nil))
         }
         return sentences
     }
@@ -159,7 +159,7 @@ nonisolated package enum SearchPageWords {
         switch limit {
         case .searchedBack(let date): L10n.searchPageIncompleteSearchedBack(date: coverageDate(date, now: now, calendar: calendar, locale: locale))
         case .notDownloaded: L10n.searchPageIncompleteNotDownloaded()
-        case .waitingForKeys(let count): L10n.searchPageIncompleteWaiting(messages: messages(count))
+        case .waitingForKeys(let count): L10n.searchPageIncompleteWaiting(messages: messages(count, locale: locale))
         }
     }
 
@@ -212,13 +212,20 @@ nonisolated package enum SearchPageWords {
     }
 
     /// "1 message", "12 messages".
-    private static func messages(_ count: Int) -> String {
-        count == 1 ? L10n.searchPageMessagesOne() : L10n.searchPageMessagesMany(count: count)
+    private static func messages(_ count: Int, locale: Locale) -> String {
+        count == 1 ? L10n.searchPageMessagesOne() : localizedCount(.searchPageMessagesMany, count, locale: locale)
     }
 
     /// "1 conversation", "3 conversations".
-    private static func conversations(_ count: Int) -> String {
-        count == 1 ? L10n.searchPageConversationsOne() : L10n.searchPageConversationsMany(count: count)
+    private static func conversations(_ count: Int, locale: Locale) -> String {
+        count == 1 ? L10n.searchPageConversationsOne() : localizedCount(.searchPageConversationsMany, count, locale: locale)
+    }
+
+    /// Preserves the translator's integer slot and plural form while displaying the page's grouped digits.
+    private static func localizedCount(_ key: L10nKey, _ count: Int, locale: Locale) -> String {
+        let arguments = [L10nArgument.integer(count)]
+        let template = L10nResolver.main.template(for: key, arguments: arguments)
+        return L10nFormatter.format(template, arguments: arguments, integerText: { grouped($0, locale: locale) })
     }
 
     /// `number` in the locale's grouping.

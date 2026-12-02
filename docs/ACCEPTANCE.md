@@ -214,6 +214,9 @@ happened".
 | H27 | Search exposes no control for earlier search. | `scripts/acceptance.sh --only H27`; needs an unlocked screen. Reads the suggestions, matching and empty result pages, and Settings › Advanced after verifying each surface has loaded. |
 | H28 | A settled results page stays still for two seconds. | `scripts/acceptance.sh --only H28`; needs an unlocked screen. Uses display frames. Counts AppKit paints of the results document and cards, plus page layout passes, while the query is idle. |
 | H29 | New directory matches preserve the room selected with the keyboard. | Type a shared prefix, arrow to the second recent match before the directory answers, then open it with Return. |
+| H30 | Search shows the matching paragraph, expands only the chosen result, and explains a miss. | Compare three long messages, their sort and the empty states with and without date restrictions. |
+| H31 | An empty account-wide search suggests changing the query, and a date-constrained miss offers a wider range. | Compare the two searches on a fresh account. |
+| H32 | The coverage menu sorts twenty real rooms and preserves the IDs of identically named rooms after another sync. | Open each Design room through the coverage link. |
 
 ## I. Performance (counts gate, figures are reported)
 

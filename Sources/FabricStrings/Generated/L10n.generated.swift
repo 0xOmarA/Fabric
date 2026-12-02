@@ -5037,6 +5037,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Sort of the results page: most relevant first, the default.
     case searchPageSortRelevant
 
+    /// The default order identified in the open menu.
+    case searchPageDefaultSort
+
     /// Sort of the results page: newest first.
     case searchPageSortNewest
 
@@ -5118,6 +5121,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Link of the coverage note listing every incomplete conversation.
     case searchPageShowConversations
 
+    /// A single visible sentence when several coverage limits apply. The link opens every reason.
+    case searchPagePartialCoverage
+
+    /// Heading above the complete breakdown in the coverage menu.
+    case searchPageCoverageDetails
+
     /// Section header in the menu Show Conversations opens: conversations whose older messages are still downloading.
     case searchPageIncompleteDownloadingHeader
 
@@ -5162,6 +5171,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Sentence under the title of an empty results page.
     case searchPageNothingHint
+
+    /// No matches within a date restriction.
+    case searchPageWidenDates
+
+    /// No matches with other filters applied.
+    case searchPageRemoveFilterHint
+
+    /// No local matches while the search index or older history is still being prepared.
+    case searchPageSearchAgainLater
 
     /// Title of an empty results page while older history is still downloading.
     case searchPageNothingYet
@@ -15834,7 +15852,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .searchPageSortRelevant:
             return L10nTemplate(segments: [
-                .literal("Most Relevant (default)"),
+                .literal("Most relevant"),
+            ])
+        case .searchPageDefaultSort:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" (default)"),
             ])
         case .searchPageSortNewest:
             return L10nTemplate(segments: [
@@ -15886,7 +15909,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" in "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
-                .literal(". Older messages are still downloading."),
+                .literal(" while older messages download."),
             ])
         case .searchPageOlderMention:
             return L10nTemplate(segments: [
@@ -15974,7 +15997,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .searchPageShowConversations:
             return L10nTemplate(segments: [
-                .literal("Show Conversations"),
+                .literal("See gaps in search coverage"),
+            ])
+        case .searchPagePartialCoverage:
+            return L10nTemplate(segments: [
+                .literal("These results cover only part of the message history."),
+            ])
+        case .searchPageCoverageDetails:
+            return L10nTemplate(segments: [
+                .literal("Search coverage"),
             ])
         case .searchPageIncompleteDownloadingHeader:
             return L10nTemplate(segments: [
@@ -16044,7 +16075,19 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .searchPageNothingHint:
             return L10nTemplate(segments: [
-                .literal("You may want to try using different keywords, checking for typos, or adjusting filters."),
+                .literal("Try a shorter search or a different word."),
+            ])
+        case .searchPageWidenDates:
+            return L10nTemplate(segments: [
+                .literal("Try a wider date range."),
+            ])
+        case .searchPageRemoveFilterHint:
+            return L10nTemplate(segments: [
+                .literal("Remove a filter to search more messages."),
+            ])
+        case .searchPageSearchAgainLater:
+            return L10nTemplate(segments: [
+                .literal("Search again when more messages are ready."),
             ])
         case .searchPageNothingYet:
             return L10nTemplate(segments: [
@@ -16110,7 +16153,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .searchPageShowMore:
             return L10nTemplate(segments: [
-                .literal("Show More"),
+                .literal("Show full message"),
             ])
         case .searchPageRepliesOne:
             return L10nTemplate(segments: [
@@ -35199,6 +35242,15 @@ package enum L10n {
         resolver.render(.searchPageSortRelevant, arguments: [])
     }
 
+    /// The default order identified in the open menu.
+    ///
+    /// - Parameters:
+    ///   - order: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageDefaultSort(order: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageDefaultSort, arguments: [.plain(order)])
+    }
+
     /// Sort of the results page: newest first.
     ///
     /// - Parameters:
@@ -35435,6 +35487,22 @@ package enum L10n {
         resolver.render(.searchPageShowConversations, arguments: [])
     }
 
+    /// A single visible sentence when several coverage limits apply. The link opens every reason.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPagePartialCoverage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPagePartialCoverage, arguments: [])
+    }
+
+    /// Heading above the complete breakdown in the coverage menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageCoverageDetails(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageCoverageDetails, arguments: [])
+    }
+
     /// Section header in the menu Show Conversations opens: conversations whose older messages are still downloading.
     ///
     /// - Parameters:
@@ -35559,6 +35627,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchPageNothingHint(resolver: L10nResolver = .main) -> String {
         resolver.render(.searchPageNothingHint, arguments: [])
+    }
+
+    /// No matches within a date restriction.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageWidenDates(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageWidenDates, arguments: [])
+    }
+
+    /// No matches with other filters applied.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageRemoveFilterHint(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageRemoveFilterHint, arguments: [])
+    }
+
+    /// No local matches while the search index or older history is still being prepared.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageSearchAgainLater(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageSearchAgainLater, arguments: [])
     }
 
     /// Title of an empty results page while older history is still downloading.

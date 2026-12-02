@@ -63,7 +63,7 @@ struct SearchOlderHistoryWindowTests {
 
         // Assert
         #expect(cards == 0)
-        #expect(note.contains("Searched back to") && note.contains("Older messages are still downloading"), "\(note)")
+        #expect(note.contains("Searched back to") && note.contains("while older messages download"), "\(note)")
         #expect(asked == 0)
     }
 }

@@ -1,4 +1,4 @@
-"""H24. Show Conversations opens from a search whose history includes messages waiting for their keys."""
+"""H24. See gaps in search coverage opens from a search whose history includes messages waiting for their keys."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import steps
 from kit import Fail, Row, row
 from rows_a16 import open_menu_items
 
-LINK = "Show Conversations"
+LINK = "See gaps in search coverage"
 NOTE = f"role=AXStaticText;label={LINK}"
 
 
@@ -37,7 +37,7 @@ def choose_conversation(t: Row, app: kit.App, note: dict, room: str) -> list[str
     # The link takes a mouse-down instead of AXPress. Command-click reaches the inactive copy.
     app.click(NOTE, at=point, modifiers=("command",))
     if watch.returncode == 0:
-        t.in_app_steps.append("the menu built by a real click on Show Conversations, captured at AppKit's pop-up call")
+        t.in_app_steps.append("the menu built by a real click on See gaps in search coverage, captured at AppKit's pop-up call")
 
         def picked() -> list[str]:
             """Reads the result of the click after AppKit receives the menu."""
@@ -48,13 +48,13 @@ def choose_conversation(t: Row, app: kit.App, note: dict, room: str) -> list[str
                 raise Fail(result.stderr.strip())
             return json.loads(result.stdout)["items"]
 
-        return t.wait("Show Conversations to build its menu and open the chosen room", picked, 8)
+        return t.wait("See gaps in search coverage to build its menu and open the chosen room", picked, 8)
 
     # Old suite builds can only read a menu while it is on screen.
     items = open_menu_items(t, app, LINK)
     target = next((item for item in items if item["title"] == room and item.get("enabled")), None)
     if target is None:
-        raise Fail(f"Show Conversations offers no enabled item for {room}")
+        raise Fail(f"See gaps in search coverage offers no enabled item for {room}")
     if target.get("popup"):
         app.ax("popup-menu", "--press", room)
     else:
@@ -62,7 +62,7 @@ def choose_conversation(t: Row, app: kit.App, note: dict, room: str) -> list[str
     return [item["title"] for item in items]
 
 
-@row("H24", "Show Conversations lists the rooms whose unreadable messages were skipped", unlocked=True)
+@row("H24", "See gaps in search coverage lists the rooms whose unreadable messages were skipped", unlocked=True)
 def h24(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
@@ -92,11 +92,18 @@ def h24(t: Row) -> None:
     bob.send_text(room, words)
     search_switch.wait_until_the_file_answers(t, app, words)
     h.hits(t, app, words, 30)
-    note = app.wait_for("the search coverage note with Show Conversations", 30, role="AXStaticText", label=LINK)
-    t.check("can't be read yet" in h.labels(note), f"the coverage note reads {h.labels(note)!r}")
+    h.open_results(t, app, "unmatchedgeode")
+    app.wait_for("advice while account history is incomplete", 20, role="AXStaticText", label="Search again when more messages are ready.")
+    app.in_app_picture("empty-partial", "the next step for a search miss while history is incomplete")
+    h.open_results(t, app, words)
+    h.hits(t, app, words, 30)
+    app.resize(472, 640)
+    note = app.wait_for("the search coverage note with See gaps in search coverage", 30, role="AXStaticText", label=LINK)
+    app.in_app_picture("search-coverage", "the narrow results page and its coverage link")
+    t.check(len(h.labels(note)) < 200, f"the narrow coverage note reads {h.labels(note)!r}")
 
     items = choose_conversation(t, app, note, locked[0])
-    t.check(set(locked) <= set(items), f"Show Conversations lists both rooms with unreadable messages: {items}")
+    t.check(set(locked) <= set(items), f"See gaps in search coverage lists both rooms with unreadable messages: {items}")
     # alice has one device and no recovery, so neither verifying this Mac nor a recovery key can bring the keys: the
     # menu offers neither (C-433), as the transcript's unreadable rows offer no fix.
     help_line = "They'll be searched if their keys reach this Mac."

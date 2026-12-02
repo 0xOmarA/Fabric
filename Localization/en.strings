@@ -5408,7 +5408,11 @@
 "searchPageSortedBy" = "Sorted by";
 
 /* Sort of the results page: most relevant first, the default. */
-"searchPageSortRelevant" = "Most Relevant (default)";
+"searchPageSortRelevant" = "Most relevant";
+
+/* The default order identified in the open menu. */
+/* @args order:text */
+"searchPageDefaultSort" = "%1$@ (default)";
 
 /* Sort of the results page: newest first. */
 "searchPageSortNewest" = "Newest";
@@ -5446,7 +5450,7 @@
 
 /* Coverage note: history not yet on this Mac; the date of the oldest message held, then "3 conversations". */
 /* @args date:text, conversations:text */
-"searchPageCoverageDownloading" = "Searched back to %1$@ in %2$@. Older messages are still downloading.";
+"searchPageCoverageDownloading" = "Searched back to %1$@ in %2$@ while older messages download.";
 
 /* Search results note when an older message matched by the signed-in user's name. */
 "searchPageOlderMention" = "Older results are matched by your name.";
@@ -5503,7 +5507,13 @@
 "searchPageSharedBy" = "Shared by %1$@ on %2$@";
 
 /* Link of the coverage note listing every incomplete conversation. */
-"searchPageShowConversations" = "Show Conversations";
+"searchPageShowConversations" = "See gaps in search coverage";
+
+/* A single visible sentence when several coverage limits apply. The link opens every reason. */
+"searchPagePartialCoverage" = "These results cover only part of the message history.";
+
+/* Heading above the complete breakdown in the coverage menu. */
+"searchPageCoverageDetails" = "Search coverage";
 
 /* Section header in the menu Show Conversations opens: conversations whose older messages are still downloading. */
 "searchPageIncompleteDownloadingHeader" = "Still Downloading";
@@ -5553,7 +5563,16 @@
 "searchPageNothing" = "Nothing turned up";
 
 /* Sentence under the title of an empty results page. */
-"searchPageNothingHint" = "You may want to try using different keywords, checking for typos, or adjusting filters.";
+"searchPageNothingHint" = "Try a shorter search or a different word.";
+
+/* No matches within a date restriction. */
+"searchPageWidenDates" = "Try a wider date range.";
+
+/* No matches with other filters applied. */
+"searchPageRemoveFilterHint" = "Remove a filter to search more messages.";
+
+/* No local matches while the search index or older history is still being prepared. */
+"searchPageSearchAgainLater" = "Search again when more messages are ready.";
 
 /* Title of an empty results page while older history is still downloading. */
 "searchPageNothingYet" = "No matches so far";
@@ -5600,7 +5619,7 @@
 "searchPageCardTime" = "%1$@ at %2$@";
 
 /* Link at the end of a cut result card that shows the whole message. */
-"searchPageShowMore" = "Show More";
+"searchPageShowMore" = "Show full message";
 
 /* The replies line under a result card: one reply. */
 "searchPageRepliesOne" = "1 reply";

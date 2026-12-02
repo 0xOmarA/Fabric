@@ -569,8 +569,11 @@ package final class SearchResultsPageController: NSViewController {
     /// " · ", so no link runs into the sentence after it (a look read "…still downloading. Show Conversations Still
     /// preparing search: 50%…" as one sentence).
     static func noteSegments(_ sentences: [SearchCoverageSentence]) -> [SearchResultLinkContent.Segment] {
-        var segments = [SearchResultLinkContent.Segment(sentences.map(\.text).joined(separator: " "))]
-        var links: [SearchCoverageLink] = []
+        guard let first = sentences.first else { return [] }
+        let condensed = sentences.count > 1
+        let lead = sentences.first(where: \.warns)?.text ?? (condensed ? L10n.searchPagePartialCoverage() : first.text)
+        var segments = [SearchResultLinkContent.Segment(lead)]
+        var links: [SearchCoverageLink] = condensed ? [.showConversations] : []
         for link in sentences.compactMap(\.link) where !links.contains(link) {
             links.append(link)
         }
@@ -647,7 +650,7 @@ package final class SearchResultsPageController: NSViewController {
                 let partial = model.coverage.downloading != nil || model.coverage.indexingPercent != nil
                 empty = (
                     partial ? L10n.searchPageNothingYet() : L10n.searchPageNothing(),
-                    partial ? "" : L10n.searchPageNothingHint(),
+                    noResultsHint(partial: partial),
                     model.text.hasFilters ? L10n.searchPageClearFilters() : nil
                 )
             }
@@ -1244,8 +1247,11 @@ package final class SearchResultsPageController: NSViewController {
     /// The sort menu: Most Relevant (default), Newest, Oldest.
     package func sortMenu() -> NSMenu {
         let menu = NSMenu()
+        let defaultSort = model.sorts.contains(.relevance) ? .relevance : model.sorts.first
         for sort in model.sorts {
-            let item = NSMenuItem(title: SearchPageWords.sort(sort), action: #selector(sortChosen(_:)), keyEquivalent: "")
+            let name = SearchPageWords.sort(sort)
+            let title = sort == defaultSort ? L10n.searchPageDefaultSort(order: name) : name
+            let item = NSMenuItem(title: title, action: #selector(sortChosen(_:)), keyEquivalent: "")
             if let command = SearchCallFileShortcuts.searchSorts.first(where: { $0.1 == sort })?.0 {
                 ShortcutBindings.shared.showKey(for: command, in: item)
             }
@@ -1528,6 +1534,18 @@ package final class SearchResultsPageController: NSViewController {
         model.clearFilters()
     }
 
+    /// The edit or next step that can change this empty result.
+    private func noResultsHint(partial: Bool) -> String {
+        if partial { return L10n.searchPageSearchAgainLater() }
+        if model.text.clauses.contains(where: { clause in
+            guard case .filter(let modifier, _) = clause.kind else { return false }
+            return [.before, .after, .during, .on].contains(modifier)
+        }) {
+            return L10n.searchPageWidenDates()
+        }
+        return model.text.hasFilters ? L10n.searchPageRemoveFilterHint() : L10n.searchPageNothingHint()
+    }
+
     /// The empty state's button: Clear Filters, or Try Again under the error.
     @objc private func emptyButtonPressed(_ sender: Any?) {
         if case .failed = model.state {
@@ -1558,8 +1576,9 @@ package final class SearchResultsPageController: NSViewController {
 
     /// The menu Show Conversations opens: every incomplete conversation of the coverage note, each opening it (C4).
     package func incompleteMenu() -> NSMenu {
-        SearchCoverageMenu.make(
-            model.coverage.incomplete, remedies: undecryptableRemedies, now: model.now, calendar: model.calendar, locale: locale, target: self, action: #selector(incompleteChosen(_:)))
+        let reasons = SearchPageWords.coverage(model.coverage, now: model.now, calendar: model.calendar, locale: locale, connection: accountConnection)
+        return SearchCoverageMenu.make(
+            model.coverage.incomplete, reasons: reasons.map(\.text), remedies: undecryptableRemedies, now: model.now, calendar: model.calendar, locale: locale, target: self, action: #selector(incompleteChosen(_:)))
     }
 
     /// A conversation of Show Conversations' menu was chosen.

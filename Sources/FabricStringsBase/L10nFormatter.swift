@@ -18,22 +18,22 @@ package enum L10nFormatter {
     ///
     /// Text arguments are wrapped in first-strong isolates (U+2068 and U+2069) so a name in the opposite
     /// direction cannot reorder the template around it. Integers are written as ASCII digits, never through a
-    /// locale-aware formatter (lint L4).
-    package static func format(_ template: L10nTemplate, arguments: [L10nArgument]) -> String {
+    /// locale-aware formatter, unless the caller supplies the presentation of a displayed count.
+    package static func format(_ template: L10nTemplate, arguments: [L10nArgument], integerText: (Int) -> String = { String($0) }) -> String {
         template.segments.reduce(into: "") { output, segment in
             switch segment {
             case .literal(let text):
                 output += text
             case .placeholder(let placeholder):
-                output += rendering(placeholder, arguments: arguments)
+                output += rendering(placeholder, arguments: arguments, integerText: integerText)
             }
         }
     }
 
     /// The text for one placeholder, empty when there is no argument of the right kind at its position.
-    private static func rendering(_ placeholder: L10nPlaceholder, arguments: [L10nArgument]) -> String {
+    private static func rendering(_ placeholder: L10nPlaceholder, arguments: [L10nArgument], integerText: (Int) -> String) -> String {
         guard let argument = arguments.dropFirst(placeholder.position.index).first else { return "" }
-        return argument.rendering(as: placeholder.kind) ?? ""
+        return argument.rendering(as: placeholder.kind, integerText: integerText) ?? ""
     }
 }
 
@@ -47,11 +47,11 @@ package enum L10nArgument: Sendable, Equatable {
     case integer(Int)
 
     /// What this argument inserts into a slot of `kind`, or `nil` when the argument cannot fill it.
-    fileprivate func rendering(as kind: L10nPlaceholderKind) -> String? {
+    fileprivate func rendering(as kind: L10nPlaceholderKind, integerText: (Int) -> String) -> String? {
         switch (self, kind) {
         case (.user(let text), .text): BidiIsolation.isolate(text.revealForDisplay())
         case (.plain(let text), .text): BidiIsolation.isolate(text)
-        case (.integer(let value), .integer): String(value)
+        case (.integer(let value), .integer): integerText(value)
         case (.user, .integer), (.plain, .integer), (.integer, .text): nil
         }
     }

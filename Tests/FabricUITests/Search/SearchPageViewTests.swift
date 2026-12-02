@@ -220,9 +220,9 @@ struct SearchPageViewTests {
 
         // Assert
         #expect(complete.isEmpty)
-        #expect(downloading.map(\.text) == ["Searched back to March 2024 in 3 conversations. Older messages are still downloading."])
+        #expect(downloading.map(\.text) == ["Searched back to March 2024 in 3 conversations while older messages download."])
         #expect(downloading.map(\.link) == [.showConversations])
-        #expect(thisYear.map(\.text) == ["Searched back to June 3 in 1 conversation. Older messages are still downloading."])
+        #expect(thisYear.map(\.text) == ["Searched back to June 3 in 1 conversation while older messages download."])
         #expect(waiting.map(\.text) == ["12 messages in 2 conversations can't be read yet, so they weren't searched."])
         #expect(waiting.map(\.link) == [.showConversations])
         #expect(never.map(\.text) == ["40 messages in 1 conversation can't be decrypted, so they weren't searched."])
@@ -301,14 +301,16 @@ struct SearchPageViewTests {
         #expect(popped.count == 1)
         #expect(
             menu.items.map { $0.isSeparatorItem ? "—" : Self.plain($0.title) } == [
-                "Still Downloading", "Older messages are searched as they arrive.", "design-review", "Ava Chen", "—",
+                "Search coverage", "Searched back to March 2024 in 2 conversations while older messages download.",
+                "12 messages in 1 conversation can't be read yet, so they weren't searched.", "—",
+                "Still Downloading", "Older messages are searched as they arrive.", "Ava Chen", "design-review", "—",
                 "Can't Be Read Yet", "Verify this Mac or enter your recovery key to read them.", "launch-plans",
             ])
         #expect(
             menu.items.compactMap { $0.subtitle.map(Self.plain) } == [
-                "Searched back to March 2024", "History not downloaded", "12 messages can't be read yet",
+                "History not downloaded", "Searched back to March 2024", "12 messages can't be read yet",
             ])
-        #expect(menu.items.filter(\.isEnabled).compactMap { $0.representedObject as? RoomId } == [short, fresh, locked])
+        #expect(menu.items.filter(\.isEnabled).compactMap { $0.representedObject as? RoomId } == [fresh, short, locked])
         #expect(opened == [locked])
         #expect(places.first?.0 === page.note)
         #expect(linkLine.minX > 0, "the link starts its line, so the place below cannot tell it from the note's start")
@@ -346,7 +348,7 @@ struct SearchPageViewTests {
 
         // Assert
         #expect(sentences.map(\.text) == [
-            "Searched back to March 2024 in 3 conversations. Older messages are still downloading.",
+            "Searched back to March 2024 in 3 conversations while older messages download.",
             "1 message in 1 conversation can't be read yet, so they weren't searched.",
             "Couldn't search older messages on example.org.",
         ])
@@ -366,6 +368,21 @@ struct SearchPageViewTests {
         // Assert
         #expect(words == ["Searching…", "1 result", "248 results", "12,480 results", "1,000+ results"])
         #expect(categories == ["…", "0", "1,000+"])
+    }
+
+    /// Coverage summaries and the room breakdown format large counts using the same locale as result totals.
+    @Test(arguments: ["en_US", "de_DE"])
+    func coverageAndRoomLimitsGroupMessageCounts(_ identifier: String) {
+        let locale = Locale(identifier: identifier)
+        for count in [999, 1_000, 10_000] {
+            let facts = SearchCoverageFacts(waitingForKeys: SearchUnreadMessages(messages: count, conversations: count))
+            let now = Date(timeIntervalSince1970: 0)
+            let detail = SearchPageWords.coverage(facts, now: now, calendar: Self.calendar, locale: locale)
+            let room = SearchPageWords.limit(.waitingForKeys(messages: count), now: now, calendar: Self.calendar, locale: locale)
+            let digits = SearchPageWords.categoryCount(.exact(count), locale: locale)
+            #expect(detail.first.map { Self.plain($0.text).contains("\(digits) messages in \(digits) conversations") } == true)
+            #expect(Self.plain(room).hasPrefix("\(digits) messages"))
+        }
     }
 
     /// Mistake: chips VoiceOver cannot tell apart: a menu chip must read as a pop-up button naming its value
@@ -471,7 +488,11 @@ struct SearchPageViewTests {
         #expect(one.sortButton.cell?.accessibilityValue() as? String == "Newest")
         #expect(!one.sortButton.isEnabled)
         #expect(every.sortButton.cell?.accessibilityLabel() == "Sorted by")
-        #expect(every.sortButton.cell?.accessibilityValue() as? String == "Most Relevant (default)")
+        #expect(every.sortButton.cell?.accessibilityValue() as? String == "Most relevant")
+        every.model.choose(.oldest)
+        let menu = every.sortMenu()
+        #expect(menu.items.first(where: { $0.state == .on })?.representedObject as? SearchPageSort == .oldest)
+        #expect(menu.items.first.map { Self.plain($0.title) } == "Most relevant (default)")
     }
 
     /// DESIGN.md 3.6.8.6. Mistake: the count never announced, announced again for the same search shown again,

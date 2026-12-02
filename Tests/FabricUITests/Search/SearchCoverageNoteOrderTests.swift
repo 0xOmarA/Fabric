@@ -20,7 +20,7 @@ struct SearchCoverageNoteOrderTests {
         let words = segments.map(\.text).joined()
 
         // Assert
-        #expect(words == "Older messages are still downloading. Still preparing search: 50% of messages are searchable so far. Show Conversations")
+        #expect(words == "These results cover only part of the message history. See gaps in search coverage")
         #expect(segments.last?.link == "fabric-search:show-conversations")
     }
 
@@ -37,6 +37,6 @@ struct SearchCoverageNoteOrderTests {
         let words = SearchResultsPageController.noteSegments(sentences).map(\.text).joined()
 
         // Assert
-        #expect(words == "One. Two. Three. Show Conversations · Try Again")
+        #expect(words == "These results cover only part of the message history. See gaps in search coverage · Try Again")
     }
 }

@@ -16,15 +16,29 @@ package enum SearchCoverageMenu {
     /// The menu of `incomplete`, each item's `representedObject` its `RoomId`, sending `action` to `target`; the waiting
     /// conversations' line offers only what `remedies` says the account can do (C-433).
     package static func make(
-        _ incomplete: [SearchIncompleteConversation], remedies: UndecryptableRemedies = .unknown, now: Date, calendar: Calendar,
+        _ incomplete: [SearchIncompleteConversation], reasons: [String] = [], remedies: UndecryptableRemedies = .unknown, now: Date, calendar: Calendar,
         locale: Locale, target: AnyObject?, action: Selector
     ) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        let downloading = incomplete.filter { conversation in
+        if !reasons.isEmpty && (reasons.count > 1 || incomplete.isEmpty) {
+            menu.addItem(.sectionHeader(title: L10n.searchPageCoverageDetails()))
+            for reason in reasons {
+                let item = NSMenuItem(title: reason, action: nil, keyEquivalent: "")
+                item.isEnabled = false
+                item.toolTip = reason
+                menu.addItem(item)
+            }
+        }
+        let ordered = incomplete.sorted { lhs, rhs in
+            let order = lhs.name.compare(rhs.name, options: [.caseInsensitive, .numeric], range: nil, locale: locale)
+            return order == .orderedSame ? lhs.room.rawValue < rhs.room.rawValue : order == .orderedAscending
+        }
+        let names = Dictionary(grouping: ordered, by: { $0.name.folding(options: [.caseInsensitive], locale: locale) })
+        let downloading = ordered.filter { conversation in
             if case .waitingForKeys = conversation.limit { false } else { true }
         }
-        let waiting = incomplete.filter { conversation in
+        let waiting = ordered.filter { conversation in
             if case .waitingForKeys = conversation.limit { true } else { false }
         }
         let groups = [
@@ -40,7 +54,9 @@ package enum SearchCoverageMenu {
             helpItem.isEnabled = false
             menu.addItem(helpItem)
             for conversation in conversations {
-                let item = NSMenuItem(title: conversation.name, action: action, keyEquivalent: "")
+                let sharedName = (names[conversation.name.folding(options: [.caseInsensitive], locale: locale)]?.count ?? 0) > 1
+                let title = sharedName ? "\(conversation.name) · \(conversation.room.rawValue)" : conversation.name
+                let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
                 item.subtitle = SearchPageWords.limit(conversation.limit, now: now, calendar: calendar, locale: locale)
                 item.target = target
                 item.representedObject = conversation.room
