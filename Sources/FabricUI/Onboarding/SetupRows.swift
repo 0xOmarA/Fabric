@@ -93,23 +93,24 @@ struct SetupRowBuilder {
         }
         var methods: [SetupMethodButton] = []
         let spins = page.footer.trailing?.isRunning != true
+        var statusSlot = page.reservedStatusLine.map {
+            SetupNoticeRow.row(.done($0), centred: false, host: host)
+        }
         for part in page.parts {
             if case .method(let method) = part {
                 methods.append(stepMethodButton(method))
             } else if case .recoveryKey(let key) = part {
                 rows.append(recoveryKeyRow(key, leadingAligned: true))
             } else if case .notice(let notice) = part {
-                if page.reservedStatusLine == nil {
-                    rows.append(SetupNoticeRow.row(notice, centred: false, spins: spins, host: host))
-                }
+                let row = SetupNoticeRow.row(notice, centred: false, spins: spins, host: host)
+                rows.append(statusSlot?.reservingSpace(for: row) ?? row)
+                statusSlot = nil
             } else {
                 rows.append(row(part))
             }
         }
-        if let status = page.reservedStatusLine {
-            let slot = SetupNoticeRow.row(.done(status), centred: false, host: host)
-            let notice = page.notice.map { SetupNoticeRow.row($0, centred: false, spins: spins, host: host) }
-            rows.append(slot.reservingSpace(for: notice))
+        if let statusSlot {
+            rows.append(statusSlot.reservingSpace(for: nil))
         }
         let buttons: [NSButton] = (primary.map { [$0] } ?? []) + methods
         if sheet, !buttons.isEmpty || leading != nil {
