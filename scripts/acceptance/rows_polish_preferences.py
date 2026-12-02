@@ -228,3 +228,28 @@ def recovery_instructions(t):
         t.wait("the verify page has advanced", lambda: not app.find(role="AXTextField", subrole="AXSecureTextField"), 15)
         capture(app, "first-run-accepted-" + case)
         app.quit()
+
+
+@kit.row("UX96", "An open profile edit survives a live appearance change and the compact Preferences breakpoint", unlocked=True)
+def profile_appearance(t):
+    from rows_polish_conversation import open_garden, editor
+    from rows_a10_b20 import NAME, open_account_information
+    app, alice, _, _ = open_garden(t)
+    app.resize(1150, 730)
+    open_account_information(t, app, alice)
+    app.ax("focus", NAME)
+    app.ax("keys", NAME, "cmd+a", "text:Greenhouse editor, east wing", backend=backends.IN_APP)
+    editor(app, NAME, "select", "12", "6")
+    def state():
+        return editor(app, NAME, "state")
+    before = state()
+    t.check(before["focused"] and before["selection"] == [12, 6], "the user's unfinished name edit has a selected word")
+    for mode, width in (("dark", 1150), ("light", 472), ("dark", 1150)):
+        app.ax("test-appearance", mode, backend=backends.IN_APP)
+        app.resize(width, 730)
+        after = state()
+        t.check(after["focused"] and after["text"] == before["text"] and after["selection"] == before["selection"],
+                "resizing and restyling preserve the selection and first responder")
+        capture(app, f"preferences-edit-{mode}-{width}")
+    app.ax("keys", NAME, "text:staff", backend=backends.IN_APP)
+    t.check(state()["text"] == before["text"][:12] + "staff" + before["text"][18:], "typing continues at the original selection")

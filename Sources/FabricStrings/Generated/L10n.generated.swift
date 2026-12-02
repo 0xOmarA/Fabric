@@ -1078,6 +1078,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The media viewer's button over an animated picture that Reduce Motion keeps still: plays it once.
     case mediaViewerPlay
 
+    /// Pauses the current video.
+    case mediaViewerPause
+
+    /// VoiceOver name and tooltip for the video seek slider.
+    case mediaViewerPlaybackPosition
+
+    /// VoiceOver name and tooltip for video volume.
+    case mediaViewerVolume
+
+    /// The accessible title of the video viewer.
+    case mediaViewerVideoLabel
+
     /// Title of the application menu.
     case menuFabric
 
@@ -10225,6 +10237,23 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mediaViewerPlay:
             return L10nTemplate(segments: [
                 .literal("Play"),
+            ])
+        case .mediaViewerPause:
+            return L10nTemplate(segments: [
+                .literal("Pause"),
+            ])
+        case .mediaViewerPlaybackPosition:
+            return L10nTemplate(segments: [
+                .literal("Playback position"),
+            ])
+        case .mediaViewerVolume:
+            return L10nTemplate(segments: [
+                .literal("Volume"),
+            ])
+        case .mediaViewerVideoLabel:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", video viewer"),
             ])
         case .menuFabric:
             return L10nTemplate(segments: [
@@ -24710,6 +24739,39 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mediaViewerPlay(resolver: L10nResolver = .main) -> String {
         resolver.render(.mediaViewerPlay, arguments: [])
+    }
+
+    /// Pauses the current video.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerPause(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerPause, arguments: [])
+    }
+
+    /// VoiceOver name and tooltip for the video seek slider.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerPlaybackPosition(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerPlaybackPosition, arguments: [])
+    }
+
+    /// VoiceOver name and tooltip for video volume.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerVolume(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerVolume, arguments: [])
+    }
+
+    /// The accessible title of the video viewer.
+    ///
+    /// - Parameters:
+    ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerVideoLabel(name: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerVideoLabel, arguments: [.plain(name)])
     }
 
     /// Title of the application menu.

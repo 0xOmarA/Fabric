@@ -469,6 +469,43 @@ def distinct_thread_drafts(t):
     t.check(all(e.get("content", {}).get("body") not in {d for _, d in threads} for e in sam.messages(room)), "both drafts stayed local")
 
 
+@kit.row("UX95", "The focused video scrubber stays available through an idle interval and seeks by keyboard", unlocked=True)
+def playback_focus(t):
+    from rows_c2 import upload, send_media, video_mp4, media_rows
+    app, _, room, (sam,) = open_garden(t, people=("Sam",))
+    name = "Greenhouse time lapse.mp4"
+    data = video_mp4(t.folder, seconds=30)
+    t.check(bool(data), "a 30-second silent test pattern was generated")
+    uri = upload(sam, data, "video/mp4", name)
+    send_media(sam, room, "m.video", name, uri, {"mimetype": "video/mp4", "duration": 30000, "w": 320, "h": 240, "size": len(data)})
+    def cell(): return next(iter(media_rows(app, "Sam", "Video")), None)
+    source = t.wait("the uploaded movie", cell, 15)
+    t.note("Movie actions: " + str(source["actions"]))
+    kit.act_on_message(app, "open the greenhouse movie", cell, lambda query, node: app.ax("action", query, next(
+        action for action in node["actions"] if action.startswith("Name:Open"))), last_seen=source["path"])
+    def controls(): return [n for n in app.tree(45) if n["role"] in ("AXSlider", "AXButton") and n.get("frame")]
+    def scrub():
+        return next((n for n in controls() if n["role"] == "AXSlider" and "volume" not in kit.name_of(n).lower()), None)
+    app.wait_for("the native playback position", 20, role="AXSlider", label="Playback position")
+    capture(app, "video-controls-before-focus")
+    slider = t.wait("the accessible playback position", scrub, 15)
+    t.note("Playback control: " + str({k: slider.get(k) for k in ("title", "description", "value", "identifier")}))
+    pause = next((b for b in controls() if kit.name_of(b).lower() == "pause"), None)
+    if pause: app.press("path=" + pause["path"])
+    app.ax("focus", "path=" + scrub()["path"])
+    capture(app, "focused-video-controls")
+    time.sleep(6)
+    idle = scrub()
+    t.check(idle is not None and idle["frame"][2] > 20, "the seek control is visible after six idle seconds")
+    capture(app, "idle-video-controls")
+    query = "role=AXSlider;label=" + kit.name_of(idle)
+    old = idle.get("value")
+    t.note(app.ax("keys", query, "right", backend=backends.IN_APP).stdout.strip())
+    t.note("Value after Right: " + str(scrub().get("value")))
+    t.wait("the focused scrubber advanced by keyboard", lambda: (s := scrub()) and s.get("value") != old, 6)
+    capture(app, "adjusted-video-controls")
+
+
 @kit.row("UX91", "Back and Forward remain usable when a previously visited room revokes access", unlocked=True)
 def unavailable_history(t):
     app, alice, _, (sam,) = open_garden(t, people=("Sam",))

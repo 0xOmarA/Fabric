@@ -182,12 +182,12 @@ def audio_m4a(folder: Path) -> bytes:
     return m4a.read_bytes()
 
 
-def video_mp4(folder: Path) -> Optional[bytes]:
+def video_mp4(folder: Path, seconds: int = 1) -> Optional[bytes]:
     """One silent second of a test pattern as H.264 MP4, when ffmpeg is installed; None otherwise."""
     if not FFMPEG.exists():
         return None
     mp4 = folder / "clip.mp4"
-    subprocess.run([str(FFMPEG), "-v", "error", "-f", "lavfi", "-i", "testsrc=duration=1:size=320x240:rate=10", "-an",
+    subprocess.run([str(FFMPEG), "-v", "error", "-f", "lavfi", "-i", f"testsrc=duration={seconds}:size=320x240:rate=10", "-an",
                     "-pix_fmt", "yuv420p", "-y", str(mp4)], check=True, capture_output=True, timeout=120,
                    stdin=subprocess.DEVNULL)
     return mp4.read_bytes()

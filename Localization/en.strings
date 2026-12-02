@@ -1157,6 +1157,19 @@
 /* The media viewer's button over an animated picture that Reduce Motion keeps still: plays it once. */
 "mediaViewerPlay" = "Play";
 
+/* Pauses the current video. */
+"mediaViewerPause" = "Pause";
+
+/* VoiceOver name and tooltip for the video seek slider. */
+"mediaViewerPlaybackPosition" = "Playback position";
+
+/* VoiceOver name and tooltip for video volume. */
+"mediaViewerVolume" = "Volume";
+
+/* The accessible title of the video viewer. */
+/* @args name:text */
+"mediaViewerVideoLabel" = "%1$@, video viewer";
+
 /* Title of the application menu. */
 "menuFabric" = "Fabric";
 

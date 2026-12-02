@@ -153,10 +153,14 @@ package enum SuiteDriverCommands {
                 return Outcome(answer: .failed(3, "the element \(rest[0]) matches is drawn by no view"), then: nil)
             }
             return Outcome(answer: SuiteKeys.press(Array(rest.dropFirst()), into: target.view, in: target.window), then: nil)
+        case "test-appearance":
+            guard let value = rest.first, ["light", "dark"].contains(value) else { return usage(command) }
+            application.appearance = NSAppearance(named: value == "dark" ? .darkAqua : .aqua)
+            return Outcome(answer: .done(value + "\n"), then: nil)
         case "text-input":
             guard let query = rest.first, let node = find(Query(query), in: application),
                   let target = keyboardTarget(node.element.object, in: application.windows),
-                  let editor = target.view as? NSTextView else { return usage(command) }
+                  let editor = target.view as? NSTextView ?? (target.view as? NSControl)?.currentEditor() as? NSTextView else { return usage(command) }
             return Outcome(answer: SuiteTextInput.perform(rest.dropFirst(), on: editor, in: target.window), then: nil)
         case "row-input":
             return rowInput(rest, application: application)

@@ -405,6 +405,7 @@ package final class MediaViewer {
 
     /// Horizontal movement pages when the picture fits, and otherwise pans.
     private func canMove(_ change: CGVector) -> Bool {
+        if window?.firstResponder is NSSlider, view.transport != nil { return false }
         if view.picture.zoom?.overfills == true {
             return true
         }
@@ -438,6 +439,11 @@ package final class MediaViewer {
             return true
         }
         if focusedButtonTakesSpace(event) { return false }
+        if let slider = window?.firstResponder as? NSSlider, let bar = view.transport, slider.isDescendant(of: bar),
+           MenuModifiers(event.modifierFlags).isEmpty, [123, 124, 125, 126].contains(event.keyCode) {
+            slider.keyDown(with: event)
+            return true
+        }
         if shortcuts.handle(event, textHasFocus: false, hasMarkedText: false, windowUnderSheet: false) == .handled {
             return true
         }
@@ -466,7 +472,7 @@ package final class MediaViewer {
     /// Keeps Tab and Shift-Tab within the visible and enabled viewer controls.
     private func moveFocus(_ direction: FocusDirection) {
         guard let window else { return }
-        let buttons = view.keyButtons.filter(\.canBecomeKeyView)
+        let buttons = (view.keyButtons + (view.transport?.controls ?? [])).filter(\.canBecomeKeyView)
         guard !buttons.isEmpty else { return }
         let ordered = direction == .forward ? buttons : Array(buttons.reversed())
         let index = ordered.firstIndex { $0 === window.firstResponder }
@@ -682,9 +688,10 @@ package final class MediaViewer {
         }
         let shown = AVPlayerView(frame: .zero)
         shown.identifier = NSUserInterfaceItemIdentifier("fabric.design.media-viewer-player")
-        shown.controlsStyle = .floating
+        shown.controlsStyle = .none
         shown.player = player.avPlayer
         view.showPlayer(shown)
+        view.showTransport(player.avPlayer.map(VideoPlaybackBar.init))
         playerView = shown
         view.update(.shown)
         if let source, source.speakersAllowed, MediaViewerPlayback.start(callConnected: source.callConnected) == .plays {
@@ -711,6 +718,7 @@ package final class MediaViewer {
         video?.pause()
         video = nil
         playerView?.player = nil
+        view.showTransport(nil)
         view.showPlayer(nil)
         playerView = nil
         openFile?.close()

@@ -32,6 +32,13 @@ package final class MediaViewerView: MediaViewerPane {
         KeyStopButton.installShellInput(on: playButton, pointerHand: playHand)
     }
 
+    private(set) var transport: VideoPlaybackBar?
+
+    func showTransport(_ bar: VideoPlaybackBar?) {
+        transport = bar
+        showPlaybackControls(bar)
+    }
+
     /// The adapter requires the live picture and design dependencies.
     package required init?(coder: NSCoder) { nil }
 
@@ -44,7 +51,7 @@ package final class MediaViewerView: MediaViewerPane {
         let isImage = item.kind == .image
         let content = MediaViewerContent(
             name: item.fileName, subtitle: L10n.mediaViewerSenderAndTime(sender: item.media.header.senderLabel.userText, time: item.time),
-            accessibilityLabel: L10n.mediaViewerLabel(name: item.fileName),
+            accessibilityLabel: isImage ? L10n.mediaViewerLabel(name: item.fileName) : L10n.mediaViewerVideoLabel(name: item.fileName),
             caption: item.media.caption.map { _ in item.media.body.revealForDisplay() },
             size: item.declaredSize?.cgSize, isImage: isImage,
             failureTitle: isImage ? MediaStrings.viewerFailedPicture : MediaStrings.viewerFailedVideo,

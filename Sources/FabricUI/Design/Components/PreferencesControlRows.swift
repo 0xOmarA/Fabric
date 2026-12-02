@@ -269,7 +269,7 @@ package struct PrefsFieldRow: View {
                     PrefsDraftButtons(save: save, cancel: cancel)
                 }
             }
-            .frame(width: width, alignment: .leading)
+            .frame(maxWidth: width, alignment: .leading)
         }
     }
 

@@ -47,6 +47,15 @@ open class MediaViewerPane: NSView {
     private let transitionBackdrop = NSView()
     /// The native playback view installed by the host, when its item is ready.
     private var playbackView: NSView?
+    private weak var playbackControls: NSView?
+
+    /// Places keyboard-operable playback controls in the footer reserved below the picture.
+    package func showPlaybackControls(_ controls: NSView?) {
+        playbackControls?.removeFromSuperview()
+        playbackControls = controls
+        if let controls { addSubview(controls) }
+        needsLayout = true
+    }
     /// The sender's picture.
     private let avatar: NSView
     /// The file name line.
@@ -552,6 +561,8 @@ open class MediaViewerPane: NSView {
         nextButton.frame = CGRect(x: width - MediaViewerMetrics.inset - MediaViewerMetrics.arrowSide, y: 0, width: MediaViewerMetrics.arrowSide, height: MediaViewerMetrics.arrowSide)
         let zoomWidth = CGFloat(zoomButtons.count) * MediaViewerMetrics.controlSide + 2 * MediaViewerMetrics.zoomInset
         zoomControls.frame = CGRect(x: (width - zoomWidth) / 2, y: bounds.height - MediaViewerMetrics.inset - MediaViewerMetrics.controlSide, width: zoomWidth, height: MediaViewerMetrics.controlSide)
+        let transportWidth = min(560, max(0, width - 32))
+        playbackControls?.frame = CGRect(x: (width - transportWidth) / 2, y: zoomControls.frame.midY - 16, width: transportWidth, height: 32)
         zoomCapsule.frame = zoomControls.bounds
         for (index, button) in zoomButtons.enumerated() {
             button.frame = CGRect(x: MediaViewerMetrics.zoomInset + CGFloat(index) * MediaViewerMetrics.controlSide, y: 0, width: MediaViewerMetrics.controlSide, height: MediaViewerMetrics.controlSide)
@@ -639,7 +650,7 @@ open class MediaViewerPane: NSView {
 
     /// The buttons whose bezel is glass, with the shape it takes.
     private var glassButtons: [(ActionButtonView, NSControl.BorderShape)] {
-        [(moreButton, .circle), (closeButton, .circle), (previousButton, .circle), (nextButton, .circle)]
+        [(moreButton, .circle), (closeButton, .circle), (previousButton, .circle), (nextButton, .circle), (retryButton, .capsule)]
     }
 
     /// Gives every glass control the form `transparency` asks for: the glass bezel, or none over an opaque shape.
@@ -687,7 +698,9 @@ open class MediaViewerPane: NSView {
     /// The zoom capsule's states follow the scale; a video has no zoom.
     private func updateZoomControls() {
         let zoom = picture.zoom
-        zoomControls.isHidden = content?.isImage != true || !showsPicture
+        let hidden = content?.isImage != true || !showsPicture
+        zoomControls.isHidden = hidden
+        for button in zoomButtons { button.isHidden = hidden }
         zoomInButton.isEnabled = zoom?.canZoomIn ?? false
         zoomOutButton.isEnabled = zoom?.canZoomOut ?? false
         let fitted = zoom?.isFitted ?? true
@@ -873,7 +886,9 @@ open class MediaViewerPane: NSView {
         failureReason.cell?.wraps = true
         retry.identifier = NSUserInterfaceItemIdentifier("fabric.design.media-viewer-retry")
         retry.spacing = 0
-        retryButton.isBordered = false
+        retryButton.bezelStyle = .glass
+        retryButton.borderShape = .capsule
+        retryButton.isBordered = true
         retryButton.font = fonts.secondary
         retryButton.controlSize = .large
         retryButton.title = controlTitle(.tryAgain)
