@@ -183,16 +183,19 @@ nonisolated package enum ComposerLayout {
 
     /// The box's height and how many lines of the editor show, for text whose laid-out lines end at `lineBottoms` (from
     /// the editor's own layout, so lists, code and headings count as they draw). As many whole lines as fit under the 40
-    /// percent cap, never fewer than `minimumVisibleLines`; the text area ends at the last shown line's bottom, so the
-    /// next line never shows as a slice (A118), and one line keeps Slack's 22 pt.
-    package static func glassHeight(lineBottoms: [CGFloat], fillRows: [ComposerFillRow], chipRows: Int, cardHeight: CGFloat) -> ComposerHeight {
+    /// percent cap. The minimum editor area is three standard lines, so enlarged text can scroll before it uses up the
+    /// transcript. The text area ends at a whole line's bottom (A118).
+    package static func glassHeight(
+        lineBottoms: [CGFloat], fillRows: [ComposerFillRow], chipRows: Int, cardHeight: CGFloat, bodyLineHeight: CGFloat = lineHeight
+    ) -> ComposerHeight {
         let fixed = glassHeightWithoutText(fillRows: fillRows, chipRows: chipRows)
         guard !lineBottoms.isEmpty else {
             return ComposerHeight(glass: fixed + lineHeight, visibleLines: 1)
         }
         let room = cardHeight * capShare - fixed
         let fitting = lineBottoms.prefix { $0 <= room }.count
-        let visible = max(fitting, min(lineBottoms.count, minimumVisibleLines))
+        let floor = max(1, min(minimumVisibleLines, Int(CGFloat(minimumVisibleLines) * lineHeight / max(bodyLineHeight, lineHeight))))
+        let visible = max(fitting, min(lineBottoms.count, floor))
         return ComposerHeight(glass: fixed + max(lineHeight, lineBottoms[visible - 1]), visibleLines: visible)
     }
 

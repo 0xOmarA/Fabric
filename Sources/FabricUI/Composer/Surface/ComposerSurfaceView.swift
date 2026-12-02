@@ -828,7 +828,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         statistics.textMeasures &+= 1
         let height = ComposerLayout.glassHeight(
-            lineBottoms: view.lineBottoms(width: textWidth), fillRows: fills, chipRows: chipRows, cardHeight: max(cardHeight - uploadBandHeight, 0))
+            lineBottoms: view.lineBottoms(width: textWidth), fillRows: fills, chipRows: chipRows,
+            cardHeight: max(cardHeight - uploadBandHeight, 0), bodyLineHeight: lineHeight)
         let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fills, chipRows: chipRows)
         let textHeight = max(height.glass - fixed, minimumTextHeight)
         return ComposerMeasure(glassHeight: fixed + textHeight, textHeight: textHeight, chipRows: chipRows)
@@ -969,13 +970,25 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             let ink: ColourRole = isFirstMessage ? .composerGlyph : .composerPlaceholder
             placeholder = full.fitted(to: textFrame.width) { Self.placeholderText($0, ink: ink, typography: typography).size().width }
             fittedPlaceholder = (subject, purpose, textFrame.width, placeholder)
-            placeholderField.attributedStringValue = Self.placeholderText(placeholder, ink: ink, typography: typography)
-            composer?.textView.setAccessibilityPlaceholderValue(placeholder.spoken)
-            composer?.textView.setAccessibilityLabel(placeholder.spoken)
+            placeholderField.attributedStringValue = Self.visiblePlaceholder(placeholder, ink: ink, typography: typography, width: textFrame.width)
+            composer?.textView.setAccessibilityPlaceholderValue(full.spoken)
+            composer?.textView.setAccessibilityLabel(full.spoken)
         }
         // A label draws its text 2 pt inside its frame; the frame starts 2 pt early so the placeholder stands where typed
         // text starts.
         placeholderField.place(over: textFrame, lineHeight: typography.lineHeight(of: nil))
+    }
+
+    /// At large text sizes the safety cue can take the whole line. Keep the cue legible even in the thread card.
+    private static func visiblePlaceholder(
+        _ placeholder: ComposerPlaceholder, ink: ColourRole, typography: ComposerTypography, width: CGFloat
+    ) -> NSAttributedString {
+        let text = placeholderText(placeholder, ink: ink, typography: typography)
+        guard placeholder.suffix != nil, text.size().width > width else { return text }
+        let warning = ComposerPlaceholder(lead: L10n.headerNotEncrypted(), glyph: nil, name: nil, suffix: nil)
+        let warningWidth = placeholderText(warning, ink: ink, typography: typography).size().width
+        let pointSize = typography.pointSize * min(1, max(width - 1, 1) / max(warningWidth, 1))
+        return placeholderText(warning, ink: ink, typography: ComposerTypography(pointSize: pointSize))
     }
 
     /// The placeholder drawn as Slack writes it, in `composerPlaceholder` at the text's 15 pt: "Message #design-review"

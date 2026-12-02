@@ -296,7 +296,7 @@ package final class RoomPaneController: NSViewController {
         switch content {
         case .room:
             composerSurface.frame.size.width = bounds.width
-            let accessory = composerSurface.accessoryHeight(cardHeight: bounds.height)
+            let accessory = composerSurface.accessoryHeight(cardHeight: top)
             let composerFrame = NSRect(x: 0, y: 0, width: bounds.width, height: accessory)
             let listBottom = accessory + ComposerLayout.listGap
             let listFrame = NSRect(x: 0, y: listBottom, width: bounds.width, height: max(top - listBottom, 0))

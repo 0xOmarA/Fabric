@@ -102,6 +102,19 @@ struct ComposerLayoutTests {
         #expect(one == ComposerHeight(glass: 118, visibleLines: 1))
     }
 
+    /// Large text keeps a full editable line without forcing three large lines into a short viewport.
+    @Test func largeDraftKeepsRoomForTheTranscript() {
+        // Arrange
+        let lines: [CGFloat] = [56, 112, 168, 224]
+
+        // Act
+        let layout = ComposerLayout.glassHeight(
+            lineBottoms: lines, fillRows: [.formatting], chipRows: 0, cardHeight: 320, bodyLineHeight: 56)
+
+        // Assert
+        #expect(layout.visibleLines == 1)
+    }
+
     /// Three chips wrap into the band's rows by width; ten chips need more rows than the band shows, so the band
     /// shows two rows and scrolls.
     @Test func attachmentChipsWrapThenScroll() {
