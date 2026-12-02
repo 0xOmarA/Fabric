@@ -177,6 +177,20 @@ package enum SuiteDriverCommands {
             /// The rows' lines, then one placement line a table.
             let lines = SuiteRows.rows(in: windows) + SuiteRows.placements(in: windows)
             return Outcome(answer: .done(lines.map(SuiteRows.line).map { $0 + "\n" }.joined()), then: nil)
+        case "body-selection":
+            guard let event = rest.first, let body = SuiteRows.bodyView(of: event, in: application.windows) as? any SuiteSelectableBody,
+                  let board = SuiteTextInput.pasteboard else { return usage(command) }
+            if rest.count == 3 {
+                guard let start = Int(rest[1]), let length = Int(rest[2]), start >= 0, length >= 0, length <= Int.max - start,
+                      body.suiteSelect(NSRange(location: start, length: length)) else { return usage(command) }
+            } else if rest.count != 1 {
+                return usage(command)
+            }
+            board.clearContents()
+            guard body.writeSelection(to: board, types: [.string]), let text = board.string(forType: .string) else {
+                return Outcome(answer: .failed(3, "the message has no copyable selection"), then: nil)
+            }
+            return Outcome(answer: .done(json(["text": text]) + "\n"), then: nil)
         case "body-ink":
             guard let event = rest.first else { return usage(command) }
             guard let view = SuiteRows.bodyView(of: event, in: application.windows), let ink = SuitePictures.ink(of: view) else {
@@ -807,6 +821,9 @@ package enum SuiteDriverCommands {
 
     /// The `first-click` command: what a click at a point of the element `query` matches meets in its window.
     static func firstClick(query: String, arguments: [String], application: NSApplication) -> Answer {
+        var arguments = arguments
+        let deliver = arguments.last == "press-release"
+        if deliver { arguments.removeLast() }
         guard let node = find(Query(query), in: application) else {
             return noMatch(query, application)
         }
@@ -826,7 +843,18 @@ package enum SuiteDriverCommands {
         guard let window = windowList(of: application).first(where: { $0.isVisible && $0.frame.contains(point) }) else {
             return .failed(2, "no window of the app holds the point \(Int(point.x)),\(Int(point.y))")
         }
-        let lines = firstClick(at: window.convertPoint(fromScreen: point), in: window, appActive: application.isActive)
+        let location = window.convertPoint(fromScreen: point)
+        if deliver {
+            guard let hit = window.contentView?.hitTest(location), hit is any SuiteNontrackingPress,
+                  let down = NSEvent.mouseEvent(with: .leftMouseDown, location: location, modifierFlags: [], timestamp: 0,
+                        windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1),
+                  let up = NSEvent.mouseEvent(with: .leftMouseUp, location: location, modifierFlags: [], timestamp: 0.1,
+                        windowNumber: window.windowNumber, context: nil, eventNumber: 2, clickCount: 1, pressure: 0)
+            else { return .failed(3, "the hit does not handle a local press and release") }
+            hit.mouseDown(with: down)
+            hit.mouseUp(with: up)
+        }
+        let lines = firstClick(at: location, in: window, appActive: application.isActive)
         return .done(lines.map { json($0) + "\n" }.joined())
     }
 

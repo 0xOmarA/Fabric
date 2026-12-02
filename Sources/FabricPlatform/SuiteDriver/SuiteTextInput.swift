@@ -1,6 +1,13 @@
 package import AppKit
 internal import FabricCore
 
+/// A drawn transcript body with a native selection and a copy operation on a caller-owned pasteboard.
+@MainActor
+package protocol SuiteSelectableBody: AnyObject {
+    func suiteSelect(_ range: NSRange) -> Bool
+    func writeSelection(to board: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool
+}
+
 /// Clipboard and input-method operations for an isolated GUI suite. No system input source or general pasteboard changes.
 @MainActor
 package enum SuiteTextInput {

@@ -504,3 +504,52 @@ def unavailable_history(t):
         app.press("role=AXButton;exact=Forward")
     steps.wait_open(t, app, "Tool library")
     capture(app, "forward-after-revoked-access")
+
+
+@kit.row("UX72", "Reaction counts can change under a stationary click without changing its emoji", unlocked=True)
+def steady_reaction(t):
+    from rows_b4_b5 import own_reaction
+    app, alice, room, (sam, pat) = open_garden(t, people=("Sam", "Pat"))
+    target = sam.send_text(room, "Seed orders")
+    def add(user, key):
+        return send(user, room, {"m.relates_to": {"rel_type": "m.annotation", "event_id": target, "key": key}}, "m.reaction")
+    def badge(name, count):
+        return next((n for n in app.tree(32) if n["role"] == "AXButton" and name in kit.name_of(n).lower()
+                     and str(count) in kit.name_of(n) and n["frame"][2] > 0), None)
+    add(sam, "👍")
+    add(pat, "🎉")
+    point = t.wait("the second reaction chip", lambda: badge("party popper", 1), 15)
+    x, y, w, h = point["frame"]
+    middle = x + w/2, y + h/2
+    app.hover("path=" + point["path"])
+    capture(app, "reaction-before-two-count-changes")
+    add(sam, "🎉")
+    add(pat, "👍")
+    updated = t.wait("both reaction counts arrive", lambda: badge("thumbs up", 2) and badge("party popper", 2), 15)
+    x, y, w, h = updated["frame"]
+    t.check(x <= middle[0] < x+w and y <= middle[1] < y+h, "the same emoji still occupies the stationary pointer position")
+    capture(app, "reaction-after-two-count-changes")
+    offset = app.point((middle[0]-x, middle[1]-y))
+    t.note("Stationary hit: " + app.ax("first-click", "path=" + updated["path"], offset, backend=backends.IN_APP).stdout[-600:])
+    app.ax("first-click", "path=" + updated["path"], offset, "press-release", backend=backends.IN_APP)
+    t.wait("one click sent the intended emoji", lambda: own_reaction(sam, room, alice.user_id, target, "🎉"), 15)
+    t.check(not own_reaction(sam, room, alice.user_id, target, "👍"), "the first chip received no reaction from this user")
+
+@kit.row("UX88", "Copying a multiline selection returns identical bytes after a burst of remote messages", unlocked=True)
+def message_selection(t):
+    import json
+    app, _, room, (sam,) = open_garden(t, people=("Sam",), env={"FABRIC_SUITE_PRIVATE_PASTEBOARD": "1"})
+    selected = "Keep the greenhouse at 18°C.\nWater the north beds 🌻 at dawn."
+    prefix = "Logbook for today\n"
+    event = sam.send_text(room, prefix + selected + "\nCheck again tomorrow.")
+    t.wait("the multiline original", lambda: message_cell(app, "Logbook for today"), 12)
+    def copied(*args):
+        return json.loads(app.ax("body-selection", event, *args, backend=backends.IN_APP).stdout)["text"]
+    actual = copied(str(len(prefix)), str(len(selected.encode("utf-16-le"))//2))
+    t.note("Copied " + repr(actual) + "; expected " + repr(selected))
+    t.check(actual == selected, "the original selection copies both lines")
+    capture(app, "transcript-selection-before-burst")
+    for i in range(7): sam.send_text(room, "Sprinkler reading " + str(i+1))
+    t.wait("the last new event arrived", lambda: message_cell(app, "Sprinkler reading 7"), 12)
+    t.check(copied().encode() == selected.encode(), "copy still returns the same UTF-8 bytes")
+    capture(app, "transcript-selection-after-burst")

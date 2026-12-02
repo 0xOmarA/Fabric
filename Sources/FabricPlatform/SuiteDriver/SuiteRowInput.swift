@@ -1,5 +1,9 @@
 package import AppKit
 
+/// A custom control whose press handlers return immediately, without starting AppKit mouse tracking.
+@MainActor
+package protocol SuiteNontrackingPress: AnyObject {}
+
 /// A list row whose exposed controls and title the background-window driver can inspect.
 @MainActor
 package protocol SuiteSwipeRow: AnyObject {

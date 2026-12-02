@@ -1943,3 +1943,41 @@ def replied_and_unread(t):
     both(True)
     send_in_thread(sam, room, root, first, "Which section needs more water?")
     both(False)
+
+
+@kit.row("UX90", "Clearing a different row in detached Activity leaves the main window's reply and focus intact", unlocked=True)
+def concurrent_activity_draft(t):
+    from rows_polish_conversation import open_garden, editor
+    app, alice, room, (sam,) = open_garden(t, people=("Sam",))
+    app.resize(1280, 750)
+    app.press("role=AXRadioButton;label=Activity")
+    for text in ("Which plot is ready?", "When do we close?"):
+        send(sam, room, {"msgtype": "m.text", "body": text, "m.mentions": {"user_ids": [alice.user_id]}})
+    t.wait("two mentions", lambda: len(feed_rows(app)) == 2, 15)
+    app.press("id=activity-manage-views")
+    app.press("role=AXMenuItem;exact=Open Activity in New Window")
+    def scoped(text, detached):
+        tree = app.tree(32)
+        win = next((n for n in tree if n["role"] == "AXWindow" and n["title"].startswith("Activity · ") == detached), None)
+        if win:
+            return next((n for n in tree if n["path"].startswith(win["path"] + "/") and
+                         n.get("identifier", "").startswith("activity-row-") and text in kit.name_of(n)), None)
+    main = t.wait("the main inbox row", lambda: scoped("Which plot", False), 10)
+    app.ax("action", "path=" + main["path"], rows_b4_b5.action_name(main, "More actions"))
+    app.press("role=AXMenuItem;exact=Reply in Thread")
+    field = "role=AXTextArea;label=Reply"
+    app.wait_for("the main reply editor", 15, role="AXTextArea", label="Reply")
+    draft = "Hold the south plot until Friday"
+    app.ax("keys", field, "text:" + draft, backend=backends.IN_APP)
+    before = editor(app, field, "state")
+    capture(app, "main-activity-draft-before-clear", window_of=field)
+    detached = t.wait("the detached notification to clear", lambda: scoped("When do", True), 10)
+    app.ax("action", "path=" + detached["path"], rows_b4_b5.action_name(detached, "Clear"))
+    t.wait("the same clear reaches both windows", lambda: all(not scoped("When do", side) for side in (False, True)), 16)
+    for side in (False, True):
+        t.check(scoped("Which plot", side) is not None, "the original row remains in the account inbox")
+    after = editor(app, field, "state")
+    t.check(before["focused"] and after["focused"] and after["selection"] == before["selection"] and after["text"] == draft,
+            "the main editor retained its own first responder, selection and unsent draft")
+    capture(app, "main-activity-draft-after-clear", window_of=field)
+    capture(app, "detached-activity-after-clear", window_of="role=AXWindow;label=Activity ·")

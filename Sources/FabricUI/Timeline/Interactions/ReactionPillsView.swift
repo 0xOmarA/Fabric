@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricComponents
+internal import FabricPlatform
 package import FabricPresentation
 internal import FabricStrings
 package import Foundation
@@ -177,7 +178,7 @@ package final class ReactionPillsView: NSView {
 /// `ownReactionEdge` round the account's own, and asks for Slack's dark hover card with the emoji and who reacted
 /// (`HoverCard`). AppKit's own tooltip is not set: the card says the same words (`toolTip` answers them), so two never
 /// show. A hover never sends, marks or opens anything.
-final class ReactionPill: NSControl, PointerFollowing {
+final class ReactionPill: NSControl, PointerFollowing, SuiteNontrackingPress {
     /// The reaction.
     private(set) var reaction: ReactionItem
     /// What the hover card says over it.

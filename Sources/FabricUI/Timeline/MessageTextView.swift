@@ -1126,4 +1126,12 @@ nonisolated private enum PressState {
 }
 
 /// A message's matched words, read by the in-app marks as a text field's marked runs are (H4).
-extension MessageTextView: SuiteMarkedText {}
+extension MessageTextView: SuiteMarkedText, SuiteSelectableBody {
+    /// Selects the same grapheme-aligned range as a drag in an isolated transcript.
+    package func suiteSelect(_ range: NSRange) -> Bool {
+        guard let prepared, range.location >= 0, range.length >= 0,
+              NSMaxRange(range) <= prepared.fullRange.upperBound.utf16Offset else { return false }
+        select(prepared.snapped(range.location..<NSMaxRange(range)))
+        return true
+    }
+}

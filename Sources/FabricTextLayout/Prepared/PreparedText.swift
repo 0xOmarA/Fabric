@@ -77,7 +77,9 @@ package final class PreparedText {
             pieces.append(object.alt.revealForDisplay())
             pieces.start = object.offset + 1
         }
-        return pieces.text + Self.substring(of: string, from: pieces.start, to: range.upperBound.utf16Offset)
+        // Layout uses a line separator for a break inside a paragraph. Export the plain-text newline.
+        return (pieces.text + Self.substring(of: string, from: pieces.start, to: range.upperBound.utf16Offset))
+            .replacing("\u{2028}", with: "\n")
     }
 
     /// The part of `string` between two UTF-16 offsets that lie on grapheme boundaries.
