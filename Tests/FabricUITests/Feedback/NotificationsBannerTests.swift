@@ -63,7 +63,7 @@ struct NotificationsBannerTests {
         let content = try #require(NotificationsBannerContent.of(expected.fact))
         let permission = reminder.compactPermissionCopy
         let text = switch reminder {
-        case .recoverySetup: "No recovery key. Losing devices risks losing encrypted messages."
+        case .recoverySetup: "Recovery key missing"
         default: permission?.text ?? content.sentence
         }
 
