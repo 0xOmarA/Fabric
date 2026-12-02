@@ -37,8 +37,8 @@ from kit import App, Fail, Row, row
 
 SETTINGS_CARDS = ("Name", "Topic", "Who can join", "New members can read")
 JOIN_RULE_WORDS = {"invite": "Only invited people", "public": "Anyone", "knock": "People who ask to join"}
-HISTORY_WORDS = {"invited": "Since they were invited", "joined": "Since they joined", "shared": "Everything",
-                 "world_readable": "Anyone, even without joining"}
+HISTORY_WORDS = {"invited": "Invited people, from when they were invited", "joined": "Members, from when they joined",
+                 "shared": "Joined members, all history", "world_readable": "Anyone, all history without joining"}
 
 
 # MARK: The server's side
