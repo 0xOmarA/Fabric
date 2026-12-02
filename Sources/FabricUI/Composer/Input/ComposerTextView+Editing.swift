@@ -314,13 +314,22 @@ extension ComposerTextView {
         }
         syncTrailingTypingAttributes()
         blocksChanged()
+        // Leaving an empty block changes the native caret geometry without changing the selection or storage.
+        if caretIsOnTrailingLine {
+            caretMoved()
+        }
+    }
+
+    /// The insertion point is on the final paragraph that has no character of its own.
+    var caretIsOnTrailingLine: Bool {
+        let caret = selectedRange()
+        return caret.length == 0 && caret.location >= (storage?.length ?? 0) && hasTrailingLine
     }
 
     /// While the caret stands on the empty last line, the typing attributes carry that line's block, so what is typed
     /// there joins it and the caret is drawn where its text will start.
     func syncTrailingTypingAttributes() {
-        let caret = selectedRange()
-        guard caret.length == 0, caret.location >= (string as NSString).length, hasTrailingLine else {
+        guard caretIsOnTrailingLine else {
             return
         }
         let format = InlineFormat(attributes: typingAttributes)

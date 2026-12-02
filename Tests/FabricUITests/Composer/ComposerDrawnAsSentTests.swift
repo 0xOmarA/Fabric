@@ -243,7 +243,8 @@ struct ComposerDrawnAsSentTests {
 
         // Assert
         #expect(boxes.count == 1)
-        #expect(box.rect.minX <= 1 && box.rect.maxX >= keyboard.view.bounds.width - 1)
+        let column = keyboard.view.bounds.insetBy(dx: keyboard.view.textContainerOrigin.x, dy: 0)
+        #expect(abs(box.rect.minX - column.minX) <= 1 && abs(box.rect.maxX - column.maxX) <= 1)
         #expect(ComposerKeyboard.looks(grid.colour(atPoint: CGPoint(x: box.rect.maxX - 6, y: box.rect.midY)), like: .codeBlockFill), "\(grid.colour(atPoint: CGPoint(x: box.rect.maxX - 6, y: box.rect.midY))) at \(box.rect)")
         #expect(box.rect.minY <= 1 && box.rect.maxY >= keyboard.view.laidOutHeight(width: keyboard.view.bounds.width) - 1, "\(box.rect)")
         #expect(keyboard.sent.html == "<pre><code>let a = 1\nlet b = 2</code></pre>")

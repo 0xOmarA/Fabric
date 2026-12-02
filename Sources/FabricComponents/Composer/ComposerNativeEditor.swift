@@ -2,6 +2,14 @@ public import AppKit
 
 /// The native TextKit 2 editing surface shared by the inline and conversation composers.
 package enum ComposerNativeEditor {
+    /// AppKit centres its insertion indicator on the text boundary, including at the start of an empty line.
+    package static let caretInset: CGFloat = 2
+
+    /// The scroll view includes room for the caret on either edge of the host's text column.
+    package static func viewport(for textFrame: CGRect) -> CGRect {
+        textFrame.insetBy(dx: -caretInset, dy: 0)
+    }
+
     /// The editor's dimensions before its host lays out the live field.
     private static let initialSize = CGSize(width: 400, height: 60)
 
@@ -27,6 +35,7 @@ package enum ComposerNativeEditor {
 
     /// Sets up native text editing without changing the host's input-method or spelling routes.
     package static func configure(_ view: NSTextView, typingAttributes: [NSAttributedString.Key: Any], applySpelling: () -> Void) {
+        view.textContainerInset = CGSize(width: caretInset, height: 0)
         view.isRichText = true
         view.importsGraphics = false
         view.allowsUndo = true

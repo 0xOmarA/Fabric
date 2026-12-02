@@ -33,6 +33,20 @@ def exercise(t, app, query, name):
         if not all(inside(sample, offset) for offset in offsets):
             errors.append(f"{trace[-1]['step']}: glyphs outside the text area: {sample}")
 
+    def check_caret(step):
+        sample = state(step)
+        drawn = json.loads(app.ax("drawn", query, backend=backends.IN_APP).stdout)
+        rect = drawn.get("insertionFrame")
+        trace[-1]["insertionFrame"] = rect
+        left, top, width, height = sample["viewport"]
+        if rect is None:
+            errors.append(f"{step}: editor lost focus or has no insertion point")
+        else:
+            x, y, _, h = rect
+            if h <= 0 or x - 1 < left or x + 1 > left + width or y < top or y + h > top + height:
+                errors.append(f"{step}: native caret {rect} clipped by {sample['viewport']}")
+        return sample
+
     def picture(label):
         app.in_app_picture(f"{name}-{label}", f"{name} composer after {label}")
 
@@ -91,7 +105,13 @@ def exercise(t, app, query, name):
     keys(*["opt+right"] * 12)
     end = state("moved back to end")
     t.check(end["caret"] == end["length"], f"{name}: moved back to the end of the quote")
-    keys("shift+return", "shift+return", "cmd+b", "text:Bold text", "cmd+b", "shift+return", "text:Closing paragraph")
+    for step in ("empty-quote", "left-quote"):
+        keys("shift+return")
+        sample = check_caret(step)
+        if sample["caret"] != end["length"] + 1 or sample["length"] != sample["caret"]:
+            errors.append(f"{step}: expected the selection on the empty last line")
+        picture(step)
+    keys("cmd+b", "text:Bold text", "cmd+b", "shift+return", "text:Closing paragraph")
     visible(state("mixed paragraphs"))
     styled = [json.loads(line) for line in app.ax("lines", query, backend=backends.OUTSIDE).stdout.splitlines()]
     if [(line["text"], line.get("quote", 0)) for line in styled] != [
@@ -99,9 +119,21 @@ def exercise(t, app, query, name):
     ] or not any("bold" in font.lower() for line in styled if line["text"] == "Bold text" for font in line.get("fonts", [])):
         errors.append("unexpected draft or formatting: " + str(styled))
     picture("mixed")
-    (t.folder / (name + "-typing.json")).write_text(json.dumps(trace, indent=2))
-    t.check(not errors, "; ".join(errors[:3]) or f"{name}: {len(trace)} glyph and viewport measurements, including three wrap/delete cycles")
     keys("return")
+    # Start fresh drafts and deliver each pair in one event-loop turn, including a literal marker without a space.
+    preamble = "A long draft that wraps across many lines. " * 18
+    for marker, ending in ((">", "\n>\n\n"), ("> ", "\n\n")):
+        keys("text:" + preamble, "shift+return", "text:" + marker)
+        keys("shift+return", "shift+return")
+        empty = check_caret("two quick newlines after " + repr(marker))
+        keys("text:x")
+        typed = state("first letter after the blank line")
+        if empty["caret"] != len(preamble + ending) or empty["length"] != empty["caret"] or typed["caret"] != empty["caret"] + 1:
+            errors.append(f"unexpected selection after {marker!r}")
+        visible(typed)
+        keys("cmd+a", "backspace")
+    (t.folder / (name + "-typing.json")).write_text(json.dumps(trace, indent=2))
+    t.check(not errors, "; ".join(errors[:3]) or f"{name}: {len(trace)} measurements, including wrap/delete and double Shift-Return")
     return quote
 
 

@@ -383,7 +383,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             self?.refreshFormatting()
         }
         view.drawsBackground = false
-        view.textContainerInset = .zero
         view.isVerticallyResizable = true
         view.isHorizontallyResizable = false
         view.autoresizingMask = [.width]
@@ -824,7 +823,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             return ComposerMeasure(glassHeight: fixed + minimumTextHeight, textHeight: minimumTextHeight, documentHeight: minimumTextHeight, chipRows: chipRows)
         }
         statistics.textMeasures &+= 1
-        let bottoms = view.lineBottoms(width: textWidth)
+        let bottoms = view.lineBottoms(width: textWidth + 2 * ComposerNativeEditor.caretInset)
         let height = ComposerLayout.glassHeight(
             lineBottoms: bottoms, fillRows: fills, chipRows: chipRows,
             cardHeight: max(cardHeight - uploadBandHeight, 0), bodyLineHeight: lineHeight)
@@ -908,7 +907,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let textFrame = CGRect(
             x: ComposerLayout.textInset, y: ComposerLayout.textTop(under: leadingFills), width: ComposerLayout.textWidth(glassWidth: glassWidth),
             height: measured.textHeight)
-        if textScroll.frame != textFrame { textScroll.frame = textFrame }
+        let viewport = ComposerNativeEditor.viewport(for: textFrame)
+        if textScroll.frame != viewport { textScroll.frame = viewport }
         pollRow.isHidden = choices == nil
         if let choices {
             pollRow.frame = CGRect(x: 0, y: textFrame.maxY, width: glassWidth, height: choices.height)

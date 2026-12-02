@@ -24,6 +24,14 @@ package enum SuiteDrawnState {
         if let image = (view as? NSButton)?.image ?? (view as? NSImageView)?.image {
             line["image"] = [Double(image.size.width), Double(image.size.height)]
         }
+        // A background window suppresses the blinking indicator. The input method still gets its native screen rect.
+        if let editor = view as? NSTextView, editor.selectedRange().length == 0,
+            windows.contains(where: { $0.firstResponder === editor })
+        {
+            let rect = editor.unionRectInVisibleSelectedRange
+            let top = NSScreen.screens.first?.frame.maxY ?? 0
+            line["insertionFrame"] = [rect.minX, top - rect.maxY, rect.width, rect.height]
+        }
         line["sublayers"] = (view.layer?.sublayers ?? []).map(Self.describe)
         line["views"] = descendants(of: view).map { describeView($0, in: windows) }
         // A table row draws its own look (a message's fill, selection bar and ring) on the row view around the element,

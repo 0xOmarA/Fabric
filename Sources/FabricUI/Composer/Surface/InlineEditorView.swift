@@ -140,7 +140,6 @@ package final class InlineEditorView: ComposerFlippedView {
         textScroll.borderType = .noBorder
         let view = composer.textView
         view.drawsBackground = false
-        view.textContainerInset = .zero
         view.isVerticallyResizable = true
         view.isHorizontallyResizable = false
         view.autoresizingMask = [.width]
@@ -178,7 +177,7 @@ package final class InlineEditorView: ComposerFlippedView {
         guard composer.textView.string.isEmpty == false else {
             return 1
         }
-        let height = composer.textView.laidOutHeight(width: max(width - 2 * Self.textInset, 1))
+        let height = composer.textView.laidOutHeight(width: max(width - 2 * Self.textInset, 1) + 2 * ComposerNativeEditor.caretInset)
         return max(Int((height / ComposerLayout.lineHeight - 0.01).rounded(.up)), 1)
     }
 
@@ -233,7 +232,8 @@ package final class InlineEditorView: ComposerFlippedView {
         formattingRow.frame = CGRect(x: 0, y: 0, width: width, height: Self.barHeight)
         let top = textTopInBox
         let textHeight = boxHeight - top - Self.textBottom - Self.toolRowHeight
-        textScroll.frame = CGRect(x: Self.textInset, y: top, width: max(width - 2 * Self.textInset, 0), height: textHeight)
+        let textFrame = CGRect(x: Self.textInset, y: top, width: max(width - 2 * Self.textInset, 0), height: textHeight)
+        textScroll.frame = ComposerNativeEditor.viewport(for: textFrame)
         let view = composer.textView
         if view.frame.width != textScroll.contentSize.width {
             view.frame.size.width = textScroll.contentSize.width
@@ -242,6 +242,7 @@ package final class InlineEditorView: ComposerFlippedView {
         if view.frame.height < textHeight {
             view.frame.size.height = textHeight
         }
+        view.revealCaretIfNeeded()
         let buttonsTop = boxHeight - Self.buttonsInset - Self.buttonHeight
         let centre = buttonsTop + Self.buttonHeight / 2
         let cell = Self.cell

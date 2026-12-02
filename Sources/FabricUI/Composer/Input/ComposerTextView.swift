@@ -189,6 +189,11 @@ package final class ComposerTextView: ComposerNativeEditorView {
             if commandDepth == 0, caretMovedInCommand {
                 caretToReveal = true
                 revealCaretIfNeeded()
+                // A capped host can finish sizing the document after the command scrolls. Check the empty
+                // final line once more against that viewport before drawing it.
+                if caretIsOnTrailingLine {
+                    caretToReveal = true
+                }
             }
         }
         guard isEditable else {

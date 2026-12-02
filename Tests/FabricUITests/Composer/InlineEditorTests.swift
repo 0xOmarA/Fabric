@@ -174,7 +174,8 @@ struct InlineEditorTests {
         view.frame = CGRect(x: 0, y: 0, width: 500, height: view.height(cardHeight: 700))
         view.layoutSubtreeIfNeeded()
         let filled = view.saveButton.isEnabled
-        let text = editor.composer.textView.enclosingScrollView?.frame
+        let field = editor.composer.textView
+        let text = field.enclosingScrollView?.frame.insetBy(dx: field.textContainerOrigin.x, dy: 0)
         editor.composer.textView.selectAll(nil)
         editor.composer.textView.deleteBackward(nil)
         let emptied = view.saveButton.isEnabled
@@ -182,8 +183,8 @@ struct InlineEditorTests {
         // Assert
         let box = view.boxHeight(cardHeight: 700)
         #expect(abs(box - 117) < 0.001, "\(box)")
-        #expect(abs(view.frame.height - 117) < 0.001, "\(view.frame.height)")
-        #expect(view.edge.frame == CGRect(x: 0, y: 0, width: 500, height: 117) && view.edge.plateRadius == 8 && view.box.radius == 8)
+        #expect(view.frame.height == 24 + box)
+        #expect(view.edge.frame == CGRect(x: 0, y: 24, width: 500, height: 117) && view.edge.plateRadius == 8 && view.box.radius == 8)
         #expect(view.formattingRow.frame == CGRect(x: 0, y: 0, width: 500, height: 39) && !view.formattingRow.isHidden)
         #expect(text?.minX == 13 && text?.minY == 47 && text?.width == 474)
         #expect(view.formattingButton.frame == CGRect(x: 8, y: 81, width: 28, height: 28))
