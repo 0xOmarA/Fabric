@@ -185,7 +185,20 @@ package enum SuiteDriverCommands {
             guard let folder = pictures else {
                 return Outcome(answer: .failed(64, "this socket writes no pictures"), then: nil)
             }
-            return Outcome(answer: SuitePicture.write(named: rest.first, of: application, into: folder, includingSheets: rest.dropFirst().first == "stack"), then: nil)
+            let options = rest.dropFirst()
+            var target: NSWindow?
+            if let query = options.first(where: { $0 != "stack" }) {
+                guard let node = find(Query(query), in: application) else {
+                    return Outcome(answer: noMatch(query, application), then: nil)
+                }
+                let object = node.element.object
+                guard let window = (object as? NSWindow) ?? keyboardTarget(object, in: application.windows)?.window else {
+                    return Outcome(answer: .failed(3, "the element \(query) matches is drawn in no window"), then: nil)
+                }
+                target = window
+            }
+            return Outcome(answer: SuitePicture.write(named: rest.first, of: application, into: folder,
+                                                      includingSheets: options.contains("stack"), target: target), then: nil)
         case "clicks":
             // The presses and releases this copy received (`SuiteClicks`), for the driver to know its click arrived.
             return Outcome(answer: .done(SuiteClicks.counts.line), then: nil)

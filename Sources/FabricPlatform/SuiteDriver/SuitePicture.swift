@@ -20,15 +20,17 @@ package enum SuitePicture {
     /// The longest picture name.
     static let longestName = 40
 
-    /// Draws the window and writes it as `<folder>/<name>.bmp`; answers one JSON line with the file's path, its size in
+    /// Draws the requested window or the first normal one and writes it as `<folder>/<name>.bmp`; answers one JSON line with the file's path, its size in
     /// pixels, the window's frame in points (top left, as the driver's tree gives frames), its backing scale, the
     /// appearance it drew in and its layout direction. Fails 64 on a bad name, 2 with no window, 4 when drawing or
     /// writing failed.
-    static func write(named name: String?, of application: NSApplication, into folder: URL, includingSheets: Bool = false) -> SuiteDriverCommands.Answer {
+    static func write(
+        named name: String?, of application: NSApplication, into folder: URL, includingSheets: Bool = false, target: NSWindow? = nil
+    ) -> SuiteDriverCommands.Answer {
         guard let name, isName(name) else {
             return .failed(64, "usage: axdrive picture <pid> <name> (1 to \(longestName) of a-z, 0-9 and -)")
         }
-        guard var window = application.orderedWindows.first(where: { $0.isVisible && $0.level == .normal }) else {
+        guard var window = target ?? application.orderedWindows.first(where: { $0.isVisible && $0.level == .normal }) else {
             return .failed(2, "no windows")
         }
         if includingSheets {
