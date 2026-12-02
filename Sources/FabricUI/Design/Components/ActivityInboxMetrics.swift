@@ -5,7 +5,7 @@ package enum ActivityInboxMetrics {
     /// Stable preset identities in factory order.
     package static let builtInViews = ["all", "direct", "mentions", "threads"]
     /// The Activity filter popover.
-    package static let filtersSize = NSSize(width: 300, height: 280)
+    package static let filtersSize = NSSize(width: 300, height: 368)
     /// The name field, save button and two lines of validation.
     package static let nameSize = NSSize(width: 300, height: 116)
     /// The initial detached window content size.

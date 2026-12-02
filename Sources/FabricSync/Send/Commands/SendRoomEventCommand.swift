@@ -96,14 +96,17 @@ package struct SendRoomEventCommand: CommandPayload {
 ///
 /// The emoji the send uses count once the server has taken it (`SendRecording`), not here: a message cancelled or
 /// refused before it leaves counts nothing.
-struct SendRoomEventHandler: CommandHandler {
+package struct SendRoomEventHandler: CommandHandler {
     /// The payload.
-    typealias Payload = SendRoomEventCommand
+    package typealias Payload = SendRoomEventCommand
     /// Creates the intent; its registry holds `SendRoomEventKind`.
     let creator: IntentCreator
 
+    /// Used by the send pipeline and account-owned wrappers that record local context in the same import.
+    package init(creator: IntentCreator) { self.creator = creator }
+
     /// Creates the intent and its row.
-    func handle(_ command: ImportedCommand<SendRoomEventCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
+    package func handle(_ command: ImportedCommand<SendRoomEventCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
         let send = command.payload
         var target = send.target
         var dependencies: [IntentDependency] = []

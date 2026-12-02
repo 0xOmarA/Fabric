@@ -36,13 +36,14 @@ struct NotifyMigrationTests {
         let created = try await fixture(fresh)
 
         // Assert
-        #expect(outcome == .migrated(steps: 6, followUps: [ActivityHistoryMigration.id]))
+        #expect(outcome == .migrated(steps: 7, followUps: [ActivityHistoryMigration.id]))
         #expect(!before.objects.contains { $0.hasPrefix("table notify_history ") || $0.hasPrefix("table notify_ring_ignored ") })
         #expect(before.version == 1)
-        #expect(migrated.version == 7)
+        #expect(migrated.version == 8)
         #expect(migrated.objects == created.objects)
         #expect(migrated.objects.contains { $0.hasPrefix("index notify_history_newest ") })
         #expect(migrated.objects.contains { $0.hasPrefix("table activity_view ") })
+        #expect(migrated.objects.contains { $0.hasPrefix("table activity_reply ") })
         #expect(migrated.objects.contains { $0.hasPrefix("table activity_occurrence ") && $0.contains("first_seen_commit") && $0.contains("invitation_outcome") })
         await fresh.release()
     }
@@ -66,10 +67,10 @@ struct NotifyMigrationTests {
         let created = try await fixture(fresh)
 
         // Assert
-        #expect(outcome == .migrated(steps: 5, followUps: [ActivityHistoryMigration.id]))
+        #expect(outcome == .migrated(steps: 6, followUps: [ActivityHistoryMigration.id]))
         #expect(before.version == 2)
-        #expect(migrated.version == 7)
-        #expect(NotifyModule.currentVersion == .seventh)
+        #expect(migrated.version == 8)
+        #expect(NotifyModule.currentVersion == .eighth)
         #expect(migrated.objects == created.objects)
         await fresh.release()
     }
@@ -94,7 +95,7 @@ struct NotifyMigrationTests {
         let after = try Self.digest(store.paths.store)
 
         // Assert
-        #expect(refusal == .schemaTooNew(.seventh))
+        #expect(refusal == .schemaTooNew(.eighth))
         #expect(after == before)
     }
 

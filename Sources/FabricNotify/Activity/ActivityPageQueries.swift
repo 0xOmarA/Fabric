@@ -8,7 +8,7 @@ typealias ActivityFilterBindings = Parameters<Int64, Int64, Int, Int, String?>
 enum ActivityGroupQuery: StoreQuery {
     case page
 
-    typealias Bindings = Parameters<ActivityFilterBindings, Int, Int64?, String?, String?>
+    typealias Bindings = Parameters<ActivityFilterBindings, Int, Int64?, String?, String?, Int>
     typealias Row = ActivityGroupKey
 
     var module: SchemaModuleID { .notify }
@@ -30,7 +30,7 @@ enum ActivityGroupQuery: StoreQuery {
           CASE WHEN ?6 = 0 THEN group_key END DESC,
           CASE WHEN ?6 = 1 THEN origin_ts END, CASE WHEN ?6 = 1 THEN occurrence_id END,
           CASE WHEN ?6 = 1 THEN group_key END
-        LIMIT 51
+        LIMIT ?10
         """
     }
 }

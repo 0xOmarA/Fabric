@@ -54,7 +54,8 @@ extension ComposerController {
             }
             return
         }
-        lastSentMode = model.mode
+        let mode = model.mode
+        lastSentMode = mode
         let attached = sendAttachments()
         guard !document.blocks.isEmpty else {
             if attached {
@@ -66,8 +67,9 @@ extension ComposerController {
             }
             return
         }
+        let occurrences = activityOccurrences(mode)
         clearForSend()
-        submit(document) { model in await model.send(document) }
+        submit(document) { model in await model.send(document, in: mode, activityOccurrences: occurrences) }
     }
 
     /// Takes what the box holds as a send that waits behind the one in progress, and clears the box as a send does.
@@ -78,7 +80,7 @@ extension ComposerController {
         }
         let mode = model.mode == lastSentMode && model.mode != model.restingMode ? model.restingMode : model.mode
         lastSentMode = mode
-        queuedSends.append(QueuedComposerSend(document: document, attachments: attachments, mode: mode))
+        queuedSends.append(QueuedComposerSend(document: document, attachments: attachments, mode: mode, activityOccurrences: activityOccurrences(mode)))
         if !document.blocks.isEmpty {
             clearForSend()
         }
@@ -99,7 +101,7 @@ extension ComposerController {
             sendNextQueued()
             return
         }
-        submit(next.document) { model in await model.send(next.document, in: next.mode) }
+        submit(next.document) { model in await model.send(next.document, in: next.mode, activityOccurrences: next.activityOccurrences) }
     }
 
     /// Hands the attachment chips to the host with the composer's placement and removes them from the composer; whether
@@ -484,8 +486,10 @@ extension ComposerController {
         guard !document.blocks.isEmpty, !textView.hasMarkedText() else {
             return
         }
+        let mode = model.mode
+        let occurrences = activityOccurrences(mode)
         clearForSend()
-        submit(document) { model in await model.sendAsText(document) }
+        submit(document) { model in await model.sendAsText(document, in: mode, activityOccurrences: occurrences) }
     }
 
     /// Gives back the text of a message that was never sent (a new conversation held for want of a connection, DESIGN
@@ -554,12 +558,15 @@ package struct QueuedComposerSend: Equatable {
     package let attachments: [ComposerAttachment]
     /// The mode it was pressed in (the reply or thread it belongs to).
     package let mode: ComposerMode
+    /// The exact Activity notifications selected when Send was pressed.
+    let activityOccurrences: Set<String>
 
     /// A waiting send from its parts.
-    package init(document: RichDocument, attachments: [ComposerAttachment], mode: ComposerMode) {
+    package init(document: RichDocument, attachments: [ComposerAttachment], mode: ComposerMode, activityOccurrences: Set<String> = []) {
         self.document = document
         self.attachments = attachments
         self.mode = mode
+        self.activityOccurrences = activityOccurrences
     }
 }
 

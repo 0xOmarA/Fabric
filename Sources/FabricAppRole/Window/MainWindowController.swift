@@ -56,6 +56,7 @@ package final class MainWindowController: NSWindowController {
     var activitySourceShown = false
     /// The captured Activity membership awaiting its explicitly opened source's first visible frame.
     var activitySourceReading: ActivitySourceReading?
+    var activityReplySource: ActivityReplySource?
     var activityWindows: [AccountKey: NSWindowController] = [:]
     /// The thread card (DESIGN.md C54), shown in the right card while a thread is open.
     package let threadCard: ThreadCardController
@@ -880,6 +881,7 @@ package final class MainWindowController: NSWindowController {
             scopes: scopes, shownSession: { [weak self] in self?.session }, conversations: parts.conversations, echoClock: parts.echoClock,
             typing: typingAnnouncer, attention: parts.attention, activityLinesOffered: parts.conversationActivityOffered,
             storedRowCap: parts.storedRowCap,
+            activityOccurrences: { [weak self] composer, mode in self?.activityOccurrences(from: composer, in: mode) ?? [] },
             sidebarDisclosure: { [preferences = parts.preferences] in preferences.sidebarDisclosure(for: $0) },
             rejoinHeldRoom: { [weak self] room, session in self?.joinPreviewed(room, via: [], guests: false, in: session) },
             withdrawRoomRequest: { [weak self] room, session in self?.cancelRequest(room, in: session) },
@@ -1733,6 +1735,7 @@ extension MainWindowController: DestinationNavigating {
     /// way to it first (`searchGivesWay()`): every way of going somewhere leaves them, and Back shows them again.
     package func startNavigation(keepingRoomBrowser: Bool = false) -> Int {
         activitySourceReading = nil
+        activityReplySource = nil
         endAccountSwitchCover()
         if !keepingRoomBrowser { closeRoomBrowser() }
         searchGivesWay()

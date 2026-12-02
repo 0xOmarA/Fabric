@@ -690,11 +690,8 @@ extension RoomPaneController: TimelineActionHandling {
     /// conversation's while its transcript shows (not under the Threads tab); a thread's while the card that shows it is
     /// drawn (`drawsThread`).
     private func drawsRows(of timeline: TimelineKey) -> Bool {
-        guard !body.isHiddenOrHasHiddenAncestor else {
-            return false
-        }
         switch timeline.thread {
-        case .main: return drawsOwnTranscript
+        case .main: return !body.isHiddenOrHasHiddenAncestor && drawsOwnTranscript
         case .thread: return drawsThread(timeline)
         }
     }

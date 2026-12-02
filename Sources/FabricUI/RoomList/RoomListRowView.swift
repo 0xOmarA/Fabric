@@ -720,9 +720,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let meta = sidebarPalette.color(row == .unselected ? .listMeta : Self.selectedTextRole(row), in: appearance)
         // A compact row has no preview line, so an invitation's names its inviter by ID after the name.
         let inviter = density == .compact ? RoomListText.inviterSuffix(of: item) : nil
-        // Compact room rows keep their endings so rooms with the same prefix can still be told apart.
-        let keepsNameEnd = density == .compact && (inviter != nil || item.directPeer == nil)
-        name.lineBreakMode = keepsNameEnd ? .byTruncatingMiddle : .byTruncatingTail
+        name.lineBreakMode = inviter == nil ? .byTruncatingTail : .byTruncatingMiddle
         suffix.stringValue = RoomListText.suffix(of: item) ?? inviter ?? ""
         suffix.isHidden = suffix.stringValue.isEmpty
         suffix.font = FabricFont.font(.listRowSuffix, list: listSize)
@@ -956,7 +954,6 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             case .compact: layoutCompact()
             case .standard:
                 layoutStandard()
-                toolTip = RoomListText.helpTag(peer: item?.directPeer, truncated: nil)
             }
         }
         layoutSwipe()
@@ -1000,19 +997,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let inviterWidth = widths?.inviterWidth ?? suffix.frame.width
         suffix.isHidden = suffix.stringValue.isEmpty || inviterWidth == 0
         let truncated = widths?.isTruncated ?? (nameWidth < naturalName)
-        let shortened: String?
-        if truncated, invitation == nil, item?.directPeer == nil, case .plain? = item?.title {
-            shortened = SidebarNameFit.shortened(roomTitle) { (candidate: String) in
-                ceil((candidate as NSString).size(withAttributes: attributes).width) + padding <= nameWidth
-            }
-        } else {
-            shortened = nil
-        }
-        let shown = shortened ?? roomTitle
-        if name.stringValue != shown {
-            name.stringValue = shown
-        }
-        toolTip = RoomListText.helpTag(peer: item?.directPeer, truncated: truncated ? spokenLabel : nil)
+        toolTip = RoomListText.helpTag(peer: item?.directPeer, truncated: truncated ? roomTitle : nil)
         place(name, NSRect(x: nameX, y: ((height - lineHeight) / 2).rounded(), width: nameWidth, height: lineHeight))
         let suffixY = name.frame.minY + (lineHeight - suffix.frame.height) / 2 + SidebarRowMetrics.suffixBaselineAdjustment
         place(suffix, NSRect(x: name.frame.maxX + suffixGap, y: suffixY, width: inviterWidth, height: suffix.frame.height))
@@ -1081,7 +1066,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             }
         }
         let nameEnd = time.isHidden || dateOnPreview ? timeEnd : time.frame.minX - FabricMetric[.space6]
-        place(name, NSRect(x: labelX, y: nameTop, width: min(name.frame.width, max(nameEnd - labelX - suffixWidth, 0)), height: lineHeight))
+        let nameWidth = min(name.frame.width, max(nameEnd - labelX - suffixWidth, 0))
+        toolTip = RoomListText.helpTag(peer: item?.directPeer, truncated: nameWidth < name.frame.width ? roomTitle : nil)
+        place(name, NSRect(x: labelX, y: nameTop, width: nameWidth, height: lineHeight))
         let suffixY = name.frame.maxY - suffix.frame.height - SidebarRowMetrics.suffixBaselineAdjustment
         place(suffix, NSRect(origin: NSPoint(x: name.frame.maxX + FabricMetric[.listSuffixGap], y: suffixY), size: suffix.frame.size))
         preview.stringValue = lines.first

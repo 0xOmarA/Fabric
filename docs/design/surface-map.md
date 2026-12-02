@@ -67,6 +67,8 @@ Slack's four-part window (top bar, tab rail, sidebar, content card, optional rig
 
 #### Tab rail
 
+**Activity redesign.** The shipped Fabric rail below is the migration baseline. The [new Activity interface](activity/interface.md) replaces its Mentions tile with the Activity bell. Mentions appears inside the feed.
+
 - **Slack.** 70 pt rail: workspace tile, Home/DMs/Activity tabs (20 pt glyph over 11 pt label, selected on a 36 pt translucent tile), + Create, own avatar. Refs: `shell/009`, `shell/011`, `shell/013`, `shell/016`, `sidebar/002`, `sidebar/003`, `visual-language/043`.
 - **Fabric.** Top: the account tile (Slack's workspace tile, see accounts in the concept map). Tabs: Home (the conversation list), DMs (Fabric's People filter as Slack's DMs tab) and Mentions (Fabric's Mentions list in Slack's Activity slot, 'at' glyph). Below a hairline: the account's top-level spaces as 36 pt rounded-square tiles with unread dots and mention counts, scrolling when they overflow (Slack's workspace switcher column folded into the rail). Bottom: '+' Create (36 pt circle) and the own avatar with its presence dot opening the profile menu.
 - **Glass.** Part of the sidebar column (layer 2): tiles use fills and vibrancy, never glass (glass/design.md section 4).

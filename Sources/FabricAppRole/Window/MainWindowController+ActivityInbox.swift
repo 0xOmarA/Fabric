@@ -20,6 +20,7 @@ extension MainWindowController {
     private func selectActivity(mentions: Bool) {
         guard let session, session.ui.isLive, lockedSlots.state == .active else { return }
         activitySourceReading = nil
+        activityReplySource = nil
         closeRoomBrowser()
         showMessagesTab()
         activitySourceShown = false
@@ -56,6 +57,7 @@ extension MainWindowController {
     }
 
     func leaveActivityInbox() {
+        activityReplySource = nil
         if let controller = activityInbox {
             if pane.tabContent === controller { pane.showTabContent(nil) }
             if session?.sidebar.replacement === controller { session?.sidebar.showReplacement(nil) }
@@ -93,6 +95,7 @@ extension MainWindowController {
     func returnFromActivityDetail() -> Bool {
         guard activitySourceShown, session?.listView.tab == .mentions else { return false }
         activitySourceReading = nil
+        activityReplySource = nil
         activitySourceShown = false
         activityInbox?.detailClosed()
         showActivityFeed(true)
@@ -104,9 +107,9 @@ extension MainWindowController {
         let controller = ActivityInboxController(session: session)
         styleActivity(controller)
         let account = session.surface.key
-        controller.openTarget = { [weak self, weak session] group, home in
+        controller.openTarget = { [weak self, weak session] group, action in
             guard let self, let session, session.ui.isLive else { return }
-            self.openActivitySource(group, from: session, home: home)
+            self.openActivitySource(group, from: session, action: action)
         }
         controller.closeUnavailableTarget = { [weak self, weak controller] in
             guard let self, self.activityInbox === controller else { return }
@@ -133,9 +136,9 @@ extension MainWindowController {
         controller.updateStyle(contrast: shell.options.options.contrast, textScale: scale)
     }
 
-    private func openActivitySource(_ group: ActivityGroup, from session: AccountSession, home: Bool) {
+    private func openActivitySource(_ group: ActivityGroup, from session: AccountSession, action: ActivitySourceAction, detached: Bool = false) {
         let account = session.surface.key
-        if home {
+        if action == .home || detached {
             if self.session === session { session.chooseView(.home) }
             bringForward()
         } else {
@@ -149,12 +152,22 @@ extension MainWindowController {
             let timeline = thread.map(ThreadSelection.thread) ?? .main
             activitySourceReading = ActivitySourceReading(account: account, event: EventKey(room: room, event: event),
                                                           thread: timeline, members: Set(group.members))
-            if let thread {
-                showEvent(event, in: room, of: account, thread: .thread(root: thread), navigation: navigation)
+            let replyRoot = thread ?? (action == .reply && !group.isDirect && group.preview.reaction == nil ? event : nil)
+            if action != .home {
+                activityReplySource = ActivityReplySource(
+                    account: account, event: EventKey(room: room, event: event), root: replyRoot,
+                    direct: group.isDirect, members: Set(group.members))
+            }
+            if let replyRoot {
+                showEvent(event, in: room, of: account, thread: .thread(root: replyRoot), navigation: navigation)
             } else {
                 show(room, of: account, anchor: .around(event), thread: .main, record: .event(account, room, event),
                      navigation: navigation) { [weak self] _ in
-                    self?.timeline.flashSearchResult(event, marks: [])
+                    guard let self else { return }
+                    self.timeline.flashSearchResult(event, marks: [])
+                    if action == .reply, let field = self.pane.composer?.textView, field.isEditable, FormKit.window(of: field) === self.window {
+                        self.window?.makeFirstResponder(field)
+                    }
                 }
             }
             acknowledgeActivitySource(in: publisher.facts)
@@ -163,6 +176,14 @@ extension MainWindowController {
         case .invitationUnavailable:
             break
         }
+    }
+
+    func activityOccurrences(from composer: ComposerController, in mode: ComposerMode) -> Set<String> {
+        guard let source = activityReplySource, session?.surface.key == source.account, session?.ui.isLive == true,
+            lockedSlots.state == .active, composer === pane.composer || composer === threadCard.composer,
+            composer.draftKey?.account == source.account, composer.model.room == source.event.room
+        else { return [] }
+        return source.occurrences(answeredBy: mode)
     }
 
     /// A successfully presented source reads only the frozen Activity members. The conversation's receipt gate
@@ -191,9 +212,9 @@ extension MainWindowController {
         }
         let account = session.surface.key
         let feed = makeActivityInbox(in: session)
-        feed.openTarget = { [weak self, weak session] group, _ in
+        feed.openTarget = { [weak self, weak session] group, action in
             guard let session, session.ui.isLive else { return }
-            self?.openActivitySource(group, from: session, home: true)
+            self?.openActivitySource(group, from: session, action: action, detached: true)
         }
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: ActivityInboxMetrics.windowSize),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
@@ -213,6 +234,29 @@ extension MainWindowController {
         controller.presentation = presentation
         activityWindows[account] = controller
         feed.resume()
+    }
+}
+
+enum ActivitySourceAction {
+    case detail, reply, home
+}
+
+/// A send can answer the opened occurrence group only in its own conversation or thread.
+nonisolated struct ActivityReplySource: Sendable {
+    let account: AccountKey
+    let event: EventKey
+    let root: EventId?
+    let direct: Bool
+    let members: Set<String>
+
+    func occurrences(answeredBy mode: ComposerMode) -> Set<String> {
+        switch mode {
+        case .new where root == nil && direct: members
+        case .thread(let thread) where thread == root || (root == nil && !direct && thread == event.event): members
+        case .reply(_, .thread(let thread)) where thread == root || (root == nil && !direct && thread == event.event): members
+        case .reply(let target, .main) where root == nil && target == event.event: members
+        default: []
+        }
     }
 }
 

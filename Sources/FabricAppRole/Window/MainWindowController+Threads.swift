@@ -19,7 +19,9 @@ extension MainWindowController {
     func configureThreadCard() {
         threadCard.fallback = pane
         pane.drawsThread = { [weak self] key in
-            guard let self, let card = self.threadCard.timeline.model?.key, card == key, self.split.isRightCardShown else {
+            guard let self, self.lockedSlots.state == .active,
+                let card = self.threadCard.timeline.model?.key, card == key, self.split.isRightCardShown
+            else {
                 return false
             }
             return !self.threadCard.timeline.view.isHiddenOrHasHiddenAncestor
@@ -592,6 +594,7 @@ extension MainWindowController {
         inspector.clear()
         threadCard.clear()
         timeline.openThreadRoot = nil
+        if returnFromActivityDetail() { return }
         releaseRightCardFocus(otherwise: timeline.table)
     }
 

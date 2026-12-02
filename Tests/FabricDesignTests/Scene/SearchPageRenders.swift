@@ -92,9 +92,9 @@ struct SearchPageRenders {
             }
         }
         let inset = WorkspaceCollectionMetrics.inset
-        #expect(wide.width == WorkspaceCollectionMetrics.detailedWidth - 2 * inset)
-        #expect(wide.left == inset && wide.right >= inset)
-        #expect(narrow.left == inset && narrow.right >= inset - 1)
+        #expect(wide.width > narrow.width)
+        #expect(wide.left == inset && abs(wide.right - inset) <= 1)
+        #expect(narrow.left == inset && abs(narrow.right - inset) <= 1)
         #expect(chips.contains("From \(hit.senderName)"))
         #expect(chips.contains("In \(place.shownName)"))
         #expect(field.hasPrefix(query) && field.contains("from:\(hit.record.sender.rawValue)"))

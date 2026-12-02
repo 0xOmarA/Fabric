@@ -27,6 +27,7 @@ package final class ActivityFacetChecklist: NSView {
     private var choices: [String: Choice] = [:]
     private var ordered: [Choice] = []
     private var rowHeight: CGFloat = 26
+    private weak var hostWindow: NSWindow?
 
     package override init(frame: CGRect) {
         super.init(frame: frame)
@@ -48,25 +49,36 @@ package final class ActivityFacetChecklist: NSView {
 
     package required init?(coder: NSCoder) { nil }
 
+    /// A scrollable checklist starts at its first option when it extends below the viewport.
+    package override var isFlipped: Bool { true }
+
+    package override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        hostWindow = newWindow
+    }
+
     /// Reuses controls by ID so a checked filter keeps its own keyboard position.
     package func show(_ options: [ActivityFacetOption], style: ActivityFeedStyle = .system) {
         rowHeight = max(26, 16 + style.font(13).pointSize)
         let ids = Set(options.map(\.id))
         for id in Array(choices.keys) where !ids.contains(id) {
-            if let view = choices.removeValue(forKey: id) { self.remove(view) }
+            choices.removeValue(forKey: id)
         }
         let views = options.map { option in
             let choice = choices[option.id] ?? makeChoice(id: option.id)
-            choice.show(option, font: style.font(13), height: rowHeight)
+            choice.show(option, font: style.font(13), ink: style.metadata, height: rowHeight)
             return choice
         }
         if ordered != views {
+            let focused = hostWindow?.firstResponder as? NSView
+            let keepsFocus = focused.map { field in views.contains { field.isDescendant(of: $0) } } == true
             ordered.forEach { remove($0) }
             views.forEach { view in
                 stack.addArrangedSubview(view)
                 view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
             }
             ordered = views
+            if keepsFocus { hostWindow?.makeFirstResponder(focused) }
         }
         invalidateIntrinsicContentSize()
     }
@@ -93,7 +105,7 @@ package final class ActivityFacetChecklist: NSView {
         var checkAction: () -> Void = {}
         var disclosureAction: () -> Void = {}
         private let check = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-        private let disclosure = NSButton(title: "", target: nil, action: nil)
+        private let disclosure = ActivityIconButton(frame: .zero)
         private var indentation: CGFloat = 0
         private var rowHeight: CGFloat = 26
 
@@ -102,8 +114,14 @@ package final class ActivityFacetChecklist: NSView {
             check.allowsMixedState = true
             check.target = self
             check.action = #selector(toggled)
-            disclosure.imagePosition = .imageOnly
+            disclosure.bezelStyle = .disclosure
+            disclosure.setButtonType(.onOff)
             disclosure.isBordered = false
+            disclosure.title = ""
+            disclosure.imagePosition = .imageOnly
+            disclosure.imageScaling = .scaleProportionallyDown
+            disclosure.alignment = .center
+            disclosure.reach = .local
             disclosure.target = self
             disclosure.action = #selector(disclosed)
             addSubview(check)
@@ -114,7 +132,7 @@ package final class ActivityFacetChecklist: NSView {
 
         override var intrinsicContentSize: CGSize { CGSize(width: NSView.noIntrinsicMetric, height: rowHeight) }
 
-        func show(_ item: ActivityFacetOption, font: NSFont, height: CGFloat) {
+        func show(_ item: ActivityFacetOption, font: NSFont, ink: NSColor, height: CGFloat) {
             rowHeight = height
             indentation = CGFloat(max(0, item.indentation)) * 16
             check.title = item.title
@@ -124,7 +142,10 @@ package final class ActivityFacetChecklist: NSView {
             disclosure.isHidden = item.expanded == nil
             let expanded = item.expanded == true
             disclosure.setAccessibilityLabel(expanded ? "Collapse \(item.title)" : "Expand \(item.title)")
-            disclosure.image = NSImage(systemSymbolName: expanded ? "chevron.down" : "chevron.forward", accessibilityDescription: nil)
+            disclosure.state = expanded ? .on : .off
+            disclosure.contentTintColor = ink
+            let symbol = NSImage(systemSymbolName: expanded ? "chevron.down" : "chevron.forward", accessibilityDescription: nil)
+            disclosure.image = symbol?.withSymbolConfiguration(.init(pointSize: 11, weight: .semibold))
             invalidateIntrinsicContentSize()
             needsLayout = true
         }

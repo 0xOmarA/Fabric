@@ -1158,6 +1158,9 @@ package final class AccountSession {
                 time: surface.time, presentation: services.presentation, attention: services.attention,
                 sent: RecordedFileSend(echoes: surface.echoes, readers: surface.readers)))
         composer.signalSink = composing
+        composer.activityOccurrences = { [weak composer, activityOccurrences = services.activityOccurrences] mode in
+            composer.map { activityOccurrences($0, mode) } ?? []
+        }
         composer.textView.emoteImages = inlineImages
         composer.configureAvatars(avatars)
         composers.add(composer)
@@ -1266,6 +1269,9 @@ package final class AccountSession {
                 time: surface.time, presentation: services.presentation, attention: services.attention,
                 sent: RecordedFileSend(echoes: surface.echoes, readers: surface.readers)))
         composer.signalSink = composing
+        composer.activityOccurrences = { [weak composer, activityOccurrences = services.activityOccurrences] mode in
+            composer.map { activityOccurrences($0, mode) } ?? []
+        }
         composer.textView.emoteImages = inlineImages
         composer.configureAvatars(avatars)
         composers.add(composer)
@@ -2226,6 +2232,8 @@ package struct SessionServices {
     package let heldRoomListAction: (HeldRoomListAction, RoomId, AccountSession) -> Void
     /// The window cap of a test copy (`InterfaceParts.storedRowCap`); nil keeps the shipped cap.
     package let storedRowCap: Int?
+    /// Reads Activity's reply context at a send press in the active conversation or thread composer.
+    package let activityOccurrences: (ComposerController, ComposerMode) -> Set<String>
 
     /// Parts from their values.
     package init(
@@ -2237,6 +2245,7 @@ package struct SessionServices {
         readingPlaces: @escaping () -> LeftPlaces = { LeftPlaces(main: nil) }, scopes: AccountScopes,
         shownSession: @escaping @MainActor () -> AccountSession?, conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil,
         typing: TypingAnnouncer? = nil, attention: AttentionReading = .observed, activityLinesOffered: Bool = false, storedRowCap: Int? = nil,
+        activityOccurrences: @escaping (ComposerController, ComposerMode) -> Set<String> = { _, _ in [] },
         sidebarDisclosure: ((AccountKey) -> SidebarDisclosureMemory)? = nil,
         rejoinHeldRoom: @escaping (RoomId, AccountSession) -> Void,
         withdrawRoomRequest: @escaping (RoomId, AccountSession) -> Void,
@@ -2246,6 +2255,7 @@ package struct SessionServices {
     ) {
         self.sidebarDisclosure = sidebarDisclosure
         self.storedRowCap = storedRowCap
+        self.activityOccurrences = activityOccurrences
         self.activityLinesOffered = activityLinesOffered
         self.scheduler = scheduler
         self.timeline = timeline

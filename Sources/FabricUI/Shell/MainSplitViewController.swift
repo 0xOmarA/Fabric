@@ -198,6 +198,9 @@ package final class MainSplitViewController: NSSplitViewController {
     /// width, even when a drag proposes a position past the conversation's leading edge.
     override package func splitView(_ splitView: NSSplitView, constrainSplitPosition proposedPosition: CGFloat, ofSubviewAt dividerIndex: Int) -> CGFloat {
         if dividerIndex == 0, !listItem.isCollapsed {
+            if activityDetail == true {
+                return min(max(proposedPosition, listItem.minimumThickness), listItem.maximumThickness)
+            }
             return Self.constrainedListWidth(proposedPosition)
         }
         guard dividerIndex == splitViewItems.count - 2, isRightCardShown, !rightCardStacked else {
@@ -441,12 +444,12 @@ package final class MainSplitViewController: NSSplitViewController {
             }
             return
         }
-        if !listItem.isCollapsed, windowWidth < Self.listCollapseWidth {
+        if activityDetail == nil, !listItem.isCollapsed, windowWidth < Self.listCollapseWidth {
             listCollapse = .automatic
             listItem.isCollapsed = true
         }
         let width = splitView.bounds.width
-        let stacks = width > 0 && !rightCardFitsBesideConversation(in: width)
+        let stacks = activityDetail == true || (width > 0 && !rightCardFitsBesideConversation(in: width))
         if stacks {
             conversationItem.minimumThickness = 0
             rightCardItem.minimumThickness = 0

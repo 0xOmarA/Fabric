@@ -11,8 +11,8 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
     package var sortAnchor: NSView { sort }
 
     private let heading = NSTextField(labelWithString: "Activity")
-    private let settings = ActivityHeaderButton(frame: .zero)
-    private let addView = ActivityHeaderButton(frame: .zero)
+    private let settings = ActivityIconButton(frame: .zero)
+    private let addView = ActivityIconButton(frame: .zero)
     private let viewOverflow = NSButton(title: "", target: nil, action: nil)
     private let tabs: TabStripView
     private let rule = NSBox()
@@ -32,9 +32,10 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
     private let table = ActivityFeedTable()
     private let emptyHeading = NSTextField(labelWithString: "")
     private let empty = NSTextField(wrappingLabelWithString: "")
-    private lazy var emptyState = ContentStateView(placement: .card, spokenText: "", heading: emptyHeading, details: [empty])
+    private let emptyHistory = NSButton(title: "", target: nil, action: nil)
+    private lazy var emptyState = ContentStateView(placement: .card, spokenText: "", heading: emptyHeading, details: [empty], actions: [emptyHistory])
     private let notice = NSTextField(wrappingLabelWithString: "")
-    private let more = NSButton(title: "Load more", target: nil, action: nil)
+    private let olderMentions = NSButton(title: "", target: nil, action: nil)
     private var state = ActivityFeedState(tabs: [], selectedTab: "", rows: [])
     private var searching = false
     private var measuredRowWidth: CGFloat = 0
@@ -54,7 +55,7 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
         configureActions()
         configureList()
         configureFeedback()
-        for view in [heading, settings, tabs, addView, viewOverflow, rule, bulk, expand, query, scroll, emptyState, notice, more] + actions {
+        for view in [heading, settings, tabs, addView, viewOverflow, rule, bulk, expand, query, scroll, emptyState, notice, olderMentions] + actions {
             addSubview(view)
         }
         updateStyle(style)
@@ -63,6 +64,12 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
     package required init?(coder: NSCoder) { nil }
 
     package override var isFlipped: Bool { true }
+
+    package override func setFrameSize(_ newSize: CGSize) {
+        let changed = newSize != frame.size
+        super.setFrameSize(newSize)
+        if changed { needsLayout = true }
+    }
 
     package override func viewWillMove(toWindow newWindow: NSWindow?) {
         hostingWindow = newWindow
@@ -143,7 +150,8 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
         empty.maximumNumberOfLines = 3
         notice.maximumNumberOfLines = 2
         notice.setAccessibilityRole(.staticText)
-        bind(more, #selector(loadMore))
+        bind(olderMentions, #selector(loadOlderMentions))
+        bind(emptyHistory, #selector(loadOlderMentions))
     }
 
     /// Installs a presentation snapshot while preserving the focused ID and the bounding row at the top.
@@ -156,26 +164,67 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
         self.state = state
         updateTabs()
         updateToolbar()
-        updateList(resetOffset: !sameView || atTop, anchor: anchor, selection: selection)
+        updateList(previous: previous, sameView: sameView, resetOffset: !sameView || atTop, anchor: anchor, selection: selection)
         needsLayout = true
     }
 
-    private func updateList(resetOffset: Bool, anchor: ScrollAnchor?, selection: String?) {
-        table.rowHeight = ActivityNotificationRowView.height(for: state.density, scale: style.scale)
-        table.reloadData()
-        table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: state.rows.indices))
-        if let selection, let index = index(of: selection) { table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false) }
-        if let anchor, let index = index(of: anchor.id) {
-            scroll.contentView.scroll(to: CGPoint(x: 0, y: max(0, table.rect(ofRow: index).minY + anchor.offset)))
-        } else if resetOffset {
-            scroll.contentView.scroll(to: .zero)
+    private func updateList(previous: ActivityFeedState, sameView: Bool, resetOffset: Bool, anchor: ScrollAnchor?, selection: String?) {
+        let sameRows = sameView && previous.rows.map(\.id) == state.rows.map(\.id)
+        let baseHeight = ActivityNotificationRowView.height(for: state.density, scale: style.scale)
+        let remeasure = previous.density != state.density || table.rowHeight != baseHeight
+        if remeasure { table.rowHeight = baseHeight }
+        if !sameRows {
+            if sameView {
+                // Keep the row views and their tracking areas for notifications that stayed in the feed.
+                let difference = state.rows.map(\.id).difference(from: previous.rows.map(\.id))
+                let removed = IndexSet(difference.removals.compactMap { change in
+                    if case .remove(let index, _, _) = change { return index }
+                    return nil
+                })
+                let inserted = IndexSet(difference.insertions.compactMap { change in
+                    if case .insert(let index, _, _) = change { return index }
+                    return nil
+                })
+                table.beginUpdates()
+                table.removeRows(at: removed, withAnimation: [])
+                table.insertRows(at: inserted, withAnimation: [])
+                table.endUpdates()
+            } else {
+                table.reloadData()
+            }
+            if let selection, let index = index(of: selection) {
+                table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+            }
         }
-        requestedPage = nil
+        let resized = if !sameRows || remeasure {
+            IndexSet(integersIn: state.rows.indices)
+        } else {
+            IndexSet(state.rows.indices.filter { index in
+                let old = previous.rows[index]
+                let new = state.rows[index]
+                return old.context != new.context || old.preview != new.preview || (old.unread == 0) != (new.unread == 0)
+            })
+        }
+        if !resized.isEmpty { table.noteHeightOfRows(withIndexesChanged: resized) }
+        if !sameRows || !resized.isEmpty {
+            if let anchor, let index = index(of: anchor.id) {
+                scroll.contentView.scroll(to: CGPoint(x: 0, y: max(0, table.rect(ofRow: index).minY + anchor.offset)))
+            } else if resetOffset {
+                scroll.contentView.scroll(to: .zero)
+            }
+        }
+        updateVisibleRows()
+        if state.rows.last?.id != requestedPage || !state.canLoadMore { requestedPage = nil }
         emptyHeading.stringValue = state.isLoading && state.rows.isEmpty ? "Loading activity…" : state.emptyTitle
         empty.stringValue = state.emptyMessage
         emptyState.setAccessibilityLabel([emptyHeading.stringValue, state.emptyMessage].filter { !$0.isEmpty }.joined(separator: ". "))
         notice.stringValue = state.notices ?? ""
-        more.isEnabled = state.canLoadMore && !state.isLoading
+        for action in [olderMentions, emptyHistory] {
+            action.title = state.olderMentionsAction ?? ""
+            action.isEnabled = state.olderMentionsAction != nil && !state.isLoading
+        }
+        emptyHistory.isHidden = state.olderMentionsAction == nil
+        emptyHistory.sizeToFit()
     }
 
     private func updateTabs() {
@@ -266,7 +315,9 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
         return cell
     }
 
-    package func tableViewSelectionDidChange(_ notification: Notification) {
+    package func tableViewSelectionDidChange(_ notification: Notification) { updateVisibleRows() }
+
+    private func updateVisibleRows() {
         let visible = table.rows(in: scroll.contentView.bounds)
         guard visible.location != NSNotFound else { return }
         for index in visible.location ..< NSMaxRange(visible) {
@@ -309,7 +360,7 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
         }
         guard let current = row(at: table.selectedRow) else { return false }
         switch key {
-        case "return": onAction(.open(current.id))
+        case "return": onAction(.reply(current.id))
         case "x", " ": onAction(.check(current.id, range: false))
         case "r": onAction(.mark(current.id, unread: false))
         case "c", "e": onAction(.clear(current.id))
@@ -345,7 +396,11 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
         guard state.canLoadMore, !state.isLoading, let last = state.rows.last?.id, requestedPage != last,
               table.bounds.height - scroll.contentView.bounds.maxY < table.rowHeight * 2 else { return }
         requestedPage = last
-        onAction(.loadMore)
+        // A resize or table reload can deliver this notification during layout.
+        Task { @MainActor [weak self] in
+            guard let self, self.state.canLoadMore, self.state.rows.last?.id == last, self.requestedPage == last else { return }
+            self.onAction(.nextPage)
+        }
     }
 
     @objc private func openSettings() { onAction(.settings) }
@@ -357,7 +412,7 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
     @objc private func resetQuery() { onAction(.reset) }
     @objc private func expandSelection() { onAction(.selectAll) }
     @objc private func openSort() { onAction(.sort) }
-    @objc private func loadMore() { onAction(.loadMore) }
+    @objc private func loadOlderMentions() { onAction(.loadOlderMentions) }
     @objc private func detailed() { onAction(.setDensity(.detailed)) }
     @objc private func dense() { onAction(.setDensity(.dense)) }
 
@@ -399,9 +454,9 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
         let width = bounds.width
         place(heading, x: 16, y: 10, w: width - 72, h: 29)
         place(settings, x: width - 44, y: 8, w: 28, h: 28)
-        place(addView, x: width - 44, y: 48, w: 28, h: 28)
         let size = tabs.intrinsicContentSize
         viewOverflow.isHidden = size.width <= width - 66
+        place(addView, x: viewOverflow.isHidden ? 16 + size.width + 8 : width - 44, y: 48, w: 28, h: 28)
         let selected = state.tabs.first { $0.id == state.selectedTab }
         viewOverflow.toolTip = selected.map { "All Activity views (\($0.visibleTitle) selected)" } ?? "All Activity views"
         if !viewOverflow.isHidden { place(viewOverflow, x: width - 74, y: 48, w: 28, h: 28) }
@@ -440,7 +495,7 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
     }
 
     private func layoutActions(y: CGFloat) {
-        let width = min(bounds.width, ActivityNotificationRowView.readingWidth)
+        let width = bounds.width
         let compact = width < 540
         let iconOnly = width < 640
         var leading: CGFloat = 16
@@ -471,22 +526,25 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
     private func layoutContent(start: CGFloat) {
         let width = bounds.width
         var bottom = bounds.height
+        let isEmpty = state.rows.isEmpty
+        olderMentions.isHidden = isEmpty || state.olderMentionsAction == nil
+        if !olderMentions.isHidden {
+            bottom -= 38
+            let buttonWidth = min(max(0, width - 32), max(100, olderMentions.intrinsicContentSize.width + 12))
+            place(olderMentions, x: 16, y: bottom + 4, w: buttonWidth, h: 28)
+        }
         notice.isHidden = notice.stringValue.isEmpty
         if !notice.isHidden {
             bottom -= 44
             place(notice, x: 16, y: bottom + 5, w: width - 32, h: 38)
         }
-        more.isHidden = !state.canLoadMore || state.rows.isEmpty
-        if !more.isHidden {
-            bottom -= 38
-            place(more, x: (width - 100) / 2, y: bottom + 4, w: 100, h: 28)
-        }
-        scroll.isHidden = state.rows.isEmpty
+        scroll.isHidden = isEmpty
         place(scroll, x: 0, y: start, w: width, h: max(0, bottom - start))
-        let rowWidth = scroll.contentView.bounds.width
+        let rowWidth = width
         if rowWidth != measuredRowWidth {
             let anchor = scrollAnchor()
             measuredRowWidth = rowWidth
+            table.setFrameSize(CGSize(width: rowWidth, height: table.frame.height))
             table.tableColumns.first?.width = rowWidth
             table.tile()
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: state.rows.indices))
@@ -497,7 +555,7 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
                 scroll.contentView.scroll(to: origin)
             }
         }
-        emptyState.isHidden = !state.rows.isEmpty
+        emptyState.isHidden = !isEmpty
         empty.isHidden = state.emptyMessage.isEmpty
         place(emptyState, x: 0, y: start, w: width, h: max(0, bottom - start))
     }
@@ -523,8 +581,8 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
     }
 }
 
-/// VoiceOver reaches the same header action as a pointer click.
-private final class ActivityHeaderButton: ActionButtonView {
+/// VoiceOver reaches the same icon action as a pointer click.
+final class ActivityIconButton: ActionButtonView {
     /// The button reports whether its target handled the action.
     override func accessibilityPerformPress() -> Bool {
         isEnabled && sendAction(action, to: target)

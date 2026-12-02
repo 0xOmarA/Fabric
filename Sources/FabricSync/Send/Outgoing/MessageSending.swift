@@ -8,6 +8,15 @@ package import FabricWork
 nonisolated package protocol MessageSending: Sendable {
     /// Records `send`'s echo and its command.
     func submit(_ send: SendRoomEventCommand) async throws(CommandSubmitFailure)
+    /// Records a reply with the exact Activity occurrences captured at the send press.
+    func submit(_ send: SendRoomEventCommand, activityOccurrences: Set<String>) async throws(CommandSubmitFailure)
+}
+
+extension MessageSending {
+    /// Senders without an Activity inbox use their ordinary submission path.
+    nonisolated package func submit(_ send: SendRoomEventCommand, activityOccurrences: Set<String>) async throws(CommandSubmitFailure) {
+        try await submit(send)
+    }
 }
 
 /// The account's send submitter serves composers, as commands of the interface.
@@ -15,6 +24,11 @@ extension SendSubmitter: MessageSending {
     /// Submits `send` with origin `.ui`.
     nonisolated package func submit(_ send: SendRoomEventCommand) async throws(CommandSubmitFailure) {
         _ = try await submit(send, origin: .ui)
+    }
+
+    nonisolated package func submit(_ send: SendRoomEventCommand, activityOccurrences: Set<String>) async throws(CommandSubmitFailure) {
+        guard !activityOccurrences.isEmpty else { return try await submit(send) }
+        _ = try await submit(send, importing: ActivityReplyCommand(send: send, ids: activityOccurrences), origin: .ui)
     }
 }
 

@@ -26,6 +26,10 @@ final class ActivityInboxController: NSViewController {
     private var reading: ModelTask?
     private var following: ModelTask?
     private var page: ActivityPage?
+    private var importingHistory = false
+    private var olderMentions = OlderMentions.notAsked
+    private var olderAwaitingRows: OlderMentionsBatch?
+    private var readingOlder: ModelTask?
     private var groups: [ActivityGroup] = []
     private var checked: [String: Set<String>] = [:]
     /// Whether the current selection has been expanded to the full query.
@@ -46,8 +50,9 @@ final class ActivityInboxController: NSViewController {
     private var viewBadges: [String: ActivityBadge] = [:]
     private var portraitRequests: [MxcUri: () -> Void] = [:]
     private var portraits: [MxcUri: NSImage] = [:]
+    private var feedStyle = ActivityFeedStyle.system
 
-    var openTarget: (ActivityGroup, Bool) -> Void = { _, _ in }
+    var openTarget: (ActivityGroup, ActivitySourceAction) -> Void = { _, _ in }
     /// Returns the feed to full width when its open invitation no longer exposes a source.
     var closeUnavailableTarget: () -> Void = {}
     var showSettings: () -> Void = {}
@@ -93,7 +98,7 @@ final class ActivityInboxController: NSViewController {
 
     func resume() {
         guard following == nil, let session, session.ui.isLive else { return }
-        let subscription = session.surface.feed.subscribe([.activityInbox, .membership, .summary, .accountData, .trust, .redactions])
+        let subscription = session.surface.feed.subscribe([.activityInbox, .membership, .summary, .accountData, .trust, .redactions, .roomListOrder, .spaceGraph])
         refresh()
         following = tasks.spawnCancellable { [weak self] in
             for await _ in subscription.wakeups {
@@ -121,6 +126,11 @@ final class ActivityInboxController: NSViewController {
 
     func lock() {
         pause()
+        readingOlder?.cancel()
+        readingOlder = nil
+        olderAwaitingRows = nil
+        olderMentions = .notAsked
+        importingHistory = false
         page = nil
         groups = []
         opened = nil
@@ -167,7 +177,8 @@ final class ActivityInboxController: NSViewController {
     }
 
     func updateStyle(contrast: ContrastSetting, textScale: CGFloat) {
-        feed.updateStyle(.fabric(contrast: contrast, textScale: textScale))
+        feedStyle = .fabric(contrast: contrast, textScale: textScale)
+        feed.updateStyle(feedStyle)
     }
 
     func detailClosed() {
@@ -184,20 +195,30 @@ final class ActivityInboxController: NSViewController {
         var query = effectiveQuery
         if more { query.after = page?.more }
         let request = query
+        let keep = more ? 0 : groups.count
         let matching = ActivityFeedCopy.search(search, locale: .current)
         let builtIn = Set(ActivityInboxMetrics.builtInViews)
         reading?.cancel()
         reading = tasks.spawnCancellable { [weak self, weak session] in
             do {
-                let (page, saved, badges) = try await reader.read { snapshot throws(StoreFailure) in
+                let (page, saved, badges, importing) = try await reader.read { snapshot throws(StoreFailure) in
                     let saved = try ActivitySavedView.read(in: snapshot)
                     let custom = saved.filter { !builtIn.contains($0.id) }
-                    return (try inbox.read(request, matching: matching, in: snapshot), saved, try inbox.badges(for: custom, in: snapshot))
+                    let importing = if case .running(let progress) = try snapshot.migrationJob(ActivityHistoryMigration.id) {
+                        progress.fraction.total > 0
+                    } else { false }
+                    return (try inbox.read(request, matching: matching, keepingAtLeast: keep, in: snapshot),
+                            saved, try inbox.badges(for: custom, in: snapshot), importing)
                 }.value
                 guard let self, let session, session.ui.isLive, !Task.isCancelled, read == self.revision else { return }
                 self.applySavedViews(saved)
                 guard read == self.revision else { return }
                 self.page = page
+                self.importingHistory = importing
+                if let waiting = self.olderAwaitingRows, let version = waiting.shownAt, version.commitSeq <= page.commit {
+                    self.olderMentions = waiting.older
+                    self.olderAwaitingRows = nil
+                }
                 self.viewBadges = badges
                 let earlier = Set(self.groups.map(\.id))
                 self.groups = more ? self.groups + page.groups.filter { !earlier.contains($0.id) } : page.groups
@@ -322,12 +343,8 @@ final class ActivityInboxController: NSViewController {
         case .setDensity(let density): setDensity(density)
         case .sort: showSort()
         case .reset: select(selected)
-        case .open(let id):
-            guard let group = group(id), group.open != .invitationUnavailable else { return }
-            opened = id
-            activationAnchor = id
-            render()
-            openTarget(group, false)
+        case .open(let id): openSource(id, as: .detail)
+        case .reply(let id): openSource(id, as: .reply)
         case .check(let id, let range):
             guard let group = group(id) else { return }
             selectionRevision += 1
@@ -362,10 +379,71 @@ final class ActivityInboxController: NSViewController {
         case .clearChecked:
             submitSelection(query.cleared ? .restore : .clear)
         case .cancelSelection: clearSelection()
-        case .loadMore:
+        case .nextPage:
             guard !loadingMore, page?.more != nil else { return }
             loadingMore = true
+            render()
             refresh(more: true)
+        case .loadOlderMentions: loadOlderMentions()
+        }
+    }
+
+    private func openSource(_ id: String, as action: ActivitySourceAction) {
+        guard let group = group(id), group.open != .invitationUnavailable else { return }
+        opened = id
+        activationAnchor = id
+        render()
+        openTarget(group, action)
+    }
+
+    private var showsMentionHistory: Bool {
+        let types = effectiveQuery.types
+        return !query.unreadOnly && !query.cleared && types.contains(.otherHighlight) && types.subtracting(.mentions).isEmpty
+    }
+
+    private var mentionHistoryNotice: String? {
+        guard showsMentionHistory, page?.more == nil, page != nil else { return nil }
+        switch olderMentions {
+        case .notAsked: return L10n.mentionsOlderNotLoaded()
+        case .loading: return L10n.mentionsOlderLoading()
+        case .more, .none: return nil
+        case .unsupported: return L10n.activityInboxOlderUnavailable()
+        case .failed: return L10n.mentionsOlderFailed()
+        }
+    }
+
+    private var mentionHistoryAction: String? {
+        guard showsMentionHistory, page?.more == nil, page != nil else { return nil }
+        switch olderMentions {
+        case .notAsked, .more: return L10n.activityInboxLoadOlderMentions()
+        case .failed: return L10n.mentionsOlderRetry()
+        case .loading, .unsupported, .none: return nil
+        }
+    }
+
+    private func loadOlderMentions() {
+        guard showsMentionHistory, let session, session.ui.isLive else { return }
+        let token: String?
+        switch olderMentions {
+        case .notAsked: token = nil
+        case .more(let next): token = next
+        case .failed(let resumeFrom): token = resumeFrom
+        case .loading, .none, .unsupported: return
+        }
+        let loader = session.surface.mentions
+        olderMentions = .loading
+        render()
+        readingOlder = tasks.spawnCancellable { [weak self] in
+            let result = await loader.fetchOlder(from: token, pageLimit: MentionsListModel.serverPagesPerAsk)
+            guard let self, self.session?.ui.isLive == true, !Task.isCancelled else { return }
+            self.readingOlder = nil
+            if let version = result.shownAt, self.page.map({ $0.commit < version.commitSeq }) ?? true {
+                self.olderAwaitingRows = result
+                if self.following != nil { self.refresh() }
+            } else {
+                self.olderMentions = result.older
+                self.render()
+            }
         }
     }
 
@@ -468,19 +546,30 @@ final class ActivityInboxController: NSViewController {
         let count = checked.count
         let currentPage = currentSelectionPage
         let selection: NSControl.StateValue = count == 0 ? .off : (currentPage.allSatisfy { checked[$0.id] != nil } ? .on : .mixed)
+        let refined = effectiveQuery != baseline(of: selected) || !search.isEmpty
+        let filterCount = query.types.rawValue.nonzeroBitCount + query.scopes.count + (query.cleared ? 1 : 0)
+        let historyUnknown = !query.cleared && !query.unreadOnly && (importingHistory || (showsMentionHistory && olderMentions.mayHaveMore))
+        let historyNotice = importingHistory && !query.cleared ? L10n.activityInboxImportingHistory() : mentionHistoryNotice
+        let emptyMessage = if failure || query.cleared { "" }
+            else if let historyNotice { historyNotice }
+            else if !search.isEmpty { "" }
+            else if selected == "mentions" { L10n.mentionsEmptyLine() }
+            else { L10n.activityInboxEmptyHint() }
         feed.show(
             ActivityFeedState(
                 tabs: tabs(), selectedTab: selected, rows: rows.map(entry), density: density, unreadOnly: query.unreadOnly,
-                activeFilterCount: query.types.rawValue.nonzeroBitCount + (query.cleared ? 1 : 0), cleared: query.cleared,
+                activeFilterCount: filterCount, cleared: query.cleared,
                 checkedCount: count, pageCheck: selection, canMarkRead: rows.contains { $0.unread > 0 && checked[$0.id] != nil },
-                isLoading: page == nil && !failure, canLoadMore: page?.more != nil, query: search,
+                isLoading: page == nil && !failure, canLoadMore: !failure && !loadingMore && page?.more != nil, query: search,
                 emptyTitle: failure ? L10n.activityInboxLoadFailed() : query.cleared ? L10n.activityInboxNoCleared()
-                    : (search.isEmpty && query.types.isEmpty ? L10n.activityInboxCaughtUp() : L10n.activityInboxNoMatches()),
-                emptyMessage: !failure && search.isEmpty && !query.cleared ? L10n.activityInboxEmptyHint() : "",
+                    : (historyUnknown ? L10n.activityInboxNoVisible() : search.isEmpty && query.types.isEmpty && query.scopes.isEmpty
+                       ? L10n.activityInboxCaughtUp() : L10n.activityInboxNoMatches()),
+                emptyMessage: emptyMessage,
                 filteredRowCount: page?.matchingGroups,
                 selectAllOffered: !selectionExpanded && count > 0 && (page?.matchingGroups ?? 0) > count,
-                canReset: failure || !query.types.isEmpty || query.cleared || query.unreadOnly || !search.isEmpty,
-                notices: failure && page != nil ? L10n.activityInboxLoadFailed() : nil))
+                canReset: failure || refined,
+                notices: failure && page != nil ? L10n.activityInboxLoadFailed() : rows.isEmpty ? nil : historyNotice,
+                olderMentionsAction: mentionHistoryAction))
     }
 
     private func tabs() -> [ActivityFeedTab] {
@@ -518,13 +607,13 @@ final class ActivityInboxController: NSViewController {
         let body = ActivityFeedCopy.snippet(preview.message)
         let text = preview.reaction.map { L10n.activityInboxReactionPreview(emoji: $0, message: body) } ?? body
         let status: String? = switch preview.invitation {
-        case .pending: nil
+        case .pending: group.replied ? L10n.activityInboxReplied() : nil
         case .joined: L10n.detailsGroupJoined()
         case .declined: L10n.designToastInvitationDeclined()
         }
         return ActivityFeedRow(
             id: group.id, sender: sender, context: context, preview: text,
-            time: time.formatted(date: Calendar.current.isDateInToday(time) ? .omitted : .abbreviated, time: .shortened),
+            time: Calendar.current.isDateInToday(time) ? time.formatted(date: .omitted, time: .shortened) : time.formatted(.dateTime.month(.abbreviated).day()),
             unread: group.unread, total: group.members.count, opened: opened == group.id,
             checked: checked[group.id] != nil,
             avatar: preview.avatar.flatMap { portraits[$0] }, reason: ActivityFeedCopy.glyph(reason, label: context),
@@ -550,30 +639,106 @@ extension ActivityInboxController {
             ("threads", L10n.menuThreads(), .thread), ("posts", L10n.activityInboxRoomPosts(), .roomPost),
             ("reactions", L10n.activityInboxReactions(), .reaction), ("invitations", L10n.activityInboxInvitations(), .invitation),
         ]
-        let checklist = ActivityFacetChecklist()
-        let controller = NSViewController()
-        controller.view = checklist
-        controller.preferredContentSize = ActivityInboxMetrics.filtersSize
-        func update(_ query: ActivityQuery) {
-            var values = options.map { key, label, mask in
-                ActivityFacetOption(id: key, title: label, state: query.types.intersection(mask).isEmpty ? .off : .on)
+        let leaves: [(String, String, ActivityReasons)] = [
+            ("personal", L10n.activityInboxFilterYou(), .personalMention), ("broadcast", L10n.activityInboxFilterEveryone(), .roomMention),
+            ("keyword", L10n.activityInboxFilterKeywords(), .keyword), ("highlight", L10n.activityInboxFilterOtherHighlights(), .otherHighlight),
+        ]
+        let baseline = baseline(of: selected).types
+        let controller = ActivityFiltersController(style: feedStyle)
+        var expanded = false
+        func update(_ query: ActivityQuery, in controller: ActivityFiltersController) {
+            var values: [ActivityFacetOption] = []
+            for (key, label, mask) in options where baseline.isEmpty || !baseline.intersection(mask).isEmpty {
+                let checks = query.types.intersection(mask)
+                let state: NSControl.StateValue = checks.isEmpty ? .off : checks == mask ? .on : .mixed
+                values.append(ActivityFacetOption(id: key, title: label, state: state, expanded: key == "mentions" ? expanded : nil))
+                if key == "mentions", expanded {
+                    for (id, title, leaf) in leaves where baseline.isEmpty || baseline.contains(leaf) {
+                        values.append(ActivityFacetOption(id: id, title: title, state: query.types.contains(leaf) ? .on : .off, indentation: 1))
+                    }
+                }
             }
             values.append(ActivityFacetOption(id: "cleared", title: L10n.activityInboxCleared(), state: query.cleared ? .on : .off))
-            checklist.show(values)
+            controller.show(values)
         }
-        update(query)
-        checklist.onCheck = { [weak self, weak checklist] id in
-            guard let self, checklist != nil else { return }
+        update(query, in: controller)
+        controller.checklist.onDisclosure = { [weak self, weak controller] id in
+            guard id == "mentions", let self, let controller else { return }
+            expanded.toggle()
+            update(self.query, in: controller)
+        }
+        controller.checklist.onCheck = { [weak self, weak controller] id in
+            guard let self, let controller else { return }
             if id == "cleared" {
                 self.query.cleared.toggle()
                 self.query.unreadOnly = false
-            } else if let mask = options.first(where: { $0.0 == id })?.2 {
-                if self.query.types.intersection(mask).isEmpty { self.query.types.formUnion(mask) } else { self.query.types.subtract(mask) }
+            } else if let mask = (options + leaves).first(where: { $0.0 == id })?.2 {
+                if self.query.types.contains(mask) { self.query.types.subtract(mask) } else { self.query.types.formUnion(mask) }
             }
-            update(self.query)
+            update(self.query, in: controller)
             self.changedQuery()
         }
+        controller.onChangePicker = { [weak self] in self?.showScopePicker() }
         showPopover(controller, at: feed.filterAnchor)
+    }
+
+    /// Scope choices close the filter list while they are open and update its matching query in place.
+    private func showScopePicker() {
+        guard let session else { return }
+        let picker = ActivityFiltersController(style: feedStyle, seeksScopes: true)
+        let reader = session.surface.readers
+        var choices: [ActivityScope: String] = [:]
+        var search = ""
+        func update(_ checked: Set<ActivityScope>, picker: ActivityFiltersController) {
+            let all = Set(choices.keys).union(checked)
+            let labels: [(scope: ActivityScope, label: String)] = all.map { scope in
+                (scope, choices[scope] ?? L10n.activityInboxScopeUnavailable())
+            }
+            let matching = labels.filter { search.isEmpty || $0.label.localizedCaseInsensitiveContains(search) }
+            let values = matching.sorted { left, right in
+                if left.label == right.label { return left.scope.storedID < right.scope.storedID }
+                return left.label.localizedStandardCompare(right.label) == .orderedAscending
+            }
+            picker.show(values.map { ActivityFacetOption(id: $0.scope.storedID, title: $0.label, state: checked.contains($0.scope) ? .on : .off) })
+        }
+        picker.onChangePicker = { [weak self] in self?.showFilters() }
+        picker.onSearch = { [weak self, weak picker] text in
+            guard let self, let picker else { return }
+            search = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            update(self.query.scopes, picker: picker)
+        }
+        picker.checklist.onCheck = { [weak self, weak picker] id in
+            guard let self, let picker else { return }
+            let scope = ActivityScope(storedID: id)
+            if self.query.scopes.remove(scope) == nil { self.query.scopes.insert(scope) }
+            update(self.query.scopes, picker: picker)
+            self.changedQuery()
+        }
+        showPopover(picker, at: feed.filterAnchor)
+        picker.focusSearch()
+        session.ui.spawn { [weak self, weak picker] _ in
+            do {
+                let catalog = try await reader.read { snapshot throws(StoreFailure) in try ActivityScopeChoice.read(in: snapshot) }.value
+                guard let self, let picker, self.popover?.content === picker, !Task.isCancelled else { return }
+                choices = Dictionary(uniqueKeysWithValues: catalog.map { ($0.scope, Self.scopeLabel($0)) })
+                update(self.query.scopes, picker: picker)
+            } catch {
+                if !Task.isCancelled { self?.reportFailure() }
+            }
+        }
+    }
+
+    /// Uses the same names as Home, with a generic label when a saved scope is no longer accessible.
+    private static func scopeLabel(_ choice: ActivityScopeChoice) -> String {
+        if let title = choice.roomName { return RoomListText.title(RoomTitle(title, locale: .current), locale: .current) }
+        if let tag = choice.tagLabel { return tag }
+        switch choice.scope {
+        case .section(.invites): return L10n.listSectionInvitations()
+        case .section(.favourites): return L10n.listSectionFavourites()
+        case .section(.rooms): return L10n.listSectionRooms()
+        case .section(.lowPriority): return L10n.listSectionLowPriority()
+        default: return L10n.activityInboxScopeUnavailable()
+        }
     }
 
     private func showSort() {
@@ -721,7 +886,11 @@ extension ActivityInboxController {
             add(L10n.activityInboxClear(), to: menu) { [weak self] in self?.submit(.clear, ids: Set(group.members)) }
         }
         if group.open != .invitationUnavailable {
-            add(L10n.activityInboxOpenHome(), to: menu) { [weak self] in self?.openTarget(group, true) }
+            if case .message(_, _, let thread) = group.open {
+                let title = thread == nil && group.isDirect ? L10n.menuReply() : L10n.menuReplyInThread()
+                add(title, to: menu) { [weak self] in self?.openSource(group.id, as: .reply) }
+            }
+            add(L10n.activityInboxOpenHome(), to: menu) { [weak self] in self?.openTarget(group, .home) }
         }
         if let follows, let session, case .message(let room, _, .some(let root)) = group.open {
             menu.addItem(session.activityThreadItem(root: root, room: room, follows: follows) { [weak self] in self?.reportFailure() })

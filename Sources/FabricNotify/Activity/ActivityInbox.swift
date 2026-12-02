@@ -35,6 +35,10 @@ package struct ActivityGroup: Sendable, Equatable, Identifiable {
     package let unread: Int
     package let preview: ActivityPreview
     package let open: ActivityTarget
+    /// The current room summary, independent of the notification sources enabled in this view.
+    package let isDirect: Bool
+    /// At least one captured member has a queued or accepted response.
+    package let replied: Bool
 }
 
 package enum ActivityTarget: Sendable, Equatable {
@@ -107,24 +111,27 @@ package struct ActivityInbox: Sendable {
 
     /// A complete versioned page. The read runs in its caller's account-store pool.
     package func read(
-        _ query: ActivityQuery, matching search: ActivitySearchPredicate? = nil, in snapshot: borrowing ReadTransaction
+        _ query: ActivityQuery, matching search: ActivitySearchPredicate? = nil, keepingAtLeast loaded: Int = 0,
+        in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> ActivityPage {
+        let limit = max(50, loaded)
         let sources = try snapshot.query(ActivitySourcesRead.all, NoBindings()).first?.value ?? ActivitySources()
         let visible = try Self.visibleReasons(sources: sources, in: snapshot)
         let selection = try filter(query, visible: visible, in: snapshot)
         let counts = try Self.counts(sources: sources, visible: visible, in: snapshot)
         if let search {
-            return try searchPage(query, matching: search, selection: selection, counts: counts, in: snapshot)
+            return try searchPage(query, matching: search, selection: selection, counts: counts, limit: limit, in: snapshot)
         }
         let groupRows = try snapshot.query(
-            ActivityGroupQuery.page, Parameters(selection, query.oldestFirst ? 1 : 0, query.after?.time, query.after?.occurrence, query.after?.group))
+            ActivityGroupQuery.page, Parameters(selection, query.oldestFirst ? 1 : 0, query.after?.time, query.after?.occurrence, query.after?.group,
+                                                limit + 1))
         let builder = previewBuilder
         var groups: [ActivityGroup] = []
-        for row in groupRows.prefix(50) {
+        for row in groupRows.prefix(limit) {
             let members = try snapshot.query(ActivityMembersQuery.group, Parameters(selection, row.group))
             if let group = try group(row.group, members: members, builder: builder, in: snapshot) { groups.append(group) }
         }
-        let cursor = groupRows.count > 50 ? groupRows[49].cursor : nil
+        let cursor = groupRows.count > limit ? groupRows[limit - 1].cursor : nil
         let matching = try snapshot.query(ActivityGroupCount.all, selection).first ?? 0
         return ActivityPage(commit: snapshot.version.commitSeq, groups: groups, badge: counts.0, tabs: counts.1, more: cursor,
                             matchingGroups: Int(clamping: matching))
@@ -201,19 +208,19 @@ package struct ActivityInbox: Sendable {
     /// Pages only after each occurrence matches, so a newer nonmatching member cannot hide an older match.
     private func searchPage(
         _ query: ActivityQuery, matching search: ActivitySearchPredicate, selection: ActivityFilterBindings,
-        counts: (ActivityBadge, ActivityTabCounts), in snapshot: borrowing ReadTransaction
+        counts: (ActivityBadge, ActivityTabCounts), limit: Int, in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> ActivityPage {
         let found = try searchMatches(search, selection: selection, in: snapshot)
         let sorted = query.oldestFirst ? Array(found.reversed()) : found
         let remaining = sorted.lazy.filter { group in
             guard let after = query.after else { return true }
             return query.oldestFirst ? after.precedes(group.cursor) : group.cursor.precedes(after)
-        }.prefix(51)
+        }.prefix(limit + 1)
         let builder = previewBuilder
         var groups: [ActivityGroup] = []
         var cursor: ActivityCursor?
         for match in remaining {
-            if groups.count == 50 {
+            if groups.count == limit {
                 return ActivityPage(commit: snapshot.version.commitSeq, groups: groups, badge: counts.0, tabs: counts.1, more: cursor,
                                     matchingGroups: found.count)
             }
@@ -262,7 +269,15 @@ package struct ActivityInbox: Sendable {
         guard let newest = members.first, let preview = try preview(newest, builder: builder, in: snapshot) else { return nil }
         let earliestUnread = members.last { $0.unread }
         let open = try earliestUnread.flatMap { member throws(StoreFailure) in try target(for: member, in: snapshot) } ?? preview.target
-        return ActivityGroup(id: id, members: members.map(\.id), unread: members.count { $0.unread }, preview: preview, open: open)
+        let ids = members.map(\.id)
+        let isDirect: Bool
+        if case .message(let room, _, _) = open, case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) {
+            isDirect = summary.directness == .direct
+        } else {
+            isDirect = false
+        }
+        return ActivityGroup(id: id, members: ids, unread: members.count { $0.unread }, preview: preview, open: open,
+                             isDirect: isDirect, replied: try ActivityReply.shows(in: ids, snapshot: snapshot))
     }
 
     /// Applies the same account-wide source visibility to unread counts, pages and frozen selections.

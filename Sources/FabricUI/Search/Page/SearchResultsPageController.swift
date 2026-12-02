@@ -1667,9 +1667,7 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
         layoutPasses += 1
         SuiteRows.noteLayout("search-results")
         let margin = WorkspaceCollectionMetrics.inset
-        let measure = page.cards.isEmpty && !page.rows.isEmpty
-            ? WorkspaceCollectionMetrics.denseWidth : WorkspaceCollectionMetrics.detailedWidth
-        let column = max(min(width - 2 * margin, measure - 2 * margin), 1)
+        let column = max(width - 2 * margin, 1)
         let left = userInterfaceLayoutDirection == .rightToLeft ? width - column - margin : margin
         let inset: CGFloat = 0
         let lineWidth = column

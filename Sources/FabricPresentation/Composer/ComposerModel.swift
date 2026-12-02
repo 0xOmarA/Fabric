@@ -194,12 +194,13 @@ package final class ComposerModel: Observable {
     ///
     /// `mode` is the mode the draft was written in, when it differs from the composer's now: a send the person pressed
     /// while an earlier one was still being recorded waited behind it, and goes in the mode it was pressed in.
-    package func send(_ draft: RichDocument, in mode: ComposerMode? = nil) async -> ComposerOutcome {
+    package func send(_ draft: RichDocument, in mode: ComposerMode? = nil, activityOccurrences: Set<String> = []) async -> ComposerOutcome {
         let sending = mode ?? storedMode
         let editing: Bool
         if case .edit = sending { editing = true } else { editing = false }
         return switch SlashCommandParser.intent(of: draft) {
-        case .message(let msgtype, let document): await submit(document, as: msgtype, restoring: draft, in: sending)
+        case .message(let msgtype, let document):
+            await submit(document, as: msgtype, restoring: draft, in: sending, activityOccurrences: activityOccurrences)
         case .action where editing: await submit(draft, as: .text, restoring: draft, in: sending)
         case .action(let action): gated(action)
         case .unknownCommand(let name): .confirmSendAsText(name)
@@ -207,8 +208,8 @@ package final class ComposerModel: Observable {
     }
 
     /// Sends `draft` as text exactly as typed, the user having confirmed that an unknown command is text.
-    package func sendAsText(_ draft: RichDocument) async -> ComposerOutcome {
-        await submit(draft, as: .text, restoring: draft)
+    package func sendAsText(_ draft: RichDocument, in mode: ComposerMode? = nil, activityOccurrences: Set<String> = []) async -> ComposerOutcome {
+        await submit(draft, as: .text, restoring: draft, in: mode, activityOccurrences: activityOccurrences)
     }
 
     /// The mode a composer of `timeline` rests in.
@@ -243,9 +244,10 @@ package final class ComposerModel: Observable {
     /// the room's encryption is unknown the send goes ahead and the server decides (DESIGN 3.8.5). A thread message's
     /// fallback target is read while the phase is `preparing`; a press made meanwhile is held by the composer's view and
     /// sent once this one is recorded (`ComposerController.send()`). `sending` is the mode the draft was written in.
-    private func submit(_ document: RichDocument, as msgtype: TextMsgtype, restoring draft: RichDocument, in sending: ComposerMode? = nil)
-        async -> ComposerOutcome
-    {
+    private func submit(
+        _ document: RichDocument, as msgtype: TextMsgtype, restoring draft: RichDocument, in sending: ComposerMode? = nil,
+        activityOccurrences: Set<String> = []
+    ) async -> ComposerOutcome {
         guard case .editing = storedPhase, let room else {
             return .busy
         }
@@ -273,7 +275,7 @@ package final class ComposerModel: Observable {
         await beforeSubmitting(send.transaction)
         onSubmitting(send.transaction)
         do throws(CommandSubmitFailure) {
-            try await sender.submit(send)
+            try await sender.submit(send, activityOccurrences: mode.placement == nil ? [] : activityOccurrences)
         } catch {
             setPhase(.editing)
             return .restored(draft, error)

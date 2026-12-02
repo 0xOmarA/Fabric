@@ -161,7 +161,7 @@ struct SealedContentRow: Sendable, SQLRowDecodable {
 
 /// The phase codes of `outgoing.phase`, in the declaration order of DC 12.3's `OutgoingPhase`; the send
 /// pipeline (W7.1) writes these codes and the summary reads them for `send_queue`.
-enum OutgoingPhaseCode: Int64, PersistedCode, CaseIterable {
+package enum OutgoingPhaseCode: Int64, PersistedCode, CaseIterable {
     /// Waiting for its turn.
     case queued = 1
     /// Waiting for a prerequisite.

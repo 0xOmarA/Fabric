@@ -3,13 +3,16 @@
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 import uuid
 
 import kit
 import matrix
 import rows_a6
+import rows_a17
 import rows_b4_b5
 import rows_d7
+import rows_h
 import steps
 
 
@@ -17,11 +20,11 @@ def send(user, room, content, event_type="m.room.message"):
     return user.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/{event_type}/{uuid.uuid4().hex}", content)["event_id"]
 
 
-def capture(app, name):
+def capture(app, name, *, window_of=None):
     path = os.environ.get("FABRIC_ACTIVITY_E2E_DIR")
     if not path:
         return
-    shot = app.in_app_picture(name, name, including_sheets=True)
+    shot = app.in_app_picture(name, name, including_sheets=window_of is None, window_of=window_of)
     folder = Path(path)
     folder.mkdir(parents=True, exist_ok=True)
     kit.run(["/usr/bin/sips", "-s", "format", "png", str(shot["path"]), "--out", str(folder / f"{name}.png")], check=True)
@@ -943,7 +946,9 @@ def activity_detached_account_boundary(t):
     original = t.wait("Alice's original mention in both windows", lambda: rows_in(False) and rows_in(True) and
                       rows_in(False)[0]["identifier"] == rows_in(True)[0]["identifier"] and rows_in(False)[0], 20)
     t.check(alice.user_id in scoped_window(True)["title"], "the detached window identifies its owning account")
-    capture(app, "activity-alice-detached-appearance")
+    _, _, width, height = scoped_window(True)["frame"]
+    t.check(abs(width - 860) <= 1 and height >= 620, "the detached inbox opens at its intended default size")
+    capture(app, "activity-alice-detached-appearance", window_of="role=AXWindow;label=Activity ·")
     app.ax("action", f"path={original['path']}", rows_b4_b5.action_name(original, "Clear"))
     t.wait("clearing one account's occurrence updates its two windows", lambda: not rows_in(False) and not rows_in(True), 20)
 
@@ -1008,3 +1013,280 @@ def activity_feed_scroll_anchor(t):
     t.check(abs(restored["frame"][1] - offset) <= 1, "a scrolled reader retains the same row at the same offset")
     t.check(shows(in_background)["frame"][1] < top, "the introduction of a newer row does not jump the scrolled feed")
     capture(app, "activity-anchored-while-scrolled")
+
+
+@kit.row("V979", "Activity's mention facets refine the matching occurrences without changing the baseline badges", unlocked=True)
+def activity_mention_facets(t):
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    room = bob.create_room("Activity filters", invite=[alice.user_id])
+    alice.join(room)
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    steps.wait_listed(t, app, "Activity filters")
+    rail = t.wait("Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={rail['path']}")
+    personal, broadcast = "A personal message for Alice", "A reminder for the whole room"
+    send(bob, room, {"msgtype": "m.text", "body": personal, "m.mentions": {"user_ids": [alice.user_id]}})
+    send(bob, room, {"msgtype": "m.text", "body": broadcast, "m.mentions": {"room": True}})
+    t.wait("the two kinds of mention", lambda: len(feed_rows(app)) == 2 and includes(app, [personal, broadcast]), 20)
+    press_tab(t, app, "Mentions")
+    t.wait("the unrefined Mentions preset", lambda: len(feed_rows(app)) == 2 and includes(app, [personal, broadcast]), 15)
+    preset = {node["identifier"] for node in feed_rows(app)}
+    press_tab(t, app, "All")
+    app.press("role=AXButton;exact=Filters")
+    try:
+        expand = t.wait("Expand Mentions in Filters", lambda: kit.first_match(app.tree(30), role="AXDisclosureTriangle", exact="Expand Mentions"), 15)
+    except kit.Fail:
+        capture(app, "activity-filter-disclosure-unavailable")
+        raise
+    app.press(f"path={expand['path']}")
+    you = app.wait_for("the personal mentions facet", 15, role="AXCheckBox", exact="You")
+    app.press(f"path={you['path']}")
+    t.wait("the You facet matches only the personal mention", lambda: len(feed_rows(app)) == 1 and includes(app, [personal]), 15)
+    parent = app.wait_for("the Mentions parent is mixed", 15, role="AXCheckBox", exact="Mentions")
+    t.check(str(parent["value"]).casefold() in ("2", "mixed"), "the parent Accessibility state names the partial selection")
+    t.check(tab(app, "Mentions")["description"] == "Mentions, 2 unread", "refining All keeps the saved Mentions badge")
+    capture(app, "activity-filter-expanded-mixed")
+    capture(app, "activity-filter-mixed-popover", window_of="role=AXCheckBox;exact=Everyone")
+    app.press(f"path={parent['path']}")
+    t.wait("the parent selects every mention type", lambda: {row["identifier"] for row in feed_rows(app)} == preset, 15)
+    capture(app, "activity-all-with-mentions-filter")
+
+
+@kit.row("V980", "Activity intersects notification types with searchable conversation, section, tag and space scopes", unlocked=True)
+def activity_scope_filters(t):
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    blue = bob.create_room("Blue Horizon", invite=[alice.user_id])
+    red = bob.create_room("Red Lantern", invite=[alice.user_id])
+    space = bob.call("POST", "/_matrix/client/v3/createRoom", {"name": "Operations space", "preset": "private_chat",
+                     "invite": [alice.user_id], "creation_content": {"type": "m.space"}})["room_id"]
+    bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(space)}/state/m.space.child/{matrix.quote(red)}", {"via": ["localhost"]})
+    for room in (space, blue, red):
+        alice.join(room)
+
+    def tag_path(name):
+        return f"/_matrix/client/v3/user/{matrix.quote(alice.user_id)}/rooms/{matrix.quote(red)}/tags/{matrix.quote(name)}"
+
+    alice.call("PUT", tag_path("m.favourite"), {})
+    alice.call("PUT", tag_path("u.operations"), {})
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    for name in ("Blue Horizon", "Red Lantern"):
+        steps.wait_listed(t, app, name)
+    rail = t.wait("Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={rail['path']}")
+    blue_text, red_text = "Work in the Blue Horizon room", "Work in the Red Lantern room"
+    for room, text in ((blue, blue_text), (red, red_text)):
+        send(bob, room, {"msgtype": "m.text", "body": text, "m.mentions": {"user_ids": [alice.user_id]}})
+    t.wait("the two independent mentions", lambda: len(feed_rows(app)) == 2 and includes(app, [blue_text, red_text]), 20)
+    press_tab(t, app, "Mentions")
+    app.press("role=AXButton;exact=Filters")
+    button = app.wait_for("the scope chooser button", 15, role="AXButton", exact="Specific conversation or section")
+    app.press(f"path={button['path']}")
+    search = "role=AXTextField;exact=Find a conversation or section"
+
+    def choose(term, label):
+        app.wait_for("the scope picker search field", 10, role="AXTextField", exact="Find a conversation or section")
+        app.in_app_step("set", search, f"edit the Activity scope search to {term}", term)
+        try:
+            option = app.wait_for(f"the {label} scope", 15, role="AXCheckBox", exact=label)
+        except kit.Fail:
+            capture(app, "activity-scope-missing", window_of=search)
+            raise
+        app.press(f"path={option['path']}")
+
+    def shows_only(text):
+        return len(feed_rows(app)) == 1 and includes(app, [text])
+
+    choose("Blue", "Blue Horizon")
+    t.wait("the room scope matches only the Blue mention", lambda: shows_only(blue_text), 15)
+    capture(app, "activity-room-scope-picker", window_of=search)
+    choose("Favourites", "Favourites")
+    t.wait("the scopes are alternatives", lambda: len(feed_rows(app)) == 2 and includes(app, [blue_text, red_text]), 15)
+    alice.call("DELETE", tag_path("m.favourite"))
+    t.wait("the saved section follows current membership", lambda: shows_only(blue_text), 20)
+    choose("operations", "operations")
+    t.wait("the user tag scope finds the Red mention", lambda: len(feed_rows(app)) == 2 and includes(app, [red_text]), 15)
+    choose("operations", "operations")
+    choose("space", "Operations space")
+    t.wait("the space scope includes its accessible descendant", lambda: len(feed_rows(app)) == 2 and includes(app, [red_text]), 15)
+    t.check(kit.name_of(activity_tile(app)) == "Activity, 2 unread notifications", "scope changes leave account attention alone")
+    capture(app, "activity-space-scope-picker", window_of=search)
+    app.press("role=AXButton;exact=Back to filters")
+    app.in_app_step("keys", "role=AXButton;exact=Specific conversation or section", "dismiss the Activity filters", "escape")
+    capture(app, "activity-scoped-mentions")
+
+
+@kit.row("V981", "Activity states when older Mentions coverage is incomplete and imports only justified history", unlocked=True)
+def activity_older_mentions(t):
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    room = bob.create_room("Activity history", invite=[alice.user_id])
+    alice.join(room)
+    text = "A mention before this device signed in"
+    event = send(bob, room, {"msgtype": "m.text", "body": text, "m.mentions": {"user_ids": [alice.user_id]}})
+    for number in range(65):
+        send(bob, room, {"msgtype": "m.text", "body": f"Ordinary history {number}"})
+    provided = None
+    try:
+        provided = alice.call("GET", "/_matrix/client/v3/notifications?only=highlight&limit=20").get("notifications", [])
+    except matrix.MatrixError as error:
+        if error.status != 404 and "M_UNRECOGNIZED" not in error.body:
+            raise
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    steps.wait_listed(t, app, "Activity history")
+    rail = t.wait("Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={rail['path']}")
+    press_tab(t, app, "Mentions")
+    load = app.wait_for("an action to complete the available history", 15, role="AXButton", exact="Load older mentions")
+    t.wait("an honest incomplete history notice", lambda: any("Older mentions on the server" in value for value in app.texts()), 15)
+    capture(app, "activity-mentions-incomplete-history")
+    app.press(f"path={load['path']}")
+    if provided is None:
+        t.wait("the unavailable server history notice", lambda: any("server doesn’t provide older mentions" in value for value in app.texts()), 15)
+    elif any(item.get("event", {}).get("event_id") == event for item in provided):
+        t.wait("the archived mention is included", lambda: includes(app, [text]), 20)
+    else:
+        t.wait("the server finished listing its older mentions", lambda: not app.find(role="AXButton", exact="Load older mentions", quick=True), 20)
+        t.check(not includes(app, [text]), "a server response with no record for the older mention produces no invented item")
+    t.check(kit.name_of(activity_tile(app)) == "Activity", "history does not fabricate attention")
+    capture(app, "activity-mentions-history-answer")
+
+
+@kit.row("V982", "Activity replies use the thread composer, lose their replied mark on refusal and regain it on retry", unlocked=True)
+def activity_reply_delivery(t):
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    room = bob.create_room("Activity replies", invite=[alice.user_id])
+    alice.join(room)
+    proxy = rows_a17.RefusingProxy(t, server.port, t.instance.port_base + 7)
+    app = launch(t)
+    steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
+    steps.wait_listed(t, app, "Activity replies")
+    app.resize(1280, 800)
+    rail = t.wait("Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={rail['path']}")
+    source = "Can you confirm the Activity release?"
+    reply = "Yes, the reply is ready."
+    root = send(bob, room, {"msgtype": "m.text", "body": source, "m.mentions": {"user_ids": [alice.user_id]}})
+    row_action(t, app, source, "More actions")
+    app.press("role=AXMenuItem;exact=Reply in Thread")
+    field = app.wait_for("the thread's normal message composer", 20, role="AXTextArea", label="Reply")
+    app.set(f"path={field['path']}", reply)
+    capture(app, "activity-reply-thread-draft")
+    proxy.refusing = True
+    app.in_app_step("keys", f"path={field['path']}", "send through the thread composer", "return")
+    def reply_cell():
+        return app.find(role="AXCell", label=reply)
+
+    cell = t.wait("normal refused reply offers Try Again", lambda: (node if rows_a17.custom_action(node, "Try Again") else None)
+                  if (node := reply_cell()) else None, 20)
+    t.wait("the failed response has no Replied status", lambda: not any(
+        source in kit.name_of(node) and "Replied" in kit.name_of(node) for node in feed_rows(app)), 15)
+    capture(app, "activity-reply-refused")
+
+    proxy.refusing = False
+    kit.act_on_message(app, "retry the refused Activity reply", reply_cell,
+                       lambda query, node: app.ax("action", query, rows_a17.custom_action(node, "Try Again")),
+                       last_seen=cell["path"])
+    t.wait("the Activity row shows Replied after acceptance", lambda: any(
+        source in kit.name_of(node) and "Replied" in kit.name_of(node) for node in feed_rows(app)), 20)
+    messages = bob.call("GET", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/messages?dir=b&limit=20")["chunk"]
+    matched = [event for event in messages if event.get("content", {}).get("body", "").endswith(reply)]
+    t.check(len(matched) == 1 and matched[0]["sender"] == alice.user_id, "the original transaction reaches the room once")
+    relation = matched[0]["content"].get("m.relates_to", {})
+    t.check(relation.get("rel_type") == "m.thread" and relation.get("event_id") == root, "the reply stays in the source thread")
+    capture(app, "activity-reply-delivered")
+    app.resize(940, 640)
+    capture(app, "activity-reply-narrow-split")
+    app.resize(472, 480)
+    t.check(app.find(role="AXTextArea", label="Reply") is not None, "the thread composer remains reachable at minimum width")
+    t.check(not feed_rows(app), "the narrow detail shows one pane")
+    capture(app, "activity-reply-minimum")
+
+
+@kit.row("V983", "Activity fills its window and loads the next page by scrolling", unlocked=True)
+def activity_scroll_pagination(t):
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    room = bob.create_room("Activity pagination", invite=[alice.user_id])
+    alice.join(room)
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    steps.wait_listed(t, app, "Activity pagination")
+    app.resize(1280, 800)
+    rail = t.wait("Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={rail['path']}")
+
+    def mention(text):
+        send(bob, room, {"msgtype": "m.text", "body": text, "m.mentions": {"user_ids": [alice.user_id]}})
+
+    def named(text):
+        return next((node for node in feed_rows(app) if text in kit.name_of(node)), None)
+
+    for index in range(61):
+        mention(f"Pagination message {index:02d}. Can you take a look at the numbers before the review?")
+    newest = t.wait("the newest mention", lambda: named("Pagination message 60"), 30)
+    viewport = viewport_of(app, newest)
+    t.check(newest["frame"][2] >= 1100, "the wide feed has the full workspace width")
+    t.check(not app.find(role="AXButton", exact="Load more", quick=True), "no pagination button appears")
+    t.check(not named("Pagination message 00"), "the oldest notification is outside the first page")
+    capture(app, "activity-wide-detailed")
+
+    app.scroll(f"path={viewport['path']}", by=1600, times=5)
+    t.wait("the second page follows the first without a button press", lambda: named("Pagination message 00"), 20)
+    before = next(node for node in feed_rows(app) if node["frame"][1] >= viewport["frame"][1])
+    mention("A new notification while reading the second page")
+    t.wait("the live notification enters the first page", lambda: named("A new notification while reading the second page"), 20)
+    after = next(node for node in feed_rows(app) if node["identifier"] == before["identifier"])
+    t.check(abs(before["frame"][1] - after["frame"][1]) <= 1, "the loaded page keeps its visible position during sync")
+    capture(app, "activity-next-page")
+
+
+@kit.row("V984", "Search results and the coverage note use the full width of a wide workspace", unlocked=True)
+def search_wide_workspace(t):
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    room = bob.create_room("Workspace search", invite=[alice.user_id])
+    alice.join(room)
+    for index in range(90):
+        bob.send_text(room, f"Previous dispatch {index}")
+    query = "harborledger"
+    bob.send_text(room, f"The {query} summary is ready. The dispatch and receipts are in the second section.")
+    app = launch(t)
+    rows_h.ready(t, app, server, alice)
+    app.resize(1280, 800)
+    rows_h.open_results(t, app, query)
+    rows_h.hits(t, app, query, 30)
+    tree = app.tree(30)
+    page = rows_h.results_page(tree)
+    results = rows_h.result_rows(tree, page)
+    left, _, width, _ = page["frame"]
+    t.check(results[0]["frame"][2] >= width - 34, "the result card reaches both workspace margins")
+    coverage = next((node for node in rows_h.under(tree, page, "AXStaticText")
+                     if "Searched back" in kit.name_of(node) or "still downloading" in kit.name_of(node)), None)
+    t.check(coverage is not None, "the search shows incomplete-history coverage")
+    t.check(coverage["frame"][0] >= left and coverage["frame"][2] >= width - 54, "the coverage text uses the same wide column")
+    capture(app, "search-wide-results-and-coverage")
+
+
+@kit.row("V985", "Long channel names keep their beginnings in the sidebar", unlocked=True)
+def sidebar_long_names(t):
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    names = ("Contracts Team Retreat in June with the Platform, Research and Support teams",
+             "Culture: Parity Forum Notifications and Community Office Hours",
+             "Help Desk: Developer Relations and Documentation",
+             "الإعلانات الرئيسية لفريق الإصدارات والتحديثات الأسبوعية")
+    for name in names:
+        room = bob.create_room(name, invite=[alice.user_id])
+        alice.join(room)
+        bob.send_text(room, "A separate message preview should never appear in the channel name tooltip.")
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    for name in names:
+        steps.wait_listed(t, app, name)
+    capture(app, "sidebar-tail-truncation")

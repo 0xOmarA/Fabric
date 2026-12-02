@@ -64,6 +64,20 @@ struct ActivityFeedTests {
         #expect(disclosed == ["mentions"])
     }
 
+    @Test func filteringTheChecklistReusesTheSurvivingChoice() throws {
+        let checklist = ActivityFacetChecklist(frame: CGRect(x: 0, y: 0, width: 280, height: 90))
+        let blue = ActivityFacetOption(id: "blue", title: "Blue Horizon")
+        let red = ActivityFacetOption(id: "red", title: "Red Lantern")
+        checklist.show([blue, red])
+        let stack = try #require(checklist.subviews.first as? NSStackView)
+        let first = try #require(stack.arrangedSubviews.first)
+
+        checklist.show([blue])
+        #expect(stack.arrangedSubviews == [first])
+        checklist.show([red, blue])
+        #expect(stack.arrangedSubviews.last === first)
+    }
+
     @Test func anUnreadTabKeepsItsButtonAndBadgeWhenTheCountBecomesADot() throws {
         // Arrange
         let feed = ActivityFeedPane()
@@ -82,6 +96,25 @@ struct ActivityFeedTests {
         #expect(button.accessibilityLabel() == "Threads, unread messages")
         #expect(button.subviews.contains { $0 === badge })
         #expect(badge.fittingSize == CGSize(width: 8, height: 8))
+    }
+
+    @Test func aLiveArrivalKeepsTheExistingRowsTrackingArea() throws {
+        let feed = ActivityFeedPane()
+        feed.frame.size = CGSize(width: 840, height: 520)
+        let table = try #require(feed.keyboardTarget as? NSTableView)
+        let earlier = ActivityFeedRow(id: "earlier", sender: "Kai", context: "Mention", preview: "Earlier note", time: "09:20")
+        let newer = ActivityFeedRow(id: "newer", sender: "Sarah", context: "Direct message", preview: "New note", time: "09:23")
+        feed.show(ActivityFeedState(tabs: [.init(id: "all", title: "All")], selectedTab: "all", rows: [earlier]))
+        feed.layoutSubtreeIfNeeded()
+        let existing = try #require(table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? ActivityNotificationRowView)
+        let tracking = try #require(existing.trackingAreas.first)
+
+        feed.show(ActivityFeedState(tabs: [.init(id: "all", title: "All", unread: 1)], selectedTab: "all", rows: [newer, earlier]))
+        feed.layoutSubtreeIfNeeded()
+        let kept = table.view(atColumn: 0, row: 1, makeIfNecessary: true) as? ActivityNotificationRowView
+
+        #expect(kept === existing)
+        #expect(kept?.trackingAreas.first === tracking)
     }
 
     @Test(arguments: ComponentGalleryAppearance.allCases)
