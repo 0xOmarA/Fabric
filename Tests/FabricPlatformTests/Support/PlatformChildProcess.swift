@@ -1,5 +1,5 @@
 import FabricCore
-import FabricPlatform
+@testable import FabricPlatform
 import FabricStore
 import Foundation
 import Testing
@@ -34,4 +34,57 @@ struct PlatformChildProcess {
         // Assert
         #expect(received.last == SignalEcho.terminator)
     }
+
+    @Test(.enabled(if: PlatformChildScenario.current == .updateReader))
+    func childParticipatesInTheUpdateGate() async throws {
+        let environment = try PlatformChildEnvironment.current()
+        let installation = try updateInstallation(environment, mayCoordinate: false)
+        let changes = try UpdateGateChanges(installation.control)
+        var events = changes.events.makeAsyncIterator()
+        let stamp = environment.namespace
+        let disposition = try installation.roleAdmission(stamp: stamp)
+        switch disposition {
+        case .running(let lease):
+            try environment.write("running", to: "ready")
+            while try installation.journal()?.phase != .draining { _ = await events.next() }
+            withExtendedLifetime(lease) {}
+        case .parked:
+            try environment.write("parked", to: "ready")
+            while true {
+                switch try installation.roleAdmission(stamp: stamp) {
+                case .replaced:
+                    try environment.write("replaced", to: "exited")
+                    return
+                case .running:
+                    Issue.record("A parked old build reentered during replacement")
+                    return
+                case .parked:
+                    guard await events.next() != nil else { return }
+                }
+            }
+        case .replaced:
+            Issue.record("Expected an active or parked launch")
+        }
+    }
+
+    @Test(.enabled(if: PlatformChildScenario.current == .updateExchangeInterruption))
+    func childExchangesThenLeavesPreparedJournalBehind() throws {
+        let environment = try PlatformChildEnvironment.current()
+        let installation = try updateInstallation(environment)
+        let coordinator = try installation.coordinate()
+        let gate = try installation.exclusive()
+        let saved = try installation.journal()
+        let journal = try #require(saved)
+        try #require(coordinator != nil && gate != nil)
+        try installation.exchange(journal, forward: true)
+        try environment.write("yes", to: "swapped")
+        withExtendedLifetime((coordinator, gate)) {}
+    }
+
+    private func updateInstallation(_ environment: PlatformChildEnvironment, mayCoordinate: Bool = true) throws -> UpdateInstallation {
+        let path = try String(contentsOf: environment.folder.appending(path: "install-path"), encoding: .utf8)
+        let parent = URL(filePath: path)
+        return try UpdateInstallation(target: parent.appending(path: "Fabric.app"), allowedParent: parent, mayCoordinate: mayCoordinate)
+    }
+
 }

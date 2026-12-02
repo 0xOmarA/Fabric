@@ -123,7 +123,7 @@ let nodes: [Node] = [
     Node(name: "FabricSearchWiring", level: 7, kind: .library, deps: ["FabricSearchEngine", "FabricSearch", "FabricNotify", "FabricSync", "FabricStore"]),
     Node(name: "FabricNotify", level: 6, kind: .library, deps: ["FabricSync", "FabricE2EE", "FabricVoIP", "FabricPush", "FabricRichText", "FabricStringsBase", "FabricWork", "FabricStore", "FabricProtocol"]),
     Node(name: "FabricRuntime", level: 7, kind: .library, deps: ["FabricNotify", "FabricSync", "FabricSearch", "FabricE2EE", "FabricAccount", "FabricNet", "FabricVoIP", "FabricWork", "FabricStore", "FabricAPI", "FabricPush", "FabricProtocol", "FabricRichText"]),
-    Node(name: "FabricPlatform", level: 8, kind: .library, deps: ["FabricRuntime", "FabricNotify", "FabricStore", "FabricNet", "FabricAccount", "FabricMCP", "FabricMCPRelay"]),
+    Node(name: "FabricPlatform", level: 8, kind: .library, deps: ["FabricRuntime", "FabricNotify", "FabricStore", "FabricNet", "FabricAPI", "FabricAccount", "FabricMCP", "FabricMCPRelay"]),
     Node(name: "FabricPresentation", level: 8, kind: .mainActorLibrary, deps: ["FabricOrdering", "FabricRuntime", "FabricNotify", "FabricSync", "FabricSearch", "FabricE2EE", "FabricAccount", "FabricWork", "FabricStore", "FabricProtocol", "FabricAPI", "FabricVoIP", "FabricMedia", "FabricRichText", "FabricTextLayout"]),
     Node(name: "FabricAgentAccess", level: 8, kind: .library, deps: ["FabricMCP", "FabricRuntime", "FabricNotify", "FabricSync", "FabricSearch", "FabricE2EE", "FabricAccount", "FabricNet", "FabricVoIP", "FabricWork", "FabricPush", "FabricStore", "FabricAPI", "FabricProtocol", "FabricRichText", "FabricCrypto"]),
     Node(name: "FabricTestDoubles", level: 8, kind: .testSupport, deps: ["FabricRuntime", "FabricAPI", "FabricNet", "FabricAccount", "FabricNotify", "FabricStore", "FabricVoIP", "FabricE2EE", "FabricPush", "FabricTestScratch", "FabricTestTime", "FabricTestStore", "FabricTestServer"]),
@@ -388,6 +388,7 @@ let unitTestExtras: [String: [String]] = [
     "FabricAppRole": ["FabricComponents"],
     "FabricCallMedia": ["FabricTestHarness"],
     "FabricComponents": ["FabricRichText", "FabricTextLayout"],
+    "FabricPlatform": ["FabricNet"],
     "FabricUI": ["FabricComponents"],
     "FabricSearch": ["FabricTestSearchQuality", "FabricAccount", "FabricCrypto", "FabricNotify", "FabricE2EE"],
 ]

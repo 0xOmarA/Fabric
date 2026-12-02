@@ -165,6 +165,8 @@ package final class AppComposition {
     /// built, as AppKit then shows it at the launch's end anyway.
     package var ordersWindowAtLaunchEnd = false
 
+    var softwareUpdates: UpdateCoordinator?
+
     /// The window shell, created once (`applicationWillFinishLaunching`), after Fabric's Lato faces are registered for
     /// the process (`Typeface`, DESIGN.md principle 19), so no view measures text in a fallback face.
     @discardableResult
@@ -175,6 +177,7 @@ package final class AppComposition {
         parts.applyAppearance(parts.preferences.appearance)
         Typeface.registerBundledFaces()
         let window = MainWindowController(parts: parts)
+        window.softwareUpdates = softwareUpdates
         window.openAccount = { [weak self] account in
             await self?.opening(for: account) ?? .unreadable
         }
@@ -226,6 +229,10 @@ package final class AppComposition {
         firstFrameDrawn = true
         sessions.values.forEach { $0.startWatching() }
         window.launchFrameDrawn()
+        let updates = softwareUpdates.map { updates in
+            parts.time.activity.root("app.updates") { await updates.schedule(role: .app, agentLock: system.paths.agentLock) }
+        }
+        defer { updates?.cancel() }
         dock?.start()
         await queue.windowReady(
             ActivationServices(

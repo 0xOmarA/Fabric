@@ -145,6 +145,7 @@ package enum AppRole {
             signIn: options.signIn,
             call: options.call,
             scenario: scenario)
+        composition.softwareUpdates = UpdateCoordinator.production(root: paths.root, time: time)
         composition.ordersWindowAtLaunchEnd = InterfaceActivation(driver: options.driver).ordersWindowAtLaunchEnd
         let interface = AppInterface(composition: composition)
         application.delegate = interface.delegate

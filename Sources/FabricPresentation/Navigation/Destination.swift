@@ -99,6 +99,8 @@ nonisolated package enum SettingsPane: Sendable, Hashable {
     case storage
     /// Sync: how far the history of every conversation of the chosen account is on this Mac.
     case sync
+    /// Device-wide software update controls.
+    case softwareUpdates
     /// Advanced: input options, the developer toggle and Export Logs.
     case advanced
 
@@ -116,6 +118,7 @@ nonisolated package enum SettingsPane: Sendable, Hashable {
         case .agents: .pane(.agents)
         case .storage: .pane(.storage)
         case .sync: .pane(.sync)
+        case .softwareUpdates: .pane(.softwareUpdates)
         case .advanced: .pane(.advanced)
         }
     }
@@ -151,6 +154,8 @@ nonisolated package enum SettingsPaneKind: Sendable, Hashable, CaseIterable {
     case storage
     /// Sync.
     case sync
+    /// Software Updates.
+    case softwareUpdates
     /// Advanced.
     case advanced
     /// Accessibility.
@@ -159,7 +164,7 @@ nonisolated package enum SettingsPaneKind: Sendable, Hashable, CaseIterable {
     /// The panes available from the Settings list, in display order: Keyboard Shortcuts among them again, where every
     /// shortcut is changed (the owner's order of 2026-11-21, A141).
     package static let allCases: [Self] = [
-        .notifications, .appearance, .messagesAndMedia, .shortcuts, .calls, .privacyAndSecurity, .agents, .storage, .sync, .advanced, .accessibility,
+        .notifications, .appearance, .messagesAndMedia, .shortcuts, .calls, .privacyAndSecurity, .agents, .storage, .sync, .softwareUpdates, .advanced, .accessibility,
     ]
 
     /// The pane this row opens, with no request selected on Agents.
@@ -175,6 +180,7 @@ nonisolated package enum SettingsPaneKind: Sendable, Hashable, CaseIterable {
         case .agents: .agents(request: nil)
         case .storage: .storage
         case .sync: .sync
+        case .softwareUpdates: .softwareUpdates
         case .advanced: .advanced
         }
     }
