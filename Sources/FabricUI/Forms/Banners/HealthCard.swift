@@ -173,6 +173,7 @@ nonisolated package struct HealthCard: Sendable, Equatable {
 /// One footer line [C36] as it is drawn: its glyph, its sentence, at most one button, a progress fraction, and the fact
 /// its close ✕ dismisses when the line is dismissible (only "This Mac isn't verified", 3.14.15).
 nonisolated package struct HealthLine: Sendable, Equatable {
+    package let help: String?
     /// The glyph in the row's glyph column (C36).
     nonisolated package enum Glyph: Sendable, Equatable {
         /// Waiting: a small spinner.
@@ -229,8 +230,9 @@ nonisolated package struct HealthLine: Sendable, Equatable {
     /// A line of its parts.
     package init(
         glyph: Glyph, text: String, button: (title: String, action: Action)? = nil, progress: Double? = nil,
-        dismissal: HealthBanner? = nil, wrapsFullText: Bool = false, pinned: Bool = false
+        dismissal: HealthBanner? = nil, wrapsFullText: Bool = false, pinned: Bool = false, help: String? = nil
     ) {
+        self.help = help
         self.pinned = pinned
         self.glyph = glyph
         self.text = text
@@ -244,7 +246,7 @@ nonisolated package struct HealthLine: Sendable, Equatable {
     package static func == (lhs: HealthLine, rhs: HealthLine) -> Bool {
         lhs.glyph == rhs.glyph && lhs.text == rhs.text && lhs.button?.title == rhs.button?.title && lhs.button?.action == rhs.button?.action
             && lhs.progress == rhs.progress && lhs.dismissal == rhs.dismissal && lhs.wrapsFullText == rhs.wrapsFullText
-            && lhs.pinned == rhs.pinned
+            && lhs.pinned == rhs.pinned && lhs.help == rhs.help
     }
 
     /// The footer's rows of `lines`, in rank order, when `limit` rows fit: every pinned line first and whole, in its

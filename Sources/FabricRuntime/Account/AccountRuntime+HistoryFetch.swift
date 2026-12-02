@@ -22,7 +22,7 @@ extension AccountRuntime {
                 }
                 return await controller.paginate(demand)
             },
-            power: SystemHistoryFetchPower(), disk: SystemHistoryFetchDisk(folder: context.store.paths.directory), network: environment.historyNetwork,
+            power: environment.historyPower, disk: environment.historyDisk ?? SystemHistoryFetchDisk(folder: context.store.paths.directory), network: environment.historyNetwork,
             time: time, board: historySync,
             loadMembers: { room in
                 // The same command the member list submits when it is opened (`AccountMemberLoading`): a read, which nobody

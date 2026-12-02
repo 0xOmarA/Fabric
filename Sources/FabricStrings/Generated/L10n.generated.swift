@@ -8625,6 +8625,42 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The recipient list has more matches than its eight visible suggestions.
     case peopleSearchFirstEight
 
+    /// Help and actions for account and conversation status.
+    case composerTrustWronglyListedHelp
+
+    /// Help and actions for account and conversation status.
+    case healthAccountNotices
+
+    /// Help and actions for account and conversation status.
+    case healthMoreNotices
+
+    /// Help and actions for account and conversation status.
+    case healthAllowNotifications
+
+    /// Help and actions for account and conversation status.
+    case healthNotificationsOff
+
+    /// Help and actions for account and conversation status.
+    case healthNoticeSummary
+
+    /// Help and actions for account and conversation status.
+    case syncPauseOffline
+
+    /// Help and actions for account and conversation status.
+    case syncPauseConnection
+
+    /// Help and actions for account and conversation status.
+    case syncPausePower
+
+    /// Help and actions for account and conversation status.
+    case syncPauseBattery
+
+    /// Help and actions for account and conversation status.
+    case syncPauseDisk
+
+    /// Retries only the conversations whose downloads failed.
+    case syncRetryFailed
+
     /// The source inspector copies the underlying event exactly as received.
     case sourceCopyOriginal
 
@@ -8639,6 +8675,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Hidden previews identify neither the person nor the conversation.
     case notificationHiddenExample
+
+    /// Opens the existing macOS permission after the initial decision was made.
+    case healthOpenNotificationSettings
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -13946,27 +13985,28 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("One of "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal("'s devices has keys that don't check out, so it won't get what you send here. Signing in again on that device fixes it."),
+                .literal("’s devices can’t receive messages. Its owner can sign in again to fix it."),
             ])
         case .composerTrustWronglyListedOneMany:
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                 .literal(" of "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal("'s devices have keys that don't check out, so they won't get what you send here. Signing in again on those devices fixes it."),
+                .literal("’s devices can’t receive messages. Their owner can sign in again to fix them."),
             ])
         case .composerTrustWronglyListedTwo:
             return L10nTemplate(segments: [
-                .literal("Devices of "),
+                .literal("Some devices belonging to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" and "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
-                .literal(" have keys that don't check out, so those devices won't get what you send here. Signing in again on those devices fixes it."),
+                .literal(" can’t receive messages. Their owners can sign in again to fix them."),
             ])
         case .composerTrustWronglyListedMany:
             return L10nTemplate(segments: [
+                .literal("Devices belonging to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                .literal(" people here have a device with keys that don't check out, so those devices won't get what you send here. Signing in again on those devices fixes it."),
+                .literal(" people can’t receive messages. Their owners can sign in again to fix them."),
             ])
         case .composerTrustUnsignedOne:
             return L10nTemplate(segments: [
@@ -21084,6 +21124,60 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Showing the first 8 matches. Type more of the name to narrow the list."),
             ])
+        case .composerTrustWronglyListedHelp:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn’t verify the keys for those devices. Other eligible devices still receive messages."),
+            ])
+        case .healthAccountNotices:
+            return L10nTemplate(segments: [
+                .literal("Account notices ("),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(")"),
+            ])
+        case .healthMoreNotices:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" more…"),
+            ])
+        case .healthAllowNotifications:
+            return L10nTemplate(segments: [
+                .literal("Allow notifications…"),
+            ])
+        case .healthNotificationsOff:
+            return L10nTemplate(segments: [
+                .literal("Notifications are off…"),
+            ])
+        case .healthNoticeSummary:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" · "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(" account notices"),
+            ])
+        case .syncPauseOffline:
+            return L10nTemplate(segments: [
+                .literal("History resumes when Fabric reconnects to the server."),
+            ])
+        case .syncPauseConnection:
+            return L10nTemplate(segments: [
+                .literal("History resumes on an unrestricted connection."),
+            ])
+        case .syncPausePower:
+            return L10nTemplate(segments: [
+                .literal("History resumes when Low Power Mode is off."),
+            ])
+        case .syncPauseBattery:
+            return L10nTemplate(segments: [
+                .literal("History is paused while the battery is low. Connect this Mac to power."),
+            ])
+        case .syncPauseDisk:
+            return L10nTemplate(segments: [
+                .literal("History is paused because this Mac’s disk is almost full. Free up space to resume."),
+            ])
+        case .syncRetryFailed:
+            return L10nTemplate(segments: [
+                .literal("Retry failed conversations"),
+            ])
         case .sourceCopyOriginal:
             return L10nTemplate(segments: [
                 .literal("Copy Original"),
@@ -21103,6 +21197,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .notificationHiddenExample:
             return L10nTemplate(segments: [
                 .literal("For the same message, you’ll see “New activity.” Sam, Garden and the message are hidden."),
+            ])
+        case .healthOpenNotificationSettings:
+            return L10nTemplate(segments: [
+                .literal("Open Notification Settings…"),
             ])
         }
     }
@@ -45315,6 +45413,106 @@ package enum L10n {
         resolver.render(.peopleSearchFirstEight, arguments: [])
     }
 
+    /// Help and actions for account and conversation status.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustWronglyListedHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustWronglyListedHelp, arguments: [])
+    }
+
+    /// Help and actions for account and conversation status.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func healthAccountNotices(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.healthAccountNotices, arguments: [.integer(count)])
+    }
+
+    /// Help and actions for account and conversation status.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func healthMoreNotices(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.healthMoreNotices, arguments: [.integer(count)])
+    }
+
+    /// Help and actions for account and conversation status.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func healthAllowNotifications(resolver: L10nResolver = .main) -> String {
+        resolver.render(.healthAllowNotifications, arguments: [])
+    }
+
+    /// Help and actions for account and conversation status.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func healthNotificationsOff(resolver: L10nResolver = .main) -> String {
+        resolver.render(.healthNotificationsOff, arguments: [])
+    }
+
+    /// Help and actions for account and conversation status.
+    ///
+    /// - Parameters:
+    ///   - subject: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - count: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func healthNoticeSummary(subject: String, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.healthNoticeSummary, arguments: [.plain(subject), .integer(count)])
+    }
+
+    /// Help and actions for account and conversation status.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func syncPauseOffline(resolver: L10nResolver = .main) -> String {
+        resolver.render(.syncPauseOffline, arguments: [])
+    }
+
+    /// Help and actions for account and conversation status.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func syncPauseConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.syncPauseConnection, arguments: [])
+    }
+
+    /// Help and actions for account and conversation status.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func syncPausePower(resolver: L10nResolver = .main) -> String {
+        resolver.render(.syncPausePower, arguments: [])
+    }
+
+    /// Help and actions for account and conversation status.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func syncPauseBattery(resolver: L10nResolver = .main) -> String {
+        resolver.render(.syncPauseBattery, arguments: [])
+    }
+
+    /// Help and actions for account and conversation status.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func syncPauseDisk(resolver: L10nResolver = .main) -> String {
+        resolver.render(.syncPauseDisk, arguments: [])
+    }
+
+    /// Retries only the conversations whose downloads failed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func syncRetryFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.syncRetryFailed, arguments: [])
+    }
+
     /// The source inspector copies the underlying event exactly as received.
     ///
     /// - Parameters:
@@ -45353,5 +45551,13 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func notificationHiddenExample(resolver: L10nResolver = .main) -> String {
         resolver.render(.notificationHiddenExample, arguments: [])
+    }
+
+    /// Opens the existing macOS permission after the initial decision was made.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func healthOpenNotificationSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.healthOpenNotificationSettings, arguments: [])
     }
 }

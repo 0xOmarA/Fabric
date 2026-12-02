@@ -382,12 +382,12 @@ struct ComposerTrustRowTests {
         // Assert
         #expect(
             one.map { Self.plain($0.sentence) }
-                == "One of alice's devices has keys that don't check out, so it won't get what you send here. Signing in again on that device fixes it.")
+                == "One of alice’s devices can’t receive messages. Its owner can sign in again to fix it.")
         #expect(
             oneMany.map { Self.plain($0.sentence) }
-                == "2 of bob's devices have keys that don't check out, so they won't get what you send here. Signing in again on those devices fixes it.")
-        #expect(two.map { Self.plain($0.sentence) }?.hasPrefix("Devices of alice and bob have keys that don't check out") == true)
-        #expect(many.map { Self.plain($0.sentence) }?.hasPrefix("3 people here have a device with keys that don't check out") == true)
+                == "2 of bob’s devices can’t receive messages. Their owner can sign in again to fix them.")
+        #expect(two.map { Self.plain($0.sentence) }?.hasPrefix("Some devices belonging to alice and bob can’t receive messages") == true)
+        #expect(many.map { Self.plain($0.sentence) }?.hasPrefix("Devices belonging to 3 people can’t receive messages") == true)
         #expect([one, oneMany, two, many].allSatisfy { copy in copy.map { !$0.sentence.contains("server") && !$0.sentence.contains("verif") } == true })
         #expect(behindUnsigned.map { Self.plain($0.sentence) }?.contains("haven't verified") == true)
         #expect(one?.offersReview == false)

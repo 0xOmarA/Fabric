@@ -86,6 +86,8 @@ nonisolated package struct AppSystem: Sendable {
     package var searchMovePower = SearchMovePowerReading.fixed(.battery)
     /// Whether the connection is limited, for the history sync: the Mac's path monitor in a launched app, never limited in a
     /// system a test builds.
+    package var historyPower: any HistoryFetchPower = SystemHistoryFetchPower()
+    package var historyDisk: (any HistoryFetchDisk)?
     package var historyNetwork: any HistoryFetchNetwork = UnlimitedHistoryFetchNetwork()
 
     /// Parts from their values with a census of their own over `time`'s activity; a process without a location source
@@ -183,6 +185,11 @@ nonisolated package struct AppSystem: Sendable {
         system.historyFetch = options.historyFetch
         system.searchMovePower = .system
         system.historyNetwork = events
+        if case .suite = SuiteMark(bundle: bundle),
+           let reading = SuiteHistoryResources(ProcessInfo.processInfo.environment["FABRIC_SUITE_HISTORY_RESOURCE"]) {
+            system.historyPower = reading
+            system.historyDisk = reading
+        }
         return system
     }
 
@@ -217,4 +224,20 @@ nonisolated package enum AppCompositionFailure: Error, Sendable {
     case store(StoreFailure)
     /// The process runtime could not be built.
     case runtime(CompositionFailure)
+}
+
+/// Device readings for an isolated history-sync rehearsal.
+private struct SuiteHistoryResources: HistoryFetchPower, HistoryFetchDisk {
+    let lowPower: Bool
+
+    init?(_ fixture: String?) {
+        switch fixture {
+        case "lowPower": lowPower = true
+        case "lowDisk": lowPower = false
+        default: return nil
+        }
+    }
+
+    func reading() -> PowerReading { PowerReading(source: .unknown, lowPowerMode: lowPower) }
+    func freeBytes() -> Int64? { lowPower ? nil : 0 }
 }

@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricComponents
 package import FabricPresentation
+internal import FabricStrings
 
 /// The footer lines of the list pane [C36] (DESIGN.md 3.20.2): tier-1 and tier-2 facts at the foot of the pane, read
 /// as its last rows. A pinned line (one that needs the person now, then a running sync's share) always shows whole, first;
@@ -91,11 +92,16 @@ package final class HealthLinesView: StatusLineStackView {
             let more = prior.last.flatMap { $0.line == nil ? $0 : nil }
                 ?? HealthLineRowView(moreCount: count, palette: palette) { [weak self] row in self?.showAll(from: row) }
             let remaining = lines.filter { !visible.contains($0) }
-            let notifications = remaining.contains { line in
-                line.button?.action == .fix(.requestNotificationPermission) || line.button?.action == .fix(.openNotificationPermissionSettings)
-            }
-            let title = notifications ? (count == 1 ? "Notifications…" : "Notifications and more…") : "More notices…"
-            more.updateOverflow(text: title, spoken: title)
+            let permission = remaining.compactMap { line -> String? in
+                switch line.button?.action {
+                case .fix(.requestNotificationPermission): L10n.healthAllowNotifications()
+                case .fix(.openNotificationPermissionSettings): L10n.healthNotificationsOff()
+                default: nil
+                }
+            }.first
+            let title = permission ?? L10n.healthMoreNotices(count: count)
+            let spoken = count > 1 ? L10n.healthNoticeSummary(subject: title, count: count) : title
+            more.updateOverflow(text: title, spoken: spoken)
             next.append(more)
         }
         let anchorLost = detailAnchor.map { anchor in !next.contains(where: { $0 === anchor }) } ?? false
@@ -110,7 +116,7 @@ package final class HealthLinesView: StatusLineStackView {
         }
         if let detail, let popover = detail.content as? HealthLinesPopoverController {
             popover.update(lines)
-            detail.card.setAccessibilityLabel("\(lines.count) lines")
+            detail.card.setAccessibilityLabel(L10n.healthAccountNotices(count: lines.count))
             positionDetail()
         }
     }
@@ -153,7 +159,7 @@ package final class HealthLinesView: StatusLineStackView {
     private func showAll(from row: HealthLineRowView) {
         let actions = actions
         let list = HealthLinesPopoverController(lines: lines, options: options, dismiss: dismissal) { action in Self.perform(action, actions: actions) }
-        present(list, label: "\(lines.count) lines", from: row)
+        present(list, label: L10n.healthAccountNotices(count: lines.count), from: row)
     }
 
     /// The drawn card with a line's whole sentence (Details…): 15 pt `bodyText`, Slack's dialog text, 16 pt in.
@@ -292,6 +298,8 @@ package final class HealthLineRowView: StatusLineView, PointerHoverable {
         let anchor = RowAnchor()
         let artwork = Self.artwork(line.glyph, palette: palette)
         let button = line.button.map { ContentLinkButton(title: $0.title, font: Self.actionFont, ink: palette.link, underline: .always, role: .status) }
+        button?.toolTip = line.help
+        button?.setAccessibilityHelp(line.help)
         let close = line.dismissal != nil && dismiss != nil ? HealthPlateButton(palette: palette, dismiss: true) : nil
         dismissButton = close
         pointerHover = close == nil ? nil : PointerHover(activity: .activeInActiveApp)
@@ -380,6 +388,8 @@ package final class HealthLineRowView: StatusLineView, PointerHoverable {
                 // The same fact in other words (the history sync's share): the row stays the element VoiceOver rests on.
                 row.line = fact
                 row.updateWords(text: fact.text, buttonTitle: fact.button?.title)
+                row.button?.toolTip = fact.help
+                row.button?.setAccessibilityHelp(fact.help)
             }
             return row
         }

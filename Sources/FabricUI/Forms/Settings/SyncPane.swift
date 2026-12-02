@@ -17,7 +17,7 @@ nonisolated package enum SyncPageCopy {
     /// The line while the first overview is read.
     package static let reading = "Reading the sync's progress…"
     /// Try Again on every failed row at once.
-    package static let retryAll = "Try All Again"
+    package static var retryAll: String { L10n.syncRetryFailed() }
 
     /// The overall line: while work is left, the share of the messages on this Mac and, in a sentence of its own, how
     /// many conversations are complete, each saying what it counts (A126: "76% · 25 of 68 conversations complete" read
@@ -237,7 +237,7 @@ package struct SyncOverviewRows: View {
                             PrefsText(SyncPageCopy.group(group, count: members.count), role: .prefsLabel, colour: .fixed(.bodyText))
                                 .accessibilityAddTraits(.isHeader)
                             Spacer(minLength: 0)
-                            if group == .failed, members.count >= 2 {
+                            if group == .failed {
                                 let rooms = members.map(\.room)
                                 PrefsButtonRow([PrefsButton(SyncPageCopy.retryAll) { retry(rooms) }])
                             }
@@ -273,7 +273,9 @@ struct SyncConversationRow: View {
         let inProgress = SyncPageGroup(conversation.state) == .inProgress
         ProgressListRow(
             title: {
-                PrefsText(conversation.name, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1).truncationMode(.tail)
+                PrefsText(conversation.name, role: .prefsBody, colour: .fixed(.bodyText))
+                    .lineLimit(1).truncationMode(.tail)
+                    .help(conversation.name).accessibilityLabel(conversation.name)
             },
             status: {
                 PrefsText(SyncPageCopy.status(conversation), role: .prefsHelp, colour: .fixed(failure == nil ? .metaText : .failure))
@@ -317,7 +319,15 @@ extension HealthLine {
             return nil
         }
         let words = SyncPageCopy.windowStatus(overview)
-        return HealthLine(glyph: .syncing, text: words, button: (words, .fix(.showSettings(.sync))), pinned: true)
+        let help: String? = switch overview.activity {
+        case .paused(.offline): L10n.syncPauseOffline()
+        case .paused(.limitedConnection): L10n.syncPauseConnection()
+        case .paused(.lowPowerMode): L10n.syncPausePower()
+        case .paused(.lowBattery): L10n.syncPauseBattery()
+        case .paused(.diskAlmostFull): L10n.syncPauseDisk()
+        default: nil
+        }
+        return HealthLine(glyph: .syncing, text: words, button: (words, .fix(.showSettings(.sync))), pinned: true, help: help)
     }
 
     /// The footer's lines with the history sync's after them while conversations are left; its line is pinned, so the

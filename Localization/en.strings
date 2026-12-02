@@ -3916,19 +3916,19 @@
 
 /* The composer's trust row when one of a person's devices failed the check of its keys (EI 1.14: its own signature does not hold, or it is listed under another device's ID): Fabric never sends it keys; signing in again on it gives it keys that pass. */
 /* @args person:user */
-"composerTrustWronglyListedOne" = "One of %1$@'s devices has keys that don't check out, so it won't get what you send here. Signing in again on that device fixes it.";
+"composerTrustWronglyListedOne" = "One of %1$@’s devices can’t receive messages. Its owner can sign in again to fix it.";
 
 /* The composer's trust row when several of one person's devices failed the check of their keys. */
 /* @args person:user, count:int */
-"composerTrustWronglyListedOneMany" = "%2$d of %1$@'s devices have keys that don't check out, so they won't get what you send here. Signing in again on those devices fixes it.";
+"composerTrustWronglyListedOneMany" = "%2$d of %1$@’s devices can’t receive messages. Their owner can sign in again to fix them.";
 
 /* The composer's trust row when devices of two people failed the check of their keys. */
 /* @args first:user, second:user */
-"composerTrustWronglyListedTwo" = "Devices of %1$@ and %2$@ have keys that don't check out, so those devices won't get what you send here. Signing in again on those devices fixes it.";
+"composerTrustWronglyListedTwo" = "Some devices belonging to %1$@ and %2$@ can’t receive messages. Their owners can sign in again to fix them.";
 
 /* The composer's trust row when devices of three or more people failed the check of their keys. */
 /* @args count:int */
-"composerTrustWronglyListedMany" = "%1$d people here have a device with keys that don't check out, so those devices won't get what you send here. Signing in again on those devices fixes it.";
+"composerTrustWronglyListedMany" = "Devices belonging to %1$d people can’t receive messages. Their owners can sign in again to fix them.";
 
 /* The composer's trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72). */
 /* The composer's one-line trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72). */
@@ -9106,6 +9106,45 @@
 /* The recipient list has more matches than its eight visible suggestions. */
 "peopleSearchFirstEight" = "Showing the first 8 matches. Type more of the name to narrow the list.";
 
+/* Help and actions for account and conversation status. */
+"composerTrustWronglyListedHelp" = "Fabric couldn’t verify the keys for those devices. Other eligible devices still receive messages.";
+
+/* Help and actions for account and conversation status. */
+/* @args count:int */
+"healthAccountNotices" = "Account notices (%1$d)";
+
+/* Help and actions for account and conversation status. */
+/* @args count:int */
+"healthMoreNotices" = "%1$d more…";
+
+/* Help and actions for account and conversation status. */
+"healthAllowNotifications" = "Allow notifications…";
+
+/* Help and actions for account and conversation status. */
+"healthNotificationsOff" = "Notifications are off…";
+
+/* Help and actions for account and conversation status. */
+/* @args subject:text, count:int */
+"healthNoticeSummary" = "%1$@ · %2$d account notices";
+
+/* Help and actions for account and conversation status. */
+"syncPauseOffline" = "History resumes when Fabric reconnects to the server.";
+
+/* Help and actions for account and conversation status. */
+"syncPauseConnection" = "History resumes on an unrestricted connection.";
+
+/* Help and actions for account and conversation status. */
+"syncPausePower" = "History resumes when Low Power Mode is off.";
+
+/* Help and actions for account and conversation status. */
+"syncPauseBattery" = "History is paused while the battery is low. Connect this Mac to power.";
+
+/* Help and actions for account and conversation status. */
+"syncPauseDisk" = "History is paused because this Mac’s disk is almost full. Free up space to resume.";
+
+/* Retries only the conversations whose downloads failed. */
+"syncRetryFailed" = "Retry failed conversations";
+
 /* The source inspector copies the underlying event exactly as received. */
 "sourceCopyOriginal" = "Copy Original";
 
@@ -9121,3 +9160,7 @@
 
 /* Hidden previews identify neither the person nor the conversation. */
 "notificationHiddenExample" = "For the same message, you’ll see “New activity.” Sam, Garden and the message are hidden.";
+
+
+/* Opens the existing macOS permission after the initial decision was made. */
+"healthOpenNotificationSettings" = "Open Notification Settings…";

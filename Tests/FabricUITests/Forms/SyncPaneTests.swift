@@ -95,7 +95,7 @@ struct SyncPaneTests {
         #expect(SyncPageCopy.failure(.connection) == "Fabric couldn't reach the server.")
         #expect(SyncPageCopy.group(.failed, count: 2) == "Failed (2)")
         #expect(SyncPageCopy.overall(SyncPageOverview(activity: .off, conversations: [])) == "This copy of Fabric doesn't download history.")
-        #expect(SyncPageCopy.overall(try Self.finished()) == "All your history is on this Mac: 68 conversations, 13,600 messages.")
+        #expect(SyncPageCopy.overall(try Self.finished()) == "Search includes all downloaded history: 68 conversations, 13,600 messages.")
     }
 
     /// An in-progress row with no estimate of what is left says how far back its history reaches and that its percentage

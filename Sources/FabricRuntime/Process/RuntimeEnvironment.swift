@@ -149,6 +149,8 @@ package struct RuntimeEnvironment: Sendable {
     package let historyFetch: HistoryFetchChoice
     /// Whether the connection is limited, for the history sync (`HistoryFetchNetwork`): the app's path monitor, never
     /// limited where none is given.
+    package let historyPower: any HistoryFetchPower
+    package let historyDisk: (any HistoryFetchDisk)?
     package let historyNetwork: any HistoryFetchNetwork
 
     /// An environment from its parts; `registrations` and `migrations` stay `current` unless a test host or a suite
@@ -177,11 +179,14 @@ package struct RuntimeEnvironment: Sendable {
         freshness: any FreshnessReporting = NoFreshnessReporting(), plaintextSweep: PlaintextSweepStart = .atLaunch,
         attendanceSession: AttendanceSession = .followed, search: MessageSearchEngines = MessageSearchEngines(choice: .shipped),
         historyFetch: HistoryFetchChoice = .suiteDefault, searchMovePower: SearchMovePowerReading = .system,
-        historyNetwork: any HistoryFetchNetwork = UnlimitedHistoryFetchNetwork()
+        historyNetwork: any HistoryFetchNetwork = UnlimitedHistoryFetchNetwork(),
+        historyPower: any HistoryFetchPower = SystemHistoryFetchPower(), historyDisk: (any HistoryFetchDisk)? = nil
     ) {
         self.search = search
         self.historyFetch = historyFetch
         self.searchMovePower = searchMovePower
+        self.historyPower = historyPower
+        self.historyDisk = historyDisk
         self.historyNetwork = historyNetwork
         self.plaintextSweep = plaintextSweep
         self.serverClocks = serverClocks

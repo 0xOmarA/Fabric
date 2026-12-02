@@ -74,7 +74,9 @@ nonisolated package struct NotificationsBannerContent: Sendable, Equatable {
         case .denied, .alertsOff, .authorized: BannerCopy.notificationsBannerOff
         }
         return NotificationsBannerContent(
-            sentence: sentence, link: BannerCopy.notificationsBannerLink, fix: fix, glyph: "\u{1F514}",
-            sidebarSentence: "Notifications are off for Fabric", sidebarLink: "Turn On…", sidebarDismissal: .delivery(problem))
+            sentence: sentence, link: authorization == .notDetermined ? BannerCopy.notificationsBannerLink : L10n.healthOpenNotificationSettings(),
+            fix: fix, glyph: "\u{1F514}", sidebarSentence: sentence,
+            sidebarLink: authorization == .notDetermined ? L10n.healthAllowNotifications() : L10n.healthOpenNotificationSettings(),
+            sidebarDismissal: .delivery(problem))
     }
 }

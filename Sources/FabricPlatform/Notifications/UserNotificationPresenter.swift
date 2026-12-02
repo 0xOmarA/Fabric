@@ -62,7 +62,14 @@ package actor UserNotificationPresenter: NotificationPresenter {
         }
         center = UNUserNotificationCenter.current()
         sounds = NotificationSounds(of: bundle)
-        permission = NotificationPermission(of: bundle, center: CenterPermission(center))
+        let permissionCenter: any NotificationPermissionCenter
+        if case .suite = SuiteMark(bundle: bundle),
+           let fixture = SuitePermissionCenter(ProcessInfo.processInfo.environment["FABRIC_SUITE_NOTICE_PERMISSION"]) {
+            permissionCenter = fixture
+        } else {
+            permissionCenter = CenterPermission(center)
+        }
+        permission = NotificationPermission(of: bundle, center: permissionCenter)
         clock = OpenedClock.continuous(of: time)
     }
 
@@ -354,6 +361,25 @@ package protocol NotificationPermissionCenter {
     /// caller's wait for it ends on cancellation (`NotificationPermission.request()`), so `answer` may come after nobody
     /// waits any more, or never.
     func ask(for options: UNAuthorizationOptions, answer: @escaping @Sendable (AuthorizationRequestOutcome) -> Void)
+}
+
+/// A denied or undecided permission in an isolated app. A request has no system effects.
+private struct SuitePermissionCenter: NotificationPermissionCenter {
+    let value: PresenterAuthorization
+
+    init?(_ name: String?) {
+        switch name {
+        case "denied": value = .denied
+        case "notDetermined": value = .notDetermined
+        default: return nil
+        }
+    }
+
+    func standing() async -> PresenterAuthorization { value }
+    func badgeSetting() async -> BadgeSetting { .off }
+    func ask(for options: UNAuthorizationOptions, answer: @escaping @Sendable (AuthorizationRequestOutcome) -> Void) {
+        answer(.notGranted)
+    }
 }
 
 /// The permission of the bundle's `UNUserNotificationCenter`, each answer an `ExternalWait` over its completion

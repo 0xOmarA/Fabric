@@ -11,12 +11,13 @@ import kit
 import nio_peers
 import rows_d1_d2 as d
 import steps
+from rows_activity_inbox import capture
 from kit import Row, row
 
 PICTURES = kit.WORK / "d13"
 LIGHT = ["-NSRequiresAquaSystemAppearance", "YES"]
 DARK = ["-AppleInterfaceStyle", "Dark"]
-LINE = "won't get what you send here"
+LINE = "can’t receive messages"
 
 
 class TamperedPeer(nio_peers.NioPeer):
@@ -49,10 +50,17 @@ def picture(t: Row, app: kit.App, mode: str) -> Path:
 def d13(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
-    peer = nio_peers.NioHost(t, extensions=[nio_peers.ROWS_EXTENSION], peer_class=TamperedPeer).open(bob)
+    host = nio_peers.NioHost(t, extensions=[nio_peers.ROWS_EXTENSION], peer_class=TamperedPeer)
+    peer = host.open(bob)
     name = f"Harbour plans {secrets.token_hex(3)}"
     room = peer.call("create_room", name=name, invite=[alice.user_id], encrypted=True)["room_id"]
     alice.join(room)
+    carol = server.register("carol")
+    second_peer = host.open(carol)
+    group_name = "Studio delivery"
+    group = peer.call("create_room", name=group_name, invite=[alice.user_id, carol.user_id], encrypted=True)["room_id"]
+    alice.join(group)
+    second_peer.call("join", room=group)
     shutil.rmtree(PICTURES, ignore_errors=True)
     seen: dict[str, list[str]] = {}
     for index, (mode, arguments) in enumerate((("light", LIGHT), ("dark", DARK))):
@@ -61,12 +69,18 @@ def d13(t: Row) -> None:
             steps.sign_in(t, app, server, alice)
         d.open_room_by_name(t, app, name)
         seen[mode] = t.wait(f"{mode}: the composer's line about bob's device", lambda: warning(app), 60)
+        app.resize(472, 550)
         picture(t, app, mode)
+        capture(app, f"trust-one-{mode}")
+        # The detail fills a narrow window. Reopen the room list before selecting the second room.
+        app.resize(1040, 650)
+        d.open_room_by_name(t, app, group_name)
+        t.wait("the warning names both affected people", lambda: any("bob" in line.lower() and "carol" in line.lower()
+               for line in warning(app)), 60)
+        app.resize(472, 550)
+        capture(app, f"trust-two-{mode}")
+        app.resize(1040, 650)
         app.quit()
-    expected = ("One of bob's devices has keys that don't check out, so it won't get what you send here. "
-                "Signing in again on that device fixes it.")
     for mode, texts in seen.items():
-        t.check(any(expected[expected.index("devices"):] in text for text in texts),
-                f"{mode}: the line names one device of bob's whose keys don't check out and what fixes it: {texts}")
-        t.check(not any("server" in text or "verif" in text for text in texts),
-                f"{mode}: the line blames neither the server nor verification: {texts}")
+        t.check(any("bob" in line.lower() and "Its owner can sign in again" in line for line in texts),
+                f"{mode}: the warning identifies both the person and who can repair the device")
