@@ -888,8 +888,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// The tool row, with More after Mention and Send at the trailing edge.
     private func layoutTools(glassWidth: CGFloat, glassHeight: CGFloat) {
-        let formatWidth = ceil(Self.formattingTitle.size().width) + 2 * FabricMetric[.space8]
-        let widths = usesLargeText ? [ObjectIdentifier(formattingButton): formatWidth] : [:]
+        let widths = usesLargeText
+            ? [ObjectIdentifier(formattingButton): ceil(Self.formattingTitle.size().width) + 2 * FabricMetric[.space8]] : [:]
         ComposerActionStrip.placeTools(
             in: CGRect(origin: .zero, size: CGSize(width: glassWidth, height: glassHeight)),
             leadingTools: [plusButton, formattingButton, emojiButton, mentionButton], addDisc: plusDisc,
@@ -899,7 +899,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     private static var formattingTitle: NSAttributedString {
         NSAttributedString(string: L10n.composerFormatting(), attributes: [
-            .font: FabricFont.font(size: 13, weight: .bold, design: .standard), .foregroundColor: FabricColor.color(.composerGlyph),
+            .font: FabricFont.font(.headerTab), .foregroundColor: FabricColor.color(.composerGlyph),
         ])
     }
 
