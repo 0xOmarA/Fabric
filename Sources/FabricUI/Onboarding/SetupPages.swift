@@ -213,8 +213,8 @@ nonisolated package enum SetupPages {
         SetupPage(
             header: .serverTile(server(of: options, context: context)), title: SetupCopy.deviceGrantTitle, body: .plain(SetupCopy.deviceGrantBody),
             parts: [
-                .qrCode(prompt.verificationURIComplete ?? prompt.verificationURI, address: prompt.verificationURI), .grantCode(prompt.userCode),
-                .line(SetupLine(SetupCopy.deviceGrantAddress(prompt.verificationURI), alignment: .centre)), .notice(.status(SetupCopy.waiting)),
+                .grantCode(prompt.userCode), .line(SetupLine(SetupCopy.deviceGrantAddress(prompt.verificationURI), alignment: .centre)),
+                .qrCode(prompt.verificationURIComplete ?? prompt.verificationURI, address: prompt.verificationURI), .notice(.status(SetupCopy.waiting)),
             ],
             footer: SetupFooter(leading: SetupFooterButton(SetupCopy.cancelButton, action: .cancel)))
     }

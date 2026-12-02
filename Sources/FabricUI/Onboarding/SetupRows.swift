@@ -421,10 +421,15 @@ struct SetupRowBuilder {
             let edge = dark ? FabricColor.resolved(.controlEdge, in: appearance).color : nil
             return (fill, edge)
         }
-        let button = ContentButton(title: "Show QR Code", style: .outlined)
-        button.setVoiceOverLabel(button.title)
-        host.bindDeviceCode(button, plate: plate)
-        return SetupInlineRows.aligned(.qrCode, view: button, size: button.intrinsicContentSize, alignment: .center)
+        let button = host.codeDisclosure(for: plate)
+        let disclosure = SetupInlineRows.aligned(.qrCode, view: button, size: button.intrinsicContentSize, alignment: .center)
+        guard host.showsDeviceCode else { return disclosure }
+        let code = plate.row(availableWidth: width)
+        let gap = FabricMetric[.space12]
+        return SetupRow(kind: .qrCode, height: disclosure.height + gap + code.height, views: [button, plate]) { frame in
+            disclosure.place(CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: disclosure.height))
+            code.place(CGRect(x: frame.minX, y: frame.minY + disclosure.height + gap, width: frame.width, height: code.height))
+        }
     }
 
     /// Slack's 16 pt spinner in `metaText`, centred.

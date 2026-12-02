@@ -569,19 +569,27 @@ struct SetupPagesTests {
         // Act
         let page = SetupPages.page(for: .showingDeviceGrant(Self.everyMethod(), grant), context: Self.named)
         let view = SetupPageView(page: page, appIcon: nil, options: .fixed(.standard))
-        view.frame = NSRect(x: 0, y: 0, width: 560, height: 720)
+        view.frame = NSRect(x: 0, y: 0, width: 560, height: 480)
         view.layoutSubtreeIfNeeded()
-        let labels = Self.descendants(of: view).compactMap { $0 as? NSImageView }.compactMap { $0.accessibilityLabel() }
+        let button = try #require(view.keyViewOrder.compactMap { $0 as? NSButton }.first { $0.title == "Show QR Code" })
+        button.performClick(nil)
+        view.layoutSubtreeIfNeeded()
+        let plate = try #require(Self.descendants(of: view).compactMap { $0 as? DeviceGrantCodeView }.first)
+        let visible = view.viewport.map { $0.convert($0.contentView.frame, to: view) } ?? view.bounds
+        let picture = plate.convert(plate.bounds, to: view)
 
         // Assert
-        #expect(Self.kinds(page) == ["qr", "code", "line:Or enter the code at https://auth.example.org/device", "notice:\(SetupCopy.waiting)"])
-        guard case .qrCode(let payload, let address) = page.parts.first else {
-            Issue.record("the page does not start with the picture")
+        #expect(Self.kinds(page) == ["code", "line:Or enter the code at https://auth.example.org/device", "qr", "notice:\(SetupCopy.waiting)"])
+        guard case .qrCode(let payload, let address) = page.parts[2] else {
+            Issue.record("the disclosure does not follow the manual entry instructions")
             return
         }
         #expect(payload == "https://auth.example.org/device?user_code=482913")
         #expect(address == "https://auth.example.org/device")
-        #expect(labels.contains { $0.contains("https://auth.example.org/device") })
+        #expect(plate.code.accessibilityLabel()?.contains("https://auth.example.org/device") == true)
+        #expect(picture.width == QRCodeMetrics.deviceGrantSide && picture.height == picture.width)
+        #expect(visible.insetBy(dx: -1, dy: -1).contains(picture))
+        #expect(button.title == "Hide QR Code")
     }
 
     /// The page fits its column wherever Fabric shows it: the setup window's 560 pt and the main window from its least

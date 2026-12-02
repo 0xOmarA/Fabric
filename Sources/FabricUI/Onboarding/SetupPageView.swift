@@ -103,7 +103,10 @@ package final class SetupPageView: SetupPageLayoutView {
     private var builtTitleWidth: CGFloat = SetupPageMetrics.titleWidth
     /// Keeps the controls' targets alive.
     private var targets: [ClosureButtonTarget] = []
-    private var deviceCodeCard: HealthDetailSurface?
+    private(set) var showsDeviceCode = false
+    private weak var deviceCodePlate: DeviceGrantCodeView?
+    private var deviceCodeButton: ContentButton?
+    private var revealsDeviceCode = false
     /// Whether the next layout scrolls an overflowing page to its top: the column just moved into the scroll view, or a
     /// page with another title is shown.
     private var scrollsToTop = false
@@ -164,7 +167,9 @@ package final class SetupPageView: SetupPageLayoutView {
         }
         let shown = self.page
         if shown.parts.filter({ $0.isDeviceCode }) != page.parts.filter({ $0.isDeviceCode }) {
-            deviceCodeCard?.close()
+            showsDeviceCode = false
+            revealsDeviceCode = false
+            deviceCodeButton = nil
         }
         if !shown.isBusy, page.isBusy {
             editedBeforeBusy = editingField().flatMap { editing in
@@ -605,35 +610,25 @@ package final class SetupPageView: SetupPageLayoutView {
         return box
     }
 
-    /// Keeps the open code with the page while the status rows are rebuilt.
-    func bindDeviceCode(_ button: NSButton, plate: DeviceGrantCodeView) {
-        let target = ClosureButtonTarget { [weak self, weak button] in
-            guard let button else { return }
-            self?.showDeviceCode(plate, from: button)
+    /// The disclosure stays focused as its square is added or removed from the scrollable column.
+    func codeDisclosure(for plate: DeviceGrantCodeView) -> ContentButton {
+        let title = showsDeviceCode ? "Hide QR Code" : "Show QR Code"
+        let button = deviceCodeButton ?? ContentButton(title: title, style: .outlined)
+        deviceCodeButton = button
+        deviceCodePlate = plate
+        button.title = title
+        button.setVoiceOverLabel(title)
+        let target = ClosureButtonTarget { [weak self] in
+            guard let self else { return }
+            showsDeviceCode.toggle()
+            revealsDeviceCode = showsDeviceCode
+            rebuild()
+            layoutSubtreeIfNeeded()
         }
         targets.append(target)
         button.target = target
         button.action = #selector(ClosureButtonTarget.run(_:))
-    }
-
-    private func showDeviceCode(_ code: DeviceGrantCodeView, from button: NSButton) {
-        guard deviceCodeCard == nil, let hostWindow else { return }
-        let side = QRCodeMetrics.deviceGrantSide
-        let inset = FabricMetric[.space12]
-        let plate = NSView(frame: CGRect(x: 0, y: 0, width: HealthDetailSurface.width, height: side + 2 * inset))
-        code.frame = CGRect(x: (plate.bounds.width - side) / 2, y: inset, width: side, height: side)
-        code.autoresizingMask = [.minXMargin, .maxXMargin]
-        plate.addSubview(code)
-        let controller = NSViewController()
-        controller.view = plate
-        let card = HealthLinesView.makeDetailSurface(content: controller, label: "Sign-in QR code") { [weak self] _ in
-            self?.deviceCodeCard = nil
-        }
-        code.code.setAccessibilityElement(true)
-        code.code.setAccessibilityRole(.image)
-        card.card.setAccessibilityChildren([code.code])
-        deviceCodeCard = card
-        card.mount(in: hostWindow, over: self, beside: convert(button.bounds, from: button), fallbackFocus: button)
+        return button
     }
 
     // MARK: Layout
@@ -656,6 +651,10 @@ package final class SetupPageView: SetupPageLayoutView {
         if scrollsToTop {
             scrollsToTop = false
             scrollToTop()
+        }
+        if revealsDeviceCode, let deviceCodePlate {
+            revealsDeviceCode = false
+            reveal(deviceCodePlate)
         }
         returnFocusIfPending()
         focusReplacementAction()
@@ -745,7 +744,6 @@ package final class SetupPageView: SetupPageLayoutView {
     /// Keeps the window the page goes into, for focus, and follows its first responder so the box being edited draws
     /// its focus.
     override package func viewWillMove(toWindow newWindow: NSWindow?) {
-        if newWindow == nil { deviceCodeCard?.close() }
         super.viewWillMove(toWindow: newWindow)
         hostWindow = newWindow
         if let window = newWindow as? any ShortcutWindowDispatching {
