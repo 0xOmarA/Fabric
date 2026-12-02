@@ -552,11 +552,17 @@ package final class SearchPanelRowView: SearchSuggestionRow {
             text = plain(displayQuery(query))
         case .recentConversation(let conversation):
             conversationLead(conversation)
-            text = plain(conversation.name)
+            text = plain(conversation.hasKnownName ? conversation.name : L10n.roomTitleUnnamed())
+            if !conversation.hasKnownName { subtitle = conversation.addresses.first ?? conversation.room.rawValue }
         case .conversation(let conversation, let query):
             conversationLead(conversation)
-            text = SearchMarking.conversationName(
-                conversation, query: query, attributes: [.font: regular], bold: regular, addressColour: FabricColor.color(.metaText))
+            if conversation.hasKnownName {
+                text = SearchMarking.conversationName(
+                    conversation, query: query, attributes: [.font: regular], bold: regular, addressColour: FabricColor.color(.metaText))
+            } else {
+                text = plain(L10n.roomTitleUnnamed())
+                subtitle = conversation.addresses.first ?? conversation.room.rawValue
+            }
         case .address(.openLink(let link)):
             image = FabricSymbol.image(SymbolUse(.link, 14, .semibold))
             text = plain(SearchWords.goTo(link))
@@ -616,7 +622,10 @@ package final class SearchPanelRowView: SearchSuggestionRow {
                 subtitle = person.user.rawValue
             case .conversation(let conversation):
                 conversationLead(conversation.conversation)
-                text = plain(conversation.conversation.name)
+                text = plain(SearchWords.conversationName(conversation.conversation))
+                if !conversation.conversation.hasKnownName {
+                    subtitle = conversation.alias?.rawValue ?? conversation.conversation.addresses.first ?? conversation.conversation.room.rawValue
+                }
             case .me, .date, .fixed:
                 image = FabricSymbol.image(SymbolUse(SearchPanelWords.symbol(of: modifier), 13))
                 text = plain(label(offer))
@@ -836,7 +845,9 @@ package enum SearchPanelWords {
     ) -> String {
         switch row {
         case .recentSearch(let query): displayQuery(query)
-        case .recentConversation(let conversation), .conversation(let conversation, _): SearchWords.conversationName(conversation.name, mark: conversation.mark)
+        case .recentConversation(let conversation), .conversation(let conversation, _):
+            if conversation.hasKnownName { SearchWords.conversationName(conversation) }
+            else { "\(L10n.roomTitleUnnamed()), \(conversation.addresses.first ?? conversation.room.rawValue)" }
         case .address(.openLink(let link)): SearchWords.goTo(link)
         case .address(.openRoom(let alias)): L10n.searchOpenAddress(address: alias.rawValue)
         case .address(.message(let user)): L10n.searchMessagePerson(user: user.rawValue)

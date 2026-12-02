@@ -213,7 +213,12 @@ nonisolated struct RoomReader {
         }
         let header = try ConversationMenuReads.header(of: room, for: account, in: snapshot)
         let members = header.joinedMembers.count
-        let name = summary.map { title(RoomTitle($0.displayName, locale: locale)) } ?? room.rawValue
+        let roomTitle = summary.map { RoomTitle($0.displayName, locale: locale) }
+        let name = roomTitle.map(title) ?? room.rawValue
+        let hasKnownName: Bool = switch roomTitle {
+        case .none, .sentence(.unnamed): false
+        default: true
+        }
         let membership: SearchMembership
         var inviter: String?
         switch try RoomFacts(account: account).ownMembership(of: room, in: snapshot) {
@@ -279,7 +284,7 @@ nonisolated struct RoomReader {
             addresses = ((content.alias.map { [$0] } ?? []) + (content.altAliases ?? [])).map(\.rawValue)
         }
         return SearchConversation(
-            room: room, name: name, mark: mark, line: line, membership: membership, encrypted: encrypted, photo: photo, addresses: addresses)
+            room: room, name: name, mark: mark, line: line, membership: membership, encrypted: encrypted, photo: photo, addresses: addresses, hasKnownName: hasKnownName)
     }
 }
 

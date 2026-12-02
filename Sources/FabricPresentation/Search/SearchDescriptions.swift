@@ -44,6 +44,8 @@ nonisolated package enum SearchMembership: Sendable, Hashable {
 
 /// A conversation as search lists it, in the suggestions and on the Conversations tab.
 nonisolated package struct SearchConversation: Sendable, Hashable {
+    /// Whether the room has an identifiable title beyond its fallback.
+    package let hasKnownName: Bool
     /// The room.
     package let room: RoomId
     /// The name the list shows.
@@ -65,8 +67,9 @@ nonisolated package struct SearchConversation: Sendable, Hashable {
     /// A conversation of these facts.
     package init(
         room: RoomId, name: String, mark: SearchRoomMark, line: SearchConversationLine, membership: SearchMembership, encrypted: Bool?, photo: MxcUri? = nil,
-        addresses: [String] = []
+        addresses: [String] = [], hasKnownName: Bool? = nil
     ) {
+        self.hasKnownName = hasKnownName ?? (!name.isEmpty && name != room.rawValue)
         self.room = room
         self.name = name
         self.mark = mark

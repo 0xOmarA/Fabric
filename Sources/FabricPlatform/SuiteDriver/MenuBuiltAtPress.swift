@@ -38,6 +38,8 @@ package enum MenuBuiltAtPress {
 
     /// The wanted item, the control's name and the arming's number, while armed.
     private static var wanted: (titles: [String], control: String, number: Int)?
+    static var captureItemDrawing: ((NSMenu) -> Void)?
+
     /// The armings so far, so an expiry acts only on its own.
     private static var armings = 0
     /// What the last press led to; nil before the first.
@@ -76,6 +78,8 @@ package enum MenuBuiltAtPress {
         guard let current = wanted else { return nil }
         wanted = nil
         MenuCapture.validate(menu)
+        captureItemDrawing?(menu)
+        captureItemDrawing = nil
         var owner = menu
         for (index, title) in current.titles.enumerated() {
             let shown = owner.items.filter { !$0.isSeparatorItem && !$0.isHidden }.map(\.title)

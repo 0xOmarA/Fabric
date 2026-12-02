@@ -28,10 +28,10 @@ def link_point(app: kit.App, note: dict) -> tuple[float, float]:
     raise Fail(f"the coverage note has no drawn link hit area: {h.labels(note)}")
 
 
-def choose_conversation(t: Row, app: kit.App, note: dict, room: str) -> list[str]:
+def choose_conversation(t: Row, app: kit.App, note: dict, room: str, picture: str = "") -> list[str]:
     """Clicks the drawn link and picks a room from the native menu it produces."""
     point = link_point(app, note)
-    watch = app.ax("watch-menu", room, LINK, check=False, backend=backends.IN_APP)
+    watch = app.ax("watch-menu", room, LINK, *(["picture"] if picture else []), check=False, backend=backends.IN_APP)
     if watch.returncode not in (0, 64):
         raise Fail(f"the background menu capture did not start: {watch.stderr.strip()}")
     # The link takes a mouse-down instead of AXPress. Command-click reaches the inactive copy.
@@ -48,7 +48,16 @@ def choose_conversation(t: Row, app: kit.App, note: dict, room: str) -> list[str
                 raise Fail(result.stderr.strip())
             return json.loads(result.stdout)["items"]
 
-        return t.wait("See gaps in search coverage to build its menu and open the chosen room", picked, 8)
+        items = t.wait("See gaps in search coverage to build its menu and open the chosen room", picked, 8)
+        if picture:
+            import os, shutil
+            from pathlib import Path
+            destination = os.environ.get("FABRIC_ACTIVITY_E2E_DIR")
+            files = list(t.root.rglob("last-menu-items.png"))
+            t.check(len(files) == 1, "the isolated app drew the menu it validated")
+            if destination:
+                shutil.copyfile(files[0], Path(destination) / (picture + ".png"))
+        return items
 
     # Old suite builds can only read a menu while it is on screen.
     items = open_menu_items(t, app, LINK)

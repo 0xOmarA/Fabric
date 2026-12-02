@@ -336,8 +336,13 @@ extension MainWindowController {
             case .personNotKnown?: .personNotKnown
             case .room?, nil: item?.directness != .direct && item?.access == .closed ? .privateRoom : .publicRoom
             }
+        let hasKnownName: Bool = switch item?.title {
+        case .none, .sentence(.unnamed): false
+        default: true
+        }
         let conversation = SearchConversation(
-            room: room, name: name, mark: mark, line: .members(0), membership: .joined, encrypted: nil, photo: item?.personAvatar)
+            room: room, name: name, mark: mark, line: .members(0), membership: .joined, encrypted: nil, photo: item?.personAvatar,
+            hasKnownName: hasKnownName)
         return SearchPanelConversation(conversation, alias: nil)
     }
 

@@ -24,9 +24,9 @@ nonisolated package enum SearchWords {
     }
 
     /// The sidebar's name or the neutral form while the store has only an ID.
-    static func conversationName(_ conversation: SearchConversation) -> String {
-        guard !conversation.name.isEmpty, !conversation.name.hasPrefix("!") else {
-            return L10n.searchUnnamedConversation()
+    package static func conversationName(_ conversation: SearchConversation) -> String {
+        guard conversation.hasKnownName else {
+            return L10n.roomTitleUnnamed()
         }
         return conversationName(conversation.name, mark: conversation.mark)
     }

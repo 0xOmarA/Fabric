@@ -110,7 +110,11 @@ package enum SuiteDriverCommands {
         case "pressed-menu":
             return Outcome(answer: pressedMenu(), then: nil)
         case "watch-menu":
-            guard rest.count == 2, !rest[0].isEmpty else { return usage(command) }
+            guard (rest.count == 2 || (rest.count == 3 && rest[2] == "picture")), !rest[0].isEmpty else { return usage(command) }
+            MenuBuiltAtPress.captureItemDrawing = nil
+            if rest.count == 3, let folder = pictures {
+                MenuBuiltAtPress.captureItemDrawing = { menu in _ = SuiteMenuPicture.save(menu, into: folder) }
+            }
             MenuBuiltAtPress.arm(titles: [rest[0]], control: rest[1])
             return Outcome(answer: .done("watch-menu: ready\n"), then: nil)
         case "drawn":
