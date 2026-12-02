@@ -7,7 +7,9 @@ import uuid
 
 import kit
 import matrix
+import rows_a6
 import rows_b4_b5
+import rows_d7
 import steps
 
 
@@ -33,6 +35,11 @@ def activity_tile(app):
 
 def feed_rows(app):
     return [node for node in app.tree(30) if node.get("identifier", "").startswith("activity-row-")]
+
+
+def viewport_of(app, row):
+    return next((node for node in reversed(app.tree(30)) if node["role"] == "AXScrollArea" and
+                 row["path"].startswith(node["path"] + "/")), None)
 
 
 def local_search_field(app):
@@ -69,10 +76,16 @@ def press_tab(t, app, name):
     app.press(f"path={node['path']}")
 
 
-def launch(t):
+def row_action(t, app, text, action):
+    row = t.wait(f"{action} on the row containing {text}", lambda: next(
+        (node for node in feed_rows(app) if text in kit.name_of(node) and rows_b4_b5.action_name(node, action)), None), 15)
+    app.ax("action", f"path={row['path']}", rows_b4_b5.action_name(row, action))
+
+
+def launch(t, attention="idle"):
     dark = os.environ.get("FABRIC_ACTIVITY_E2E_THEME", "dark") == "dark"
     args = ["-AppleInterfaceStyle", "Dark"] if dark else ["-NSRequiresAquaSystemAppearance", "YES"]
-    return t.launch(agent=False, arguments=args)
+    return t.launch(agent=False, arguments=args, attention=attention)
 
 
 @kit.row("V961", "Activity counts messages once while Mentions is a tab and reactions stay quiet", unlocked=True)
@@ -200,12 +213,11 @@ def activity_retained_search(t):
     old = "Café handoff review"
     old_event = mention(old)
     t.wait("the original mention arriving live", lambda: includes(app, [old]), 15)
-    for start in range(0, 60, 10):
-        for index in range(start, start + 10):
-            mention(f"Newer review update {index:02d}")
-        t.wait("the latest batch arriving live", lambda: includes(app, [f"Newer review update {start + 9:02d}"]), 15)
+    for index in range(60):
+        mention(f"Newer review update {index:02d}")
     t.wait("the newer mentions to fill the first page", lambda: includes(app, ["Newer review update 59"]), 45)
-    t.wait("the rail to report all 61 live mentions", lambda: "61" in kit.name_of(activity_tile(app)), 15)
+    t.wait("the rail to report all 61 mentions, including any recovered gap", lambda: kit.name_of(activity_tile(app)) ==
+           "Activity, 61 unread notifications", 25)
     press_tab(t, app, "DMs")
     t.wait("the empty DMs tab", lambda: not feed_rows(app), 15)
     press_tab(t, app, "Mentions")
@@ -335,3 +347,644 @@ def activity_mute_and_block(t):
     t.wait("both rows to leave after blocking the sender", lambda: not feed_rows(app), 20)
     t.wait("the Activity badge to clear", lambda: kit.name_of(activity_tile(app)) == "Activity", 15)
     capture(app, "activity-blocked-sender")
+
+
+@kit.row("V967", "Activity recognizes intentional mentions, permitted broadcasts, and keywords", unlocked=True)
+def activity_mention_reasons(t):
+    server = t.server()
+    alice, bob, charlie = (server.register(name) for name in ("alice", "bob", "charlie"))
+    room = bob.create_room("Release mentions", invite=[alice.user_id, charlie.user_id])
+    alice.join(room)
+    charlie.join(room)
+    alice.call("PUT", "/_matrix/client/v3/pushrules/global/content/release-keyword", {
+        "pattern": "bluewater", "actions": ["notify", {"set_tweak": "highlight", "value": True}],
+    })
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    steps.wait_listed(t, app, "Release mentions")
+    rail = t.wait("Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={rail['path']}")
+    t.wait("Activity layout", lambda: feed_laid_out(app), 15)
+
+    original = alice.send_text(room, "My earlier bluewater note")
+    personal = "A direct request for Alice"
+    broadcast = "A broadcast by the room owner"
+    keyword = "The bluewater keyword appears here"
+    unauthorized = "An ordinary member tries a room broadcast"
+    quote = "Forwarding the earlier wording"
+    send(bob, room, {"msgtype": "m.text", "body": personal, "m.mentions": {"user_ids": [alice.user_id]}})
+    send(bob, room, {"msgtype": "m.text", "body": broadcast, "m.mentions": {"room": True}})
+    send(charlie, room, {"msgtype": "m.text", "body": unauthorized, "m.mentions": {"room": True}})
+    send(bob, room, {"msgtype": "m.text", "body": f"> <{alice.user_id}> My earlier bluewater note\n\n{quote}",
+                     "m.relates_to": {"m.in_reply_to": {"event_id": original}}})
+    code = "Example code, with no authored keyword"
+    send(bob, room, {"msgtype": "m.text", "body": f"\x60\x60\x60\nbluewater\n\x60\x60\x60\n\n{code}",
+                     "format": "org.matrix.custom.html", "formatted_body": f"<pre><code>bluewater</code></pre><p>{code}</p>"})
+    bob.send_text(room, keyword)
+    t.wait("the intentional personal mention, permitted broadcast, and keyword",
+           lambda: includes(app, [personal, broadcast, keyword]), 25)
+    capture(app, "activity-mention-reasons")
+    t.check(not includes(app, [unauthorized]), "an unauthorized broadcast does not enter the inbox")
+    t.check(not includes(app, [quote]), "the quoted keyword and user ID do not enter the inbox")
+    t.check(not includes(app, [code]), "code bodies do not act as authored keyword or mention text")
+    t.check(len(feed_rows(app)) == 3, "exactly three eligible mention sources enter the inbox")
+
+
+@kit.row("V968", "Activity separates overlapping counts and uses a dot for unnumbered thread replies", unlocked=True)
+def activity_grouped_badges(t):
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    room = bob.create_room("Followed release thread", invite=[alice.user_id])
+    direct = bob.create_room("Release direct conversation", invite=[alice.user_id], direct=True)
+    alice.join(room)
+    alice.join(direct)
+    alice.call("PUT", f"/_matrix/client/v3/user/{matrix.quote(alice.user_id)}/account_data/m.direct", {bob.user_id: [direct]})
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    steps.wait_listed(t, app, "Followed release thread")
+    steps.wait_listed(t, app, "Release direct conversation")
+    rail = t.wait("Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={rail['path']}")
+    t.wait("Activity layout", lambda: feed_laid_out(app), 15)
+
+    root = alice.send_text(room, "Thread root for this release")
+
+    def reply(body, addressing=False):
+        content = {"msgtype": "m.text", "body": body, "m.relates_to": {
+            "rel_type": "m.thread", "event_id": root, "is_falling_back": True, "m.in_reply_to": {"event_id": root},
+        }}
+        if addressing:
+            content["m.mentions"] = {"user_ids": [alice.user_id]}
+        return send(bob, room, content)
+
+    def count(exact):
+        return kit.name_of(activity_tile(app)) == f"Activity, {exact} unread notifications"
+
+    def tab_mark(name, mark):
+        node = tab(app, name)
+        return node and node.get("description", "") == f"{name}, {mark}"
+
+    def clear_single():
+        node = t.wait("the group to offer Clear", lambda: next(
+            (row for row in feed_rows(app) if rows_b4_b5.action_name(row, "Clear")), None), 12)
+        app.ax("action", f"path={node['path']}", rows_b4_b5.action_name(node, "Clear"))
+
+    bob.send_text(direct, "The first plain DM")
+    bob.send_text(direct, "The second plain DM")
+    dm_mention = "The DM also mentioning Alice"
+    send(bob, direct, {"msgtype": "m.text", "body": dm_mention, "m.mentions": {"user_ids": [alice.user_id]}})
+    reply("First followed reply")
+    reply("Second followed reply")
+    t.wait("two groups with five unread", lambda: len(feed_rows(app)) == 2 and count(5), 30)
+    t.check(all(tab_mark(name, mark) for name, mark in [("All", "5 unread"), ("DMs", "3 unread"),
+            ("Mentions", "1 unread"), ("Threads", "2 unread")]), "the four tab badges expose each exact count")
+    capture(app, "activity-five-unread")
+    press_tab(t, app, "Mentions")
+    t.wait("only the overlapping mention", lambda: len(feed_rows(app)) == 1 and includes(app, [dm_mention]), 15)
+    clear_single()
+    t.wait("four unread after clearing just the mention", lambda: count(4) and not feed_rows(app), 20)
+    press_tab(t, app, "DMs")
+    t.wait("the remaining two plain DMs still grouped", lambda: len(feed_rows(app)) == 1 and "2 unread" in kit.name_of(feed_rows(app)[0]), 15)
+    t.check(not includes(app, [dm_mention]), "clearing the mention preserves the two independent DMs")
+    clear_single()
+    t.wait("only the two thread replies count", lambda: count(2) and not feed_rows(app), 20)
+
+    gear = t.wait("the Activity settings gear", lambda: kit.first_match(app.tree(30), role="AXButton", exact="Activity settings"), 15)
+    title = "Count thread replies in the Activity badge"
+    app.press(f"path={gear['path']}")
+    app.wait_for("the gear opens Notifications for Accessibility", 15, role="AXCheckBox", label=title)
+    rows_d7.close_settings(t, app)
+    app.click(f"path={gear['path']}")
+    checkbox = app.wait_for("the thread badge setting", 15, role="AXCheckBox", label=title)
+    app.press(f"path={checkbox['path']}")
+    rows_d7.close_settings(t, app)
+    press_tab(t, app, "Threads")
+    t.wait("the thread group stays unread behind the dot", lambda: len(feed_rows(app)) == 1 and "2 unread" in kit.name_of(feed_rows(app)[0])
+           and kit.name_of(activity_tile(app)) == "Activity, unread messages", 20)
+    t.check(tab_mark("All", "unread messages") and tab_mark("Threads", "unread messages"), "both matching tabs expose the dot")
+    capture(app, "activity-unnumbered-thread-dot")
+    send(bob, room, {"m.relates_to": {"rel_type": "m.annotation", "event_id": root, "key": "🎉"}}, "m.reaction")
+    press_tab(t, app, "All")
+    t.wait("a quiet reaction alongside the thread", lambda: len(feed_rows(app)) == 2 and includes(app, ["🎉"]), 20)
+    t.check(kit.name_of(activity_tile(app)) == "Activity, unread messages", "a quiet reaction retains the dot")
+    reply("A later personal mention in the thread", addressing=True)
+    t.wait("the new personal mention still counts", lambda: count(1), 20)
+    t.wait("the same new occurrence in All, Threads and Mentions", lambda: all(tab_mark(name, "1 unread")
+           for name in ("All", "Threads", "Mentions")), 15)
+    capture(app, "activity-numbered-thread-mention")
+
+
+@kit.row("V969", "Activity follows future replies to a personal mention and honors an explicit unfollow", unlocked=True)
+def activity_thread_follow(t):
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    room = bob.create_room("Thread follow workshop", invite=[alice.user_id])
+    alice.join(room)
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    steps.wait_listed(t, app, "Thread follow workshop")
+    rail = t.wait("Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={rail['path']}")
+    press_tab(t, app, "Threads")
+
+    def mentions(body):
+        return {"msgtype": "m.text", "body": body, "m.mentions": {"user_ids": [alice.user_id]}}
+
+    root = send(bob, room, mentions("Root personally addressed to Alice"))
+    other = bob.send_text(room, "Unrelated thread root")
+
+    def reply(event, body, personal=False):
+        content = mentions(body) if personal else {"msgtype": "m.text", "body": body}
+        content["m.relates_to"] = {"rel_type": "m.thread", "event_id": event,
+                                   "is_falling_back": True, "m.in_reply_to": {"event_id": event}}
+        send(bob, room, content)
+
+    reply(other, "Ordinary reply before participation")
+    reply(root, "Followed reply to a personal root")
+    reply(other, "Join this discussion, Alice", personal=True)
+    t.wait("the root participation and reply mention form two Thread rows", lambda: len(feed_rows(app)) == 2 and
+           includes(app, ["Followed reply to a personal root", "Join this discussion, Alice"]), 20)
+    t.check(all("1 unread" in kit.name_of(node) for node in feed_rows(app)), "the ordinary reply before participation stays out")
+
+    row_action(t, app, "Followed reply to a personal root", "More actions")
+    unfollow = app.wait_for("the row's Unfollow Thread action", 15, role="AXMenuItem", exact="Turn off notifications for replies")
+    capture(app, "activity-thread-unfollow-menu")
+    app.press(f"path={unfollow['path']}")
+    row_action(t, app, "Followed reply to a personal root", "More actions")
+    app.wait_for("the explicit unfollow", 15, role="AXMenuItem", exact="Get notified about new replies")
+    reply(root, "Ordinary reply after unfollow")
+    reply(root, "A personal mention after unfollow", personal=True)
+    press_tab(t, app, "Mentions")
+    t.wait("personal mentions still qualify after unfollow", lambda: includes(app, ["A personal mention after unfollow"]), 20)
+    press_tab(t, app, "Threads")
+    t.wait("the original followed reply remains visible without the newer replies", lambda: len(feed_rows(app)) == 2 and
+           includes(app, ["Followed reply to a personal root"]) and all("1 unread" in kit.name_of(n) for n in feed_rows(app)), 20)
+    capture(app, "activity-thread-follow-state")
+    subject = next(node for node in feed_rows(app) if "Followed reply to a personal root" in kit.name_of(node))
+    app.press(f"path={subject['path']}")
+    header = app.wait_for("the opened thread header's actions", 20, role="AXButton", exact="Thread Actions")
+    app.press(f"path={header['path']}")
+    follow = app.wait_for("the thread header offers the same follow choice", 15, role="AXMenuItem", exact="Get notified about new replies")
+    capture(app, "activity-thread-follow-from-header")
+    app.press(f"path={follow['path']}")
+    header = app.wait_for("the thread header actions", 15, role="AXButton", exact="Thread Actions")
+    app.press(f"path={header['path']}")
+    app.wait_for("the thread header now follows replies", 15, role="AXMenuItem", exact="Turn off notifications for replies")
+    reply(root, "An ordinary reply once following again")
+    t.wait("the followed thread gains the new reply", lambda: includes(app, ["An ordinary reply once following again"]), 20)
+
+
+@kit.row("V970", "Activity restores one cleared reply without consuming the new reply", unlocked=True)
+def activity_restore_cleared_member(t):
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    room = bob.create_room("Cleared thread workshop", invite=[alice.user_id])
+    alice.join(room)
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    steps.wait_listed(t, app, "Cleared thread workshop")
+    rail = t.wait("Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={rail['path']}")
+    press_tab(t, app, "Threads")
+    root = alice.send_text(room, "Proof of task delivery")
+
+    def reply(body):
+        return send(bob, room, {"msgtype": "m.text", "body": body, "m.relates_to": {"rel_type": "m.thread", "event_id": root,
+                    "is_falling_back": True, "m.in_reply_to": {"event_id": root}}})
+
+    def only_row(count):
+        rows = feed_rows(app)
+        return rows[0] if len(rows) == 1 and f"{count} notifications" in kit.name_of(rows[0]) else None
+
+    def show_cleared():
+        app.press("role=AXButton;label=Filters")
+        cleared = app.wait_for("Cleared under Activity filters", 15, role="AXCheckBox", exact="Cleared items")
+        app.press(f"path={cleared['path']}")
+        app.in_app_step("keys", "role=AXCheckBox;exact=Cleared items", "dismiss the Activity filters", "escape")
+
+    first = "The first cleared reply"
+    second = "The second cleared reply"
+    reply(first)
+    reply(second)
+    opening = t.wait("two grouped unread replies", lambda: only_row(2), 25)
+    row_action(t, app, second if second in kit.name_of(opening) else first, "Clear")
+    t.wait("the cleared group to leave the active feed", lambda: not feed_rows(app), 15)
+    late = "A new reply after clear"
+    reply(late)
+    t.wait("the newly arrived reply stays unread", lambda: includes(app, [late]) and
+           kit.name_of(activity_tile(app)) == "Activity, 1 unread notifications", 20)
+
+    show_cleared()
+    archived = t.wait("two archived members in the same group", lambda: only_row(2), 20)
+    row_action(t, app, second if second in kit.name_of(archived) else first, "More actions")
+    restore = app.wait_for("the Restore menu for the cleared group", 15, role="AXMenuItem", exact="Restore")
+    app.press(f"path={restore['path']}")
+    member = app.wait_for("the first cleared member in Restore", 15, role="AXMenuItem", exact=first)
+    capture(app, "activity-restore-individual-reply")
+    app.press(f"path={member['path']}")
+    t.wait("only the other cleared member stays in Cleared", lambda: len(feed_rows(app)) == 1 and
+           includes(app, [second]) and not includes(app, [first]), 20)
+    show_cleared()
+    active = t.wait("one read restored reply and the new unread reply", lambda: only_row(2), 20)
+    t.check("1 unread, 2 notifications" in kit.name_of(active), "restoring the first reply keeps the later arrival unread")
+    capture(app, "activity-restored-and-unread-replies")
+
+
+@kit.row("V971", "Activity distinguishes DMs and group DMs from small channels and preserves independent mentions", unlocked=True)
+def activity_direct_and_group_sources(t):
+    server = t.server()
+    alice, bob, charlie = server.register("alice"), server.register("bob"), server.register("charlie")
+    direct = bob.create_room("Activity direct", invite=[alice.user_id], direct=True)
+    group = bob.create_room("Activity group direct", invite=[alice.user_id, charlie.user_id], direct=True)
+    channel = bob.create_room("Activity two-person channel", invite=[alice.user_id])
+    for room in (direct, group, channel):
+        alice.join(room)
+    charlie.join(group)
+    alice.call("PUT", f"/_matrix/client/v3/user/{matrix.quote(alice.user_id)}/account_data/m.direct", {bob.user_id: [direct, group]})
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    for name in ("Activity direct", "Activity group direct", "Activity two-person channel"):
+        steps.wait_listed(t, app, name)
+    rail = t.wait("Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={rail['path']}")
+    press_tab(t, app, "DMs")
+    channel_text = "An ordinary post in a two-person channel"
+    echo = "My own direct message from another device"
+    direct_text = "A direct message from Bob"
+    group_text = "A group direct message from Charlie"
+    mention = "A personal mention sent inside a group DM"
+    bob.send_text(channel, channel_text)
+    alice.send_text(direct, echo)
+    bob.send_text(direct, direct_text)
+    charlie.send_text(group, group_text)
+    t.wait("one-to-one and group DM rows", lambda: len(feed_rows(app)) == 2 and includes(app, [direct_text, group_text]), 25)
+    send(bob, group, {"msgtype": "m.text", "body": mention, "m.mentions": {"user_ids": [alice.user_id]}})
+    t.wait("three incoming occurrences across two groups", lambda: len(feed_rows(app)) == 2 and
+           kit.name_of(activity_tile(app)) == "Activity, 3 unread notifications", 20)
+    t.check(not includes(app, [channel_text]) and not includes(app, [echo]), "neither the small channel nor the own send adds a notification")
+    capture(app, "activity-direct-and-group-sources")
+
+    gear = t.wait("the Activity settings gear", lambda: kit.first_match(app.tree(30), role="AXButton", exact="Activity settings"), 15)
+    app.click(f"path={gear['path']}")
+    source = app.wait_for("the account's DM source switch", 15, role="AXCheckBox", exact="Direct and group messages")
+    app.press(f"path={source['path']}")
+    rows_d7.close_settings(t, app)
+    t.wait("the independent mention to retain the only unread count", lambda: not feed_rows(app) and
+           kit.name_of(activity_tile(app)) == "Activity, 1 unread notifications", 20)
+    press_tab(t, app, "Mentions")
+    t.wait("the group DM mention remains eligible", lambda: len(feed_rows(app)) == 1 and includes(app, [mention]), 15)
+    capture(app, "activity-mention-with-dms-off")
+
+
+@kit.row("V972", "Activity respects receipt scope and a manual unread override", unlocked=True)
+def activity_receipt_scope(t):
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    room = bob.create_room("Receipt scopes in Activity", invite=[alice.user_id])
+    alice.join(room)
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    steps.wait_listed(t, app, "Receipt scopes in Activity")
+    rail = t.wait("Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={rail['path']}")
+
+    def badge(count):
+        return kit.name_of(activity_tile(app)) == (f"Activity, {count} unread notifications" if count else "Activity")
+
+    def receipt(user, event, scope=None):
+        user.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/receipt/m.read/{matrix.quote(event)}",
+                  {"thread_id": scope} if scope else {})
+
+    def reply(root, body):
+        return send(bob, room, {"msgtype": "m.text", "body": body, "m.relates_to": {"rel_type": "m.thread", "event_id": root,
+                    "is_falling_back": True, "m.in_reply_to": {"event_id": root}}})
+
+    first = alice.send_text(room, "The first root")
+    second = alice.send_text(room, "The second root")
+    mention = "A main-timeline mention"
+    replies = ["A reply in the first thread", "A reply in the second thread"]
+    send(bob, room, {"msgtype": "m.text", "body": mention, "m.mentions": {"user_ids": [alice.user_id]}})
+    first_reply = reply(first, replies[0])
+    reply(second, replies[1])
+    end = bob.send_text(room, "A room post after both replies")
+    t.wait("three unread Activity notifications", lambda: badge(3) and includes(app, [mention] + replies), 25)
+    receipt(bob, end)
+    t.check(badge(3), "another user's receipt is not an Activity acknowledgement")
+    receipt(alice, end, "main")
+    t.wait("the main-only receipt reads the main mention", lambda: badge(2), 20)
+    receipt(alice, first_reply, first)
+    t.wait("the thread receipt reads only the first thread", lambda: badge(1), 20)
+    row_action(t, app, replies[0], "Mark as Unread")
+    t.wait("the manual unread override adds the first thread again", lambda: badge(2), 20)
+    receipt(alice, first_reply, first)
+    capture(app, "activity-manual-unread-receipt-baseline")
+    t.check(badge(2), "repeating the covering receipt does not remove the manual unread override")
+    receipt(alice, end)
+    t.wait("the newer unthreaded receipt covers both threads", lambda: badge(0), 20)
+    t.check(len(feed_rows(app)) == 3 and all(", Read" in kit.name_of(node) for node in feed_rows(app)),
+            "the three read notifications remain accessible in All")
+    capture(app, "activity-after-unthreaded-receipt")
+
+
+@kit.row("V973", "Activity keeps a saved view's unread badge while search refines the feed", unlocked=True)
+def activity_saved_view_badge(t):
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    room = bob.create_room("Release planning", invite=[alice.user_id])
+    alice.join(room)
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    steps.wait_listed(t, app, "Release planning")
+    rail = t.wait("Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={rail['path']}")
+    press_tab(t, app, "Mentions")
+
+    def mention(text):
+        send(bob, room, {"msgtype": "m.text", "body": text, "m.mentions": {"user_ids": [alice.user_id]}})
+
+    first = "Release checklist for Alice"
+    second = "Testing notes for Alice"
+    mention(first)
+    mention(second)
+    t.wait("both Mentions", lambda: len(feed_rows(app)) == 2 and includes(app, [first, second]), 20)
+    app.press("id=activity-manage-views")
+    create = app.wait_for("Create a custom view", 15, role="AXMenuItem", exact="Create a custom view")
+    app.press(f"path={create['path']}")
+    field = app.wait_for("the named view's field", 15, role="AXTextField", exact="View name")
+    title = "Release mentions"
+    app.set(f"path={field['path']}", title)
+    save = app.wait_for("Save in the custom view editor", 15, role="AXButton", exact="Save")
+    app.press(f"path={save['path']}")
+
+    def count(expected):
+        view = tab(app, title)
+        return view and view.get("description") == f"{title}, {expected} unread"
+
+    t.wait("a new tab with the exact baseline count", lambda: count(2) and includes(app, [first, second]), 20)
+    capture(app, "activity-saved-mentions")
+    app.press("role=AXButton;exact=Search Activity")
+    search = t.wait("the saved view's temporary search", lambda: local_search_field(app), 15)
+    app.set(f"path={search['path']}", "checklist")
+    t.wait("search keeps only the checklist", lambda: len(feed_rows(app)) == 1 and includes(app, [first]), 15)
+    t.check(count(2), "temporarily narrowing the display preserves the saved baseline badge")
+    mention("A new mention outside the temporary search")
+    t.wait("the saved badge grows even while the new row is filtered out", lambda: count(3) and len(feed_rows(app)) == 1, 20)
+    capture(app, "activity-saved-view-temporary-search")
+    press_tab(t, app, "All")
+    press_tab(t, app, title)
+    t.wait("reopening the saved view reapplies its original predicate", lambda: count(3) and len(feed_rows(app)) == 3, 20)
+
+
+@kit.row("V974", "Explicit Activity activation reads only after its source is visibly presented", unlocked=True)
+def activity_activation_read(t):
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    room = bob.create_room("Activity source review", invite=[alice.user_id])
+    alice.join(room)
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    steps.wait_listed(t, app, "Activity source review")
+    rail = t.wait("Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={rail['path']}")
+    target = "The original reply under review"
+    event = alice.send_text(room, target)
+    emoji = "❤️"
+    send(bob, room, {"m.relates_to": {"rel_type": "m.annotation", "event_id": event, "key": emoji}}, "m.reaction")
+
+    def reaction(standing):
+        return next((node for node in feed_rows(app) if emoji in kit.name_of(node) and standing in kit.name_of(node)), None)
+
+    t.wait("the quiet reaction in Activity", lambda: reaction(", Read"), 20)
+    row_action(t, app, emoji, "Mark as Unread")
+    t.wait("the local unread flag on the quiet reaction", lambda: reaction("1 unread"), 15)
+    row_action(t, app, emoji, "Select notification")
+    t.wait("the checked row to stay unread", lambda: reaction("1 unread") and reaction("Checked"), 10)
+    row_action(t, app, emoji, "Deselect notification")
+    unread = t.wait("the quiet reaction still unread", lambda: reaction("1 unread"), 10)
+    app.press(f"path={unread['path']}")
+    t.wait("the actual reaction target in the opened transcript", lambda: rows_b4_b5.timeline_rows(app, target), 20)
+    t.check(reaction("1 unread") is not None, "opening behind another window preserves the unread flag")
+    capture(app, "activity-source-in-unattended-window")
+
+    app.set_attention("attended")
+    t.wait("the explicitly opened source is read in the attended window", lambda: reaction(", Read"), 20)
+    capture(app, "activity-source-read-when-attended")
+
+
+@kit.row("V975", "Activity represents canonical reactions quietly and replaces a removed addition", unlocked=True)
+def activity_reaction_identity(t):
+    server = t.server()
+    alice, bob, charlie = server.register("alice"), server.register("bob"), server.register("charlie")
+    room = bob.create_room("Activity reaction review", invite=[alice.user_id, charlie.user_id])
+    alice.join(room)
+    charlie.join(room)
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    steps.wait_listed(t, app, "Activity reaction review")
+    rail = t.wait("Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={rail['path']}")
+    own = alice.send_text(room, "My release note")
+    another = charlie.send_text(room, "Someone else's note")
+
+    def react(user, target, emoji):
+        return send(user, room, {"m.relates_to": {"rel_type": "m.annotation", "event_id": target, "key": emoji}}, "m.reaction")
+
+    def redact(user, event):
+        user.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/redact/{matrix.quote(event)}/{uuid.uuid4().hex}", {})
+
+    def reactions(emoji):
+        return [node for node in feed_rows(app) if emoji in kit.name_of(node)]
+
+    party = "🎉"
+    canonical = react(bob, own, party)
+    try:
+        duplicate = react(bob, own, party)
+    except matrix.MatrixError as error:
+        if error.status != 400 or json.loads(error.body).get("errcode") != "M_DUPLICATE_ANNOTATION":
+            raise
+        duplicate = None
+        t.note("the server refuses a duplicate addition; the store fixture exercises concurrently valid duplicates")
+    react(charlie, own, "👍")
+    react(alice, own, "🔍")
+    react(bob, another, "👎")
+    message = "A numbered personal mention alongside reactions"
+    send(bob, room, {"msgtype": "m.text", "body": message, "m.mentions": {"user_ids": [alice.user_id]}})
+    t.wait("the independent mention and two quiet reactions", lambda: len(feed_rows(app)) == 3 and includes(app, [message, party, "👍"]), 25)
+    original = reactions(party)[0]["identifier"]
+    t.check(len(reactions(party)) == 1 and not reactions("🔍") and not reactions("👎"), "collapse duplicates and exclude self or another person's message")
+    t.check(kit.name_of(activity_tile(app)) == "Activity, 1 unread notifications", "the reactions do not raise the numbered badge")
+    capture(app, "activity-canonical-reactions")
+    if duplicate:
+        redact(bob, duplicate)
+        t.check(len(reactions(party)) == 1, "removing the duplicate leaves the original reaction")
+    redact(bob, canonical)
+    t.wait("the last valid party reaction withdrawn", lambda: not reactions(party), 20)
+    react(bob, own, party)
+    t.wait("a genuinely new party reaction with a new identity", lambda: len(reactions(party)) == 1 and
+           reactions(party)[0]["identifier"] != original, 20)
+    t.check(kit.name_of(activity_tile(app)) == "Activity, 1 unread notifications", "a re-added reaction remains quiet")
+    capture(app, "activity-readded-reaction")
+
+
+@kit.row("V976", "Activity remembers invitation outcomes by transition and withdraws revoked invitations", unlocked=True)
+def activity_invitation_history(t):
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    room = bob.create_room("Release invitation")
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    rail = t.wait("Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={rail['path']}")
+
+    def invitation(count=1):
+        rows = feed_rows(app)
+        return rows[0] if len(rows) == count and "Invitation to" in kit.name_of(rows[0]) else None
+
+    bob.invite(room, alice.user_id)
+    original = t.wait("one unread invitation", lambda: invitation() and kit.name_of(activity_tile(app)) ==
+                      "Activity, 1 unread notifications" and invitation(), 20)
+    capture(app, "activity-pending-invitation")
+    bob.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/kick", {"user_id": alice.user_id})
+    t.wait("the withdrawn invite and its badge to disappear", lambda: not feed_rows(app) and kit.name_of(activity_tile(app)) == "Activity", 20)
+    bob.invite(room, alice.user_id)
+    newest = t.wait("a real reinvite has a new occurrence", lambda: invitation() and invitation()["identifier"] != original["identifier"]
+                    and invitation(), 20)
+    app.press(f"path={newest['path']}")
+    accept = t.wait("the enabled Accept button in the opened invitation", lambda: next((n for n in app.tree(30)
+                    if n["role"] == "AXButton" and kit.named(n, "Accept") and n.get("enabled")), None), 20)
+    app.press(f"path={accept['path']}")
+    steps.wait_open(t, app, "Release invitation", 25)
+    t.wait("the same invitation to become Joined and read", lambda: invitation() and "Joined" in kit.name_of(invitation()) and
+           invitation()["identifier"] == newest["identifier"] and kit.name_of(activity_tile(app)) == "Activity", 20)
+    capture(app, "activity-joined-invitation")
+
+    later = bob.create_room("Optional invitation")
+    bob.invite(later, alice.user_id)
+    decline = t.wait("the second room's pending invite", lambda: next((n for n in feed_rows(app)
+                     if "Optional invitation" in kit.name_of(n) and "1 unread" in kit.name_of(n)), None), 20)
+    app.press(f"path={decline['path']}")
+    reject = t.wait("the enabled Decline button in the opened invitation", lambda: next((n for n in app.tree(30)
+                    if n["role"] == "AXButton" and kit.named(n, "Decline") and n.get("enabled")), None), 20)
+    app.press(f"path={reject['path']}")
+    def neutral_decline():
+        return next((n for n in feed_rows(app) if "declined" in kit.name_of(n).casefold() and "Optional invitation" not in kit.name_of(n)), None)
+
+    declined = t.wait("the declined invitation remains as a neutral read history row", lambda: neutral_decline() and
+                      kit.name_of(activity_tile(app)) == "Activity" and neutral_decline(), 25)
+    t.check("Detail open" not in kit.name_of(declined), "the now-unavailable source is closed")
+    t.check(declined["frame"][1] >= viewport_of(app, declined)["frame"][1] - 1,
+            "the newest neutral invitation is visible at the top of an unscrolled feed")
+    capture(app, "activity-declined-invitation")
+
+    private = "Private work after the invitation"
+    send(bob, room, {"msgtype": "m.text", "body": private, "m.mentions": {"user_ids": [alice.user_id]}})
+    t.wait("the joined membership has a real mention", lambda: includes(app, [private]), 20)
+    bob.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/kick", {"user_id": alice.user_id})
+    t.wait("the revoked room loses its mention and invitation metadata", lambda: len(feed_rows(app)) == 2 and
+           not includes(app, [private]) and not includes(app, ["Release invitation"]) and kit.name_of(activity_tile(app)) == "Activity", 20)
+    capture(app, "activity-invitation-after-revocation")
+
+
+@kit.row("V977", "Activity shares triage within an account and closes detached windows on sign-out", unlocked=True)
+def activity_detached_account_boundary(t):
+    server = t.server()
+    alice, bob, carol = server.register("alice"), server.register("bob"), server.register("carol")
+    alice_room = carol.create_room("Alice's activity room", invite=[alice.user_id])
+    bob_room = carol.create_room("Bob's activity room", invite=[bob.user_id])
+    alice.join(alice_room)
+    bob.join(bob_room)
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    steps.wait_listed(t, app, "Alice's activity room")
+
+    def notify(room, user, text):
+        return send(carol, room, {"msgtype": "m.text", "body": text, "m.mentions": {"user_ids": [user.user_id]}})
+
+    def scoped_window(detached):
+        return next((node for node in app.tree(30) if node["role"] == "AXWindow"
+                     and (node.get("title", "").startswith("Activity · ") if detached else node.get("title", "") == "Activity")), None)
+
+    def rows_in(detached):
+        window = scoped_window(detached)
+        return [node for node in feed_rows(app) if window and node["path"].startswith(window["path"] + "/")]
+
+    def shows_only(detached, text):
+        rows = rows_in(detached)
+        return len(rows) == 1 and text in kit.name_of(rows[0])
+
+    first = "Visible to Alice alone"
+    rail = t.wait("Alice's Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={rail['path']}")
+    notify(alice_room, alice, first)
+    t.wait("the original mention in Alice's Activity", lambda: includes(app, [first]), 20)
+    app.press("id=activity-manage-views")
+    detach = app.wait_for("Open Activity in New Window", 15, role="AXMenuItem", exact="Open Activity in New Window")
+    app.press(f"path={detach['path']}")
+    original = t.wait("Alice's original mention in both windows", lambda: rows_in(False) and rows_in(True) and
+                      rows_in(False)[0]["identifier"] == rows_in(True)[0]["identifier"] and rows_in(False)[0], 20)
+    t.check(alice.user_id in scoped_window(True)["title"], "the detached window identifies its owning account")
+    capture(app, "activity-alice-detached-appearance")
+    app.ax("action", f"path={original['path']}", rows_b4_b5.action_name(original, "Clear"))
+    t.wait("clearing one account's occurrence updates its two windows", lambda: not rows_in(False) and not rows_in(True), 20)
+
+    rows_a6.account_menu(t, app, alice, "Add Account…")
+    steps.sign_in(t, app, server, bob)
+    steps.wait_listed(t, app, "Bob's activity room")
+    bob_rail = t.wait("Bob's Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={bob_rail['path']}")
+    alice_text, bob_text = "Only Alice sees the follow-up", "A separate Activity inbox for Bob"
+    notify(alice_room, alice, alice_text)
+    notify(bob_room, bob, bob_text)
+    t.wait("both accounts to display only their own notification", lambda: shows_only(False, bob_text) and shows_only(True, alice_text), 20)
+    capture(app, "activity-bob-main-window")
+
+    rows_a6.remove_account(t, app, alice)
+    t.wait("Alice's detached Activity closes at departure", lambda: not scoped_window(True), 30)
+    rows_d7.close_settings(t, app)
+    notify(alice_room, alice, "An arrival after Alice signed out")
+    t.check(not scoped_window(True), "a signed-out account's detached window cannot return")
+    bob_rail = t.wait("Bob's rail after Alice signs out", lambda: activity_tile(app), 15)
+    app.press(f"path={bob_rail['path']}")
+    t.wait("Bob's Activity remains separate after Alice leaves", lambda: includes(app, [bob_text]) and not includes(app, [alice_text]), 20)
+
+
+@kit.row("V978", "Activity follows new arrivals at the top and keeps the visible anchor after scrolling", unlocked=True)
+def activity_feed_scroll_anchor(t):
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    room = bob.create_room("Activity scroll anchor", invite=[alice.user_id])
+    alice.join(room)
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    steps.wait_listed(t, app, "Activity scroll anchor")
+    rail = t.wait("Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={rail['path']}")
+
+    def mention(text):
+        send(bob, room, {"msgtype": "m.text", "body": text, "m.mentions": {"user_ids": [alice.user_id]}})
+
+    def shows(text):
+        return next((node for node in feed_rows(app) if text in kit.name_of(node)), None)
+
+    for index in range(18):
+        mention(f"A scrollable mention {index:02d}")
+    t.wait("all initial rows", lambda: len(feed_rows(app)) == 18, 25)
+    at_top = "The latest arrival at the top"
+    mention(at_top)
+    newest = t.wait("the new first row", lambda: shows(at_top), 15)
+    viewport = viewport_of(app, newest)
+    top = viewport["frame"][1]
+    t.check(abs(newest["frame"][1] - top) <= 1, "arriving at the top keeps the new first row at the viewport's top")
+    capture(app, "activity-anchored-at-top")
+
+    app.scroll(f"path={viewport['path']}", by=335)
+    t.wait("the viewport to move past the newest item", lambda: shows(at_top)["frame"][1] < top - 100, 15)
+    anchor = next(node for node in feed_rows(app) if node["frame"][1] >= top)
+    offset = anchor["frame"][1]
+    in_background = "The latest arrival while reading older rows"
+    mention(in_background)
+    t.wait("the new arrival enters the feed while scrolled", lambda: shows(in_background), 15)
+    restored = next(node for node in feed_rows(app) if node["identifier"] == anchor["identifier"])
+    t.check(abs(restored["frame"][1] - offset) <= 1, "a scrolled reader retains the same row at the same offset")
+    t.check(shows(in_background)["frame"][1] < top, "the introduction of a newer row does not jump the scrolled feed")
+    capture(app, "activity-anchored-while-scrolled")
