@@ -41,6 +41,7 @@ package final class WindowSearch {
     package internal(set) var recommit: Destination?
     /// Whether a chosen result is being shown beside the results: such a preview is no visit of Back's history.
     var previewing = false
+    fileprivate var indexChanges: ModelTask?
     /// Results that gave way to a navigation the person asked for (`searchGivesWay()`), parked again at the history
     /// entry that navigation lands on, so Back from there shows them; the person's next navigation drops it.
     var landing: ((HistoryEntry?) -> ParkedSearch)?
@@ -158,6 +159,19 @@ extension MainWindowController {
             self?.openSearch(text)
         }
         self.search = search
+        let indexed = surface.feed.subscribe([.timeline, .decryption, .redactions, .searchCoverage])
+        let clock = OpenedClock.continuous(of: parts.time)
+        search.indexChanges = tasks.spawnCancellable { [weak search] in
+            defer { indexed.cancel() }
+            for await _ in indexed.wakeups {
+                guard search != nil else { return }
+                guard search?.isOpen == true else { _ = indexed.drain(); continue }
+                // Apply a burst of writes together, after the index writer can publish the new records.
+                do { try await clock.sleep(for: .milliseconds(450)) } catch { return }
+                _ = indexed.drain()
+                if search?.isOpen == true { await search?.page.model.refreshIndexedMessages() }
+            }
+        }
         presenter.arranged = { [weak self] in
             self?.followBesideClose()
         }
@@ -363,6 +377,7 @@ extension MainWindowController {
     /// account (suggestions, recents and any read still on its way). Nothing of the
     /// account's search stays on screen or answers the field.
     func dropSearch() {
+        search?.indexChanges?.cancel()
         if search != nil {
             closeSearch(restore: false)
         }

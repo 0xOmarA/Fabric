@@ -295,13 +295,24 @@ package final class SearchResultsPageController: NSViewController {
         conversationPhotos.clear()
     }
 
-    /// Lays out the cards, keeping a visible choice in view if the cards above it change height.
-    private func relayout() {
+    private struct ReadingPosition {
+        let event: EventId
+        let offset: CGFloat
+    }
+
+    private var readingPosition: ReadingPosition? {
         let visible = scroll.contentView.documentVisibleRect
-        let selected = cards.first { $0.chosen && !$0.frame.isEmpty && visible.contains($0.frame) }
+        guard let chosen, let card = built[chosen], visible.intersects(card.frame) else { return nil }
+        return ReadingPosition(event: chosen, offset: card.frame.minY - visible.minY)
+    }
+
+    /// Holds the visible portion of the chosen message through text measurement and changes to the result order.
+    private func relayout(keeping previous: ReadingPosition? = nil) {
+        let position = previous ?? readingPosition
         document.layoutPage(width: scroll.contentSize.width, visibleHeight: scroll.contentSize.height)
-        if let selected {
-            reveal(selected)
+        if let position, let card = built[position.event] {
+            let y = card.frame.minY - position.offset
+            if abs(y - scrollOffset.y) > 0.5 { scrollOffset = CGPoint(x: scrollOffset.x, y: y) }
         }
         positionFacet()
         startTextLayout()
@@ -410,10 +421,12 @@ package final class SearchResultsPageController: NSViewController {
         }
         refreshNote(state: state)
         refreshCorrection(state: state)
+        let previousRequest = displayedRequest
+        let position = readingPosition
         refreshList(state: state, kind: kind)
         refreshConversationBadges()
         followItems(model.items)
-        relayout()
+        relayout(keeping: previousRequest == displayedRequest ? position : nil)
     }
 
     /// Redraws the title and its In chip from the current query, including when a picture arrives.
@@ -631,7 +644,7 @@ package final class SearchResultsPageController: NSViewController {
             displayedRequest = nil
         case .loading(let request, _):
             // The header already says Searching. Swap the mounted results only when a filter's replacement arrives.
-            if keepsVisibleResults(during: request) {
+            if displayedRequest == request || keepsVisibleResults(during: request) {
                 stopSkeletonTimer()
                 return
             }
@@ -709,14 +722,19 @@ package final class SearchResultsPageController: NSViewController {
         }
         let shownEvents = results.map(\.record.event)
         if cards.map(\.result.record.event) != shownEvents || cards.map(\.result) != results {
-            cards.forEach { $0.removeFromSuperview() }
             let now = model.now
             let formatter = TimeFormatter(calendar: model.calendar, locale: locale)
             let style = RelativeTimeStyle(formatter: formatter)
             var kept: [EventId: SearchPageCardView] = [:]
             cards = results.map { result in
-                let card = built[result.record.event].flatMap { $0.result == result ? $0 : nil }
-                    ?? SearchPageCardView(result: result, now: now, style: style, formatter: formatter, locale: locale)
+                let previous = built[result.record.event]
+                let card: SearchPageCardView
+                if let previous, previous.result == result {
+                    card = previous
+                } else {
+                    card = SearchPageCardView(result: result, now: now, style: style, formatter: formatter, locale: locale)
+                    if previous?.whole == true { card.showWhole() }
+                }
                 card.grew = { [weak self] in self?.relayout() }
                 card.clicked = { [weak self, weak card] clicks in
                     guard let self, let card else {
@@ -730,9 +748,10 @@ package final class SearchResultsPageController: NSViewController {
                 card.chosen = result.record.event == chosen
                 card.hovered = result.record.event == hover.current
                 kept[result.record.event] = card
-                addContent(card)
+                if previous !== card { addContent(card) }
                 return card
             }
+            for (event, old) in built where kept[event] !== old { old.removeFromSuperview() }
             built = kept
         }
         let line: String? = if case .shown(let shown) = state, !items.isEmpty { SearchPageWords.rankedLine(shown.page.ranked, locale: locale) } else { nil }
@@ -1652,6 +1671,17 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
     /// The page resolves the focused document's native commands.
     weak var page: SearchResultsPageController? {
         didSet { bindCommands(to: page) }
+    }
+
+    /// Reused cards keep their native views. Expose them in the same order as the rendered results.
+    override package func accessibilityChildren() -> [Any]? {
+        guard let children = super.accessibilityChildren(), let page, !page.cards.isEmpty else { return super.accessibilityChildren() }
+        let exposed = Set(children.compactMap { ($0 as? SearchPageCardView).map(ObjectIdentifier.init) })
+        var ordered = page.cards.filter { exposed.contains(ObjectIdentifier($0)) }.makeIterator()
+        return children.map { child in
+            if child is SearchPageCardView, let card = ordered.next() { return card }
+            return child
+        }
     }
 
     /// The number of page layouts, so the idle proof can check that the contents stay still.

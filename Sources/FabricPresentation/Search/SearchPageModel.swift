@@ -364,6 +364,25 @@ package final class SearchPageModel: Observable {
         run()
     }
 
+    /// Re-read the loaded portion after the local index changes without clearing a page somebody is reading.
+    package func refreshIndexedMessages() async {
+        guard case .shown(let before) = storedState, before.request.kind == .messages, !before.loadingMore else { return }
+        let sequence = newest
+        let source = source
+        let request = before.searched
+        let depth = max(request.pageSize, before.items.count)
+        let first = SearchPageRequest(text: request.text, kind: request.kind, sort: request.sort, pageSize: depth)
+        guard let updated = try? await source.page(first),
+              sequence == newest, case .shown(let current) = storedState, !current.loadingMore,
+              current.items == before.items, updated.items != before.items else { return }
+        let counts = (try? await source.counts(before.request)) ?? before.counts
+        guard sequence == newest, case .shown(let latest) = storedState,
+              !latest.loadingMore, latest.items == before.items else { return }
+        let shown = SearchPageShown(request: before.request, searched: request, page: updated, items: updated.items,
+                                   counts: counts, correction: before.correction, loadingMore: false, olderMention: updated.olderMention)
+        await finished(before.request, .success(shown), sequence: sequence)
+    }
+
     /// Asks for the next page of the shown results.
     package func loadMore() {
         guard case .shown(let shown) = storedState, let cursor = shown.page.next, !shown.loadingMore else {

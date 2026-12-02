@@ -225,3 +225,63 @@ def remove_while_reading_details(t):
     t.note("Opened by keyboard after dismissal: " + destination)
     time.sleep(.6)
     capture(app, "room-after-removal")
+
+
+@kit.row("UX89", "Newly indexed older messages retain the expanded result and its reading position", unlocked=True)
+def revised_search_order(t):
+    from rows_polish_media import MediaGate
+    from rows_h19 import choose_sort
+    server = t.server()
+    alice, sam = server.register("alice"), server.register("sam")
+    room = sam.create_room("Garden journals", invite=[alice.user_id])
+    alice.join(room)
+    proxy = MediaGate(t, server)
+    app = t.launch(agent=False)
+    steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
+    steps.wait_listed(t, app, "Garden journals")
+    app.select("role=AXCell;label=Garden journals")
+    app.resize(1320, 710)
+    term = "horticulture"
+    subject = "Horticulture observations from the north garden"
+    for i in range(5): sam.send_text(room, f"Daily horticulture reading {i+1}")
+    target = sam.send_text(room, subject + "\n" + "\n".join(f"Bench {i+1}: record the leaves and root samples after watering." for i in range(11)))
+    for i in range(7): sam.send_text(room, f"Weekly horticulture summary {i+1}")
+    import search_switch
+    search_switch.wait_until_the_file_answers(t, app, term, limit=30)
+    search.open_results(t, app, term)
+    search.hits(t, app, "Weekly", 20)
+    t.check(choose_sort(t, app, "Oldest"), "the oldest-first order is selected")
+    def result():
+        return next((r for r in (search.results(app) or []) if subject in search.labels(r)), None)
+    chosen = t.wait("the journal in the ordered results", result, 15)
+    app.press("path="+chosen["path"])
+    capture(app, "ranked-chosen-before")
+    collapsed = result()["frame"][3]
+    row = result()
+    more = next(n for n in app.tree(38) if n["path"].startswith(row["path"] + "/") and n["role"] == "AXButton" and kit.name_of(n) == "Show full message")
+    app.press("path=" + more["path"])
+    app.ax("keys", "view-id=fabric.part.search-results-list", "focus-only", backend=backends.IN_APP)
+    t.wait("the chosen hit grows to show every line", lambda: result()["frame"][3] > collapsed, 12)
+    time.sleep(.4)
+    before = result()
+    y, height = before["frame"][1], before["frame"][3]
+    capture(app,"ranked-expanded-before")
+    for i in range(3): sam.send_text(room, f"Archived bed {i+1}: horticulture from the previous season")
+    def revised():
+        labels = [search.labels(r) for r in (search.results(app) or [])]
+        first_archive = next((i for i,r in enumerate(labels) if "Archived bed" in r),None)
+        selected = next((i for i,r in enumerate(labels) if subject in r),None)
+        return first_archive is not None and selected is not None and first_archive < selected
+    try:
+        t.wait("older messages are indexed and move above the selected hit", revised, 18)
+    except kit.Fail:
+        capture(app, "ranked-after-arrival")
+        t.note("Current ordering: " + str([search.labels(row)[:180] for row in (search.results(app) or [])]))
+        raise
+    time.sleep(.4)
+    after = result()
+    capture(app,"ranked-expanded-after")
+    t.check(abs(y-after["frame"][1])<=1 and abs(height-after["frame"][3])<=1, f"expanded height {height} and screen position {y} survive re-ranking: {after['frame']}")
+    app.ax("keys", "role=AXWindow", "return", backend=backends.IN_APP)
+    t.wait("Return opens the same Matrix event in the main conversation", lambda: visible(app,target) and search.results(app) is None, 15)
+    capture(app,"ranked-selected-event")
