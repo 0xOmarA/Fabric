@@ -64,6 +64,20 @@ struct ActivityFeedTests {
         #expect(disclosed == ["mentions"])
     }
 
+    @Test func filteringTheChecklistReusesTheSurvivingChoice() throws {
+        let checklist = ActivityFacetChecklist(frame: CGRect(x: 0, y: 0, width: 280, height: 90))
+        let blue = ActivityFacetOption(id: "blue", title: "Blue Horizon")
+        let red = ActivityFacetOption(id: "red", title: "Red Lantern")
+        checklist.show([blue, red])
+        let stack = try #require(checklist.subviews.first as? NSStackView)
+        let first = try #require(stack.arrangedSubviews.first)
+
+        checklist.show([blue])
+        #expect(stack.arrangedSubviews == [first])
+        checklist.show([red, blue])
+        #expect(stack.arrangedSubviews.last === first)
+    }
+
     @Test func anUnreadTabKeepsItsButtonAndBadgeWhenTheCountBecomesADot() throws {
         // Arrange
         let feed = ActivityFeedPane()

@@ -35,6 +35,8 @@ package struct ActivityGroup: Sendable, Equatable, Identifiable {
     package let unread: Int
     package let preview: ActivityPreview
     package let open: ActivityTarget
+    /// At least one captured member has a queued or accepted response.
+    package let replied: Bool
 }
 
 package enum ActivityTarget: Sendable, Equatable {
@@ -262,7 +264,9 @@ package struct ActivityInbox: Sendable {
         guard let newest = members.first, let preview = try preview(newest, builder: builder, in: snapshot) else { return nil }
         let earliestUnread = members.last { $0.unread }
         let open = try earliestUnread.flatMap { member throws(StoreFailure) in try target(for: member, in: snapshot) } ?? preview.target
-        return ActivityGroup(id: id, members: members.map(\.id), unread: members.count { $0.unread }, preview: preview, open: open)
+        let ids = members.map(\.id)
+        return ActivityGroup(id: id, members: ids, unread: members.count { $0.unread }, preview: preview, open: open,
+                             replied: try ActivityReply.shows(in: ids, snapshot: snapshot))
     }
 
     /// Applies the same account-wide source visibility to unread counts, pages and frozen selections.

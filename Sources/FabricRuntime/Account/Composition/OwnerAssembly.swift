@@ -271,6 +271,7 @@ package struct OwnerAssembly: Sendable {
             try StorageCommandImport(clock: context.homeserverClock).register(into: &handlers)
             try HeldRoomImport().register(into: &handlers)
             try handlers.register(ActivityAttentionHandler())
+            try handlers.register(ActivityReplyHandler(sends: SendRoomEventHandler(creator: IntentCreator(kinds: kinds))))
         } catch {
             throw .handlers(error)
         }

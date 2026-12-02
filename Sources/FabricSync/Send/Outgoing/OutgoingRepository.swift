@@ -129,12 +129,16 @@ package struct OutgoingRepository: Sendable {
             return []
         }
         return try await writer.entries(limit: Self.inboxPage).compactMap { entry in
-            guard case .readable(let row) = entry, row.kind.rawValue == SendRoomEventCommand.kind.rawValue,
-                let envelope = try? CommandEnvelope.decode(row.envelope), let send = try? SendRoomEventCommand(json: envelope.payload)
-            else {
-                return nil
+            guard case .readable(let row) = entry else { return nil }
+            let rawKind = row.kind.rawValue
+            guard rawKind == SendRoomEventCommand.kind.rawValue || rawKind == ActivityReplyCommand.kind.rawValue,
+                let envelope = try? CommandEnvelope.decode(row.envelope) else { return nil }
+            let send = if rawKind == ActivityReplyCommand.kind.rawValue {
+                (try? ActivityReplyCommand(json: envelope.payload))?.send
+            } else {
+                try? SendRoomEventCommand(json: envelope.payload)
             }
-            return OutgoingItem(submitted: send, source: .inbox)
+            return send.map { OutgoingItem(submitted: $0, source: .inbox) }
         }
     }
 

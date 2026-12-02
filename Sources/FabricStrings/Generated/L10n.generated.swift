@@ -8172,6 +8172,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Activity inbox LoadFailed.
     case activityInboxLoadFailed
 
+    /// Activity while older coverage is incomplete and no matching record is visible.
+    case activityInboxNoVisible
+
+    /// Activity’s account-owned highlight migration is still running.
+    case activityInboxImportingHistory
+
+    /// Action at the end of Activity’s local Mentions pages.
+    case activityInboxLoadOlderMentions
+
+    /// The account’s server doesn’t have an endpoint for older highlights.
+    case activityInboxOlderUnavailable
+
     /// Activity inbox Invitation.
     case activityInboxInvitation
 
@@ -8213,6 +8225,33 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Activity inbox Reactions.
     case activityInboxReactions
+
+    /// Activity inbox filter for personal mentions.
+    case activityInboxFilterYou
+
+    /// Activity inbox filter for room-wide mentions.
+    case activityInboxFilterEveryone
+
+    /// Activity inbox filter for keyword notifications.
+    case activityInboxFilterKeywords
+
+    /// Activity inbox filter for other validated highlight rules.
+    case activityInboxFilterOtherHighlights
+
+    /// Activity inbox filter popover heading.
+    case activityInboxFilterBy
+
+    /// Activity inbox button that chooses one or more scopes.
+    case activityInboxScopePicker
+
+    /// Activity inbox scoped chooser entry.
+    case activityInboxScopeSearch
+
+    /// Activity inbox button that returns to the filter checklist.
+    case activityInboxScopeBack
+
+    /// Activity inbox placeholder for a deleted or inaccessible saved scope.
+    case activityInboxScopeUnavailable
 
     /// Activity inbox Invitations.
     case activityInboxInvitations
@@ -20111,6 +20150,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Couldn’t load activity"),
             ])
+        case .activityInboxNoVisible:
+            return L10nTemplate(segments: [
+                .literal("No activity to show yet"),
+            ])
+        case .activityInboxImportingHistory:
+            return L10nTemplate(segments: [
+                .literal("Bringing older mentions into Activity…"),
+            ])
+        case .activityInboxLoadOlderMentions:
+            return L10nTemplate(segments: [
+                .literal("Load older mentions"),
+            ])
+        case .activityInboxOlderUnavailable:
+            return L10nTemplate(segments: [
+                .literal("Your server doesn’t provide older mentions."),
+            ])
         case .activityInboxInvitation:
             return L10nTemplate(segments: [
                 .literal("Invitation to "),
@@ -20174,6 +20229,42 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .activityInboxReactions:
             return L10nTemplate(segments: [
                 .literal("Reactions"),
+            ])
+        case .activityInboxFilterYou:
+            return L10nTemplate(segments: [
+                .literal("You"),
+            ])
+        case .activityInboxFilterEveryone:
+            return L10nTemplate(segments: [
+                .literal("Everyone"),
+            ])
+        case .activityInboxFilterKeywords:
+            return L10nTemplate(segments: [
+                .literal("Keywords"),
+            ])
+        case .activityInboxFilterOtherHighlights:
+            return L10nTemplate(segments: [
+                .literal("Other highlights"),
+            ])
+        case .activityInboxFilterBy:
+            return L10nTemplate(segments: [
+                .literal("Filter by"),
+            ])
+        case .activityInboxScopePicker:
+            return L10nTemplate(segments: [
+                .literal("Specific conversation or section"),
+            ])
+        case .activityInboxScopeSearch:
+            return L10nTemplate(segments: [
+                .literal("Find a conversation or section"),
+            ])
+        case .activityInboxScopeBack:
+            return L10nTemplate(segments: [
+                .literal("Back to filters"),
+            ])
+        case .activityInboxScopeUnavailable:
+            return L10nTemplate(segments: [
+                .literal("Unavailable conversation or section"),
             ])
         case .activityInboxInvitations:
             return L10nTemplate(segments: [
@@ -43280,6 +43371,38 @@ package enum L10n {
         resolver.render(.activityInboxLoadFailed, arguments: [])
     }
 
+    /// Activity while older coverage is incomplete and no matching record is visible.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxNoVisible(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxNoVisible, arguments: [])
+    }
+
+    /// Activity’s account-owned highlight migration is still running.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxImportingHistory(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxImportingHistory, arguments: [])
+    }
+
+    /// Action at the end of Activity’s local Mentions pages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxLoadOlderMentions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxLoadOlderMentions, arguments: [])
+    }
+
+    /// The account’s server doesn’t have an endpoint for older highlights.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxOlderUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxOlderUnavailable, arguments: [])
+    }
+
     /// Activity inbox Invitation.
     ///
     /// - Parameters:
@@ -43397,6 +43520,78 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func activityInboxReactions(resolver: L10nResolver = .main) -> String {
         resolver.render(.activityInboxReactions, arguments: [])
+    }
+
+    /// Activity inbox filter for personal mentions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxFilterYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxFilterYou, arguments: [])
+    }
+
+    /// Activity inbox filter for room-wide mentions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxFilterEveryone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxFilterEveryone, arguments: [])
+    }
+
+    /// Activity inbox filter for keyword notifications.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxFilterKeywords(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxFilterKeywords, arguments: [])
+    }
+
+    /// Activity inbox filter for other validated highlight rules.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxFilterOtherHighlights(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxFilterOtherHighlights, arguments: [])
+    }
+
+    /// Activity inbox filter popover heading.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxFilterBy(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxFilterBy, arguments: [])
+    }
+
+    /// Activity inbox button that chooses one or more scopes.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxScopePicker(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxScopePicker, arguments: [])
+    }
+
+    /// Activity inbox scoped chooser entry.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxScopeSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxScopeSearch, arguments: [])
+    }
+
+    /// Activity inbox button that returns to the filter checklist.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxScopeBack(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxScopeBack, arguments: [])
+    }
+
+    /// Activity inbox placeholder for a deleted or inaccessible saved scope.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxScopeUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxScopeUnavailable, arguments: [])
     }
 
     /// Activity inbox Invitations.

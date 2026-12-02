@@ -65,9 +65,16 @@ package struct SendSubmitter: Sendable {
 
     /// Records the echo, then durably records the command.
     package func submit(_ send: SendRoomEventCommand, origin: CommandOrigin) async throws(CommandSubmitFailure) -> CommandReceipt {
+        try await submit(send, importing: send, origin: origin)
+    }
+
+    /// Keeps the same immediate echo and room queue when an account-owned command wraps a send with local state.
+    package func submit<Payload: CommandPayload>(_ send: SendRoomEventCommand, importing payload: Payload, origin: CommandOrigin)
+        async throws(CommandSubmitFailure) -> CommandReceipt
+    {
         let command: Command
         do {
-            command = try Command(send, lane: send.queue, origin: origin)
+            command = try Command(payload, lane: send.queue, origin: origin)
         } catch {
             throw .storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "the send command declares invalid payload versions")))
         }

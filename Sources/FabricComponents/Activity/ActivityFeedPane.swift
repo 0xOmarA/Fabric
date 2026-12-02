@@ -11,8 +11,8 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
     package var sortAnchor: NSView { sort }
 
     private let heading = NSTextField(labelWithString: "Activity")
-    private let settings = ActivityHeaderButton(frame: .zero)
-    private let addView = ActivityHeaderButton(frame: .zero)
+    private let settings = ActivityIconButton(frame: .zero)
+    private let addView = ActivityIconButton(frame: .zero)
     private let viewOverflow = NSButton(title: "", target: nil, action: nil)
     private let tabs: TabStripView
     private let tabScroll = NSScrollView()
@@ -173,7 +173,8 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
         emptyHeading.stringValue = state.isLoading && state.rows.isEmpty ? "Loading activity…" : state.emptyTitle
         empty.stringValue = state.emptyMessage
         notice.stringValue = state.notices ?? ""
-        more.isEnabled = state.canLoadMore && !state.isLoading
+        more.title = state.canLoadMore ? "Load more" : state.olderMentionsAction ?? ""
+        more.isEnabled = (state.canLoadMore || state.olderMentionsAction != nil) && !state.isLoading
     }
 
     private func updateTabs() {
@@ -461,21 +462,24 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
     private func layoutContent(start: CGFloat) {
         let width = bounds.width
         var bottom = bounds.height
+        let isEmpty = state.rows.isEmpty
         notice.isHidden = notice.stringValue.isEmpty
         if !notice.isHidden {
             bottom -= 44
             place(notice, x: 16, y: bottom + 5, w: width - 32, h: 38)
         }
-        more.isHidden = !state.canLoadMore || state.rows.isEmpty
-        if !more.isHidden {
-            bottom -= 38
-            place(more, x: (width - 100) / 2, y: bottom + 4, w: 100, h: 28)
-        }
-        scroll.isHidden = state.rows.isEmpty
-        place(scroll, x: 0, y: start, w: width, h: max(0, bottom - start))
-        emptyHeading.isHidden = !state.rows.isEmpty
-        empty.isHidden = !state.rows.isEmpty || state.emptyMessage.isEmpty
+        more.isHidden = !state.canLoadMore && state.olderMentionsAction == nil
+        if !more.isHidden && !isEmpty { bottom -= 38 }
         let center = start + max(0, bottom - start) / 2
+        if !more.isHidden {
+            let buttonWidth = min(max(0, width - 32), max(100, more.intrinsicContentSize.width + 12))
+            let buttonY = isEmpty ? min(center + 50, bottom - 32) : bottom + 4
+            place(more, x: (width - buttonWidth) / 2, y: buttonY, w: buttonWidth, h: 28)
+        }
+        scroll.isHidden = isEmpty
+        place(scroll, x: 0, y: start, w: width, h: max(0, bottom - start))
+        emptyHeading.isHidden = !isEmpty
+        empty.isHidden = !isEmpty || state.emptyMessage.isEmpty
         place(emptyHeading, x: 20, y: max(start, center - 38), w: width - 40, h: 26)
         place(empty, x: 24, y: center - 6, w: width - 48, h: 64)
     }
@@ -501,8 +505,8 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
     }
 }
 
-/// VoiceOver reaches the same header action as a pointer click.
-private final class ActivityHeaderButton: ActionButtonView {
+/// VoiceOver reaches the same icon action as a pointer click.
+final class ActivityIconButton: ActionButtonView {
     /// The button reports whether its target handled the action.
     override func accessibilityPerformPress() -> Bool {
         isEnabled && sendAction(action, to: target)

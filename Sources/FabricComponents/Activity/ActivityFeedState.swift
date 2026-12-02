@@ -103,6 +103,7 @@ package struct ActivityFeedState {
     package var selectAllOffered: Bool
     package var canReset: Bool
     package var notices: String?
+    package var olderMentionsAction: String?
 
     package init(
         tabs: [ActivityFeedTab], selectedTab: String, rows: [ActivityFeedRow], density: ActivityFeedDensity = .detailed,
@@ -110,7 +111,7 @@ package struct ActivityFeedState {
         pageCheck: NSControl.StateValue = .off, canMarkRead: Bool = false, isLoading: Bool = false,
         canLoadMore: Bool = false, query: String = "", emptyTitle: String = "No activity",
         emptyMessage: String = "", scope: String? = nil, filteredRowCount: Int? = nil,
-        selectAllOffered: Bool = false, canReset: Bool = false, notices: String? = nil
+        selectAllOffered: Bool = false, canReset: Bool = false, notices: String? = nil, olderMentionsAction: String? = nil
     ) {
         self.tabs = tabs
         self.selectedTab = selectedTab
@@ -132,6 +133,7 @@ package struct ActivityFeedState {
         self.selectAllOffered = selectAllOffered
         self.canReset = canReset
         self.notices = notices
+        self.olderMentionsAction = olderMentionsAction
     }
 }
 
@@ -195,6 +197,9 @@ package struct ActivityFeedStyle {
             accent: .controlAccentColor, selection: .unemphasizedSelectedContentBackgroundColor,
             hover: .quaternaryLabelColor, baseFont: .systemFont(ofSize: 14), headingFont: .boldSystemFont(ofSize: 20))
     }
+
+    /// Scaled typography for the heading in an anchored Activity filter card.
+    package var filterHeadingFont: NSFont { font(14, emphasized: true) }
 
     func font(_ size: CGFloat, emphasized: Bool = false) -> NSFont {
         let body = NSFontManager.shared.convert(baseFont, toSize: size * scale)

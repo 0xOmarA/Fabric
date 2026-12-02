@@ -9844,6 +9844,8 @@ Check: `dmsViewListsEveryDirectConversation`; `dmsViewListsTheMostRecentFirst`;
 
 #### 3.5.6 Mentions view
 
+**Activity redesign.** The following section describes the shipped Mentions view. For the new sidebar, use the [Activity design](activity/README.md). It replaces the standalone Mentions destination with a filter in Activity and specifies the migration of its shortcuts, navigation and history.
+
 The Mentions list (CR-W14-18, owner decision 16, answer 17), in the list
 pane, in Slack's Activity slot.
 

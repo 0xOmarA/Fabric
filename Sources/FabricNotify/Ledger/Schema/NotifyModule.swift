@@ -45,11 +45,12 @@ package import FabricStore
 package enum NotifyModule: SchemaModule {
     /// `notify`.
     package static let id = SchemaModuleID.notify
-    /// Version 7 retains accepted and declined invitation outcomes. Version 6 records the first eligible commit for a bulk selection. Version 5 stores saved inbox views.
+    /// Version 8 stores Activity replies. Version 7 retains accepted and declined invitation outcomes.
+    /// Version 6 records the first eligible commit for a bulk selection. Version 5 stores saved inbox views.
     /// Version 4 adds the independent Activity inbox tables. Version 3: version 2's tables, whose `notify_presented.payload` may hold the text of a message that arrived in clear in
     /// an encrypted room (`NotificationText.messageNotEncrypted`), a tag a build of version 2 cannot decode and would read
     /// as a corrupt row. Version 2: version 1 with `notify_history` and `notify_ring_ignored`.
-    package static let currentVersion = SchemaVersion.seventh
+    package static let currentVersion = SchemaVersion.eighth
     /// Every build that knows the version reads it: version 2's additions are tables an older build never queries, and a
     /// build that knows only version 2 refuses a version 3 store as too new (`schemaTooNew`), so it never meets a payload
     /// it cannot decode.
@@ -58,7 +59,7 @@ package enum NotifyModule: SchemaModule {
     /// floor only for that).
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of PN 1.7.1 with the changes above, and the indexes the ledger's reads seek.
-    package static let creation: [StaticString] = versionOne + versionTwo + versionFour + versionFive + versionSix + versionSeven
+    package static let creation: [StaticString] = versionOne + versionTwo + versionFour + versionFive + versionSix + versionSeven + versionEight
     /// The tables of version 1.
     package static let versionOne: [StaticString] = [
         """
@@ -251,6 +252,21 @@ package enum NotifyModule: SchemaModule {
         MigrationStep(from: .fourth, statements: versionFive, followUp: .schemaOnly),
         MigrationStep(from: .fifth, statements: versionSix, followUp: .schemaOnly),
         MigrationStep(from: .sixth, statements: versionSeven, followUp: .schemaOnly),
+        MigrationStep(from: .seventh, statements: versionEight, followUp: .schemaOnly),
+    ]
+
+    /// Private reply state links to the normal outbox without duplicating the message or its content.
+    private static let versionEight: [StaticString] = [
+        """
+        CREATE TABLE activity_reply (
+          occurrence_id TEXT NOT NULL REFERENCES activity_occurrence (occurrence_id) ON DELETE CASCADE,
+          txn_id TEXT NOT NULL,
+          room_nid INTEGER NOT NULL,
+          delivery INTEGER NOT NULL DEFAULT 0 CHECK (delivery BETWEEN 0 AND 2),
+          PRIMARY KEY (occurrence_id, txn_id)
+        ) STRICT, WITHOUT ROWID
+        """,
+        "CREATE INDEX activity_reply_pending ON activity_reply (room_nid, txn_id) WHERE delivery < 2",
     ]
 }
 

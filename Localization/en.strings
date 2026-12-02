@@ -8677,6 +8677,18 @@
 /* Activity inbox LoadFailed. */
 "activityInboxLoadFailed" = "Couldn’t load activity";
 
+/* Activity while older coverage is incomplete and no matching record is visible. */
+"activityInboxNoVisible" = "No activity to show yet";
+
+/* Activity’s account-owned highlight migration is still running. */
+"activityInboxImportingHistory" = "Bringing older mentions into Activity…";
+
+/* Action at the end of Activity’s local Mentions pages. */
+"activityInboxLoadOlderMentions" = "Load older mentions";
+
+/* The account’s server doesn’t have an endpoint for older highlights. */
+"activityInboxOlderUnavailable" = "Your server doesn’t provide older mentions.";
+
 /* Activity inbox Invitation. */
 /* @args room:text */
 "activityInboxInvitation" = "Invitation to %1$@";
@@ -8724,6 +8736,33 @@
 
 /* Activity inbox Reactions. */
 "activityInboxReactions" = "Reactions";
+
+/* Activity inbox filter for personal mentions. */
+"activityInboxFilterYou" = "You";
+
+/* Activity inbox filter for room-wide mentions. */
+"activityInboxFilterEveryone" = "Everyone";
+
+/* Activity inbox filter for keyword notifications. */
+"activityInboxFilterKeywords" = "Keywords";
+
+/* Activity inbox filter for other validated highlight rules. */
+"activityInboxFilterOtherHighlights" = "Other highlights";
+
+/* Activity inbox filter popover heading. */
+"activityInboxFilterBy" = "Filter by";
+
+/* Activity inbox button that chooses one or more scopes. */
+"activityInboxScopePicker" = "Specific conversation or section";
+
+/* Activity inbox scoped chooser entry. */
+"activityInboxScopeSearch" = "Find a conversation or section";
+
+/* Activity inbox button that returns to the filter checklist. */
+"activityInboxScopeBack" = "Back to filters";
+
+/* Activity inbox placeholder for a deleted or inaccessible saved scope. */
+"activityInboxScopeUnavailable" = "Unavailable conversation or section";
 
 /* Activity inbox Invitations. */
 "activityInboxInvitations" = "Invitations";
