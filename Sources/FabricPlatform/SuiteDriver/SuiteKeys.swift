@@ -118,6 +118,9 @@ package enum SuiteKeys {
                     taken = by
                 } else {
                     window.sendEvent(event)
+                    if let release = Self.event(key, in: window, type: .keyUp) {
+                        window.sendEvent(release)
+                    }
                 }
             }
             lines.append("\(token): \(taken)")
@@ -126,10 +129,10 @@ package enum SuiteKeys {
         return .done((lines + ["keyboard: \(responder)"]).joined(separator: "\n") + "\n")
     }
 
-    /// The key-down event of `key` for `window`.
-    private static func event(_ key: Key, in window: NSWindow) -> NSEvent? {
+    /// A key event for the isolated window.
+    private static func event(_ key: Key, in window: NSWindow, type: NSEvent.EventType = .keyDown) -> NSEvent? {
         NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: key.modifiers, timestamp: 0,
+            with: type, location: .zero, modifierFlags: key.modifiers, timestamp: 0,
             windowNumber: window.windowNumber, context: nil, characters: key.characters, charactersIgnoringModifiers: key.characters,
             isARepeat: false, keyCode: key.keyCode)
     }

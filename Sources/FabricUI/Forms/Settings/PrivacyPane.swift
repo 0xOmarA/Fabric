@@ -480,7 +480,10 @@ struct PrivacyPane: View {
                 PrefsSectionDivider()
             }
             if guest {
-                PrefsText(PrivacyCopy.guestLine, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.bottom, 12)
+                PrefsText(PrivacyCopy.guestLine, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                    .focusable()
+                    .accessibilityLabel(PrivacyCopy.guestLine)
+                    .padding(.bottom, 12)
             }
             PrefsSection(PrivacyCopy.encryption) {
                 EncryptionCard(model: model, guest: guest)

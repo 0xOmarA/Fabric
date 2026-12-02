@@ -55,6 +55,16 @@ open class FormSwitchControl: NSButton {
         Self.pill(in: .zero).fill()
     }
 
+    /// A focused switch takes one unmodified Space per press, including inside a hosted Settings pane.
+    override public func keyDown(with event: NSEvent) {
+        guard event.charactersIgnoringModifiers == " ",
+              event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else {
+            super.keyDown(with: event)
+            return
+        }
+        if isEnabled, !event.isARepeat { performClick(self) }
+    }
+
     /// The focus ring's bounds: the pill's.
     override public var focusRingMaskBounds: NSRect {
         NSRect(origin: .zero, size: Self.size)

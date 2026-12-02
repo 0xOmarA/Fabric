@@ -60,7 +60,7 @@ struct SoftwareUpdatesPane: View {
                     Divider()
                     switchRow(
                         L10n.updatesInstalls(),
-                        help: snapshot.canInstall ? L10n.updatesInstallsHelp() : L10n.updatesUnavailableBuild(),
+                        help: installHelp,
                         value: mayInstall && snapshot.preferences.installs,
                         disabled: !mayInstall
                     ) { value in
@@ -114,14 +114,30 @@ struct SoftwareUpdatesPane: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
+    private var installHelp: String {
+        if snapshot.managed { return L10n.updatesManaged() }
+        if !snapshot.canCheck { return L10n.updatesUnavailableBuild() }
+        if !snapshot.canInstall { return L10n.updatesDiscoveryOnly() }
+        if !snapshot.preferences.checks { return L10n.updatesInstallsNeedChecks() }
+        return L10n.updatesInstallsHelp()
+    }
+
     private func switchRow(_ title: String, help: String, value: Bool, disabled: Bool, change: @escaping (Bool) -> Void) -> some View {
         HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                PrefsText(title, role: .prefsSectionTitle, colour: .fixed(.bodyText))
-                detail(help)
+            Button {
+                change(!value)
+            } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    PrefsText(title, role: .prefsSectionTitle, colour: .fixed(.bodyText))
+                    detail(help)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .disabled(disabled)
+            .focusable(false)
             .accessibilityHidden(true)
-            Spacer(minLength: 0)
             SoftwareUpdateSwitch(title: title, help: help, value: value, enabled: !disabled, change: change)
                 .fixedSize()
                 .opacity(disabled ? 0.5 : 1)
@@ -150,7 +166,7 @@ struct SoftwareUpdatesPane: View {
             Button(L10n.updatesDownloadAndInstall()) { confirmInstall = true }.buttonStyle(PrefsButtonStyle(.primary))
             notesButton(offer)
         case .available(let offer):
-            Button(L10n.updatesOpenStable()) { open(offer.notesURL) }.buttonStyle(PrefsButtonStyle())
+            Button(L10n.updatesDownloadFromGitHub()) { open(offer.notesURL) }.buttonStyle(PrefsButtonStyle())
             notesButton(offer)
         case .waiting(let offer, .network):
             Button(L10n.updatesDownloadNow()) { confirmInstall = true }.buttonStyle(PrefsButtonStyle(.primary))

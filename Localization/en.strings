@@ -1157,8 +1157,6 @@
 /* The media viewer's button over an animated picture that Reduce Motion keeps still: plays it once. */
 "mediaViewerPlay" = "Play";
 
-
-
 /* Title of the application menu. */
 "menuFabric" = "Fabric";
 
@@ -1571,7 +1569,7 @@
 /* @args count:int */
 "emptyPaneUnreadMany" = "%1$d conversations have unread messages.";
 /* The empty conversation pane's button that shows every unread message, grouped by conversation, without opening one (A61). */
-"emptyPaneViewUnreads" = "View Unreads";
+"emptyPaneViewUnreads" = "View unread messages";
 
 /* The Mentions view's empty state title (DESIGN.md 3.5.6). */
 "mentionsEmptyTitle" = "No Mentions";
@@ -9001,7 +8999,7 @@
 /* @args version:text */
 "updatesIncompatible" = "This update requires macOS %1$@.";
 /* No validated update source for this distribution. */
-"updatesUnavailableBuild" = "Automatic installation is unavailable for this build.";
+"updatesUnavailableBuild" = "Updates are unavailable in this build.";
 /* Download and install action. */
 "updatesDownloadAndInstall" = "Download and Install…";
 /* Confirm one version for installation. */
@@ -9102,7 +9100,6 @@
 /* No Activity scope matches the current search. */
 "activityInboxNoMatchingScopes" = "No matching conversations or sections. Try a different name.";
 
-
 /* The recipient list has more matches than its eight visible suggestions. */
 "peopleSearchFirstEight" = "Showing the first 8 matches. Type more of the name to narrow the list.";
 
@@ -9142,6 +9139,12 @@
 /* Help and actions for account and conversation status. */
 "syncPauseDisk" = "History is paused because this Mac’s disk is almost full. Free up space to resume.";
 
+/* Installation cannot run while automatic checks are disabled. */
+"updatesInstallsNeedChecks" = "Turn on automatic update checks to allow automatic installation.";
+
+/* The available release includes a download on GitHub. */
+"updatesDownloadFromGitHub" = "Download from GitHub…";
+
 /* Retries only the conversations whose downloads failed. */
 "syncRetryFailed" = "Retry failed conversations";
 
@@ -9150,7 +9153,6 @@
 
 /* Temporary confirmation on the source inspector's copy button. */
 "sourceCopied" = "Copied";
-
 
 /* Examples of the same room notification at the three preview privacy levels. */
 "notificationFullExample" = "For a message from Sam in Garden, you’ll see Sam, Garden and “See you at two.”";
@@ -9161,6 +9163,8 @@
 /* Hidden previews identify neither the person nor the conversation. */
 "notificationHiddenExample" = "For the same message, you’ll see “New activity.” Sam, Garden and the message are hidden.";
 
-
 /* Opens the existing macOS permission after the initial decision was made. */
 "healthOpenNotificationSettings" = "Open Notification Settings…";
+
+/* Release discovery works, but the user must download the installer. */
+"updatesDiscoveryOnly" = "This build checks for updates. Download new versions from GitHub Releases.";

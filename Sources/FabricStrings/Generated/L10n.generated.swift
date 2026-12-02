@@ -8658,6 +8658,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Help and actions for account and conversation status.
     case syncPauseDisk
 
+    /// Installation cannot run while automatic checks are disabled.
+    case updatesInstallsNeedChecks
+
+    /// The available release includes a download on GitHub.
+    case updatesDownloadFromGitHub
+
     /// Retries only the conversations whose downloads failed.
     case syncRetryFailed
 
@@ -8678,6 +8684,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Opens the existing macOS permission after the initial decision was made.
     case healthOpenNotificationSettings
+
+    /// Release discovery works, but the user must download the installer.
+    case updatesDiscoveryOnly
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -10770,7 +10779,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .emptyPaneViewUnreads:
             return L10nTemplate(segments: [
-                .literal("View Unreads"),
+                .literal("View unread messages"),
             ])
         case .mentionsEmptyTitle:
             return L10nTemplate(segments: [
@@ -20967,7 +20976,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .updatesUnavailableBuild:
             return L10nTemplate(segments: [
-                .literal("Automatic installation is unavailable for this build."),
+                .literal("Updates are unavailable in this build."),
             ])
         case .updatesDownloadAndInstall:
             return L10nTemplate(segments: [
@@ -21174,6 +21183,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("History is paused because this Mac’s disk is almost full. Free up space to resume."),
             ])
+        case .updatesInstallsNeedChecks:
+            return L10nTemplate(segments: [
+                .literal("Turn on automatic update checks to allow automatic installation."),
+            ])
+        case .updatesDownloadFromGitHub:
+            return L10nTemplate(segments: [
+                .literal("Download from GitHub…"),
+            ])
         case .syncRetryFailed:
             return L10nTemplate(segments: [
                 .literal("Retry failed conversations"),
@@ -21201,6 +21218,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .healthOpenNotificationSettings:
             return L10nTemplate(segments: [
                 .literal("Open Notification Settings…"),
+            ])
+        case .updatesDiscoveryOnly:
+            return L10nTemplate(segments: [
+                .literal("This build checks for updates. Download new versions from GitHub Releases."),
             ])
         }
     }
@@ -45505,6 +45526,22 @@ package enum L10n {
         resolver.render(.syncPauseDisk, arguments: [])
     }
 
+    /// Installation cannot run while automatic checks are disabled.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesInstallsNeedChecks(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesInstallsNeedChecks, arguments: [])
+    }
+
+    /// The available release includes a download on GitHub.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesDownloadFromGitHub(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesDownloadFromGitHub, arguments: [])
+    }
+
     /// Retries only the conversations whose downloads failed.
     ///
     /// - Parameters:
@@ -45559,5 +45596,13 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func healthOpenNotificationSettings(resolver: L10nResolver = .main) -> String {
         resolver.render(.healthOpenNotificationSettings, arguments: [])
+    }
+
+    /// Release discovery works, but the user must download the installer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func updatesDiscoveryOnly(resolver: L10nResolver = .main) -> String {
+        resolver.render(.updatesDiscoveryOnly, arguments: [])
     }
 }

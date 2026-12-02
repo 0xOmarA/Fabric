@@ -398,7 +398,7 @@ private actor RehearsalRuntime: UpdateRuntime {
     }
 }
 
-private struct RehearsalReleaseSource: UpdateLookingUp {
+struct RehearsalReleaseSource: UpdateLookingUp {
     let root: URL
     let time: TimeSource
 

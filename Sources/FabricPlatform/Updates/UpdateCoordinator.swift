@@ -71,6 +71,15 @@ package actor UpdateCoordinator {
         let managed = UserDefaults.standard.objectIsForced(forKey: "DisableSoftwareUpdates") &&
             UserDefaults.standard.bool(forKey: "DisableSoftwareUpdates")
         let clock = UpdateClock.system(time)
+        #if DEBUG
+        if SuiteMark(bundle: bundle) == .suite("gui"), BuildIdentity.channel == .tests,
+           let mode = SuiteUpdateMode(rawValue: ProcessInfo.processInfo.environment["FABRIC_SUITE_UPDATE_MODE"] ?? "") {
+            return UpdateCoordinator(
+                store: store, lookup: RehearsalReleaseSource(root: root, time: time), installed: installed, architecture: .hardware,
+                clock: clock, canonical: bundle.bundleURL.standardizedFileURL, mayCheck: true, managed: mode == .managed,
+                delivery: mode == .install ? SuiteUpdateOffer() : nil, sameRunningBuild: { true })
+        }
+        #endif
         return UpdateCoordinator(
             store: store, lookup: GitHubUpdateSource(now: clock.wall), installed: installed, architecture: .hardware,
             clock: clock, canonical: bundle.bundleURL.standardizedFileURL,
@@ -305,3 +314,18 @@ package actor UpdateCoordinator {
         return !FileManager.default.fileExists(atPath: saved)
     }
 }
+
+
+#if DEBUG
+/// Exercises the settings pane with the local rehearsal manifest and the suite's isolated preference store.
+private enum SuiteUpdateMode: String {
+    case discovery, install, managed
+}
+
+/// A presentation fixture for entering the install confirmation. Replacing a bundle belongs to the A-to-B rehearsal.
+private struct SuiteUpdateOffer: UpdateDelivering {
+    func status(for offer: UpdateOffer) async -> UpdateStatus { .available(offer) }
+    func advance(_ offer: UpdateOffer, role: UpdateRole, manual: Bool) async throws { throw UpdateProblem.protectedLocation }
+    func reconcile() async {}
+}
+#endif

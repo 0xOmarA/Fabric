@@ -25,7 +25,15 @@ struct FullAccountGate: ViewModifier {
     func body(content: Content) -> some View {
         switch availability {
         case .offered: content
-        case .needsFullAccount: content.disabled(true).help(GuestCopy.needsFullAccount(action))
+        case .needsFullAccount:
+            let reason = GuestCopy.needsFullAccount(action)
+            VStack(alignment: .leading, spacing: 4) {
+                content.disabled(true)
+                PrefsText(reason, role: .prefsHelp, colour: .fixed(.metaText))
+            }
+            .focusable()
+            .accessibilityElement(children: .combine)
+            .help(reason)
         case .notOfferedByServer: EmptyView()
         }
     }
