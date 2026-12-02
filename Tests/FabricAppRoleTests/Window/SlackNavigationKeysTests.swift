@@ -279,6 +279,60 @@ struct SlackNavigationKeysTests {
         #expect(took && selected == open.rooms[0])
         #expect(next == nil)
     }
+
+    /// The former Mentions key only acts when customized and can reach a hidden preset's predicate after launch.
+    @Test(arguments: [false, true])
+    func legacyMentionsShortcutRestoresItsPredicateAfterOpeningTheAccount(hidden: Bool) async throws {
+        // Arrange
+        SlackWindowKeysTests.takers = []
+        let bindings = ShortcutBindings()
+        let oldKey = MenuKeyEquivalent("9", [.control, .command])
+        let mention = "$m0-0:fabric.test"
+        let direct = "$m1-0:fabric.test"
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, account in
+            scene.parts.shortcutBindings = bindings
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try txn.execute(SeedActivityTraversal.one, Parameters(mention, Int64(1), ActivityReasons.personalMention.rawValue), effect: .bookkeeping)
+                try txn.execute(SeedActivityTraversal.one, Parameters(direct, Int64(2), ActivityReasons.direct.rawValue), effect: .bookkeeping)
+                if hidden {
+                    var query = ActivityQuery()
+                    query.types = .mentions
+                    let preset = ActivitySavedView(id: "mentions", title: UserText("Mentions"), query: query, hidden: true)
+                    try preset.save(in: &txn)
+                }
+            }
+        }
+        let main = try #require(open.window.window)
+
+        // Act
+        let tookByDefault = try SlackWindowKeysTests.press(oldKey, in: main, open: open)
+        let assigned = bindings.set([oldKey], for: WindowShortcuts.mentionsFilter)
+        let tookWhenAssigned = try SlackWindowKeysTests.press(oldKey, in: main, open: open)
+        let inbox = try #require(open.window.activityInbox)
+        let tabTitles = {
+            inbox.view.subviews.compactMap { ($0 as? NSScrollView)?.documentView as? TabStripView }
+                .flatMap { $0.buttons.map(\.title) }
+        }
+        await open.scene.settle {
+            !tabTitles().isEmpty && tabTitles().contains { $0.hasPrefix("Mentions") } == !hidden
+                && inbox.adjacentActivity(.next, unreadOnly: true) == mention
+        }
+        let presentedTabs = tabTitles()
+        let beforeReset = open.window.shell.rail.chosenTab
+        let newest = inbox.adjacentActivity(.next, unreadOnly: true)
+        let oldest = inbox.adjacentActivity(.previous, unreadOnly: true)
+        bindings.restoreDefaults()
+        let tookAfterReset = try SlackWindowKeysTests.press(oldKey, in: main, open: open)
+        let reader = open.session.surface.readers
+        let badge = try await reader.read { snapshot throws(StoreFailure) in try ActivityInbox.badge(in: snapshot) }.value
+        await open.close()
+
+        // Assert
+        #expect(!tookByDefault && !tookAfterReset)
+        #expect(assigned == .available && tookWhenAssigned && beforeReset == .mentions)
+        #expect(presentedTabs.contains { $0.hasPrefix("Mentions") } == !hidden)
+        #expect(newest == mention && oldest == mention && badge == .count(2))
+    }
 }
 
 /// Adds accessible, already seeded source events to the exact Activity query this keyboard test uses.
