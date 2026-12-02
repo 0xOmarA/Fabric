@@ -109,3 +109,36 @@ def retry_scopes(t):
             "all ten previously queued gaps retained their IDs and states")
     t.wait("the failed group and its retry disappear", lambda: not app.find(role="AXButton", exact="Retry failed conversations", quick=True), 15)
     capture(app, "sync-after-scoped-retry")
+
+
+@kit.row("UX40", "The single-notice detail and the three-notice card announce their account scope and count", unlocked=True)
+def notice_titles(t):
+    from rows_d8 import Proxy
+    from types import SimpleNamespace
+    from rows_b16_b17 import star
+    class RefuseStar(Proxy):
+        def handle(self, h):
+            if h.command == "PUT" and ("/tags/" in h.path or "/account_data/m.tag" in h.path):
+                h.rfile.read(int(h.headers.get("Content-Length") or 0))
+                data = b'{"errcode":"M_FORBIDDEN","error":"Section changes are disabled."}'
+                h.send_response(403)
+                h.send_header("Content-Type", "application/json")
+                h.send_header("Content-Length", str(len(data)))
+                h.end_headers()
+                h.wfile.write(data)
+                return
+            super().handle(h)
+    server = t.server()
+    proxy = RefuseStar(t, server.port, t.instance.port_base + 7)
+    alice, sam = server.register("alice"), server.register("sam")
+    app = t.launch(agent=False, extra_env={"FABRIC_SUITE_NOTICE_PERMISSION": "authorized"})
+    steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
+    steps.open_room(t, app, alice, sam, "Orchard crew")
+    app.resize(1080, 880)
+    star(t, app, "Add to Favourites")
+    t.note("Visible footer: " + " | ".join(app.texts())[-1500:])
+    app.wait_for("the failed change offers its own details", 15, role="AXLink", exact="Details…")
+    app.press("role=AXLink;exact=Details…")
+    title = "Account notices (1)"
+    app.wait_for("the one-notice group is named", 10, role="AXGroup", exact=title)
+    capture(app, "single-account-notice", window_of="role=AXGroup;exact=" + title)

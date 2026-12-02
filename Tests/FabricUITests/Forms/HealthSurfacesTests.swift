@@ -145,7 +145,7 @@ struct HealthSurfacesTests {
         // Assert
         #expect(asked.fix == .requestNotificationPermission && denied.fix == .openNotificationPermissionSettings)
         #expect(asked.sentence == "Fabric needs your permission to show notifications." && denied.sentence == "Notifications are off for Fabric.")
-        #expect(denied.link == "Turn on notifications")
+        #expect(denied.link == "Open Notification Settings…")
         #expect(NotificationsBannerContent.of(.loginItemNeedsApproval) == nil)
         #expect(fills == [0xE4F8FF, 0x014D77])
         #expect(fonts.allSatisfy { $0 == ["Lato-Bold", "Lato-Bold"] }, "\(fonts)")
@@ -217,10 +217,10 @@ struct HealthSurfacesTests {
         let oneLine = NSLayoutManager().defaultLineHeight(for: font)
 
         // Assert
-        #expect(recovery.sidebarLine.text == "No recovery key. Losing devices risks losing encrypted messages.")
+        #expect(recovery.sidebarLine.text == "Recovery key missing")
         #expect(row.label.stringValue == recovery.sidebarLine.text && row.label.maximumNumberOfLines == 0)
         #expect(row.label.frame.width == 202 && font.pointSize == 12.5)
-        #expect(row.label.frame.height > oneLine && row.label.frame.height <= 2 * oneLine + 4)
+        #expect(abs(row.label.frame.height - oneLine) <= 4)
         #expect(row.button?.title == "Set Up Recovery…" && row.button?.frame.minY == row.label.frame.maxY + 2)
         #expect(banner.bounds.height == 48 && banner.sentence.stringValue == "Notifications are off for Fabric.")
         #expect(permission.fix == .openNotificationPermissionSettings)

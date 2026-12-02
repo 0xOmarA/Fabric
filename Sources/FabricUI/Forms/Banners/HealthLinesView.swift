@@ -158,7 +158,13 @@ package final class HealthLinesView: StatusLineStackView {
     /// The drawn card of every line (C36's "N more…").
     private func showAll(from row: HealthLineRowView) {
         let actions = actions
-        let list = HealthLinesPopoverController(lines: lines, options: options, dismiss: dismissal) { action in Self.perform(action, actions: actions) }
+        let list = HealthLinesPopoverController(lines: lines, options: options, dismiss: dismissal) { [weak self, weak row] action in
+            if case .details(let text) = action, let row {
+                self?.showDetails(text, from: row)
+            } else {
+                Self.perform(action, actions: actions)
+            }
+        }
         present(list, label: L10n.healthAccountNotices(count: lines.count), from: row)
     }
 
@@ -168,7 +174,7 @@ package final class HealthLinesView: StatusLineStackView {
         controller.view = HealthDetailBody(
             sentence: text, font: FabricFont.font(size: HealthDetailBody.sentenceSize, weight: .regular, design: .standard),
             ink: FabricColor.color(.fixed(.bodyText)))
-        present(controller, label: text, from: row)
+        present(controller, label: L10n.healthAccountNotices(count: 1), from: row)
     }
 
     /// Shows `controller`'s view in Fabric's drawn card beside `row`, over the window's content; it closes on a click
