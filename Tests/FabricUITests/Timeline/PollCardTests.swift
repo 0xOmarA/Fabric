@@ -151,6 +151,9 @@ struct PollCardTests {
         let state: PollState = ended ? .ended(by: try EventId("$end:example.org")) : .open
         var item = try Self.poll(tally: Self.tally([3, 3, 3], state: state, own: .voted(["tue"])), faces: ["tue": voters, "wed": voters, "thu": voters])
         let words = ["Tuesday morning before the design review", "Tuesday morning after the design review", "Thursday"]
+        let expected = ended ? [
+            words[0] + " · Tied winner · Your vote", words[1] + " · Tied winner", words[2] + " · Tied winner",
+        ] : words
         if case .poll(var poll) = item.content {
             poll.answers = zip(["tue", "wed", "thu"], words).map { PollItemAnswer(id: $0.0, text: UserText($0.1)) }
             item = TimelineItem(id: item.id, content: .poll(poll))
@@ -161,7 +164,7 @@ struct PollCardTests {
         let drawing = TimelineRowLines.drawing(for: item, width: table, height: 600, context: Self.context(try Self.room()), reveal: .resting)
         let answers = drawing.lines.filter { [.pollOption, .pollOptionChosen, .pollOptionWinner].contains($0.style) }
         let rows = drawing.pollOptions.map(\.frame)
-        let cut = zip(words, rows).filter { text, row in
+        let cut = zip(expected, rows).filter { text, row in
             let lines = answers.filter { row.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
             let shown = lines.map(\.text).joined(separator: " ")
             let room = lines.reduce(CGFloat(0)) { $0 + $1.frame.width }
@@ -175,7 +178,7 @@ struct PollCardTests {
     }
 
     /// An open undisclosed poll shows no counts, bars or total, says "Results show when the poll ends" and still marks the
-    /// account's choice; once ended it shows every count, the total, and the winner Bold with its mark.
+    /// account's choice. Once ended, the winner and the reader's vote appear as labels beside the results.
     @Test func undisclosedPollShowsNoCountsUntilEnded() throws {
         // Arrange
         let open = try Self.poll(disclosure: .undisclosed, tally: Self.tally([1, 2, 0], own: .voted(["tue"])))
@@ -194,8 +197,12 @@ struct PollCardTests {
         #expect(!openLabel.contains("votes,") && !openLabel.contains("1 vote"))
         #expect(endedDrawing.lines.filter { $0.style == .pollCount }.map(\.text) == ["1", "2", "0"])
         #expect(endedDrawing.lines.filter { $0.style == .pollHint }.map(\.text) == ["Poll ended", "3 votes"])
-        #expect(endedDrawing.lines.filter { $0.style == .pollOptionWinner }.map(\.text) == ["Wednesday"])
-        #expect(endedDrawing.marks.contains { $0.shape == .symbol(.starFill, size: 13, weight: .regular, colour: .accent) })
+        #expect(endedDrawing.lines.filter { $0.style == .pollOptionWinner }.map(\.text) == ["Wednesday · Winner"])
+        #expect(endedDrawing.lines.filter { $0.style == .pollOptionChosen }.map(\.text) == ["Tuesday · Your vote"])
+        #expect(!endedDrawing.marks.contains {
+            if case .symbol(let glyph, _, _, _) = $0.shape { return glyph == .starFill || glyph == .checkmark }
+            return false
+        })
     }
 
     /// Voting follows the room's rules for the response's type: offered where the account reaches its level (buttons),

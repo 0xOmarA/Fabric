@@ -149,7 +149,7 @@ nonisolated package struct PollCard: Equatable {
                 let share = NSRect(x: row.minX, y: row.minY, width: (row.width * CGFloat(votes) / CGFloat(total)).rounded(), height: row.height)
                 drawing.marks.append(RowMark(frame: share, shape: .rounded(radius: radius, fill: .pollShareFill, edge: nil)))
             }
-            if result.chosen || voting != .denied {
+            if showsChoice(chosen: result.chosen) {
                 let mark = NSRect(x: row.minX + inset, y: center - Self.markSide / 2, width: Self.markSide, height: Self.markSide)
                 drawMark(in: mark, chosen: result.chosen, into: &drawing)
             }
@@ -221,8 +221,13 @@ nonisolated package struct PollCard: Equatable {
         return (
             PollResultLayout(
                 text: labels.joined(separator: " · "), font: style.font, width: inner, ornaments: countWidth + facesWidth,
-                showsChoice: item.hasEnded || chosen || voting != .denied, winner: false, preservesLabel: true),
+                showsChoice: showsChoice(chosen: chosen), winner: false, preservesLabel: true),
             style, chosen, countWidth, facesWidth)
+    }
+
+    /// Closed results identify the viewer's vote in words and reserve the row for results.
+    private func showsChoice(chosen: Bool) -> Bool {
+        !item.hasEnded && (chosen || voting != .denied)
     }
 
     /// An answer's mark: a circle for one choice, a rounded square for several; filled `accent` with a white check when
