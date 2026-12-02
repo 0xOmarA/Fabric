@@ -101,7 +101,7 @@ struct SearchTokenFieldRenders {
         let editing = Set(states.filter(\.focused).map(\.name))
         #expect(outputs.allSatisfy { $0.editing == editing.contains($0.name) })
         for (_, _, native) in appearances {
-            let appearance = FabricUI.DesignAppearance(NSAppearance(named: native) ?? .current)
+            let appearance = FabricUI.DesignAppearance(try #require(NSAppearance(named: native)))
             let fill = FabricColor.resolved(ColourRole.searchTokenFill, in: appearance)
             let ink = FabricColor.resolved(ColourRole.searchTokenText, in: appearance)
             #expect(ink.contrast(with: fill) >= 4.5)

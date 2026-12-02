@@ -191,18 +191,18 @@ struct ThemeRows: View {
     }
 
     private var themePreview: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: FabricMetric[.space2]) {
             Text("Conversation list").font(Font(FabricFont.font(.prefsLabel)))
                 .foregroundStyle(Color(nsColor: FabricColor.color(.theme(.listText), contrast: contrast)))
-                .padding(.horizontal, 8)
+                .padding(.horizontal, FabricMetric[.space8])
             Text("Selected conversation").font(Font(FabricFont.font(.prefsBody)))
                 .foregroundStyle(Color(nsColor: FabricColor.color(.theme(.listSelectedText), contrast: contrast)))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(Color(nsColor: FabricColor.color(.theme(.listSelected), contrast: contrast)), in: RoundedRectangle(cornerRadius: 4))
+                .padding(.horizontal, FabricMetric[.space8])
+                .padding(.vertical, FabricMetric[.space4])
+                .background(Color(nsColor: FabricColor.color(.theme(.listSelected), contrast: contrast)), in: RoundedRectangle(cornerRadius: FabricMetric[.headerButtonRadius]))
         }
-        .padding(6)
-        .background(Color(nsColor: FabricColor.color(.theme(.listWashOpaque), contrast: contrast)), in: RoundedRectangle(cornerRadius: 6))
+        .padding(FabricMetric[.space6])
+        .background(Color(nsColor: FabricColor.color(.theme(.listWashOpaque), contrast: contrast)), in: RoundedRectangle(cornerRadius: FabricMetric[.cardRadius]))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Preview of the current conversation list colours")
     }

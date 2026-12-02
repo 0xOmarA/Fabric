@@ -566,8 +566,9 @@ private final class SetupQRDisclosure: NSView {
     @objc private func showCode() {
         guard codeCard == nil, let window = FormKit.window(of: self), let host = window.contentView else { return }
         let side = QRCodeMetrics.deviceGrantSide
-        let plate = NSView(frame: CGRect(x: 0, y: 0, width: HealthDetailSurface.width, height: side + 24))
-        code.frame = CGRect(x: (plate.bounds.width - side) / 2, y: 12, width: side, height: side)
+        let inset = FabricMetric[.space12]
+        let plate = NSView(frame: CGRect(x: 0, y: 0, width: HealthDetailSurface.width, height: side + 2 * inset))
+        code.frame = CGRect(x: (plate.bounds.width - side) / 2, y: inset, width: side, height: side)
         code.autoresizingMask = [.minXMargin, .maxXMargin]
         plate.addSubview(code)
         let controller = NSViewController()
