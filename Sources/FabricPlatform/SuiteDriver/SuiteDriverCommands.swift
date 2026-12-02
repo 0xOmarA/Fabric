@@ -124,6 +124,20 @@ package enum SuiteDriverCommands {
             return Outcome(answer: .done(json(line) + "\n"), then: nil)
         case "keys":
             guard rest.count >= 2 else { return usage(command) }
+            if rest[0].hasPrefix("view-id=") {
+                // AppKit synthesizes accessibility children for table cells in the outside AX tree.
+                let id = String(rest[0].dropFirst("view-id=".count))
+                for window in application.windows {
+                    let roots = inputRoots(of: window)
+                    for root in roots {
+                        let views = SuiteDrawnState.descendants(of: root, depth: defaultDepth, limit: .max)
+                        if let target = views.first(where: { !$0.isHiddenOrHasHiddenAncestor && $0.accessibilityIdentifier() == id }) {
+                            return Outcome(answer: SuiteKeys.press(Array(rest.dropFirst()), into: target, in: window), then: nil)
+                        }
+                    }
+                }
+                return Outcome(answer: noMatch(rest[0], application), then: nil)
+            }
             guard let node = find(Query(rest[0]), in: application) else {
                 return Outcome(answer: noMatch(rest[0], application), then: nil)
             }

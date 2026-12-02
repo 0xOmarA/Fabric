@@ -10,7 +10,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
     private let preview = NSTextField(wrappingLabelWithString: "")
     private let timestamp = NSTextField(labelWithString: "")
     private let stateLabel = NSTextField(labelWithString: "")
-    private let checkbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let checkbox = NotificationCheckbox(checkboxWithTitle: "", target: nil, action: nil)
     private let mark = NSButton(title: "", target: nil, action: nil)
     private let clear = NSButton(title: "", target: nil, action: nil)
     private let more = NSButton(title: "", target: nil, action: nil)
@@ -168,6 +168,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
     private func applyActions(_ row: ActivityFeedRow) {
         checkbox.state = row.checked ? .on : .off
         let selectionAction = row.checked ? "Deselect notification" : "Select notification"
+        checkbox.setAccessibilityIdentifier("activity-select-\(row.id)")
         checkbox.setAccessibilityLabel([selectionAction, row.sender, row.context].filter { !$0.isEmpty }.joined(separator: ", "))
         let markTitle = row.unread > 0 ? "Mark as Read" : "Mark as Unread"
         let clearTitle = isCleared ? "Restore" : "Clear"
@@ -372,5 +373,19 @@ package final class ActivityNotificationRowView: NSTableCellView {
         let leading = userInterfaceLayoutDirection == .rightToLeft ? bounds.width - left - 3 : left
         style.accent.setFill()
         NSBezierPath(roundedRect: CGRect(x: leading, y: 8, width: 3, height: bounds.height - 16), xRadius: 1.5, yRadius: 1.5).fill()
+    }
+}
+
+/// The checkbox can take keyboard focus independently of its enclosing notification row.
+private final class NotificationCheckbox: NSButton {
+    override var acceptsFirstResponder: Bool { isEnabled && !isHidden }
+
+    override func keyDown(with event: NSEvent) {
+        guard event.charactersIgnoringModifiers == " ",
+              event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else {
+            super.keyDown(with: event)
+            return
+        }
+        if isEnabled, !event.isARepeat { performClick(self) }
     }
 }

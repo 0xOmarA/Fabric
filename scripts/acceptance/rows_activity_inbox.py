@@ -1777,3 +1777,137 @@ def compact_active_filters(t):
     app.press("role=AXButton;exact=Filters (2)")
     t.check(all(str(app.find(role="AXCheckBox", exact=n)["value"]).lower() in ("1", "true", "on") for n in ("DMs", "Reactions")),
             "both checked types remain reachable from the compact button")
+
+
+@kit.row("UX12", "Reaction context identifies identically named DM, group and room sources with readable and unavailable previews", unlocked=True)
+def reaction_previews(t):
+    server = t.server()
+    alice, bob, cara = (server.register(n) for n in ("alice", "bob", "cara"))
+    name = "Garden planning"
+    direct = bob.create_room(name, invite=[alice.user_id], direct=True)
+    group = bob.create_room(name, invite=[alice.user_id, cara.user_id], direct=True)
+    channel = bob.create_room(name, invite=[alice.user_id])
+    for room in (direct, group, channel):
+        alice.join(room)
+    cara.join(group)
+    alice.call("PUT", f"/_matrix/client/v3/user/{matrix.quote(alice.user_id)}/account_data/m.direct", {bob.user_id: [direct, group]})
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    app.press("role=AXRadioButton;label=Activity")
+    from rows_c2 import png, upload, send_media
+    pixels = png(32, 32)
+    image = send_media(alice, group, "m.image", "Garden.png", upload(alice, pixels, "image/png", "Garden.png"),
+                       {"w": 32, "h": 32, "mimetype": "image/png", "size": len(pixels)})
+    # This sender has a message whose cleartext never reached the receiving device.
+    unreadable = send(alice, channel, {"algorithm": "m.megolm.v1.aes-sha2", "ciphertext": "opaque",
+                                      "session_id": "unavailable", "sender_key": "unavailable", "device_id": "OTHER"}, "m.room.encrypted")
+    for room, item, mark in [(direct, alice.send_text(direct, "Pruning notes"), "🌱"), (group, image, "📷"), (channel, unreadable, "🌵")]:
+        send(bob, room, {"m.relates_to": {"rel_type": "m.annotation", "event_id": item, "key": mark}}, "m.reaction")
+    t.wait("the three rooms' reactions", lambda: includes(app, ["🌱", "📷", "🌵"]), 25)
+    for mark, context, excerpt in [("🌱", "Reaction in your direct messages", "Pruning notes"),
+                                   ("📷", "Reaction in group message", "Image"), ("🌵", "Reaction in Garden planning", "")]:
+        words = kit.name_of(next(r for r in feed_rows(app) if mark in kit.name_of(r))).translate(kit.NAME_MARKS)
+        t.check(context in words and excerpt.casefold() in words.casefold() and (excerpt or "🌵 to" not in words),
+                f"the source, emoji and excerpt are legible: {words}")
+    capture(app, "reaction-origin-and-missing-text")
+
+
+@kit.row("UX30", "Spoken Activity rows and independently focused checkboxes identify their sender, source and state before long text", unlocked=True)
+def named_activity_controls(t):
+    server = t.server()
+    alice, bob, cara = (server.register(n) for n in ("alice", "bob", "cara"))
+    mapping = {}
+    for peer in (bob, cara):
+        room = peer.create_room(peer.localpart.title(), invite=[alice.user_id], direct=True)
+        alice.join(room)
+        mapping[peer.user_id] = [room]
+    thread = bob.create_room("Garden", invite=[alice.user_id])
+    alice.join(thread)
+    alice.call("PUT", f"/_matrix/client/v3/user/{matrix.quote(alice.user_id)}/account_data/m.direct", mapping)
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    app.press("role=AXRadioButton;label=Activity")
+    for peer in (bob, cara):
+        peer.send_text(mapping[peer.user_id][0], "Letter from " + peer.localpart)
+    root = alice.send_text(thread, "Planting calendar")
+    excerpt = "Long spring planting instructions"
+    send(bob, thread, {"msgtype": "m.text", "body": excerpt + " and another paragraph" * 25,
+                       "m.relates_to": {"rel_type": "m.thread", "event_id": root, "is_falling_back": True, "m.in_reply_to": {"event_id": root}},
+                       "m.mentions": {"user_ids": [alice.user_id]}})
+    t.wait("both DM rows and the long mention", lambda: includes(app, ["Letter from bob", "Letter from cara", excerpt]), 20)
+    row_action(t, app, "Letter from cara", "Mark as Read")
+    row_action(t, app, excerpt, "Select notification")
+    row = next(n for n in feed_rows(app) if excerpt in kit.name_of(n))
+    spoken = kit.name_of(row)
+    t.check(spoken.index("unread") < spoken.index(excerpt) and spoken.index("Checked") < spoken.index(excerpt), "checked and unread precede the excerpt")
+    read = kit.name_of(next(n for n in feed_rows(app) if "Letter from cara" in kit.name_of(n)))
+    t.check(read.index("Read") < read.index("Letter") and "Checked" not in read, "the read, unchecked DM identifies its state early")
+    boxes = [n for n in app.tree(30) if n["role"] == "AXCheckBox" and "notification," in kit.name_of(n)]
+    t.check(len(boxes) == 3 and len({kit.name_of(n) for n in boxes}) == 3, "all three notification checkboxes can be distinguished by name")
+    for box in boxes:
+        name = kit.name_of(box)
+        app.ax("focus", f"path={box['path']}")
+        t.check("bob" in name.lower() or "cara" in name.lower(), "focus names the sender: " + name)
+    capture(app, "named-activity-checkboxes")
+    # Activate the checkbox itself with Space and read its changed row's state.
+    cara = next(box for box in boxes if "cara" in kit.name_of(box).lower())
+    app.ax("focus", f"path={cara['path']}")
+    t.note(app.ax("keys", "view-id=" + cara["identifier"], "space", backend="in-app").stdout)
+    t.wait("only Cara's checkbox was added", lambda: any("Checked" in kit.name_of(n) and "Letter from cara" in kit.name_of(n)
+           for n in feed_rows(app)), 6)
+    capture(app, "checked-activity-names")
+
+
+@kit.row("UX16", "Unread only names the active filter in Home, DMs and Activity", unlocked=True)
+def unread_destinations(t):
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    dm = bob.create_room("Gardeners", invite=[alice.user_id], direct=True)
+    alice.join(dm)
+    alice.call("PUT", f"/_matrix/client/v3/user/{matrix.quote(alice.user_id)}/account_data/m.direct", {bob.user_id: [dm]})
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    bob.send_text(dm, "Unread garden note")
+    for destination in ("Home", "DMs", "Activity", "Home"):
+        app.press("role=AXRadioButton;label=" + destination)
+        switch = app.wait_for("the identically named filter in " + destination, 12, role="AXCheckBox", exact="Unread only")
+        if str(switch["value"]) != "1":
+            app.press("path=" + switch["path"])
+        t.wait("the filter is selected", lambda: str((app.find(role="AXCheckBox", exact="Unread only") or {}).get("value")) == "1", 6)
+        if destination == "Activity":
+            t.wait("the unread direct message is shown", lambda: includes(app, ["Unread garden note"]), 15)
+        capture(app, "unread-only-" + destination.lower())
+
+
+@kit.row("UX36", "Photo-less people use the same identity in Activity, DMs and the member list", unlocked=True)
+def shared_person_picture(t):
+    from rows_b23 import show_details, press_tab
+    server = t.server()
+    alice, bob, cara = (server.register(n) for n in ("alice", "bob", "cara"))
+    origin = alice.create_room("Greenhouse roster")
+    mapping = {}
+    for person, name in [(bob, "Dev ❤️"), (cara, "🌱")]:
+        person.call("PUT", f"/_matrix/client/v3/profile/{matrix.quote(person.user_id)}/displayname", {"displayname": name})
+        dm = person.create_room("", invite=[alice.user_id], direct=True)
+        alice.join(dm)
+        mapping[person.user_id] = [dm]
+        alice.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(origin)}/invite", {"user_id": person.user_id})
+        person.join(origin)
+    alice.call("PUT", f"/_matrix/client/v3/user/{matrix.quote(alice.user_id)}/account_data/m.direct", mapping)
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    app.press("role=AXRadioButton;label=Activity")
+    for peer in (bob, cara):
+        peer.send_text(mapping[peer.user_id][0], "Garden note from " + peer.localpart)
+    t.wait("both photo-less senders", lambda: includes(app, ["Garden note from bob", "Garden note from cara"]), 18)
+    capture(app, "person-fallback-activity")
+    app.press("role=AXRadioButton;exact=DMs")
+    app.wait_for("the photo-less direct chat", 12, role="AXCell", label="Dev")
+    capture(app, "person-fallback-dms")
+    app.press("role=AXRadioButton;exact=Home")
+    app.select("role=AXCell;label=Greenhouse roster")
+    steps.wait_open(t, app, "Greenhouse roster")
+    show_details(t, app, "Greenhouse roster")
+    press_tab(t, app, "Members")
+    app.wait_for("the photo-less gardener", 12, role="AXCell", label="Dev")
+    capture(app, "person-fallback-members")
