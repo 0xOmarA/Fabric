@@ -116,6 +116,7 @@ final class ActivityInboxController: NSViewController {
         following = nil
         reading?.cancel()
         reading = nil
+        loadingMore = false
         popover?.close()
         popover = nil
         dismissRowMenu()
@@ -318,6 +319,7 @@ final class ActivityInboxController: NSViewController {
         selectionRevision += 1
         checked = [:]
         selectionExpanded = false
+        loadingMore = false
         activationAnchor = nil
         failure = false
         groups = []
@@ -382,8 +384,12 @@ final class ActivityInboxController: NSViewController {
         case .nextPage:
             guard !loadingMore, page?.more != nil else { return }
             loadingMore = true
-            render()
-            refresh(more: true)
+            let requestedAt = revision
+            tasks.spawn { [weak self] in
+                guard let self, self.loadingMore, self.revision == requestedAt, self.page?.more != nil else { return }
+                self.render()
+                self.refresh(more: true)
+            }
         case .loadOlderMentions: loadOlderMentions()
         }
     }

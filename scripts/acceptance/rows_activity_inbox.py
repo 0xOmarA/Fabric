@@ -1199,9 +1199,17 @@ def activity_reply_delivery(t):
     t.check(len(matched) == 1 and matched[0]["sender"] == alice.user_id, "the original transaction reaches the room once")
     relation = matched[0]["content"].get("m.relates_to", {})
     t.check(relation.get("rel_type") == "m.thread" and relation.get("event_id") == root, "the reply stays in the source thread")
-    capture(app, "activity-reply-delivered")
+
+    def check_split(name, minimum_height):
+        capture(app, name)
+        visible = next(node for node in feed_rows(app) if source in kit.name_of(node))
+        viewport = viewport_of(app, visible)
+        t.check(abs(visible["frame"][2] - viewport["frame"][2]) <= 2, "the Activity card fills its resized feed")
+        t.check(visible["frame"][3] >= minimum_height, "the card leaves room for its preview and reply status")
+
+    check_split("activity-reply-delivered", 65)
     app.resize(940, 640)
-    capture(app, "activity-reply-narrow-split")
+    check_split("activity-reply-narrow-split", 92)
     app.resize(472, 480)
     t.check(app.find(role="AXTextArea", label="Reply") is not None, "the thread composer remains reachable at minimum width")
     t.check(not feed_rows(app), "the narrow detail shows one pane")

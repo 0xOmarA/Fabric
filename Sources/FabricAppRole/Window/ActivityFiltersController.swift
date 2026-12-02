@@ -27,7 +27,7 @@ final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
         let heading = NSTextField(labelWithString: seeksScopes ? L10n.activityInboxScopePicker() : L10n.activityInboxFilterBy())
         heading.font = style.filterHeadingFont
         heading.textColor = style.ink
-        heading.setAccessibilityRole(NSAccessibility.Role(rawValue: "AXHeading"))
+        heading.setVoiceOverRole(.headingRole)
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true

@@ -65,6 +65,7 @@ struct ActivityFeedTests {
     }
 
     @Test func filteringTheChecklistReusesTheSurvivingChoice() throws {
+        // Arrange
         let checklist = ActivityFacetChecklist(frame: CGRect(x: 0, y: 0, width: 280, height: 90))
         let blue = ActivityFacetOption(id: "blue", title: "Blue Horizon")
         let red = ActivityFacetOption(id: "red", title: "Red Lantern")
@@ -72,9 +73,13 @@ struct ActivityFeedTests {
         let stack = try #require(checklist.subviews.first as? NSStackView)
         let first = try #require(stack.arrangedSubviews.first)
 
+        // Act
         checklist.show([blue])
-        #expect(stack.arrangedSubviews == [first])
+        let filtered = stack.arrangedSubviews
         checklist.show([red, blue])
+
+        // Assert
+        #expect(filtered == [first])
         #expect(stack.arrangedSubviews.last === first)
     }
 
@@ -99,6 +104,7 @@ struct ActivityFeedTests {
     }
 
     @Test func aLiveArrivalKeepsTheExistingRowsTrackingArea() throws {
+        // Arrange
         let feed = ActivityFeedPane()
         feed.frame.size = CGSize(width: 840, height: 520)
         let table = try #require(feed.keyboardTarget as? NSTableView)
@@ -109,10 +115,12 @@ struct ActivityFeedTests {
         let existing = try #require(table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? ActivityNotificationRowView)
         let tracking = try #require(existing.trackingAreas.first)
 
+        // Act
         feed.show(ActivityFeedState(tabs: [.init(id: "all", title: "All", unread: 1)], selectedTab: "all", rows: [newer, earlier]))
         feed.layoutSubtreeIfNeeded()
         let kept = table.view(atColumn: 0, row: 1, makeIfNecessary: true) as? ActivityNotificationRowView
 
+        // Assert
         #expect(kept === existing)
         #expect(kept?.trackingAreas.first === tracking)
     }

@@ -396,11 +396,8 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
         guard state.canLoadMore, !state.isLoading, let last = state.rows.last?.id, requestedPage != last,
               table.bounds.height - scroll.contentView.bounds.maxY < table.rowHeight * 2 else { return }
         requestedPage = last
-        // A resize or table reload can deliver this notification during layout.
-        Task { @MainActor [weak self] in
-            guard let self, self.state.canLoadMore, self.state.rows.last?.id == last, self.requestedPage == last else { return }
-            self.onAction(.nextPage)
-        }
+        // The host defers changing the table until this scroll or layout has finished.
+        onAction(.nextPage)
     }
 
     @objc private func openSettings() { onAction(.settings) }
@@ -543,11 +540,17 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
         let rowWidth = width
         if rowWidth != measuredRowWidth {
             let anchor = scrollAnchor()
+            let selected = table.selectedRow
             measuredRowWidth = rowWidth
             table.setFrameSize(CGSize(width: rowWidth, height: table.frame.height))
             table.tableColumns.first?.width = rowWidth
+            // AppKit can keep the old row frames when the same table moves between shell panes.
+            table.reloadData()
             table.tile()
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: state.rows.indices))
+            if state.rows.indices.contains(selected) {
+                table.selectRowIndexes(IndexSet(integer: selected), byExtendingSelection: false)
+            }
             if let anchor, let index = index(of: anchor.id) {
                 let row = table.rect(ofRow: index)
                 let y = row.minY + min(anchor.offset, max(0, row.height - 1))

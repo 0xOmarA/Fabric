@@ -1030,12 +1030,15 @@ struct SidebarListTests {
 
     @Test(arguments: [RoomListDensity.compact, .standard])
     func aLongChannelKeepsItsBeginningAndUsesOnlyTheTitleForHelp(_ density: RoomListDensity) throws {
+        // Arrange
         let title = "Contracts Team Retreat in June with the Platform, Research and Support teams"
         let item = try Self.item(title, preview: .text(UserText("A different sentence from the last message")))
         let row = RoomListRowView(frame: CGRect(x: 0, y: 0, width: 200, height: density.rowHeight()))
+        // Act
         row.configure(item, density: density, locale: Locale(identifier: "en_US_POSIX"), avatars: RecordingRoomAvatars())
         row.layoutSubtreeIfNeeded()
         let name = try #require(row.subviews.compactMap { $0 as? RowLabel }.first { $0.stringValue.hasPrefix("Contracts") })
+        // Assert
         #expect(name.stringValue == title)
         #expect(name.lineBreakMode == .byTruncatingTail)
         #expect(row.toolTip == title)
