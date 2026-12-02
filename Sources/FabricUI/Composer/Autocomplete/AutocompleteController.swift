@@ -82,7 +82,12 @@ final class AutocompleteController {
             guard let view, self.generation == current, !Task.isCancelled else {
                 return
             }
-            self.show(Array(results.prefix(Self.limit)), for: view)
+            let local = Array(results.prefix(Self.limit))
+            self.show(local, for: view)
+            guard found.kind == .member, local.count < Self.limit, let directory = source as? any MemberDirectorySuggestions else { return }
+            let extra = await directory.directorySuggestions(for: found.text, after: local, limit: Self.limit - local.count)
+            guard self.generation == current, !Task.isCancelled, !extra.isEmpty else { return }
+            self.show(local + extra.prefix(Self.limit - local.count), for: view, selecting: self.selection)
         }
     }
 
@@ -154,9 +159,9 @@ final class AutocompleteController {
     }
 
     /// Shows `results` for the current query.
-    private func show(_ results: [AutocompleteSuggestion], for view: ComposerTextView) {
+    private func show(_ results: [AutocompleteSuggestion], for view: ComposerTextView, selecting index: Int = 0) {
         suggestions = results
-        selection = 0
+        selection = index
         guard !results.isEmpty else {
             popup.close()
             return
@@ -182,9 +187,9 @@ final class AutocompleteController {
 
     /// The query at `caret` in `view`.
     private static func query(in view: ComposerTextView, at caret: Int) -> AutocompleteQuery? {
-        let paragraph = view.paragraphRange(at: caret)
-        let line = (view.string as NSString).substring(with: NSRange(location: paragraph.location, length: caret - paragraph.location))
-        let position: MessageLinePosition = paragraph.location == 0 ? .first : .later
-        return AutocompleteTrigger.query(inLine: line, lineStart: paragraph.location, position: position)
+        // One preceding unit distinguishes a real trigger at the window's edge from the middle of a word.
+        let start = max(0, caret - AutocompleteTrigger.memberLookBehind - 1)
+        let recent = (view.string as NSString).substring(with: NSRange(location: start, length: caret - start))
+        return AutocompleteTrigger.query(inLine: recent, lineStart: start, position: start == 0 ? .first : .later)
     }
 }

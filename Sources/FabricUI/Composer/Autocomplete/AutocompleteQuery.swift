@@ -36,24 +36,26 @@ nonisolated package enum AutocompleteKind: Sendable, Equatable {
 /// Finding the query at the caret.
 ///
 /// The trigger is the nearest `@`, `#`, `:` or `/` before the caret, at the start of the line or after whitespace,
-/// with no whitespace between it and the caret; at most 64 units are examined, so a keystroke costs a bounded amount
+/// with no whitespace between it and the caret; at most 255 UTF-16 units are examined for a Matrix ID, or 64 for other triggers, so a keystroke costs a bounded amount
 /// of work whatever the text's length (PERF-04).
 nonisolated package enum AutocompleteTrigger {
     /// How far back from the caret a trigger is looked for.
     package static let lookBehind = 64
+    /// Matrix identifiers can use the full 255-unit completion window.
+    static let memberLookBehind = 255
 
     /// The query of a line whose text up to the caret is `line`, starting at `lineStart` in the composer; `position`
     /// says whether the line starts the message, where alone `/` starts a command.
     package static func query(inLine line: String, lineStart: Int, position: MessageLinePosition) -> AutocompleteQuery? {
         let units = Array(line.utf16)
-        let floor = max(0, units.count - lookBehind)
+        let floor = max(0, units.count - memberLookBehind)
         var index = units.count - 1
         while index >= floor {
             let unit = units[index]
             if isSpace(unit) {
                 return nil
             }
-            if let kind = kind(of: unit), index == 0 || isSpace(units[index - 1]) {
+            if let kind = kind(of: unit), index == 0 || isSpace(units[index - 1]), kind == .member || units.count - index <= lookBehind {
                 let typed = String(decoding: units[(index + 1)...], as: UTF16.self)
                 switch kind {
                 case .command where !(position == .first && index == 0): return nil
@@ -148,4 +150,10 @@ nonisolated package enum AutocompleteInsertion: Sendable, Equatable {
 nonisolated package protocol AutocompleteSource: Sendable {
     /// The suggestions for `query`, computed on the concurrent executor.
     @concurrent func suggestions(for query: AutocompleteQuery, limit: Int) async -> [AutocompleteSuggestion]
+}
+
+/// A room can offer its members immediately and then append additional people found through the account directory.
+nonisolated package protocol MemberDirectorySuggestions: AutocompleteSource {
+    /// Additional matches for the same text, excluding people already offered by the room.
+    @concurrent func directorySuggestions(for text: String, after local: [AutocompleteSuggestion], limit: Int) async -> [AutocompleteSuggestion]
 }

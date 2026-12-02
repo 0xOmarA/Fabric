@@ -17,8 +17,8 @@ struct MentionCandidatesTests {
     static let start: Int64 = 1_700_006_400_000
 
     /// The member event of `user` named `name`, as extra join state.
-    static func member(_ user: String, named name: String) -> String {
-        #"{"event_id":"$member-\#(user.dropFirst().prefix { $0 != ":" })","type":"m.room.member","state_key":"\#(user)","sender":"\#(user)","origin_server_ts":1700000000000,"content":{"membership":"join","displayname":"\#(name)"}}"#
+    static func member(_ user: String, named name: String, membership: String = "join") -> String {
+        #"{"event_id":"$member-\#(user.dropFirst().prefix { $0 != ":" })","type":"m.room.member","state_key":"\#(user)","sender":"\#(user)","origin_server_ts":1700000000000,"content":{"membership":"\#(membership)","displayname":"\#(name)"}}"#
     }
 
     /// The names of the members of the room matching `text`.
@@ -49,6 +49,23 @@ struct MentionCandidatesTests {
         #expect(alu == ["Zoë Ålund"])
         #expect(kim == ["Kim"])
         #expect(me.isEmpty)
+    }
+
+    /// An invitation can be mentioned before the person accepts. A departed member is no longer a room suggestion.
+    @Test func invitationsAreImmediatelyEligibleForRoomCompletion() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Review", state: [
+            Self.member("@pending:example.org", named: "Reviewer Pending", membership: "invite"),
+            Self.member("@former:example.org", named: "Reviewer Former", membership: "leave"),
+        ])
+
+        // Act
+        let matching = await Self.names(matching: "reviewer", in: store)
+        await store.release()
+
+        // Assert
+        #expect(matching == ["Reviewer Pending"])
     }
 
     /// Of sixty members, the two who spoke come first, the newest speaker before the older, then the rest by name,

@@ -50,6 +50,20 @@ struct AutocompleteTests {
         #expect(query == trigger.query)
     }
 
+    /// The complete Matrix ID stays selectable even when its server or localpart exceeds the short name lookup window.
+    @Test nonisolated func longMatrixIDKeepsItsWholeReplacementRange() {
+        // Arrange
+        let address = "@" + String(repeating: "a", count: 198) + ":example.org"
+
+        // Act
+        let query = AutocompleteTrigger.query(inLine: "Hello " + address, lineStart: 17, position: .later)
+
+        // Assert
+        #expect(query?.kind == .member)
+        #expect(query?.text == String(address.dropFirst()))
+        #expect(query?.range == NSRange(location: 23, length: address.utf16.count))
+    }
+
     /// Typing `@al` asks the source off the main actor and shows its matches; Return accepts the first as a pill
     /// followed by a space and sends nothing.
     @Test func memberSuggestionIsAcceptedAsAPill() async {
@@ -69,6 +83,45 @@ struct AutocompleteTests {
         #expect(fixture.controller.textView.document == RichDocument(blocks: [.paragraph([.text("hi "), .mention(.user(ComposerFixture.alice), [.text("Alice")]), .text(" ")])]))
         #expect(fixture.controller.textView.string == "hi \u{FFFC} ")
         #expect(fixture.sender.sent.isEmpty)
+    }
+
+    /// Keyboard selection of an invitee survives later directory matches for the same prefix.
+    @Test func roomMatchesRemainUsableWhileTheDirectoryIsLoading() async {
+        // Arrange
+        let gate = ClockFreeLatch()
+        let source = HeldDirectory(local: ListSuggestions(names: ["Alice", "Alfred"]), gate: gate)
+        let fixture = ComposerControllerFixture(suggestions: source)
+        fixture.type("@al")
+        await gate.untilHeld(atLeast: 1)
+        let local = fixture.controller.suggestions.map(\.title)
+
+        // Act
+        fixture.controller.composer(fixture.controller.textView, popupCommand: .next)
+        gate.open()
+        await fixture.controller.autocompleteSettled()
+        let all = fixture.controller.suggestions.map(\.title)
+        fixture.pressReturn()
+
+        // Assert
+        #expect(local == ["Alice", "Alfred"] && all == ["Alice", "Alfred", "Alba"])
+        #expect(fixture.controller.textView.document == RichDocument(blocks: [
+            .paragraph([.mention(.user(try! UserId("@alfred:example.org")), [.text("Alfred")]), .text(" ")])
+        ]))
+    }
+
+    /// A slow account directory alongside immediately available room members.
+    private struct HeldDirectory: MemberDirectorySuggestions {
+        let local: ListSuggestions
+        let gate: ClockFreeLatch
+
+        @concurrent func suggestions(for query: AutocompleteQuery, limit: Int) async -> [AutocompleteSuggestion] {
+            await local.suggestions(for: query, limit: limit)
+        }
+
+        @concurrent func directorySuggestions(for text: String, after local: [AutocompleteSuggestion], limit: Int) async -> [AutocompleteSuggestion] {
+            await gate.pass()
+            return [AutocompleteSuggestion(title: "Alba", insertion: .text("Alba"))]
+        }
     }
 
     /// The suggestion at `row` of `fixture`'s popup, as VoiceOver reaches it: the cell of the row.

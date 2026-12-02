@@ -2,6 +2,7 @@ package import FabricCore
 internal import FabricJSON
 internal import Foundation
 internal import FabricProtocol
+package import FabricSearch
 package import FabricStore
 internal import FabricSync
 internal import os
@@ -9,7 +10,7 @@ internal import os
 /// What the composer's `@` and `#` completions offer (ES 1.8.6 rule 4; `mentions.md` 57 to 77; R027), read from DC's
 /// member, timeline and room-state rows of the account's store: no index of its own.
 ///
-/// - `@` offers the shown room's joined members, the account's own user left out (a self-mention notifies no one,
+/// - `@` offers the shown room's joined and invited members, the account's own user left out (a self-mention notifies no one,
 ///   `mentions.md` 34 to 36). A member matches when its room name (DC's disambiguated name), its user ID or its user
 ///   ID's localpart starts with the typed text, or a word of its name or localpart does, ignoring case and
 ///   diacritics; the server name's words never match alone, or every member of a server would match its first
@@ -34,7 +35,7 @@ nonisolated package struct MentionCandidates: Sendable {
     /// The account's readers.
     private let readers: ReaderPool
     /// The account's own user.
-    private let own: UserId
+    package let own: UserId
 
     /// Candidates of the account whose store `readers` read and whose user is `own`.
     package init(readers: ReaderPool, own: UserId) {
@@ -42,7 +43,7 @@ nonisolated package struct MentionCandidates: Sendable {
         self.own = own
     }
 
-    /// The joined members of `room` matching `text`, recent speakers first, at most `limit` (and `MentionCandidates.limit`).
+    /// The joined and invited members of `room` matching `text`, recent speakers first, at most `limit` (and `MentionCandidates.limit`).
     package func members(of room: RoomId, matching text: String, limit: Int) async -> [MemberCandidate] {
         let own = own
         let count = min(max(limit, 0), Self.limit)
@@ -93,7 +94,7 @@ nonisolated package struct MentionCandidates: Sendable {
             return []
         }
         let typed = fold(text)
-        let matching = try snapshot.query(MentionMemberQuery.joined, nid.value).compactMap { row -> MemberCandidate? in
+        let matching = try snapshot.query(MentionMemberQuery.eligible, nid.value).compactMap { row -> MemberCandidate? in
             guard row.user != own else {
                 return nil
             }
@@ -169,6 +170,13 @@ nonisolated package struct MemberCandidate: Sendable, Hashable {
     package let name: String
 }
 
+extension MemberCandidate {
+    /// Uses the directory display name for the pill while preserving the canonical user for the mention.
+    nonisolated package init(directoryResult: PersonResult) {
+        self.init(user: directoryResult.user, name: directoryResult.displayName?.revealForDisplay() ?? directoryResult.user.rawValue)
+    }
+}
+
 /// A room a room-link completion offers.
 nonisolated package struct RoomCandidate: Sendable, Hashable {
     /// The room.
@@ -177,10 +185,10 @@ nonisolated package struct RoomCandidate: Sendable, Hashable {
     package let alias: RoomAlias
 }
 
-/// The joined members of a room with their names (DC 9.3's `room_member` and `member_display`).
+/// The joined and invited members of a room with their names (DC 9.3's `room_member` and `member_display`).
 nonisolated enum MentionMemberQuery: StoreQuery {
-    /// Every joined member of one room.
-    case joined
+    /// Every joined or invited member of one room.
+    case eligible
 
     /// The room integer.
     typealias Bindings = Int64
@@ -193,7 +201,7 @@ nonisolated enum MentionMemberQuery: StoreQuery {
         SELECT m.user_id, m.display_name, d.name
         FROM room_member AS m
         LEFT JOIN member_display AS d ON d.room_nid = m.room_nid AND d.user_nid = m.user_nid
-        WHERE m.room_nid = ?1 AND m.membership = 1
+        WHERE m.room_nid = ?1 AND m.membership IN (1, 2)
         """
     }
 
@@ -203,7 +211,7 @@ nonisolated enum MentionMemberQuery: StoreQuery {
     var heat: StatementHeat { .ordinary }
 }
 
-/// One joined member.
+/// A person with active or pending membership.
 nonisolated struct MentionMemberRow: SQLRowDecodable, Sendable {
     /// The member.
     let user: UserId
