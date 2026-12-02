@@ -95,6 +95,9 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     private weak var window: NSWindow?
     /// Follows the window's first responder.
     private var responderObservation: NSKeyValueObservation?
+    /// Resolver failures belong to the submitted expression, never to a newer draft.
+    private var unresolvedQuery = ""
+    private var unresolvedFilters: [SearchUnresolvedFilter] = []
     /// AppKit restarts the field editor while the band changes the field's style or size.
     private var placingPanel = false
     /// Follows the window's size, which the panel and the field's row are placed by again.
@@ -126,10 +129,15 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             }
             let badDates = includesDate ? self?.driver.feeds.reader.read(text, caret: 0).unreadableDateRanges ?? [] : []
             return clauses.compactMap { clause in
-                guard case .filter(let modifier, _) = clause.kind else {
+                guard case .filter(let modifier, let value) = clause.kind else {
                     return nil
                 }
                 let range = NSRange(clause.range, in: text)
+                if let self, text == self.unresolvedQuery, self.unresolvedFilters.contains(where: {
+                    $0.modifier == modifier && ($0.value == value || $0.value == "\"\(value)\"")
+                }) {
+                    return SearchFieldToken(range: range, kind: .notFound)
+                }
                 let kind: SearchFieldTokenKind
                 switch modifier.rawValue {
                 case "in": kind = .conversation
@@ -222,6 +230,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         onMessage = { _ in }
         onOpenProfile = { _ in }
         driver.forgetAccount()
+        showUnresolved([], in: "")
         people?.clear()
         people = nil
         directAnswers = [:]
@@ -237,6 +246,14 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         driver.showQuery(text)
     }
 
+    /// Draws the submitted expression's unresolved clauses without touching its text, selection or undo history.
+    package func showUnresolved(_ filters: [SearchUnresolvedFilter], in query: String) {
+        guard query != unresolvedQuery || filters != unresolvedFilters else { return }
+        unresolvedQuery = query
+        unresolvedFilters = filters
+        field.refreshTokens()
+    }
+
     /// Another destination won while the field had the keyboard and its suggestions were open, unsubmitted: the
     /// keyboard leaves the field, which closes the panel as any focus change does, and the typed text stays (C-366).
     package func giveWay() {
@@ -250,6 +267,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
 
     /// Clears the query and closes the panel.
     package func clear() {
+        showUnresolved([], in: "")
         people?.clear()
         driver.resetConversationBadges()
         field.stringValue = ""

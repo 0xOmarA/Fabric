@@ -59,6 +59,9 @@ extension MainWindowController {
         model.textChanged = { [weak self] text in
             self?.searchField.show(text: text)
         }
+        page.unresolvedChanged = { [weak self] query, filters in
+            self?.searchField.showUnresolved(filters, in: query)
+        }
         page.opened = { [weak self] result in
             self?.openSearchResult(Self.destination(of: result, account: account))
         }

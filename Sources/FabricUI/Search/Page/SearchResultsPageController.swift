@@ -34,6 +34,8 @@ package final class SearchResultsPageController: NSViewController {
     package var committed: (SearchMessageResult) -> Void = { _ in }
     /// Escape on the page.
     package var escaped: () -> Void = {}
+    /// The submitted query and the clauses the resolver could not identify.
+    package var unresolvedChanged: (String, [SearchUnresolvedFilter]) -> Void = { _, _ in }
     /// Opens a conversation chosen in the menu of Show Conversations.
     package var openedConversation: (RoomId) -> Void = { _ in }
     /// Asks the window's sheet for the first and the last day to search, starting on the days given, and hands on the
@@ -388,13 +390,16 @@ package final class SearchResultsPageController: NSViewController {
         sortButton.isHidden = !showsSort
         switch state {
         case .loading, .idle:
+            unresolvedChanged(text.text, [])
             countLine.stringValue = L10n.searchPageSearching()
             spinner.isHidden = false
         case .shown(let shown):
+            unresolvedChanged(shown.request.text, shown.page.unresolved)
             countLine.stringValue = SearchPageWords.count(shown.resultCount, locale: locale)
             spinner.isHidden = true
             announceCount(of: shown)
         case .failed:
+            unresolvedChanged(text.text, [])
             countLine.stringValue = ""
             spinner.isHidden = true
         }
