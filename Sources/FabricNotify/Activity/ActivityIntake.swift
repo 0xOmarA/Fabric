@@ -231,7 +231,7 @@ struct ActivityIntake {
         }
         guard !preservesEditedMention,
             let evaluation = try LedgerEvaluation.evaluate(stored, roomId: context.id, sender: sender, account: account, roomFacts: context.facts,
-                                                             plaintext: configuration.plaintext, ownUser: configuration.account, in: txn),
+                                                             plaintext: configuration.plaintext, ownUser: configuration.account, forActivity: true, in: txn),
             case .notify(let presentation) = evaluation.push, presentation.highlight == .highlight
         else { return reasons }
         switch presentation.rule.rawValue {

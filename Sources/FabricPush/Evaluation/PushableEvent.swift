@@ -19,6 +19,8 @@ package struct PushableEvent: Sendable {
     package let sender: UserId
     /// Which JSON the conditions read.
     package let form: PushableForm
+    /// A surface may evaluate the authored words without applying its rule to quoted fallback text.
+    private var bodyOverride: JSONView?
 
     /// An event evaluated as received: an unencrypted timeline or state event, or a stripped state event of
     /// `invite_state` (the user's own invite, `.m.rule.invite_for_me`).
@@ -57,7 +59,15 @@ package struct PushableEvent: Sendable {
         guard !path.isExactly(["room_id"]) else {
             return .identifier(room.rawValue)
         }
+        if let bodyOverride, path.isExactly(["content", "body"]) { return .value(bodyOverride) }
         return path.value(in: root(for: path)).map(EventProperty.value) ?? .absent
+    }
+
+    /// Replaces just the text matched by content rules. Sender, relation and all other event facts remain authoritative.
+    package func overridingBody(with body: JSONView) -> Self {
+        var event = self
+        event.bodyOverride = body
+        return event
     }
 
     /// The event type as evaluated (`m.room.encrypted` for an undecryptable event).

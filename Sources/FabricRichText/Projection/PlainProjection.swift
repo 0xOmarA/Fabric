@@ -23,6 +23,13 @@ package enum PlainProjection {
     /// The most grapheme clusters a preview holds.
     package static let previewLimit = 200
 
+    /// The authored words used for Activity's legacy mention and keyword decisions. Rich quote and code block content
+    /// cannot address a person on behalf of the sender. Matrix reply fallbacks have already been stripped on parsing.
+    package static func attentionText(of document: RichDocument) -> UserText {
+        let renderer = LineRenderer(purpose: .searchIndex, names: NoMentionNames(), maths: .source, ignoresQuotedMaterial: true)
+        return UserText(renderer.lines(of: document.blocks).joined(separator: "\n"))
+    }
+
     /// The text of `document` for `purpose`, naming pills through `names`, every formula read as `maths` says (its
     /// LaTeX source unless the caller knows which formulas are drawn).
     package static func text(
@@ -91,6 +98,8 @@ private struct LineRenderer<Names: MentionNameLookup> {
     let names: Names
     /// How formulas read.
     let maths: ProjectedMaths
+    /// Activity's legacy attention rules consider only authored prose.
+    var ignoresQuotedMaterial = false
 
     /// The lines of `blocks`; export separates blocks with a blank line.
     func lines(of blocks: [RichBlock]) -> [String] {
@@ -106,6 +115,7 @@ private struct LineRenderer<Names: MentionNameLookup> {
         case .paragraph(let content), .heading(_, let content):
             return split(text(of: content))
         case .quote(let blocks):
+            if ignoresQuotedMaterial { return [] }
             let inner = lines(of: blocks)
             return switch purpose {
             case .export, .outgoingBody: inner.map { $0.isEmpty ? ">" : "> " + $0 }
@@ -113,6 +123,7 @@ private struct LineRenderer<Names: MentionNameLookup> {
             case .notification, .preview, .searchIndex, .searchResult: inner
             }
         case .codeBlock(let language, let code):
+            if ignoresQuotedMaterial { return [] }
             let codeLines = split(code.revealForDisplay())
             return switch purpose {
             case .export, .outgoingBody: ["```" + Self.fenceLabel(language)] + codeLines + ["```"]

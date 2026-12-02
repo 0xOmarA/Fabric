@@ -1,6 +1,8 @@
 internal import FabricCore
 internal import FabricJSON
+internal import FabricProtocol
 internal import FabricPush
+internal import FabricRichText
 internal import FabricStore
 internal import FabricSync
 
@@ -23,7 +25,7 @@ struct LedgerEvaluation {
     /// Evaluates `event` of `room` (`roomId`), or `nil` when its stored bytes do not parse.
     static func evaluate(
         _ event: StoredEvent, roomId: RoomId, sender: UserId, account: AccountPushFacts, roomFacts: RoomPushFacts,
-        plaintext: any RelationPlaintextSource, ownUser: UserId, in txn: borrowing WriteTransaction
+        plaintext: any RelationPlaintextSource, ownUser: UserId, forActivity: Bool = false, in txn: borrowing WriteTransaction
     ) throws(StoreFailure) -> LedgerEvaluation? {
         guard let envelope = event.envelope else {
             return nil
@@ -33,10 +35,23 @@ struct LedgerEvaluation {
             return nil
         }
         let state: EventRedactionState = event.redaction == .redacted ? .redacted : .intact
+        let pushable = forActivity ? activityText(of: read) : read.pushable
         let notability = Notability.classify(
-            read.pushable, state: state, rules: account.rules, context: roomFacts.context(sender: sender), ignored: account.ignored)
+            pushable, state: state, rules: account.rules, context: roomFacts.context(sender: sender), ignored: account.ignored)
         let role = Self.role(type: read.type, content: read.content?.root, ownUser: ownUser, serverNotices: roomFacts.serverNotices)
         return LedgerEvaluation(form: read.form, push: notability.push, role: role, type: read.type, content: read.content)
+    }
+
+    /// Activity evaluates legacy content rules against the message's authored text. Normal delivery retains the
+    /// original wire body and every rule still sees the same authoritative sender, relation and routing facts.
+    private static func activityText(of read: ReadableEvent) -> PushableEvent {
+        guard read.type == "m.room.message", let content = read.content?.root,
+            content["format"] != nil || content["m.relates_to"]?["m.in_reply_to"] != nil,
+            let message = try? RoomMessageContent(json: content)
+        else { return read.pushable }
+        let text = PlainProjection.attentionText(of: RichContent.document(for: message))
+        guard let body = try? JSONDocument.parse(text.storedJSON().encoded()).root else { return read.pushable }
+        return read.pushable.overridingBody(with: body)
     }
 
     /// The decision the presentation uses: a determined decision as it is, an undetermined one by its provisional
