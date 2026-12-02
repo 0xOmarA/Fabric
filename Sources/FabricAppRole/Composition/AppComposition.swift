@@ -218,6 +218,10 @@ package final class AppComposition {
     /// AppKit has finished launching the app (`applicationDidFinishLaunching`): a suite copy's window goes on screen now.
     package func launchEnded() {
         window?.orderInAtLaunchEnd()
+        if !ordersWindowAtLaunchEnd, updateRehearsal == nil, case .onScreen = parts.presentation,
+            let main = window?.window, main.isVisible, !NSApplication.shared.isHidden {
+            parts.activator.activateForDestination()
+        }
     }
 
     /// Composes the process over `system`, draws the first frame from the store, then runs the runtime until the app

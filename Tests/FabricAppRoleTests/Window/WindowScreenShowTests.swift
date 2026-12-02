@@ -129,6 +129,30 @@ struct WindowScreenShowTests {
         return controller
     }
 
+    /// A normal visible launch asks the workspace to activate. Suite launches leave the desktop focus alone.
+    @Test(arguments: [false, true]) func visibleLaunchActivationRespectsLaunchIntent(isSuite: Bool) throws {
+        // Arrange
+        let scene = try AppScene()
+        scene.parts.presentation = .onScreen
+        scene.parts.screen = Self.farPlacement()
+        let composition = scene.composition()
+        composition.ordersWindowAtLaunchEnd = true
+        let controller = composition.prepareWindow()
+        let shown = Self.recorder()
+        controller.window = shown
+        shown.saysOnScreen = true
+
+
+        // Act
+        composition.ordersWindowAtLaunchEnd = isSuite
+        composition.launchEnded()
+
+
+        // Assert
+        #expect(shown.orderedBy == ["makeKeyAndOrderFront"])
+        #expect(scene.activations.count == (isSuite ? 0 : 1))
+    }
+
     /// A form or the verification window the account's scope opens (`AccountUIScope.open(_:as:closed:)`) is centred
     /// where AppKit centres it, then moved to the built-in display, before it is ordered front.
     @Test func windowTheAccountsScopeOpensIsCentredOnTheBuiltInDisplayBeforeItShows() {

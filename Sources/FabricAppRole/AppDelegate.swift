@@ -82,6 +82,11 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVali
         }
     }
 
+    /// Flushes the final normal frame even when the person quits immediately after a move or resize.
+    package func applicationWillTerminate(_ notification: Notification) {
+        if let window = composition.window?.window { MainWindowPlacement.save(window) }
+    }
+
     /// URLs opened with the app: `x-fabric-open:` activations go to the activation queue.
     package func application(_ application: NSApplication, open urls: [URL]) {
         autoreleasepool {

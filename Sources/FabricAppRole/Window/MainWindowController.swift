@@ -445,13 +445,8 @@ package final class MainWindowController: NSWindowController {
         // The Window menu's own Fabric item brings this window forward; AppKit's list of open windows would name it a
         // second time, as "Fabric" or as its conversation (N28M-22).
         window.isExcludedFromWindowsMenu = true
-        window.setFrameAutosaveName(Self.frameAutosaveName)
         let content = NSView(frame: NSRect(origin: .zero, size: Self.initialSize))
         window.contentView = content
-        // On the display the run asks for from the start, shown or not: a window kept off screen, or one a composition
-        // never presents, still has fields that take text, and what the system attaches to the window for them (the
-        // text input bubble beside the insertion point) opens where AppKit believes the window is (2026-11-13).
-        parts.screen.place(window)
         scheduler = FrameScheduler(source: parts.frames.makeSource(for: window))
         let forwarder = attention
         publisher = AttentionPublisher(scheduler: scheduler, clock: parts.clock, sink: forwarder, reading: parts.attention)
@@ -530,7 +525,12 @@ package final class MainWindowController: NSWindowController {
         window.toolbar = toolbar.toolbar
         window.toolbarContent = toolbar.band
         toolbar.window = window
+        shouldCascadeWindows = false
         window.setContentSize(Self.initialSize)
+        if case .onScreen = parts.presentation, !parts.screen.isRequested {
+            MainWindowPlacement.restore(window)
+        }
+        parts.screen.place(window)
         header.options = parts.displayOptions
         conversationCard.slots.fill(.header, with: ViewSlotController(content: header))
         timeline.firstRowsShown = { [weak self] in
