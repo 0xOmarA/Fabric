@@ -93,12 +93,7 @@ package final class LeaseSyncPageSource: SyncPageSource {
 
     /// Asks the board of the current lease again for each room.
     package func retry(_ rooms: [RoomId]) async {
-        guard let board = await owner.runtime()?.historySync else {
-            return
-        }
-        for room in rooms {
-            board.retry(room)
-        }
+        await owner.runtime()?.retryHistory(in: rooms)
     }
 
     /// The page's overview of the sync's `progress`, each conversation named by `names` (its room ID where the store has

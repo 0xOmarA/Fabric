@@ -99,7 +99,7 @@ package struct PageExchange: Sendable {
         let now = self.now
         _ = try await writer.write(.pagination(.random(), .visibleGap(room)), context: CommitContext(attention: .none, now: now, receivedAt: now)) {
             txn throws(StoreFailure) in
-            guard try GapTargets.read(gap, in: txn) != nil else {
+            guard try GapTargets.read(gap, in: txn)?.record.fill == .unavailable else {
                 return
             }
             try GapTargets.reset(gap, room: room, in: &txn)

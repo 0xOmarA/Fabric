@@ -280,6 +280,16 @@ package actor PaginationController {
         threadRetries[gap] = nil
     }
 
+    /// Reopens only a conversation's newest unavailable main gap when its Settings row is retried.
+    package func retryUnavailableHistory(in room: RoomId) async throws(StoreFailure) {
+        let gap = try await readers.read { snapshot throws(StoreFailure) -> GapID? in
+            guard let target = try GapTargets.newestInMain(of: room, in: snapshot),
+                  target.record.fill == .unavailable, target.record.cause != .eviction else { return nil }
+            return target.gap
+        }.value
+        if let gap { try await resetUnavailable(gap) }
+    }
+
     /// The user's retry of a gap shown as "history unavailable here": the gap is `idle` with no attempts again
     /// (DC 7.4), and its retry instant is forgotten.
     package func resetUnavailable(_ gap: GapID) async throws(StoreFailure) {

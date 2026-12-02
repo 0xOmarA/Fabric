@@ -56,3 +56,55 @@ def denied(t):
 def undecided(t):
     app = first_login(t, 12, "notDetermined", "lowPower")
     check_health(t, app, "lowPower", "notDetermined")
+
+
+@kit.row("UX39", "Failed sync conversations expose their full names and Retry affects only the specified failures", unlocked=True)
+def retry_scopes(t):
+    from rows_activity_inbox import fixture_database
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    prefix = "Planning and delivery for all regional greenhouse operations in the "
+    failed = {}
+    for name in [prefix + "North", prefix + "South"] + [f"Queued {n:02}" for n in range(10)]:
+        room = bob.create_room(name, invite=[alice.user_id])
+        alice.join(room)
+        for n in range(55):
+            bob.send_text(room, f"Previously sent note {n}")
+        if name.startswith(prefix):
+            failed[room] = name
+    env = {"FABRIC_SUITE_HISTORY_FETCH": "on", "FABRIC_SUITE_HISTORY_RESOURCE": "lowPower"}
+    app = t.launch(agent=False, extra_env=env)
+    steps.sign_in(t, app, server, alice)
+    steps.wait_listed(t, app, "Queued 09")
+    app.quit()
+    # The paused scheduler cannot race the prepared durable 'three pages without progress' state.
+    select = ("select r.room_id, g.gap_id, g.fill from timeline_gap g join timeline_sequence s using(sequence_id) "
+              "join room_ref r using(room_nid) where s.role=1 order by r.room_id")
+    with fixture_database(t, "store.sqlite") as db:
+        records = db.execute(select).fetchall()
+        t.check(len({r[0] for r in records}) == 12, "all twelve real conversations have open gaps")
+        for room, gap, _ in records:
+            if room in failed:
+                db.execute("update timeline_gap set fill=3,attempts=3 where gap_id=?", (gap,))
+    app = t.launch(agent=False, extra_env=env)
+    app.menu("Fabric/Settings…")
+    steps.select_settings_row(t, app, "Sync")
+    retry = "role=AXButton;exact=Retry failed conversations"
+    app.wait_for("two failed rooms", 15, role="AXButton", exact="Retry failed conversations")
+    for name in failed.values():
+        t.check(name in app.ax("audit", backend="outside").stdout, "the full canonical room title is available: " + name)
+    capture(app, "sync-two-long-failures")
+    def failures():
+        with fixture_database(t, "store.sqlite") as db:
+            return {room for room, _, fill in db.execute(select) if fill == 3}
+    app.press("role=AXButton;exact=Try Again")
+    t.wait("only that row's persisted failure was reopened", lambda: len(failures()) == 1, 15)
+    capture(app, "sync-one-failure-ten-queued")
+    app.press(retry)
+    t.wait("retry failed conversations reopened the last failed gap", lambda: not failures(), 15)
+    with fixture_database(t, "store.sqlite") as db:
+        after = db.execute(select).fetchall()
+    t.check([r for r in records if r[0] not in failed] == [r for r in after if r[0] not in failed],
+            "all ten previously queued gaps retained their IDs and states")
+    t.wait("the failed group and its retry disappear", lambda: not app.find(role="AXButton", exact="Retry failed conversations", quick=True), 15)
+    capture(app, "sync-after-scoped-retry")

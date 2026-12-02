@@ -1,11 +1,26 @@
 internal import FabricAPI
-internal import FabricCore
+package import FabricCore
 internal import FabricE2EE
 internal import FabricStore
 internal import FabricSync
 internal import FabricWork
 
 extension AccountRuntime {
+    /// Settings retries both kinds of stop: the persisted no-progress gap and the scheduler's account-local failure.
+    package nonisolated func retryHistory(in rooms: [RoomId]) async {
+        guard case .current(let controller) = leaseScoped(PaginationController.self, build: {
+            paginationController(sender: environment.network.sender, time: environment.time)
+        }) else { return }
+        for room in rooms {
+            do {
+                try await controller.retryUnavailableHistory(in: room)
+                historySync.retry(room)
+            } catch {
+                Log.search.error("could not reopen a failed history gap: \(cases: error)")
+            }
+        }
+    }
+
     /// The lease's history sync (`HistoryFetch`), app only: the lease's own `PaginationController` (the one the window's
     /// timelines use, so the two never page a room at once), this Mac's power, the free space of the account's volume, the
     /// connection's cost, the lease's progress board, and the account's commands for member lists.
