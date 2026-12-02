@@ -106,7 +106,8 @@ struct InvitationBarRenders {
                 let key = try RenderKey(surface: "s15", state: "invitation-recovery-long", appearance: appearance, size: size)
                 outputs.append(try WindowRenderer.render(native, RenderRequest(key: key), into: folder))
                 let bar = try #require(window.pane.standingBar)
-                placedBelow = placedBelow && !bar.declineButton.isHidden && bar.declineButton.frame.minY >= bar.line.frame.maxY
+                placedBelow = placedBelow && bar.line.maximumNumberOfLines == 0 && !bar.declineButton.isHidden
+                    && bar.declineButton.frame.minY >= bar.line.frame.maxY
             }
             return (outputs, placedBelow)
         }

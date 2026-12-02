@@ -243,7 +243,8 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
         } else {
             glyph = content.pending ? FabricSymbol.image(SymbolUse(.clock, RoomStatusStrip.pendingMarkSize)) : nil
         }
-        showCaption(text, styled: invitation?.attributed(), expands: invitation?.hasNotes == true, actions: controls,
+        let wrapsGuidance = invitation?.hasNotes == true || content.buttons.contains(.decline)
+        showCaption(text, styled: invitation?.attributed(), expands: wrapsGuidance, actions: controls,
                     glyph: glyph, actionsEnabled: !isAccepting, refusal: content.refusal || warning != nil)
     }
 
