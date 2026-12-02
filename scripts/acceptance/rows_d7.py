@@ -134,7 +134,7 @@ def build(a):
     """Secret storage under a new recovery key holding the given cross-signing seeds and a new backup's key; the backup
     signed by the master key; the given Megolm sessions uploaded into it, encrypted to its public key."""
     d = driver(a)
-    storage = d.cmd_new_secret_storage_key({})
+    storage = d.cmd_new_passphrase_key({"passphrase": a["passphrase"]}) if "passphrase" in a else d.cmd_new_secret_storage_key({})
     d.cmd_describe_key(storage)
     for name, seed in a["seeds"].items():
         d.cmd_store_secret({"name": name, "key_id": storage["key_id"], "key": storage["key"], "secret": seed})

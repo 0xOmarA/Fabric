@@ -3046,7 +3046,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// First run's recovery key page: its title, after Use Recovery Key on Verify This Mac.
     case firstRunRecoveryTitle
 
-    /// First run's recovery key page: what to type, what a recovery key looks like and where it came from, and what an exported keys file is (the owner brought one here, 2026-11-13). Also Settings' Enter Recovery Key sheet.
+    /// Instruction for the recovery field in first run and Settings. File import advice appears when someone enters an exported file.
     case firstRunRecoveryBody
 
     /// Under a recovery key field, after an exported keys file was pasted or typed into it: it is not a recovery key, and where it goes.
@@ -8667,6 +8667,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Retries only the conversations whose downloads failed.
     case syncRetryFailed
 
+    /// The button that copies the temporary sign-in code currently displayed.
+    case signInCodeCopy
+
     /// The source inspector copies the underlying event exactly as received.
     case sourceCopyOriginal
 
@@ -13046,7 +13049,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .firstRunRecoveryBody:
             return L10nTemplate(segments: [
-                .literal("Your recovery key is 48 characters in groups of four, shown when recovery was set up on another device (in Element: Recovery or Security Key). You can type the passphrase chosen for it instead. An exported keys file is something else: import it in Settings › Privacy & security › Import Keys."),
+                .literal("Enter your 48-character recovery key or the passphrase you chose for it. Element may call it a Security Key."),
             ])
         case .recoveryEntryExportedKeys:
             return L10nTemplate(segments: [
@@ -21194,6 +21197,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .syncRetryFailed:
             return L10nTemplate(segments: [
                 .literal("Retry failed conversations"),
+            ])
+        case .signInCodeCopy:
+            return L10nTemplate(segments: [
+                .literal("Copy sign-in code"),
             ])
         case .sourceCopyOriginal:
             return L10nTemplate(segments: [
@@ -30083,7 +30090,7 @@ package enum L10n {
         resolver.render(.firstRunRecoveryTitle, arguments: [])
     }
 
-    /// First run's recovery key page: what to type, what a recovery key looks like and where it came from, and what an exported keys file is (the owner brought one here, 2026-11-13). Also Settings' Enter Recovery Key sheet.
+    /// Instruction for the recovery field in first run and Settings. File import advice appears when someone enters an exported file.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -45548,6 +45555,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func syncRetryFailed(resolver: L10nResolver = .main) -> String {
         resolver.render(.syncRetryFailed, arguments: [])
+    }
+
+    /// The button that copies the temporary sign-in code currently displayed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func signInCodeCopy(resolver: L10nResolver = .main) -> String {
+        resolver.render(.signInCodeCopy, arguments: [])
     }
 
     /// The source inspector copies the underlying event exactly as received.

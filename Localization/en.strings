@@ -3223,8 +3223,8 @@
 /* First run's recovery key page: its title, after Use Recovery Key on Verify This Mac. */
 "firstRunRecoveryTitle" = "Enter your recovery key";
 
-/* First run's recovery key page: what to type, what a recovery key looks like and where it came from, and what an exported keys file is (the owner brought one here, 2026-11-13). Also Settings' Enter Recovery Key sheet. */
-"firstRunRecoveryBody" = "Your recovery key is 48 characters in groups of four, shown when recovery was set up on another device (in Element: Recovery or Security Key). You can type the passphrase chosen for it instead. An exported keys file is something else: import it in Settings › Privacy & security › Import Keys.";
+/* Instruction for the recovery field in first run and Settings. File import advice appears when someone enters an exported file. */
+"firstRunRecoveryBody" = "Enter your 48-character recovery key or the passphrase you chose for it. Element may call it a Security Key.";
 
 /* Under a recovery key field, after an exported keys file was pasted or typed into it: it is not a recovery key, and where it goes. */
 "recoveryEntryExportedKeys" = "This is an exported keys file, not a recovery key. To read your older messages, import it in Settings › Privacy & security › Import Keys with the passphrase you chose when you exported it.";
@@ -9147,6 +9147,9 @@
 
 /* Retries only the conversations whose downloads failed. */
 "syncRetryFailed" = "Retry failed conversations";
+
+/* The button that copies the temporary sign-in code currently displayed. */
+"signInCodeCopy" = "Copy sign-in code";
 
 /* The source inspector copies the underlying event exactly as received. */
 "sourceCopyOriginal" = "Copy Original";

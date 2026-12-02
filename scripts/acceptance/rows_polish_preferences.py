@@ -156,3 +156,75 @@ def guest_settings(t):
     target = t.wait("the enabled containing row carries its reason", row, 15)
     app.ax("focus", f"path={target['path']}")
     capture(app, "guest-privacy-restriction")
+
+
+@kit.row("UX57", "The focused sign-in code action names its purpose without reading the secret", unlocked=True)
+def named_sign_in_code(t):
+    from rows_b23 import CapabilityProxy
+
+    def advertise(answer):
+        return {**answer, "capabilities": {**answer.get("capabilities", {}), "m.get_login_token": {"enabled": True}}}
+
+    class TokenCapable(CapabilityProxy):
+        REWRITES = [(f"/_matrix/client/{v}/capabilities", advertise) for v in ("v3", "r0")]
+
+    server = t.server()
+    alice = server.register("alice")
+    alice.create_room("Garden")
+    proxy = TokenCapable(t.instance.port_base + 7, server.url)
+    try:
+        app = t.launch(agent=False, attention="attended")
+        steps.sign_in(t, app, proxy, alice)
+        app.menu("Fabric/Settings…")
+        steps.select_settings_row(t, app, "alice")
+        app.press("role=AXButton;exact=Devices")
+        app.press("role=AXButton;exact=Get Sign-In Code…")
+        def challenge():
+            return app.find(subrole="AXSecureTextField") or app.find(role="AXButton", exact="Copy sign-in code")
+        current = t.wait("the issuer response", challenge, 15)
+        if current["subrole"] == "AXSecureTextField":
+            t.check(app.ax("set", "subrole=AXSecureTextField", alice.password, check=False).returncode == 0, "the isolated device answered its password challenge")
+            buttons = [kit.name_of(n) for n in app.tree(32) if n["role"] == "AXButton" and n.get("enabled")]
+            t.note("Authentication commands: " + ", ".join(buttons[-20:]))
+            action = next(name for name in ("Confirm", "Continue", "Sign In", "Authenticate", "Verify") if name in buttons)
+            app.press("role=AXButton;exact=" + action)
+        copy = app.wait_for("the one-time code copy command", 15, role="AXButton", exact="Copy sign-in code")
+        app.ax("focus", "path=" + copy["path"])
+        t.check(kit.name_of(copy) == "Copy sign-in code", "the focused command names only the action")
+        capture(app, "copy-sign-in-code")
+    finally:
+        proxy.close()
+
+
+@kit.row("UX58", "First run explains recovery keys and passphrases and names the import route only for a key export", unlocked=True)
+def recovery_instructions(t):
+    from rows_d5 import published_device_signed
+    from rows_d7 import NioHost, Oracle
+    server = t.server()
+    alice = server.register("alice")
+    oracle = Oracle(t)
+    phone = NioHost(t).open(alice, "garden phone")
+    identity = phone.call("ext_ei_verify_identity", password=alice.password)
+    phrase = "Peas climb the garden fence in June"
+    backup = oracle.call("build", base=server.url, user_id=alice.user_id, token=alice.token, password=alice.password,
+                         seeds=identity["seeds"], sessions=[], passphrase=phrase)
+    for case, value in (("key", backup["recovery_key"]), ("passphrase", phrase)):
+        if case == "passphrase": t.new_root()
+        app = t.launch(agent=False, attention="attended")
+        device = steps.sign_in(t, app, server, alice, keep_first_run=True)
+        app.press("role=AXButton;exact=Use Recovery Key")
+        app.wait_for("the key and passphrase instruction", 12, label="Enter your 48-character recovery key or the passphrase")
+        field = "subrole=AXSecureTextField"
+        if case == "key":
+            capture(app, "first-run-recovery-instruction")
+            exported = "-----BEGIN MEGOLM SESSION DATA-----\n" + "A" * 5000 + "\n-----END MEGOLM SESSION DATA-----"
+            app.ax("set", field, exported, check=False)
+            t.wait("the local import explanation", lambda: any("exported keys file" in s and "Import Keys" in s for s in app.texts()), 12)
+            capture(app, "first-run-recovery-file-mismatch")
+        t.check(app.ax("set", field, value, check=False).returncode == 0, "the field accepts the dummy account's " + case)
+        app.press("role=AXButton;exact=Continue")
+        t.wait("this account signed the new Mac using its " + case,
+               lambda: published_device_signed(alice, device), 60)
+        t.wait("the verify page has advanced", lambda: not app.find(role="AXTextField", subrole="AXSecureTextField"), 15)
+        capture(app, "first-run-accepted-" + case)
+        app.quit()

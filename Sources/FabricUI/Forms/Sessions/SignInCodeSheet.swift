@@ -1,6 +1,7 @@
 internal import AppKit
 internal import FabricComponents
 internal import FabricPresentation
+internal import FabricStrings
 internal import Foundation
 package import SwiftUI
 
@@ -136,7 +137,7 @@ nonisolated package enum SignInCodeWords {
     /// The instruction under the one-time token.
     package static let instructions = "Use this code once to sign in on another device. Anyone with it can sign in as you."
     /// The local copy action.
-    package static let copy = "Copy"
+    package static var copy: String { L10n.signInCodeCopy() }
     /// The renewal action.
     package static let renew = "Get New Code"
     /// The expired code is no longer available.
