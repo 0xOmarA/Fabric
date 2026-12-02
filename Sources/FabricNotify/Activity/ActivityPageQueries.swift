@@ -64,6 +64,43 @@ enum ActivityMembersQuery: StoreQuery {
     }
 }
 
+/// Reads candidate membership in newest-first order, before the search predicate groups any row.
+enum ActivitySearchCandidates: StoreQuery {
+    /// All retained members allowed by the current account, view and temporary filters.
+    case all
+    /// The same filter as the ordinary Activity page.
+    typealias Bindings = ActivityFilterBindings
+    /// A member and the group it would join if its rendered content matches.
+    typealias Row = ActivitySearchCandidate
+    /// The Activity schema owner.
+    var module: SchemaModuleID { .notify }
+    /// Reads metadata only. Current searchable text resolves from each candidate's authorized source.
+    var sql: StaticString {
+        """
+        SELECT occurrence_id, room_nid, target_nid, actor_nid, root_nid, reasons & ?1, origin_ts, unread, reaction, group_key
+        FROM activity_visible
+        WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
+          AND cleared = ?3 AND (?4 = 0 OR unread = 1)
+          AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
+        ORDER BY origin_ts DESC, occurrence_id DESC
+        """
+    }
+}
+
+/// One occurrence eligible for local text matching.
+struct ActivitySearchCandidate: Sendable, SQLRowDecodable {
+    /// The canonical notification whose data can be searched.
+    let member: ActivityMember
+    /// The stable group ID.
+    let group: String
+
+    /// Decodes the same columns as a regular Activity member, followed by its group ID.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        member = try ActivityMember(row: row)
+        group = try row.text(9)
+    }
+}
+
 struct ActivityMember: Sendable, SQLRowDecodable {
     let id: String
     let room: RoomNid

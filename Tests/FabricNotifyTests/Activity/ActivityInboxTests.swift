@@ -142,6 +142,46 @@ struct ActivityInboxTests {
         #expect(after.badge == .none && after.groups.isEmpty && matching.isEmpty)
     }
 
+    /// A search can reach later pages and an older matching member of a group with a newer nonmatching preview.
+    @Test func retainedSearchFiltersMembersBeforeGroupingAndPagesMatchingRows() async throws {
+        // Arrange
+        let owner = try await LedgerFixture.make(projectsActivity: true)
+        let inbox = self.inbox(owner)
+        try await owner.createRoom(Self.release, members: [Self.ben, Self.ava])
+        let root = TestEvent.text("$search-thread", from: LedgerFixture.me, "Plans")
+        let needle = UserText("Café handoff")
+        let older = TestEvent.text("$search-older", from: Self.ben, "Café handoff", mentions: [LedgerFixture.me], thread: root.id)
+        var newer = TestEvent.text("$search-newer", from: Self.ava, "An unrelated follow-up", mentions: [LedgerFixture.me], thread: root.id)
+        newer.originTimestamp += 1
+        let matching = (0..<53).map { TestEvent.text("$search-\($0)", from: Self.ben, "Café handoff", mentions: [LedgerFixture.me]) }
+        let search: ActivitySearchPredicate = { $0.message == .text(needle) }
+        try await owner.sync(Self.release, [root, older, newer] + matching, origin: LedgerOrigins.live())
+
+        // Act
+        let all = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+        let first = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), matching: search, in: snapshot) }
+        var next = ActivityQuery()
+        let boundary: ActivityCursor = try #require(first.more)
+        next.after = boundary
+        let nextQuery = next
+        let second = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(nextQuery, matching: search, in: snapshot) }
+        let selection = try await owner.read { snapshot throws(StoreFailure) in try inbox.matching(ActivityQuery(), search: search, in: snapshot) }
+        try await owner.redact(Self.release, older.id)
+        let after = try await owner.read { snapshot throws(StoreFailure) in try inbox.matching(ActivityQuery(), search: search, in: snapshot) }
+
+        // Assert
+        let members = Set(matching.map(\.id.rawValue) + [older.id.rawValue])
+        #expect(all.groups.first?.preview.message == .text(UserText("An unrelated follow-up")))
+        #expect(first.badge == all.badge && first.tabs == all.tabs)
+        #expect(first.groups.count == 50 && first.matchingGroups == 54)
+        #expect(second.groups.count == 4 && second.matchingGroups == 54 && second.more == nil)
+        #expect(Set((first.groups + second.groups).flatMap(\.members)) == members)
+        #expect((first.groups + second.groups).contains { $0.members == [older.id.rawValue] })
+        #expect(Set(selection) == members)
+        #expect(Set(after) == members.subtracting([older.id.rawValue]))
+        await owner.release()
+    }
+
     private func inbox(_ owner: LedgerFixture) -> ActivityInbox {
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item")
         return ActivityInbox(account: LedgerFixture.account, user: LedgerFixture.me, plaintext: owner.plaintext, vocabulary: words)

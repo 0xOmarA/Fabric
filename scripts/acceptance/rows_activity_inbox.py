@@ -1,4 +1,4 @@
-"""Live Activity acceptance for the mixed attention sequence and Mentions while selected."""
+"""Live Activity acceptance for counts, triage, and retained inbox search."""
 
 import json
 import os
@@ -33,6 +33,10 @@ def activity_tile(app):
 
 def feed_rows(app):
     return [node for node in app.tree(30) if node.get("identifier", "").startswith("activity-row-")]
+
+
+def local_search_field(app):
+    return next((node for node in app.tree(30) if node.get("identifier") == "activity-search"), None)
 
 
 def feed_laid_out(app):
@@ -175,3 +179,78 @@ def activity_triage(t):
     t.wait("All to exclude the cleared occurrence", lambda: not includes(app, [text]), 15)
     t.check(feed_laid_out(app), "clearing leaves the Activity feed in its window")
     capture(app, "activity-all-after-clear")
+
+
+@kit.row("V963", "Activity searches beyond the first page and withdraws a redacted match", unlocked=True)
+def activity_retained_search(t):
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    room = bob.create_room("Release review", invite=[alice.user_id])
+    alice.join(room)
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    steps.wait_listed(t, app, "Release review")
+    rail = t.wait("Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={rail['path']}")
+    t.wait("Activity layout", lambda: feed_laid_out(app), 15)
+
+    def mention(body):
+        return send(bob, room, {"msgtype": "m.text", "body": body, "m.mentions": {"user_ids": [alice.user_id]}})
+
+    old = "Café handoff review"
+    old_event = mention(old)
+    t.wait("the original mention arriving live", lambda: includes(app, [old]), 15)
+    for start in range(0, 60, 10):
+        for index in range(start, start + 10):
+            mention(f"Newer review update {index:02d}")
+        t.wait("the latest batch arriving live", lambda: includes(app, [f"Newer review update {start + 9:02d}"]), 15)
+    t.wait("the newer mentions to fill the first page", lambda: includes(app, ["Newer review update 59"]), 45)
+    t.wait("the rail to report all 61 live mentions", lambda: "61" in kit.name_of(activity_tile(app)), 15)
+    press_tab(t, app, "DMs")
+    t.wait("the empty DMs tab", lambda: not feed_rows(app), 15)
+    press_tab(t, app, "Mentions")
+    t.wait("the first page of Mentions", lambda: len(feed_rows(app)) == 50 and includes(app, ["Newer review update 59"]), 15)
+    capture(app, "activity-search-before")
+    t.check(not includes(app, [old]), "the retained old mention begins outside the loaded page")
+
+    app.press("role=AXButton;exact=Search Activity")
+    field = t.wait("the Activity search field", lambda: local_search_field(app), 12)
+    app.set(f"path={field['path']}", "CAFE HANDOFF")
+    t.wait("the accent-insensitive older result", lambda: len(feed_rows(app)) == 1 and includes(app, [old]), 20)
+    t.check("61" in kit.name_of(activity_tile(app)), "local search leaves the account-wide unread count at 61")
+    capture(app, "activity-search-retained-result")
+
+    bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/redact/{matrix.quote(old_event)}/{uuid.uuid4().hex}", {})
+    t.wait("the redacted result to leave the search", lambda: not feed_rows(app), 20)
+    t.wait("the count to update after redaction", lambda: "60" in kit.name_of(activity_tile(app)), 12)
+    t.check(local_search_field(app) is not None, "redaction keeps the current search in view")
+    capture(app, "activity-search-after-redaction")
+
+
+@kit.row("V964", "Only the explicitly enrolled room adds ordinary posts to Activity", unlocked=True)
+def activity_room_enrollment(t):
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    app = launch(t)
+    rule = "/_matrix/client/v3/pushrules/global/underride/.m.rule.message"
+    alice.call("PUT", f"{rule}/actions", {"actions": ["notify"]})
+    alice.call("PUT", f"{rule}/enabled", {"enabled": True})
+    steps.sign_in(t, app, server, alice)
+
+    elsewhere_name = "Routine requests"
+    other = bob.create_room(elsewhere_name, invite=[alice.user_id])
+    alice.join(other)
+    steps.wait_listed(t, app, elsewhere_name)
+    release = steps.open_room(t, app, alice, bob, "Release checklist")
+    bell = "role=AXButton;label=Notifications"
+    app.wait_for("the conversation notification menu", 15, role="AXButton", label="Notifications")
+    app.in_app_built_menu(bell, "Show all new posts in Activity", "room notification menu")
+    rail = t.wait("Activity rail", lambda: activity_tile(app), 15)
+    app.press(f"path={rail['path']}")
+    t.wait("Activity layout", lambda: feed_laid_out(app), 15)
+    bob.send_text(other, "Ordinary update in the nonenrolled room")
+    bob.send_text(release, "Ordinary update in the enrolled room")
+    t.wait("the enrolled room post", lambda: includes(app, ["Ordinary update in the enrolled room"]), 20)
+    t.check(len(feed_rows(app)) == 1, "only the explicitly enrolled room contributes an Activity row")
+    t.check(not includes(app, ["Ordinary update in the nonenrolled room"]), "the account-wide push default does not enroll another room")
+    capture(app, "activity-room-enrollment")

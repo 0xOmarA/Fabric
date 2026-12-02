@@ -29,6 +29,8 @@ final class ActivityInboxController: NSViewController {
     private var groups: [ActivityGroup] = []
     private var checked: [String: Set<String>] = [:]
     private var allChecked: Set<String>?
+    /// Rejects a pending bulk read after selection changes, even when the new predicate looks identical.
+    private var selectionRevision = 0
     private var opened: String?
     private var failure = false
     private var loadingMore = false
@@ -97,6 +99,7 @@ final class ActivityInboxController: NSViewController {
 
     func pause() {
         revision += 1
+        selectionRevision += 1
         following?.cancel()
         following = nil
         reading?.cancel()
@@ -135,7 +138,7 @@ final class ActivityInboxController: NSViewController {
 
     /// Finds the adjacent visible activity in the shown query without wrapping at its ends.
     func adjacentActivity(_ step: TraversalStep, unreadOnly: Bool) -> String? {
-        let rows = displayed
+        let rows = groups
         let focused = (keyboardTarget as? NSTableView)?.selectedRow
         let current = focused.flatMap { rows.indices.contains($0) ? $0 : nil }
             ?? opened.flatMap { id in rows.firstIndex { $0.id == id } }
@@ -171,11 +174,12 @@ final class ActivityInboxController: NSViewController {
         var query = effectiveQuery
         if more { query.after = page?.more }
         let request = query
+        let matching = ActivityFeedCopy.search(search, locale: .current)
         reading?.cancel()
         reading = tasks.spawnCancellable { [weak self, weak session] in
             do {
                 let (page, saved) = try await reader.read { snapshot throws(StoreFailure) in
-                    (try inbox.read(request, in: snapshot), try ActivitySavedView.read(in: snapshot))
+                    (try inbox.read(request, matching: matching, in: snapshot), try ActivitySavedView.read(in: snapshot))
                 }.value
                 guard let self, let session, session.ui.isLive, !Task.isCancelled, read == self.revision else { return }
                 self.applySavedViews(saved)
@@ -270,6 +274,7 @@ final class ActivityInboxController: NSViewController {
     }
 
     private func changedQuery() {
+        selectionRevision += 1
         checked = [:]
         allChecked = nil
         activationAnchor = nil
@@ -291,10 +296,9 @@ final class ActivityInboxController: NSViewController {
             if query.unreadOnly { query.cleared = false }
             changedQuery()
         case .search(let text):
+            guard search != text else { return }
             search = text
-            checked = [:]
-            allChecked = nil
-            render()
+            changedQuery()
         case .setDensity(let density): setDensity(density)
         case .sort: showSort()
         case .reset: select(selected)
@@ -306,11 +310,12 @@ final class ActivityInboxController: NSViewController {
             openTarget(group, false)
         case .check(let id, let range):
             guard let group = group(id) else { return }
+            selectionRevision += 1
             if let allChecked { self.allChecked = nil; checked = matchingLoaded(in: allChecked) }
-            if range, let previous = activationAnchor, let start = displayed.firstIndex(where: { $0.id == previous }),
-                let end = displayed.firstIndex(where: { $0.id == id })
+            if range, let previous = activationAnchor, let start = groups.firstIndex(where: { $0.id == previous }),
+                let end = groups.firstIndex(where: { $0.id == id })
             {
-                for row in displayed[min(start, end)...max(start, end)] { checked[row.id] = Set(row.members) }
+                for row in groups[min(start, end)...max(start, end)] { checked[row.id] = Set(row.members) }
             } else if checked.removeValue(forKey: id) == nil {
                 checked[id] = Set(group.members)
             }
@@ -322,7 +327,8 @@ final class ActivityInboxController: NSViewController {
             if let group = group(id) { submit(query.cleared ? .restore : .clear, ids: Set(group.members)) }
         case .more(let id): showRowActions(id)
         case .checkPage:
-            let page = Array(displayed.prefix(50))
+            selectionRevision += 1
+            let page = Array(groups.prefix(50))
             if allChecked != nil { allChecked = nil; checked = [:] }
             if page.allSatisfy({ checked[$0.id] != nil }) {
                 for row in page { checked[row.id] = nil }
@@ -375,13 +381,14 @@ final class ActivityInboxController: NSViewController {
     private var checkedIDs: Set<String> { allChecked ?? Set(checked.values.joined()) }
 
     private func clearSelection() {
+        selectionRevision += 1
         checked = [:]
         allChecked = nil
         render()
     }
 
     private func matchingLoaded(in members: Set<String>) -> [String: Set<String>] {
-        Dictionary(uniqueKeysWithValues: displayed.compactMap { group in
+        Dictionary(uniqueKeysWithValues: groups.compactMap { group in
             let found = Set(group.members).intersection(members)
             return found.isEmpty ? nil : (group.id, found)
         })
@@ -389,22 +396,20 @@ final class ActivityInboxController: NSViewController {
 
     private func selectAll() {
         guard let session, session.ui.isLive else { return }
-        if !search.isEmpty {
-            checked = Dictionary(uniqueKeysWithValues: displayed.map { ($0.id, Set($0.members)) })
-            render()
-            return
-        }
         let reader = session.surface.readers
         let inbox = inbox
         let query = effectiveQuery
+        let predicate = ActivityFeedCopy.search(search, locale: .current)
+        selectionRevision += 1
+        let selection = selectionRevision
         session.ui.spawn { [weak self] _ in
             do {
-                let ids = try await reader.read { snapshot throws(StoreFailure) in try inbox.matching(query, in: snapshot) }.value
-                guard let self, self.effectiveQuery == query, self.search.isEmpty else { return }
+                let ids = try await reader.read { snapshot throws(StoreFailure) in try inbox.matching(query, search: predicate, in: snapshot) }.value
+                guard let self, self.selectionRevision == selection, self.session?.ui.isLive == true, !Task.isCancelled else { return }
                 self.allChecked = Set(ids)
                 self.render()
             } catch {
-                self?.reportFailure()
+                if let self, self.selectionRevision == selection { self.reportFailure() }
             }
         }
     }
@@ -428,18 +433,8 @@ final class ActivityInboxController: NSViewController {
 
     private func group(_ id: String) -> ActivityGroup? { groups.first { $0.id == id } }
 
-    private var displayed: [ActivityGroup] {
-        let terms = search.split(whereSeparator: \.isWhitespace)
-        if terms.isEmpty { return groups }
-        return groups.filter { group in
-            let row = entry(group)
-            let text = [row.sender, row.context, row.preview, group.preview.actor?.rawValue ?? ""].joined(separator: " ")
-            return terms.allSatisfy { text.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
-        }
-    }
-
     private func render() {
-        let rows = displayed
+        let rows = groups
         let marked = allChecked.map(matchingLoaded) ?? checked
         let count = allChecked != nil ? (page?.matchingGroups ?? marked.count) : marked.count
         let prefix = rows.prefix(50)
@@ -453,7 +448,7 @@ final class ActivityInboxController: NSViewController {
                 emptyTitle: failure ? L10n.activityInboxLoadFailed() : query.cleared ? L10n.activityInboxNoCleared()
                     : (search.isEmpty && query.types.isEmpty ? L10n.activityInboxCaughtUp() : L10n.activityInboxNoMatches()),
                 emptyMessage: !failure && search.isEmpty && !query.cleared ? L10n.activityInboxEmptyHint() : "",
-                filteredRowCount: search.isEmpty ? page?.matchingGroups : rows.count,
+                filteredRowCount: page?.matchingGroups,
                 selectAllOffered: allChecked == nil && count > 0 && (page?.matchingGroups ?? 0) > count,
                 canReset: failure || !query.types.isEmpty || query.cleared || query.unreadOnly || !search.isEmpty,
                 notices: failure && page != nil ? L10n.activityInboxLoadFailed() : nil))

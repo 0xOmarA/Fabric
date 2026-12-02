@@ -1,10 +1,11 @@
 package import AppKit
 package import FabricCore
 package import FabricNotify
+internal import FabricPresentation
 internal import FabricStrings
 
 /// Translates typed and account-scoped Activity content into the row's display text and reason icon.
-package enum ActivityFeedCopy {
+nonisolated package enum ActivityFeedCopy {
     /// A private profile or view title, revealed for display in the corresponding account window.
     package static func title(_ name: UserText) -> String { name.revealForDisplay() }
 
@@ -22,6 +23,24 @@ package enum ActivityFeedCopy {
             case .location: L10n.activityInboxLocation()
             }
         case .hidden: ""
+        }
+    }
+
+    /// Matches complete input terms against visible room, sender and preview text within the account's local reader.
+    package static func search(_ input: String, locale: Locale) -> ActivitySearchPredicate? {
+        let terms = input.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !terms.isEmpty else { return nil }
+        return { preview in
+            let room = RoomListText.title(RoomTitle(preview.roomLabel, locale: locale), locale: locale)
+            let sender: String
+            switch preview.actorLabel {
+            case .name(let name): sender = title(name)
+            case .userId(let user): sender = user.rawValue
+            case nil: sender = ""
+            }
+            let reaction = preview.reaction.flatMap(EmojiNames.shortName(of:)) ?? ""
+            let text = [room, sender, preview.actor?.rawValue ?? "", snippet(preview.message), preview.reaction ?? "", reaction].joined(separator: " ")
+            return terms.allSatisfy { text.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive], locale: locale) != nil }
         }
     }
 

@@ -18,6 +18,13 @@ package struct ActivityCursor: Sendable, Equatable {
     package let time: Int64
     package let occurrence: String
     package let group: String
+
+    /// Matches SQLite's binary cursor ordering even when a member ID contains non-ASCII text.
+    fileprivate func precedes(_ other: Self) -> Bool {
+        if time != other.time { return time < other.time }
+        if occurrence != other.occurrence { return occurrence.utf8.lexicographicallyPrecedes(other.occurrence.utf8) }
+        return group.utf8.lexicographicallyPrecedes(other.group.utf8)
+    }
 }
 
 package struct ActivityGroup: Sendable, Equatable, Identifiable {
@@ -63,6 +70,9 @@ package struct ActivityQuery: Sendable, Equatable {
     package init() {}
 }
 
+/// A local presentation predicate over the same accessibility-safe content used by the feed.
+package typealias ActivitySearchPredicate = @Sendable (ActivityPreview) -> Bool
+
 /// The account-store reader for Activity, shared by windows and rail. It never creates receipts or performs network work.
 package struct ActivityInbox: Sendable {
     private let account: AccountKey
@@ -78,21 +88,23 @@ package struct ActivityInbox: Sendable {
     }
 
     /// A complete versioned page. The read runs in its caller's account-store pool.
-    package func read(_ query: ActivityQuery, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ActivityPage {
+    package func read(
+        _ query: ActivityQuery, matching search: ActivitySearchPredicate? = nil, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> ActivityPage {
         let sources = try snapshot.query(ActivitySourcesRead.all, NoBindings()).first?.value ?? ActivitySources()
         let visible = try Self.visibleReasons(sources: sources, in: snapshot)
         let selection = try filter(query, visible: visible, in: snapshot)
         let counts = try Self.counts(sources: sources, visible: visible, in: snapshot)
+        if let search {
+            return try searchPage(query, matching: search, selection: selection, counts: counts, in: snapshot)
+        }
         let groupRows = try snapshot.query(
             ActivityGroupQuery.page, Parameters(selection, query.oldestFirst ? 1 : 0, query.after?.time, query.after?.occurrence, query.after?.group))
-        let builder = NotificationContentBuilder(account: account, user: user, storeTag: StoreTag(storeID: []), privacy: .full, vocabulary: vocabulary)
+        let builder = previewBuilder
         var groups: [ActivityGroup] = []
         for row in groupRows.prefix(50) {
             let members = try snapshot.query(ActivityMembersQuery.group, Parameters(selection, row.group))
-            guard let newest = members.first, let preview = try preview(newest, builder: builder, in: snapshot) else { continue }
-            let earliestUnread = members.last { $0.unread }
-            let target = try earliestUnread.flatMap { member throws(StoreFailure) in try target(for: member, in: snapshot) } ?? preview.target
-            groups.append(ActivityGroup(id: row.group, members: members.map(\.id), unread: members.count { $0.unread }, preview: preview, open: target))
+            if let group = try group(row.group, members: members, builder: builder, in: snapshot) { groups.append(group) }
         }
         let cursor = groupRows.count > 50 ? groupRows[49].cursor : nil
         let matching = try snapshot.query(ActivityGroupCount.all, selection).first ?? 0
@@ -107,11 +119,80 @@ package struct ActivityInbox: Sendable {
     }
 
     /// A frozen matching selection. Keys are captured from one reader version, even across a live input change.
-    package func matching(_ query: ActivityQuery, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [String] {
+    package func matching(
+        _ query: ActivityQuery, search: ActivitySearchPredicate? = nil, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> [String] {
         let sources = try snapshot.query(ActivitySourcesRead.all, NoBindings()).first?.value ?? ActivitySources()
         let visible = try Self.visibleReasons(sources: sources, in: snapshot)
         let bindings = try filter(query, visible: visible, in: snapshot)
+        if let search {
+            return try searchMatches(search, selection: bindings, in: snapshot).flatMap { $0.members.map(\.id) }
+        }
         return try snapshot.query(ActivityMatchingQuery.all, bindings)
+    }
+
+    /// Pages only after each occurrence matches, so a newer nonmatching member cannot hide an older match.
+    private func searchPage(
+        _ query: ActivityQuery, matching search: ActivitySearchPredicate, selection: ActivityFilterBindings,
+        counts: (ActivityBadge, ActivityTabCounts), in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> ActivityPage {
+        let found = try searchMatches(search, selection: selection, in: snapshot)
+        let sorted = query.oldestFirst ? Array(found.reversed()) : found
+        let remaining = sorted.lazy.filter { group in
+            guard let after = query.after else { return true }
+            return query.oldestFirst ? after.precedes(group.cursor) : group.cursor.precedes(after)
+        }.prefix(51)
+        let builder = previewBuilder
+        var groups: [ActivityGroup] = []
+        var cursor: ActivityCursor?
+        for match in remaining {
+            if groups.count == 50 {
+                return ActivityPage(groups: groups, badge: counts.0, tabs: counts.1, more: cursor, matchingGroups: found.count)
+            }
+            if let group = try group(match.id, members: match.members, builder: builder, in: snapshot) {
+                groups.append(group)
+                cursor = match.cursor
+            }
+        }
+        return ActivityPage(groups: groups, badge: counts.0, tabs: counts.1, more: nil, matchingGroups: found.count)
+    }
+
+    /// Scans only authorized stored occurrences. A canceled read is discarded by its caller and releases the reader.
+    private func searchMatches(
+        _ search: ActivitySearchPredicate, selection: ActivityFilterBindings, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> [ActivitySearchGroup] {
+        guard !Task.isCancelled else { return [] }
+        let builder = previewBuilder
+        var positions: [String: Int] = [:]
+        var groups: [ActivitySearchGroup] = []
+        for candidate in try snapshot.query(ActivitySearchCandidates.all, selection) {
+            if Task.isCancelled { break }
+            let member = candidate.member
+            guard let preview = try preview(member, builder: builder, includingAvatar: false, in: snapshot), search(preview) else { continue }
+            if let index = positions[candidate.group] {
+                groups[index].members.append(member)
+            } else {
+                positions[candidate.group] = groups.count
+                let cursor = ActivityCursor(time: member.time, occurrence: member.id, group: candidate.group)
+                groups.append(ActivitySearchGroup(id: candidate.group, cursor: cursor, members: [member]))
+            }
+        }
+        return groups
+    }
+
+    /// Resolves avatars and presentation for the visible page, rather than for every searchable result.
+    private var previewBuilder: NotificationContentBuilder {
+        NotificationContentBuilder(account: account, user: user, storeTag: StoreTag(storeID: []), privacy: .full, vocabulary: vocabulary)
+    }
+
+    /// Builds one row from the members selected by this query, and opens its earliest unread eligible source.
+    private func group(
+        _ id: String, members: [ActivityMember], builder: NotificationContentBuilder, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> ActivityGroup? {
+        guard let newest = members.first, let preview = try preview(newest, builder: builder, in: snapshot) else { return nil }
+        let earliestUnread = members.last { $0.unread }
+        let open = try earliestUnread.flatMap { member throws(StoreFailure) in try target(for: member, in: snapshot) } ?? preview.target
+        return ActivityGroup(id: id, members: members.map(\.id), unread: members.count { $0.unread }, preview: preview, open: open)
     }
 
     /// Applies the same account-wide source visibility to unread counts, pages and frozen selections.
@@ -153,7 +234,7 @@ package struct ActivityInbox: Sendable {
     }
 
     private func preview(
-        _ row: ActivityMember, builder: NotificationContentBuilder, in snapshot: borrowing ReadTransaction
+        _ row: ActivityMember, builder: NotificationContentBuilder, includingAvatar: Bool = true, in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> ActivityPreview? {
         guard let target = try target(for: row, in: snapshot),
             case .interned(let room) = try snapshot.identifier(of: row.room)
@@ -164,7 +245,7 @@ package struct ActivityInbox: Sendable {
         var label: SenderLabel?
         if let nid = row.actor, case .interned(let user) = try snapshot.identifier(of: nid) {
             actor = user
-            avatar = try RoomSummaryRead.memberAvatar(of: user, in: room, snapshot: snapshot)
+            if includingAvatar { avatar = try RoomSummaryRead.memberAvatar(of: user, in: room, snapshot: snapshot) }
             switch try RoomSummaryRead.memberName(of: user, in: room, snapshot: snapshot) {
             case .named(let named): label = .name(named)
             case .notNamed: label = .userId(user)
@@ -209,4 +290,14 @@ package struct ActivityInbox: Sendable {
         }
         return builder.preview(type: type, content: edited ? content?["m.new_content"] : content)
     }
+}
+
+/// One group of occurrences with matching text. Keeps no copies of source plaintext beyond a pending read.
+private struct ActivitySearchGroup {
+    /// The canonical group identity shared with the unsearched feed.
+    let id: String
+    /// The newest member that matched, which defines this group's position.
+    let cursor: ActivityCursor
+    /// Matching members in newest-first order.
+    var members: [ActivityMember]
 }
