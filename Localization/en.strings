@@ -6855,6 +6855,9 @@
 /* The Settings pane list's row and pane title for storage. */
 "settingsPaneStorage" = "Storage";
 
+/* The Settings pane list’s row and pane title for message history and sync. */
+"settingsPaneSync" = "Sync";
+
 /* The Settings pane list's row and pane title for advanced settings. */
 "settingsPaneAdvanced" = "Advanced";
 
@@ -7418,6 +7421,9 @@
 
 /* The sentence under the activity sheet's title. */
 "activitySheetLine" = "Choose what shows among this conversation's messages.";
+
+/* A sample transcript event shown in the conversation display settings. */
+"activitySheetExample" = "Example · Maya joined the conversation";
 
 /* The activity sheet's label for people joining and leaving. */
 "activityKindJoins" = "People joining and leaving";

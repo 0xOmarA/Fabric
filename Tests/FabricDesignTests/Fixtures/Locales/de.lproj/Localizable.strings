@@ -162,3 +162,7 @@
 "activityResetToSettings" = "Auf Einstellungen zurücksetzen";
 "activityCancel" = "Abbrechen";
 "activitySave" = "Änderungen sichern";
+
+
+"settingsPaneSync" = "Synchronisierung";
+"activitySheetExample" = "Beispiel · Maya ist der Unterhaltung beigetreten";

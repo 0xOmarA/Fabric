@@ -1,4 +1,5 @@
 internal import FabricComponents
+internal import FabricStrings
 package import FabricCore
 package import FabricPresentation
 package import Foundation
@@ -7,7 +8,7 @@ package import SwiftUI
 /// The words of Settings › Sync and of the window's sync status.
 nonisolated package enum SyncPageCopy {
     /// The pane's name in the list.
-    package static let pane = "Sync"
+    package static var pane: String { L10n.settingsPaneSync() }
     /// The section's title.
     package static let section = "Message history"
     /// What the sync does, under the title.

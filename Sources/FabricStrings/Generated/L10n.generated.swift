@@ -6378,6 +6378,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Settings pane list's row and pane title for storage.
     case settingsPaneStorage
 
+    /// The Settings pane list’s row and pane title for message history and sync.
+    case settingsPaneSync
+
     /// The Settings pane list's row and pane title for advanced settings.
     case settingsPaneAdvanced
 
@@ -6911,6 +6914,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The sentence under the activity sheet's title.
     case activitySheetLine
+
+    /// A sample transcript event shown in the conversation display settings.
+    case activitySheetExample
 
     /// The activity sheet's label for people joining and leaving.
     case activityKindJoins
@@ -17635,6 +17641,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Storage"),
             ])
+        case .settingsPaneSync:
+            return L10nTemplate(segments: [
+                .literal("Sync"),
+            ])
         case .settingsPaneAdvanced:
             return L10nTemplate(segments: [
                 .literal("Advanced"),
@@ -18412,6 +18422,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .activitySheetLine:
             return L10nTemplate(segments: [
                 .literal("Choose what shows among this conversation's messages."),
+            ])
+        case .activitySheetExample:
+            return L10nTemplate(segments: [
+                .literal("Example · Maya joined the conversation"),
             ])
         case .activityKindJoins:
             return L10nTemplate(segments: [
@@ -38441,6 +38455,14 @@ package enum L10n {
         resolver.render(.settingsPaneStorage, arguments: [])
     }
 
+    /// The Settings pane list’s row and pane title for message history and sync.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsPaneSync(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsPaneSync, arguments: [])
+    }
+
     /// The Settings pane list's row and pane title for advanced settings.
     ///
     /// - Parameters:
@@ -39908,6 +39930,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func activitySheetLine(resolver: L10nResolver = .main) -> String {
         resolver.render(.activitySheetLine, arguments: [])
+    }
+
+    /// A sample transcript event shown in the conversation display settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activitySheetExample(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activitySheetExample, arguments: [])
     }
 
     /// The activity sheet's label for people joining and leaving.

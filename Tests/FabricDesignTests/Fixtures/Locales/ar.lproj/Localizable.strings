@@ -147,7 +147,7 @@
 "toolbarForward" = "تقدّم";
 "toolbarSearchPlaceholder" = "البحث في كل %1$@";
 "toolbarSearch" = "بحث";
-"activitySheetTitle" = "النشاط في هذه المحادثة";
+"activitySheetTitle" = "الأحداث التي تظهر في المحادثة";
 "activitySheetLine" = "اختر ما يظهر بين رسائل هذه المحادثة.";
 "activityKindJoins" = "انضمام الأشخاص ومغادرتهم";
 "activityKindProfiles" = "تغييرات الاسم والصورة";
@@ -171,3 +171,24 @@
 "settingsTyping" = "الكتابة";
 "settingsCorrectSpelling" = "تصحيح الإملاء تلقائيًا";
 "settingsCorrectSpellingHelp" = "عند إيقاف هذا الخيار، لا يستبدل فابريك الكلمات التي تكتبها ولا يطبّق بدائل النص من إعدادات لوحة المفاتيح في النظام. وتظل الكلمات ذات الأخطاء الإملائية مسطّرة.";
+
+
+"settingsPaneAccessibility" = "تسهيلات الاستخدام";
+"shortcutsTitle" = "اختصارات لوحة المفاتيح";
+"settingsPaneSync" = "المزامنة";
+"settingsActivityTitle" = "الأحداث التي تظهر في المحادثة";
+"settingsActivityDescription" = "اختر ما إذا كانت أحداث مثل انضمام أحد الأعضاء ستظهر بين الرسائل. يمكنك ضبط كل محادثة على حدة من تفاصيلها.";
+"settingsActivityJoins" = "إظهار انضمام الأشخاص ومغادرتهم";
+"settingsActivityJoinsHelp" = "يشمل الدعوات وطلبات الانضمام.";
+"settingsActivityProfiles" = "إظهار تغييرات الأسماء والصور";
+"settingsActivityRemovals" = "إظهار إزالة الأشخاص وحظرهم";
+"settingsActivityRemovalsHelp" = "يشمل قواعد الإشراف التي تحظر أشخاصًا أو محادثات أو خوادم.";
+"settingsActivityConversation" = "إظهار تغييرات المحادثة";
+"settingsActivityConversationHelp" = "يشمل الاسم والموضوع والصورة والعنوان والأذونات والخوادم المشاركة ومن يمكنه الانضمام أو قراءة السجل.";
+"settingsActivityPins" = "إظهار تثبيت الرسائل وإلغاء تثبيتها";
+"settingsActivityDeleted" = "إظهار مواضع الرسائل المحذوفة";
+"settingsActivityUnsupported" = "إظهار الرسائل التي لا يستطيع فابريك عرضها";
+"settingsActivityNewerVersion" = "ضُبطت هذه الخيارات في إصدار أحدث من فابريك.";
+"settingsActivityWriteFailed" = "تعذّر على فابريك حفظ هذا الخيار في حسابك.";
+"settingsActivityGuest" = "يتيح لك الحساب الكامل اختيار الأحداث التي تظهر في المحادثات.";
+"activitySheetExample" = "مثال · انضمت مايا إلى المحادثة";
