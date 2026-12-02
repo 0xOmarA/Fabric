@@ -53,7 +53,10 @@ open class ActionButtonView: NSButton {
 
     /// Runs an explicit row activation while leaving the window's default-key behavior to AppKit.
     override open func keyDown(with event: NSEvent) {
-        if activatesFocusedReturn, Self.isUnmodifiedReturn(event) {
+        if event.keyCode == 49, event.modifierFlags.intersection([.shift, .option, .control, .command]).isEmpty,
+           isEnabled {
+            if !event.isARepeat { performClick(nil) }
+        } else if activatesFocusedReturn, Self.isUnmodifiedReturn(event) {
             performClick(nil)
         } else {
             super.keyDown(with: event)
@@ -66,7 +69,7 @@ open class ActionButtonView: NSButton {
             && [.carriageReturn, .enter].contains(event.specialKey)
     }
 
-    /// Return reaches the default action. Space, mouse tracking and VoiceOver remain native.
+    /// Return reaches the default action.
     package func setDefaultAction(_ isDefault: Bool) {
         keyEquivalent = isDefault ? "\r" : ""
     }

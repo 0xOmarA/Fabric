@@ -82,3 +82,44 @@ def save_focus(t):
     capture(app, "document-save-in-progress")
     holding[1].set()
     t.wait("the middle document saved", lambda: (t.folder / "choose" / names[1]).exists(), 20)
+
+
+@kit.row("UX79", "Cancelling the composer, preview and export file panels restores the invoking control", unlocked=True)
+def cancelling_panels(t):
+    from rows_j2_j4 import EXPORT_BUTTON
+    app, proxy, sam, room = media_room(t)
+    image_name = "Bed layout.png"
+    share(sam, room, proxy, image_name)
+
+    def panel_cycle(host, subject, launch, button, *, after=None):
+        keys(app, button, "focus-only")
+        launch(True)
+        for trial in (1, 2):
+            app.wait_for("the attached system file chooser", 15, role="AXButton", exact="Cancel")
+            capture(app, subject+f"-chooser-{trial}")
+            keys(app, "file-panel", "escape")
+            def panel_gone():
+                return not app.find(role="AXButton", exact="Cancel")
+            time.sleep(.3)
+            t.wait("the system chooser closes", panel_gone, 8)
+            state = json.loads(keys(app, host, "focus-state"))
+            t.check(any(w in state["label"] for w in after), "cancelled " + subject + " returns the keyboard to " + str(state))
+            capture(app, subject+"-restored")
+            if trial == 1: launch(False)
+
+    add = "role=AXButton;exact=Add"
+    def add_file(first):
+        if first:
+            app.in_app_menu(add, "Files…", "the composer Add menu")
+            return
+        app.ax("watch-menu", "Files…", "attachment-menu", backend=backends.IN_APP)
+        keys(app, "role=AXWindow", "space")
+    panel_cycle("role=AXWindow", "attachment", add_file, add, after=("Add",))
+    files(app, t, image_name)
+    app.press("role=AXButton;label="+image_name)
+    parts = t.wait("the picture viewer", lambda: media.viewer_parts(app,image_name), 15)
+    panel_cycle("role=AXWindow", "preview-save", lambda first: app.press("role=AXButton;exact=Save…") if first else keys(app,"role=AXWindow","space"), "role=AXButton;exact=Save…", after=("Save",))
+    app.press("path="+parts["close"]["path"])
+    app.menu("Help/"+EXPORT_BUTTON)
+    app.wait_for("the Export Logs dialog",15,role="AXButton",exact=EXPORT_BUTTON)
+    panel_cycle("window-of:role=AXButton;exact=Export Logs…", "export-logs", lambda first: app.press("role=AXButton;exact="+EXPORT_BUTTON) if first else keys(app,"window-of:role=AXButton;exact=Export Logs…","space"), "role=AXButton;exact="+EXPORT_BUTTON, after=("Export",))

@@ -111,7 +111,14 @@ package struct FilePanels {
             chosen([])
             return
         }
-        sheet(kind, window, chosen)
+        let opener = window.firstResponder as? NSView
+        sheet(kind, window) { [weak window, weak opener] files in
+            if files.isEmpty, let window, let opener, FormKit.window(of: opener) === window,
+               !opener.isHiddenOrHasHiddenAncestor, (opener as? NSControl)?.isEnabled != false {
+                window.makeFirstResponder(opener)
+            }
+            chosen(files)
+        }
     }
 
     /// AppKit's panel of `kind` as a sheet on `window` (`NSSavePanel.beginSheetModal(for:completionHandler:)`).

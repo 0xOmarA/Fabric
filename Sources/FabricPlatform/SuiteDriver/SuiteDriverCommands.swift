@@ -128,8 +128,22 @@ package enum SuiteDriverCommands {
             return Outcome(answer: .done(json(line) + "\n"), then: nil)
         case "keys":
             guard rest.count >= 2 else { return usage(command) }
-            if rest[1] == "focus-state", let node = find(Query(rest[0]), in: application),
-               let window = node.element.object as? NSWindow, let view = window.firstResponder as? NSView {
+            if rest[0] == "file-panel", rest[1] == "escape" {
+                let panels = application.windows.compactMap { ($0 as? NSSavePanel) ?? ($0.attachedSheet as? NSSavePanel) }
+                guard let panel = panels.first(where: { $0.isVisible }), let key = SuiteKeys.keys("escape")?.first,
+                      let event = SuiteKeys.event(key, in: panel) else { return Outcome(answer: noMatch(rest[0], application), then: nil) }
+                if !panel.performKeyEquivalent(with: event) {
+                    panel.cancelOperation(nil)
+                }
+                return Outcome(answer: .done("cancelled by Escape\n"), then: nil)
+            }
+            let fromControl = rest[0].hasPrefix("window-of:")
+            if rest[1] == "focus-state" || fromControl {
+                let query = fromControl ? String(rest[0].dropFirst("window-of:".count)) : rest[0]
+                guard let node = find(Query(query), in: application),
+                      let window = (node.element.object as? NSWindow) ?? keyboardTarget(node.element.object, in: application.windows)?.window,
+                      let view = window.firstResponder as? NSView else { return Outcome(answer: noMatch(query, application), then: nil) }
+                if rest[1] != "focus-state" { return Outcome(answer: SuiteKeys.press(Array(rest.dropFirst()), into: view, in: window), then: nil) }
                 return Outcome(answer: .done(json(["type": String(describing: type(of: view)), "id": view.accessibilityIdentifier(),
                                                   "label": view.accessibilityLabel() ?? view.toolTip ?? ""]) + "\n"), then: nil)
             }
@@ -864,7 +878,7 @@ package enum SuiteDriverCommands {
         }
         if tracking {
             guard let content = window.contentView, let hit = content.hitTest(location),
-                  let event = NSEvent.mouseEvent(with: .mouseMoved, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                  let event = NSEvent.mouseEvent(with: .mouseMoved, location: location, modifierFlags: [], timestamp: 0,
                       windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)
             else { return .failed(3, "no tracking target at that point") }
             SuiteTrackingLocation.window = window
