@@ -218,3 +218,5 @@
 "activityFeedSelectAll" = "المحدد: %1$d. تحديد الكل (%2$d)";
 "activityFeedSortOrder" = "ترتيب النشاط (%1$@)";
 "activityFeedSelectedView" = "كل طرق عرض النشاط (المحدد: %1$@)";
+"activityInboxAll" = "الكل";
+"menuThreads" = "سلاسل المحادثات";

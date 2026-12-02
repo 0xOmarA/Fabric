@@ -1602,3 +1602,52 @@ def activity_calendar_and_cleared_search(t):
     app.set(target, "")
     t.wait("removing the search restores the cleared January notification", lambda: includes(app, ["First January"]), 15)
     capture(app, "activity-cleared-search-restored")
+
+
+@kit.row("V992", "Arabic Activity uses measured toolbar and bulk labels at both widths", unlocked=True)
+def localized_activity_toolbar(t):
+    import hashlib
+    import plistlib
+    import shutil
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    room = bob.create_room("Release planning", invite=[alice.user_id])
+    alice.join(room)
+    # Install a test translation only inside this row's disposable copy, before its first launch.
+    assert t.bundle.parent == t.app_folder and t.bundle != t.source
+    locales = Path(__file__).resolve().parents[2] / "Tests/FabricDesignTests/Fixtures/Locales/ar.lproj"
+    shutil.copytree(locales, t.bundle / "Contents/Resources/ar.lproj")
+    info = t.bundle / "Contents/Info.plist"
+    values = plistlib.loads(info.read_bytes())
+    if "CFBundleLocalizations" in values:
+        values["CFBundleLocalizations"] = sorted(set(values["CFBundleLocalizations"]) | {"ar"})
+        info.write_bytes(plistlib.dumps(values))
+    cert = t.folder / "fixture-cert"
+    kit.run(["/usr/bin/codesign", "-d", f"--extract-certificates={cert}", str(t.source)])
+    fingerprint = hashlib.sha1(Path(str(cert) + "0").read_bytes()).hexdigest().upper()
+    kit.run(["/usr/bin/codesign", "--force", "--sign", fingerprint, "--preserve-metadata=identifier,entitlements,flags", str(t.bundle)])
+    kit.run(["/usr/bin/codesign", "--verify", "--strict", str(t.bundle)])
+    app = launch(t)
+    steps.sign_in(t, app, server, alice)
+    steps.wait_listed(t, app, "Release planning")
+    for body in ["Prepare the release", "Review translations", "Package the build"]:
+        send(bob, room, {"msgtype": "m.text", "body": body, "m.mentions": {"user_ids": [alice.user_id]}})
+    t.wait("all three unread notifications", lambda: "3" in kit.name_of(activity_tile(app)), 15)
+    app.quit()
+    app = t.launch(agent=False, arguments=["-AppleLanguages", "(ar)", "-AppleLocale", "ar_QA", "-AppleInterfaceStyle", "Dark"])
+    rail = app.wait_for("the Arabic Activity rail", 20, role="AXRadioButton", label="النشاط")
+    app.press(f"path={rail['path']}")
+    t.wait("the Activity feed loaded in Arabic", lambda: len(feed_rows(app)) == 3, 20)
+    app.resize(1100, 700)
+    app.wait_for("the full density selector", 10, role="AXRadioButton", exact="مكثّف")
+    app.press("role=AXRadioButton;exact=مكثّف")
+    capture(app, "activity-arabic-wide")
+    app.resize(472, 500)
+    more = app.wait_for("translated compact controls", 10, role="AXButton", label="المزيد من عناصر التحكم")
+    capture(app, "activity-arabic-compact")
+    menu = app.in_app_built_menu(f"path={more['path']}", "مكثّف", "the Arabic compact Activity menu")
+    t.note(f"Translated compact menu: {menu}")
+    button = app.wait_for("the translated count before selecting", 10, role="AXButton", label="تحديد")
+    app.press(f"path={button['path']}")
+    app.wait_for("the translated bulk action", 12, role="AXButton", exact="تحديد كمقروء")
+    capture(app, "activity-arabic-selected")
