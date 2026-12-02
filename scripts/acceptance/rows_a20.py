@@ -409,6 +409,8 @@ def code_page(t: Row, app: kit.App, proxy: b20.TokenProxy, since: float) -> Dict
     address = grant["verification_uri"]
     steps.wait_shows_anywhere(t, app, grant["user_code"], 20)
     steps.wait_shows_anywhere(t, app, f"Or enter the code at {address}", 20)
+    window = app.wait_for("the device sign-in window", 10, role="AXWindow")
+    _, _, original_width, original_height = window["frame"]
     app.resize(560, 480)
     reveal = app.wait_for("the full-size QR code action", 20, role="AXButton", exact="Show QR Code")
     app.press(f"path={reveal['path']};role=AXButton")
@@ -418,6 +420,7 @@ def code_page(t: Row, app: kit.App, proxy: b20.TokenProxy, since: float) -> Dict
     t.check(width >= 200 and height >= 200 and abs(width - height) < 1, "the entire square QR code has room to render")
     app.wait_for("the active QR disclosure", 10, role="AXButton", exact="Hide QR Code")
     app.in_app_picture("device-sign-in-qr", "the disclosed device sign-in code", including_sheets=True)
+    app.resize(int(original_width), int(original_height))
     t.note(f"the code page shows the QR picture “{qr.get('description')}”, the code and “Or enter the code at {address}”")
     if not grant.get("verification_uri_complete"):
         raise Fail("the device authorisation's answer names no address with the code in it to approve")

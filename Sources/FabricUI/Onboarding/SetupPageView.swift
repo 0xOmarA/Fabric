@@ -282,7 +282,7 @@ package final class SetupPageView: SetupPageLayoutView {
         let builder = SetupRowBuilder(
             page: page, width: rowWidth, titleWidth: fittedTitleWidth, appearance: appearance, contrast: contrast, appIcon: appIcon, host: self)
         let built = builder.rows(primary: trailingButton, leading: leadingButton)
-        deviceGrantScrollHint = built.contains { $0.kind == .qrCode }
+        deviceGrantScrollHint = !showsDeviceCode && built.contains { $0.kind == .qrCode }
             ? SetupText.plain(SetupCopy.deviceGrantScrollHint, font: SetupText.fieldLineFont, colour: .metaText, alignment: .center)
             : nil
         install(built, retaining: leadingButton.map { [$0.plateView] } ?? [])
