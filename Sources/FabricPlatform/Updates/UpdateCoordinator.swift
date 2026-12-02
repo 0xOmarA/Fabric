@@ -74,7 +74,7 @@ package actor UpdateCoordinator {
         return UpdateCoordinator(
             store: store, lookup: GitHubUpdateSource(now: clock.wall), installed: installed, architecture: .hardware,
             clock: clock, canonical: bundle.bundleURL.standardizedFileURL,
-            mayCheck: bundle.bundleIdentifier == "app.fabric.mac", managed: managed,
+            mayCheck: Channel.real.contains { $0.bundleIdentifier == bundle.bundleIdentifier }, managed: managed,
             sameRunningBuild: { stamp != nil && (try? reader.diskBuild()) == stamp })
     }
 

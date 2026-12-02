@@ -9,6 +9,29 @@ import Testing
 
 @Suite(.scratchDirectory)
 struct SoftwareUpdateDiscoveryTests {
+    /// Release and development bundles can discover stable updates. Installer rehearsals use explicit fixture wiring.
+    @Test(arguments: Channel.allCases)
+    func discoveryUsesTheRealAppIdentities(_ channel: Channel) async throws {
+        // Arrange
+        let root = try TestScratch.newFolder(named: "updates-identity")
+        let app = root.appending(path: "Fabric.app")
+        let contents = app.appending(path: "Contents")
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        let info = ["CFBundleIdentifier": channel.bundleIdentifier, "CFBundleShortVersionString": "1.0.0"]
+        try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+            .write(to: contents.appending(path: "Info.plist"))
+        let bundle = try #require(Bundle(url: app))
+
+        // Act
+        let coordinator = try #require(UpdateCoordinator.production(bundle: bundle, root: root, time: .system))
+        let snapshot = await coordinator.snapshot()
+
+        // Assert
+        #expect(snapshot.canCheck == channel.isReal)
+        #expect(!snapshot.canInstall)
+        #expect(snapshot.preferences.checks && snapshot.preferences.installs)
+    }
+
     @Test func stableTagsOrderNumericallyAndIgnoreTitleDateAndReleaseID() throws {
         let newer = try ReleaseFixture.select(ReleaseFixture.response(title: "v0.0.1", id: 1))
         #expect(newer.offer?.version == UpdateVersion("1.10.0"))

@@ -7,8 +7,10 @@ internal import Darwin
 
 /// The local A-to-B rehearsal pairs Fabric Tests builds with a unique data root and launchd job.
 package struct UpdateRehearsal: Sendable {
-    package static let rootVariable = "FABRIC_UPDATE_REHEARSAL_ROOT"
-    package static let modeVariable = "FABRIC_UPDATE_REHEARSAL_MODE"
+    #if DEBUG
+    private static let rootVariable = "FABRIC_UPDATE_REHEARSAL_ROOT"
+    private static let modeVariable = "FABRIC_UPDATE_REHEARSAL_MODE"
+    #endif
 
     package enum Mode: String, Sendable {
         case role
@@ -31,6 +33,7 @@ package struct UpdateRehearsal: Sendable {
     package static func read(
         bundle: Bundle = .main, environment: [String: String] = ProcessInfo.processInfo.environment, time: TimeSource
     ) throws -> Self? {
+        #if DEBUG
         guard BuildIdentity.channel == .tests, let path = environment[rootVariable] else { return nil }
         let root = URL(filePath: path, directoryHint: .isDirectory).standardizedFileURL
         let prefix = "fabric-updates-rehearsal-"
@@ -69,6 +72,9 @@ package struct UpdateRehearsal: Sendable {
         let installation = try UpdateInstallation(target: target, allowedParent: root, mayCoordinate: true)
         return Self(mode: mode, root: root, data: data, bundleID: bundleID, stamp: rawStamp,
                     environment: environment, time: time, installation: installation)
+        #else
+        return nil
+        #endif
     }
 
     /// Holds the shared gate until the role's process has really stopped. A worker blocked by maintenance holds no lock.
@@ -117,6 +123,7 @@ package struct UpdateRehearsal: Sendable {
     }
 
     private func startRecovery(transaction: UUID) throws {
+        #if DEBUG
         var setup = environment
         setup[Self.modeVariable] = Mode.coordinate.rawValue
         let program = installation.target.appending(path: "Contents/MacOS/Fabric")
@@ -130,6 +137,9 @@ package struct UpdateRehearsal: Sendable {
         try process.run()
         try UpdateFiles.write(RehearsalRecovery(transaction: transaction, process: process.processIdentifier),
                               to: root.appending(path: "recovery-started.json"))
+        #else
+        throw UpdateProblem.protectedLocation
+        #endif
     }
 
     /// Report readiness only after the role reaches its normal startup milestone.
@@ -234,6 +244,7 @@ package struct UpdateRehearsal: Sendable {
     }
 
     private func runProbe(target: URL, expected: String) async throws {
+        #if DEBUG
         let hold = root.appending(path: "hold-probe")
         let clock = OpenedClock.continuous(of: time)
         while FileManager.default.fileExists(atPath: hold.path) {
@@ -245,6 +256,9 @@ package struct UpdateRehearsal: Sendable {
         let status = try await RehearsalProcess.run(program, [LaunchRole.agentArgument], environment: probeEnvironment)
         let receipt = try UpdateFiles.read(root.appending(path: "probe.json"), as: String.self, limit: 256)
         guard status == 0, receipt == expected else { throw UpdateProblem.couldNotVerify }
+        #else
+        throw UpdateProblem.protectedLocation
+        #endif
     }
 
     fileprivate func active(_ role: UpdateRole) -> RehearsalPresence? {
@@ -267,6 +281,7 @@ package struct UpdateRehearsal: Sendable {
     private func ackFile(_ role: UpdateRole) -> URL { root.appending(path: role == .app ? "app-drained.json" : "worker-drained.json") }
 
     fileprivate func resume(_ intent: UpdateResumeIntent, expecting stamp: String, clock: UpdateClock) async throws {
+        #if DEBUG
         // Wake old workers parked at the gate after the helper drops its exclusive lock.
         try UpdateFiles.write(stamp, to: installation.control.appending(path: "resume-pulse.json"))
         if intent.window != .quit, active(.app)?.stamp != stamp {
@@ -292,6 +307,9 @@ package struct UpdateRehearsal: Sendable {
             try await clock.sleep(.milliseconds(100))
         }
         throw UpdateProblem.needsRepair
+        #else
+        throw UpdateProblem.protectedLocation
+        #endif
     }
 }
 

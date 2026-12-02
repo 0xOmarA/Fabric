@@ -68,8 +68,7 @@ struct ActivityFeedTests {
         // Arrange
         let feed = ActivityFeedPane()
         feed.show(ActivityFeedState(tabs: [.init(id: "threads", title: "Threads", unread: 2)], selectedTab: "threads", rows: []))
-        let scroller = try #require(feed.subviews.compactMap { $0 as? NSScrollView }.first { $0.documentView is TabStripView })
-        let strip = try #require(scroller.documentView as? TabStripView)
+        let strip = try #require(feed.subviews.compactMap { $0 as? TabStripView }.first)
         let button = try #require(strip.buttons.first)
         let badge = try #require(button.subviews.compactMap { $0 as? CountBadgeView }.first)
         let counted = button.accessibilityLabel()

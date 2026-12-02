@@ -23,6 +23,8 @@ struct SoftwareUpdatesPane: View {
     @Environment(\.fabricContrast) private var contrast
 
     var body: some View {
+        let mayCheck = snapshot.canCheck && !snapshot.managed
+        let mayInstall = mayCheck && snapshot.canInstall && snapshot.preferences.checks
         VStack(alignment: .leading, spacing: 16) {
             card {
                 HStack(spacing: 12) {
@@ -52,15 +54,15 @@ struct SoftwareUpdatesPane: View {
             PrefsSection(L10n.updatesAutomatic()) {
                 card {
                     switchRow(L10n.updatesChecks(), help: L10n.updatesChecksHelp(),
-                              value: snapshot.preferences.checks, disabled: snapshot.managed || !snapshot.canCheck) { value in
+                              value: mayCheck && snapshot.preferences.checks, disabled: !mayCheck) { value in
                         perform { try await $0.setChecks(value) }
                     }
                     Divider()
                     switchRow(
                         L10n.updatesInstalls(),
-                        help: snapshot.canCheck && !snapshot.canInstall ? L10n.updatesUnavailableBuild() : L10n.updatesInstallsHelp(),
-                        value: snapshot.preferences.installs,
-                        disabled: snapshot.managed || !snapshot.canInstall || !snapshot.preferences.checks
+                        help: snapshot.canInstall ? L10n.updatesInstallsHelp() : L10n.updatesUnavailableBuild(),
+                        value: mayInstall && snapshot.preferences.installs,
+                        disabled: !mayInstall
                     ) { value in
                         perform { try await $0.setInstalls(value) }
                     }
