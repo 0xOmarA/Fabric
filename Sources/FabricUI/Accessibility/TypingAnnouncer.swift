@@ -34,6 +34,8 @@ package final class TypingAnnouncer {
     private var announcedLine: String?
     /// When the last announcement was made.
     private var last: ContinuousClock.Instant?
+    /// The first silent update after the prior typing session.
+    private var silentSince: ContinuousClock.Instant?
     /// Whether a deferred announcement is scheduled.
     private var deferred = false
     /// The element announcements are posted from.
@@ -52,12 +54,17 @@ package final class TypingAnnouncer {
 
     /// The typing line of the shown conversation changed to `line` (nil: nobody types), drawn in `source`.
     package func typingChanged(_ line: String?, from source: NSView) {
+        let now = clock.now()
+        if line == nil, self.line != nil { silentSince = now }
+        if line != nil {
+            if let silentSince, now - silentSince >= Self.interval { announcedLine = nil }
+            silentSince = nil
+        }
         self.line = line
         self.source = source
         guard line != nil, line != announcedLine else {
             return
         }
-        let now = clock.now()
         if let last, now - last < Self.interval {
             scheduleDeferred(at: last + Self.interval)
         } else {
@@ -70,6 +77,7 @@ package final class TypingAnnouncer {
     package func reset() {
         line = nil
         announcedLine = nil
+        silentSince = nil
     }
 
     /// Returns once the deferred announcement scheduled now, if any, has been made or its timer cancelled; at once when

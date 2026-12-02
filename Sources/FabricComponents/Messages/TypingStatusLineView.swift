@@ -8,6 +8,7 @@ open class TypingStatusLineView: NSView {
     private var named: NSAttributedString?
     /// The collective wording when the named line will not fit.
     private var compact: String?
+    private var fitCompact: (((String) -> Bool) -> String?)?
     /// The visible text field.
     package let words = NSTextField(labelWithString: "")
     /// The full wording, or nil while nobody types.
@@ -62,7 +63,8 @@ open class TypingStatusLineView: NSView {
     public required init?(coder: NSCoder) { nil }
 
     /// Shows the active typists and preserves their full description at any width.
-    package func show(named: NSAttributedString?, compact: String?, spoken: String?) {
+    package func show(named: NSAttributedString?, compact: String?, spoken: String?, fitCompact: (((String) -> Bool) -> String?)? = nil) {
+        self.fitCompact = fitCompact
         self.named = named
         self.compact = compact
         setAccessibilityValue(spoken)
@@ -82,10 +84,15 @@ open class TypingStatusLineView: NSView {
     public override func layout() {
         super.layout()
         indicator.frame.origin = CGPoint(x: 0, y: ((bounds.height - indicator.frame.height) / 2).rounded())
-        if let named, bounds.width >= preferredWidth || compact == nil {
+        if let named, bounds.width >= preferredWidth || (compact == nil && fitCompact == nil) {
             words.attributedStringValue = Self.oneLine(named)
         } else {
-            words.stringValue = compact ?? ""
+            let available = max(bounds.width - indicatorWidth, 0)
+            let font = words.font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
+            words.stringValue = fitCompact?({ candidate in
+                let label = NSAttributedString(string: candidate, attributes: [.font: font])
+                return Self.fieldWidth(of: label, like: self.words) <= available
+            }) ?? compact ?? ""
         }
         let height = ceil(words.intrinsicContentSize.height)
         words.frame = CGRect(x: indicatorWidth, y: ((bounds.height - height) / 2).rounded(), width: max(bounds.width - indicatorWidth, 0), height: height)

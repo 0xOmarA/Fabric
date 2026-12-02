@@ -19,19 +19,25 @@ nonisolated package enum TypingLine {
         }
     }
 
-    /// Keeps the typing verb visible in a narrow strip by shortening the names first.
-    static func compactText(of members: [TypingMember]) -> String? {
-        func shortName(_ member: TypingMember) -> UserText {
-            let full = name(of: member).revealForDisplay()
-            let prefix = full.prefix(6)
-            return UserText(prefix.count == full.count ? full : String(prefix) + "…")
+    /// Fits whole graphemes around an ellipsis, preserving the end of similar names.
+    static func compactText(of members: [TypingMember], fits: (String) -> Bool) -> String? {
+        guard (1...2).contains(members.count) else { return text(of: members) }
+        let names = names(of: members)
+        func sentence(_ limit: Int) -> String {
+            let fitted = names.map { name -> UserText in
+                guard name.count > limit else { return UserText(name) }
+                let tail = limit / 3
+                return UserText(String(name.prefix(limit - tail)) + "…" + String(name.suffix(tail)))
+            }
+            return fitted.count == 1 ? L10n.typingOne(person: fitted[0]) : L10n.typingTwo(first: fitted[0], second: fitted[1])
         }
-        switch members.count {
-        case 0: return nil
-        case 1: return L10n.typingOne(person: shortName(members[0]))
-        case 2: return L10n.typingTwo(first: shortName(members[0]), second: shortName(members[1]))
-        default: return L10n.typingSeveral()
+        var low = 0
+        var high = names.map(\.count).max() ?? 0
+        while low < high {
+            let mid = (low + high + 1) / 2
+            if fits(sentence(mid)) { low = mid } else { high = mid - 1 }
         }
+        return sentence(low)
     }
 
     /// The line as VoiceOver says it (C59): the words without the trailing ellipsis, "Ben Ortiz is typing"; nil when
@@ -114,7 +120,9 @@ package final class TypingLineView: TypingStatusLineView {
 
     /// Formats the full line for display and VoiceOver, with a collective fallback for narrow slots.
     package func show(_ members: [TypingMember]) {
-        show(named: TypingLine.attributedText(of: members), compact: TypingLine.compactText(of: members), spoken: TypingLine.spoken(of: members))
+        show(named: TypingLine.attributedText(of: members), compact: nil, spoken: TypingLine.spoken(of: members)) { fits in
+            TypingLine.compactText(of: members, fits: fits)
+        }
     }
 
     /// The C59 dots under the current motion and contrast settings.

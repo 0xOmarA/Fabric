@@ -199,6 +199,9 @@ package final class AppComposition {
         parts.applyAppearance(parts.preferences.appearance)
         Typeface.registerBundledFaces()
         let window = MainWindowController(parts: parts)
+        if case .suite = SuiteMark(bundle: .main), ProcessInfo.processInfo.environment["FABRIC_SUITE_PRIVATE_PASTEBOARD"] == "1" {
+            window.pane.pasteboard = NSPasteboard.withUniqueName()
+        }
         window.softwareUpdates = softwareUpdates
         window.openAccount = { [weak self] account in
             await self?.opening(for: account) ?? .unreadable

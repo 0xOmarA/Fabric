@@ -16,6 +16,17 @@ struct TypingAnnouncerTests {
     /// The line once Ben types beside her.
     static let both = "Ava and Ben are typing…"
 
+    @Test func aNewSessionAfterSilenceAnnouncesTheSamePersonOnce() async {
+        let fixture = TypingFixture()
+        fixture.announcer.typingChanged(Self.ava, from: fixture.source)
+        fixture.announcer.typingChanged(nil, from: fixture.source)
+        await fixture.time.advance(by: .seconds(60))
+        fixture.announcer.typingChanged(nil, from: fixture.source)
+        fixture.announcer.typingChanged(Self.ava, from: fixture.source)
+        fixture.announcer.typingChanged(Self.ava, from: fixture.source)
+        #expect(fixture.poster.announcements == [Self.ava, Self.ava])
+    }
+
     /// Two typers starting 1 s apart give one announcement at once, and the next 5 s after it, naming both: the change
     /// at 1 s waits for the interval; nothing is announced when the line goes, and a line read as the last one was is not
     /// said again.

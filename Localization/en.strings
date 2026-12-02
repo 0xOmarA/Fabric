@@ -9106,6 +9106,12 @@
 /* The recipient list has more matches than its eight visible suggestions. */
 "peopleSearchFirstEight" = "Showing the first 8 matches. Type more of the name to narrow the list.";
 
+/* The source inspector copies the underlying event exactly as received. */
+"sourceCopyOriginal" = "Copy Original";
+
+/* Temporary confirmation on the source inspector's copy button. */
+"sourceCopied" = "Copied";
+
 
 /* Examples of the same room notification at the three preview privacy levels. */
 "notificationFullExample" = "For a message from Sam in Garden, you’ll see Sam, Garden and “See you at two.”";

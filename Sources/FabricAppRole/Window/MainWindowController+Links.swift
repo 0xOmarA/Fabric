@@ -273,7 +273,7 @@ extension MainWindowController {
         guard let session, session.surface.key == timeline.account else {
             return
         }
-        let controller = SourceWindowController(event: event.rawValue, account: timeline.account)
+        let controller = SourceWindowController(event: event.rawValue, account: timeline.account, board: pane.pasteboard, time: parts.time)
         let actions = session.actions
         let read = sourceRead
         controller.retry = { [weak session, weak controller] in

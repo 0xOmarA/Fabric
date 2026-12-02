@@ -8625,6 +8625,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The recipient list has more matches than its eight visible suggestions.
     case peopleSearchFirstEight
 
+    /// The source inspector copies the underlying event exactly as received.
+    case sourceCopyOriginal
+
+    /// Temporary confirmation on the source inspector's copy button.
+    case sourceCopied
+
     /// Examples of the same room notification at the three preview privacy levels.
     case notificationFullExample
 
@@ -21077,6 +21083,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .peopleSearchFirstEight:
             return L10nTemplate(segments: [
                 .literal("Showing the first 8 matches. Type more of the name to narrow the list."),
+            ])
+        case .sourceCopyOriginal:
+            return L10nTemplate(segments: [
+                .literal("Copy Original"),
+            ])
+        case .sourceCopied:
+            return L10nTemplate(segments: [
+                .literal("Copied"),
             ])
         case .notificationFullExample:
             return L10nTemplate(segments: [
@@ -45299,6 +45313,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func peopleSearchFirstEight(resolver: L10nResolver = .main) -> String {
         resolver.render(.peopleSearchFirstEight, arguments: [])
+    }
+
+    /// The source inspector copies the underlying event exactly as received.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sourceCopyOriginal(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sourceCopyOriginal, arguments: [])
+    }
+
+    /// Temporary confirmation on the source inspector's copy button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sourceCopied(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sourceCopied, arguments: [])
     }
 
     /// Examples of the same room notification at the three preview privacy levels.

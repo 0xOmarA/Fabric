@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricCore
 internal import FabricComponents
+internal import FabricPresentation
 internal import FabricStrings
 internal import FabricUI
 
@@ -31,8 +32,13 @@ package final class SourceWindowController: NSWindowController, NSWindowDelegate
     /// The account whose store the event is in: the window closes when that account leaves.
     package let account: AccountKey
 
+    private let board: NSPasteboard
+    private let time: TimeSource
+
     /// A window for `event` of `account`, while the local source is read.
-    package init(event: String, account: AccountKey) {
+    package init(event: String, account: AccountKey, board: NSPasteboard = .general, time: TimeSource = .system) {
+        self.board = board
+        self.time = time
         self.event = event
         self.account = account
         let window = ReferenceDialog.make(title: L10n.actionViewSource(), content: body, size: ReferenceWindow.sourceSize)
@@ -59,7 +65,7 @@ package final class SourceWindowController: NSWindowController, NSWindowDelegate
         self.result = result
         switch result {
         case .source(let source):
-            showBody(SourceDocumentView(source: source, title: AppCopy.sourceTitle(event)))
+            showBody(SourceDocumentView(source: source, title: AppCopy.sourceTitle(event), board: board, time: time))
         case .notStored:
             showBody(ReferenceSourceStatusView(text: text, font: FabricFont.font(.prefsDescription), waiting: false))
         case .unreadable:
@@ -104,13 +110,23 @@ private final class SourceDocumentView: NSView {
     private let title: String
     private let controls = NSStackView()
     private let mode = SegmentedControlView()
-    private var textView: ReferenceTextView?
+    private var documents: [String: ReferenceTextView] = [:]
+    private var visibleDocument: ReferenceTextView?
+    private let copy = ContentButton(title: L10n.sourceCopyOriginal(), style: .smallOutlined)
+    private let board: NSPasteboard
+    private let clock: OpenedClock
+    private let tasks: ModelTasks
+    private var confirmation: ModelTask?
 
-    init(source: String, title: String) {
+    init(source: String, title: String, board: NSPasteboard, time: TimeSource) {
+        self.board = board
+        clock = .continuous(of: time)
+        tasks = ModelTasks(census: ResourceCensus(activity: time.activity))
         self.source = source
         self.title = title
         super.init(frame: .zero)
-        let copy = ContentButton(title: "Copy Original", style: .smallOutlined)
+        let confirmationWidth = ContentButton(title: L10n.sourceCopied(), style: .smallOutlined).intrinsicContentSize.width
+        copy.widthAnchor.constraint(equalToConstant: max(confirmationWidth, copy.intrinsicContentSize.width)).isActive = true
         copy.setVoiceOverLabel(copy.title)
         copy.target = self
         copy.action = #selector(copySource)
@@ -123,12 +139,12 @@ private final class SourceDocumentView: NSView {
             mode.show([StripItem(id: "formatted", title: "Formatted"), StripItem(id: "original", title: "Original")],
                       selected: "formatted") { [weak self] id in
                 guard let self else { return }
-                showText(id == "original" ? source : formatted)
+                showText(id == "original" ? source : formatted, mode: id)
             }
             controls.addArrangedSubview(mode)
-            showText(formatted)
+            showText(formatted, mode: "formatted")
         } else {
-            showText(source)
+            showText(source, mode: "original")
         }
         controls.addArrangedSubview(copy)
         let inset = FabricMetric[.space12]
@@ -141,8 +157,21 @@ private final class SourceDocumentView: NSView {
 
     required init?(coder: NSCoder) { nil }
 
-    private func showText(_ text: String) {
-        textView?.removeFromSuperview()
+    private func showText(_ text: String, mode: String) {
+        // The attached window owns this view throughout the synchronous mode change.
+        let host = unsafe window
+        let reading = (host?.firstResponder as? NSView).flatMap { responder in
+            visibleDocument.map { responder.isDescendant(of: $0) }
+        } == true
+        visibleDocument?.isHidden = true
+        let view = documents[mode] ?? makeDocument(text)
+        documents[mode] = view
+        view.isHidden = false
+        visibleDocument = view
+        if reading { host?.makeFirstResponder(view.documentView) }
+    }
+
+    private func makeDocument(_ text: String) -> ReferenceTextView {
         let view = ReferenceTextView(text: text, title: title, font: FabricFont.font(.viewSource), size: bounds.size)
         view.translatesAutoresizingMaskIntoConstraints = false
         addSubview(view)
@@ -152,12 +181,26 @@ private final class SourceDocumentView: NSView {
             view.topAnchor.constraint(equalTo: controls.bottomAnchor, constant: FabricMetric[.space8]),
             view.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
-        textView = view
+        return view
     }
 
     @objc private func copySource() {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(source, forType: .string)
+        board.clearContents()
+        guard board.setString(source, forType: .string) else { return }
+        displayCopyTitle(L10n.sourceCopied())
+        confirmation?.cancel()
+        let clock = clock
+        confirmation = tasks.spawnCancellable { [weak self] in
+            do { try await clock.sleep(for: .seconds(2)) } catch { return }
+            self?.displayCopyTitle(L10n.sourceCopyOriginal())
+        }
+    }
+
+    private func displayCopyTitle(_ label: String) {
+        let title = NSMutableAttributedString(attributedString: copy.attributedTitle)
+        title.mutableString.setString(label)
+        copy.attributedTitle = title
+        copy.setVoiceOverLabel(label)
     }
 
     /// Regular JSON gets an indented reading view. The parser is bounded independently of the raw viewer.
