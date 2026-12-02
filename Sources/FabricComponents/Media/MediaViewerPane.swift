@@ -642,15 +642,15 @@ open class MediaViewerPane: NSView {
 
     // MARK: Reduce Transparency (DESIGN.md 2.9.9)
 
-    /// The views that draw the controls' glass: the five glass buttons draw their own bezel; the two capsules' contents
-    /// cover their glass in the opaque form.
+    /// The four glass buttons and two capsule contents take an opaque fill under Reduce Transparency.
+    /// Retry always has this fill so it stays legible over the underlying image.
     private var glassShapes: [NSView] {
         [moreButton, closeButton, previousButton, nextButton, retryButton, actionsCapsule.contentView, zoomCapsule.contentView].compactMap { $0 }
     }
 
     /// The buttons whose bezel is glass, with the shape it takes.
     private var glassButtons: [(ActionButtonView, NSControl.BorderShape)] {
-        [(moreButton, .circle), (closeButton, .circle), (previousButton, .circle), (nextButton, .circle), (retryButton, .capsule)]
+        [(moreButton, .circle), (closeButton, .circle), (previousButton, .circle), (nextButton, .circle)]
     }
 
     /// Gives every glass control the form `transparency` asks for: the glass bezel, or none over an opaque shape.
@@ -886,9 +886,7 @@ open class MediaViewerPane: NSView {
         failureReason.cell?.wraps = true
         retry.identifier = NSUserInterfaceItemIdentifier("fabric.design.media-viewer-retry")
         retry.spacing = 0
-        retryButton.bezelStyle = .glass
-        retryButton.borderShape = .capsule
-        retryButton.isBordered = true
+        retryButton.isBordered = false
         retryButton.font = fonts.secondary
         retryButton.controlSize = .large
         retryButton.title = controlTitle(.tryAgain)
