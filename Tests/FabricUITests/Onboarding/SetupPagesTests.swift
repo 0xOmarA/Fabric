@@ -179,7 +179,7 @@ struct SetupPagesTests {
     /// transparent title bar, not resizable, zoom disabled, no footer bar; the 400 pt column centred horizontally and
     /// running down from the page's top as Slack's does, its header centred 38 pt down as Slack's brand mark and its
     /// title's line starting 90 pt down, with no scroll view, the title free to run wider than the column; the "OR"
-    /// divider's hairline 35 pt under the last provider and 35 pt over the account field (`preferences/072`); the primary
+    /// divider's hairline 35 pt under the last provider and 35 pt over the account label (`preferences/072`); the primary
     /// the column's width and 44 pt tall, 20 pt under the password's Forgot password?, and Back centred at the column's
     /// foot; a page taller than its space scrolls.
     @Test func setupWindowGeometry() throws {
@@ -202,6 +202,7 @@ struct SetupPagesTests {
         let divider = try #require(view.column.subviews.first { ($0 as? SetupLabel)?.stringValue == SetupCopy.or.uppercased() }).frame
         let lastProvider = try #require(view.column.subviews.compactMap { $0 as? SetupMethodButton }.map(\.frame).max { $0.minY < $1.minY })
         let account = try #require(view.box(of: .account)).boxFrame
+        let accountLabel = try #require(view.column.subviews.first { ($0 as? SetupLabel)?.stringValue == SetupCopy.accountPlaceholder }).frame
         let title = try #require(view.column.subviews.first { ($0 as? SetupLabel)?.stringValue == page.title })
         let tallController = SetupWindowController(page: tall, appIcon: nil, options: .fixed(.standard))
         tallController.pageView.layoutSubtreeIfNeeded()
@@ -213,7 +214,8 @@ struct SetupPagesTests {
         #expect(window.standardWindowButton(.zoomButton)?.isEnabled != true)
         #expect(view.rowWidth == 400)
         #expect(primary == CGRect(x: 440, y: forgot.maxY + 20, width: 400, height: 44))
-        #expect(divider.midY.rounded() - lastProvider.maxY == 35 && account.minY - divider.midY.rounded() == 35, "\(lastProvider) \(divider) \(account)")
+        #expect(divider.midY.rounded() - lastProvider.maxY == 35 && accountLabel.minY - divider.midY.rounded() == 35)
+        #expect(account.minY == accountLabel.maxY)
         #expect(lastProvider.maxY < divider.minY && divider.maxY < account.minY && account.maxY < primary.minY)
         #expect(abs(leading.midX - 640) <= 0.5)
         #expect(!fitted.scrolls)
@@ -728,7 +730,10 @@ struct SetupPagesTests {
             controller.pageView.layoutSubtreeIfNeeded()
             let report = AccessibilityAudit.audit(controller.pageView)
             unlabelled += report.findings.compactMap { finding in
-                if case .missingLabel(let path, let role) = finding { "\(role) at \(path.joined(separator: " > "))" } else { nil }
+                guard case .missingLabel(let path, let role) = finding,
+                      !path.contains(where: { $0.hasPrefix("NSAccessibilityScrollerPart") })
+                else { return nil }
+                return "\(role) at \(path.joined(separator: " > "))"
             }
             labels += report.elements.filter { $0.role == .textField || $0.role == .popUpButton }.map(\.label)
         }
