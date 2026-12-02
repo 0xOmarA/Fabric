@@ -1,7 +1,7 @@
 """H25. The search results' filters fit the window the app opens at its default size, and More's Date offers Custom
 Range… (C-197): its sheet's two calendars start on the last seven days, Search writes them into the field as `after:` the
 day before the first and `before:` the day after the last, and the message sent today stays listed; a second range
-ending yesterday, its last day set in the calendar through Accessibility (`axdrive set-date`), lists nothing."""
+ending yesterday, chosen through the calendar's named day button, lists nothing."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import secrets
 import kit
 import rows_h as h
 import search_rows
+import steps
 from kit import Fail, Row, row
 
 QUICK = {"From", "In", "Mentions Me", "Has a Link", "In a Thread", "Last 7 Days", "More"}
@@ -94,11 +95,8 @@ def custom_range(t: Row, app, text: str, last) -> list:
         raise Fail("Custom Range…'s calendars are not in a sheet of the window")
     words = app.sheet_words(holders[0], tree)
     if last is not None:
-        calendar = next(n for n in calendars if LAST_DAY in (n.get("title"), n.get("description")))
-        noon = datetime.datetime.combine(last, datetime.time(12))
-        chosen = app.ax("set-date", f"path={calendar['path']}", f"{noon.timestamp():.0f}", check=False)
-        if chosen.returncode != 0:
-            raise Fail(f"the calendar “{LAST_DAY}” takes no date through Accessibility: {chosen.stderr.strip()[:200]}")
+        steps.choose_calendar_day(t, app, LAST_DAY, last)
+        tree = app.tree()
     search = next((n for n in tree if n["path"].startswith(holders[0] + "/") and n["role"] == "AXButton" and kit.named(n, "Search")), None)
     if search is None:
         raise Fail(f"Custom Range…'s sheet has no Search button: {words}")

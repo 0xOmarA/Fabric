@@ -576,7 +576,10 @@ package final class SettingsPanes {
             guard case .ready(let models) = paneState(of: account.key) else {
                 return SettingsPaneViews.line(waitingLine(for: account.key))
             }
-            return SettingsPaneViews.privacy(models.privacy, settings: settings, chooser: window.chooser, avatars: models.session.avatars)
+            return SettingsPaneViews.privacy(models.privacy, settings: settings, chooser: window.chooser, avatars: models.session.avatars) {
+                [weak session = models.session] dialog, parent, ended in
+                session?.ui.attach(dialog, to: parent, as: .form, trackDismissal: true, ended: ended) != nil
+            }
         case .agents:
             return SettingsPaneViews.agents(agents)
         case .storage:

@@ -105,20 +105,20 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
     /// The parent's resizes the sheet follows.
     private var parentResize: NotificationObservation?
 
-    /// Keeps the sheet's height DESIGN's for `parent`'s height while it shows: a window shrunk to 480 pt gets the
-    /// 400 pt sheet and the tab's list scrolls inside it, never a sheet hanging below the window (C-393).
+    /// Fits the sheet inside the parent while it shows. The tab's body scrolls inside the fitted frame.
     package func follow(parent: NSWindow) {
         parentResize = NotificationObservation(center: .default, names: [NSWindow.didResizeNotification], object: parent, delivery: .duringPost) {
             [weak self, weak parent] in
             guard let self, let parent else { return }
-            self.fit(toParentHeight: parent.frame.height)
+            self.fit(to: parent.frame.size)
         }
-        fit(toParentHeight: parent.frame.height)
+        fit(to: parent.frame.size)
     }
 
-    /// Gives the sheet's window the height DESIGN sets for a parent `height` tall.
-    private func fit(toParentHeight height: CGFloat) {
-        let size = NSSize(width: DetailsMetrics.sheetWidth, height: DetailsMetrics.sheetHeight(windowHeight: height))
+    /// Keeps the close control inside the parent at its narrowest size.
+    private func fit(to parent: NSSize) {
+        let width = min(DetailsMetrics.sheetWidth, max(1, parent.width - 2 * SheetShellMetrics.parentMargin))
+        let size = NSSize(width: width, height: DetailsMetrics.sheetHeight(windowHeight: parent.height))
         guard let sheetWindow, sheetWindow.contentView?.frame.size != size else { return }
         sheetWindow.setContentSize(size)
     }

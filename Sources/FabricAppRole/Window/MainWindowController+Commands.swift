@@ -743,6 +743,7 @@ extension MainWindowController: MenuCommandHandling {
             sheet.standardWindowButton(button)?.isHidden = true
         }
         sheet.setContentSize(size)
+        if controller is CreateRoomSheetController { sheet.centeredSize = size }
         return sheet
     }
 

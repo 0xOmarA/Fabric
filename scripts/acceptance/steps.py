@@ -3,10 +3,33 @@
 from __future__ import annotations
 
 import time
+from datetime import date
 from typing import Any, Dict, List, Optional, Tuple
 
 import kit
 import matrix
+
+
+def choose_calendar_day(t: kit.Row, app: kit.App, calendar: str, day: date) -> None:
+    """Press a named day through Accessibility, moving to the previous month if needed."""
+    label = day.strftime("%A, %B %-d, %Y")
+
+    def controls():
+        tree = app.tree(28)
+        group = next((node for node in tree if node["role"] == "AXGroup" and kit.named(node, calendar)), None)
+        if not group:
+            return []
+        return [node for node in tree if node["role"] == "AXButton" and node["path"].startswith(group["path"] + "/")]
+
+    buttons = t.wait(f"the day buttons in {calendar}", controls, 15)
+    button = next((node for node in buttons if kit.named(node, label)), None)
+    if not button:
+        previous = next((node for node in buttons if kit.named(node, "Previous Month")), None)
+        t.check(previous and previous.get("enabled"), f"{calendar} offers a previous month")
+        app.press(f"path={previous['path']}")
+        button = t.wait(f"{label} in {calendar}", lambda: next((n for n in controls() if kit.named(n, label)), None), 10)
+    t.check(button.get("enabled"), f"the calendar offers {label}")
+    app.press(f"path={button['path']}")
 
 
 # What a message the Mac cannot read says (Localization/en.strings, timelineAwaitingDecryption and timelineUnableToDecrypt*):

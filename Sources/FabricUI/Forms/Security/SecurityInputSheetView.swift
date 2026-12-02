@@ -102,7 +102,10 @@ package struct SecurityInputSheetView: View {
 
     /// The sheet.
     package var body: some View {
-        FormSheet(SecurityInputSheet.title(of: sheet), bodyFit: needsRefitting ? .settingsReview : .fitted, close: close, shortcuts: shortcutActions) {
+        FormSheet(
+            SecurityInputSheet.title(of: sheet), bodyFit: needsRefitting ? .settingsReview : .fitted,
+            fitsWidth: sheet == .exportKeys || sheet == .importKeys, close: close, shortcuts: shortcutActions
+        ) {
             switch sheet {
             case .setUpRecovery, .changeRecoveryKey: recoveryChoice
             case .enterRecovery: recoveryEntry

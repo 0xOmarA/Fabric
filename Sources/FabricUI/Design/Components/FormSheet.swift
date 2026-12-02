@@ -14,6 +14,8 @@ package struct FormSheet<Content: View, Footer: View>: View {
     private let allowsClose: Bool
     /// Fit of the section between the header and footer.
     private let bodyFit: SheetBodyFit
+    /// Whether the host may give the dialog less than its preferred width.
+    private let fitsWidth: Bool
     /// Cancels or dismisses the current state.
     private let close: () -> Void
     /// The name and help of the dialog's close control.
@@ -32,7 +34,7 @@ package struct FormSheet<Content: View, Footer: View>: View {
     /// Supplies the content and allowed actions to a fitted sheet.
     package init(
         _ title: String, size: SheetShellSize = .standard, leading: AnyView? = nil, closeLabel: String = "Close",
-        allowsClose: Bool = true, bodyFit: SheetBodyFit = .fitted, close: @escaping () -> Void,
+        allowsClose: Bool = true, bodyFit: SheetBodyFit = .fitted, fitsWidth: Bool = false, close: @escaping () -> Void,
         shortcuts: [SheetShortcutAction] = [], @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer
     ) {
         self.title = title
@@ -41,6 +43,7 @@ package struct FormSheet<Content: View, Footer: View>: View {
         self.closeLabel = closeLabel
         self.allowsClose = allowsClose
         self.bodyFit = bodyFit
+        self.fitsWidth = fitsWidth
         self.close = close
         self.shortcuts = shortcuts
         self.content = content()
@@ -52,7 +55,7 @@ package struct FormSheet<Content: View, Footer: View>: View {
 
     /// The shared shell hosted with the application's native controls.
     package var body: some View {
-        SheetShell(title, size: size, surface: colour(.cardBackground), leading: leading, bodyFit: bodyFit) {
+        SheetShell(title, size: size, surface: colour(.cardBackground), leading: leading, bodyFit: bodyFit, fitsWidth: fitsWidth) {
             PrefsText(title, role: .sheetTitle, colour: .fixed(.bodyText))
         } close: {
             FormTitleCloseButton(closeLabel, glyph: FabricSymbol.image(Self.closeSymbol) ?? NSImage(),

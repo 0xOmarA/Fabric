@@ -55,6 +55,7 @@ package final class RoomPaneController: NSViewController {
     /// Whether `tabContent` shows nothing yet (`TabContentWait`): its view stays hidden and the messages stay up until
     /// it shows something, so no frame shows an empty tab.
     private var tabWaits = false
+    /// Whether a room status update leaves the substituted pane open.
     private var tabKeepsStatusUpdates = false
 
     /// Whether the recipient editor covers the room without replacing its transcript or composer.

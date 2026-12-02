@@ -12,6 +12,7 @@ extension SheetPrompts {
             return .gone
         }
         let (sheet, picker) = Self.jumpToDateSheet(latest: latest, calendar: calendar)
+        sheet.window.centeredSize = sheet.preferredContentSize
         return begin(sheet, on: window) { response in
             guard response == .alertFirstButtonReturn else {
                 answer(.cancelled)
@@ -34,6 +35,7 @@ extension SheetPrompts {
             return .gone
         }
         let (sheet, chosen) = Self.customRangeSheet(initial: initial, latest: latest, calendar: calendar)
+        sheet.window.centeredSize = sheet.preferredContentSize
         return begin(sheet, on: window) { response in
             guard response == .alertFirstButtonReturn else {
                 answer(.cancelled)
@@ -63,6 +65,7 @@ extension SheetPrompts {
         let control = FormKit.row(
             [FormKit.labelled(L10n.searchRangeFrom(), days.first), FormKit.labelled(L10n.searchRangeTo(), days.last)], spacing: SearchPageMetrics.rangeCalendarGap)
         control.alignment = .top
+        days.first.widthAnchor.constraint(equalTo: days.last.widthAnchor).isActive = true
         let sheet = PromptSheet(
             question: PromptQuestion(title: L10n.searchRangeTitle(), detail: L10n.searchRangeDetail(), confirm: L10n.searchRangeConfirm(), cancel: AppCopy.cancel, reach: .onlyHere),
             control: control, focus: days.first)
@@ -81,9 +84,6 @@ extension SheetPrompts {
         picker.dateValue = latest
         picker.setVoiceOverLabel(L10n.jumpToDateCalendar())
         picker.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            picker.widthAnchor.constraint(equalToConstant: width), picker.heightAnchor.constraint(equalToConstant: picker.intrinsicContentSize.height),
-        ])
         return picker
     }
 }

@@ -150,6 +150,10 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
             present(over: dialog, orderFront: true, ended: ended)
             return
         }
+        if centeredSize != nil, parent is ShellWindow, parent.attachedSheet == nil {
+            beginCentered(on: parent, orderFront: true, ended: ended)
+            return
+        }
         if presentsAtOnce, parent is ShellWindow || parent is SheetWindow {
             present(over: parent, orderFront: true, ended: ended)
             return
@@ -243,11 +247,22 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
         return window
     }
 
+    /// Keeps SwiftUI's content fitting inside the same bounds as the replacement presentation.
+    override package func setContentSize(_ size: NSSize) {
+        guard let parent = presentedOver, let preferred = replacementSize else {
+            super.setContentSize(size)
+            return
+        }
+        replacementSize = CGSize(width: preferred.width, height: size.height)
+        placeOver(parent)
+    }
+
     /// Centres the sheet across `shell`, its top at the toolbar's foot (a sheet's own top where it has none).
     private func placeOver(_ shell: NSWindow) {
         if let preferred = centeredSize ?? replacementSize {
             let available = root(of: shell).frame.insetBy(dx: 16, dy: 16)
             let size = CGSize(width: min(preferred.width, available.width), height: min(preferred.height, available.height))
+            (contentViewController as? FormSheetController)?.fitWidth(to: size.width)
             let fitted = NSRect(x: (available.midX - size.width / 2).rounded(), y: (available.midY - size.height / 2).rounded(),
                                 width: size.width, height: size.height)
             if frame != fitted { setFrame(fitted, display: true) }
