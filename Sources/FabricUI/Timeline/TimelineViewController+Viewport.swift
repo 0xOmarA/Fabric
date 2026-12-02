@@ -27,6 +27,7 @@ extension TimelineViewController {
         environment.media?.viewportChanged(frames: rowFrames(in: mediaRange), viewport: scrollView.contentView.documentVisibleRect)
         followPreviews()
         followLinkUnderPointer()
+        uploadVisibilityChanged()
     }
 
     /// Asks for the link previews of the messages near the viewport, in the shown room's encryption and for the shown

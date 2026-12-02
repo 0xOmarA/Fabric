@@ -19,7 +19,6 @@ package final class ComposerUploadsFollower {
     private weak var surface: ComposerSurfaceView?
     /// The timeline can already be reporting an upload in a visible file card.
     private weak var timeline: TimelineViewController?
-    private var scrollObservation: NotificationObservation?
     private var echoes: [TimelineItem] = []
     /// The re-reads of the followed timeline's uploads.
     private let reads = ModelTasks()
@@ -30,13 +29,7 @@ package final class ComposerUploadsFollower {
     package init(surface: ComposerSurfaceView, timeline: TimelineViewController? = nil) {
         self.surface = surface
         self.timeline = timeline
-        if let timeline {
-            let clip = timeline.scrollView.contentView
-            clip.postsBoundsChangedNotifications = true
-            scrollObservation = NotificationObservation(
-                center: .default, names: [NSView.boundsDidChangeNotification], object: clip, delivery: .duringPost
-            ) { [weak self] in self?.updatePill() }
-        }
+        timeline?.uploadVisibilityChanged = { [weak self] in self?.updatePill() }
     }
 
     /// Follows `model`'s card uploads from now on, in place of any timeline followed before; `nil` follows none and
@@ -73,10 +66,16 @@ package final class ComposerUploadsFollower {
         if running.count == 1, let item = running.first, let timeline,
            let index = timeline.displayed.firstIndex(where: { $0.id == item.id }),
            index < timeline.table.numberOfRows,
-           timeline.table.visibleRect.contains(timeline.table.rect(ofRow: index)) {
+           Self.showsEntireRow(index, in: timeline) {
             surface?.uploads = nil
         } else {
             surface?.uploads = ComposerUploads(items: running)
         }
+    }
+
+    private static func showsEntireRow(_ index: Int, in timeline: TimelineViewController) -> Bool {
+        let row = timeline.table.rect(ofRow: index)
+        let visible = timeline.scrollView.contentView.documentVisibleRect.insetBy(dx: 0, dy: -1)
+        return row.height > 0 && row.minY >= visible.minY && row.maxY <= visible.maxY
     }
 }
