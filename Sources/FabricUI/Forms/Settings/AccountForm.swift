@@ -1499,7 +1499,8 @@ package enum SettingsPaneViews {
     package static func notificationReadState(
         _ state: NotificationPaneReadState, settings: SettingsModel, retry: (() -> Void)? = nil
     ) -> AnyView {
-        AnyView(NotificationPaneUnavailable(state: state, accountPicker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil, retry: retry))
+        AnyView(NotificationPaneUnavailable(state: state, accountPicker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil, retry: retry)
+            .id(settings.chosenAccount?.key))
     }
 
     /// Account Information; the Status field takes `settings`' focus request.
