@@ -114,7 +114,7 @@ private struct PrefsChoiceTitle: View {
                     // One slot for every kind's symbol, as the card's plain rows keep it (V1N-5).
                     PrefsKindSymbol(symbol.name, colour: symbol.colour).frame(width: SettingsRowGlyphMetrics.slot)
                 }
-                PrefsText(title, role: .prefsBody, colour: colour)
+                PrefsText(title, role: .prefsLabel, colour: colour).lineLimit(nil)
             }
         }
         .prefsPointer()
@@ -289,13 +289,16 @@ package struct PrefsButton {
 /// A list card's remove buttons (C69): each row ends with an always-visible `xmark` at 13 pt in `metaText` on a 24 pt
 /// target, its tooltip and label naming the action for that row ("Unblock Ben Ortiz").
 package struct PrefsRowRemoval {
+    /// A visible action title where a generic remove mark would be ambiguous.
+    let title: String?
     /// The tooltip and accessibility label for a row's remove button.
     let label: (String) -> String
     /// Removes the row.
     let action: (String) -> Void
 
     /// Remove buttons labelled by `label`, doing `action`.
-    package init(label: @escaping (String) -> String, action: @escaping (String) -> Void) {
+    package init(title: String? = nil, label: @escaping (String) -> String, action: @escaping (String) -> Void) {
+        self.title = title
         self.label = label
         self.action = action
     }
@@ -377,7 +380,11 @@ package struct PrefsListCard<Row: View>: View {
     private func removeButton(for title: String, removal: PrefsRowRemoval) -> some View {
         let label = removal.label(title)
         return Button { removal.action(title) } label: {
-            SettingsListRemoveMark(image: FabricSymbol.image(Self.removeSymbol), ink: colour(.metaText))
+            if let title = removal.title {
+                PrefsText(title, role: .prefsBody, colour: .fixed(.bodyText)).fixedSize()
+            } else {
+                SettingsListRemoveMark(image: FabricSymbol.image(Self.removeSymbol), ink: colour(.metaText))
+            }
         }
         .buttonStyle(PrefsPlainButtonStyle()).help(label).accessibilityLabel(label)
     }

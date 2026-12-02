@@ -74,14 +74,14 @@ package final class QuitAlert: FormSheetController {
         if reasons.count == 1, let reason = reasons.first {
             let words = FormKit.label(reasonSentence(for: reason), font: FormKit.bodyFont, ink: .bodyText, lines: 0)
             sentence = words
-            let box = QuitCheckbox(title: BannerCopy.dontAskAgain)
+            let box = QuitCheckbox(title: Self.suppressionTitle(for: reason.problem))
             suppression = box
             body = [words] + unreadableNote(unreadable) + [box]
             if let fix = Self.fixTitle(of: reason.problem) {
                 let button = FormKit.dialogButton(fix, style: .outlined)
                 button.target = self
                 button.action = #selector(fixPressed)
-                footer.append(button)
+                body.insert(button, at: 1)
             }
         } else {
             rows = reasons.map { reason in
@@ -90,7 +90,8 @@ package final class QuitAlert: FormSheetController {
                     targets.append(target)
                     return (title, target)
                 }
-                let row = QuitReasonRow(sentence: reasonSentence(for: reason), fix: fix, width: Self.accessoryWidth)
+                let row = QuitReasonRow(sentence: reasonSentence(for: reason), fix: fix, width: Self.accessoryWidth,
+                                        suppression: Self.suppressionTitle(for: reason.problem))
                 row.checkbox.onToggle = { [weak self] in self?.model.toggleDontAskAgain(code: reason.code) }
                 return row
             }
@@ -155,6 +156,15 @@ package final class QuitAlert: FormSheetController {
         case .some(.requestNotificationPermission), .some(.openNotificationPermissionSettings): "Turn On Notifications…"
         case .some(let button): BannerCopy.label(of: button)
         case .none: nil
+        }
+    }
+
+    private static func suppressionTitle(for problem: DeliveryProblem) -> String {
+        switch problem {
+        case .notificationsNotAuthorized: "Skip warnings about notification permission"
+        case .loginItemNeedsApproval: "Skip warnings about Login Items"
+        case .agentNotRunning, .agentOutdated: "Skip warnings about the background process"
+        default: "Skip this delivery warning"
         }
     }
 
@@ -238,7 +248,7 @@ package final class QuitReasonRow: NSView {
     package let checkbox: QuitCheckbox
 
     /// A row `width` wide.
-    init(sentence text: String, fix: (title: String, target: ClosureButtonTarget)?, width: CGFloat) {
+    init(sentence text: String, fix: (title: String, target: ClosureButtonTarget)?, width: CGFloat, suppression: String = BannerCopy.dontAskAgain) {
         sentence = FormKit.label(text, font: FormKit.bodyFont, ink: .bodyText, lines: 0)
         self.fix = fix.map { fix in
             let button = FormKit.button(fix.title, style: .smallOutlined, height: 24)
@@ -246,7 +256,7 @@ package final class QuitReasonRow: NSView {
             button.action = #selector(ClosureButtonTarget.run(_:))
             return button
         }
-        checkbox = QuitCheckbox(title: BannerCopy.dontAskAgain)
+        checkbox = QuitCheckbox(title: suppression)
         let glyph = FormKit.symbol(.exclamationmarkTriangleFill, size: 13, ink: .bodyText)
         glyph.contentTintColor = FabricColor.color(.fixed(.warningGlyph))
         glyph.hideFromVoiceOver()

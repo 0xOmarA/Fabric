@@ -205,8 +205,8 @@ package final class SettingsCardView: FormSurfaceView {
         var linkButton: LinkButton?
         switch row {
         case .label(let label, let value, let placeholder, let line, let glyph, let link, let monospaced):
-            let title = FormKit.label(label, font: DetailsType.label, ink: .bodyText)
-            let valueFont = monospaced ? FabricFont.font(size: 13, weight: .regular, design: .monospaced) : DetailsType.row
+            let title = FormKit.label(label, font: FabricFont.font(.prefsLabel), ink: .bodyText)
+            let valueFont = monospaced ? FabricFont.font(size: 13, weight: .regular, design: .monospaced) : FabricFont.font(.prefsBody)
             let shown = lined(FormKit.label(value, font: valueFont, ink: placeholder ? .metaText : .bodyText, lines: 3))
             var valueLine: NSView = shown
             if let glyph, !placeholder {
@@ -370,12 +370,7 @@ nonisolated package enum SettingsWords {
 
     /// What new members can read, as 3.18.5 words it.
     package static func history(_ history: RoomHistory) -> String {
-        switch history {
-        case .invited: "Since they were invited"
-        case .joined: "Since they joined"
-        case .shared: "Everything"
-        case .worldReadable: "Anyone, even without joining"
-        }
+        RoomCopy.history(history)
     }
 
     /// The footer of `history` in an encrypted room or not (3.18.5); nil where it has none.
@@ -385,7 +380,7 @@ nonisolated package enum SettingsWords {
         case (.joined, _): "New members can't read messages sent before they joined."
         case (.invited, _): "New members can't read messages sent before they were invited."
         case (.worldReadable, false): "Anyone can read this conversation without joining."
-        case (.shared, false): nil
+        case (.shared, false): "Members can read messages sent before they joined. Joining is required."
         }
     }
 }

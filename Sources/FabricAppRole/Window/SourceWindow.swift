@@ -4,11 +4,7 @@ internal import FabricComponents
 internal import FabricStrings
 internal import FabricUI
 
-/// A timeline row's View Source (ES 1.8.5): the event's JSON exactly as the store holds it, in a read-only text view of
-/// an attached dialog, with the original event source available for selection and copying.
-///
-/// The text is the stored bytes, not a re-serialisation, so keys, key order and numbers are what the server sent (an
-/// encrypted event shows its encrypted envelope; a redacted one its redacted form).
+/// A timeline row's View Source, with readable formatting and direct access to the original event document.
 package final class SourceWindowController: NSWindowController, NSWindowDelegate {
     /// Runs once when the window closes (the person closed it, or its account left), so whoever keeps the controller
     /// lets it go with the event's text.
@@ -63,8 +59,7 @@ package final class SourceWindowController: NSWindowController, NSWindowDelegate
         self.result = result
         switch result {
         case .source(let source):
-            let inset = NSSize(width: SettingsWindowMetrics.leadingInset, height: SettingsWindowMetrics.top)
-            showBody(ReferenceTextView(text: source, title: AppCopy.sourceTitle(event), font: FabricFont.font(.viewSource), size: body.bounds.size, inset: inset))
+            showBody(SourceDocumentView(source: source, title: AppCopy.sourceTitle(event)))
         case .notStored:
             showBody(ReferenceSourceStatusView(text: text, font: FabricFont.font(.prefsDescription), waiting: false))
         case .unreadable:
@@ -100,5 +95,77 @@ package final class SourceWindowController: NSWindowController, NSWindowDelegate
     /// Controllers are built in code only.
     package required init?(coder: NSCoder) {
         nil
+    }
+}
+
+/// Keeps formatting and the original document in separate native views.
+private final class SourceDocumentView: NSView {
+    private let source: String
+    private let title: String
+    private let controls = NSStackView()
+    private let mode = SegmentedControlView()
+    private var textView: ReferenceTextView?
+
+    init(source: String, title: String) {
+        self.source = source
+        self.title = title
+        super.init(frame: .zero)
+        let copy = ContentButton(title: "Copy Original", style: .smallOutlined)
+        copy.setVoiceOverLabel(copy.title)
+        copy.target = self
+        copy.action = #selector(copySource)
+        controls.orientation = .horizontal
+        controls.spacing = FabricMetric[.space8]
+        controls.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(controls)
+        if let formatted = Self.formatted(source) {
+            mode.setAccessibilityLabel("Source display")
+            mode.show([StripItem(id: "formatted", title: "Formatted"), StripItem(id: "original", title: "Original")],
+                      selected: "formatted") { [weak self] id in
+                guard let self else { return }
+                showText(id == "original" ? source : formatted)
+            }
+            controls.addArrangedSubview(mode)
+            showText(formatted)
+        } else {
+            showText(source)
+        }
+        controls.addArrangedSubview(copy)
+        let inset = FabricMetric[.space12]
+        NSLayoutConstraint.activate([
+            controls.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
+            controls.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -inset),
+            controls.topAnchor.constraint(equalTo: topAnchor, constant: inset),
+        ])
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    private func showText(_ text: String) {
+        textView?.removeFromSuperview()
+        let view = ReferenceTextView(text: text, title: title, font: FabricFont.font(.viewSource), size: bounds.size)
+        view.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(view)
+        NSLayoutConstraint.activate([
+            view.leadingAnchor.constraint(equalTo: leadingAnchor),
+            view.trailingAnchor.constraint(equalTo: trailingAnchor),
+            view.topAnchor.constraint(equalTo: controls.bottomAnchor, constant: FabricMetric[.space8]),
+            view.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+        textView = view
+    }
+
+    @objc private func copySource() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(source, forType: .string)
+    }
+
+    /// Regular JSON gets an indented reading view. The parser is bounded independently of the raw viewer.
+    private static func formatted(_ source: String) -> String? {
+        guard source.utf8.count <= 1_000_000,
+              let value = try? JSONSerialization.jsonObject(with: Data(source.utf8)),
+              let data = try? JSONSerialization.data(withJSONObject: value, options: [.prettyPrinted, .withoutEscapingSlashes])
+        else { return nil }
+        return String(decoding: data, as: UTF8.self)
     }
 }

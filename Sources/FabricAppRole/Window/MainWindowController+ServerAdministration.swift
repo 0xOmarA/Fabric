@@ -287,6 +287,9 @@ extension MainWindowController {
             content.retryRead = true
         } else {
             content.problem = sentence(of: failure, in: content)
+            content.accessRevoked = failure == .notAnAdministrator
+            content.commandsRefused = true
+            content.retryRead = false
             clearAdministration(in: &content)
         }
     }
@@ -373,7 +376,8 @@ extension MainWindowController {
     /// What the sheet says for `failure`.
     private static func sentence(of failure: AdminFailure, in content: ServerAdministrationContent) -> String {
         switch failure {
-        case .notAnAdministrator: L10n.serverAdminLostAccess(server: content.server)
+        case .notAnAdministrator:
+            L10n.serverAdminLostAccess(server: content.server) + " Administration data for this account is unavailable."
         case .notSupportedByServer, .notOffered: L10n.serverAdminNotOffered()
         case .inactiveSubject: L10n.serverAdminInactiveSubject(name: UserText(content.person), server: content.server)
         case .connection(let notice): RoomAdminCopy.failure(.connection(notice))

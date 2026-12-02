@@ -75,7 +75,7 @@ package struct ProfilePhotoCropEditor: View {
     package var body: some View {
         VStack(spacing: Self.spacing) {
             picture
-            Slider(value: $zoom, in: zooms)
+            Slider(value: $zoom, in: zooms) { Text(copy.zoom) }
                 .frame(width: Self.viewportSide)
                 .accessibilityLabel(copy.zoom)
         }
@@ -90,6 +90,10 @@ package struct ProfilePhotoCropEditor: View {
             .offset(x: offset.width, y: offset.height)
             .frame(width: Self.viewportSide, height: Self.viewportSide)
             .clipShape(Circle())
+            .overlay {
+                Circle().strokeBorder(.white, lineWidth: 1)
+                Circle().inset(by: 1).strokeBorder(.black, lineWidth: 1)
+            }
             .contentShape(Circle())
             // The open hand over the picture, the closed one while it is dragged (B-99), set from the region's own
             // tracking events as the Settings controls set their hand: a cursor rect under the SwiftUI host showed the arrow.

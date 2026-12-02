@@ -7357,10 +7357,10 @@
 "actionRemoveVote" = "Remove Vote for %1$@";
 
 /* Settings › Messages & media: the title of the section whose rows choose which activity lines show in conversations (DESIGN 3.8.8.4). */
-"settingsActivityTitle" = "Activity in conversations";
+"settingsActivityTitle" = "Events shown in chat";
 
 /* Settings › Messages & media: the description under the activity section's title, saying each conversation can differ. */
-"settingsActivityDescription" = "Each conversation can be set differently in its details.";
+"settingsActivityDescription" = "Choose whether events such as a member joining appear among messages. Each conversation can be set differently in its details.";
 
 /* Settings › Messages & media: the checkbox that shows people joining and leaving in conversations. */
 "settingsActivityJoins" = "Show when people join or leave";
@@ -7411,7 +7411,7 @@
 "detailsActivitySetHere" = "Set for this conversation";
 
 /* Title of the sheet that chooses which activity lines show in one conversation. */
-"activitySheetTitle" = "Activity in this conversation";
+"activitySheetTitle" = "Events shown in chat";
 
 /* The sentence under the activity sheet's title. */
 "activitySheetLine" = "Choose what shows among this conversation's messages.";

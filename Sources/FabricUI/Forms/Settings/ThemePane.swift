@@ -31,7 +31,7 @@ nonisolated package enum ThemePaneCopy {
     /// The section.
     package static let section = "Theme"
     /// Its description.
-    package static let description = "The colours of the window's frame and conversation list. Bring in a theme as a JSON file."
+    package static let description = "The colours of the window frame and conversation list."
     /// The pop-up's label.
     package static let label = "Theme"
     /// The built-in theme's item.
@@ -146,6 +146,7 @@ struct ThemeRows: View {
                     get: { chosen.flatMap { listing in listings.firstIndex { $0.id == listing.id } }.map { $0 + 1 } ?? 0 },
                     set: { index in model.choose(index: index) }), help: nil)
                 .disabled(write.isSaving)
+            themePreview
             if write.belongsToChoice {
                 writeFeedback(write)
             }
@@ -169,21 +170,41 @@ struct ThemeRows: View {
             if let notice = model.notice {
                 PrefsErrorLine(notice)
             }
-            PrefsButtonRow(
-                [PrefsButton(ThemePaneCopy.importTheme, action: model.importTheme)]
-                    + (chosen == nil ? [] : [PrefsButton(ThemePaneCopy.export, action: model.exportChosen), PrefsButton(ThemePaneCopy.remove, action: model.removeChosen)]))
-                .disabled(write.isSaving)
+            DisclosureGroup("Theme Tools") {
+                PrefsButtonRow(
+                    [PrefsButton(ThemePaneCopy.importTheme, action: model.importTheme)]
+                        + (chosen == nil ? [] : [PrefsButton(ThemePaneCopy.export, action: model.exportChosen),
+                                                 PrefsButton(ThemePaneCopy.remove, action: model.removeChosen)]))
+                    .disabled(write.isSaving)
+                PrefsButtonRow([
+                    PrefsButton(ThemePaneCopy.copySchema, action: model.copySchema),
+                    PrefsButton(ThemePaneCopy.saveSchema, action: model.saveSchema),
+                ])
+            }
             if !write.belongsToChoice && !write.belongsToReview {
                 writeFeedback(write)
             }
-            PrefsButtonRow([
-                PrefsButton(ThemePaneCopy.copySchema, action: model.copySchema),
-                PrefsButton(ThemePaneCopy.saveSchema, action: model.saveSchema),
-            ])
         }
         .sheet(isPresented: Binding(get: { model.review != nil }, set: { if !$0 { model.closeReview() } })) {
             ThemeReviewSheet(model: model)
         }
+    }
+
+    private var themePreview: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Conversation list").font(Font(FabricFont.font(.prefsLabel)))
+                .foregroundStyle(Color(nsColor: FabricColor.color(.theme(.listText), contrast: contrast)))
+                .padding(.horizontal, 8)
+            Text("Selected conversation").font(Font(FabricFont.font(.prefsBody)))
+                .foregroundStyle(Color(nsColor: FabricColor.color(.theme(.listSelectedText), contrast: contrast)))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Color(nsColor: FabricColor.color(.theme(.listSelected), contrast: contrast)), in: RoundedRectangle(cornerRadius: 4))
+        }
+        .padding(6)
+        .background(Color(nsColor: FabricColor.color(.theme(.listWashOpaque), contrast: contrast)), in: RoundedRectangle(cornerRadius: 6))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Preview of the current conversation list colours")
     }
 
     /// One progress or refusal line alongside the controls that started the change.

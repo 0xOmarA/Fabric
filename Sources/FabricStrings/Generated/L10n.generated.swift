@@ -18328,11 +18328,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .settingsActivityTitle:
             return L10nTemplate(segments: [
-                .literal("Activity in conversations"),
+                .literal("Events shown in chat"),
             ])
         case .settingsActivityDescription:
             return L10nTemplate(segments: [
-                .literal("Each conversation can be set differently in its details."),
+                .literal("Choose whether events such as a member joining appear among messages. Each conversation can be set differently in its details."),
             ])
         case .settingsActivityJoins:
             return L10nTemplate(segments: [
@@ -18400,7 +18400,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .activitySheetTitle:
             return L10nTemplate(segments: [
-                .literal("Activity in this conversation"),
+                .literal("Events shown in chat"),
             ])
         case .activitySheetLine:
             return L10nTemplate(segments: [

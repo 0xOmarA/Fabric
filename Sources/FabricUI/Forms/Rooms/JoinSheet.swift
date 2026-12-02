@@ -69,6 +69,12 @@ package final class JoinSheetController: FormSheetController {
         if let card = Self.card(room) {
             body.append(card)
         }
+        if room.name?.isEmpty != false, room.address?.isEmpty != false {
+            let identity = FormKit.label(room.id, font: FormKit.metaFont, ink: .bodyText, lines: 0)
+            identity.lineBreakMode = .byCharWrapping
+            identity.isSelectable = true
+            body.append(FormKit.labelled("Room ID", identity))
+        }
         var sentences: [String] = []
         if let account = room.account {
             sentences.append(asking ? "You're asking as \(account)." : "You're joining as \(account).")
@@ -94,7 +100,7 @@ package final class JoinSheetController: FormSheetController {
         join.target = self
         join.action = #selector(confirmPressed)
         join.keyEquivalent = "\r"
-        // A room known by nothing but its ID is named by it: the question never hides the only identity it has (C-96).
+        // The fallback title accompanies the selectable identity above.
         let named = RoomListText.unjoinedName(room.name, address: room.address)
         let title = asking ? FormsCopy.askTitle(named) : FormsCopy.joinTitle(named)
         show(FormSheetView(width: 440, title: title, body: body, buttons: [cancel, join]), firstResponder: first)

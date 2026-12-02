@@ -274,11 +274,14 @@ package final class InviteSheetController: FormSheetController {
     /// The chips changed: Add follows them, and a guest sees the hint under each person of another server.
     private func chosenChanged(_ tokens: [PersonToken]) {
         chosen = tokens
-        addButton?.isEnabled = model.mayInvite && tokens.contains { $0.user != nil || $0.email != nil }
+        addButton?.isEnabled = model.mayInvite && !tokens.isEmpty && !tokens.contains(where: \.isUnknown)
         guard let hints else {
             return
         }
         hints.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        if let problem = picker?.invalidRecipient(tokens) {
+            hints.addArrangedSubview(FormKit.label(problem, font: FormKit.helpFont, ink: .inputError, lines: 0))
+        }
         let reaching = tokens.compactMap(\.user).filter { model.hints.hint(for: $0) == .mayNotReach }
         if !reaching.isEmpty {
             hints.addArrangedSubview(FormKit.label(FormsCopy.guestInviteHint, font: FormKit.helpFont, ink: .metaText, lines: 2))
@@ -291,7 +294,7 @@ package final class InviteSheetController: FormSheetController {
     /// grey chip's text goes to the model, which names it as not a Matrix ID and invites no one until it is removed.
     package func add() {
         picker?.commitTyped()
-        guard chosen.contains(where: { !$0.isUnknown }) else {
+        guard model.mayInvite, !chosen.isEmpty, !chosen.contains(where: \.isUnknown) else {
             return
         }
         model.invite(chosen.map { $0.user?.rawValue ?? $0.email ?? $0.name }.joined(separator: ", "))
@@ -424,8 +427,11 @@ private final class InviteResultRow: NSView {
         }
         avatar.translatesAutoresizingMaskIntoConstraints = false
         let title = FormKit.label(name ?? invitee.text, font: FabricFont.font(size: InviteResultRowLayout.nameSize, weight: .semibold, design: .standard), ink: .bodyText)
+        let identity = name.flatMap { $0 == invitee.text ? nil : invitee.text }
+        let canonical = identity.map { FormKit.label($0, font: FormKit.metaFont, ink: .metaText, lines: 0) }
+        canonical?.lineBreakMode = .byCharWrapping
         let text = FormKit.column(
-            [title] + [hint.map { FormKit.label($0, font: FormKit.helpFont, ink: .metaText, lines: 2) }].compactMap { $0 },
+            [title] + [canonical, hint.map { FormKit.label($0, font: FormKit.helpFont, ink: .metaText, lines: 2) }].compactMap { $0 },
             spacing: InviteResultRowLayout.hintGap)
         let end = FormKit.row(trailing, spacing: trailing.last is FormButton ? InviteResultRowLayout.retryGap : InviteResultRowLayout.statusGap)
         InviteResultRowLayout.install(in: self, picture: avatar, text: text, status: end)

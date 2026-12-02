@@ -57,7 +57,7 @@ nonisolated package struct NotificationsBannerContent: Sendable, Equatable {
             let needsYouNow = banner == .thisMacUnverified || banner == .identitySetupNeedsYou
             return NotificationsBannerContent(
                 sentence: sentence, link: link, fix: fix, glyph: "\u{1F512}",
-                sidebarSentence: recovery ? BannerCopy.recoverySidebar : nil, sidebarDismissal: dismissal, sidebarWrapsFullText: recovery || needsYouNow,
+                sidebarSentence: recovery ? "Recovery key missing" : nil, sidebarDismissal: dismissal, sidebarWrapsFullText: recovery || needsYouNow,
                 sidebarPinned: needsYouNow, shortSentence: banner == .thisMacUnverified ? L10n.bannerThisMacUnverifiedShort() : nil)
         case .storage, .session, .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount, .identityChanged, .changeNotSaved, .forwardFailure:
             return nil

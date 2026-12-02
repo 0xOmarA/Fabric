@@ -407,10 +407,15 @@ def code_page(t: Row, app: kit.App, proxy: b20.TokenProxy, since: float) -> Dict
 
     grant = t.wait("the device authorisation's answer at the forwarder", answered, 30)
     address = grant["verification_uri"]
-    qr = t.wait("the code page's QR picture", lambda: next(
-        (n for n in app.tree() if n["role"] == "AXImage" and (n.get("description") or "").startswith(QR_LABEL)), None), 30)
     steps.wait_shows_anywhere(t, app, grant["user_code"], 20)
     steps.wait_shows_anywhere(t, app, f"Or enter the code at {address}", 20)
+    reveal = app.wait_for("the full-size QR code action", 20, role="AXButton", exact="Show QR Code")
+    app.press(f"path={reveal['path']};role=AXButton")
+    qr = t.wait("the code page's QR picture", lambda: next(
+        (n for n in app.tree() if n["role"] == "AXImage" and (n.get("description") or "").startswith(QR_LABEL)), None), 30)
+    _, _, width, height = qr.get("frame") or [0, 0, 0, 0]
+    t.check(width >= 200 and height >= 200 and abs(width - height) < 1, "the entire square QR code has room to render")
+    app.in_app_picture("device-sign-in-qr", "the disclosed device sign-in code", including_sheets=True)
     t.note(f"the code page shows the QR picture “{qr.get('description')}”, the code and “Or enter the code at {address}”")
     if not grant.get("verification_uri_complete"):
         raise Fail("the device authorisation's answer names no address with the code in it to approve")

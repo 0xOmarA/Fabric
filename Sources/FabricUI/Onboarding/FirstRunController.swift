@@ -95,6 +95,11 @@ package final class FirstRunController: NSViewController {
     private var notificationAnswer: FirstRunNotificationDecision?
     /// Why the last recording of the saved-key confirmation did not finish.
     private var confirmationRefusal: String?
+    /// Security and notification permission each keep their own heading and status.
+    private func securityReadParts(_ notice: SetupNotice) -> [SetupPart] {
+        [.line(SetupLine("Security setup", alignment: .leading)), .notice(notice)]
+    }
+
     /// The first security read's local notice, displayed on independent pages while the read has failed.
     private var securityReadNotice: SetupNotice?
     /// One explicit retry is waiting for the overview model's next answer.
@@ -459,7 +464,8 @@ package final class FirstRunController: NSViewController {
         case (.notify, .requestingNotifications):
             return SetupPage(
                 layout: .step, header: .none, kicker: base.kicker, title: base.title, body: base.body,
-                parts: base.parts + [.notice(.status(SetupCopy.awaitingNotificationPermission))],
+                parts: base.parts + [.notice(.status(SetupCopy.awaitingNotificationPermission))]
+                    + (securityReadNotice.map(securityReadParts) ?? []),
                 footer: SetupFooter(
                     leading: SetupFooterButton(SetupCopy.notNow, action: .skipStep, isEnabled: false),
                     trailing: SetupFooterButton(SetupCopy.turnOnNotifications, action: .turnOnNotifications, isEnabled: false, isRunning: true)),
@@ -467,8 +473,8 @@ package final class FirstRunController: NSViewController {
         case (.notify, .page) where retriesSecurityRead:
             return base.adding(.notice(.status(SetupCopy.firstRunSecurityReading)))
         case (.notify, .page) where notificationAnswer == .unavailable:
-            let retry = securityReadNotice.map { _ in [SetupLink(SetupCopy.firstRunRetrySecurity, action: .tryAgain)] } ?? []
-            return base.adding(.notice(.weather(SetupCopy.notificationPermissionUnavailable, retry)))
+            let withPermission = base.adding(.notice(.weather(SetupCopy.notificationPermissionUnavailable, [])))
+            return (securityReadNotice.map(securityReadParts) ?? []).reduce(withPermission) { $0.adding($1) }
         case (.loginItems, _) where notificationAnswer != nil && notificationAnswer != .unavailable:
             return base.adding(.notice(.done(notificationAnswer == .allowed ? SetupCopy.notificationPermissionAllowed : SetupCopy.notificationPermissionDeclined)))
         case (.keepSafe, .offeringKey):
@@ -503,7 +509,7 @@ package final class FirstRunController: NSViewController {
             guard step == .notify else {
                 return base
             }
-            return securityReadNotice.map { base.adding(.notice($0)) } ?? base
+            return (securityReadNotice.map(securityReadParts) ?? []).reduce(base) { $0.adding($1) }
         }
     }
 }

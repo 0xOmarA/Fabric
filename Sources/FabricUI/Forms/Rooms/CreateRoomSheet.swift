@@ -479,10 +479,11 @@ package final class CreateRoomSheetController: FormSheetController {
     /// The person typed in the address field: the draft keeps it, the line under it follows, and a refusal of the earlier
     /// address no longer stands.
     private func addressChanged(_ text: String) {
+        let previous = draft.address
         draft.typedAddress = text
         addressProblem = nil
         addressLine?.stringValue = addressHelp
-        forgetRefusal()
+        if previous != draft.address { forgetRefusal() }
     }
 
     /// A new address, name or rule makes what the last Create was refused for stale: the form goes back to editing
@@ -491,6 +492,11 @@ package final class CreateRoomSheetController: FormSheetController {
         if case .editing(let problems, let failure) = model.state, !problems.isEmpty || failure != nil {
             model.reset()
         }
+    }
+
+    private var hasAddressRefusal: Bool {
+        guard draft.rule == .public, case .editing(_, let failure?) = model.state else { return false }
+        return Self.refusesAddress(failure)
     }
 
     /// Whether the submitted draft is still being followed.
@@ -523,12 +529,14 @@ package final class CreateRoomSheetController: FormSheetController {
         back.target = self
         back.action = #selector(backPressed)
         back.isEnabled = !creationLocked
-        let create = FormKit.dialogButton(state == .timedOut ? FormsCopy.creatingLabel : FormsCopy.create, style: .green)
+        let addressRefused = hasAddressRefusal
+        let create = FormKit.dialogButton(
+            addressRefused ? FormsCopy.changeAddress : (state == .timedOut ? FormsCopy.creatingLabel : FormsCopy.create), style: .green)
         create.refusesFirstClick = true
         create.target = self
         create.action = #selector(createPressedButton)
         create.keyEquivalent = "\r"
-        create.isEnabled = !creationLocked
+        create.isEnabled = !creationLocked && (addressRefused || !draft.people.contains(where: \.isUnknown))
         if state == .creating {
             AppKitFormLayout.installPendingIndicator(SlackSpinnerView(side: FormFeedbackStyle.progressSide), in: create, label: FormsCopy.creatingLabel)
         }
@@ -560,7 +568,8 @@ package final class CreateRoomSheetController: FormSheetController {
             self.picker = picker
         }
         box.tokens.offersCoCreator = offersCoCreators
-        return [box, picker.panel]
+        let problem = picker.invalidRecipient(draft.people).map { FormKit.label($0, font: FormKit.helpFont, ink: .inputError, lines: 0) }
+        return [box, problem, picker.panel].compactMap { $0 }
     }
 
     /// Keeps the shared header and footer at their original positions while the current step scrolls as needed.
@@ -585,8 +594,9 @@ package final class CreateRoomSheetController: FormSheetController {
     private func peopleChanged(_ tokens: [PersonToken]) {
         guard !creationLocked else { return }
         let lineShown = draft.people.contains(where: \.isCoCreator)
+        let previousProblem = picker?.invalidRecipient(draft.people)
         draft.people = tokens
-        if stepShown == 3, lineShown != tokens.contains(where: \.isCoCreator) {
+        if stepShown == 3, lineShown != tokens.contains(where: \.isCoCreator) || previousProblem != picker?.invalidRecipient(tokens) {
             showStep(3)
         }
     }
@@ -608,7 +618,8 @@ package final class CreateRoomSheetController: FormSheetController {
         case .editing(let problems, let failure):
             if let failure {
                 if Self.refusesAddress(failure) {
-                    return FormWeatherLine(RoomAdminCopy.failure(failure), buttonTitle: FormsCopy.changeAddress, target: self, action: #selector(changeAddressPressed))
+                    let address = FormsCopy.fullAddress(draft.address, server: context.server)
+                    return FormWeatherLine(address + " " + RoomAdminCopy.failure(failure))
                 }
                 // An account limit is said with the server's name, and Learn More opens its page when the server gave an
                 // http(s) one (DESIGN 3.21.3, C-303).
@@ -744,9 +755,14 @@ package final class CreateRoomSheetController: FormSheetController {
     /// dropped (a grey chip's text reaches the model, which refuses it with its problem).
     package func createPressed() {
         guard !creationLocked else { return }
+        if hasAddressRefusal {
+            changeAddressPressed()
+            return
+        }
         if stepShown == 3 {
             picker?.commitTyped()
         }
+        guard !draft.people.contains(where: \.isUnknown) else { return }
         keepFields()
         model.create(Self.fields(of: draft, context: context))
         if model.state == .creating, stepShown == 3 {

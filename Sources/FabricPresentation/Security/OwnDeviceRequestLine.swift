@@ -24,10 +24,10 @@ nonisolated package struct OwnDeviceRequestLine: Sendable, Equatable {
 
     /// The line for a request from the device named `deviceName` (nil when it has no display name) whose methods
     /// Fabric does or does not support.
-    package init(deviceName: String?, methods: RequestMethodSupport) {
+    package init(deviceName: String?, deviceID: String? = nil, methods: RequestMethodSupport) {
         let name = deviceName.flatMap { $0.isEmpty ? nil : $0 }
         self.name = name
-        quotedName = name.map { "“\($0)”" } ?? "Your other device"
+        quotedName = name.map { "“\($0)”" } ?? deviceID.map { "Device \($0)" } ?? "Your other device"
         glyph = DeviceGlyph(name: name)
         switch methods {
         case .supported:
@@ -39,7 +39,7 @@ nonisolated package struct OwnDeviceRequestLine: Sendable, Equatable {
             action = .ignore
             help =
                 name.map { "Your other device “\($0)” wants to verify, but it doesn't offer a method Fabric supports." }
-                ?? "Your other device wants to verify, but it doesn't offer a method Fabric supports."
+                ?? "\(quotedName) wants to verify, but it doesn't offer a method Fabric supports."
         }
     }
 

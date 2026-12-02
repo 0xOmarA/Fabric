@@ -461,7 +461,7 @@ struct PrivacyPane: View {
                     PrefsListCard(
                         rows: blocked.map(\.userId), empty: card.line,
                         removal: PrefsRowRemoval(
-                            label: { id in PrivacyCopy.unblock(blocked.first { $0.userId == id }?.name ?? id) }, action: { model.perform(.unblock($0)) }),
+                            title: "Unblock", label: { id in PrivacyCopy.unblock(id) }, action: { model.perform(.unblock($0)) }),
                         add: card == .loading ? nil : PrefsButton(PrivacyCopy.blockSomeone) { model.showSheet(.block("")) }
                     ) { id in
                         BlockedRow(person: blocked.first { $0.userId == id } ?? BlockedPerson(userId: id, name: nil), avatars: avatars)

@@ -52,6 +52,7 @@ package final class ProfileBodyView: ProfileDocument {
         // One quiet line under the identity: the look-alike sentence (`PersonAsides.lookAlike`), else a silent server.
         serverStatus.stringValue = content.lookAlike ?? L10n.detailsProfileServerUnavailable()
         serverStatus.isHidden = content.lookAlike == nil && !content.serverUnavailable
+        if case .photo = content.photo { compactPortrait = false } else { compactPortrait = true }
         updatePicture(content.photo)
         userID.stringValue = content.userID
         presence.stringValue = content.presence.map(Self.longText) ?? ""

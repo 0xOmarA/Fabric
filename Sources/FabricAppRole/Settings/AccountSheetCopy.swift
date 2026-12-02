@@ -16,17 +16,21 @@ enum AccountSheetCopy {
         let signOutAll = action == .signOutOfAllDevices
         let sentences: [String]
         var cancelRequest = false
+        var title = "Request Couldn’t Be Completed"
         switch outcome {
         case .journalEntered(_, let receipt):
             guard !signOutAll else {
                 return nil
             }
+            title = "Account Deactivated"
             sentences = [L10n.departureDeactivated()] + (receipt == .identityServerUnbind(.noSupport) ? [L10n.departureUnbindMayRemain()] : [])
         case .journalEnteredUnconfirmed:
+            title = "Request Outcome Unconfirmed"
             sentences = [
                 L10n.departureUnconfirmed(server: server), signOutAll ? L10n.departureUnconfirmedSessions() : L10n.departureUnconfirmedDeactivation(),
             ]
         case .sessionEndedElsewhere:
+            title = "Session Ended Elsewhere"
             sentences = [signOutAll ? L10n.departureSessionEndedSignOutAll(user: user) : L10n.departureSessionEndedDeactivate(user: user)]
         case .refused(.sessionAlreadyEnded):
             sentences = [L10n.departureAlreadySignedOut(user: user)]
@@ -51,8 +55,10 @@ enum AccountSheetCopy {
                 sentences = [signOutAll ? L10n.departureQueuedSignOutAll() : L10n.departureQueuedDeactivate(user: user)]
                 cancelRequest = true
             case .interrupted(.held(.awaitingUser)):
+                title = "Authentication Required"
                 sentences = [L10n.departureAwaitingUserDeactivate(user: user)]
             case .interrupted(.mayHaveLeft):
+                title = "Request Outcome Unconfirmed"
                 sentences = [mayHaveLeft(action, user: user, server: server)]
             case .notOwned:
                 sentences = [L10n.departureNotOwned(user: user)]
@@ -60,7 +66,7 @@ enum AccountSheetCopy {
                 sentences = [L10n.departureStoreUnreadable()]
             }
         }
-        return .outcome(action, sentences, cancelRequest: cancelRequest)
+        return .outcome(action, sentences, cancelRequest: cancelRequest, title: title)
     }
 
     /// The consent's state after a run that never reached the departure (the server's facts changed under the button).
@@ -80,7 +86,7 @@ enum AccountSheetCopy {
     {
         switch cancellation {
         case .removed, .nothingToCancel: nil
-        case .tooLate: .outcome(action, [mayHaveLeft(action, user: user, server: server)], cancelRequest: false)
+        case .tooLate: .outcome(action, [mayHaveLeft(action, user: user, server: server)], cancelRequest: false, title: "Request Outcome Unconfirmed")
         case .notRemoved: .outcome(action, shown + [L10n.departureRequestStays()], cancelRequest: true)
         }
     }

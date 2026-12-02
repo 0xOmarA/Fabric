@@ -162,3 +162,11 @@
 "activityResetToSettings" = "إعادة الضبط إلى الإعدادات";
 "activityCancel" = "إلغاء";
 "activitySave" = "حفظ التغييرات";
+
+"settingsLinkPreviews" = "معاينات الروابط";
+"settingsShowLinkPreviews" = "إظهار معاينات الروابط";
+"settingsShowLinkPreviewsHelp" = "يجلب خادمك صفحة كل رابط ويرسل المعاينة إلى فابريك، فلا يعرف الموقع أنك قرأت الصفحة.";
+"settingsLinkPreviewsNotOffered" = "لا يتيح خادمك معاينات الروابط.";
+"settingsTyping" = "الكتابة";
+"settingsCorrectSpelling" = "تصحيح الإملاء تلقائيًا";
+"settingsCorrectSpellingHelp" = "عند إيقاف هذا الخيار، لا يستبدل فابريك الكلمات التي تكتبها ولا يطبّق بدائل النص من إعدادات لوحة المفاتيح في النظام. وتظل الكلمات ذات الأخطاء الإملائية مسطّرة.";

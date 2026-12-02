@@ -17,14 +17,10 @@ nonisolated package enum DeviceRequestMetrics {
     package static let actionGap: CGFloat = 6
     /// The health line's font size.
     package static let textSize: CGFloat = 12.5
-    /// Ideal width for a truncated, quoted name.
-    static let shortName: CGFloat = 44
 }
 
 /// Keeps the action fully visible as an own-device request changes from its named to its shorter forms.
 package struct DeviceRequestLayout<Action: View>: View {
-    /// The request's name, where the peer device supplied one.
-    private let name: String?
     /// The visible full subject, including the fallback for an unnamed device.
     private let subject: String
     /// Words after the name, in decreasing width.
@@ -46,10 +42,9 @@ package struct DeviceRequestLayout<Action: View>: View {
 
     /// Supplies real copy and the allowed action, ordered by how much of the name can fit.
     package init(
-        name: String?, subject: String, endings: [String], shortForms: [String], sentence: String, help: String,
+        subject: String, endings: [String], shortForms: [String], sentence: String, help: String,
         glyph: NSImage?, font: Font, ink: Color, @ViewBuilder action: () -> Action
     ) {
-        self.name = name
         self.subject = subject
         self.endings = endings
         self.shortForms = shortForms
@@ -61,23 +56,21 @@ package struct DeviceRequestLayout<Action: View>: View {
         self.action = action()
     }
 
-    /// Removes the name first, then the decorative glyph, before truncating the shortest message.
+    /// A narrow request keeps its identity on a separate wrapping line.
     package var body: some View {
         let shortest = shortForms.last ?? sentence
         ViewThatFits(in: .horizontal) {
             ForEach(endings, id: \.self) { ending in
                 row(glyph: true) { text(subject + ending).fixedSize() }
             }
-            if let name, let ending = endings.last {
-                row(glyph: true) { named(name, ending: ending) }
+            VStack(alignment: .leading, spacing: DeviceRequestMetrics.actionGap) {
+                Text(subject).font(font).foregroundStyle(ink).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, DeviceRequestMetrics.margin)
+                    .accessibilityHidden(true)
+                row(glyph: false) { text(shortest).truncationMode(.tail) }
             }
-            ForEach(shortForms, id: \.self) { form in
-                row(glyph: true) { text(form).fixedSize() }
-            }
-            row(glyph: false) { text(shortest).fixedSize() }
-            row(glyph: false) { text(shortest).truncationMode(.tail) }
         }
-        .frame(height: DeviceRequestMetrics.height)
+        .frame(minHeight: DeviceRequestMetrics.height)
         .help(help)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(sentence)
@@ -102,16 +95,6 @@ package struct DeviceRequestLayout<Action: View>: View {
             action
         }
         .padding(.horizontal, DeviceRequestMetrics.margin)
-    }
-
-    /// The name may truncate inside its quotation marks while the ending stays whole.
-    private func named(_ name: String, ending: String) -> some View {
-        HStack(spacing: 0) {
-            text("“").fixedSize()
-            text(name).truncationMode(.middle).frame(minWidth: 0, idealWidth: DeviceRequestMetrics.shortName, alignment: .leading)
-            text("”").fixedSize()
-            text(ending).fixedSize()
-        }
     }
 
     /// Draws one line using the health area's theme.

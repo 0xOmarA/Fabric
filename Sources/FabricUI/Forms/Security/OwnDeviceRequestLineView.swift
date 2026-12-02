@@ -5,13 +5,8 @@ package import SwiftUI
 
 /// The health line for a verification request from another of the user's own devices (DESIGN.md 3.14.8), in [C36]'s
 /// anatomy: 28 pt, the device's glyph at 13 pt hierarchical in `listMeta` centred in the row glyph column (x 16 to 34),
-/// the sentence from x 42 in 12.5 pt `listText`, and one small push button whose trailing edge is 16 pt from the pane's
-/// edge, its appearance the list pane's tone ([C32]'s rule), so it reads on light mode's dark aubergine too. Only the
-/// device name truncates, in the middle and inside its quotes; "wants to verify." never does, and the tooltip and
-/// VoiceOver hold the whole sentence. The line is never wider than its pane: when the name does not fit it goes, the
-/// unsupported form takes its shorter sentences, then the glyph goes so the sentence starts at the glyph's 16 pt edge,
-/// and only past that, below any width the pane allows, does the sentence's tail truncate; the button always stays
-/// whole, 16 pt from the edge.
+/// the sentence from x 42 in 12.5 pt `listText` and a small push button in the list pane's appearance. At narrower
+/// widths the device identity wraps above the action. The tooltip and VoiceOver carry the complete sentence.
 ///
 /// W14.13's health area places the line among the account's tier-2 lines; until its `HealthLine` view lands this view
 /// draws the line itself in the same anatomy.
@@ -57,7 +52,7 @@ package struct OwnDeviceRequestLineView: View {
         let ink = FabricColor.color(.theme(.listMeta), contrast: contrast)
         let glyph = SymbolUse(line.glyph.symbolName, Self.glyphSize, rendering: .hierarchical)
         DeviceRequestLayout(
-            name: line.name, subject: line.quotedName, endings: line.namedRests, shortForms: line.namelessForms, sentence: line.sentence,
+            subject: line.quotedName, endings: line.namedRests, shortForms: line.namelessForms, sentence: line.sentence,
             help: line.help, glyph: FabricSymbol.image(glyph, hierarchicalColour: ink), font: Font(FabricFont.font(.healthLine)),
             ink: Color(nsColor: FabricColor.color(.theme(.listText), contrast: contrast))
         ) {

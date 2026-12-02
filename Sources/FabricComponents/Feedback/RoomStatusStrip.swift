@@ -156,7 +156,7 @@ open class RoomStatusStrip: NSView {
             caption.maximumNumberOfLines = refusal ? 0 : 2
             // A truncating break mode keeps a label to one line; wrapping with a truncated last line keeps both.
             caption.lineBreakMode = .byWordWrapping
-            caption.cell?.truncatesLastVisibleLine = true
+            caption.cell?.truncatesLastVisibleLine = !refusal
             caption.stringValue = text
         }
         caption.setAccessibilityLabel(text)

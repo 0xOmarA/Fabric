@@ -52,8 +52,7 @@ nonisolated package enum VerificationCopy {
             "The other device asked to verify, but offers no method Fabric supports. You can decline, or verify from another device."
         case .waitingForPeer: "Waiting for \(subject?.nameInSentence ?? "the other device") to accept…"
         case .choosingMethod(let choices):
-            choices.canCompare || choices.canScan || choices.shownCode != nil
-                ? "Choose how to verify." : "The other device offers no way to verify that Fabric supports."
+            methodPrompt(choices, subject: subject)
         case .negotiating: "Preparing the comparison…"
         case .comparing(let comparison):
             comparison.symbols.isEmpty ? "Check that these numbers are the same on the other device." : "Check that these symbols are the same, in the same order, on the other device."
@@ -62,6 +61,16 @@ nonisolated package enum VerificationCopy {
         case .finishing: "Finishing verification…"
         case .finished(let result): end(result)
         }
+    }
+
+    private static func methodPrompt(_ choices: VerificationChoices, subject: VerificationSubject?) -> String {
+        let count = [choices.canCompare, choices.canScan, choices.shownCode != nil].filter { $0 }.count
+        if count == 0 { return "The other device offers no way to verify that Fabric supports." }
+        if count > 1 { return "Choose how to verify." }
+        let name = subject?.displayName ?? "the other device"
+        if choices.canCompare { return "Compare the emoji or numbers on this Mac with the ones on \(name)’s screen." }
+        if choices.canScan { return "Scan the verification code on \(name)’s screen." }
+        return "Scan this code with \(name)."
     }
 
     /// The instruction for the method currently visible in the sheet.
