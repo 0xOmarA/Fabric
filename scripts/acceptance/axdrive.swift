@@ -1221,7 +1221,7 @@ case "press", "action", "set", "set-date", "focus", "insert", "select":
         print("select: ok; \(state)")
         exit(0)
     }
-case "click", "right-click", "drag", "hover":
+case "click", "right-click", "drag", "hover", "mouse-down", "mouse-up":
     // A real click: mouse-down and mouse-up posted to the app's own process (CGEventPostToPid), never to the session, at
     // the element's middle or at --at X,Y points from its top-left, with the app's window under that point named in the
     // events, so the app's own hit testing decides what is reached. The real pointer does not move and the frontmost
@@ -1380,8 +1380,15 @@ case "click", "right-click", "drag", "hover":
     }
     let right = command == "right-click"
     let rightHold: UInt32 = 120_000
+    let phases: [CGEventType]
+    switch command {
+    case "mouse-down": phases = [.leftMouseDown]
+    case "mouse-up": phases = [.leftMouseUp]
+    case "right-click": phases = [.rightMouseDown, .rightMouseUp]
+    default: phases = [.leftMouseDown, .leftMouseUp]
+    }
     for click in 1...count {
-        for type in right ? [CGEventType.rightMouseDown, .rightMouseUp] : [CGEventType.leftMouseDown, .leftMouseUp] {
+        for type in phases {
             guard let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point,
                                       mouseButton: right ? .right : .left) else {
                 fail(4, "the event could not be made")

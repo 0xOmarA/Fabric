@@ -1,9 +1,20 @@
 package import AppKit
 package import FabricComponents
+package import FabricPlatform
 internal import FabricStrings
 
 /// Binds the kit's native conversation table to the application's row types and copy.
-package final class RoomListTableView: SidebarListTable {
+package final class RoomListTableView: SidebarListTable, SuiteListDragging {
+    /// Routes isolated test input to the table’s regular drag data source.
+    var localDrag: ((String, Int) -> String?)?
+    package func suiteDrag(phase: String, row: Int) -> String? { localDrag?(phase, row) }
+    /// Cancels a live channel drag when Escape reaches the table.
+    var cancelDrag: () -> Bool = { false }
+
+    override package func cancelOperation(_ sender: Any?) {
+        if !cancelDrag() { super.cancelOperation(sender) }
+    }
+
     /// Captures the logical sidebar row before a dialog takes the keyboard.
     var dialogFocus: () -> (() -> Void)? = { nil }
 

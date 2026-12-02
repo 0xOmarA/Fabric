@@ -183,9 +183,16 @@ open class SidebarListTable: NSTableView {
     /// A click in the list: the focus it brings draws no keyboard ring.
     public override func mouseDown(with event: NSEvent) {
         notePointerPress()
+        isTrackingPress = true
+        defer {
+            isTrackingPress = false
+            didTrackClick()
+        }
         super.mouseDown(with: event)
-        didTrackClick()
     }
+
+    /// Native mouse tracking can run the event loop while the original row is held.
+    package private(set) var isTrackingPress = false
 
     /// Lets the host restore the row cursor after native selection or dragging ends.
     package var didTrackClick: () -> Void = {}

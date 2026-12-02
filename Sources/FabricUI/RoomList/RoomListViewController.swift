@@ -286,7 +286,14 @@ package final class RoomListViewController: NSViewController, FrameClient {
             guard let self else { return }
             hover.recompute(.move)
             updateRowCursor()
+            requestFrame()
         }
+        table.cancelDrag = { [weak self] in
+            guard let self, dragSource != nil else { return false }
+            finishDrag(cancelled: true)
+            return true
+        }
+        table.localDrag = { [weak self] in self?.localDrag(phase: $0, row: $1) }
         scrollView.show(table, endInset: SidebarViewportLayout.endInset)
         scrollView.contentView.postsBoundsChangedNotifications = true
         table.useConversationAppearance()
@@ -506,7 +513,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// One frame: re-reads the model and applies its rows, holding or freezing moves as the policy says.
     package func frame(_ tick: FrameTick) {
         frameRequest = .idle
-        guard let model else {
+        guard !table.isTrackingPress, dragSource == nil, let model else {
             return
         }
         defer {
@@ -2007,7 +2014,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
 
     /// The drag ended, dropped or not: its look goes.
     package func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
-        endDrag()
+        finishDrag(cancelled: operation.isEmpty)
     }
 
     /// Whether the row may land where the pointer is: a move into a section that takes it, shown with that section's
@@ -2441,8 +2448,45 @@ extension RoomListViewController {
         applyDragAlpha()
     }
 
+    private func finishDrag(cancelled: Bool) {
+        let source = dragSource
+        endDrag()
+        guard cancelled, let source, let index = rows.firstIndex(where: { $0.id == .room(source.room, source.section) }) else { return }
+        FormKit.window(of: table)?.makeFirstResponder(table)
+        cursorRoom = (source.room, source.section)
+        restoreSelection()
+        table.scrollRowToVisible(index)
+    }
+
+    /// Exercises native data-source validation using a private pasteboard in a suite window.
+    private func localDrag(phase: String, row: Int) -> String? {
+        switch phase {
+        case "feedback": return dropFeedback.line.isHidden ? "hidden" : "line"
+        case "begin":
+            guard rows.indices.contains(row), tableView(table, pasteboardWriterForRow: row) != nil else { return nil }
+            return dragSource?.room.rawValue
+        case "move":
+            guard rows.indices.contains(row), let source = dragSource, let window = FormKit.window(of: table) else { return nil }
+            table.scrollRowToVisible(row)
+            let board = NSPasteboard.withUniqueName()
+            defer { board.releaseGlobally() }
+            board.setString(source.room.rawValue, forType: SidebarDragType.row)
+            let frame = table.rect(ofRow: row)
+            let point = table.convert(NSPoint(x: frame.midX, y: frame.minY), to: nil)
+            let info = SuiteDraggingInfo(pasteboard: board, files: 1, location: point, window: window, sequence: 1, source: table)
+            let answer = tableView(table, validateDrop: info, proposedRow: row, proposedDropOperation: .above)
+            return answer == .move ? "move" : "refused"
+        case "cancel":
+            guard dragSource != nil else { return nil }
+            finishDrag(cancelled: true)
+            return "cancelled"
+        default: return nil
+        }
+    }
+
     /// Ends the drag: every row back to full strength, no drop look.
     package func endDrag() {
+        if dragSource != nil { requestFrame() }
         dragSource = nil
         refusingSections = []
         dropFeedback.hide()

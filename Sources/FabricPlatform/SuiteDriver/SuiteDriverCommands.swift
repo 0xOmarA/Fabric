@@ -181,6 +181,11 @@ package enum SuiteDriverCommands {
                   let target = keyboardTarget(node.element.object, in: application.windows),
                   let editor = target.view as? NSTextView ?? (target.view as? NSControl)?.currentEditor() as? NSTextView else { return usage(command) }
             return Outcome(answer: SuiteTextInput.perform(rest.dropFirst(), on: editor, in: target.window), then: nil)
+        case "list-drag":
+            guard rest.count == 3, let row = Int(rest[2]), let node = find(Query(rest[0]), in: application),
+                  let list = keyboardTarget(node.element.object, in: application.windows)?.view as? any SuiteListDragging,
+                  let result = list.suiteDrag(phase: rest[1], row: row) else { return usage(command) }
+            return Outcome(answer: .done(result + "\n"), then: nil)
         case "row-input":
             return rowInput(rest, application: application)
         case "first-click":

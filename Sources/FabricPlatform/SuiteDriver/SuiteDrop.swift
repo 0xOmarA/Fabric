@@ -120,8 +120,9 @@ package final class SuiteDraggingInfo: NSObject, NSDraggingInfo {
     package var draggedImageLocation: NSPoint { draggingLocation }
     /// No image.
     package var draggedImage: NSImage? { nil }
-    /// Another application's drag has no source in this process.
-    package var draggingSource: Any? { nil }
+    /// A local drag identifies the source view. A drag from another application has none.
+    private weak var sourceView: NSView?
+    package var draggingSource: Any? { sourceView }
     /// The formation of the items.
     package var draggingFormation: NSDraggingFormation = .default
     /// Whether the image would slide to the destination.
@@ -132,7 +133,8 @@ package final class SuiteDraggingInfo: NSObject, NSDraggingInfo {
     package var springLoadingHighlight: NSSpringLoadingHighlight { .none }
 
     /// A drag of `files` files on `pasteboard` at `location` in `window`, numbered `sequence`.
-    package init(pasteboard: NSPasteboard, files: Int, location: NSPoint, window: NSWindow, sequence: Int) {
+    package init(pasteboard: NSPasteboard, files: Int, location: NSPoint, window: NSWindow, sequence: Int, source: NSView? = nil) {
+        sourceView = source
         draggingPasteboard = pasteboard
         draggingLocation = location
         draggingDestinationWindow = window
@@ -151,4 +153,10 @@ package final class SuiteDraggingInfo: NSObject, NSDraggingInfo {
 
     /// Nothing springs.
     package func resetSpringLoading() {}
+}
+
+/// Drives a local table drag without taking the user's system drag session or drag pasteboard.
+@MainActor
+package protocol SuiteListDragging: NSView {
+    func suiteDrag(phase: String, row: Int) -> String?
 }
