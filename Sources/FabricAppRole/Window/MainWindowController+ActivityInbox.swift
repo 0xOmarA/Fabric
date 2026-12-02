@@ -198,9 +198,10 @@ extension MainWindowController {
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: ActivityInboxMetrics.windowSize),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = L10n.activityInboxDetached(account: session.surface.account.userId.rawValue)
-        window.minSize = ActivityInboxMetrics.minimumWindowSize
+        window.contentMinSize = ActivityInboxMetrics.minimumWindowSize
         window.appearance = self.window?.appearance
         window.contentViewController = feed
+        window.setContentSize(ActivityInboxMetrics.windowSize)
         window.isReleasedWhenClosed = false
         window.center()
         let closed: @MainActor @Sendable () -> Void = { [weak self, weak feed] in
