@@ -1140,9 +1140,9 @@ extension MainWindowController: MenuBarFacts {
         } else {
             showActivityFeed(mentions)
         }
-        let enteredDirectMessages = shell.rail.chosenTab != .directMessages && session.listView.tab == .directMessages
+        let railChanged = shell.rail.chosenTab != session.railSelection.tab
         shell.rail.choose(session.railSelection.tab)
-        if enteredDirectMessages { session.restoreDirectSelection() }
+        if railChanged { session.restoreRailConversation() }
         session.markChosenSpace()
     }
 

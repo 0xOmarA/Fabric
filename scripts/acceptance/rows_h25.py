@@ -1,4 +1,4 @@
-"""H25. The search results' filters fit the window the app opens at its default size, and More's Date offers Custom
+"""H25. The search results' filters fit the window the app opens at its default size, and Filters’ Date offers Custom
 Range… (C-197): its sheet's two calendars start on the last seven days, Search writes them into the field as `after:` the
 day before the first and `before:` the day after the last, and the message sent today stays listed; a second range
 ending yesterday, chosen through the calendar's named day button, lists nothing."""
@@ -14,8 +14,8 @@ import search_rows
 import steps
 from kit import Fail, Row, row
 
-QUICK = {"From", "In", "Mentions Me", "Has a Link", "In a Thread", "Last 7 Days", "More"}
-MORE = "role=AXPopUpButton;exact=More"
+QUICK = {"From", "In", "Mentions Me", "Has a Link", "In a Thread", "Last 7 Days", "Filters"}
+MORE = "role=AXPopUpButton;exact=Filters"
 FIELD = dict(role="AXTextField", label="fabric.toolbar.search")
 FIRST_DAY = "First day searched"
 LAST_DAY = "Last day searched"
@@ -51,8 +51,8 @@ def h25(t: Row) -> None:
         t.check(w > 0 and height > 0 and wx <= x and x + w <= wx + ww + 0.5 and wy <= y and y + height <= wy + wh + 0.5,
                 f"the whole {name} control ({w:g} by {height:g}) fits the default {ww:g} by {wh:g} window")
 
-    groups = app.in_app_built_menu(MORE, "Direct Messages Only", "More search filters")["items"]
-    t.check(set(groups) >= {"Date", "Has", "With…", "Mentions…", "Direct Messages Only"}, f"More offers {groups}")
+    groups = app.in_app_built_menu(MORE, "Direct Messages Only", "Search filters")["items"]
+    t.check(set(groups) >= {"Date", "Has", "With…", "Mentions…", "Direct Messages Only"}, f"Filters offers {groups}")
     dates = app.in_app_built_menu(MORE, "Date/Today", "date filters")["items"]
     t.check(set(dates) >= {"Any Time", "Today", "Yesterday", "Last 30 Days", "This Year"}, f"Date offers {dates}")
     holds = app.in_app_built_menu(MORE, "Has/File", "message content filters")["items"]
