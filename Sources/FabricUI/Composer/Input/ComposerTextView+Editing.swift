@@ -14,6 +14,35 @@ extension ComposerTextView {
         textContentStorage?.textStorage
     }
 
+    var draftEditingPosition: DraftEditingPosition? {
+        if let pendingDraftPosition { return pendingDraftPosition }
+        guard let clip = enclosingScrollView?.contentView, clip.bounds.height > 0, !string.isEmpty else { return nil }
+        let top = convert(clip.bounds, from: clip).minY
+        let first = characterIndexForInsertion(at: CGPoint(x: textContainerInset.width, y: top + 1))
+        let offset = top - (caretRect(at: first)?.minY ?? top)
+        return DraftEditingPosition(selection: selectedRange(), firstCharacter: first, lineOffset: offset)
+    }
+
+    func restoreEditingPosition(_ position: DraftEditingPosition) {
+        let count = string.utf16.count
+        guard position.selection.location <= count, position.selection.length <= count - position.selection.location,
+              position.firstCharacter <= count else { return }
+        setSelectedRange(position.selection)
+        pendingDraftPosition = position
+    }
+
+    /// The surface now knows its real width and document height.
+    func restoreDraftViewportIfNeeded() {
+        guard let saved = pendingDraftPosition, let scroll = enclosingScrollView,
+              scroll.contentView.bounds.height > 0, let line = caretRect(at: saved.firstCharacter) else { return }
+        var target = scroll.contentView.bounds
+        target.origin.y = scroll.contentView.convert(line, from: self).minY + saved.lineOffset
+        scroll.contentView.scroll(to: scroll.contentView.constrainBoundsRect(target).origin)
+        scroll.reflectScrolledClipView(scroll.contentView)
+        caretToReveal = false
+        pendingDraftPosition = nil
+    }
+
     /// The document the composer shows.
     package var document: RichDocument {
         ComposerSerializer.document(from: attributedString())
@@ -23,6 +52,7 @@ extension ComposerTextView {
     /// calls it to load a draft, an edited message or a failed send, so the view does not report it back: a loaded
     /// draft must not announce typing, and the controller schedules whatever a load needs itself.
     package func setDocument(_ document: RichDocument) {
+        pendingDraftPosition = nil
         let text = ComposerSerializer.attributedString(from: document, typography: typography)
         asUndoGroup {
             replace(NSRange(location: 0, length: (string as NSString).length), with: text)
@@ -361,6 +391,7 @@ extension ComposerTextView {
     /// first letter typed). The one place the box follows its caret: every way the caret moves reaches it through
     /// `setSelectedRanges` or `didChangeText`, and the surface's layout asks again when the box grows or shrinks.
     func caretMoved() {
+        pendingDraftPosition = nil
         caretMovedInCommand = true
         guard !typingOneCharacter else {
             return

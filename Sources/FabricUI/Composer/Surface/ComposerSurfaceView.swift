@@ -929,6 +929,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
                 view.caretToReveal = true
             }
             laidOutTextHeight = textFrame.height
+            view.restoreDraftViewportIfNeeded()
             view.revealCaretIfNeeded()
         }
         layoutPlaceholder(in: textFrame)

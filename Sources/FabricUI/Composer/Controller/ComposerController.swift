@@ -66,6 +66,7 @@ package final class ComposerController: NSObject {
     /// Whether the text changed since the draft was read, saved or sent: only then does letting go of the composer hand
     /// its text to the drafts (`keepDraftNow()`).
     var draftChanged = false
+    var savedEditingPosition: DraftEditingPosition?
     /// Called when Return or Save would send an edit whose text was emptied: the edit's owner asks whether to delete the
     /// message, as Slack does, instead of sending an empty replacement.
     package var emptiedEdit: @MainActor () -> Void = {}

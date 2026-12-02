@@ -41,6 +41,7 @@ package final class ComposerTextView: ComposerNativeEditorView {
     /// The key event being interpreted, whose modifiers decide the Return chord.
     private var interpretedEvent: NSEvent?
     private var startedWithMarkedText = false
+    var pendingDraftPosition: DraftEditingPosition?
     /// The host resized this field during the current native key event.
     private var pendingKeyLayout = false
     /// Flush a wrap or unwrap after the text system finishes the key and before another event can see the old clip.

@@ -311,3 +311,53 @@ def zoomed_picture(t):
         t.wait("all four corners inside the fit viewport", lambda: state()["viewport"][2] >= 1598 and
                state()["viewport"][3] >= 1198, 6)
         capture(app, "grid-fit-" + str(width))
+
+
+@kit.row("UX82", "The same saved paragraph, selection and reading line return after two room switches and relaunch", unlocked=True)
+def draft_place(t):
+    app, alice, room, _ = open_garden(t)
+    second = "Toolshed"
+    alice.create_room(second)
+    steps.wait_listed(t, app, second)
+    query = "role=AXTextArea;label=Message Garden"
+    other = "role=AXTextArea;label=Message Toolshed"
+    text = "\n".join(f"Garden paragraph {n:02d}. The early seedlings need another hour of sunshine." for n in range(32))
+    # These are native text and newline key events, not a value injected into the text view.
+    lines = text.splitlines()
+    keys = []
+    for index, line in enumerate(lines):
+        if index: keys.append("shift+return")
+        keys.append("text:" + line)
+    app.ax("keys", query, *keys, backend=backends.IN_APP)
+    at = text.index("paragraph 14")
+    editor(app, query, "select", str(at), "9")
+    reference = editor(app, query, "state")
+    t.check(reference["text"] == text and 0 < reference["firstVisible"] <= at, f"the selected paragraph is inside the long document: {reference['firstVisible']}")
+    capture(app, "draft-before-leaving")
+    def choose(name):
+        app.select("role=AXCell;label=" + name)
+        steps.wait_open(t, app, name)
+    last = None
+    def same():
+        nonlocal last
+        result = editor(app, query, "state")
+        now = (len(result["text"]), result["selection"], result["firstVisible"])
+        if last != now:
+            t.note(f"Restored length, selection and top character {now}; expected {len(text)}, {reference['selection']}, {reference['firstVisible']}")
+            last = now
+        return result["text"] == text and result["selection"] == reference["selection"] and abs(result["firstVisible"] - reference["firstVisible"]) <= 1
+    for cycle in (1, 2):
+        choose(second)
+        if cycle == 1:
+            t.wait("the second conversation accepts typing", lambda: app.ax("keys", other, "text:An independent draft", backend=backends.IN_APP, check=False).returncode == 0, 8)
+        else:
+            t.wait("the other room kept only its own draft", lambda: editor(app, other, "state")["text"] == "An independent draft", 12)
+        choose("Garden")
+        t.wait("the room returns to its saved paragraph", same, 12)
+        capture(app, f"draft-return-{cycle}")
+    app.quit()
+    app = t.launch(agent=False, attention="attended")
+    steps.wait_listed(t, app, "Garden")
+    choose("Garden")
+    t.wait("the restarted process restored the same text, selection and reading line", same, 15)
+    capture(app, "draft-after-relaunch")

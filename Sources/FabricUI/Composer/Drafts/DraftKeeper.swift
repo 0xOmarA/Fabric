@@ -72,14 +72,18 @@ package final class DraftKeeper: DraftStoring {
     /// Saves `document` as the draft of `key`, holding it in memory until the file has it; a failed save keeps it held
     /// and throws, and the caller hands it over (`hold`) to be tried again.
     nonisolated package func save(_ document: RichDocument, for key: DraftKey) async throws(DraftStoreFailure) {
-        try await saveHeld(document, for: key)
+        try await save(document, position: nil, for: key)
     }
 
     /// `save(_:for:)` on the main actor, where the held drafts live.
-    private func saveHeld(_ document: RichDocument, for key: DraftKey) async throws(DraftStoreFailure) {
-        let number = record(document, for: key)
+    nonisolated package func save(_ document: RichDocument, position: DraftEditingPosition?, for key: DraftKey) async throws(DraftStoreFailure) {
+        try await saveHeld(document, position: position, for: key)
+    }
+
+    private func saveHeld(_ document: RichDocument, position: DraftEditingPosition?, for key: DraftKey) async throws(DraftStoreFailure) {
+        let number = record(document, position: position, for: key)
         do {
-            try await store.save(document, for: key)
+            try await store.save(document, position: position, for: key)
         } catch {
             if held[key]?.generation == number {
                 failing.insert(key)
@@ -91,18 +95,22 @@ package final class DraftKeeper: DraftStoring {
 
     /// The held draft of `key` when there is one (`.unsaved` while its save failed), otherwise the file's.
     nonisolated package func draft(for key: DraftKey) async throws(StoreFailure) -> DraftRead {
-        try await heldDraft(for: key)
+        try await positionedDraft(for: key).read
     }
 
     /// `draft(for:)` on the main actor.
-    private func heldDraft(for key: DraftKey) async throws(StoreFailure) -> DraftRead {
+    nonisolated package func positionedDraft(for key: DraftKey) async throws(StoreFailure) -> PositionedDraftRead {
+        try await heldDraft(for: key)
+    }
+
+    private func heldDraft(for key: DraftKey) async throws(StoreFailure) -> PositionedDraftRead {
         if let kept = held[key] {
             guard !kept.document.blocks.isEmpty else {
-                return .none
+                return (.none, nil)
             }
-            return failing.contains(key) ? .unsaved(kept.document) : .saved(kept.document)
+            return (failing.contains(key) ? .unsaved(kept.document) : .saved(kept.document), kept.position)
         }
-        return try await store.draft(for: key)
+        return try await store.positionedDraft(for: key)
     }
 
     /// The text of `key` is being sent under `transaction`: it is no longer held (the send owns it), and the file records
@@ -134,7 +142,11 @@ package final class DraftKeeper: DraftStoring {
 
     /// Holds `document` as the draft of `key` and saves it at once; a save that fails is tried again on `time`'s clock.
     package func hold(_ document: RichDocument, for key: DraftKey, retryingOn time: TimeSource) {
-        _ = record(document, for: key)
+        hold(document, position: nil, for: key, retryingOn: time)
+    }
+
+    package func hold(_ document: RichDocument, position: DraftEditingPosition?, for key: DraftKey, retryingOn time: TimeSource) {
+        _ = record(document, position: position, for: key)
         guard !retrying.contains(key) else {
             return
         }
@@ -160,7 +172,7 @@ package final class DraftKeeper: DraftStoring {
     package func saveHeld() async -> Set<DraftKey> {
         for (key, kept) in held {
             do {
-                try await store.save(kept.document, for: key)
+                try await store.save(kept.document, position: kept.position, for: key)
                 saved(key, kept.generation)
             } catch {
                 failing.insert(key)
@@ -171,9 +183,9 @@ package final class DraftKeeper: DraftStoring {
     }
 
     /// Holds `document` for `key` as the newest hand-over, returning its number.
-    private func record(_ document: RichDocument, for key: DraftKey) -> UInt64 {
+    private func record(_ document: RichDocument, position: DraftEditingPosition?, for key: DraftKey) -> UInt64 {
         generation &+= 1
-        held[key] = HeldDraft(document: document, generation: generation)
+        held[key] = HeldDraft(document: document, position: position, generation: generation)
         return generation
     }
 
@@ -208,7 +220,7 @@ package final class DraftKeeper: DraftStoring {
         }
         while let kept = held[key] {
             do {
-                try await store.save(kept.document, for: key)
+                try await store.save(kept.document, position: kept.position, for: key)
                 saved(key, kept.generation)
                 continue
             } catch {
@@ -237,6 +249,7 @@ package final class DraftKeeper: DraftStoring {
 private struct HeldDraft {
     /// The newest text.
     let document: RichDocument
+    let position: DraftEditingPosition?
     /// The hand-over it came with.
     let generation: UInt64
 }

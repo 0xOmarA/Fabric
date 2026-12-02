@@ -134,9 +134,9 @@ extension ComposerController {
         guard let draftKey else {
             return
         }
-        let read: DraftRead
+        let saved: PositionedDraftRead
         do {
-            read = try await drafts.draft(for: draftKey)
+            saved = try await drafts.positionedDraft(for: draftKey)
         } catch {
             Log.ui.error("draft not read: \(cases: error)")
             showDraftRecovery(.draftReadUnavailable)
@@ -144,7 +144,7 @@ extension ComposerController {
         }
         let document: RichDocument
         let unsaved: Bool
-        switch read {
+        switch saved.read {
         case .none:
             showDraftRecovery(nil, protectsDraft: false)
             return
@@ -173,6 +173,8 @@ extension ComposerController {
             return
         }
         textView.setDocument(document)
+        if let position = saved.position { textView.restoreEditingPosition(position) }
+        savedEditingPosition = saved.position
         if unsaved {
             draftNotSaved()
         }
@@ -227,11 +229,13 @@ extension ComposerController {
         }
         let document = textView.document
         do {
-            try await drafts.save(document, for: draftKey)
-            draftChanged = false
+            let position = textView.draftEditingPosition
+            try await drafts.save(document, position: position, for: draftKey)
+            savedEditingPosition = position
+            draftChanged = textView.document != document
         } catch {
             Log.ui.error("draft not saved: \(cases: error)")
-            drafts.hold(document, for: draftKey, retryingOn: time)
+            drafts.hold(textView.document, position: textView.draftEditingPosition, for: draftKey, retryingOn: time)
             draftNotSaved()
         }
     }
@@ -242,11 +246,14 @@ extension ComposerController {
     /// its draft was even read never empties it. Text in an input method's composition goes as it stands.
     package func keepDraftNow() {
         draftSaver.cancel()
-        guard draftChanged, let draftKey, !draftSendCheckPending else {
+        guard let draftKey, !draftSendCheckPending else { return }
+        let position = textView.draftEditingPosition
+        guard draftChanged || (!textView.string.isEmpty && position != nil && position != savedEditingPosition) else {
             return
         }
         draftChanged = false
-        drafts.hold(textView.document, for: draftKey, retryingOn: time)
+        savedEditingPosition = position
+        drafts.hold(textView.document, position: position, for: draftKey, retryingOn: time)
     }
 
     /// The draft could not be saved: the notice row says so until the drafts report it saved.
