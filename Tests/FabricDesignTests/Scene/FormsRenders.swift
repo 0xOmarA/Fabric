@@ -292,9 +292,9 @@ struct FormsRenders {
                     state == "settings-admin"
                     ? [
                         "Name", "A conversation's name, topic and picture are not encrypted.", "Topic", "Who can join", "Encryption", "Edit",
-                        "People who ask to join", "Everything", "Internal ID",
+                        "People who ask to join", "Joined members, all history", "Internal ID",
                     ]
-                    : ["Name", "Add a topic", "Only admins can change this.", "Not encrypted", "Since they joined"]
+                    : ["Name", "Add a topic", "Only admins can change this.", "Not encrypted", "Members, from when they joined"]
                 let key = try RenderKey(surface: "s18", state: state, appearance: appearance, size: DesignSize(width: 560, height: 820))
                 outputs.append((try WindowRenderer.render(window, RenderRequest(key: key), into: folder), words))
             }
@@ -303,7 +303,7 @@ struct FormsRenders {
             let sheets: [(String, SettingsEditSheet.Kind, RoomSettings, [String])] = [
                 ("name-and-photo", .name, settings, ["Name and photo", "Edit", "Save Changes", "Cancel"]),
                 ("who-can-join", .joinRule, settings.with(joinRule: .publicRoom), ["Who can join", "Only invited people", "People who ask to join", "Anyone"]),
-                ("who-can-read-history", .history, settings.with(history: .joined), ["Who can read history", "Since they joined", "New members can't read"]),
+                ("who-can-read-history", .history, settings.with(history: .joined), ["Who can read history", "Members, from when they joined", "New members can't read"]),
             ]
             for (state, kind, draft, words) in sheets {
                 let sheet = SettingsEditSheet(model: model, kind: kind)

@@ -198,6 +198,7 @@ struct SetupWindowRenders {
             await scene.operate("scene.continueFirstRunWithoutRecovery") {
                 firstRun.perform(.skipStep)
                 firstRun.perform(.turnOnNotifications)
+                firstRun.securityOverviewFailed()
             }
             let waitingKey = try RenderKey(surface: "s23", state: "notification-prompt-short", appearance: .light, size: size)
             let waiting = try await scene.render(RenderRequest(key: waitingKey), into: folder)
@@ -221,12 +222,15 @@ struct SetupWindowRenders {
         // Assert
         let (securityError, keyPending, keyError, waiting, answer, final, sameWindow) = run.value
         #expect(sameWindow)
+        #expect(RenderedText.contains("Security setup", in: securityError.sidecar))
         #expect(RenderedText.contains(SetupCopy.firstRunSecurityReadFailed, in: securityError.sidecar))
         #expect(RenderedText.buttons(titled: SetupCopy.tryAgain, in: securityError.sidecar).count == 1)
         #expect(RenderedText.contains(SetupCopy.recordingSavedKey, in: keyPending.sidecar))
         #expect(RenderedText.contains(SecurityCopy.result(.failed(.internalFault)), in: keyError.sidecar))
         #expect(RenderedText.buttons(titled: SetupCopy.continueButton, in: keyError.sidecar).count == 1)
         #expect(RenderedText.contains(SetupCopy.awaitingNotificationPermission, in: waiting.sidecar))
+        #expect(RenderedText.contains("Security setup", in: waiting.sidecar))
+        #expect(RenderedText.contains(SetupCopy.firstRunSecurityReadFailed, in: waiting.sidecar))
         #expect(RenderedText.contains(SetupCopy.loginItemsTitle, in: answer.sidecar))
         #expect(RenderedText.contains(SetupCopy.notificationPermissionDeclined, in: answer.sidecar))
         #expect(RenderedText.contains("First Run Review", in: final.sidecar))
