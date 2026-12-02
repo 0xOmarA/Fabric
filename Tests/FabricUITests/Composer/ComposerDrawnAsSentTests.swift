@@ -76,6 +76,39 @@ struct ComposerDrawnAsSentTests {
         #expect(keyboard.sent.body == "- apples\n- pears")
     }
 
+    /// Wrapped quote lines share one continuous bar while typing, deleting and moving to a plain paragraph.
+    @Test func aTypedQuoteTracksItsWrappedLinesInBothDirections() throws {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.view.frame.size.width = 240
+        keyboard.type("An ordinary first line\n> quoted")
+        let original = try #require(keyboard.marks.first { $0.kind == .quoteBar })
+        let continuation = " words to wrap followed by " + String(repeating: "lengthy", count: 12)
+        var frames: [CGRect] = []
+        var keptCaret = true
+
+        // Act
+        for character in continuation {
+            keyboard.type(String(character))
+            let bar = try #require(keyboard.marks.first { $0.kind == .quoteBar }).rect
+            let caret = try #require(keyboard.view.caretRect())
+            frames.append(bar)
+            keptCaret = keptCaret && bar.minY <= caret.midY && bar.maxY >= caret.midY
+        }
+        keyboard.backspace(continuation.count)
+        let restored = keyboard.marks
+        keyboard.type("\n\nNow writing a plain paragraph.")
+        let plain = try #require(keyboard.view.caretRect())
+        let final = try #require(keyboard.marks.first { $0.kind == .quoteBar })
+
+        // Assert
+        #expect(frames.allSatisfy { $0.minY == original.rect.minY })
+        #expect(frames.last!.height > original.rect.height * 2)
+        #expect(keptCaret && restored == [original])
+        #expect(final.rect.maxY <= plain.minY + 1)
+    }
+
     /// A quote draws its bar beside its lines, in the message list's quote bar colour, and a plain line after it has no
     /// bar; it is sent as a block quote.
     @Test func quoteDrawsItsBar() throws {

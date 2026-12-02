@@ -103,7 +103,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The backing plate under the editor and accessory bands.
     package var body: ComposerFieldPlate { fieldChrome.body }
     /// The text area.
-    private let textScroll = NSScrollView()
+    private let textScroll = ListScrollView()
     /// The native editor's pass-through placeholder.
     package let placeholderField = ComposerPlaceholderLabel.overlay()
     /// The + circle's disc.
@@ -225,10 +225,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private var measured: (width: CGFloat, cardHeight: CGFloat, value: ComposerMeasure)?
     /// The glass height the host last sized the accessory for; the host lays out again only when it changes.
     private var reportedHeight: CGFloat?
-    /// The editor height at the last host layout, to distinguish wrapping from changes to accessory bands.
-    private var reportedTextHeight: CGFloat?
-    /// The next layout was requested by a change to the editor's own height.
-    private var wrapsAtNextLayout = false
     /// The attachments revision the chips show.
     private var shownAttachments: Int?
     /// The originals the reply row has named, by event, kept while they are reply targets (a few at most).
@@ -281,6 +277,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// The text area, the placeholder, the tools, Send, the fill rows and the chip band inside the glass.
     private func buildContent() {
+        textScroll.automaticallyAdjustsContentInsets = false
         textScroll.drawsBackground = false
         textScroll.borderType = .noBorder
         textScroll.hasVerticalScroller = true
@@ -360,8 +357,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             }
         }
         self.composer = composer
-        reportedTextHeight = nil
-        wrapsAtNextLayout = false
         composer?.notEncrypted = subject.notEncrypted
         textObservers.forEach { $0.cancel() }
         textObservers = []
@@ -508,18 +503,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let size = measure(width: bounds.width)
         let height = size.glassHeight + uploadBandHeight
         reportedHeight = height
-        reportedTextHeight = size.textHeight
         return height + ComposerLayout.bottomInset
-    }
-
-    /// Takes the motion request once. Offscreen layouts and Reduce Motion use the same destination immediately.
-    package func takeGrowthDuration(motion: MotionSetting) -> TimeInterval {
-        let wraps = wrapsAtNextLayout
-        wrapsAtNextLayout = false
-        guard wraps, motion == .standard, FormKit.window(of: self)?.isVisible == true else {
-            return 0
-        }
-        return MotionToken.standard.seconds
     }
 
     private let pollQuestionLabel = FormKit.label("Poll question", font: FabricFont.font(.prefsLabel), ink: .composerText)
@@ -714,11 +698,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let size = measure(width: bounds.width)
         let height = size.glassHeight + uploadBandHeight
         if height != reportedHeight {
-            if let previous = reportedHeight, let previousText = reportedTextHeight, replacement == nil {
-                wrapsAtNextLayout = size.textHeight != previousText && height - previous == size.textHeight - previousText
-            }
             statistics.hostLayouts &+= 1
             heightChanged()
+            composer.textView.viewportHeightChanged()
         }
     }
 
@@ -829,7 +811,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private func freshMeasure(width: CGFloat) -> ComposerMeasure {
         let glassWidth = max(width - 2 * ComposerLayout.sideInset, 0)
         if let replacement {
-            return ComposerMeasure(glassHeight: replacement.barHeight(forWidth: glassWidth), textHeight: ComposerLayout.lineHeight, chipRows: 0)
+            return ComposerMeasure(glassHeight: replacement.barHeight(forWidth: glassWidth), textHeight: ComposerLayout.lineHeight, documentHeight: ComposerLayout.lineHeight, chipRows: 0)
         }
         let textWidth = ComposerLayout.textWidth(glassWidth: glassWidth)
         let chipRows = ComposerChipContent.rows(of: chips.map(\.content), width: max(textWidth, 1))
@@ -839,15 +821,16 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let minimumTextHeight = CGFloat(minimumLines) * lineHeight
         guard let view = composer?.textView, let text = view.storage, text.length > 0, textWidth > 0 else {
             let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fills, chipRows: chipRows)
-            return ComposerMeasure(glassHeight: fixed + minimumTextHeight, textHeight: minimumTextHeight, chipRows: chipRows)
+            return ComposerMeasure(glassHeight: fixed + minimumTextHeight, textHeight: minimumTextHeight, documentHeight: minimumTextHeight, chipRows: chipRows)
         }
         statistics.textMeasures &+= 1
+        let bottoms = view.lineBottoms(width: textWidth)
         let height = ComposerLayout.glassHeight(
-            lineBottoms: view.lineBottoms(width: textWidth), fillRows: fills, chipRows: chipRows,
+            lineBottoms: bottoms, fillRows: fills, chipRows: chipRows,
             cardHeight: max(cardHeight - uploadBandHeight, 0), bodyLineHeight: lineHeight)
         let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fills, chipRows: chipRows)
         let textHeight = max(height.glass - fixed, minimumTextHeight)
-        return ComposerMeasure(glassHeight: fixed + textHeight, textHeight: textHeight, chipRows: chipRows)
+        return ComposerMeasure(glassHeight: fixed + textHeight, textHeight: textHeight, documentHeight: max(textHeight, ceil(bottoms.last ?? 0)), chipRows: chipRows)
     }
 
     /// Places the glass, its content and the strip.
@@ -925,22 +908,22 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let textFrame = CGRect(
             x: ComposerLayout.textInset, y: ComposerLayout.textTop(under: leadingFills), width: ComposerLayout.textWidth(glassWidth: glassWidth),
             height: measured.textHeight)
-        textScroll.frame = textFrame
+        if textScroll.frame != textFrame { textScroll.frame = textFrame }
         pollRow.isHidden = choices == nil
         if let choices {
             pollRow.frame = CGRect(x: 0, y: textFrame.maxY, width: glassWidth, height: choices.height)
         }
         if let view = composer?.textView {
             let width = textScroll.contentSize.width
-            if view.frame.width != width {
-                view.frame.size.width = width
-            }
+            let size = CGSize(width: width, height: measured.documentHeight)
             if view.minSize.height != textFrame.height {
                 view.minSize = CGSize(width: 0, height: textFrame.height)
             }
-            if view.frame.height < textFrame.height {
-                view.frame.size.height = textFrame.height
-            }
+            if view.frame.size != size { view.setFrameSize(size) }
+            // Deleting the last soft wrap makes the entire draft fit again, even if TextKit had scrolled to its end.
+            let clip = textScroll.contentView
+            let origin = clip.constrainBoundsRect(clip.bounds).origin
+            if clip.bounds.origin != origin { clip.scroll(to: origin) }
             if textFrame.height < laidOutTextHeight {
                 // The box shrank: its caret's line stays in view (a box that grows only shows more).
                 view.caretToReveal = true
@@ -1590,6 +1573,8 @@ struct ComposerMeasure {
     let glassHeight: CGFloat
     /// The part of the laid-out field visible before it scrolls.
     let textHeight: CGFloat
+    /// Full height of the same TextKit layout, including the last empty paragraph.
+    let documentHeight: CGFloat
     /// The chip rows.
     let chipRows: Int
 }

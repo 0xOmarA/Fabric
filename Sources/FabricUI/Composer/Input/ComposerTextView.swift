@@ -39,6 +39,13 @@ package final class ComposerTextView: ComposerNativeEditorView {
     package var returnSetting = ReturnKeySetting.returnSends
     /// The key event being interpreted, whose modifiers decide the Return chord.
     private var interpretedEvent: NSEvent?
+    /// The host resized this field during the current native key event.
+    private var pendingKeyLayout = false
+    /// Flush a wrap or unwrap after the text system finishes the key and before another event can see the old clip.
+    func viewportHeightChanged() {
+        if interpretedEvent != nil { pendingKeyLayout = true }
+    }
+
     /// How deep the view is inside `insertText`, so `didChangeText` leaves insertions to `insertText`.
     private var insertionDepth = 0
     /// Whether the caret moved since the box last scrolled it into view (`caretMoved()`).
@@ -47,6 +54,8 @@ package final class ComposerTextView: ComposerNativeEditorView {
     var caretMovedInCommand = false
     /// How many key commands are being carried out inside one another (a command can send another).
     private var commandDepth = 0
+    /// Native commands can edit and move the selection several times before their final caret is known.
+    var isPerformingCommand: Bool { commandDepth > 0 }
     /// Whether a character the person typed is being inserted: the text system scrolls to it itself, so the box reads no
     /// caret geometry for an ordinary keystroke.
     var typingOneCharacter = false
@@ -157,7 +166,13 @@ package final class ComposerTextView: ComposerNativeEditorView {
     override package func keyDown(with event: NSEvent) {
         if !hasMarkedText(), ComposerShortcuts.unsupportedSnippetKey.matches(event) { return }
         interpretedEvent = event
-        defer { interpretedEvent = nil }
+        defer {
+            interpretedEvent = nil
+            if pendingKeyLayout {
+                pendingKeyLayout = false
+                FormKit.window(of: self)?.contentView?.layoutSubtreeIfNeeded()
+            }
+        }
         super.keyDown(with: event)
     }
 

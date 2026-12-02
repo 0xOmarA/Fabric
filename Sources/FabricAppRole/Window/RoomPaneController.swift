@@ -303,8 +303,7 @@ package final class RoomPaneController: NSViewController {
             let listBottom = accessory + ComposerLayout.listGap
             let listFrame = NSRect(x: 0, y: listBottom, width: bounds.width, height: max(top - listBottom, 0))
             ComposerGrowth.place(
-                composer: composerSurface, at: composerFrame, transcript: timeline.view, at: listFrame,
-                duration: composerSurface.takeGrowthDuration(motion: timeline.environment.options.options.motion))
+                composer: composerSurface, at: composerFrame, transcript: timeline.view, at: listFrame)
             status.frame = .zero
         case .newConversation:
             timeline.view.frame = .zero

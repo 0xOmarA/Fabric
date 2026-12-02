@@ -190,10 +190,14 @@ enum ComposerMarkPainter {
                     openBox = (kind, top)
                 }
                 if line.endsBlock, let box = openBox {
+                    // TextKit can omit trailing line spacing between physical paragraphs. Stop the mark at
+                    // the next paragraph's actual top as soon as that paragraph exists.
+                    let nextTop = rowsOfLine.indices.contains(index + 1) ? rowsOfLine[index + 1].first?.minY : nil
+                    let height = max(0, min(bottom, nextTop ?? bottom) - box.top)
                     let rect: CGRect =
                         switch kind {
-                        case .quoteBar: CGRect(x: left, y: box.top, width: typography.quoteBarWidth, height: bottom - box.top)
-                        case .codeBox, .marker, .inlineCode: CGRect(x: left, y: box.top, width: right - left, height: bottom - box.top)
+                        case .quoteBar: CGRect(x: left, y: box.top, width: typography.quoteBarWidth, height: height)
+                        case .codeBox, .marker, .inlineCode: CGRect(x: left, y: box.top, width: right - left, height: height)
                         }
                     marks.append(ComposerDrawnMark(kind: kind, rect: rect))
                     openBox = nil

@@ -369,7 +369,7 @@ extension ComposerTextView {
     /// into view by the least distance. Nothing when the caret has not moved since, so a person scrolling the box with
     /// the wheel is not pulled back.
     package func revealCaretIfNeeded() {
-        guard caretToReveal, let clip = enclosingScrollView?.contentView, clip.bounds.height > 0 else {
+        guard caretToReveal, !isPerformingCommand, let clip = enclosingScrollView?.contentView, clip.bounds.height > 0 else {
             return
         }
         caretToReveal = false
@@ -381,7 +381,16 @@ extension ComposerTextView {
         guard let caret = caretRect(at: NSMaxRange(selectedRange())) else {
             return
         }
-        scrollToVisible(caret)
+        let visible = clip.bounds
+        let rect = clip.convert(caret, from: self)
+        var target = visible
+        if rect.minY < visible.minY {
+            target.origin.y = rect.minY
+        } else if rect.maxY > visible.maxY {
+            target.origin.y = rect.maxY - visible.height
+        }
+        let origin = clip.constrainBoundsRect(target).origin
+        if visible.origin != origin { clip.scroll(to: origin) }
     }
 
     /// The caret's rectangle in the view's coordinates, from TextKit 2's selection segments; `nil` before layout.

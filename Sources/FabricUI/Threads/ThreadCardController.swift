@@ -184,15 +184,12 @@ package final class ThreadCardController: NSViewController {
         let height = composerSurface.accessoryHeight(cardHeight: bounds.height)
         let placement = ThreadReplyPlacement(
             size: bounds.size, editorHeight: height, gap: ComposerLayout.listGap, rowsHeight: Self.rowsHeight(of: timeline), preparing: preparingReplies > 0)
-        let editorWasVisible = !composerSurface.isHidden
         let timelineChanged = timeline.view.frame != placement.transcript
         timeline.firstScreenHeight = placement.capacity
         setReplyInteraction(placement.showsEditor)
         replyState.frame = placement.placeholder
-        let growth = composerSurface.takeGrowthDuration(motion: timeline.environment.options.options.motion)
         ComposerGrowth.place(
-            composer: composerSurface, at: placement.editor, transcript: timeline.view, at: placement.transcript,
-            duration: editorWasVisible && placement.showsEditor ? growth : 0)
+            composer: composerSurface, at: placement.editor, transcript: timeline.view, at: placement.transcript)
         if timelineChanged {
             timeline.view.needsLayout = true
             timeline.view.layoutSubtreeIfNeeded()
