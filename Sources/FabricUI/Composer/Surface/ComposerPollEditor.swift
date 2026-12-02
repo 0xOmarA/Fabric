@@ -66,8 +66,7 @@ nonisolated package struct ComposerPollDraft: Sendable, Equatable {
 /// The poll editor's band in the composer's glass (DESIGN.md C44): a header row with "Poll" in 13 pt Semibold, the options
 /// pull-down (Disclosed, Undisclosed, a separator, "Allow Multiple Answers" as a checked item) and an `xmark` that cancels
 /// the poll, then the choice fields, 32 pt fill rows 6 pt apart, each after the second with a trailing
-/// `xmark.circle.fill` remove button while it holds a choice. The question is typed in the composer's text area under the
-/// band.
+/// `xmark.circle.fill` remove button while it holds a choice. The question stays above the scrollable answers.
 package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate {
     /// The header's height.
     static let headerHeight = ComposerPollChoiceList.headerHeight
@@ -79,7 +78,7 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
     /// "Poll".
     private let title = ComposerPickerText.label(
         font: FabricFont.font(size: ComposerPickerText.titleSize, weight: .semibold, design: .standard),
-        ink: FabricColor.color(.composerText), text: L10n.pollEditorTitle())
+        ink: FabricColor.color(.composerText), text: "Answer choices")
     /// The options pull-down.
     package let options = ComposerPollHeader.options(font: FabricFont.font(.composerFillQuote), spoken: L10n.pollEditorOptions())
     /// The ✕ that cancels the poll.
@@ -141,8 +140,7 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
     /// Shows `draft`: the pull-down's checks, and a field per choice with its placeholder and remove button.
     package func show(_ draft: ComposerPollDraft) {
         self.draft = draft
-        let count = draft.choices.count { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        title.stringValue = count > 1 ? L10n.pollEditorChoiceCount(count: count) : L10n.pollEditorTitle()
+        showChoicePosition()
         rebuildOptions()
         while fields.count < draft.choices.count {
             let field = ComposerPollChoiceField(fill: FabricColor.color(.tileFill), focusInk: FabricColor.color(.link))
@@ -241,6 +239,7 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
             return
         }
         choiceChanged(field.tag, field.stringValue)
+        needsLayout = true
     }
 
     /// Keyboard traversal scrolls the newly focused choice into view.
@@ -270,10 +269,20 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
         guard focusedChoice !== field else { return }
         focusedChoice?.showsFocus = false
         focusedChoice = field
+        showChoicePosition()
         if let field {
             field.showsFocus = true
             choiceList.choices.scrollToVisible(field.frame)
         }
+    }
+
+    private func showChoicePosition() {
+        if let focusedChoice {
+            title.stringValue = "Choice \(focusedChoice.tag + 1) of \(draft.choices.count)"
+        } else {
+            title.stringValue = "Answer choices"
+        }
+        needsLayout = true
     }
 
     /// Return in a field sends the poll when it is ready; Escape cancels it, as in the composer's text area.

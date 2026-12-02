@@ -975,9 +975,25 @@ package final class AccountSession {
         announceView(after: before)
     }
 
+    /// The last selected direct conversation is local to this account's current session.
+    private var lastDirectRoom: RoomId?
+
+    /// Keeps the destination and the visible composer in agreement when entering DMs.
+    package func restoreDirectSelection() {
+        if list.displayed.contains(where: { $0.id == shownRoom }) { return }
+        if let room = lastDirectRoom, list.displayed.contains(where: { $0.id == room }) {
+            open(room, origin: .selection)
+        } else if shownRoom != nil && !showsPreview {
+            showNoRoom()
+        }
+    }
+
     /// A rail tab or its View menu item chose `tab`: the list shows the filter `SessionListView` gives for it.
     package func chooseView(_ tab: RailTab) {
         let before = (filter: listModel.filter, tab: listView.tab)
+        if before.tab == .directMessages, let room = shownRoom, list.displayed.contains(where: { $0.id == room }) {
+            lastDirectRoom = room
+        }
         chooseFilter(listView.choose(tab, showing: listModel.filter))
         announceView(after: before)
     }

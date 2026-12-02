@@ -80,6 +80,18 @@ open class ThreadPanelHeader: NSView {
         moreControl.frame = CGRect(x: closeControl.frame.minX - ThreadPanelHeaderMetrics.buttonGap - side, y: top, width: side, height: side)
         let end = (moreControl.isHidden ? closeControl : moreControl).frame.minX - ThreadPanelHeaderMetrics.roomClearance
         let titleSize = heading.fittingSize
+        if end - metrics.leading < titleSize.width {
+            heading.frame = CGRect(x: metrics.leading, y: 0,
+                                   width: max(0, bounds.width - metrics.leading - metrics.trailing), height: titleSize.height)
+            heading.isHidden = heading.frame.width < titleSize.width
+            let controlsY = max(0, metrics.titleRow - side)
+            closeControl.frame.origin.y = controlsY
+            moreControl.frame.origin.y = controlsY
+            roomLink.isHidden = true
+            lockImage.isHidden = true
+            return
+        }
+        heading.isHidden = false
         heading.frame = CGRect(
             x: metrics.leading, y: ((metrics.titleRow - titleSize.height) / 2).rounded(),
             width: min(titleSize.width, max(end - metrics.leading, 0)), height: titleSize.height)

@@ -5,6 +5,7 @@ internal import FabricStrings
 package import FabricSync
 internal import FabricStore
 internal import FabricProtocol
+internal import Foundation
 
 /// The words a timeline row shows besides a message's own text, from FabricStrings (ES 1.8.5, 1.8.13): sender names,
 /// one-line descriptions of state changes, media, calls and placeholders, and the gap row's state.
@@ -116,7 +117,15 @@ nonisolated package enum TimelineText {
 
     /// The gap row's accessible description.
     package static func gapSummary(_ gap: GapItem, activity: PaginationActivity, freshness: StreamFreshness) -> String {
-        gapState(gap, activity: activity, freshness: freshness).words
+        let state = gapState(gap, activity: activity, freshness: freshness)
+        guard let date = gapAnchor(gap) else { return state.words }
+        return state.words + " · After " + date
+    }
+
+    static func gapAnchor(_ gap: GapItem) -> String? {
+        guard let after = gap.after else { return nil }
+        let date = Date(timeIntervalSince1970: Double(after.milliseconds) / 1_000)
+        return date.formatted(.dateTime.month(.abbreviated).day().hour().minute())
     }
 
     /// The line of a media row: its kind, and the file name for files.

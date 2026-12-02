@@ -193,11 +193,14 @@ nonisolated package enum TimelineRowLines {
                     into: &drawing)
                 return drawing
             }
+            let state = SendingState(echo)
             if let media = echo.media {
-                echoMedia(media, of: item, name: echo.body?.revealForDisplay() ?? "", phase: echo.phase, rowHeight: height, textWidth: textWidth, into: &drawing)
+                let failed: Bool = if case .failure = state { true } else { false }
+                echoMedia(media, of: item, name: echo.body?.revealForDisplay() ?? "", phase: echo.phase, failed: failed,
+                          rowHeight: height, textWidth: textWidth, into: &drawing)
             }
             // An ordinary send has quiet ink. A failed send or one waiting for help has a status line.
-            if case .failure(let words) = SendingState(echo) {
+            if case .failure(let words) = state {
                 failureLine(words, fixes: SendingFixes.of(item), rowHeight: height, textWidth: textWidth, into: &drawing)
             } else if case .tooLate = echo.deleteRefused {
                 quietLine(L10n.timelineDeleteRefused(), rowHeight: height, textWidth: textWidth, into: &drawing)
@@ -707,7 +710,7 @@ nonisolated package enum TimelineRowLines {
     /// file's card naming the file as the placed row's will, placed from the row's bottom so the row keeps its height
     /// when the placed event replaces it. Each pending tile carries its own progress caption and bar.
     private static func echoMedia(
-        _ media: EchoMedia, of item: TimelineItem, name: String, phase: OutgoingPhase, rowHeight: CGFloat, textWidth: CGFloat,
+        _ media: EchoMedia, of item: TimelineItem, name: String, phase: OutgoingPhase, failed: Bool, rowHeight: CGFloat, textWidth: CGFloat,
         into drawing: inout RowDrawing
     ) {
         let bottom = rowHeight - TimelineRowMetrics.runBottom - TimelineRowMetrics.blocksHeight(of: item, reactions: nil, textWidth: textWidth)
@@ -734,7 +737,14 @@ nonisolated package enum TimelineRowLines {
                 }
             }
         case .file:
-            drawing.marks.append(RowMark(frame: frame, shape: .rounded(radius: radius, fill: .cardBackground, edge: .hairline)))
+            if failed {
+                // The card includes the delivery line and its local actions in the same boundary.
+                let group = CGRect(x: frame.minX - radius, y: frame.minY, width: textWidth + radius,
+                                   height: rowHeight - frame.minY)
+                drawing.marks.append(RowMark(frame: group, shape: .rounded(radius: radius, fill: .cardBackground, edge: .destructive)))
+            } else {
+                drawing.marks.append(RowMark(frame: frame, shape: .rounded(radius: radius, fill: .cardBackground, edge: .hairline)))
+            }
             let tile = NSRect(x: frame.minX + 10, y: frame.minY + 10, width: 40, height: 40)
             drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 8, fill: fileTile(named: name, audio: false), edge: nil)))
             drawing.marks.append(RowMark(frame: tile, shape: .symbol(.docFill, size: 17, weight: .regular, colour: .onPrimary)))
@@ -742,7 +752,7 @@ nonisolated package enum TimelineRowLines {
             let nameWidth = max(frame.maxX - 12 - textX, 0)
             drawing.lines.append(RowLine(text: name, frame: NSRect(x: textX, y: frame.minY + 11, width: nameWidth, height: 19), style: .fileTitle))
             let fileExtension = (name as NSString).pathExtension.uppercased()
-            let detail = caption ?? (fileExtension.isEmpty ? L10n.timelineFileKind() : fileExtension)
+            let detail = failed ? "Upload failed" : (caption ?? (fileExtension.isEmpty ? L10n.timelineFileKind() : fileExtension))
             drawing.lines.append(
                 RowLine(
                     text: detail, frame: NSRect(x: textX, y: frame.minY + 31, width: nameWidth, height: 17), style: .fileName))
@@ -1047,25 +1057,11 @@ nonisolated package enum TimelineRowLines {
             return drawing
         }
         let leading = TimelineRowMetrics.leadingInset
-        let side = TimelineRowMetrics.introAvatarSide
-        let avatarTop = TimelineRowMetrics.introAvatarTop
-        drawing.introAvatar = IntroAvatar(
-            content: .roomMonogram(roomID: intro.room.rawValue, name: title), frame: NSRect(x: leading, y: avatarTop, width: side, height: side))
         let width = TimelineRowMetrics.textLeading - leading + textWidth
-        let titleFont = RowLineStyle.introTitle.font
-        let titleHeight = ceil(titleFont.ascender - titleFont.descender) + 2
-        drawing.lines.append(
-            RowLine(
-                text: title, frame: NSRect(x: leading + side + 15, y: avatarTop + (side - titleHeight) / 2, width: max(width - side - 15, 0), height: titleHeight),
-                style: .introTitle))
-        // The sentence's 22 pt line starts 20 pt under the avatar, its text on the body's baseline.
-        let sentenceLine = avatarTop + side + 20
-        let sentenceTop = top(of: bodyFont, onBaseline: sentenceLine + baseline(inLineOf: 22, font: bodyFont))
-        let bodyHeight = ceil(bodyFont.ascender - bodyFont.descender) + 1
-        drawing.lines.append(
-            RowLine(
-                text: L10n.timelineIntroRoom(room: UserText(title)), frame: NSRect(x: leading, y: sentenceTop, width: width, height: bodyHeight), style: .notice))
-        encryptionLine(intro.encryption, x: leading, top: sentenceLine + 22 + 6, width: width, into: &drawing)
+        let top = TimelineRowMetrics.roomIntroInset
+        drawing.lines.append(RowLine(
+            text: "Start of conversation", frame: NSRect(x: leading, y: top, width: width, height: TimelineRowMetrics.roomIntroLine), style: .notice))
+        encryptionLine(intro.encryption, x: leading, top: top + 22, width: width, into: &drawing)
         return drawing
     }
 
@@ -1274,8 +1270,9 @@ nonisolated package enum TimelineRowLines {
             let layout = invitationLayout(intro)
             return layout.bottom + TimelineRowMetrics.invitationInsets.bottom
         }
-        guard case .known(let intro) = state, intro.isOneToOne else {
-            return TimelineRowMetrics.introHeight
+        guard case .known(let intro) = state else { return TimelineRowMetrics.introHeight }
+        if !intro.isOneToOne {
+            return TimelineRowMetrics.roomIntroInset * 2 + (intro.encryption == .unknown ? 20 : 40)
         }
         var drawing = RowDrawing()
         let width = TimelineRowMetrics.textLeading - TimelineRowMetrics.leadingInset + textWidth
@@ -1319,9 +1316,9 @@ nonisolated package enum TimelineRowLines {
         let state = TimelineText.gapState(gap, activity: context.activity(of: gap.gap), freshness: context.freshness)
         let offersAction = gapOffersLoading(gap, context: context)
         if state == .failed, offersAction {
-            return failedGap(width: width, height: height, retry: L10n.timelineJumpTryAgain())
+            return failedGap(width: width, height: height, retry: L10n.timelineJumpTryAgain(), date: TimelineText.gapAnchor(gap))
         }
-        let text = state.words
+        let text = TimelineText.gapSummary(gap, activity: context.activity(of: gap.gap), freshness: context.freshness)
         let loading = state == .loading
         let pill = gapPill(for: text, width: width, height: height, spinner: loading)
         drawing.marks.append(RowMark(frame: pill, shape: .rounded(radius: pill.height / 2, fill: .tileFill, edge: nil)))
@@ -1339,8 +1336,8 @@ nonisolated package enum TimelineRowLines {
     }
 
     /// A failed gap has one separately measured retry and an outlined weather glyph.
-    private static func failedGap(width: CGFloat, height: CGFloat, retry: String) -> RowDrawing {
-        let words = L10n.timelineGapFailureReason()
+    private static func failedGap(width: CGFloat, height: CGFloat, retry: String, date: String?) -> RowDrawing {
+        let words = L10n.timelineGapFailureReason() + (date.map { " · After " + $0 } ?? "")
         let font = RowLineStyle.summary.font
         let layout = HistoryGapWeather(
             in: CGRect(x: 0, y: 0, width: width, height: height), reasonWidth: ceil(measure(words, font: font)),
@@ -1358,7 +1355,8 @@ nonisolated package enum TimelineRowLines {
     /// the row's button sits on it and shows the words.
     package static func gapPill(for text: String, width: CGFloat, height: CGFloat, spinner: Bool = false) -> NSRect {
         let textWidth = ceil(measure(text, font: RowLineStyle.summary.font)) + 1 + (spinner ? gapSpinnerSide + 6 : 0)
-        return NSRect(x: ((width - textWidth) / 2 - 12).rounded(), y: ((height - 24) / 2).rounded(), width: textWidth + 24, height: 24)
+        let pillWidth = min(width, textWidth + 24)
+        return NSRect(x: ((width - pillWidth) / 2).rounded(), y: ((height - 24) / 2).rounded(), width: pillWidth, height: 24)
     }
 
     /// Retry is available after a failed history request.

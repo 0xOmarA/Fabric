@@ -298,7 +298,7 @@ struct ComposerSlackLookTests {
     @Test func placeholderWritesSlacksHashAndTheSidebarLock() {
         // Arrange
         let open = ComposerPlaceholder(subject: ComposerSubject(name: "glass", glyph: .number, notEncrypted: true), purpose: .message)
-        let invited = ComposerPlaceholder(subject: ComposerSubject(name: "design-review", glyph: .lock, notEncrypted: false), purpose: .message)
+        let invited = ComposerPlaceholder(subject: ComposerSubject(name: "design-review", glyph: .privateRoom, notEncrypted: false), purpose: .message)
         let person = ComposerPlaceholder(subject: ComposerSubject(name: "Ava Chen", glyph: nil, notEncrypted: false), purpose: .message)
 
         // Act

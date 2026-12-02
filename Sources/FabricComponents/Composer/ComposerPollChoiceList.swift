@@ -78,12 +78,15 @@ package final class ComposerPollChoiceList: NSScrollView {
         for (index, pair) in zip(fields, removeButtons).enumerated() where !pair.0.isHidden {
             let (field, remove) = pair
             let occupied = index >= Self.firstRemovableChoice ? side + Self.removeGap : 0
-            let line = CGRect(x: inset, y: y, width: max(width - occupied, 0), height: Self.fieldHeight)
-            let removeFrame = CGRect(x: inset + width - side, y: y + (Self.fieldHeight - side) / 2, width: side, height: side)
+            let fieldWidth = max(width - occupied, 0)
+            let height = (field as? ComposerPollChoiceField)?.height(forWidth: fieldWidth) ?? Self.fieldHeight
+            let line = CGRect(x: inset, y: y, width: fieldWidth, height: height)
+            let removeFrame = CGRect(x: inset + width - side, y: y + (height - side) / 2, width: side, height: side)
             field.frame = Self.fromLeading(line, width: choices.bounds.width, direction: direction)
             remove.frame = Self.fromLeading(removeFrame, width: choices.bounds.width, direction: direction)
-            y += Self.fieldHeight + Self.fieldGap
+            y += height + Self.fieldGap
         }
+        choices.frame.size.height = max(0, y - Self.fieldGap)
     }
 
     /// Mirrors a choice or header action from the leading edge.
@@ -154,10 +157,10 @@ package final class ComposerPollChoiceField: NSTextField {
         isSelectable = true
         isBordered = false
         drawsBackground = false
-        usesSingleLineMode = true
-        lineBreakMode = .byTruncatingTail
-        cell?.wraps = false
-        cell?.isScrollable = true
+        usesSingleLineMode = false
+        lineBreakMode = .byWordWrapping
+        cell?.wraps = true
+        cell?.isScrollable = false
         focusRingType = .none
         wantsLayer = true
         layer?.cornerRadius = ComposerPollChoiceList.fieldRadius
@@ -166,6 +169,18 @@ package final class ComposerPollChoiceField: NSTextField {
 
     /// The choice list creates fields in code.
     package required init?(coder: NSCoder) { nil }
+
+    /// Gives a long answer vertical room within the independently scrollable list.
+    package func height(forWidth width: CGFloat) -> CGFloat {
+        guard let font, width > 2 * ComposerPollChoiceList.choiceTextInset, !stringValue.isEmpty else {
+            return ComposerPollChoiceList.fieldHeight
+        }
+        let available = width - 2 * ComposerPollChoiceList.choiceTextInset
+        let measured = (stringValue as NSString).boundingRect(
+            with: CGSize(width: available, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font]).height
+        return max(ComposerPollChoiceList.fieldHeight, measured.rounded(.up) + 12)
+    }
 
     /// The choice and its Remove button share this measured text centre.
     package var lineFrame: CGRect {
@@ -199,7 +214,8 @@ private final class ComposerPollChoiceCell: NSTextFieldCell {
     /// Centres and insets the font’s full line in every editing state.
     func lineFrame(in bounds: CGRect) -> CGRect {
         guard let font else { return bounds }
-        let height = min((font.ascender - font.descender + font.leading).rounded(.up), bounds.height)
+        let lineHeight = (font.ascender - font.descender + font.leading).rounded(.up)
+        let height = min(bounds.height, bounds.height <= ComposerPollChoiceList.fieldHeight ? lineHeight : bounds.height - 12)
         let inset = min(ComposerPollChoiceList.choiceTextInset, bounds.width / 2)
         return CGRect(x: bounds.minX + inset, y: bounds.midY - height / 2, width: bounds.width - 2 * inset, height: height)
     }

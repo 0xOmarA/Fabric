@@ -4,7 +4,7 @@ package import FabricCore
 package import FabricPresentation
 internal import FabricStrings
 
-/// An action of the Files tab's hover bar (`channel-header/034`: download, share, info, more), in the bar's order.
+/// An action of the Files tab's hover bar (`channel-header/034`: download, share, source message, more), in the bar's order.
 package enum FilesItemAction: Sendable, Hashable, CaseIterable {
     /// Save… the original where the person chooses (3.26.3).
     case save
@@ -35,7 +35,7 @@ package enum FilesItemAction: Sendable, Hashable, CaseIterable {
         switch self {
         case .save: SymbolUse(.squareAndArrowDown, FileActionBarMetrics.glyphSize)
         case .forward: SymbolUse(.arrowshapeTurnUpRight, FileActionBarMetrics.glyphSize)
-        case .showInConversation: SymbolUse(.infoCircle, FileActionBarMetrics.glyphSize)
+        case .showInConversation: SymbolUse(.textBubble, FileActionBarMetrics.glyphSize)
         case .more: SymbolUse(.ellipsis, FileActionBarMetrics.glyphSize)
         }
     }
@@ -266,8 +266,10 @@ package final class FilesBarButton: KeyStopButton {
     /// Applies the current pointer and native AppKit state.
     private func paint() {
         let appearance = DesignAppearance(effectiveAppearance)
+        let hover = FabricColor.resolved(.rowHover, in: appearance)
+        let press = hover.withAlpha(SetupQuietActionMetrics.pressedAlpha(hover.alpha))
         FileActionTreatment.show(
             treatment, in: bounds, state: InteractionState(isEnabled: isEnabled, isHovered: lit, isPressed: held),
-            hover: FabricColor.resolved(.rowHover, in: appearance).color, press: FabricColor.resolved(.hairline, in: appearance).color)
+            hover: hover.color, press: press.color)
     }
 }

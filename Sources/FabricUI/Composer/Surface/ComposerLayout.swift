@@ -1,7 +1,6 @@
 internal import AppKit
 internal import FabricComponents
 package import Foundation
-internal import FabricComponents
 
 /// A band across the top of the message box (DESIGN.md 3.11.8), in the order they stack: the context rows Slack attaches
 /// to its box (a notice, the message replied to) and the formatting bar. Uploads are no band: Slack shows them in a pill
@@ -15,6 +14,8 @@ nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
     case reply
     /// The formatting bar, Slack's toolbar band (Aa on).
     case formatting
+    /// The persistent label above the poll question.
+    case pollQuestion
     /// The poll editor's band with `fields` choice fields (DESIGN C44).
     case poll(fields: Int, viewport: CGFloat? = nil)
 
@@ -25,6 +26,7 @@ nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
         case .notice(let lines): ComposerNoticeBand.height(lines: min(lines, 2))
         case .reply: ComposerReplyMetrics.height
         case .formatting: ComposerLayout.formattingBarHeight
+        case .pollQuestion: 18
         case .poll(let fields, let viewport):
             ComposerPollChoiceList.headerHeight + (viewport ?? ComposerPollChoiceList.contentHeight(fields: fields)) + ComposerPollChoiceList.footerHeight
         }
@@ -42,8 +44,9 @@ nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
         case .trust: 0
         case .notice: 1
         case .reply: 2
-        case .poll: 3
-        case .formatting: 4
+        case .pollQuestion: 3
+        case .poll: 4
+        case .formatting: 5
         }
     }
 

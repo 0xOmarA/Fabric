@@ -64,6 +64,9 @@ package final class InlineEditorView: ComposerFlippedView {
     package let edge = ComposerFieldEdge(colour: ComposerFieldPalette.inlineOutline)
     /// The text area.
     private let textScroll = NSScrollView()
+    /// The edit stays identifiable when the room composer is underneath it.
+    private let heading = FormKit.label("Editing message", font: FabricFont.font(.senderName), ink: .nameText)
+    private static let headingHeight = FabricMetric[.space24]
     /// The formatting bar along the box's top: the message box's own bar, its band and its cells.
     package private(set) lazy var formattingRow = ComposerFormattingRow(target: self, action: #selector(formatCell(_:)))
     /// Aa: shows or hides the formatting bar, as the conversation's Aa does; underlined while the bar shows.
@@ -128,6 +131,8 @@ package final class InlineEditorView: ComposerFlippedView {
     private func build() {
         box.layer?.masksToBounds = true
         addSubview(box)
+        heading.setVoiceOverHeading()
+        addSubview(heading)
         textScroll.drawsBackground = false
         textScroll.hasVerticalScroller = true
         textScroll.autohidesScrollers = true
@@ -213,7 +218,7 @@ package final class InlineEditorView: ComposerFlippedView {
     /// The view's height in a view `width` wide (the width the host is about to give it), for a card `cardHeight` tall.
     package func height(cardHeight: CGFloat, width: CGFloat) -> CGFloat {
         self.cardHeight = cardHeight
-        return boxHeight(cardHeight: cardHeight, width: width) + noticeHeight(width: width)
+        return Self.headingHeight + boxHeight(cardHeight: cardHeight, width: width) + noticeHeight(width: width)
     }
 
     /// Places the box, its bar, the text, the tool row and a failed save's reason.
@@ -221,7 +226,8 @@ package final class InlineEditorView: ComposerFlippedView {
         super.layout()
         let width = bounds.width
         let boxHeight = boxHeight(cardHeight: cardHeight)
-        box.frame = CGRect(x: 0, y: 0, width: width, height: boxHeight)
+        heading.frame = CGRect(x: Self.textInset, y: 0, width: max(0, width - 2 * Self.textInset), height: Self.headingHeight)
+        box.frame = CGRect(x: 0, y: Self.headingHeight, width: width, height: boxHeight)
         edge.frame = box.frame
         formattingRow.isHidden = !formatting.shown
         formattingRow.frame = CGRect(x: 0, y: 0, width: width, height: Self.barHeight)
@@ -245,7 +251,7 @@ package final class InlineEditorView: ComposerFlippedView {
         saveButton.frame = CGRect(x: width - Self.buttonsInset - save, y: buttonsTop, width: save, height: Self.buttonHeight)
         let cancel = cancelButton.fittingWidth
         cancelButton.frame = CGRect(x: saveButton.frame.minX - Self.buttonSpacing - cancel, y: buttonsTop, width: cancel, height: Self.buttonHeight)
-        feedback.place(below: boxHeight, width: width, height: noticeHeight(width: width))
+        feedback.place(below: box.frame.maxY, width: width, height: noticeHeight(width: width))
     }
 
     /// Redraws the bar for the focus and the selection, the edge for the focus, Aa's underline, Save's state and a failed

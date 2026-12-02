@@ -174,7 +174,7 @@ struct ComposerPlaceholderTests {
     /// Each row of the placeholder table in an encrypted and an unencrypted conversation.
     @Test func placeholderFollowsRoomEncryption() {
         // Arrange
-        let encrypted = ComposerSubject(name: "design-review", glyph: .lock, notEncrypted: false)
+        let encrypted = ComposerSubject(name: "design-review", glyph: .privateRoom, notEncrypted: false)
         let open = ComposerSubject(name: "glass-experiments", glyph: .number, notEncrypted: true)
         let person = ComposerSubject(name: "Ava Chen", glyph: nil, notEncrypted: false)
 
@@ -186,7 +186,7 @@ struct ComposerPlaceholderTests {
         let direct = ComposerPlaceholder(subject: person, purpose: .message)
 
         // Assert
-        #expect(message == ComposerPlaceholder(lead: "Message", glyph: .lock, name: "design-review", suffix: nil))
+        #expect(message == ComposerPlaceholder(lead: "Message", glyph: .privateRoom, name: "design-review", suffix: nil))
         #expect(openMessage == ComposerPlaceholder(lead: "Message", glyph: .number, name: "glass-experiments", suffix: "(not encrypted)"))
         #expect(reply == ComposerPlaceholder(lead: "Reply…", glyph: nil, name: nil, suffix: "(not encrypted)"))
         #expect(caption == ComposerPlaceholder(lead: "Add a caption", glyph: nil, name: nil, suffix: "(not encrypted)"))
@@ -223,7 +223,7 @@ struct ComposerPlaceholderTests {
 
         // Assert
         #expect(open == ComposerSubject(name: "Room", glyph: .number, notEncrypted: true))
-        #expect(invited == ComposerSubject(name: "Room", glyph: .lock, notEncrypted: false))
+        #expect(invited == ComposerSubject(name: "Room", glyph: .privateRoom, notEncrypted: false))
         #expect(person.glyph == nil)
     }
 
@@ -264,7 +264,7 @@ struct ComposerPlaceholderTests {
 
         // Act
         surface.bind(second.controller)
-        surface.show(subject: ComposerSubject(name: "design-review", glyph: .lock, notEncrypted: false))
+        surface.show(subject: ComposerSubject(name: "design-review", glyph: .privateRoom, notEncrypted: false))
         ComposerSurfaceTests.lay(surface)
 
         // Assert
@@ -329,7 +329,7 @@ struct ComposerSurfaceTests {
         let surface = ComposerSurfaceView(formatting: ComposerFormattingPreference(shown: formatting))
         surface.frame = CGRect(x: 0, y: 0, width: width, height: 100)
         surface.bind(fixture.controller)
-        surface.show(subject: ComposerSubject(name: "design-review", glyph: .lock, notEncrypted: false))
+        surface.show(subject: ComposerSubject(name: "design-review", glyph: .privateRoom, notEncrypted: false))
         lay(surface)
         return surface
     }

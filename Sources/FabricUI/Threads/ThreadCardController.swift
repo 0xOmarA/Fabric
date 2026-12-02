@@ -87,10 +87,10 @@ package final class ThreadCardController: NSViewController {
         let relay = ThreadActionRelay()
         self.relay = relay
         composerSurface = ComposerSurfaceView(formatting: formatting)
-        uploads = ComposerUploadsFollower(surface: composerSurface)
         timeline = makeTimeline(relay) { [weak relay] event in
             relay?.card?.forwardTyping(event) ?? .notHandled
         }
+        uploads = ComposerUploadsFollower(surface: composerSurface, timeline: timeline)
         super.init(nibName: nil, bundle: nil)
         relay.card = self
     }
@@ -598,7 +598,7 @@ nonisolated package struct ThreadCardContent: Sendable, Equatable {
         let glyph: ComposerRoomGlyph? =
             switch kind {
             case .channel: .number
-            case .privateRoom: .lock
+            case .privateRoom: .privateRoom
             case .directMessage, .unknown: nil
             }
         return ComposerSubject(name: roomName, glyph: glyph, notEncrypted: notEncrypted)
@@ -609,7 +609,7 @@ nonisolated package struct ThreadCardContent: Sendable, Equatable {
 nonisolated package enum ThreadRoomKind: Sendable, Hashable {
     /// A public room: `number`.
     case channel
-    /// A private room: `lock`.
+    /// A private room that requires an invitation or join request.
     case privateRoom
     /// A one-to-one conversation: the person's name alone, as Slack never puts a padlock on a DM.
     case directMessage

@@ -37,9 +37,18 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package let formatting: ComposerFormattingPreference
     /// A composer for a conversation before its first send.
     private var isFirstMessage: Bool { composer.map { $0.model.room == nil } ?? false }
+    /// Large drafts keep the transcript visible by putting the format choices in a native menu.
+    private var usesLargeText: Bool { (composer?.textView.typography.pointSize ?? 0) >= 28 }
+    private var usesLabeledSend: Bool { isFirstMessage || usesLargeText }
     /// Whether the formatting bar shows (Aa on).
     package var formattingShown: Bool {
-        formatting.shown
+        formatting.shown && !usesLargeText && (!hasInlineEdit || textFocused)
+    }
+    /// An active inline edit keeps this composer quiet until this text field is focused.
+    package var hasInlineEdit = false {
+        didSet {
+            if oldValue != hasInlineEdit { refresh() }
+        }
     }
     /// The placeholder as drawn, cut to its width.
     package private(set) var placeholder = ComposerPlaceholder(lead: "", glyph: nil, name: nil, suffix: nil)
@@ -130,7 +139,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The tools' symbol size: Slack's 16 pt glyphs.
     package static let toolSymbol: CGFloat = ComposerToolbarMetrics.glyphSize
     /// Send.
-    package var sendButton: ComposerSendButton { isFirstMessage ? draftSendButton : roomSendButton }
+    package var sendButton: ComposerSendButton { usesLabeledSend ? draftSendButton : roomSendButton }
     /// The send action for an established conversation.
     private let roomSendButton = ComposerSendButton()
     /// The labeled send action for a first message.
@@ -314,7 +323,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         fieldChrome.install(
             in: self,
             accessories: [
-                trustRow, noticeRow, replyRow, pollRow, formattingRow, textScroll, placeholderField, chipScroll, plusDisc, plusButton,
+                trustRow, noticeRow, replyRow, formattingRow, pollQuestionLabel, textScroll, placeholderField, pollRow, chipScroll, plusDisc, plusButton,
                 formattingButton, emojiButton, mentionButton, moreToolsButton, roomSendButton, draftSendButton,
             ],
             acceptsBackgroundHit: { $0 is ComposerFillView || $0 is ComposerNoticeBand },
@@ -512,6 +521,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         return MotionToken.standard.seconds
     }
 
+    private let pollQuestionLabel = FormKit.label("Poll question", font: FabricFont.font(.prefsLabel), ink: .composerText)
+
     // MARK: State
 
     /// The fill rows the composer's state shows, top to bottom.
@@ -530,6 +541,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             rows.append(.reply)
         }
         if let poll = composer.pollDraft {
+            rows.append(.pollQuestion)
             let fields = poll.choices.count
             let innerWidth = ComposerLayout.textWidth(glassWidth: max(bounds.width - 2 * ComposerLayout.sideInset, 0))
             let chipRows = ComposerChipContent.rows(of: chips.map(\.content), width: max(innerWidth, 1))
@@ -680,7 +692,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         refreshFormatting()
         formattingButton.isUnderlined = formattingShown
-        formattingButton.toolTip = formattingShown ? L10n.composerHideFormatting() : L10n.composerShowFormatting()
+        formattingButton.toolTip = usesLargeText ? L10n.composerFormatting() : (formattingShown ? L10n.composerHideFormatting() : L10n.composerShowFormatting())
         formattingButton.setVoiceOverLabel(formattingButton.toolTip)
         let setting = composer.textView.returnSetting
         let reason = !subject.notEncrypted && composer.pollDraft == nil && SlashCommandParser.carriesModerationReason(composer.textView.string)
@@ -860,8 +872,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         strip.isHidden = false
         tools.forEach { $0.isHidden = false }
-        roomSendButton.isHidden = isFirstMessage
-        draftSendButton.isHidden = !isFirstMessage
+        roomSendButton.isHidden = usesLabeledSend
+        draftSendButton.isHidden = !usesLabeledSend
         layoutTools(glassWidth: glassWidth, glassHeight: glassHeight)
         if composer?.pollDraft != nil {
             // The poll editor hides + and the tools; Send stays (C44).
@@ -882,23 +894,30 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The bands, the text area, the placeholder and the chip band.
     private func layoutText(_ measured: ComposerMeasure, glassWidth: CGFloat, glassHeight: CGFloat) {
         let fills = fillRows
+        let choices = fills.first { Self.sameKind($0, .poll(fields: 0)) }
+        let leadingFills = fills.filter { !Self.sameKind($0, .poll(fields: 0)) }
         var y: CGFloat = 0
         for (row, view) in [
-            (ComposerFillRow.trust(lines: 2), trustRow as NSView), (.notice(lines: 1), noticeRow), (.reply, replyRow), (.poll(fields: 0), pollRow),
-            (.formatting, formattingRow),
+            (ComposerFillRow.trust(lines: 2), trustRow as NSView), (.notice(lines: 1), noticeRow), (.reply, replyRow),
+            (.formatting, formattingRow), (.pollQuestion, pollQuestionLabel),
         ] {
             guard let present = fills.first(where: { Self.sameKind($0, row) }) else {
                 view.isHidden = true
                 continue
             }
             view.isHidden = false
-            view.frame = CGRect(x: 0, y: y, width: glassWidth, height: present.height)
+            let inset = row == .pollQuestion ? ComposerLayout.textInset : 0
+            view.frame = CGRect(x: inset, y: y, width: max(0, glassWidth - 2 * inset), height: present.height)
             y += present.height
         }
         let textFrame = CGRect(
-            x: ComposerLayout.textInset, y: ComposerLayout.textTop(under: fills), width: ComposerLayout.textWidth(glassWidth: glassWidth),
+            x: ComposerLayout.textInset, y: ComposerLayout.textTop(under: leadingFills), width: ComposerLayout.textWidth(glassWidth: glassWidth),
             height: measured.textHeight)
         textScroll.frame = textFrame
+        pollRow.isHidden = choices == nil
+        if let choices {
+            pollRow.frame = CGRect(x: 0, y: textFrame.maxY, width: glassWidth, height: choices.height)
+        }
         if let view = composer?.textView {
             let width = textScroll.contentSize.width
             if view.frame.width != width {
@@ -919,7 +938,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         layoutPlaceholder(in: textFrame)
         chipScroll.place(
-            chipViews: chips, sizes: chips.map { $0.content.size }, under: textFrame,
+            chipViews: chips, sizes: chips.map { $0.content.size },
+            under: textFrame.offsetBy(dx: 0, dy: choices?.height ?? 0),
             height: ComposerLayout.chipBandHeight(chipRows: measured.chipRows), direction: userInterfaceLayoutDirection)
     }
 
@@ -952,7 +972,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// Whether two fill rows are the same row.
     private static func sameKind(_ lhs: ComposerFillRow, _ rhs: ComposerFillRow) -> Bool {
         switch (lhs, rhs) {
-        case (.trust, .trust), (.notice, .notice), (.reply, .reply), (.poll, .poll), (.formatting, .formatting): true
+        case (.trust, .trust), (.notice, .notice), (.reply, .reply), (.poll, .poll), (.formatting, .formatting), (.pollQuestion, .pollQuestion): true
         default: false
         }
     }
@@ -1000,7 +1020,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let font = typography.font(for: .plain, in: nil)
         let mark: ComposerAccessoryText.RoomMark = switch placeholder.glyph {
         case .number: .number
-        case .lock: .icon(FabricSymbol.image(SymbolUse(.lock, ComposerAccessoryText.lockSize)))
+        case .privateRoom: .icon(FabricSymbol.image(SymbolUse(.person2, ComposerAccessoryText.membershipSize)))
         case .none: .none
         }
         let lineHeight = typography.lineHeight(of: nil)
@@ -1229,7 +1249,25 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// Aa shows or hides the formatting row.
     @objc private func toggleFormatting(_ sender: Any?) {
-        setFormattingShown(!formattingShown)
+        guard usesLargeText else {
+            setFormattingShown(!formattingShown)
+            return
+        }
+        let menu = NSMenu(title: L10n.composerFormatting())
+        menu.autoenablesItems = false
+        for (index, format) in ComposerFormat.allCases.enumerated() {
+            let item = menu.addItem(withTitle: format.commandName, action: #selector(applyMenuFormat(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = index
+            item.state = composer?.textView.formatsCoveringSelection().contains(format) == true ? .on : .off
+        }
+        menu.popUp(positioning: nil, at: CGPoint(x: 0, y: formattingButton.bounds.height), in: formattingButton)
+    }
+
+    @objc private func applyMenuFormat(_ sender: NSMenuItem) {
+        let formats = ComposerFormat.allCases
+        guard formats.indices.contains(sender.tag), let view = composer?.textView else { return }
+        view.applyFormat(formats[sender.tag], sender: sender)
     }
 
     /// Emoji opens the emoji picker from its cell, inserting at the caret (C50).

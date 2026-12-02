@@ -20,13 +20,13 @@ nonisolated package struct ComposerSubject: Sendable, Equatable {
     }
 }
 
-/// A room's leading glyph ([C34]): `number` for a room anyone or the space can join, `lock` for one people must be
+/// A room's leading glyph ([C34]): `number` for a room anyone or the space can join, `person.2` for one people must be
 /// invited to or ask to join.
 nonisolated package enum ComposerRoomGlyph: Sendable, Equatable {
     /// `number`.
     case number
-    /// `lock`.
-    case lock
+    /// `person.2`.
+    case privateRoom
 }
 
 /// What the composer is writing, which picks the placeholder's words (DESIGN.md 3.11.5).
@@ -123,7 +123,7 @@ nonisolated extension ComposerSubject {
         let glyph: ComposerRoomGlyph? =
             switch header.kind {
             case .publicRoom: .number
-            case .privateRoom: .lock
+            case .privateRoom: .privateRoom
             case .person: nil
             }
         self.init(name: header.name, glyph: glyph, notEncrypted: header.notEncrypted)

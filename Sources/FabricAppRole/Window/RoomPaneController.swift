@@ -186,7 +186,7 @@ package final class RoomPaneController: NSViewController {
     package init(timeline: TimelineViewController, formatting: ComposerFormattingPreference = ComposerFormattingPreference()) {
         self.timeline = timeline
         composerSurface = ComposerSurfaceView(formatting: formatting)
-        uploads = ComposerUploadsFollower(surface: composerSurface)
+        uploads = ComposerUploadsFollower(surface: composerSurface, timeline: timeline)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -881,6 +881,7 @@ extension RoomPaneController: TimelineActionHandling {
             return false
         }
         inlineEditor = editor
+        composerSurface.hasInlineEdit = true
         editor.composer.window = hostWindow
         editor.onEnd = { [weak self, weak editor] in
             guard let self, let editor, self.inlineEditor === editor else {
@@ -907,6 +908,7 @@ extension RoomPaneController: TimelineActionHandling {
             return
         }
         inlineEditor = nil
+        composerSurface.hasInlineEdit = false
         editor.close()
         timeline.hideInlineEditor(toward: composerSurface)
     }
@@ -918,6 +920,7 @@ extension RoomPaneController: TimelineActionHandling {
             return
         }
         inlineEditor = nil
+        composerSurface.hasInlineEdit = false
         timeline.hideInlineEditor()
         parkedEdits.park(editor)
     }

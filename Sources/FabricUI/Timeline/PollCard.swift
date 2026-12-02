@@ -179,13 +179,6 @@ nonisolated package struct PollCard: Equatable {
                 let frame = result.layout.frame(ofLine: index).offsetBy(dx: x, dy: y)
                 drawing.lines.append(RowLine(text: words, frame: frame, style: result.style))
             }
-            if result.style == .pollOptionWinner {
-                let markX = row.maxX - inset - result.countWidth - result.facesWidth - PollResultSpacing.winnerWidth
-                drawing.marks.append(
-                    RowMark(
-                        frame: NSRect(x: markX, y: center - Self.markSide / 2, width: Self.markSide, height: Self.markSide),
-                        shape: .symbol(.starFill, size: 13, weight: .regular, colour: .accent)))
-            }
             drawing.pollOptions.append(
                 PollOptionControl(
                     answer: answer.id, frame: row, label: label, chosen: result.chosen,
@@ -222,10 +215,13 @@ nonisolated package struct PollCard: Equatable {
         let countWidth = item.showsResults ? ceil(TimelineRowLines.measure(String(votes(of: id)), font: RowLineStyle.pollCount.font)) + 2 : 0
         let faces = item.showsResults ? min(item.faces[id]?.count ?? 0, PollVoter.shownLimit) : 0
         let facesWidth = faces > 0 ? CGFloat(faces) * Self.faceSide + CGFloat(faces - 1) * Self.faceGap + Self.faceToCount : 0
+        var labels = [text]
+        if winner { labels.append(winners.count > 1 ? "Tied winner" : "Winner") }
+        if chosen && item.hasEnded { labels.append("Your vote") }
         return (
             PollResultLayout(
-                text: text, font: style.font, width: inner, ornaments: countWidth + facesWidth,
-                showsChoice: item.hasEnded || chosen || voting != .denied, winner: winner, preservesLabel: true),
+                text: labels.joined(separator: " · "), font: style.font, width: inner, ornaments: countWidth + facesWidth,
+                showsChoice: item.hasEnded || chosen || voting != .denied, winner: false, preservesLabel: true),
             style, chosen, countWidth, facesWidth)
     }
 

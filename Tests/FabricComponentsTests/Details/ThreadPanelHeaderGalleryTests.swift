@@ -32,7 +32,9 @@ struct ThreadPanelHeaderGalleryTests {
 
         // Assert
         #expect(bitmap.pixelsHigh == 102)
-        #expect(close.frame == CGRect(x: width - 39, y: 11, width: 28, height: 28))
+        #expect(close.frame == CGRect(x: width - 39, y: width == 112 ? 22 : 11, width: 28, height: 28))
+        #expect(heading.frame.width >= heading.fittingSize.width)
+        #expect(!heading.isHidden)
         #expect(close.frame.minX - more.frame.maxX == 8)
         #expect(heading.frame.minX == 18)
         #expect(lock.isHidden == (width == 112))
