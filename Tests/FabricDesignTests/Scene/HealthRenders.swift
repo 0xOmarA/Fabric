@@ -25,7 +25,7 @@ struct HealthRenders {
 
     /// The footer's health lines, without the account's recovery reminder that A62 keeps beside them in the sidebar.
     static func healthLines(of health: WindowHealth) -> [String] {
-        health.footer.lines.map(\.text).filter { $0 != BannerCopy.recoverySidebar }
+        health.footer.lines.filter { $0.button?.action != .fix(.setUpRecovery) }.map(\.text)
     }
 
     /// With row 19's pinned usage-limit notice: the notice's card (warning, the monthly-users sentence, Contact
