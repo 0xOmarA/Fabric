@@ -70,6 +70,23 @@ package enum AppRole {
             Log.launch.fault("the app role found no data root: \(cases: error)")
             exit(EX_CONFIG)
         }
+        let rehearsal: UpdateRehearsal?
+        let updateLease: UpdateRehearsal.Lease?
+        do {
+            rehearsal = try UpdateRehearsal.read(time: time)
+            if let rehearsal {
+                guard rehearsal.mode == .role else { exit(EX_CONFIG) }
+                updateLease = BlockingWait.value(within: .seconds(60), on: bound, orElse: nil) {
+                    try? await rehearsal.awaitAdmission(.app)
+                }
+                guard updateLease != nil else { exit(EXIT_SUCCESS) }
+            } else {
+                updateLease = nil
+            }
+        } catch {
+            Log.launch.fault("update rehearsal refused app launch: \(cases: error)")
+            exit(EX_CONFIG)
+        }
         let attempt = BlockingWait.value(within: lockWait, on: bound, orElse: RoleLockAttempt.failed(errno: ETIMEDOUT)) {
             await RoleLockTaker(time: time).takeAppLock(paths)
         }
@@ -87,7 +104,7 @@ package enum AppRole {
         case .interface(let launch):
             runInterface(
                 application: application, options: options, arguments: arguments, recording: recording, interval: interval, lock: launch.lock,
-                time: time, bound: bound, paths: paths)
+                time: time, bound: bound, paths: paths, rehearsal: rehearsal, updateLease: updateLease)
         }
     }
 
@@ -110,7 +127,8 @@ package enum AppRole {
     @MainActor
     private static func runInterface(
         application: NSApplication, options: AppLaunchOptions, arguments: [String], recording: any LaunchRecording, interval: ActiveSignpost,
-        lock: HeldRoleLock, time: TimeSource, bound: any LaunchBound, paths: FabricPaths
+        lock: HeldRoleLock, time: TimeSource, bound: any LaunchBound, paths: FabricPaths,
+        rehearsal: UpdateRehearsal?, updateLease: UpdateRehearsal.Lease?
     ) -> Never {
         logActivation(in: arguments)
         WindowScreenWatch.installForProcess()
@@ -145,9 +163,11 @@ package enum AppRole {
             signIn: options.signIn,
             call: options.call,
             scenario: scenario)
+        composition.updateRehearsal = rehearsal
         composition.softwareUpdates = UpdateCoordinator.production(root: paths.root, time: time)
         composition.ordersWindowAtLaunchEnd = InterfaceActivation(driver: options.driver).ordersWindowAtLaunchEnd
         let interface = AppInterface(composition: composition)
+        composition.requestUpdateDrain = { [events = interface.events] id in events.send(.rehearsalUpdate(id)) }
         application.delegate = interface.delegate
         (application as? FabricApplication)?.quitPreparation = composition
         let responses = interface.responses
@@ -173,6 +193,7 @@ package enum AppRole {
         application.run()
         withExtendedLifetime(interface) {}
         withExtendedLifetime(driver) {}
+        withExtendedLifetime(updateLease) {}
         exit(EXIT_SUCCESS)
     }
 
@@ -308,7 +329,12 @@ enum AppMain {
     @MainActor
     private static func runComposition(_ composition: AppComposition, system: AppSystem, application: QuitReply) async {
         switch await composition.run(system) {
-        case .quit: application.reply(toApplicationShouldTerminate: true)
+        case .quit:
+            if composition.acknowledgeUpdateDrain(), let app = NSApp as? FabricApplication {
+                app.completeRehearsalQuit()
+            } else {
+                application.reply(toApplicationShouldTerminate: true)
+            }
         case .notComposed: break
         }
     }
@@ -332,6 +358,10 @@ enum AppMain {
         case .becameActive:
             await composition.activated()
             await composition.queue.checkRequests()
+        case .rehearsalUpdate(let transaction):
+            guard await composition.prepareUpdateDrain(transaction) else { return }
+            // AppKit terminates only after the completed runtime quit has acknowledged the transaction.
+            _ = await composition.quit()
         case .terminate:
             await terminate(.quitFabric, composition: composition, application: application)
         case .sessionEnds:

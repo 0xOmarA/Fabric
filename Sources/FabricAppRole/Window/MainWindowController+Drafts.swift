@@ -6,18 +6,21 @@ internal import os
 
 /// What Quit does with the message boxes' text (ES 1.8.6 rule 8): it never goes without a word.
 extension MainWindowController {
+    func saveDraftsForUpdate() async -> Bool {
+        await checkpointDrafts(openedSessions()).isEmpty
+    }
+
+    private func checkpointDrafts(_ sessions: [AccountSession]) async -> Set<DraftKey> {
+        for session in sessions { session.keepDrafts() }
+        return await draftKeeper?.saveHeld() ?? []
+    }
+
     /// Hands every message box's text to the drafts and tries each draft the file does not have once more. A draft that
     /// still cannot be saved is asked about when `asking` (a quit the person chose; the end of the session asks
     /// nothing): "Quit Anyway" loses it, Cancel keeps Fabric open with the text in its box. Returns whether to quit.
     package func keepDraftsBeforeQuit(asking: Bool) async -> Bool {
         let sessions = openedSessions()
-        for session in sessions {
-            session.keepDrafts()
-        }
-        guard let draftKeeper else {
-            return true
-        }
-        let unsaved = await draftKeeper.saveHeld()
+        let unsaved = await checkpointDrafts(sessions)
         guard !unsaved.isEmpty else {
             return true
         }

@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+"""Run an A-to-B update on an isolated Fabric Tests bundle and launchd job.
+
+Run through the repository test queue. This uses the normal gui-suite assembler,
+an anonymous-release fixture and a private DMG. The GUI is launched hidden.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import plistlib
+import signal
+import sqlite3
+import subprocess
+import sys
+import time
+import uuid
+
+REPO = Path(__file__).resolve().parent.parent
+AGENT_ARGUMENT = "--fabric-role=agent"
+
+
+def run(*args, **kwargs):
+    return subprocess.run(args, check=True, **kwargs)
+
+
+def info(bundle):
+    with (bundle / "Contents/Info.plist").open("rb") as source:
+        return plistlib.load(source)
+
+
+def build(root, identity, version, number, scratch, rebuild):
+    recipe = root / f"identity-{number}.plist"
+    with (REPO / "Packaging/Identity.plist").open("rb") as source:
+        plist = plistlib.load(source)
+    plist["ShortVersion"] = version
+    plist["BuildNumber"] = str(number)
+    plist["Bundles"]["tests"]["BundleIdentifier"] = identity
+    with recipe.open("wb") as out:
+        plistlib.dump(plist, out)
+    output = root / f"Build-{number}"
+    command = [
+        REPO / "scripts/bundle.sh", "assemble", "--suite", "gui", "--configuration", "debug",
+        "--identity-plist", recipe, "--scratch-path", scratch, "--output", output,
+    ]
+    if not rebuild:
+        command.append("--skip-build")
+    run(*command, cwd=REPO)
+    bundle = output / "Fabric.app"
+    assert info(bundle)["CFBundleIdentifier"] == identity
+    assert info(bundle)["CFBundleShortVersionString"] == version
+    return bundle
+
+
+def wait_for(description, check, timeout=70):
+    limit = time.monotonic() + timeout
+    while time.monotonic() < limit:
+        try:
+            if result := check():
+                return result
+        except (OSError, ValueError):
+            pass
+        time.sleep(0.1)
+    raise TimeoutError(description)
+
+
+def read(root, name):
+    return json.loads((root / f"{name}.json").read_text())
+
+
+def ready(root, role, stamp):
+    state = read(root, role)
+    if state["ready"] and state["stamp"] == stamp:
+        os.kill(state["process"], 0)
+        return state
+
+
+def attest_worker(data, state):
+    with sqlite3.connect((data / "agent.sqlite").as_uri() + "?mode=ro", uri=True) as db:
+        row = db.execute("SELECT lower(hex(build_id)), lower(hex(disk_build_id)), pid, phase FROM agent_status").fetchone()
+    return row is not None and row[:3] == (state["stamp"], state["stamp"], state["process"]) and row[3] not in (1, 6)
+
+
+def frontmost_is(pid):
+    front = subprocess.run(["/usr/bin/lsappinfo", "front"], capture_output=True, text=True, check=False).stdout.strip()
+    if not front:
+        return False
+    details = subprocess.run(["/usr/bin/lsappinfo", "info", "-only", "pid", front],
+                             capture_output=True, text=True, check=False).stdout.strip()
+    return details.split("=")[-1].strip() == str(pid)
+
+
+def open_gui(bundle, environment):
+    args = [arg for key, value in environment.items() for arg in ("--env", f"{key}={value}")]
+    suite_args = [line for line in (REPO / "scripts/suite-launch-arguments").read_text().splitlines()
+                  if line and not line.startswith("#")]
+    run("/usr/bin/open", "-g", "-j", "-n", *args, bundle, "--args", *suite_args, "--no-agent-registration")
+
+
+def publish(root, candidate, version):
+    destination = root / "Candidate.dmg"
+    run("/usr/bin/hdiutil", "create", "-quiet", "-srcfolder", candidate.parent, "-format", "UDZO", "-fs", "HFS+", destination)
+    destination.chmod(0o600)
+    with destination.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    hardware = "arm64" if subprocess.run(
+        ["/usr/sbin/sysctl", "-n", "hw.optional.arm64"], capture_output=True, text=True, check=False
+    ).stdout.strip() == "1" else "x86_64"
+    name = f"Fabric-{version}-macos-{hardware}.dmg"
+    tag = f"v{version}"
+    fixture = {
+        "id": 2, "draft": False, "prerelease": False, "tag_name": tag, "body": "Local rehearsal.",
+        "assets": [{"id": 4, "state": "uploaded", "name": name, "size": destination.stat().st_size,
+                    "digest": f"sha256:{digest}", "browser_download_url":
+                    f"https://github.com/0xOmarA/Fabric/releases/download/{tag}/{name}"}],
+    }
+    temporary = root / "Latest.pending"
+    temporary.write_text(json.dumps(fixture))
+    temporary.replace(root / "Latest.json")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("role", choices=["gui", "worker"])
+    parser.add_argument("--scratch-path", required=True, type=Path)
+    parser.add_argument("--skip-build", action="store_true", help="use existing Fabric and FabricMCPBridge build products")
+    parser.add_argument("--disabled-worker", action="store_true", help="check that a disabled fixture job stays disabled")
+    parser.add_argument("--interrupt-exchange", action="store_true", help="stop the fixture coordinator after swap and recover in B")
+    parser.add_argument("--axdrive", type=Path, help="use the in-app driver to verify account continuity")
+    parser.add_argument("--tuwunel", type=Path, help="start a private loopback homeserver for the account rehearsal")
+    options = parser.parse_args()
+    if bool(options.axdrive) != bool(options.tuwunel):
+        parser.error("account continuity needs both --axdrive and --tuwunel")
+    if options.disabled_worker and options.role != "gui":
+        parser.error("the disabled-worker rehearsal needs the GUI to be running")
+    identifier = str(uuid.uuid4())
+    root = Path("/private/tmp") / f"fabric-updates-rehearsal-{identifier}"
+    root.mkdir(mode=0o700)
+    print(f"Evidence: {root}", flush=True)
+    data = root / "Data"
+    data.mkdir(mode=0o700)
+    bundle_id = f"app.fabric.mac.updates.{identifier}"
+    label = f"{bundle_id}.agent"
+    domain = f"gui/{os.getuid()}"
+    service = f"{domain}/{label}"
+    loaded = False
+    disabled = False
+    installer = None
+    a = build(root, bundle_id, "1.9.9", 99, options.scratch_path, not options.skip_build)
+    b = build(root, bundle_id, "1.10.0", 100, options.scratch_path, False)
+    stamp_a = info(a)["FabricBuildID"]
+    stamp_b = info(b)["FabricBuildID"]
+    target = root / "Fabric.app"
+    a.rename(target)
+    program = target / "Contents/MacOS/Fabric"
+    environment = {
+        "FABRIC_UPDATE_REHEARSAL_ROOT": str(root), "FABRIC_DATA_ROOT": str(data), "FABRIC_KEYCHAIN_RUN": identifier,
+        "FABRIC_AGENT_LABEL": label, "FABRIC_WINDOW_SCREEN": "builtin", "FABRIC_SUITE_ATTENTION": "idle",
+        "FABRIC_SUITE_FRAMES": "timer", "FABRIC_APP_REPORT": str(root / "app-report.jsonl"),
+    }
+    account = None
+    if options.axdrive:
+        sys.path.insert(0, str(REPO / "scripts/acceptance"))
+        from update_rehearsal_account import AccountRehearsal
+
+        account = AccountRehearsal(root, options.axdrive, options.tuwunel)
+        environment["FABRIC_SUITE_DRIVER"] = str(account.socket)
+    plist = root / "Job.plist"
+    with plist.open("wb") as out:
+        plistlib.dump({
+            "Label": label, "ProgramArguments": [str(program), AGENT_ARGUMENT],
+            "EnvironmentVariables": environment, "RunAtLoad": True, "KeepAlive": True, "ThrottleInterval": 1,
+            "StandardOutPath": str(root / "worker.log"), "StandardErrorPath": str(root / "worker.error"),
+        }, out)
+    try:
+        with (root / "installer.log").open("w") as log:
+            install_environment = dict(os.environ, **environment, FABRIC_UPDATE_REHEARSAL_MODE="coordinate")
+            if options.role == "gui" or account:
+                open_gui(target, environment)
+                app_a = wait_for("A app ready", lambda: ready(root, "app", stamp_a))
+                print(f"A app {app_a['process']} {stamp_a}", flush=True)
+                assert not frontmost_is(app_a["process"])
+                if account:
+                    account.seed(app_a["process"])
+                    if options.role == "worker":
+                        account.close_seed_app(app_a["process"])
+                        (root / "app.json").unlink()
+                    if not options.disabled_worker:
+                        pair_env = dict(os.environ, **environment, FABRIC_UPDATE_REHEARSAL_MODE="pairWorker")
+                        run(program, AGENT_ARGUMENT, env=pair_env, stdout=log, stderr=log)
+            if options.disabled_worker:
+                run("/bin/launchctl", "disable", service)
+                disabled = True
+            else:
+                run("/bin/launchctl", "bootstrap", domain, plist)
+                loaded = True
+                worker_a = wait_for("A worker ready", lambda: ready(root, "worker", stamp_a))
+                print(f"A worker {worker_a['process']} {stamp_a}", flush=True)
+            publish(root, b, "1.10.0")
+            if options.interrupt_exchange:
+                (root / "hold-probe").touch()
+            installer = subprocess.Popen([program, AGENT_ARGUMENT], env=install_environment, stdout=log, stderr=log)
+            if options.interrupt_exchange:
+                journal = root / ".Fabric.Update"
+                wait_for("physical exchange before the writable barrier", lambda: read(journal, "transaction")["phase"] == "exchanged")
+                assert info(target)["FabricBuildID"] == stamp_b
+                assert not (root / "probe.json").exists()
+                installer.kill()
+                installer.wait(timeout=5)
+                (root / "hold-probe").unlink()
+                installer = subprocess.Popen([program, AGENT_ARGUMENT], env=install_environment, stdout=log, stderr=log)
+                print("Restarted the fixture coordinator after exchange and before bootstrap", flush=True)
+            wait_for("B committed and healthy", lambda: read(root, "completed") == stamp_b, 90)
+            if installer.wait(timeout=5) != 0:
+                raise RuntimeError("the update helper failed")
+            if loaded:
+                worker_b = wait_for("B worker ready", lambda: ready(root, "worker", stamp_b))
+                assert worker_b["process"] != worker_a["process"]
+                wait_for("B worker’s real agent_status row", lambda: attest_worker(data, worker_b))
+                assert read(root, "worker-parked") == stamp_a
+                print(f"B worker {worker_b['process']} {stamp_b}", flush=True)
+            else:
+                status = run("/bin/launchctl", "print-disabled", domain, capture_output=True, text=True).stdout
+                assert f'"{label}" => disabled' in status and not (root / "worker.json").exists()
+                print("The fixture launchd job remained disabled and B did not launch a worker", flush=True)
+            if options.role == "gui":
+                app_b = wait_for("B app ready", lambda: ready(root, "app", stamp_b))
+                assert app_b["process"] != app_a["process"]
+                assert not frontmost_is(app_b["process"])
+                print(f"B app {app_b['process']} {stamp_b}", flush=True)
+                if account:
+                    account.check_draft(app_b["process"])
+                    account.check_delivery()
+            else:
+                assert not (root / "app.json").exists()
+                if account:
+                    account.check_delivery()
+                    assert not (root / "app.json").exists()
+                    print("B’s worker sent the outbox entry while the GUI stayed closed", flush=True)
+                    open_gui(target, environment)
+                    app_b = wait_for("later manual launch of B", lambda: ready(root, "app", stamp_b))
+                    account.check_draft(app_b["process"])
+            assert info(target)["CFBundleShortVersionString"] == "1.10.0"
+            assert read(root / ".Fabric.Update", "transaction")["phase"] == "finished"
+            print(f"PASS {options.role} A-to-B", flush=True)
+    finally:
+        if installer and installer.poll() is None:
+            installer.terminate()
+            try:
+                installer.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                installer.kill()
+                installer.wait(timeout=5)
+        if loaded:
+            subprocess.run(["/bin/launchctl", "bootout", service], check=False, capture_output=True)
+        if disabled:
+            subprocess.run(["/bin/launchctl", "enable", service], check=False, capture_output=True)
+        if (root / "app.json").is_file():
+            app_pid = read(root, "app")["process"]
+            process = subprocess.run(["/bin/ps", "-p", str(app_pid), "-o", "command="], text=True, capture_output=True)
+            if process.stdout.strip().startswith(str(program)):
+                os.kill(app_pid, signal.SIGTERM)
+        if account:
+            account.stop()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (RuntimeError, TimeoutError, AssertionError, subprocess.SubprocessError) as error:
+        sys.exit(str(error))

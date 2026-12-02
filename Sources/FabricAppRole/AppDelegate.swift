@@ -276,6 +276,7 @@ nonisolated package enum AppEvent: Sendable, Equatable {
     case becameActive
     /// AppKit asked to terminate; the task replies when every account yielded.
     case terminate
+    case rehearsalUpdate(UUID)
     /// AppKit asked to terminate because the session ends (log out, restart, shut down): the task quits without asking,
     /// so nothing holds the session's end up, and replies when every account yielded.
     case sessionEnds

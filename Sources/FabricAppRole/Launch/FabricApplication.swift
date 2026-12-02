@@ -118,6 +118,9 @@ package final class FabricApplication: NSApplication {
         terminate(nil)
     }
 
+    /// Finishes AppKit termination after the rehearsal has drained the runtime.
+    func completeRehearsalQuit() { super.terminate(nil) }
+
     /// Deals with the attached sheets as the table above says, then terminates as AppKit does when nothing is attached.
     override package func terminate(_ sender: Any?) {
         switch TerminationRequest.current() {

@@ -6,6 +6,7 @@ internal import FabricPlatform
 internal import FabricRuntime
 internal import FabricSearch
 internal import FabricStore
+internal import Synchronization
 internal import os
 
 /// The headless role of the one `Fabric` executable (PN 1.2.4, 1.2.5; backbone 1.4.1): `main.swift` calls `run()` when
@@ -61,6 +62,30 @@ package enum AgentRole {
         let bound = StopBound(time: options.time, exit: ImmediateProcessExit())
         Task {
             let status = await bound.guarding(composition.events.stopRequests, in: options.time.activity) {
+                let rehearsal: UpdateRehearsal?
+                let updateLease: UpdateRehearsal.Lease?
+                do {
+                    rehearsal = try UpdateRehearsal.read(time: options.time)
+                    switch rehearsal?.mode {
+                    case .coordinate:
+                        try await rehearsal?.coordinate()
+                        return EXIT_SUCCESS
+                    case .pairWorker:
+                        try await rehearsal?.pairWorker()
+                        return EXIT_SUCCESS
+                    case .probe:
+                        try rehearsal?.probe()
+                        return EXIT_SUCCESS
+                    case .role:
+                        updateLease = try await rehearsal?.awaitAdmission(.worker)
+                        guard updateLease != nil else { return EXIT_SUCCESS }
+                    case nil:
+                        updateLease = nil
+                    }
+                } catch {
+                    Log.launch.fault("update rehearsal refused worker launch: \(cases: error)")
+                    return EX_CONFIG
+                }
                 let system: AgentSystem
                 do {
                     system = try AgentSystem.production(options: options, bundle: .main)
@@ -68,7 +93,9 @@ package enum AgentRole {
                     Log.launch.fault("the headless role could not be composed: \(cases: error)")
                     return EX_CONFIG
                 }
-                return await AgentMain.run(system: system, events: composition.events, scheduleUpdates: true)
+                let result = await AgentMain.run(system: system, events: composition.events, scheduleUpdates: true, rehearsal: rehearsal)
+                withExtendedLifetime(updateLease) {}
+                return result
             }
             withExtendedLifetime(termination) {}
             _exit(status)
@@ -119,7 +146,9 @@ enum AgentMain {
     /// lifecycle's own lock step could delete the pending activations of the instance that runs, and a notification
     /// click would open Fabric without its conversation (U-C-6).
     @MainActor
-    static func run(system: AgentSystem, events: AgentEventFeed, scheduleUpdates: Bool = false) async -> Int32 {
+    static func run(
+        system: AgentSystem, events: AgentEventFeed, scheduleUpdates: Bool = false, rehearsal: UpdateRehearsal? = nil
+    ) async -> Int32 {
         let options = system.options
         let lock: AgentRoleLock
         do {
@@ -166,10 +195,33 @@ enum AgentMain {
                 })
             })
         }
+        let drain = RehearsalWorkerDrain()
+        if let rehearsal {
+            companions.append(AgentCompanion("agent.updateRehearsal") {
+                let clock = OpenedClock.continuous(of: options.time)
+                while !Task.isCancelled {
+                    if case .reported(let status) = try? await process.agentStore.status(),
+                       status.build == system.builds.running, status.diskBuild == status.build, status.pid == getpid(),
+                       status.phase != .known(.launching), status.phase != .known(.stopping),
+                       await system.registration.status() == .enabled { break }
+                    do { try await clock.sleep(for: .milliseconds(100)) }
+                    catch { return }
+                }
+                guard !Task.isCancelled else { return }
+                await rehearsal.observe(.worker) { transaction in
+                    drain.record(transaction)
+                    events.requestStop(.composition)
+                    return true
+                }
+            })
+        }
         if let access {
             companions.append(AgentCompanion("agent.access") { await access.run() })
         }
         await AgentTasks.run(lifecycle, events: events, signals: signals, beside: companions, in: options.time.activity) { exit in
+            if exit == .terminated, let rehearsal, let transaction = drain.transaction {
+                rehearsal.acknowledge(.worker, transaction: transaction)
+            }
             Log.launch.notice("the headless role ends: \(cases: exit)")
             /* The relay and the forwarders wait on streams and timers that need not end promptly, so the process ends
                here rather than waiting for the group to drain (`ImmediateProcessExit`); a system whose exit returns
@@ -205,4 +257,12 @@ enum AgentMain {
         }
     }
 
+}
+
+
+private final class RehearsalWorkerDrain: Sendable {
+    private let pending = Mutex<UUID?>(nil)
+
+    var transaction: UUID? { pending.withLock { $0 } }
+    func record(_ transaction: UUID) { pending.withLock { $0 = transaction } }
 }
