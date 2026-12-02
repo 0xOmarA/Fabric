@@ -41,10 +41,66 @@ enum ActivityWithdraw: StoreStatement {
         case .event:
             "DELETE FROM activity_occurrence WHERE event_nid = ?1 OR target_nid = ?1 OR root_nid = ?1"
         case .room:
-            "DELETE FROM activity_occurrence WHERE room_nid = ?1"
+            "DELETE FROM activity_occurrence WHERE room_nid = ?1 AND invitation_outcome = 0"
         case .ignored:
             "DELETE FROM activity_occurrence WHERE actor_nid = ?1"
         }
+    }
+}
+
+/// The first observable occurrence of a pending invitation to this room in the membership interval.
+enum ActivityPendingInvite: StoreQuery {
+    /// The room and invite epoch distinguish actual re-invitations from stripped/full replay.
+    case ofEpoch
+    /// Room, membership epoch, and invitation reason.
+    typealias Bindings = Parameters<RoomNid, Int64, Int64>
+    /// The invite's recorded first input commit.
+    typealias Row = Int64
+    /// The Activity schema owner.
+    var module: SchemaModuleID { .notify }
+    /// Looks through the existing room-prefix index without reading invitation text.
+    var sql: StaticString {
+        """
+        SELECT first_seen_commit FROM activity_occurrence
+        WHERE room_nid = ?1 AND membership_epoch = ?2 AND reasons = ?3 AND invitation_outcome = 0
+        """
+    }
+}
+
+/// Narrow evidence of a decline from an actual own authored leave event, after this invitation first appeared.
+enum ActivityOwnLeaveEvent: StoreQuery {
+    /// By the room's latest own membership state.
+    case afterInvite
+    /// Room, account state key, account sender nid and first observation of the invite.
+    typealias Bindings = Parameters<RoomNid, String, UserNid, Int64>
+    /// The event envelope, checked by the intake's content parser.
+    typealias Row = [UInt8]
+    /// The Activity schema owner.
+    var module: SchemaModuleID { .notify }
+    /// Rejects an old leave event from a previous membership interval.
+    var sql: StaticString {
+        """
+        SELECT e.raw FROM room_state AS s JOIN event AS e ON e.event_nid = s.event_nid
+        WHERE s.room_nid = ?1 AND s.type = 'm.room.member' AND s.state_key = ?2 AND s.validity = 1
+          AND e.sender_nid = ?3 AND e.redaction = 1 AND s.written_commit > ?4
+        """
+    }
+}
+
+/// Preserves an already visible invitation's identity once its recipient acts.
+enum ActivityInviteSettlement: StoreStatement {
+    /// Settles a pending invitation in its own membership interval.
+    case update
+    /// Room, invite's epoch, invitation reason and accepted or declined result.
+    typealias Bindings = Parameters<RoomNid, Int64, Int64, ActivityInvitationOutcome>
+    /// The Activity schema owner.
+    var module: SchemaModuleID { .notify }
+    /// Leaves the original key, captured clear state, and source identity intact.
+    var sql: StaticString {
+        """
+        UPDATE activity_occurrence SET invitation_outcome = ?4
+        WHERE room_nid = ?1 AND membership_epoch = ?2 AND reasons = ?3 AND invitation_outcome = 0
+        """
     }
 }
 

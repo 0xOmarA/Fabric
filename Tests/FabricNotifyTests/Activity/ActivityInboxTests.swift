@@ -88,6 +88,33 @@ struct ActivityInboxTests {
         await reopened.release()
     }
 
+    /// A homeserver may deliver more than one valid addition for the same actor, key and target.
+    @Test func concurrentReactionAdditionsReadAsOneQuietOccurrence() async throws {
+        // Arrange
+        let owner = try await LedgerFixture.make(projectsActivity: true)
+        let inbox = self.inbox(owner)
+        try await owner.createRoom(Self.release, members: [Self.ben])
+        let root = TestEvent.text("$reaction-target", from: LedgerFixture.me, "Release notes")
+        let relation: JSONValue = ["m.relates_to": ["rel_type": "m.annotation", "event_id": .string(root.id.rawValue), "key": "🎉"]]
+        let first = TestEvent.event("$first-addition", from: Self.ben, type: "m.reaction", content: relation)
+        let duplicate = TestEvent.event("$duplicate-addition", from: Self.ben, type: "m.reaction", content: relation)
+
+        // Act
+        try await owner.sync(Self.release, [root, first, duplicate], origin: LedgerOrigins.live())
+        let initial = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+        try await owner.redact(Self.release, duplicate.id)
+        let one = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+        try await owner.redact(Self.release, first.id)
+        let none = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+
+        // Assert
+        #expect(initial.groups.map(\.members) == [[first.id.rawValue]])
+        #expect(one.groups.map(\.members) == initial.groups.map(\.members))
+        #expect(initial.badge == .none && one.badge == .none)
+        #expect(none.groups.isEmpty)
+        await owner.release()
+    }
+
     /// A personal mention at the root or in a reply begins participation without enrolling earlier replies.
     @Test func participationFollowsFutureRepliesAndHonorsExplicitOff() async throws {
         // Arrange

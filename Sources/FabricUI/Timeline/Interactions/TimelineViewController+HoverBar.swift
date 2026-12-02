@@ -327,10 +327,12 @@ extension TimelineViewController {
     /// kept by this timeline so it closes with its conversation and its message (`closeMenuCard`). False when the row is
     /// not shown or offers nothing.
     @discardableResult
-    package func openMessageMenuCard(of id: TimelineRowID, from anchor: NSView) -> Bool {
+    package func openMessageMenuCard(of id: TimelineRowID, from anchor: NSView, supplement: (NSMenu) -> Void = { _ in }) -> Bool {
         // An event's ID finds an own message named by its transaction; the card belongs to the row's own name.
         let id = TimelineItem.row(id, in: displayed)?.id ?? id
-        guard let menu = messageMenu(of: id), let card = MenuCard.show(menu, from: anchor, onClose: { [weak self] _ in self?.itemMenuClosed() }) else {
+        guard let menu = messageMenu(of: id) else { return false }
+        supplement(menu)
+        guard let card = MenuCard.show(menu, from: anchor, onClose: { [weak self] _ in self?.itemMenuClosed() }) else {
             return false
         }
         menuCard = card

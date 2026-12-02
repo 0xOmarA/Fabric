@@ -4,6 +4,7 @@ internal import FabricProtocol
 internal import FabricPush
 internal import FabricStore
 internal import FabricSync
+internal import FabricWork
 
 /// The inbox's projection over the same committed timeline facts as the notification ledger. No desktop
 /// delivery decision, presentation policy or agent-access grant determines whether a source enters Activity.
@@ -38,15 +39,28 @@ struct ActivityIntake {
         }
         for roomID in rooms.sorted(by: { $0.rawValue < $1.rawValue }) {
             let receiptsChanged = !marks.restricted(to: [.receipts], .room(roomID)).isEmpty
-            try intake.ingest(roomID, events: eventsByRoom[roomID] ?? [], receiptsChanged: receiptsChanged, in: &txn)
+            let membershipChanged = !marks.restricted(to: [.membership], .room(roomID)).isEmpty
+            try intake.ingest(roomID, events: eventsByRoom[roomID] ?? [], receiptsChanged: receiptsChanged,
+                              membershipChanged: membershipChanged, in: &txn)
         }
     }
 
-    private func ingest(_ roomID: RoomId, events: Set<EventId>, receiptsChanged: Bool, in txn: inout WriteTransaction) throws(StoreFailure) {
+    private func ingest(
+        _ roomID: RoomId, events: Set<EventId>, receiptsChanged: Bool, membershipChanged: Bool, in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
         guard case .interned(let room) = try txn.lookup(roomID), let meta = try TimelineReads.meta(of: room, in: txn) else { return }
         let effect = StatementEffect.changes([.activityInbox: [.room(roomID)]])
         if meta.membership == .invited {
             try invite(room: room, roomID: roomID, epoch: meta.membershipEpoch, effect: effect, in: &txn)
+        }
+        if membershipChanged {
+            if meta.membership == .joined, meta.membershipEpoch > 0 {
+                try settleInvite(.joined, room: room, epoch: meta.membershipEpoch - 1, effect: effect, in: &txn)
+            } else if meta.membership == .left,
+                try declinedInvite(room: room, roomID: roomID, epoch: meta.membershipEpoch, in: txn)
+            {
+                try settleInvite(.declined, room: room, epoch: meta.membershipEpoch, effect: effect, in: &txn)
+            }
         }
         guard meta.membership == .joined else {
             if meta.membership != .invited {
@@ -192,6 +206,27 @@ struct ActivityIntake {
             Parameters(key, room, nil as EventNid?, nil as EventNid?, invitation.inviter, nil as EventNid?,
                        ActivityReasons.invitation.rawValue, time, key, epoch, nil as [UInt8]?, nil as [UInt8]?, nil as String?, 1),
             effect: effect)
+    }
+
+    /// A confirmed own leave command, or a newer own authored leave state event, proves decline rather than revocation.
+    private func declinedInvite(room: RoomNid, roomID: RoomId, epoch: Int64, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        guard let first = try txn.query(ActivityPendingInvite.ofEpoch, Parameters(room, epoch, ActivityReasons.invitation.rawValue)).first else {
+            return false
+        }
+        if case .intent(let intent, _) = txn.origin,
+            case .found(let payload) = try IntentRecords.payload(of: intent, as: MembershipKind.self, in: txn),
+            payload.room == roomID, case .leave = payload.action
+        { return true }
+        let source = try txn.query(ActivityOwnLeaveEvent.afterInvite, Parameters(room, configuration.account.rawValue, own, first)).first
+        guard let source, let event = try? JSONDocument.parse(source) else { return false }
+        return (try? event.root["content"]?.member("membership").string()) == "leave"
+    }
+
+    /// Completes the existing invite with its stable ID and clears its claim to unread attention.
+    private func settleInvite(
+        _ result: ActivityInvitationOutcome, room: RoomNid, epoch: Int64, effect: StatementEffect, in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
+        try txn.execute(ActivityInviteSettlement.update, Parameters(room, epoch, ActivityReasons.invitation.rawValue, result), effect: effect)
     }
 
     private func wasJoined(_ placement: EventPlacement, in context: ActivityIntakeRoom, txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {

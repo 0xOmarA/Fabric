@@ -40,6 +40,18 @@ package struct ActivityGroup: Sendable, Equatable, Identifiable {
 package enum ActivityTarget: Sendable, Equatable {
     case message(RoomId, EventId, thread: EventId?)
     case invitation(RoomId)
+    /// The invitation has ended and the account has no source it can still open.
+    case invitationUnavailable
+}
+
+/// The retained result of this occurrence's invitation transition.
+package enum ActivityInvitationOutcome: Int64, Sendable, PersistedCode {
+    /// An invitation still requiring a response, or the default value on another source.
+    case pending = 0
+    /// The account accepted and joined the room.
+    case joined = 1
+    /// The account declined the invitation.
+    case declined = 2
 }
 
 package struct ActivityPreview: Sendable, Equatable {
@@ -52,6 +64,8 @@ package struct ActivityPreview: Sendable, Equatable {
     package let reasons: ActivityReasons
     package let message: MessagePreview
     package let reaction: String?
+    /// Changes only after this invitation was accepted or declined.
+    package let invitation: ActivityInvitationOutcome
 }
 
 package struct ActivityTabCounts: Sendable, Equatable {
@@ -280,7 +294,17 @@ package struct ActivityInbox: Sendable {
 
     private func target(for member: ActivityMember, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ActivityTarget? {
         guard case .interned(let room) = try snapshot.identifier(of: member.room) else { return nil }
-        if member.reasons.contains(.invitation) { return .invitation(room) }
+        if member.reasons.contains(.invitation) {
+            switch member.invitation {
+            case .pending: return .invitation(room)
+            case .declined: return .invitationUnavailable
+            case .joined:
+                guard case .known(let meta) = try RoomMetaStore.presence(of: member.room, in: snapshot), meta.ownMembership == .joined else {
+                    return .invitationUnavailable
+                }
+                return .invitation(room)
+            }
+        }
         guard let nid = member.target, case .interned(let event) = try snapshot.identifier(of: nid) else { return nil }
         let root: EventId?
         if let rootNid = member.root, case .interned(let rootId) = try snapshot.identifier(of: rootNid) { root = rootId } else { root = nil }
@@ -293,11 +317,12 @@ package struct ActivityInbox: Sendable {
         guard let target = try target(for: row, in: snapshot),
             case .interned(let room) = try snapshot.identifier(of: row.room)
         else { return nil }
-        let name = try RoomSummaryRead.storedDisplayName(of: room, in: snapshot) ?? .roomId(room)
+        let mayDescribeRoom = target != .invitationUnavailable
+        let name = mayDescribeRoom ? try RoomSummaryRead.storedDisplayName(of: room, in: snapshot) ?? .roomId(room) : .empty(formerMembers: [])
         var actor: UserId?
         var avatar: MxcUri?
         var label: SenderLabel?
-        if let nid = row.actor, case .interned(let user) = try snapshot.identifier(of: nid) {
+        if mayDescribeRoom, let nid = row.actor, case .interned(let user) = try snapshot.identifier(of: nid) {
             actor = user
             if includingAvatar { avatar = try RoomSummaryRead.memberAvatar(of: user, in: room, snapshot: snapshot) }
             switch try RoomSummaryRead.memberName(of: user, in: room, snapshot: snapshot) {
@@ -307,7 +332,8 @@ package struct ActivityInbox: Sendable {
         }
         let message = try message(target, builder: builder, in: snapshot)
         return ActivityPreview(target: target, actor: actor, actorLabel: label, roomLabel: name, avatar: avatar,
-                               time: ServerInstant(milliseconds: row.time), reasons: row.reasons, message: message, reaction: row.reaction)
+                               time: ServerInstant(milliseconds: row.time), reasons: row.reasons, message: message, reaction: row.reaction,
+                               invitation: row.invitation)
     }
 
     private func message(

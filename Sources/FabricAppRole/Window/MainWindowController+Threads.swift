@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricComponents
 package import FabricCore
+internal import FabricNotify
 package import FabricPresentation
 internal import FabricStore
 internal import FabricStrings
@@ -652,10 +653,25 @@ extension MainWindowController {
     /// The thread card's timeline keeps the card, so it closes when the card shows another thread or closes, and its
     /// items act only while the thread they were opened for shows.
     private func showThreadRootMenu(from anchor: NSView) {
-        guard let root = threadCard.content?.root, case .thread = inspector.content else {
-            return
+        guard let root = threadCard.content?.root, case .thread(let room, _) = inspector.content, let session else { return }
+        let readers = session.surface.readers
+        let user = session.surface.account.userId
+        session.ui.spawn { [weak self, weak session, weak anchor] ui in
+            let follows = try? await readers.read { snapshot throws(StoreFailure) in
+                try ActivityPreferences.follows(root, in: room, by: user, snapshot: snapshot)
+            }.value
+            guard let self, let session, let anchor, self.session === session, self.threadCard.content?.root == root,
+                self.inspector.content == .thread(room, root: root)
+            else { return }
+            self.threadCard.timeline.openMessageMenuCard(of: .item(.event(root)), from: anchor) { menu in
+                if let follows {
+                    menu.addItem(.separator())
+                    menu.addItem(session.activityThreadItem(root: root, room: room, follows: follows) { [weak self] in
+                        ui.inform(L10n.activityInboxSaveFailed(), on: self?.window)
+                    })
+                }
+            }
         }
-        threadCard.timeline.openMessageMenuCard(of: .item(.event(root)), from: anchor)
     }
 
     /// The message menu of the open thread's root, built from the root's item whether or not its row is scrolled into

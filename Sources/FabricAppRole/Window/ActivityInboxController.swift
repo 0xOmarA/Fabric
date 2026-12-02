@@ -48,6 +48,8 @@ final class ActivityInboxController: NSViewController {
     private var portraits: [MxcUri: NSImage] = [:]
 
     var openTarget: (ActivityGroup, Bool) -> Void = { _, _ in }
+    /// Returns the feed to full width when its open invitation no longer exposes a source.
+    var closeUnavailableTarget: () -> Void = {}
     var showSettings: () -> Void = {}
     var detach: () -> Void = {}
     var keyboardTarget: NSView { feed.keyboardTarget }
@@ -200,6 +202,10 @@ final class ActivityInboxController: NSViewController {
                 let earlier = Set(self.groups.map(\.id))
                 self.groups = more ? self.groups + page.groups.filter { !earlier.contains($0.id) } : page.groups
                 if let subject = self.rowMenuGroup, self.group(subject.id) != subject { self.dismissRowMenu() }
+                if let opened = self.opened, self.group(opened)?.open == .invitationUnavailable {
+                    self.opened = nil
+                    self.closeUnavailableTarget()
+                }
                 self.failure = false
                 self.loadingMore = false
                 self.followPortraits(for: session)
@@ -317,7 +323,7 @@ final class ActivityInboxController: NSViewController {
         case .sort: showSort()
         case .reset: select(selected)
         case .open(let id):
-            guard let group = group(id) else { return }
+            guard let group = group(id), group.open != .invitationUnavailable else { return }
             opened = id
             activationAnchor = id
             render()
@@ -497,7 +503,8 @@ final class ActivityInboxController: NSViewController {
 
     private func entry(_ group: ActivityGroup) -> ActivityFeedRow {
         let preview = group.preview
-        let room = RoomListText.title(RoomTitle(preview.roomLabel, locale: .current), locale: .current)
+        let available = preview.target != .invitationUnavailable
+        let room = available ? RoomListText.title(RoomTitle(preview.roomLabel, locale: .current), locale: .current) : L10n.activityInboxInvitations()
         let sender: String
         switch preview.actorLabel {
         case .name(let name): sender = ActivityFeedCopy.title(name)
@@ -506,17 +513,22 @@ final class ActivityInboxController: NSViewController {
         }
         let reason = selected == "mentions" ? ActivityReasons.mentions : selected == "threads" ? .thread
             : selected == "direct" ? .direct : preview.reasons
-        let context = Self.context(reason, room: room)
+        let context = available ? Self.context(reason, room: room) : ""
         let time = Date(timeIntervalSince1970: Double(preview.time.milliseconds) / 1000)
         let body = ActivityFeedCopy.snippet(preview.message)
         let text = preview.reaction.map { L10n.activityInboxReactionPreview(emoji: $0, message: body) } ?? body
+        let status: String? = switch preview.invitation {
+        case .pending: nil
+        case .joined: L10n.detailsGroupJoined()
+        case .declined: L10n.designToastInvitationDeclined()
+        }
         return ActivityFeedRow(
             id: group.id, sender: sender, context: context, preview: text,
             time: time.formatted(date: Calendar.current.isDateInToday(time) ? .omitted : .abbreviated, time: .shortened),
             unread: group.unread, total: group.members.count, opened: opened == group.id,
             checked: checked[group.id] != nil,
             avatar: preview.avatar.flatMap { portraits[$0] }, reason: ActivityFeedCopy.glyph(reason, label: context),
-            absoluteTime: time.formatted(date: .complete, time: .shortened))
+            absoluteTime: time.formatted(date: .complete, time: .shortened), status: status)
     }
 
     private static func context(_ reasons: ActivityReasons, room: String) -> String {
@@ -708,11 +720,11 @@ extension ActivityInboxController {
             add(mark, to: menu) { [weak self] in self?.submit(group.unread > 0 ? .read : .unread, ids: Set(group.members)) }
             add(L10n.activityInboxClear(), to: menu) { [weak self] in self?.submit(.clear, ids: Set(group.members)) }
         }
-        add(L10n.activityInboxOpenHome(), to: menu) { [weak self] in self?.openTarget(group, true) }
-        if let follows, case .message(let room, _, .some(let root)) = group.open {
-            add(follows ? L10n.activityInboxUnfollowThread() : L10n.activityInboxFollowThread(), to: menu) { [weak self] in
-                self?.setFollow(!follows, root: root, room: room)
-            }
+        if group.open != .invitationUnavailable {
+            add(L10n.activityInboxOpenHome(), to: menu) { [weak self] in self?.openTarget(group, true) }
+        }
+        if let follows, let session, case .message(let room, _, .some(let root)) = group.open {
+            menu.addItem(session.activityThreadItem(root: root, room: room, follows: follows) { [weak self] in self?.reportFailure() })
         }
         rowMenu = MenuCard.show(menu, from: feed.sourceAnchor(for: group.id)) { [weak self] _ in
             self?.rowMenu = nil
@@ -741,28 +753,8 @@ extension ActivityInboxController {
         menu.addItem(restore)
     }
 
-    /// Writes the explicit choice locally before a subsequent reply is classified.
-    private func setFollow(_ follows: Bool, root: EventId, room: RoomId) {
-        guard let session else { return }
-        let owner = session.surface.owner
-        session.ui.spawn { [weak self] _ in
-            do {
-                try await owner.write { txn throws(StoreFailure) in
-                    try ActivityPreferences.setFollow(follows ? .followed : .off, root: root, room: room, in: &txn)
-                }
-            } catch {
-                self?.reportFailure()
-            }
-        }
-    }
-
     private func add(_ title: String, to menu: NSMenu, selected: Bool = false, action: @escaping () -> Void) {
-        let handler = ActivityMenuAction(perform: action)
-        let item = NSMenuItem(title: title, action: #selector(ActivityMenuAction.pick), keyEquivalent: "")
-        item.target = handler
-        item.representedObject = handler
-        item.state = selected ? .on : .off
-        menu.addItem(item)
+        menu.addItem(ActivityMenuAction.item(title, selected: selected, action: action))
     }
 }
 
@@ -828,4 +820,34 @@ private final class ActivityMenuAction: NSObject {
     }
 
     @objc func pick() { perform() }
+
+    /// Keeps the action retained by this item and lets MenuCard use its native selection machinery.
+    static func item(_ title: String, selected: Bool = false, action: @escaping () -> Void) -> NSMenuItem {
+        let handler = ActivityMenuAction(perform: action)
+        let item = NSMenuItem(title: title, action: #selector(pick), keyEquivalent: "")
+        item.target = handler
+        item.representedObject = handler
+        item.state = selected ? .on : .off
+        return item
+    }
+}
+
+extension AccountSession {
+    /// The thread header and Activity row offer the same account's follow choice.
+    func activityThreadItem(root: EventId, room: RoomId, follows: Bool, onFailure: @escaping @MainActor () -> Void) -> NSMenuItem {
+        let title = follows ? L10n.activityInboxUnfollowThread() : L10n.activityInboxFollowThread()
+        return ActivityMenuAction.item(title) { [weak self] in
+            guard let self else { return }
+            let owner = surface.owner
+            ui.spawn { _ in
+                do {
+                    try await owner.write { txn throws(StoreFailure) in
+                        try ActivityPreferences.setFollow(follows ? .off : .followed, root: root, room: room, in: &txn)
+                    }
+                } catch {
+                    onFailure()
+                }
+            }
+        }
+    }
 }

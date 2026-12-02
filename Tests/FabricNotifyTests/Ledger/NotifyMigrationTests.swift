@@ -12,12 +12,12 @@ import Testing
 /// The `notify` module's steps (PN 1.7.1): from version 1 to 2 (CR-W7-19 and CR-W7-21), a store created before the
 /// decision history and the suppressed rings gains both tables and their indexes exactly as a new store creates them;
 /// from version 2 to 3, no schema change, so a build that knows only version 2 refuses a store whose notification texts
-/// it could not decode (a message that arrived in clear in an encrypted room). Versions 4 and 5 add the Activity
-/// projection, local attention state and saved view definitions.
+/// it could not decode (a message that arrived in clear in an encrypted room). Versions 4 through 7 add the Activity
+/// projection, local attention, saved view definitions, bulk selection cutoff and invitation outcomes.
 @Suite(.scratchDirectory)
 struct NotifyMigrationTests {
     /// A version 1 store migrated by its owner holds the same `notify` objects as a store created at the current version,
-    /// through all five steps.
+    /// through all six steps.
     @Test func versionOneStoreGainsTheHistoryAndIgnoredRingTables() async throws {
         // Arrange
         let old = StoreLocation(root: FabricPaths(root: try TestScratch.newFolder(named: "notify-v1")), account: LedgerFixture.account)
@@ -36,14 +36,14 @@ struct NotifyMigrationTests {
         let created = try await fixture(fresh)
 
         // Assert
-        #expect(outcome == .migrated(steps: 5, followUps: [ActivityHistoryMigration.id]))
+        #expect(outcome == .migrated(steps: 6, followUps: [ActivityHistoryMigration.id]))
         #expect(!before.objects.contains { $0.hasPrefix("table notify_history ") || $0.hasPrefix("table notify_ring_ignored ") })
         #expect(before.version == 1)
-        #expect(migrated.version == 6)
+        #expect(migrated.version == 7)
         #expect(migrated.objects == created.objects)
         #expect(migrated.objects.contains { $0.hasPrefix("index notify_history_newest ") })
         #expect(migrated.objects.contains { $0.hasPrefix("table activity_view ") })
-        #expect(migrated.objects.contains { $0.hasPrefix("table activity_occurrence ") && $0.contains("first_seen_commit") })
+        #expect(migrated.objects.contains { $0.hasPrefix("table activity_occurrence ") && $0.contains("first_seen_commit") && $0.contains("invitation_outcome") })
         await fresh.release()
     }
 
@@ -66,10 +66,10 @@ struct NotifyMigrationTests {
         let created = try await fixture(fresh)
 
         // Assert
-        #expect(outcome == .migrated(steps: 4, followUps: [ActivityHistoryMigration.id]))
+        #expect(outcome == .migrated(steps: 5, followUps: [ActivityHistoryMigration.id]))
         #expect(before.version == 2)
-        #expect(migrated.version == 6)
-        #expect(NotifyModule.currentVersion == .sixth)
+        #expect(migrated.version == 7)
+        #expect(NotifyModule.currentVersion == .seventh)
         #expect(migrated.objects == created.objects)
         await fresh.release()
     }
@@ -94,7 +94,7 @@ struct NotifyMigrationTests {
         let after = try Self.digest(store.paths.store)
 
         // Assert
-        #expect(refusal == .schemaTooNew(.sixth))
+        #expect(refusal == .schemaTooNew(.seventh))
         #expect(after == before)
     }
 

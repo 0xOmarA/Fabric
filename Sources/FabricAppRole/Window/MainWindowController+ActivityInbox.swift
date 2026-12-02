@@ -108,6 +108,10 @@ extension MainWindowController {
             guard let self, let session, session.ui.isLive else { return }
             self.openActivitySource(group, from: session, home: home)
         }
+        controller.closeUnavailableTarget = { [weak self, weak controller] in
+            guard let self, self.activityInbox === controller else { return }
+            _ = self.returnFromActivityDetail()
+        }
         controller.showSettings = { [weak self] in self?.openSettings(.notifications, account: account) }
         controller.detach = { [weak self, weak session] in
             guard let session, session.ui.isLive else { return }
@@ -156,6 +160,8 @@ extension MainWindowController {
             acknowledgeActivitySource(in: publisher.facts)
         case .invitation(let room):
             show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
+        case .invitationUnavailable:
+            break
         }
     }
 

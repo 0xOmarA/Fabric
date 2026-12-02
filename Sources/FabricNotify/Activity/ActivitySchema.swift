@@ -1,4 +1,30 @@
 extension NotifyModule {
+    /// A settled invitation remains read, with its current room visibility governing whether a source can be opened.
+    static let versionSeven: [StaticString] = [
+        "ALTER TABLE activity_occurrence ADD COLUMN invitation_outcome INTEGER NOT NULL DEFAULT 0 CHECK (invitation_outcome IN (0, 1, 2))",
+        "DROP VIEW activity_visible",
+        """
+        CREATE VIEW activity_visible AS
+        SELECT o.occurrence_id, o.room_nid, o.target_nid, o.actor_nid, o.root_nid,
+          o.reasons, o.origin_ts, o.group_key, o.reaction, coalesce(a.cleared, 0) AS cleared, o.invitation_outcome,
+          CASE
+            WHEN o.invitation_outcome <> 0 OR a.cleared = 1 OR a.manual_read = 1 THEN 0
+            WHEN a.manual_read = 0 AND coalesce(o.receipt_key, X'') <= coalesce(a.read_baseline, X'') THEN 1
+            WHEN o.receipt_key IS NOT NULL AND o.receipt_key >= o.attention_key THEN 0
+            ELSE o.initially_unread
+          END AS unread
+        FROM activity_occurrence AS o
+        JOIN room_meta AS m ON m.room_nid = o.room_nid
+        LEFT JOIN activity_attention AS a ON a.occurrence_id = o.occurrence_id
+        LEFT JOIN event AS e ON e.event_nid = o.target_nid
+        LEFT JOIN event AS source ON source.event_nid = o.event_nid
+        WHERE (o.invitation_outcome <> 0 OR (m.membership_epoch = o.membership_epoch AND
+          ((o.event_nid IS NULL AND m.own_membership = 2)
+          OR (m.own_membership = 1 AND e.redaction = 1 AND source.redaction = 1))))
+          AND NOT EXISTS (SELECT 1 FROM ignored_user AS i WHERE i.user_nid = o.actor_nid OR i.user_nid = e.sender_nid)
+        """,
+    ]
+
     /// Durable inbox facts and local attention. Identity uses the source reference, and previews resolve from
     /// current accessible content instead of copying message plaintext into the inbox.
     static let versionFour: [StaticString] = [

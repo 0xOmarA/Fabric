@@ -54,7 +54,7 @@ enum ActivityMembersQuery: StoreQuery {
     var module: SchemaModuleID { .notify }
     var sql: StaticString {
         """
-        SELECT occurrence_id, room_nid, target_nid, actor_nid, root_nid, reasons & ?1, origin_ts, unread, reaction
+        SELECT occurrence_id, room_nid, target_nid, actor_nid, root_nid, reasons & ?1, origin_ts, unread, reaction, invitation_outcome
         FROM activity_visible
         WHERE group_key = ?6 AND (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
           AND cleared = ?3 AND (?4 = 0 OR unread = 1)
@@ -77,7 +77,7 @@ enum ActivitySearchCandidates: StoreQuery {
     /// Reads metadata only. Current searchable text resolves from each candidate's authorized source.
     var sql: StaticString {
         """
-        SELECT occurrence_id, room_nid, target_nid, actor_nid, root_nid, reasons & ?1, origin_ts, unread, reaction, group_key
+        SELECT occurrence_id, room_nid, target_nid, actor_nid, root_nid, reasons & ?1, origin_ts, unread, reaction, invitation_outcome, group_key
         FROM activity_visible AS visible
         WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
           AND cleared = ?3 AND (?4 = 0 OR unread = 1)
@@ -98,7 +98,7 @@ struct ActivitySearchCandidate: Sendable, SQLRowDecodable {
     /// Decodes the same columns as a regular Activity member, followed by its group ID.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         member = try ActivityMember(row: row)
-        group = try row.text(9)
+        group = try row.text(10)
     }
 }
 
@@ -112,6 +112,8 @@ struct ActivityMember: Sendable, SQLRowDecodable {
     let time: Int64
     let unread: Bool
     let reaction: String?
+    /// The currently actionable invitation or its retained neutral result, if this is an invite.
+    let invitation: ActivityInvitationOutcome
 
     init(row: borrowing RowCursor) throws(StoreFailure) {
         id = try row.text(0)
@@ -129,6 +131,7 @@ struct ActivityMember: Sendable, SQLRowDecodable {
         time = try row.int64(6)
         unread = try row.int64(7) != 0
         reaction = try row.optionalText(8)
+        invitation = try row.code(ActivityInvitationOutcome.self, 9)
     }
 }
 

@@ -150,22 +150,23 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
     package func show(_ state: ActivityFeedState) {
         let previous = self.state
         let sameView = previous.selectedTab == state.selectedTab && previous.query == state.query && previous.cleared == state.cleared
-        let anchor = sameView ? scrollAnchor() : nil
+        let atTop = scroll.contentView.bounds.minY <= 0
+        let anchor = sameView && !atTop ? scrollAnchor() : nil
         let selection = sameView ? row(at: table.selectedRow)?.id : nil
         self.state = state
         updateTabs()
         updateToolbar()
-        updateList(previous: previous, anchor: anchor, selection: selection)
+        updateList(resetOffset: !sameView || atTop, anchor: anchor, selection: selection)
         needsLayout = true
     }
 
-    private func updateList(previous: ActivityFeedState, anchor: ScrollAnchor?, selection: String?) {
+    private func updateList(resetOffset: Bool, anchor: ScrollAnchor?, selection: String?) {
         table.rowHeight = ActivityNotificationRowView.height(for: state.density, scale: style.scale)
         table.reloadData()
         if let selection, let index = index(of: selection) { table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false) }
         if let anchor, let index = index(of: anchor.id) {
             scroll.contentView.scroll(to: CGPoint(x: 0, y: max(0, table.rect(ofRow: index).minY + anchor.offset)))
-        } else if previous.selectedTab != state.selectedTab || previous.query != state.query || previous.cleared != state.cleared {
+        } else if resetOffset {
             scroll.contentView.scroll(to: .zero)
         }
         requestedPage = nil

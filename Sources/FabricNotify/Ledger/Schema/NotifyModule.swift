@@ -45,11 +45,11 @@ package import FabricStore
 package enum NotifyModule: SchemaModule {
     /// `notify`.
     package static let id = SchemaModuleID.notify
-    /// Version 6 records the first eligible commit for a bulk selection. Version 5 stores saved inbox views.
+    /// Version 7 retains accepted and declined invitation outcomes. Version 6 records the first eligible commit for a bulk selection. Version 5 stores saved inbox views.
     /// Version 4 adds the independent Activity inbox tables. Version 3: version 2's tables, whose `notify_presented.payload` may hold the text of a message that arrived in clear in
     /// an encrypted room (`NotificationText.messageNotEncrypted`), a tag a build of version 2 cannot decode and would read
     /// as a corrupt row. Version 2: version 1 with `notify_history` and `notify_ring_ignored`.
-    package static let currentVersion = SchemaVersion.sixth
+    package static let currentVersion = SchemaVersion.seventh
     /// Every build that knows the version reads it: version 2's additions are tables an older build never queries, and a
     /// build that knows only version 2 refuses a version 3 store as too new (`schemaTooNew`), so it never meets a payload
     /// it cannot decode.
@@ -58,7 +58,7 @@ package enum NotifyModule: SchemaModule {
     /// floor only for that).
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of PN 1.7.1 with the changes above, and the indexes the ledger's reads seek.
-    package static let creation: [StaticString] = versionOne + versionTwo + versionFour + versionFive + versionSix
+    package static let creation: [StaticString] = versionOne + versionTwo + versionFour + versionFive + versionSix + versionSeven
     /// The tables of version 1.
     package static let versionOne: [StaticString] = [
         """
@@ -250,6 +250,7 @@ package enum NotifyModule: SchemaModule {
         MigrationStep(from: .third, statements: versionFour, followUp: .dataJob(ActivityHistoryMigration.id)),
         MigrationStep(from: .fourth, statements: versionFive, followUp: .schemaOnly),
         MigrationStep(from: .fifth, statements: versionSix, followUp: .schemaOnly),
+        MigrationStep(from: .sixth, statements: versionSeven, followUp: .schemaOnly),
     ]
 }
 
