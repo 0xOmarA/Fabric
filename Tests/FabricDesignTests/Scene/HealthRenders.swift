@@ -215,7 +215,7 @@ struct HealthRenders {
         }
 
         // Assert
-        #expect(buttons == [["Open Login Items…", "Cancel", "Quit Anyway"], ["Cancel", "Quit Anyway"]])
+        #expect(buttons == [["Cancel", "Quit Anyway"], ["Cancel", "Quit Anyway"]])
         #expect(outputs.count == 4)
         for output in outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
