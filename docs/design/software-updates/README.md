@@ -12,7 +12,7 @@ Both **Automatically check for updates** and **Automatically download and instal
 
 | Product question | Proposed answer |
 | --- | --- |
-| Where do people get Fabric? | The public Releases page of `0xOmarA/Fabric` at launch. Use the same repository after it becomes public. No GitHub account or token on client Macs. |
+| Where do people get Fabric? | The public Releases page of `0xOmarA/Fabric`. Client Macs use anonymous requests. |
 | Is there a beta or RC preference? | The production updater offers stable releases only, for both manual and automatic checks. Testers can obtain distinctly labelled prereleases directly from GitHub. |
 | Will it restart while I am typing or on a call? | Automatic install waits. With the app open, it needs ten minutes of Mac idle time and a safe app state. With only the worker running, it may update sooner. Both cases preserve work and verify service recovery. |
 | Can I stop the whole thing? | Turning off automatic checks also turns off automatic downloads and installs. Manual checks and an explicit Install remain available. Existing app accounts and the background-delivery preference are independent. |
@@ -23,7 +23,7 @@ Both **Automatically check for updates** and **Automatically download and instal
 
 ## 1. What Fabric already has
 
-The inspected checkout was on `develop` at `935a1ab36b`. The repository was private and its Releases list was empty when checked on 2 December. Omar plans to make it public at release. The following paths are implementation anchors.
+The inspected checkout was on `develop` at `935a1ab36b`. The repository is public and the anonymous Latest endpoint returned 404 on 2 December 2026. Upgrade rehearsals use isolated Fabric Tests bundles until a stable release is published. The current implementation enables public discovery. Installation rehearsal uses explicit fixtures while production signing and release workflows are deferred. The following paths are implementation anchors.
 
 | Existing part | How this design uses it |
 | --- | --- |
