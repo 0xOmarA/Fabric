@@ -177,7 +177,7 @@ package struct UpdateRehearsal: Sendable {
         guard let configuration else { throw UpdateProblem.protectedLocation }
         let installed = try RehearsalBundleValidator(bundleID: bundleID).validate(installation.target).version
         let store = try UpdateDeviceStore(root: data.appending(path: "Software Updates"))
-        let updater = UpdateCoordinator(store: store, lookup: RehearsalReleaseSource(root: root),
+        let updater = UpdateCoordinator(store: store, lookup: RehearsalReleaseSource(root: root, time: time),
                                        installed: installed, architecture: .hardware, clock: .system(time),
                                        canonical: installation.target, mayCheck: true, sameRunningBuild: { true })
         if let checks = configuration.checks { try await updater.setChecks(checks) }
@@ -199,7 +199,7 @@ package struct UpdateRehearsal: Sendable {
         let clock = UpdateClock.system(time)
         let fixtureClock = UpdateClock(wall: clock.wall, jitter: { _ in 0 }, uptime: clock.uptime, boot: clock.boot, sleep: clock.sleep)
         let store = try UpdateDeviceStore(root: data.appending(path: "Software Updates"))
-        let source = RehearsalReleaseSource(root: root)
+        let source = RehearsalReleaseSource(root: root, time: time)
         let validator = RehearsalBundleValidator(bundleID: bundleID)
         let staging = UpdateStaging(installation: installation, images: UpdateDiskImages(), validator: validator)
         let runtime = RehearsalRuntime(session: self, clock: fixtureClock)
@@ -382,8 +382,20 @@ private actor RehearsalRuntime: UpdateRuntime {
 
 private struct RehearsalReleaseSource: UpdateLookingUp {
     let root: URL
+    let time: TimeSource
 
     func latest(cached: LatestResponse?, installed: UpdateVersion, architecture: UpdateArchitecture) async throws -> (LatestUpdate, LatestResponse) {
+        let hold = root.appending(path: "hold-latest")
+        let journalPath = root.appending(path: ".Fabric.Update/transaction.json")
+        if FileManager.default.fileExists(atPath: hold.path),
+           let journal = try UpdateFiles.read(journalPath, as: UpdateInstallJournal.self, limit: 32_768),
+           journal.phase == .draining {
+            try UpdateFiles.write(journal.id, to: root.appending(path: "revalidate-paused.json"))
+            let clock = OpenedClock.continuous(of: time)
+            while FileManager.default.fileExists(atPath: hold.path) {
+                try await clock.sleep(for: .milliseconds(100))
+            }
+        }
         let latest = root.appending(path: "Latest.json")
         guard let data = try? Data(contentsOf: latest), data.count <= GitHubLatestRelease.maxResponseBytes else { throw UpdateProblem.unavailable }
         return (try GitHubLatestRelease.select(data, installed: installed, architecture: architecture),

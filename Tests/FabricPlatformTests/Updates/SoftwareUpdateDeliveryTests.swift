@@ -59,6 +59,23 @@ struct SoftwareUpdateDeliveryTests {
         #expect(try fixture.bundle.installation.journal()?.phase == .aborted)
     }
 
+    @Test func snoozingRetainsTheStagedAppAndExplicitInstallOverridesTheWait() async throws {
+        let fixture = try DeliveryFixture(window: .visible)
+        await fixture.bundle.runtime.setSafeFor(.seconds(599))
+        await fixture.coordinator.checkNow()
+        let offered = await fixture.coordinator.snapshot().offer
+        let offer = try #require(offered)
+        #expect(await fixture.coordinator.snapshot().status == .waiting(offer, .activeSession))
+        #expect(await fixture.fetcher.count == 1)
+        try await fixture.coordinator.snooze(offer.identity)
+        await fixture.bundle.runtime.setSafeFor(.seconds(600))
+        await fixture.coordinator.tick(role: .app)
+        #expect(try fixture.bundle.installation.journal() == nil)
+        try await fixture.coordinator.installOnce(offer.identity)
+        #expect(await fixture.fetcher.count == 1)
+        #expect(try fixture.bundle.validator.validate(fixture.bundle.installation.target) == fixture.bundle.new)
+    }
+
     @Test func twoFailedBootstrapsSuppressAutomaticRetryButManualRetryCanInstall() async throws {
         let probe = FixtureBootstrap()
         let fixture = try DeliveryFixture(probe: { _, _ in try await probe.run() })

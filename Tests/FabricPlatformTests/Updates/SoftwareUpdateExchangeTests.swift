@@ -263,14 +263,16 @@ actor FixtureUpdateRuntime: UpdateRuntime {
 
     let intent: UpdateResumeIntent
     private var shouldFail = false
+    private var safeFor = Duration.seconds(600)
     private var drainHook: (@Sendable () async throws -> Void)?
     private(set) var resumes: [Resume] = []
 
     init(intent: UpdateResumeIntent) { self.intent = intent }
     func failResume(_ value: Bool) { shouldFail = value }
+    func setSafeFor(_ value: Duration) { safeFor = value }
     func onDrain(_ hook: @escaping @Sendable () async throws -> Void) { drainHook = hook }
     func state() -> UpdateRuntimeState {
-        UpdateRuntimeState(guiRunning: intent.window != .quit, systemIdle: .seconds(600), workerSafeFor: .seconds(60),
+        UpdateRuntimeState(guiRunning: intent.window != .quit, systemIdle: safeFor, workerSafeFor: safeFor,
                            callActive: false, canCheckpoint: true, insufficientPower: false, lowPowerMode: false)
     }
     func prepare(_ transaction: UUID) -> UpdatePreparation {

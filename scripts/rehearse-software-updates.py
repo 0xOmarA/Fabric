@@ -129,6 +129,42 @@ def publish(root, candidate, version):
     temporary.replace(root / "Latest.json")
 
 
+def verify_precommit_cancellation(root, program, environment, log, target, stamp_a, app_a):
+    journal = root / ".Fabric.Update"
+    pause = root / "revalidate-paused.json"
+    hold = root / "hold-latest"
+
+    def pause_at_commit():
+        transaction = wait_for("the drained GUI waiting for fresh Latest", lambda: read(root, "revalidate-paused"))
+        saved = read(journal, "transaction")
+        assert saved["id"] == transaction and saved["phase"] == "draining"
+        assert read(root, "app-drained")["transaction"] == transaction
+        return transaction
+
+    def restored(transaction, prior_app):
+        wait_for("the uncommitted transaction aborts",
+                 lambda: (saved := read(journal, "transaction"))["id"] == transaction and saved["phase"] == "aborted")
+        assert info(target)["FabricBuildID"] == stamp_a
+        assert not (root / "probe.json").exists()
+        return wait_for("A resumes after the cancelled drain",
+                        lambda: (app := ready(root, "app", stamp_a)) and app["process"] != prior_app["process"] and app)
+
+    transaction = pause_at_commit()
+    set_preferences(root, program, environment, log, installs=False)
+    hold.unlink()
+    app_a = restored(transaction, app_a)
+    print("Disabling automatic installation after drain kept A and restored its GUI.", flush=True)
+
+    pause.unlink()
+    hold.touch()
+    set_preferences(root, program, environment, log, installs=True)
+    transaction = pause_at_commit()
+    (root / "Latest.json").unlink()
+    hold.unlink()
+    restored(transaction, app_a)
+    print("Withdrawing Latest after drain kept A and restored its GUI.", flush=True)
+
+
 def stop_fixture_process(record, executable):
     if record.is_file():
         pid = json.loads(record.read_text())["process"]
@@ -145,6 +181,7 @@ def main():
     parser.add_argument("role", choices=["gui", "worker"])
     parser.add_argument("--scratch-path", required=True, type=Path)
     parser.add_argument("--skip-build", action="store_true", help="use existing Fabric and FabricMCPBridge build products")
+    parser.add_argument("--precommit-cancellation", action="store_true", help="exercise live opt-out and withdrawal after GUI drain")
     parser.add_argument("--exercise-preferences", action="store_true", help="verify disabled and check-only preferences before installing")
     parser.add_argument("--disabled-worker", action="store_true", help="check that a disabled fixture job stays disabled")
     parser.add_argument("--interrupt-exchange", action="store_true", help="stop the fixture coordinator after swap and recover in B")
@@ -155,6 +192,8 @@ def main():
         parser.error("account continuity needs both --axdrive and --tuwunel")
     if options.disabled_worker and options.role != "gui":
         parser.error("the disabled-worker rehearsal needs the GUI to be running")
+    if options.precommit_cancellation and (not options.disabled_worker or options.interrupt_exchange or options.exercise_preferences):
+        parser.error("precommit cancellation needs a GUI with its worker disabled and no other fault enabled")
     identifier = str(uuid.uuid4())
     root = Path("/private/tmp") / f"fabric-updates-rehearsal-{identifier}"
     root.mkdir(mode=0o700)
@@ -220,11 +259,17 @@ def main():
                 worker_a = wait_for("A worker ready", lambda: ready(root, "worker", stamp_a))
                 print(f"A worker {worker_a['process']} {stamp_a}", flush=True)
             publish(root, b, "1.10.0")
+            if options.precommit_cancellation:
+                (root / "hold-latest").touch()
             if options.interrupt_exchange:
                 (root / "hold-probe").touch()
             if options.exercise_preferences:
                 set_preferences(root, program, install_environment, log, checks=False)
             installer = subprocess.Popen([program, AGENT_ARGUMENT], env=install_environment, stdout=log, stderr=log)
+            if options.precommit_cancellation:
+                verify_precommit_cancellation(root, program, install_environment, log, target, stamp_a, app_a)
+                print("PASS opt-out and withdrawal before exchange", flush=True)
+                return
             if options.exercise_preferences:
                 updater = data / "Software Updates"
                 wait_for("the coordinator to see disabled checks", lambda: (updater / "observation.json").is_file())
