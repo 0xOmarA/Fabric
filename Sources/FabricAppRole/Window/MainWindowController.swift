@@ -53,6 +53,8 @@ package final class MainWindowController: NSWindowController {
     package let pane: RoomPaneController
     var activityInbox: ActivityInboxController?
     var activitySourceShown = false
+    /// The captured Activity membership awaiting its explicitly opened source's first visible frame.
+    var activitySourceReading: ActivitySourceReading?
     var activityWindows: [AccountKey: NSWindowController] = [:]
     /// The thread card (DESIGN.md C54), shown in the right card while a thread is open.
     package let threadCard: ThreadCardController
@@ -505,6 +507,7 @@ package final class MainWindowController: NSWindowController {
         searchField = SearchFieldController(field: toolbar.searchField, census: census)
         actions.target = pane
         super.init(window: window)
+        attention.onPublication = { [weak self] facts in self?.acknowledgeActivitySource(in: facts) }
         settingsModel.showMainWindow = { [weak self] in
             self?.bringForward()
         }
@@ -1719,6 +1722,7 @@ extension MainWindowController: DestinationNavigating {
     /// in the rail or the View and Go menus start one too (`AccountSession.personNavigated`). Open search results give
     /// way to it first (`searchGivesWay()`): every way of going somewhere leaves them, and Back shows them again.
     package func startNavigation(keepingRoomBrowser: Bool = false) -> Int {
+        activitySourceReading = nil
         endAccountSwitchCover()
         if !keepingRoomBrowser { closeRoomBrowser() }
         searchGivesWay()
@@ -1886,6 +1890,8 @@ package final class AttentionForwarder: AttentionSink {
     private var targets: [any AttentionSink] = []
     /// The latest facts published while no target was set.
     private var pending: AttentionFacts?
+    /// The window's own consumers also see each frame, even before the runtime connects.
+    var onPublication: (AttentionFacts) -> Void = { _ in }
 
     /// A forwarder with no target yet.
     package init() {}
@@ -1901,6 +1907,7 @@ package final class AttentionForwarder: AttentionSink {
 
     /// Forwards `facts`, or keeps them for the targets.
     package func publish(_ facts: AttentionFacts) {
+        onPublication(facts)
         guard !targets.isEmpty else {
             pending = facts
             return

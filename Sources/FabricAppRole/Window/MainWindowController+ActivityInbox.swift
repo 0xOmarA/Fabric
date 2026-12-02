@@ -7,6 +7,7 @@ internal import FabricPresentation
 internal import FabricStrings
 internal import FabricTextLayout
 internal import FabricUI
+internal import FabricWork
 
 extension MainWindowController {
     var showsActivityFeedOnly: Bool { activityInbox.map { pane.tabContent === $0 } ?? false }
@@ -18,6 +19,7 @@ extension MainWindowController {
 
     private func selectActivity(mentions: Bool) {
         guard let session, session.ui.isLive, lockedSlots.state == .active else { return }
+        activitySourceReading = nil
         closeRoomBrowser()
         showMessagesTab()
         activitySourceShown = false
@@ -65,6 +67,7 @@ extension MainWindowController {
     }
 
     func lockActivityInbox() {
+        activitySourceReading = nil
         leaveActivityInbox()
         activityInbox?.lock()
         if let session { lockDetachedActivity(for: session) }
@@ -89,6 +92,7 @@ extension MainWindowController {
     /// Back from a source restores the selected feed row. Main-history navigation resumes at the feed root.
     func returnFromActivityDetail() -> Bool {
         guard activitySourceShown, session?.listView.tab == .mentions else { return false }
+        activitySourceReading = nil
         activitySourceShown = false
         activityInbox?.detailClosed()
         showActivityFeed(true)
@@ -137,15 +141,38 @@ extension MainWindowController {
         }
         switch group.open {
         case .message(let room, let event, let thread):
+            let navigation = startNavigation()
+            let timeline = thread.map(ThreadSelection.thread) ?? .main
+            activitySourceReading = ActivitySourceReading(account: account, event: EventKey(room: room, event: event),
+                                                          thread: timeline, members: Set(group.members))
             if let thread {
-                showEvent(event, in: room, of: account, thread: .thread(root: thread))
+                showEvent(event, in: room, of: account, thread: .thread(root: thread), navigation: navigation)
             } else {
-                show(room, of: account, anchor: .around(event), thread: .main, record: .event(account, room, event)) { [weak self] _ in
+                show(room, of: account, anchor: .around(event), thread: .main, record: .event(account, room, event),
+                     navigation: navigation) { [weak self] _ in
                     self?.timeline.flashSearchResult(event, marks: [])
                 }
             }
+            acknowledgeActivitySource(in: publisher.facts)
         case .invitation(let room):
             show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
+        }
+    }
+
+    /// A successfully presented source reads only the frozen Activity members. The conversation's receipt gate
+    /// independently decides which public or private Matrix receipts its normal reading evidence permits.
+    func acknowledgeActivitySource(in facts: AttentionFacts) {
+        guard let reading = activitySourceReading, let session, session.surface.key == reading.account,
+            session.ui.isLive, lockedSlots.state == .active, reading.isPresented(in: facts)
+        else { return }
+        activitySourceReading = nil
+        let commands = session.surface.commands
+        session.ui.spawn { [weak self] ui in
+            do {
+                _ = try await commands.submit(Command(ActivityAttentionCommand(.read, ids: reading.members), lane: .independent, origin: .ui))
+            } catch {
+                ui.inform(L10n.activityInboxSaveFailed(), on: self?.window)
+            }
         }
     }
 
@@ -179,6 +206,24 @@ extension MainWindowController {
         controller.presentation = presentation
         activityWindows[account] = controller
         feed.resume()
+    }
+}
+
+/// A frozen activation awaits its exact account, room, thread and event in the visibly presented timeline.
+nonisolated struct ActivitySourceReading: Sendable {
+    let account: AccountKey
+    let event: EventKey
+    let thread: ThreadSelection
+    let members: Set<String>
+
+    func isPresented(in facts: AttentionFacts) -> Bool {
+        guard case .app(let app) = facts, app.window == .keyAndVisible, app.session == .active else { return false }
+        var shown = app.alsoShown
+        if case .showing(let conversation) = app.timeline { shown.append(conversation) }
+        return shown.contains { visible in
+            visible.account == account && visible.room == event.room && visible.thread == thread
+                && visible.rows.contains { $0.event == event }
+        }
     }
 }
 

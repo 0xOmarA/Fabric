@@ -105,9 +105,9 @@ extension MainWindowController {
     /// the conversation hides thread replies; any other event centres the conversation on it. A thread `thread` names
     /// is taken as it is; for `.main` the store says where the event sits, and an event it does not hold yet is looked
     /// at again once the conversation's focus has placed it.
-    func showEvent(_ event: EventId, in room: RoomId, of account: AccountKey, thread: ThreadSelection) {
+    func showEvent(_ event: EventId, in room: RoomId, of account: AccountKey, thread: ThreadSelection, navigation: Int? = nil) {
         let record = NavigationRecord.event(account, room, event)
-        let ticket = startNavigation()
+        let ticket = navigation ?? startNavigation()
         if case .thread(let root) = thread {
             showThreadEvent(event, root: root, in: room, of: account, record: record, navigation: ticket, flash: true)
             return
