@@ -1,5 +1,6 @@
 internal import AppKit
 package import FabricComponents
+internal import FabricPlatform
 internal import FabricStrings
 
 /// The message action strip with the app's design and window policies.
@@ -21,7 +22,7 @@ extension TimelineHoverBar {
         }
         pointerInWindow = { [weak self] in
             guard let self, let window = FormKit.window(of: self) else { return nil }
-            return window.mouseLocationOutsideOfEventStream
+            return SuiteTrackingLocation.point(in: window) ?? window.mouseLocationOutsideOfEventStream
         }
         hitAt = { [weak self] point in
             if case .view(let hit)? = self?.windowHit(at: point) { return hit }

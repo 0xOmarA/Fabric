@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricComponents
+internal import FabricPlatform
 package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
@@ -149,7 +150,7 @@ extension TimelineViewController {
         guard let window = FormKit.window(of: view), window.isVisible else {
             return nil
         }
-        return window.mouseLocationOutsideOfEventStream
+        return SuiteTrackingLocation.point(in: window) ?? window.mouseLocationOutsideOfEventStream
     }
 
     /// What the pointer at `point` (window coordinates) is over, for the hover. A message is hovered only where a click

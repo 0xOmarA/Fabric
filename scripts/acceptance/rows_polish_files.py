@@ -53,3 +53,32 @@ def grid_updates(t):
     t.wait("the selected picture opens in Fabric", lambda: media.viewer_parts(app, name), 15)
     capture(app, "files-selection-preview")
     t.check(bool(media.viewer_parts(app, name)), f"Space opened the originally selected file, {name}")
+
+
+@kit.row("UX78", "Saving the middle document moves keyboard focus to its own next action", unlocked=True)
+def save_focus(t):
+    app, proxy, sam, room = media_room(t, choose=True)
+    names = ["Appendix A.txt", "Field notes.txt", "Purchase order.txt"]
+    for i, name in enumerate(names):
+        _, events = share(sam, room, proxy, name, image=False, wait=i==1)
+        if i == 1: holding = events
+    app.press("role=AXRadioButton;exact=Files")
+    app.press("role=AXRadioButton;exact=Documents")
+    app.wait_for("the middle document is listed", 18, role="AXButton", label=names[1])
+    keys(app, GRID, "down", "down")
+    time.sleep(.25)
+    capture(app, "document-selected")
+    t.note("Selected document and available actions: " + str([(kit.name_of(n), n.get("selected")) for n in app.tree(35) if n["role"] == "AXButton" and (any(name in kit.name_of(n) for name in names) or "Save" in kit.name_of(n))]))
+    keys(app, GRID, "tab")
+    def responder():
+        return json.loads(keys(app, "role=AXWindow", "focus-state"))
+    state = responder()
+    capture(app, "document-save-focused")
+    t.check("Save" in state["label"], "Tab reached the middle document’s Save button: " + str(state))
+    keys(app, "role=AXWindow", "space")
+    t.wait("Save requested the document", holding[0].is_set, 12)
+    after = responder()
+    t.check(after["label"] in ("Forward…", "Show in Conversation", "More Actions"), f"the next available action is focused: {after}")
+    capture(app, "document-save-in-progress")
+    holding[1].set()
+    t.wait("the middle document saved", lambda: (t.folder / "choose" / names[1]).exists(), 20)

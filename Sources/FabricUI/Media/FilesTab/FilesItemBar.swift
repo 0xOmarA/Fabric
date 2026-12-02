@@ -151,7 +151,12 @@ package final class FilesItemBar: FilesActionBar {
         state.apply(to: button, title: FilesItemAction.save.name)
         if !state.enabled {
             button.lit = false
-            if wasFocused { window?.selectNextKeyView(button) }
+            if wasFocused, let window {
+                let next = buttons.first { $0 !== button && $0.isEnabled && !$0.isHidden }
+                if next.map({ window.makeFirstResponder($0) }) != true {
+                    window.selectNextKeyView(button)
+                }
+            }
         }
     }
 

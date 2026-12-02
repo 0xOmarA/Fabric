@@ -4,6 +4,8 @@ public import AppKit
 package final class FilesCollectionView: NSCollectionView {
     /// Called for Return and Space.
     package var onOpenSelection: () -> Void = {}
+    /// Moves forward from the selection into its inline actions.
+    package var focusActions: () -> Bool = { false }
     /// Reports when the grid gains or loses focus.
     package var onFocus: (Bool) -> Void = { _ in }
     /// Whether the grid is the keyboard's current responder.
@@ -58,6 +60,14 @@ package final class FilesCollectionView: NSCollectionView {
 
     /// Opens the current selection when asked. AppKit handles navigation.
     override package func keyDown(with event: NSEvent) {
+        if selectionIndexPaths.isEmpty, [.upArrow, .downArrow, .leftArrow, .rightArrow].contains(event.specialKey),
+           numberOfSections > 0, numberOfItems(inSection: 0) > 0 {
+            let first = IndexPath(item: 0, section: 0)
+            selectItems(at: [first], scrollPosition: .nearestVerticalEdge)
+            delegate?.collectionView?(self, didSelectItemsAt: [first])
+            return
+        }
+        if event.keyCode == 48, event.modifierFlags.intersection([.shift, .control, .command, .option]).isEmpty, focusActions() { return }
         if event.keyCode == Self.returnKey || event.keyCode == Self.spaceKey {
             onOpenSelection()
         } else {

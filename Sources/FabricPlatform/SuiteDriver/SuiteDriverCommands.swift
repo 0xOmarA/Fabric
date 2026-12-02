@@ -836,7 +836,9 @@ package enum SuiteDriverCommands {
     static func firstClick(query: String, arguments: [String], application: NSApplication) -> Answer {
         var arguments = arguments
         let deliver = arguments.last == "press-release"
-        if deliver { arguments.removeLast() }
+        let tracking = arguments.last == "tracking-move"
+        let clickButton = arguments.last == "tracking-click"
+        if deliver || tracking || clickButton { arguments.removeLast() }
         guard let node = find(Query(query), in: application) else {
             return noMatch(query, application)
         }
@@ -857,6 +859,36 @@ package enum SuiteDriverCommands {
             return .failed(2, "no window of the app holds the point \(Int(point.x)),\(Int(point.y))")
         }
         let location = window.convertPoint(fromScreen: point)
+        if clickButton {
+            return clickRowButton(at: location, in: window) ? .done("clicked\n") : .failed(4, "no enabled button at the release point")
+        }
+        if tracking {
+            guard let content = window.contentView, let hit = content.hitTest(location),
+                  let event = NSEvent.mouseEvent(with: .mouseMoved, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                      windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)
+            else { return .failed(3, "no tracking target at that point") }
+            SuiteTrackingLocation.window = window
+            SuiteTrackingLocation.point = location
+            let path = viewPath(from: content, to: hit)
+            for view in path {
+                if view.trackingAreas.isEmpty { view.updateTrackingAreas() }
+                if view.trackingAreas.contains(where: { $0.options.contains(.mouseMoved) }) { view.mouseMoved(with: event) }
+            }
+            content.layoutSubtreeIfNeeded()
+            let toolbars = SuiteDrawnState.descendants(of: content, depth: defaultDepth, limit: .max).filter {
+                !$0.isHiddenOrHasHiddenAncestor && $0.accessibilityRole() == .toolbar
+            }
+            let buttons: [[String: Any]] = toolbars.flatMap { bar in
+                SuiteDrawnState.descendants(of: bar, depth: defaultDepth, limit: .max).compactMap { view -> [String: Any]? in
+                    guard let button = view as? NSButton, !view.bounds.isEmpty, !view.isHiddenOrHasHiddenAncestor else { return nil }
+                    let r = window.convertToScreen(button.convert(button.bounds, to: nil))
+                    return ["label": button.accessibilityLabel() ?? button.toolTip ?? "",
+                            "frame": [r.minX - frame.minX, frame.maxY - r.maxY, r.width, r.height]]
+                }
+            }
+            return .done(json(["hit": String(describing: type(of: hit)), "path": path.map { String(describing: type(of: $0)) },
+                               "scale": window.backingScaleFactor, "buttons": buttons]) + "\n")
+        }
         if deliver {
             guard let hit = window.contentView?.hitTest(location), hit is any SuiteNontrackingPress,
                   let down = NSEvent.mouseEvent(with: .leftMouseDown, location: location, modifierFlags: [], timestamp: 0,
@@ -1113,5 +1145,16 @@ package struct SuiteQuitEvent {
         } catch {
             Log.platform.error("the suite's quit event was not sent: \(cases: error)")
         }
+    }
+}
+
+/// Window-local pointer coordinates supplied by a suite tracking event. No process-wide pointer event is posted.
+@MainActor
+package enum SuiteTrackingLocation {
+    fileprivate static weak var window: NSWindow?
+    fileprivate static var point = CGPoint.zero
+
+    package static func point(in target: NSWindow) -> CGPoint? {
+        target === window ? point : nil
     }
 }

@@ -161,6 +161,13 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         // Files are dragged out to other apps as copies (DESIGN.md 3.26.3); nothing is dropped inside the grid.
         grid.setDraggingSourceOperationMask(.copy, forLocal: false)
         grid.setDraggingSourceOperationMask([], forLocal: true)
+        grid.focusActions = { [weak self] in
+            guard let self, let path = grid.selectionIndexPaths.first,
+                  let item = grid.item(at: path) as? FilesThumbnailItem,
+                  let button = item.bar.buttons.first(where: { $0.isEnabled && !$0.isHiddenOrHasHiddenAncestor }),
+                  let window = FormKit.window(of: grid) else { return false }
+            return window.makeFirstResponder(button)
+        }
         grid.onOpenSelection = { [weak self] in self?.openSelection() }
         grid.onFocus = { [weak self] focused in self?.showFocus(focused) }
         gridArea.itemElements = { [weak self] in self?.itemElements() ?? [] }

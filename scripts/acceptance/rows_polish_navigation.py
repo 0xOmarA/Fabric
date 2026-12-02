@@ -141,6 +141,52 @@ def search_landings(t):
         app.press("id=fabric.toolbar.back")
 
 
+@kit.row("UX74", "Slow diagonal approaches to both ends of a message toolbar keep its actions available", unlocked=True)
+def diagonal_actions(t):
+    from rows_polish_conversation import message_cell
+    app, _, room, (sam,) = open_garden(t, people=("Sam",))
+    app.resize(960, 680)
+    for words in ("Morning inspection", "Greenhouse photos are ready.", "Afternoon inspection"):
+        sam.send_text(room, words)
+    subject = "Greenhouse photos are ready."
+    cell = t.wait("the target row", lambda: message_cell(app, subject), 15)
+    window = next(n for n in app.tree() if n["role"] == "AXWindow")
+    ox, oy, _, _ = window["frame"]
+    first = True
+    for side in ("first", "last"):
+        cell = message_cell(app, subject)
+        cx, cy, cw, ch = cell["frame"]
+        start = (cx + cw * .63, cy + ch * .72)
+        def at(pos):
+            answer = app.ax("first-click", "role=AXWindow", f"{pos[0]-ox},{pos[1]-oy}", "tracking-move", backend=backends.IN_APP)
+            return json.loads(answer.stdout)
+        at_start = at(start)
+        t.note("Tracking the native row at " + str(at_start))
+        t.check(at_start["scale"] == 2, "the native app window uses two backing pixels per point")
+        capture(app, "diagonal-hover-start")
+        def active(pos):
+            return sorted(at(pos)["buttons"], key=lambda button:button["frame"][0])
+        actions = t.wait("the row's native message actions appear under the pointer", lambda: active(start), 8)
+        button = actions[0 if side == "first" else -1]
+        bx, by, bw, bh = button["frame"]
+        end = (ox + bx + bw/2, oy + by + bh/2)
+        for step in range(1, 13):
+            fraction = step/12
+            pos = tuple(a+(b-a)*fraction for a,b in zip(start,end))
+            shown = active(pos)
+            time.sleep(.11)
+            t.check(bool(shown) and shown[0]["frame"] == actions[0]["frame"], f"{side} end, step {step}: the toolbar still belongs to the same message")
+        capture(app, "diagonal-action-" + side)
+        if first:
+            app.ax("first-click", "role=AXWindow", f"{end[0]-ox},{end[1]-oy}", "tracking-click", backend=backends.IN_APP)
+            first = False
+            t.wait("the reaction lands on that message", lambda: any(e.get("type")=="m.reaction" for e in sam.messages(room, 20)), 8)
+        else:
+            app.ax("watch-menu", "Reply", "message-menu", backend=backends.IN_APP)
+            app.ax("first-click", "role=AXWindow", f"{end[0]-ox},{end[1]-oy}", "tracking-click", backend=backends.IN_APP)
+            t.wait("More opens the message menu", lambda: "Reply" in app.ax("pressed-menu", check=False, backend=backends.IN_APP).stdout, 5)
+
+
 @kit.row("UX97", "A room removed under its details sheet returns keyboard navigation to the rooms list", unlocked=True)
 def remove_while_reading_details(t):
     import matrix
