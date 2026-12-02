@@ -431,6 +431,7 @@ struct SearchTokenFieldTests {
         // Act
         let idle = field.idleLayout(in: field.bounds)
         let truncated = idle.layout.truncatedGlyphRange(inLineFragmentForGlyphAt: 0)
+        let idleShapes = field.tokenShapes
         let grab = try #require(Self.pixels(of: field))
         let clearPixels = stride(from: text.maxX + 1, to: field.bounds.maxX - 1, by: 0.5).flatMap { x in
             stride(from: field.bounds.minY + 1, to: field.bounds.maxY - 1, by: 1).map { y in
@@ -443,7 +444,7 @@ struct SearchTokenFieldTests {
 
         // Assert
         #expect(truncated.location == NSNotFound)
-        #expect(field.tokenShapes.isEmpty)
+        #expect(idleShapes.isEmpty)
         #expect(wasIdle)
         #expect(!clearPixels.contains { Self.isRole($0, .searchTokenFill, in: field, tolerance: 0.035) })
         #expect(idleQuery == query && field.currentText == query)
