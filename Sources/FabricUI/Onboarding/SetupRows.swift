@@ -285,6 +285,9 @@ struct SetupRowBuilder {
         }
         view.setAccessibilityLabel(field.placeholder)
         view.cell?.setAccessibilityLabel(field.placeholder)
+        let help = fieldRefusal(for: field.id)
+        view.setAccessibilityHelp(help)
+        view.cell?.setAccessibilityHelp(help)
         if view.isEnabled == page.isBusy {
             view.isEnabled = !page.isBusy
         }
@@ -303,8 +306,8 @@ struct SetupRowBuilder {
         box.suffix = field.suffix
         box.cornerRadius = page.layout == .step ? SetupFieldBox.stepRadius : SetupFieldBox.radius
         switch field.id {
-        case .userName, .password, .newPassword, .verifyPassword:
-            let title = field.id == .newPassword ? "New password" : field.placeholder
+        case .server, .account, .userName, .password, .newPassword, .verifyPassword, .registrationToken, .resetContact, .emailAddress, .phoneNumber:
+            let title = field.id == .newPassword ? SetupCopy.newPasswordPlaceholder : field.placeholder
             let label = SetupLabel(SetupText.plain(title, font: SetupText.fieldLineFont, colour: .nameText, alignment: .natural), lines: 1)
             let titleHeight = FabricMetric[.space24]
             return SetupRow(kind: .field, height: SetupFieldBox.height + titleHeight, views: [label, box]) { frame in
@@ -318,6 +321,15 @@ struct SetupRowBuilder {
         return SetupRow(kind: .field, height: SetupFieldBox.height, views: [box]) { frame in
             box.frame = frame.insetBy(dx: -SetupFieldBox.outset, dy: -SetupFieldBox.outset)
         }
+    }
+
+    /// A refusal immediately after a field belongs to that field and follows its focus.
+    private func fieldRefusal(for id: SetupFieldID) -> String? {
+        guard let index = page.parts.firstIndex(where: { if case .field(let field) = $0 { field.id == id } else { false } }),
+              let next = page.parts.dropFirst(index + 1).first,
+              case .notice(.refusal(let text)) = next
+        else { return nil }
+        return text
     }
 
     /// The region pop-up under a field that reads as a phone number, in Slack's select (`SetupSelectBox`): the page
