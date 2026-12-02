@@ -9101,3 +9101,7 @@
 
 /* No Activity scope matches the current search. */
 "activityInboxNoMatchingScopes" = "No matching conversations or sections. Try a different name.";
+
+
+/* The recipient list has more matches than its eight visible suggestions. */
+"peopleSearchFirstEight" = "Showing the first 8 matches. Type more of the name to narrow the list.";

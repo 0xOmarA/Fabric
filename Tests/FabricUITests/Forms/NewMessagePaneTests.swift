@@ -351,6 +351,30 @@ struct NewMessagePaneTests {
         #expect(!scene.pane.notice.isHidden)
     }
 
+    @Test func arrowKeysKeepEightRowsAndTheirPictureSubscriptions() throws {
+        let photos = DeliveringPhotos(image: try DeliveringPhotos.plainImage(), delayed: true)
+        let panel = PeopleSuggestionsView()
+        panel.photos = photos
+        let people = try (0..<12).map {
+            PersonSuggestion(user: try UserId("@sam\($0):example.org"), name: "Sam", showsUserID: true)
+        }
+
+        for count in [7, 8, 12] {
+            panel.show(Array(people.prefix(count)))
+            #expect((panel.notice != nil) == (count > 8))
+        }
+        let original = panel.rows.map(ObjectIdentifier.init)
+        let subscriptions = photos.asked
+        for index in 1...8 {
+            #expect(panel.moveHighlight(1))
+            #expect(panel.current?.user == people[index % 8].user)
+        }
+        #expect(panel.rows.map(ObjectIdentifier.init) == original)
+        #expect(photos.asked == subscriptions)
+        #expect(photos.deliverPending() == 8)
+        #expect(panel.rows.map(ObjectIdentifier.init) == original)
+    }
+
     /// A chosen person's chip shows their picture, as their suggestion did.
     @Test func chipShowsTheChosenPersonsPicture() async throws {
         // Arrange
@@ -417,7 +441,7 @@ struct NewMessagePaneTests {
     }
 }
 
-/// Pictures delivered at once, recording whose were asked for.
+/// Records subscriptions and can hold their deliveries through a keyboard interaction.
 @MainActor
 private final class DeliveringPhotos: SuggestionPhotos {
     /// The picture delivered for everyone.
@@ -427,9 +451,13 @@ private final class DeliveringPhotos: SuggestionPhotos {
     /// The last token's number.
     private var last = 0
 
+    private let delayed: Bool
+    private var pending: [SuggestionPhotoToken: (CGImage) -> Void] = [:]
+
     /// Pictures that are all `image`.
-    init(image: CGImage) {
+    init(image: CGImage, delayed: Bool = false) {
         self.image = image
+        self.delayed = delayed
     }
 
     /// A 1 × 1 image, decoded from a PNG.
@@ -439,16 +467,24 @@ private final class DeliveringPhotos: SuggestionPhotos {
         return try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
     }
 
-    /// Records and delivers the image at once.
+    /// Records the subscription and schedules its delivery.
     func subscribe(_ user: UserId, known: MxcUri?, pixels: Int, deliver: @escaping (CGImage) -> Void) -> SuggestionPhotoToken {
         asked.append(user)
-        deliver(image)
         last += 1
-        return SuggestionPhotoToken(last)
+        let token = SuggestionPhotoToken(last)
+        if delayed { pending[token] = deliver } else { deliver(image) }
+        return token
     }
 
-    /// Nothing to release.
-    func release(_ token: SuggestionPhotoToken) {}
+    func deliverPending() -> Int {
+        let callbacks = pending.values
+        pending.removeAll()
+        for callback in callbacks { callback(image) }
+        return callbacks.count
+    }
+
+    /// A removed row no longer receives its picture.
+    func release(_ token: SuggestionPhotoToken) { pending[token] = nil }
 }
 
 /// A New Message pane in an offscreen window over scripted gateways, with what it asked of the window.

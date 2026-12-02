@@ -8622,6 +8622,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// No Activity scope matches the current search.
     case activityInboxNoMatchingScopes
 
+    /// The recipient list has more matches than its eight visible suggestions.
+    case peopleSearchFirstEight
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -21061,6 +21064,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .activityInboxNoMatchingScopes:
             return L10nTemplate(segments: [
                 .literal("No matching conversations or sections. Try a different name."),
+            ])
+        case .peopleSearchFirstEight:
+            return L10nTemplate(segments: [
+                .literal("Showing the first 8 matches. Type more of the name to narrow the list."),
             ])
         }
     }
@@ -45263,5 +45270,13 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func activityInboxNoMatchingScopes(resolver: L10nResolver = .main) -> String {
         resolver.render(.activityInboxNoMatchingScopes, arguments: [])
+    }
+
+    /// The recipient list has more matches than its eight visible suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func peopleSearchFirstEight(resolver: L10nResolver = .main) -> String {
+        resolver.render(.peopleSearchFirstEight, arguments: [])
     }
 }

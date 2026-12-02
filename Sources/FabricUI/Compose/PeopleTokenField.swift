@@ -145,7 +145,7 @@ package final class PersonChipView: RecipientTokenView {
     package let avatar: AvatarView?
 
     /// Supplies the Matrix identity, palette and glyphs to the kit's recipient token.
-    package init(_ token: PersonToken, compact: Bool = false) {
+    package init(_ token: PersonToken, compact: Bool = false, distinguishBy identity: String? = nil) {
         self.token = token
         let ink: ColourRole = token.isUnknown ? .destructive : .bodyText
         let leading: NSView?
@@ -163,9 +163,11 @@ package final class PersonChipView: RecipientTokenView {
             leading = FormKit.symbol(symbol, size: Self.glyphSize, weight: .regular, ink: ink)
             leading?.hideFromVoiceOver()
         }
+        let spokenName = token.isCoCreator ? FormsCopy.coCreatorAccessibility(token.name) : token.name
+        let spoken = identity.flatMap { _ in token.user.map { "\(spokenName), \($0.rawValue)" } } ?? spokenName
         super.init(
-            title: token.title, spokenName: token.isCoCreator ? FormsCopy.coCreatorAccessibility(token.name) : token.name,
-            help: token.isUnknown ? FormsCopy.noOneWithThisID : nil, font: compact ? FormKit.bodyFont : FormKit.inputFont, ink: FabricColor.color(ink),
+            title: identity.map { "\(token.title) · \($0)" } ?? token.title, spokenName: spoken,
+            help: token.isUnknown ? FormsCopy.noOneWithThisID : token.user?.rawValue, font: compact ? FormKit.bodyFont : FormKit.inputFont, ink: FabricColor.color(ink),
             leading: leading, flushLeading: token.user != nil && !compact,
             removeImage: FabricSymbol.image(SymbolUse(.xmark, Self.glyphSize, .medium)), removeLabel: FormsCopy.removeChip,
             maximumTitleWidth: compact ? 260 : nil,
@@ -369,7 +371,14 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
     private func rebuildChips() {
         chips.forEach { $0.removeFromSuperview() }
         releasePhotos()
-        chips = tokens.map { PersonChipView($0, compact: compact) }
+        let names = Dictionary(grouping: tokens.filter { $0.user != nil }, by: { $0.name.lowercased() })
+        chips = tokens.map { token in
+            guard let user = token.user, let peers = names[token.name.lowercased()], peers.count > 1 else {
+                return PersonChipView(token, compact: compact)
+            }
+            let serverDistinguishes = peers.filter { $0.user?.server == user.server }.count == 1
+            return PersonChipView(token, compact: compact, distinguishBy: serverDistinguishes ? user.server.rawValue : user.rawValue)
+        }
         if let photos {
             let scale = FormKit.window(of: self)?.backingScaleFactor ?? 2
             for (token, chip) in zip(tokens, chips) {
@@ -636,7 +645,7 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
         self.suggestions = Array(suggestions.prefix(8))
         self.highlighted = min(max(highlighted, 0), max(self.suggestions.count - 1, 0))
         self.searching = searching
-        self.notice = notice
+        self.notice = notice ?? (suggestions.count > 8 ? L10n.peopleSearchFirstEight() : nil)
         self.retry = retry
         rebuild()
     }
@@ -654,8 +663,12 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
         guard !suggestions.isEmpty else {
             return false
         }
-        highlighted = (highlighted + step + suggestions.count) % suggestions.count
-        rebuild()
+        let next = (highlighted + step % suggestions.count + suggestions.count) % suggestions.count
+        if next != highlighted {
+            (rows[highlighted] as? SuggestionRowView)?.setHighlighted(false)
+            highlighted = next
+            (rows[next] as? SuggestionRowView)?.setHighlighted(true)
+        }
         return true
     }
 
@@ -746,12 +759,9 @@ package final class SuggestionRowView: NSView {
         avatar.show(.defaultAvatar(userID: suggestion.user))
         body.title.stringValue = suggestion.name ?? suggestion.user.rawValue
         body.title.font = FabricFont.font(size: CompactListRowVariant.recipientTitleSize, weight: .bold, design: .standard)
-        body.title.textColor = FabricColor.color(isHighlighted ? .onPrimary : .bodyText)
         body.detail.stringValue = suggestion.user.rawValue
         body.detail.font = FormKit.metaFont
-        body.detail.textColor = FabricColor.color(isHighlighted ? .onPrimary : .metaText)
         body.detail.isHidden = !suggestion.showsUserID || suggestion.name == nil
-        body.selection = isHighlighted ? FabricColor.color(.prefsNavSelected) : nil
         body.frame = bounds
         body.autoresizingMask = [.width, .height]
         addSubview(body)
@@ -759,7 +769,15 @@ package final class SuggestionRowView: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         setAccessibilityLabel(suggestion.spoken)
-        setAccessibilitySelected(isHighlighted)
+        setHighlighted(isHighlighted)
+    }
+
+    /// A keyboard move repaints the two affected rows while preserving their picture subscriptions.
+    func setHighlighted(_ highlighted: Bool) {
+        body.title.textColor = FabricColor.color(highlighted ? .onPrimary : .bodyText)
+        body.detail.textColor = FabricColor.color(highlighted ? .onPrimary : .metaText)
+        body.selection = highlighted ? FabricColor.color(.prefsNavSelected) : nil
+        setAccessibilitySelected(highlighted)
     }
 
     /// Rows are never decoded from archives.

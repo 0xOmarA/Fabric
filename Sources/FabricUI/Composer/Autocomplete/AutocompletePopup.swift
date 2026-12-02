@@ -137,6 +137,9 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
         footer: String? = nil, kind: AutocompleteKind? = nil
     ) {
         let sameRows = self.suggestions == suggestions
+        let retainedCount = lines.count
+        let appending = !self.suggestions.isEmpty && !sameRows && self.typed == typed && suggestions.starts(with: self.suggestions)
+        let origin = list.contentView.bounds.origin
         let label = switch kind {
         case .member: L10n.autocompletePeopleSuggestions()
         case .room: L10n.autocompleteRoomSuggestions()
@@ -168,12 +171,17 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
             for row in lines.indices {
                 (table.view(atColumn: 0, row: row, makeIfNecessary: false) as? SuggestionCell)?.showMatch(typed)
             }
+        } else if appending {
+            table.insertRows(at: IndexSet(integersIn: retainedCount..<lines.count), withAnimation: [])
+            table.tile()
+            list.contentView.scroll(to: origin)
+            list.reflectScrolledClipView(list.contentView)
         } else {
             table.reloadData()
             table.tile()
             table.scrollRowToVisible(0)
         }
-        select(selected)
+        select(selected, reveal: !appending)
         showMoreBelow()
         switch presentation {
         case .onScreen:
@@ -236,7 +244,7 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
     }
 
     /// Chooses the row at `index`: its row draws the bar, the one chosen before draws plain again.
-    package func select(_ index: Int) {
+    package func select(_ index: Int, reveal: Bool = true) {
         guard suggestions.indices.contains(index), let chosenRow = row(ofSuggestion: index) else {
             return
         }
@@ -246,6 +254,7 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
             (table.rowView(atRow: row, makeIfNecessary: false) as? AutocompleteRowView)?.chosen = row == chosenRow
             (table.view(atColumn: 0, row: row, makeIfNecessary: false) as? SuggestionCell)?.chosen = row == chosenRow
         }
+        guard reveal else { return }
         // The first command of a section brings its label into view with it, and the chosen row never sits under the
         // fade at the list's foot: the list scrolls on by the fade's height while more lies below.
         var wanted = table.rect(ofRow: chosenRow)
@@ -484,6 +493,11 @@ package final class SuggestionCell: NSView, PointerHoverable {
         case .none, .emoji, .packImage: break
         }
         packImage?.hideFromVoiceOver()
+        if case .person(let id) = suggestion.leading {
+            detail.lineBreakMode = .byTruncatingMiddle
+            toolTip = id
+            setAccessibilityHelp(id)
+        }
         detail.font = Self.detailFont
         detail.isHidden = suggestion.detail == nil
         for part in [emoji, label, detail] as [NSView] {
