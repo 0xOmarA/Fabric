@@ -115,7 +115,7 @@ struct SearchPageViewTests {
         let page = try Self.loadedPage()
         page.view.frame.size = CGSize(width: 900, height: 600)
         await Self.shown(page)
-        let lines: [NSView] = [page.sortedBy, page.sortButton, page.countLine, page.noteGlyph, page.note].filter { !$0.isHidden }
+        let lines: [NSView] = [page.sortButton, page.countLine, page.noteGlyph, page.note].filter { !$0.isHidden }
         page.document.userInterfaceLayoutDirection = .leftToRight
         page.refresh()
         let left = lines.map(\.frame)

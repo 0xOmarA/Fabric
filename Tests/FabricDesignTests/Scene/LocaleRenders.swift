@@ -221,8 +221,8 @@ enum LocaleState: String, Sendable, CaseIterable {
     var keys: [L10nKey] {
         switch self {
         // The header draws the tabs the window serves (Messages and Threads; Threads is the same word in German).
-        case .s1: [.railHome, .railMentions, .listSectionDirectMessages, .headerTabMessages]
-        case .s4: [.railHome, .headerTabMessages, .searchPageSortedBy]
+        case .s1: [.railHome, .activityInboxTitle, .listSectionDirectMessages, .headerTabMessages]
+        case .s4: [.railHome, .headerTabMessages]
         case .settings:
             [.settingsWindowTitle, .settingsAddAccount, .settingsPaneMessagesAndMedia, .settingsPanePrivacyAndSecurity, .settingsDownloadLabel, .settingsClearMediaCache]
         case .signIn: [.setupSignInTitle, .setupServerBody, .setupServerPlaceholder, .setupContinue]

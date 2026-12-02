@@ -97,8 +97,6 @@ package final class SearchResultsPageController: NSViewController {
     package let divider = SearchFilterDivider()
     /// Clear Filters.
     package let clearFilters = SearchPageLink()
-    /// "Sorted by".
-    let sortedBy = searchLabel(FabricFont.font(size: 12.5, weight: .regular, design: .standard))
     /// The sort's name and chevron, a pop-up button over the sorts.
     package let sortButton = SearchPageLink()
     /// The count line.
@@ -224,8 +222,6 @@ package final class SearchResultsPageController: NSViewController {
         document.page = self
         titleLabel.textColor = FabricColor.color(.bodyText)
         titleLabel.setVoiceOverHeading()
-        sortedBy.stringValue = L10n.searchPageSortedBy()
-        sortedBy.textColor = FabricColor.color(.metaText)
         sortButton.target = self
         sortButton.action = #selector(sortPressed(_:))
         sortButton.setVoiceOverRole(.popUpButton)
@@ -253,7 +249,7 @@ package final class SearchResultsPageController: NSViewController {
         candidates.followed = { [weak self] link in self?.followCandidate(link) }
         rankedLine.textColor = FabricColor.color(.metaText)
         for view in [
-            rankedLine, titleLabel, categoryPicker, divider, clearFilters, sortedBy, sortButton, spinner, countLine,
+            rankedLine, titleLabel, categoryPicker, divider, clearFilters, sortButton, spinner, countLine,
             olderMentionNote, noteGlyph, noteSpinner, note, correction, correctionAction, emptyTitle, emptyHint, emptyButton,
             emptyGlyph, candidates,
         ] as [NSView] {
@@ -389,7 +385,6 @@ package final class SearchResultsPageController: NSViewController {
         sortButton.isEnabled = offered.count > 1
         sortButton.setVoiceOverValue(SearchPageWords.sort(model.sort))
         let showsSort = kind == .messages || kind == .files
-        sortedBy.isHidden = !showsSort
         sortButton.isHidden = !showsSort
         switch state {
         case .loading, .idle:
@@ -1696,7 +1691,7 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
         // The divider follows the last available From or In chip.
         let lastPopoverChip = page.chips.last { $0.role == .from || $0.role == .in }
         page.divider.isHidden = true
-        let compactFilters = lineWidth < SearchPageMetrics.compactFiltersWidth
+        let compactFilters = width < SearchPageMetrics.compactFiltersWidth
         for chip in page.chips {
             if case .toggle = chip.role {
                 chip.isHidden = compactFilters && !chip.chosen
@@ -1736,7 +1731,6 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
             let sortWidth = min(page.sortButton.intrinsicContentSize.width, lineWidth / 2)
             let sortX = countEnd - sortWidth
             page.sortButton.frame = CGRect(x: sortX, y: y, width: sortWidth, height: SearchPageMetrics.metaLine)
-            page.sortedBy.frame = .zero
             countLimit = sortX - SearchPageMetrics.sortLabelGap
         }
         if !page.spinner.isHidden {
@@ -1758,7 +1752,7 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
         // stand at the right beside the words they lead, as the filters do (V3N-7: the shield stood 1,200 pt from its
         // sentence).
         if mirrorsFilters {
-            for view in [page.olderMentionNote, page.sortedBy, page.sortButton, page.spinner, page.countLine, page.noteGlyph, page.noteSpinner, page.note]
+            for view in [page.olderMentionNote, page.sortButton, page.spinner, page.countLine, page.noteGlyph, page.noteSpinner, page.note]
             where !view.isHidden {
                 view.frame.origin.x = lineStart + lineEnd - view.frame.maxX
             }
