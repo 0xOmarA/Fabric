@@ -120,6 +120,8 @@ package final class TextStateView: ContentStateView {
 
     /// The body measure used on this placement.
     package static let maximumWidth = ContentStateView.cardMeasure
+    /// Minimum space for this state in a scrolling pane without a dedicated viewport.
+    package static let scrollMinimumHeight: CGFloat = 200
 }
 
 /// The card state of C38 that follows a Slack reference with an emoji (the Threads tab's empty state, `threads/040`):

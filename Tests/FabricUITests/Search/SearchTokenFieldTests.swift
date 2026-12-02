@@ -18,6 +18,7 @@ import Testing
 struct SearchTokenFieldTests {
     /// A resolver answer marks its own query without touching the user's draft or caret.
     @Test func unresolvedSearchResultMarksOnlyItsSubmittedQuery() throws {
+        // Arrange
         let (field, editor, window) = try Self.editing()
         defer { window.close() }
         let controller = SearchFieldController(field: field)
@@ -26,12 +27,17 @@ struct SearchTokenFieldTests {
         controller.show(text: query)
         let caret = editor.selectedRange()
 
+        // Act
         controller.showUnresolved([rejected], in: query)
-        #expect(field.tokens.map(\.kind) == [.notFound, .conversation])
-        #expect(field.currentText == query && editor.selectedRange() == caret)
-
+        let marked = field.tokens.map(\.kind)
+        let original = field.currentText
+        let markedCaret = editor.selectedRange()
         let correction = "budget from:\"Known Person\" in:#design"
         controller.show(text: correction)
+
+        // Assert
+        #expect(marked == [.notFound, .conversation])
+        #expect(original == query && markedCaret == caret)
         #expect(field.tokens.map(\.kind) == [.person, .conversation])
         #expect(field.currentText == correction)
     }

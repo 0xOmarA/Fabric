@@ -274,9 +274,6 @@ nonisolated package enum NotificationPaneReadState: Hashable, Sendable {
 
 /// The notification pane's loading or first-read refusal, with account selection still available.
 struct NotificationPaneUnavailable: View {
-    /// Keeps the pane state readable even within the shared preferences scroll view.
-    private static let stateMinimumHeight: CGFloat = 200
-
     /// The status supplied by the current account.
     let state: NotificationPaneReadState
     /// Account selection where the Settings window has more than one.
@@ -293,7 +290,7 @@ struct NotificationPaneUnavailable: View {
             if let accountPicker { accountPicker }
             NativeFormControl(make: makeState, update: { _ in })
                 .frame(maxWidth: .infinity)
-                .frame(minHeight: Self.stateMinimumHeight)
+                .frame(minHeight: TextStateView.scrollMinimumHeight)
                 .id(state)
                 .id(appearance)
                 .id(retry != nil)
