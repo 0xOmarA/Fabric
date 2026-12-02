@@ -298,8 +298,12 @@ struct NotificationPaneUnavailable: View {
     }
 
     private var appearance: DesignAppearance {
-        let names: (NSAppearance.Name, NSAppearance.Name) = scheme == .dark ? (.darkAqua, .accessibilityHighContrastDarkAqua) : (.aqua, .accessibilityHighContrastAqua)
-        return DesignAppearance(NSAppearance(named: contrast == .increased ? names.1 : names.0))
+        switch (scheme, contrast) {
+        case (.dark, .increased): .highContrastDark
+        case (.dark, _): .dark
+        case (_, .increased): .highContrastLight
+        default: .light
+        }
     }
 
     private func makeState() -> TextStateView {
