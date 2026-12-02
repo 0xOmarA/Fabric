@@ -244,3 +244,70 @@ def check_input_method(t, newline):
                     "the regular Return inserted a newline without sending")
         app.ax("keys", field, "cmd+return" if newline else "return", backend=backends.IN_APP)
         t.wait("only the subsequent explicit send creates a message", lambda: len(sent()) == 1, 12)
+
+
+@kit.row("UX94", "A labelled image keeps its inspected point through resize and display changes; Fit shows every corner", unlocked=True)
+def zoomed_picture(t):
+    import json
+    from rows_c2 import upload, send_media, viewer_picture, picture_row, press_viewer
+    app, _, room, (sam,) = open_garden(t, people=("Sam",), env={"FABRIC_WINDOW_SCREEN": "system"})
+    name = "Garden-grid.png"
+    tiles = []
+    colors = ("#2c515b", "#876a4c", "#345d44", "#76565c")
+    for row in range(6):
+        for column in range(8):
+            x, y = column * 200, row * 200
+            tiles.append(f'<rect x="{x}" y="{y}" width="200" height="200" fill="{colors[(row+column)%4]}" stroke="white"/>'
+                         f'<text x="{x+55}" y="{y+115}" fill="white" font-family="Helvetica" font-size="54">{chr(65+row)}{column+1}</text>')
+    svg, bitmap = t.folder / "grid.svg", t.folder / name
+    svg.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200">' + ''.join(tiles) + '</svg>')
+    kit.run(["/usr/bin/sips", "-s", "format", "png", str(svg), "--out", str(bitmap)])
+    data = bitmap.read_bytes()
+    mxc = upload(sam, data, "image/png", name)
+    send_media(sam, room, "m.image", name, mxc, {"mimetype": "image/png", "w": 1600, "h": 1200, "size": len(data)})
+    def cell():
+        return picture_row(app.tree(), name)
+    source = t.wait("the uploaded image on its message", cell, 20)
+    kit.act_on_message(app, "open the grid", cell, lambda query, node: app.ax("action", query, next(
+        action for action in node["actions"] if action.startswith("Name:Open"))), last_seen=source["path"])
+    def state():
+        picture = viewer_picture(app, name)
+        return app.drawn("role=AXImage;label=" + name, "the grid's viewport") if picture else None
+    t.wait("the fitted grid", lambda: (p := viewer_picture(app, name)) and "fitted" in p["description"], 20)
+    capture(app, "grid-fit-initial")
+    for _ in range(4):
+        press_viewer(app, "Zoom In")
+    def midpoint():
+        x, y, w, h = state()["viewport"]
+        return x + w / 2, y + h / 2
+    field = "role=AXGroup;label=image viewer"
+    app.ax("keys", field, "right", "right", "down", backend=backends.IN_APP)
+    anchor, zoom = midpoint(), state()["zoom"]
+    capture(app, "grid-at-anchor")
+    app.resize(790, 580)
+    def anchored():
+        center = midpoint()
+        return abs(anchor[0]-center[0]) <= 2 and abs(anchor[1]-center[1]) <= 2 and abs(state()["zoom"]-zoom) < 0.01
+    t.wait("the resized grid keeps its center point and zoom", anchored, 8)
+    capture(app, "grid-after-resize")
+    for display in ("builtin", "external"):
+        moved = kit.drive(["restore-frame", str(app.pid), display])
+        if moved.returncode == 3 and "display unavailable" in moved.stderr:
+            t.note("No attached " + display + " display")
+            continue
+        t.check(moved.returncode == 0, "placed the isolated grid on " + display)
+        expected = json.loads(moved.stdout)
+        def placed():
+            current = json.loads(kit.drive(["restore-frame", str(app.pid), "read"]).stdout)
+            if all(abs(a - b) <= 1 for a, b in zip(current, expected)): return True
+            kit.drive(["restore-frame", str(app.pid), display])
+            return False
+        t.wait("the target display's frame", placed, 10)
+        t.wait("the labelled point remains centered on " + display, anchored, 10)
+        capture(app, "grid-on-" + display)
+    press_viewer(app, "Zoom to Fit")
+    for width in (600, 1050):
+        app.resize(width, 640)
+        t.wait("all four corners inside the fit viewport", lambda: state()["viewport"][2] >= 1598 and
+               state()["viewport"][3] >= 1198, 6)
+        capture(app, "grid-fit-" + str(width))

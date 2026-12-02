@@ -885,6 +885,7 @@ package class FormSheetController: NSViewController {
     /// otherwise keeps the title the sheet had when it was shown (row B38, 2026-11-19: Seen by read "Seen by 25" to
     /// VoiceOver after Reload while its heading read "Seen by 26").
     package func retitle(_ title: String) {
+        self.title = title
         sheet?.titleLabel.stringValue = title
         nameWindow()
     }

@@ -204,7 +204,7 @@ def b38(t: Row) -> None:
     people: List[matrix.User] = []
     for i in range(READERS_AT + READERS_BY + 1):
         person = server.register(f"reader{i:02d}{tag}")
-        name = f"Reader {i:02d} {tag}"
+        name = f"Reader {i:02d} {tag}" if i < READERS_AT + READERS_BY else f"Reader 00 {tag} A"
         person.call("PUT", f"/_matrix/client/v3/profile/{matrix.quote(person.user_id)}/displayname", {"displayname": name})
         names[person.user_id] = name
         people.append(person)
@@ -286,6 +286,11 @@ def b38(t: Row) -> None:
     t.check(not problems, "every reader the server holds is listed once with “at” for a receipt on the message and “by” "
                           "for one on a later message" + (": " + " | ".join(problems) if problems else ""))
 
+    from rows_activity_inbox import capture
+    selected_name = parse_cell(cells[2])[0]
+    selected_id = next(user for user, name in names.items() if name == selected_name)
+    app.select("role=AXCell;label=" + selected_name)
+    capture(app, "third-reader-before-refresh")
     # A 26th member reads while the sheet is open.
     late.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/receipt/m.read/{matrix.quote(message)}", {})
     t.wait("the server to hold the 26th reader", lambda: late.user_id in server_readers(
@@ -315,6 +320,11 @@ def b38(t: Row) -> None:
     stale = stale_name(sheet, total + 1)
     t.check(stale is None, "the sheet's own name, which VoiceOver announces, follows its heading after Reload"
             + (f": {stale}" if stale else ""))
-    done = next((n for n in app.tree() if n["role"] == "AXButton" and kit.named(n, "Done") and n["path"].startswith(sheet["path"] + "/")), None)
-    if done:
-        app.press(f"path={done['path']}")
+    table_query = "role=AXTable;label=" + SUBTITLE
+    selected = app.drawn(table_query, "the reader selected after Reload")["selectedRows"]
+    t.check(len(selected) == 1 and parse_cell(cells[selected[0]])[0] == selected_name and selected[0] != 2,
+            f"the focused reader moved from row 3 to {selected} and kept their identity")
+    capture(app, "third-reader-after-refresh")
+    app.in_app_step("keys", table_query, "open the selected reader", "return")
+    steps.wait_shows_anywhere(t, app, selected_id, 20)
+    capture(app, "third-reader-profile")

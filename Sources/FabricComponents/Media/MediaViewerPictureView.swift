@@ -61,10 +61,19 @@ package final class MediaViewerPictureView: NSScrollView {
 
     /// Fits the zoom to a new area when the view's size changes.
     override package func setFrameSize(_ newSize: NSSize) {
-        let resized = newSize != frame.size
+        guard newSize != frame.size else {
+            super.setFrameSize(newSize)
+            return
+        }
+        let previous = contentView.bounds
         super.setFrameSize(newSize)
-        if resized, let zoom {
-            apply(zoom.resized(to: newSize))
+        guard let zoom else { return }
+        apply(zoom.resized(to: newSize))
+        if !zoom.isFitted {
+            let size = contentView.bounds.size
+            let origin = CGPoint(x: previous.midX - size.width / 2, y: previous.midY - size.height / 2)
+            contentView.scroll(to: contentView.constrainBoundsRect(CGRect(origin: origin, size: size)).origin)
+            reflectScrolledClipView(contentView)
         }
     }
 

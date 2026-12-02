@@ -90,6 +90,8 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
     package var wantPhotos: ((Set<PersonPhoto>) -> Void)?
     /// Whether a read runs.
     private var loading = false
+    /// A failure while refreshing the snapshot retries the refresh, including when an older page is still usable.
+    private var retryRefresh = false
     /// The reads its buttons start.
     package let tasks = ModelTasks()
     /// The follower of the room's read positions, which runs while the sheet is open.
@@ -184,22 +186,46 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
         drawFooter()
         // Followed before the order is taken, so a receipt stored while it is read is looked at after it.
         follow()
-        let taken = await source.order()
-        loading = false
-        guard let taken else {
+        retryRefresh = true
+        guard let taken = await source.order() else {
+            loading = false
             failed = true
             drawFooter()
             return
         }
+        let selected = readers.indices.contains(table.selectedRow) ? readers[table.selectedRow].reader.user : nil
+        let index = selected.flatMap { user in taken.firstIndex { $0.user == user } }
+        let end = min(taken.count, max(Self.pageSize, readers.count, (index ?? -1) + 1))
+        var refreshed: [NamedReader] = []
+        for start in stride(from: 0, to: end, by: Self.pageSize) {
+            let page = Array(taken[start..<min(start + Self.pageSize, end)])
+            guard let names = await source.names(page), names.count == page.count else {
+                loading = false
+                failed = true
+                drawFooter()
+                return
+            }
+            refreshed += names
+        }
+        // A selection can change while names are being read.
+        let current = readers.indices.contains(table.selectedRow) ? readers[table.selectedRow].reader.user : nil
+        loading = false
+        retryRefresh = false
         takings += 1
         order = taken
-        readers = []
+        readers = refreshed
         newSince = 0
         total = taken.count
         failed = false
         retitle(title())
         table.reloadData()
-        await loadMore()
+        if let current, let row = readers.firstIndex(where: { $0.reader.user == current }) {
+            table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            table.scrollRowToVisible(row)
+        } else {
+            table.deselectAll(nil)
+        }
+        await finishPage()
     }
 
     /// Names the next page of the order taken; before the order was taken (a failed open), takes it.
@@ -226,6 +252,10 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
         readers += named
         table.reloadData()
         table.selectRowIndexes(selection, byExtendingSelection: false)
+        await finishPage()
+    }
+
+    private func finishPage() async {
         fitReaderList()
         wantPhotos?(Set(readers.compactMap(\.avatar).map { PersonPhoto(uri: $0, pixels: TimelinePeoplePhotos.rowPixels) }))
         await lookForNewReaders()
@@ -299,7 +329,7 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
         let before = photos.count
         photos.merge(decoded) { _, new in new }
         if photos.count != before || !decoded.isEmpty {
-            table.reloadData()
+            table.reloadData(forRowIndexes: IndexSet(readers.indices), columnIndexes: IndexSet(integer: 0))
         }
     }
 
@@ -381,7 +411,7 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
 
     /// Try Again was pressed: the read that failed runs again.
     @objc private func tryAgainPressed() {
-        tasks.spawn { [weak self] in await self?.loadMore() }
+        if retryRefresh { reloadPressed() } else { loadMorePressed() }
     }
 
     /// Reload was pressed: the order is taken again, with everyone who has read the message now.

@@ -42,6 +42,12 @@ package enum SuiteDrawnState {
                 "views": descendants(of: row).map { describeView($0, in: windows) },
             ] as [String: Any]
         }
+        if let table = view as? NSTableView { line["selectedRows"] = Array(table.selectedRowIndexes) }
+        if let scroll = view.enclosingScrollView {
+            let clip = scroll.contentView.bounds
+            line["viewport"] = [clip.minX, clip.minY, clip.width, clip.height]
+            line["zoom"] = scroll.magnification
+        }
         return line
     }
 

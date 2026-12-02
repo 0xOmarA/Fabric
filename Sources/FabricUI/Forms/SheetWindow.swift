@@ -391,6 +391,9 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
     /// Names `window`, a sheet the app does not build itself (an `NSAlert`'s, the window SwiftUI hosts a sheet in),
     /// `name` for Accessibility, as `SheetWindow` names itself; an empty name leaves it as it is.
     package static func name(_ window: NSWindow, _ name: String) {
+        if (window.sheetParent != nil || window is SheetWindow), !name.isEmpty, window.title != name {
+            window.title = name
+        }
         SheetNameView.name(window, name)
     }
 }
