@@ -97,6 +97,8 @@ def custom_range(t: Row, app, text: str, last) -> list:
     if last is not None:
         steps.choose_calendar_day(t, app, LAST_DAY, last)
         tree = app.tree()
+    shot = "custom-date-range" if last is None else "custom-date-range-edited"
+    app.in_app_picture(shot, "the inclusive date range above both calendars", including_sheets=True)
     search = next((n for n in tree if n["path"].startswith(holders[0] + "/") and n["role"] == "AXButton" and kit.named(n, "Search")), None)
     if search is None:
         raise Fail(f"Custom Range…'s sheet has no Search button: {words}")

@@ -70,6 +70,8 @@ nonisolated package struct ServerAdministrationContent: Sendable, Equatable {
     package var commandsRefused = false
     /// The signed-in account no longer has permission to inspect this subject.
     package var accessRevoked = false
+    /// The account whose own grant controls this view.
+    package var revocableAccount: String?
     /// The active account has no network path.
     package var offline = false
     /// Confirmed writes still waiting for the server, one per offered action.

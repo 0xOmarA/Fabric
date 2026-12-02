@@ -61,6 +61,7 @@ extension MainWindowController {
             person: name, server: session.surface.account.userId.server.rawValue, suspend: .absent,
             lock: .absent, devices: nil, problem: nil)
         content.offline = session.health.isOffline
+        content.revocableAccount = session.surface.account.userId.rawValue
         let sheet = ServerAdministrationSheet(
             content: content, parentHeight: holder?.contentLayoutRect.height ?? AppKitFormViewport.defaultParentHeight,
             parentWidth: holder?.contentLayoutRect.width ?? ServerAdministrationLayout.preferredWidth)
@@ -377,7 +378,11 @@ extension MainWindowController {
     private static func sentence(of failure: AdminFailure, in content: ServerAdministrationContent) -> String {
         switch failure {
         case .notAnAdministrator:
-            L10n.serverAdminLostAccess(server: content.server) + " Administration data for this account is unavailable."
+            if let account = content.revocableAccount {
+                "Administration data on \(content.server) is unavailable to \(account)."
+            } else {
+                L10n.serverAdminLostAccess(server: content.server) + " Administration data is unavailable."
+            }
         case .notSupportedByServer, .notOffered: L10n.serverAdminNotOffered()
         case .inactiveSubject: L10n.serverAdminInactiveSubject(name: UserText(content.person), server: content.server)
         case .connection(let notice): RoomAdminCopy.failure(.connection(notice))
