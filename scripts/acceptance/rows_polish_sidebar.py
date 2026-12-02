@@ -99,6 +99,7 @@ def retry_scopes(t):
             return {room for room, _, fill in db.execute(select) if fill == 3}
     app.press("role=AXButton;exact=Try Again")
     t.wait("only that row's persisted failure was reopened", lambda: len(failures()) == 1, 15)
+    app.wait_for("the page itself now presents just one failure", 15, label="Failed (1)")
     capture(app, "sync-one-failure-ten-queued")
     app.press(retry)
     t.wait("retry failed conversations reopened the last failed gap", lambda: not failures(), 15)
