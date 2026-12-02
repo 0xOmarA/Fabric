@@ -63,8 +63,7 @@ package final class RingMirrorView: RingInvitationCard {
             }
         }
         buttons[.answer]?.show(glyph: content.kind.acceptSymbol)
-        showInvitation(caller: name.revealForDisplay(), account: content.account?.revealForDisplay(), spoken: content.kind.announcement(name)) {
-            content.kind.sentence(UserText($0))
-        }
+        showInvitation(caller: name.revealForDisplay(), account: content.account?.revealForDisplay(),
+                       kind: content.kind.line, status: content.answerStatus, spoken: content.kind.announcement(name))
     }
 }

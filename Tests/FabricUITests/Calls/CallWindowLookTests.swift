@@ -252,22 +252,22 @@ struct CallWindowLookTests {
 
         // Assert
         #expect(mirrors.map(\.sentence.stringValue) == [
-            "\u{2068}Alice\u{2069} is inviting you to a video call", "\u{2068}Alice\u{2069} is inviting you to see their screen",
-            "\u{2068}Alice\u{2069} is inviting you to a voice call \u{00B7} Work", "\u{2068}Alice\u{2069} is inviting you to a video call",
+            "Alice\nVideo Call", "Alice\nScreen Sharing", "Alice\nWork\nVoice Call",
+            "Alice\nVideo Call\nYou don’t have permission to join.",
         ])
         #expect(mirrors.map(\.text) == [
-            "Video call from \u{2068}Alice\u{2069}", "Screen sharing from \u{2068}Alice\u{2069}", "Voice call from \u{2068}Alice\u{2069} \u{00B7} Work",
-            "Video call from \u{2068}Alice\u{2069}",
+            "Video call from \u{2068}Alice\u{2069}", "Screen sharing from \u{2068}Alice\u{2069}", "Voice call from \u{2068}Alice\u{2069} · Work",
+            "Video call from \u{2068}Alice\u{2069} · You don’t have permission to join.",
         ])
         #expect(RingKind.screenSharing.acceptSymbol == .headphones && RingKind.video.acceptSymbol == .headphones)
         #expect(mirrors[3].button(for: .answer) == nil)
-        #expect(mirrors[3].button(for: .decline)?.frame.maxX == 228)
+        #expect(mirrors[3].button(for: .decline)?.frame.maxX == RingInvitationMetrics.size.width - 16)
         let accept = try #require(mirrors[0].button(for: .answer)?.frame)
         let decline = try #require(mirrors[0].button(for: .decline)?.frame)
-        #expect(accept.maxX == 228 && accept.minY == 16 && accept.height == 34)
+        #expect(accept.maxX == RingInvitationMetrics.size.width - 16 && accept.minY == 16 && accept.height == 34)
         #expect(decline.maxX == accept.minX - 8 && decline.minY == 16 && decline.height == 34)
         #expect(mirrors[0].button(for: .answer)?.look == .ringJoin && mirrors[0].button(for: .decline)?.look == .ringDecline)
-        #expect(mirrors[0].frame.size == CGSize(width: 244, height: 124))
+        #expect(mirrors[0].frame.size == RingInvitationMetrics.size)
     }
 
     /// A long caller and account both keep an identifying prefix alongside the call kind.
@@ -289,12 +289,7 @@ struct CallWindowLookTests {
         // Assert
         for mirror in mirrors {
             let text = mirror.sentence.stringValue
-            #expect(text.hasPrefix("\u{2068}A"))
-            #expect(text.contains(" is inviting you to a voice call"))
-            #expect(text.contains(" · W"))
-            #expect(text.contains("…"))
-            #expect(!text.contains(caller.revealForDisplay()))
-            #expect(mirror.sentence.frame.maxY == 112)
+            #expect(text == [caller.revealForDisplay(), account.revealForDisplay(), "Voice Call"].joined(separator: "\n"))
             #expect(mirror.sentence.frame.minY > (mirror.button(for: .answer)?.frame.maxY ?? 0))
         }
     }

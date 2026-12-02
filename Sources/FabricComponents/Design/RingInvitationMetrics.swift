@@ -3,7 +3,7 @@ package import AppKit
 /// The measured incoming-call invitation card from DESIGN 3.25.3.
 nonisolated package enum RingInvitationMetrics {
     /// Outer card geometry.
-    package static let size = CGSize(width: 244, height: 124)
+    package static let size = CGSize(width: 282, height: 150)
     /// Card corner radius.
     package static let radius: CGFloat = 8
     /// Leading and top card inset.
@@ -17,7 +17,7 @@ nonisolated package enum RingInvitationMetrics {
     /// Invitation type size.
     package static let typeSize: CGFloat = 15
     /// Maximum number of lines in the invitation.
-    static let lineCount = 2
+    static let lineCount = 4
     /// The label's vertical clearance around the measured invitation lines.
     static let textVerticalPadding: CGFloat = 2
     /// The native label's horizontal inset on each side.

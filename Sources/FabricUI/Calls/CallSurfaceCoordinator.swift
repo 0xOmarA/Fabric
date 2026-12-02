@@ -188,6 +188,9 @@ package final class CallSurfaceCoordinator {
     package private(set) var standing = RingStanding.ready
     /// What the name capsule's press asks for: the call's conversation in the main window, switching its account first.
     package var showConversation: (RoomId) -> Void
+    /// App-owned recovery routes originating in the call window.
+    package var openCameraPrivacy: (() -> Void)?
+    package var verifyPeer: ((UserId, String, RoomId) -> Void)?
     /// The visible frame of the main window's screen, where call windows first open; `nil` without a main window.
     package var screen: () -> CGRect? = { nil }
     /// Where the ring mirror sits now: the foot of the main window's list pane, or the screen's corner (3.25.3).
@@ -574,6 +577,8 @@ package final class CallSurfaceCoordinator {
             content: content, actions: dependencies.actions, surfaces: dependencies.surfaces, deviceMenu: dependencies.deviceMenu,
             menus: dependencies.menus, labels: labels(in: room), alerts: dependencies.alerts, poster: dependencies.poster, time: dependencies.time,
             showConversation: { [weak self] room in self?.showConversation(room) })
+        controller.openCameraPrivacy = openCameraPrivacy
+        controller.verifyPeer = verifyPeer
         let placement = CallWindowPlacement(frames: dependencies.windowFrames, screen: { [weak self] in self?.screen() }, runScreen: dependencies.runScreen)
         let window = CallWindowController(room: room, callViewController: controller, placement: placement) { [weak self] closedRoom in
             self?.windowClosed(closedRoom)

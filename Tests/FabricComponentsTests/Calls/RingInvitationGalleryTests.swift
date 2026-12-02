@@ -53,8 +53,14 @@ struct RingInvitationGalleryTests {
         let account = long ? "Work " + String(repeating: "east ", count: 30) : nil
 
         // Act
-        card.showInvitation(caller: name, account: account, spoken: "Voice call from " + name) { $0 + " is inviting you to a voice call" }
-        let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 244, height: 124), appearance: appearance) { _ in card })
+        let status = switch example {
+        case .checkingPermission: "Checking permission to join…"
+        case .offline: "You’re offline."
+        case .declineOnly: "You don’t have permission to join."
+        default: nil as String?
+        }
+        card.showInvitation(caller: name, account: account, kind: "Voice call", status: status, spoken: "Voice call from " + name)
+        let bitmap = try #require(ComponentGallery.bitmap(size: RingInvitationMetrics.size, appearance: appearance) { _ in card })
         if let directory = ProcessInfo.processInfo.environment["FABRIC_CALLS_GALLERY"] {
             let png = try #require(bitmap.representation(using: .png, properties: [:]))
             let file = "ring-invitation-\(example)-\(appearance.appearance.rawValue).png"
@@ -62,31 +68,19 @@ struct RingInvitationGalleryTests {
         }
 
         // Assert
-        #expect(bitmap.pixelsWide == 488 && bitmap.pixelsHigh == 248)
-        #expect(card.sentence.frame.maxY == 112)
-        #expect(card.sentence.frame.minY > 50)
-        #expect(card.sentence.maximumNumberOfLines == 2)
-        #expect(card.sentence.stringValue.contains("is inviting you to a voice call"))
-        let secondLineInk = (62..<90).contains { y in
-            (80..<440).contains { x in
-                (bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)?.redComponent ?? 0) > 0.8
-            }
-        }
-        #expect(secondLineInk)
-        #expect(card.accessibilityLabel() == "Voice call from " + name + (account.map { " · " + $0 } ?? ""))
+        #expect(bitmap.pixelsWide == Int(RingInvitationMetrics.size.width * 2))
+        #expect(bitmap.pixelsHigh == Int(RingInvitationMetrics.size.height * 2))
+        #expect(card.sentence.frame.minY > decline.frame.maxY)
+        let words = [name, account, "Voice call", status].compactMap { $0 }
+        #expect(card.sentence.stringValue == words.joined(separator: "\n"))
+        #expect(card.accessibilityLabel() == ["Voice call from " + name, account, status].compactMap { $0 }.joined(separator: " · "))
         #expect(portrait.frame.size == CGSize(width: 20, height: 20))
         #expect(decline.frame.height == 34)
         #expect(join.isHidden == (example == .declineOnly || example == .checkingPermission))
-        if long {
-            #expect(card.sentence.stringValue.hasPrefix("Aster"))
-            #expect(card.sentence.stringValue.contains(" · Work"))
-            #expect(card.sentence.stringValue.hasSuffix("…"))
-            #expect(!card.sentence.stringValue.contains(name))
-        }
         if join.isHidden {
-            #expect(decline.frame.maxX == 228)
+            #expect(decline.frame.maxX == RingInvitationMetrics.size.width - 16)
         } else {
-            #expect(join.frame.maxX == 228)
+            #expect(join.frame.maxX == RingInvitationMetrics.size.width - 16)
             #expect(join.frame.minX - decline.frame.maxX == 8)
         }
         #expect(decline.isEnabled == (example != .pending))
@@ -110,7 +104,7 @@ struct RingInvitationGalleryTests {
     /// Simultaneous cards reserve the established first anchor and their own separate slots.
     @Test func aSecondInvitationDoesNotCoverTheFirst() {
         // Arrange
-        let height: CGFloat = 300
+        let height = (RingInvitationMetrics.size.height + RingInvitationMetrics.anchorGap) * 2
 
         // Act
         let first = RingInvitationMetrics.stackOffset(slot: 0, height: height, towardLeading: false)
@@ -119,7 +113,7 @@ struct RingInvitationGalleryTests {
 
         // Assert
         #expect(first == .zero)
-        #expect(second == CGPoint(x: 0, y: 132))
-        #expect(third == CGPoint(x: -252, y: 0))
+        #expect(second == CGPoint(x: 0, y: RingInvitationMetrics.size.height + RingInvitationMetrics.anchorGap))
+        #expect(third == CGPoint(x: -RingInvitationMetrics.size.width - RingInvitationMetrics.anchorGap, y: 0))
     }
 }
