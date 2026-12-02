@@ -148,3 +148,99 @@ def reply_previews(t):
         excerpt = group.partition(": ")[2]
         t.check(identity in excerpt, f"the composer excerpt names {identity}: {excerpt}")
         app.press("role=AXButton;label=Cancel Reply")
+
+
+def editor(app, field, *operation):
+    import json
+    return json.loads(app.ax("text-input", field, *operation, backend=backends.IN_APP).stdout)
+
+
+@kit.row("UX61", "A pasted parenthesized URL and its typed sentence punctuation remain separate in the sent message", unlocked=True)
+def pasted_link(t):
+    app, alice, room, _ = open_garden(t, env={"FABRIC_SUITE_PRIVATE_PASTEBOARD": "1"})
+    field = "role=AXTextArea;label=Message Garden"
+    url = "https://example.org/wiki/Example_(garden)"
+    intro = "Reference: "
+    app.ax("keys", field, "text:" + intro, backend=backends.IN_APP)
+    editor(app, field, "paste", url)
+    app.ax("keys", field, ".", backend=backends.IN_APP)
+    expected = intro + url + "."
+    t.check(editor(app, field, "state")["text"] == expected, "typing a period leaves the complete URL and one sentence mark")
+    capture(app, "composer-pasted-url")
+    app.ax("keys", field, "return", backend=backends.IN_APP)
+    t.wait("the exact visible text was sent", lambda: any(e.get("content", {}).get("body") == expected for e in alice.messages(room)), 12)
+    cell = t.wait("the sent URL row", lambda: message_cell(app, expected), 15)
+    links = [n for n in app.tree(30) if n["role"] == "AXLink" and n["path"].startswith(cell["path"] + "/")]
+    if not links:
+        links = [n for n in app.tree(30) if n["role"] == "AXLink" and url in str(n)]
+    t.check(any(url in (n.get("url"), n.get("value"), kit.name_of(n)) for n in links), f"the exposed link omits the period: {links}")
+    capture(app, "transcript-pasted-url")
+
+
+@kit.row("UX62", "One Undo and Redo affect only the selected two words' bold formatting", unlocked=True)
+def undo_format(t):
+    app, _, _, _ = open_garden(t)
+    field = "role=AXTextArea;label=Message Garden"
+    words = "The garden is open."
+    app.ax("keys", field, "text:" + words, backend=backends.IN_APP)
+    editor(app, field, "select", "4", "9")
+    for key, bold, name in (("cmd+b", True, "bold"), ("cmd+z", False, "undo"), ("cmd+shift+z", True, "redo")):
+        t.note(str(editor(app, field, "state")))
+        t.note(app.ax("keys", field, key, backend=backends.IN_APP).stdout)
+        state = editor(app, field, "state")
+        t.check(state["text"] == words and state["selection"] == [4,9] and bool(state["bold"]) == bold,
+                f"{name} preserves the two selected words and only changes formatting: {state}")
+        capture(app, "composer-format-" + name)
+
+
+@kit.row("UX63", "Room and thread Return confirm input-method text without sending during a metadata change", unlocked=True)
+def input_method(t):
+    check_input_method(t, newline=False)
+
+
+@kit.row("UX63N", "Confirm marked text when Return inserts a newline and Command-Return sends", unlocked=True)
+def input_method_newline(t):
+    # Clear the real local Send shortcut exactly as the keyboard preference pane stores it.
+    import json
+    assignment = json.dumps({"keys": {"composer.send": []}, "clicks": {}})
+    kit.run(["/usr/bin/defaults", "write", t.identity, "FabricShortcutBindings", "-data", assignment.encode().hex()])
+    check_input_method(t, newline=True)
+
+
+def check_input_method(t, newline):
+    app, alice, room, (sam,) = open_garden(t, people=("Sam",))
+    original = "Choose a seed variety"
+    sam.send_text(room, original)
+    for thread, initial, candidate in [(False, "Today ", "日本語"), (True, "Tomorrow ", "花園")]:
+        if thread:
+            from rows_b6 import reply_in_thread, thread_composer
+            reply_in_thread(t, app, original)
+            t.wait("the thread input", lambda: thread_composer(app), 20)
+        field = "role=AXTextArea;label=Reply" if thread else "role=AXTextArea;label=Message Garden"
+        app.ax("keys", field, "text:" + initial, backend=backends.IN_APP)
+        active = editor(app, field, "mark", candidate)
+        t.check(active["marked"], "the native editor holds the active input-method candidate")
+        eventpath = f"/_matrix/client/v3/rooms/{matrix.quote(room)}/state/m.room.topic"
+        topic = "Planting " + candidate
+        alice.call("PUT", eventpath, {"topic": topic})
+        t.wait("the remote topic reached Fabric", lambda: topic in app.ax("audit", backend=backends.OUTSIDE).stdout, 16)
+        renamed = "Garden " + candidate
+        alice.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/state/m.room.name", {"name": renamed})
+        steps.wait_listed(t, app, renamed)
+        t.check(editor(app, field, "state")["marked"], "both the remote topic and rename leave the candidate active")
+        suffix = ("thread" if thread else "room") + ("-newline" if newline else "")
+        capture(app, "marked-" + suffix)
+        app.ax("keys", field, "return", backend=backends.IN_APP)
+        committed = editor(app, field, "state")
+        expected = initial + candidate
+        t.check(not committed["marked"] and committed["text"] == expected, f"Return commits one candidate: {committed}")
+        def sent():
+            return [e for e in alice.messages(room) if e.get("type") == "m.room.message" and expected in e.get("content", {}).get("body", "")]
+        t.check(not sent(), "confirming this candidate sends no Matrix message")
+        capture(app, "committed-" + suffix)
+        if newline:
+            app.ax("keys", field, "return", backend=backends.IN_APP)
+            t.check(editor(app, field, "state")["text"] == expected + "\n" and not sent(),
+                    "the regular Return inserted a newline without sending")
+        app.ax("keys", field, "cmd+return" if newline else "return", backend=backends.IN_APP)
+        t.wait("only the subsequent explicit send creates a message", lambda: len(sent()) == 1, 12)

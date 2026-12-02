@@ -3,6 +3,7 @@ package import FabricComponents
 package import FabricPresentation
 package import FabricRichText
 internal import FabricCore
+internal import FabricPlatform
 internal import FabricTextLayout
 
 /// The composer's text view (ES 1.8.6): an `NSTextView` whose text storage is the message being written.
@@ -39,6 +40,7 @@ package final class ComposerTextView: ComposerNativeEditorView {
     package var returnSetting = ReturnKeySetting.returnSends
     /// The key event being interpreted, whose modifiers decide the Return chord.
     private var interpretedEvent: NSEvent?
+    private var startedWithMarkedText = false
     /// The host resized this field during the current native key event.
     private var pendingKeyLayout = false
     /// Flush a wrap or unwrap after the text system finishes the key and before another event can see the old clip.
@@ -126,7 +128,7 @@ package final class ComposerTextView: ComposerNativeEditorView {
     package var shortcutBindings: ShortcutBindings = .shared
 
     /// The system pasteboard for ordinary paste, or a private board in a keyboard test.
-    package var pasteboardForReading: () -> NSPasteboard = { .general }
+    package var pasteboardForReading: () -> NSPasteboard = { SuiteTextInput.pasteboard ?? .general }
     /// The marks' cache: computed again after a change of the text, its blocks or the view's width.
     var marksValid = false
     /// The width the cached marks were laid out at.
@@ -166,7 +168,9 @@ package final class ComposerTextView: ComposerNativeEditorView {
     override package func keyDown(with event: NSEvent) {
         if !hasMarkedText(), ComposerShortcuts.unsupportedSnippetKey.matches(event) { return }
         interpretedEvent = event
+        startedWithMarkedText = hasMarkedText()
         defer {
+            startedWithMarkedText = false
             interpretedEvent = nil
             if pendingKeyLayout {
                 pendingKeyLayout = false
@@ -202,6 +206,8 @@ package final class ComposerTextView: ComposerNativeEditorView {
         }
         let event = interpretedEvent ?? NSApp.currentEvent
         let key = ComposerKey(selector, modifiers: event?.modifierFlags ?? [])
+        // An input method may commit during interpretation and still forward the same Return.
+        if startedWithMarkedText, !hasMarkedText(), case .returnKey = key { return }
         if let event, !hasMarkedText(), let command = contextualShortcut(for: key), !shortcutBindings.keys(for: command).contains(where: { $0.matches(event) }) {
             if case .returnKey(.plain) = key, keyContext().popup == .hidden {
                 insertComposerNewline()

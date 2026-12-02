@@ -177,19 +177,14 @@ extension ComposerTextView {
         body()
     }
 
-    /// Runs `body` as one undo group of its own, separate from the typing before it, so one Undo reverts exactly it
-    /// (I18N-06). The text system's typing undo is one coalesced action registered when typing starts, so a later
-    /// keystroke's event has no open group and the shortcut's group is a step of its own. When a shortcut completes
-    /// on the very first keystroke after a coalescing break, that keystroke's event group is already open and the
-    /// shortcut joins it: Undo then removes the keystroke with the shortcut. Closing the event's group early is not an
-    /// option: an explicitly reopened group stays as an empty undo step, and leaving it closed makes the run loop's
-    /// own closing unbalanced.
+    /// Separates an explicit command from the text system's ongoing typing, including in a tracking run loop.
     func asUndoGroup(_ body: () -> Void) {
         breakUndoCoalescing()
         guard let undo = undoManager else {
             body()
             return
         }
+        (undo as? ComposerUndoManager)?.finishTypingGroup()
         undo.beginUndoGrouping()
         body()
         breakUndoCoalescing()
@@ -202,7 +197,7 @@ extension ComposerTextView {
     /// composer reacts to it. Its undo (and redo) is a change the user asked for, so it tells the controller when it
     /// is not nested in a composer edit; an undo step of several parts tells it once per part, the last with the
     /// final text.
-    func replace(_ range: NSRange, with text: NSAttributedString) {
+    func replace(_ range: NSRange, with text: NSAttributedString, restoring selection: NSRange? = nil) {
         guard let storage else {
             return
         }
@@ -218,8 +213,8 @@ extension ComposerTextView {
             storage.replaceCharacters(in: range, with: text)
             let inserted = NSRange(location: range.location, length: text.length)
             undoManager?.registerUndo(withTarget: self) { view in
-                view.replace(inserted, with: previous)
-                view.setSelectedRange(NSRange(location: inserted.location + previous.length, length: 0))
+                view.replace(inserted, with: previous, restoring: selection)
+                view.setSelectedRange(selection ?? NSRange(location: inserted.location + previous.length, length: 0))
                 view.reportComposerEdit()
             }
             didChangeText()
@@ -233,7 +228,9 @@ extension ComposerTextView {
         guard let storage, range.length > 0 else {
             return
         }
-        replace(range, with: reformatted(storage.attributedSubstring(from: range), block: block, transform))
+        let selection = selectedRange()
+        replace(range, with: reformatted(storage.attributedSubstring(from: range), block: block, transform),
+                restoring: selection.length > 0 ? selection : nil)
     }
 
     /// `text` with each text run's attributes set from `transform` of its format; pills keep theirs.

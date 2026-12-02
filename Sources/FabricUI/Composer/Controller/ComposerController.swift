@@ -118,7 +118,7 @@ package final class ComposerController: NSObject {
         editOriginal
     }
     /// The composer's own undo stack.
-    private let undo = UndoManager()
+    private let undo = ComposerUndoManager()
     /// Pasteboard change counts already pasted as attachments.
     private var pastedChangeCounts: Set<Int> = []
     /// A document to put back once the input method finishes its composition.
