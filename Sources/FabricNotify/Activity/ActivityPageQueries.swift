@@ -217,6 +217,41 @@ struct ActivityBadgeRow: Sendable, SQLRowDecodable {
     }
 }
 
+/// Counts distinct matching occurrences for one saved baseline, without constructing groups or previews.
+enum ActivitySavedBadgeQuery: StoreQuery {
+    /// The requested definition and account's source settings.
+    case one
+    /// The normal member filter, followed by the enabled numbered and thread reason masks.
+    typealias Bindings = Parameters<ActivityFilterBindings, Int64, Int64>
+    /// The two count classes resolve to a number, a dot or no mark.
+    typealias Row = ActivitySavedBadgeRow
+    /// The owner of the unread projection.
+    var module: SchemaModuleID { .notify }
+    /// Reads the saved definition's unread subset before grouping.
+    var sql: StaticString {
+        """
+        SELECT count(*) FILTER (WHERE (reasons & ?1 & ?6) <> 0),
+               count(*) FILTER (WHERE (reasons & ?1 & ?7) <> 0 AND (reasons & ?1 & ?6) = 0)
+        FROM activity_visible
+        WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
+          AND cleared = ?3 AND (?4 = 0 OR unread = 1)
+          AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
+        """
+    }
+}
+
+/// The account's existing badge rules applied to one saved view.
+struct ActivitySavedBadgeRow: Sendable, SQLRowDecodable {
+    /// The exact mark for the tab.
+    let badge: ActivityBadge
+    /// A positive numbered count takes precedence over an unnumbered thread dot.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        let count = try row.int64(0)
+        if count > 0 { badge = .count(Int(clamping: count)) }
+        else { badge = try row.int64(1) > 0 ? .dot : .none }
+    }
+}
+
 enum ActivitySourcesRead: StoreQuery {
     case all
 

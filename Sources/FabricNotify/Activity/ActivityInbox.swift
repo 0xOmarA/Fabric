@@ -121,6 +121,40 @@ package struct ActivityInbox: Sendable {
         return try counts(sources: sources, visible: visible, in: snapshot).0
     }
 
+    /// Applies each visible saved definition to all unread occurrences, independent of the open tab's search or page.
+    package func badges(for views: [ActivitySavedView], in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [String: ActivityBadge] {
+        guard !views.isEmpty else { return [:] }
+        let sources = try ActivityPreferences.sources(in: snapshot)
+        let visible = try Self.visibleReasons(sources: sources, in: snapshot)
+        let numbered = sources.countThreadReplies ? ActivityReasons.numbered : ActivityReasons.numbered.subtracting(.thread)
+        var badges: [String: ActivityBadge] = [:]
+        for view in views where !view.hidden && !view.query.cleared {
+            var query = view.query
+            query.unreadOnly = true
+            let bindings = try filter(query, visible: visible, in: snapshot)
+            let result = try snapshot.query(ActivitySavedBadgeQuery.one, Parameters(bindings, numbered.rawValue, ActivityReasons.thread.rawValue)).first
+            badges[view.id] = result?.badge ?? ActivityBadge.none
+        }
+        return badges
+    }
+
+    /// Reads separate previews only for the cleared members of the group the user chose.
+    package func clearedMembers(
+        of group: ActivityGroup, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> [(String, ActivityPreview)] {
+        let sources = try ActivityPreferences.sources(in: snapshot)
+        let visible = try Self.visibleReasons(sources: sources, in: snapshot)
+        let bindings: ActivityFilterBindings = Parameters(visible.rawValue, 0, 1, 0, nil)
+        let requested = Set(group.members)
+        let rows = try snapshot.query(ActivityMembersQuery.group, Parameters(bindings, group.id))
+        let builder = previewBuilder
+        var members: [(String, ActivityPreview)] = []
+        for member in rows where requested.contains(member.id) {
+            if let preview = try preview(member, builder: builder, in: snapshot) { members.append((member.id, preview)) }
+        }
+        return members
+    }
+
     /// A frozen matching selection. Keys are captured from one reader version, even across a live input change.
     package func matching(
         _ query: ActivityQuery, search: ActivitySearchPredicate? = nil, in snapshot: borrowing ReadTransaction

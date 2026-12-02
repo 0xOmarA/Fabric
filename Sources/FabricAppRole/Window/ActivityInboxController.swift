@@ -36,10 +36,14 @@ final class ActivityInboxController: NSViewController {
     private var failure = false
     private var loadingMore = false
     private var popover: CardPopover?
+    private var rowMenu: MenuCard?
+    private var rowMenuGroup: ActivityGroup?
+    private var rowMenuRead: ModelTask?
     private var activationAnchor: String?
     /// Saved definitions are refreshed from the account store. Search and selection stay with this window.
     private var views: [String: ActivitySavedView] = [:]
     private var savedOrder: [String] = []
+    private var viewBadges: [String: ActivityBadge] = [:]
     private var portraitRequests: [MxcUri: () -> Void] = [:]
     private var portraits: [MxcUri: NSImage] = [:]
 
@@ -107,6 +111,7 @@ final class ActivityInboxController: NSViewController {
         reading = nil
         popover?.close()
         popover = nil
+        dismissRowMenu()
         for cancel in portraitRequests.values { cancel() }
         portraitRequests.removeAll()
         portraits.removeAll()
@@ -122,6 +127,7 @@ final class ActivityInboxController: NSViewController {
         search = ""
         views.removeAll()
         savedOrder.removeAll()
+        viewBadges.removeAll()
         render()
     }
 
@@ -177,18 +183,23 @@ final class ActivityInboxController: NSViewController {
         if more { query.after = page?.more }
         let request = query
         let matching = ActivityFeedCopy.search(search, locale: .current)
+        let builtIn = Set(ActivityInboxMetrics.builtInViews)
         reading?.cancel()
         reading = tasks.spawnCancellable { [weak self, weak session] in
             do {
-                let (page, saved) = try await reader.read { snapshot throws(StoreFailure) in
-                    (try inbox.read(request, matching: matching, in: snapshot), try ActivitySavedView.read(in: snapshot))
+                let (page, saved, badges) = try await reader.read { snapshot throws(StoreFailure) in
+                    let saved = try ActivitySavedView.read(in: snapshot)
+                    let custom = saved.filter { !builtIn.contains($0.id) }
+                    return (try inbox.read(request, matching: matching, in: snapshot), saved, try inbox.badges(for: custom, in: snapshot))
                 }.value
                 guard let self, let session, session.ui.isLive, !Task.isCancelled, read == self.revision else { return }
                 self.applySavedViews(saved)
                 guard read == self.revision else { return }
                 self.page = page
+                self.viewBadges = badges
                 let earlier = Set(self.groups.map(\.id))
                 self.groups = more ? self.groups + page.groups.filter { !earlier.contains($0.id) } : page.groups
+                if let subject = self.rowMenuGroup, self.group(subject.id) != subject { self.dismissRowMenu() }
                 self.failure = false
                 self.loadingMore = false
                 self.followPortraits(for: session)
@@ -276,6 +287,7 @@ final class ActivityInboxController: NSViewController {
     }
 
     private func changedQuery() {
+        dismissRowMenu()
         selectionRevision += 1
         checked = [:]
         selectionExpanded = false
@@ -475,12 +487,11 @@ final class ActivityInboxController: NSViewController {
         ]
         return (ActivityInboxMetrics.builtInViews + savedOrder).compactMap { id in
             guard views[id]?.hidden != true else { return nil }
-            if let tab = defaults[id] {
-                let count: Int
-                if case .count(let exact) = tab.2 { count = exact } else { count = 0 }
-                return ActivityFeedTab(id: id, title: tab.0, image: tab.1, unread: count)
-            }
-            return views[id].map { ActivityFeedTab(id: id, title: ActivityFeedCopy.title($0.title)) }
+            let tab = defaults[id] ?? views[id].map { (ActivityFeedCopy.title($0.title), nil, viewBadges[id]) }
+            guard let (title, image, mark) = tab else { return nil }
+            let count: Int
+            if case .count(let exact) = mark { count = exact } else { count = 0 }
+            return ActivityFeedTab(id: id, title: title, image: image, unread: count, showsUnreadDot: mark == .dot)
         }
     }
 
@@ -570,6 +581,7 @@ extension ActivityInboxController {
     }
 
     private func showViewChoices() {
+        dismissRowMenu()
         let menu = NSMenu()
         add(L10n.activityInboxNewWindow(), to: menu) { [weak self] in self?.detach() }
         add(L10n.activityInboxSaveView(), to: menu) { [weak self] in self?.saveView() }
@@ -581,7 +593,7 @@ extension ActivityInboxController {
             let label = builtInTitle(id)
             add(label, to: menu, selected: views[id]?.hidden != true) { [weak self] in self?.toggleVisibility(id) }
         }
-        menu.popUp(positioning: nil, at: .zero, in: feed.addViewAnchor)
+        rowMenu = MenuCard.show(menu, from: feed.addViewAnchor) { [weak self] _ in self?.rowMenu = nil }
     }
 
     private func saveView(renaming: Bool = false) {
@@ -649,16 +661,99 @@ extension ActivityInboxController {
     }
 
     private func showRowActions(_ id: String) {
-        guard let group = group(id) else { return }
+        guard let group = group(id), let session else { return }
+        dismissRowMenu()
+        let reader = session.surface.readers
+        let user = session.surface.account.userId
+        let inbox = inbox
+        let cleared = query.cleared
+        rowMenuRead = tasks.spawnCancellable { [weak self, weak session] in
+            do {
+                let (members, follows) = try await reader.read { snapshot throws(StoreFailure) in
+                    let members = cleared && group.members.count > 1 ? try inbox.clearedMembers(of: group, in: snapshot) : []
+                    let follows: Bool?
+                    if case .message(let room, _, .some(let root)) = group.open {
+                        follows = try ActivityPreferences.follows(root, in: room, by: user, snapshot: snapshot)
+                    } else {
+                        follows = nil
+                    }
+                    return (members, follows)
+                }.value
+                guard let self, session?.ui.isLive == true, !Task.isCancelled,
+                    self.query.cleared == cleared, self.group(id) == group
+                else { return }
+                self.presentRowMenu(group, cleared: cleared, members: members, follows: follows)
+            } catch {
+                if !Task.isCancelled { self?.reportFailure() }
+            }
+        }
+    }
+
+    /// Closes the menu and cancels its reader when the visible group, query or account changes.
+    private func dismissRowMenu() {
+        rowMenuRead?.cancel()
+        rowMenuRead = nil
+        rowMenu?.close(.cancelled)
+        rowMenu = nil
+        rowMenuGroup = nil
+    }
+
+    /// Retains the exact group selected before reading its individual restore and follow actions.
+    private func presentRowMenu(_ group: ActivityGroup, cleared: Bool, members: [(String, ActivityPreview)], follows: Bool?) {
         let menu = NSMenu()
-        let mark = group.unread > 0 ? L10n.activityInboxMarkRead() : L10n.activityInboxMarkUnread()
-        add(mark, to: menu) { [weak self] in self?.submit(group.unread > 0 ? .read : .unread, ids: Set(group.members)) }
-        add(query.cleared ? L10n.activityInboxRestore() : L10n.activityInboxClear(), to: menu) { [weak self] in
-            guard let self else { return }
-            self.submit(self.query.cleared ? .restore : .clear, ids: Set(group.members))
+        if cleared {
+            addRestore(group, members: members, to: menu)
+        } else {
+            let mark = group.unread > 0 ? L10n.activityInboxMarkRead() : L10n.activityInboxMarkUnread()
+            add(mark, to: menu) { [weak self] in self?.submit(group.unread > 0 ? .read : .unread, ids: Set(group.members)) }
+            add(L10n.activityInboxClear(), to: menu) { [weak self] in self?.submit(.clear, ids: Set(group.members)) }
         }
         add(L10n.activityInboxOpenHome(), to: menu) { [weak self] in self?.openTarget(group, true) }
-        menu.popUp(positioning: nil, at: .zero, in: feed.sourceAnchor(for: id))
+        if let follows, case .message(let room, _, .some(let root)) = group.open {
+            add(follows ? L10n.activityInboxUnfollowThread() : L10n.activityInboxFollowThread(), to: menu) { [weak self] in
+                self?.setFollow(!follows, root: root, room: room)
+            }
+        }
+        rowMenu = MenuCard.show(menu, from: feed.sourceAnchor(for: group.id)) { [weak self] _ in
+            self?.rowMenu = nil
+            self?.rowMenuGroup = nil
+        }
+        if rowMenu != nil { rowMenuGroup = group }
+    }
+
+    /// A group can be restored at once or one occurrence at a time, using each member's current accessible preview.
+    private func addRestore(_ group: ActivityGroup, members: [(String, ActivityPreview)], to menu: NSMenu) {
+        guard members.count > 1 else {
+            add(L10n.activityInboxRestore(), to: menu) { [weak self] in self?.submit(.restore, ids: Set(group.members)) }
+            return
+        }
+        let restore = NSMenuItem(title: L10n.activityInboxRestore(), action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        add(L10n.activityInboxAll(), to: submenu) { [weak self] in self?.submit(.restore, ids: Set(group.members)) }
+        submenu.addItem(.separator())
+        for (id, preview) in members {
+            let text = ActivityFeedCopy.snippet(preview.message).replacingOccurrences(of: "\n", with: " ")
+            let time = Date(timeIntervalSince1970: Double(preview.time.milliseconds) / 1000)
+            let title = text.isEmpty ? time.formatted(date: .abbreviated, time: .standard) : String(text.prefix(80))
+            add(title, to: submenu) { [weak self] in self?.submit(.restore, ids: [id]) }
+        }
+        restore.submenu = submenu
+        menu.addItem(restore)
+    }
+
+    /// Writes the explicit choice locally before a subsequent reply is classified.
+    private func setFollow(_ follows: Bool, root: EventId, room: RoomId) {
+        guard let session else { return }
+        let owner = session.surface.owner
+        session.ui.spawn { [weak self] _ in
+            do {
+                try await owner.write { txn throws(StoreFailure) in
+                    try ActivityPreferences.setFollow(follows ? .followed : .off, root: root, room: room, in: &txn)
+                }
+            } catch {
+                self?.reportFailure()
+            }
+        }
     }
 
     private func add(_ title: String, to menu: NSMenu, selected: Bool = false, action: @escaping () -> Void) {

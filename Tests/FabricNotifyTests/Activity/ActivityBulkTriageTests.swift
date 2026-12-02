@@ -8,6 +8,50 @@ import Testing
 /// An arriving notification cannot enter a previously frozen bulk command even when it matches the same view.
 @Suite(.scratchDirectory)
 struct ActivityBulkTriageTests {
+    @Test func restoringOneClearedReplyLeavesOtherMembersReadAndANewReplyUnread() async throws {
+        // Arrange
+        let owner = try await LedgerFixture.make(projectsActivity: true)
+        let room = try RoomId("!activity-thread:example.org")
+        let member = try UserId("@writer:example.org")
+        let inbox = ActivityInbox(
+            account: LedgerFixture.account, user: LedgerFixture.me, plaintext: owner.plaintext,
+            vocabulary: .init(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"))
+        try await owner.createRoom(room, members: [member])
+        let root = TestEvent.text("$thread", from: LedgerFixture.me, "Release checklist")
+        let first = TestEvent.text("$first", from: member, "Item one", thread: root.id)
+        let second = TestEvent.text("$second", from: member, "Item two", thread: root.id)
+        try await owner.sync(room, [root, first, second], origin: LedgerOrigins.live())
+        let initial = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+        let group = try #require(initial.groups.first)
+        let captured = Set(group.members)
+        let late = TestEvent.text("$latest", from: member, "Item three", thread: root.id)
+        var history = ActivityQuery()
+        history.cleared = true
+        let archived = history
+
+        // Act
+        try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
+            try ActivityAttentionHandler.apply(.init(.clear, ids: captured), in: &txn)
+        }
+        try await owner.sync(room, [late], origin: LedgerOrigins.live(since: "another-reply"))
+        try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
+            try ActivityAttentionHandler.apply(.init(.restore, ids: [first.id.rawValue]), in: &txn)
+        }
+        let active = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+        let cleared = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(archived, in: snapshot) }
+
+        // Assert
+        #expect(captured == [first.id.rawValue, second.id.rawValue])
+        #expect(active.groups.map(\.id) == [group.id])
+        #expect(active.groups.flatMap(\.members) == [late.id.rawValue, first.id.rawValue])
+        #expect(active.groups.first?.open == .message(room, late.id, thread: root.id))
+        #expect(active.groups.first?.unread == 1 && active.badge == .count(1))
+        #expect(cleared.groups.map(\.id) == [group.id])
+        #expect(cleared.groups.flatMap(\.members) == [second.id.rawValue])
+        #expect(cleared.groups.first?.unread == 0)
+        await owner.release()
+    }
+
     @Test func a4567RowClearPreservesTheNewMentionAcrossReopen() async throws {
         // Arrange
         let owner = try await LedgerFixture.make(projectsActivity: true)

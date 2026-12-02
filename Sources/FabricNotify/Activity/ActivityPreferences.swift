@@ -1,5 +1,6 @@
 package import FabricCore
 package import FabricStore
+internal import FabricSync
 
 /// A local source preference. Each write changes one field so two pending switches can't replace each other.
 package enum ActivitySourcePreference: String, Sendable, CaseIterable, Equatable {
@@ -45,13 +46,25 @@ package enum ActivityPreferences {
             effect: .changes([.activityInbox: [.room(room)]]))
     }
 
-    package static func follow(
-        _ root: EventId, in room: RoomId, snapshot: borrowing ReadTransaction
-    ) throws(StoreFailure) -> ActivityPost.ThreadFollow {
+    /// Resolves the current inherited or explicit choice for a visible root on this account.
+    package static func follows(
+        _ root: EventId, in room: RoomId, by user: UserId, snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> Bool? {
         guard case .interned(let reference) = try snapshot.lookup(root), case .interned(let nid) = try snapshot.lookup(room),
-            reference.container == nid
-        else { return .inherit }
-        return try snapshot.query(ActivityThreadRead(), Parameters(nid, reference.nid)).first?.follow ?? .inherit
+            reference.container == nid, case .known(let meta) = try RoomMetaStore.presence(of: nid, in: snapshot), meta.ownMembership == .joined,
+            let event = try snapshot.query(StoredEventQuery.byNid, reference.nid).first, event.redaction != .redacted
+        else { return nil }
+        let state = try snapshot.query(ActivityThreadRead(), Parameters(nid, reference.nid)).first
+        switch state?.follow ?? .inherit {
+        case .followed: return true
+        case .off: return false
+        case .inherit:
+            if state?.participation != nil { return true }
+            if case .interned(let own) = try snapshot.lookup(user), own == event.sender { return true }
+            if try snapshot.query(ActivityRoomInterestRead(), nid).first?.everyThread == true { return true }
+            guard try EventReads.isDirect(room: nid, in: snapshot) else { return false }
+            return try RoomPushFacts.joinedCount(room: nid, coverage: meta.memberCoverage, in: snapshot) == .known(2)
+        }
     }
 
     package static func setFollow(

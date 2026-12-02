@@ -186,6 +186,39 @@ struct ActivityInboxTests {
         await reopened.release()
     }
 
+    /// A saved badge counts all eligible members in its own scope and stays independent of the feed search.
+    @Test func savedBadgeUsesItsBaselineAndKeepsQuietThreadDots() async throws {
+        // Arrange
+        let owner = try await LedgerFixture.make(projectsActivity: true)
+        let inbox = self.inbox(owner)
+        let other = try RoomId("!other:example.org")
+        try await owner.createRooms([Self.release, other], members: [Self.ben])
+        let owned = TestEvent.text("$badge-root", from: LedgerFixture.me, "Status")
+        let replies = [TestEvent.text("$badge-a", from: Self.ben, "One", thread: owned.id),
+                       TestEvent.text("$badge-b", from: Self.ben, "Two", thread: owned.id)]
+        let mention = TestEvent.text("$badge-mention", from: Self.ben, "Three", mentions: [LedgerFixture.me])
+        try await owner.sync(Self.release, [owned] + replies, origin: LedgerOrigins.live())
+        try await owner.sync(other, [mention], origin: LedgerOrigins.live())
+        var definition = ActivityQuery()
+        definition.rooms = [Self.release]
+        let scoped = ActivitySavedView(id: "status", title: UserText("Status"), query: definition)
+        definition.cleared = true
+        let archived = ActivitySavedView(id: "archived", title: UserText("Archived"), query: definition)
+        let saved = [scoped, archived]
+
+        // Act
+        let before = try await owner.read { snapshot throws(StoreFailure) in try inbox.badges(for: saved, in: snapshot) }
+        try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
+            try ActivityPreferences.set(.countThreadReplies, to: false, in: &txn)
+        }
+        let after = try await owner.read { snapshot throws(StoreFailure) in try inbox.badges(for: saved, in: snapshot) }
+
+        // Assert
+        #expect(before == [scoped.id: .count(2)])
+        #expect(after == [scoped.id: .dot])
+        await owner.release()
+    }
+
     /// An invitation disappears from counts and selections when the account blocks invitations.
     @Test func blockingInvitationsRetractsFeedAndBadgeTogether() async throws {
         // Arrange

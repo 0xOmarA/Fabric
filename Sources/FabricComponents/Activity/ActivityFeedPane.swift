@@ -11,8 +11,8 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
     package var sortAnchor: NSView { sort }
 
     private let heading = NSTextField(labelWithString: "Activity")
-    private let settings = ActivitySettingsButton(frame: .zero)
-    private let addView = NSButton(title: "", target: nil, action: nil)
+    private let settings = ActivityHeaderButton(frame: .zero)
+    private let addView = ActivityHeaderButton(frame: .zero)
     private let viewOverflow = NSButton(title: "", target: nil, action: nil)
     private let tabs: TabStripView
     private let tabScroll = NSScrollView()
@@ -81,6 +81,8 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
         settings.reach = .local
         settings.setAccessibilityIdentifier("activity-settings")
         icon(settings, "gearshape", "Activity settings", #selector(openSettings))
+        addView.reach = .local
+        addView.setAccessibilityIdentifier("activity-manage-views")
         icon(addView, "plus", "Add or manage Activity views", #selector(createView))
         icon(viewOverflow, "chevron.down", "All Activity views", #selector(showViews))
     }
@@ -498,8 +500,9 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
     }
 }
 
-/// VoiceOver uses the same Preferences action as the visible gear.
-private final class ActivitySettingsButton: ActionButtonView {
+/// VoiceOver reaches the same header action as a pointer click.
+private final class ActivityHeaderButton: ActionButtonView {
+    /// The button reports whether its target handled the action.
     override func accessibilityPerformPress() -> Bool {
         isEnabled && sendAction(action, to: target)
     }
