@@ -164,6 +164,9 @@ package final class DetailsMembersView: DetailsMembersSurface {
             return
         }
         let old = rows
+        let previousIndex = table.selectedRow
+        let selected = old.indices.contains(previousIndex) ? DetailsMemberListSlot(old[previousIndex]) : nil
+        let wasVisible = selected != nil && table.visibleRect.intersects(table.rect(ofRow: previousIndex))
         rows = next
         (table as? MemberPressTable)?.checkHeldMember()
         if Self.sameSlots(old, next) {
@@ -197,6 +200,14 @@ package final class DetailsMembersView: DetailsMembersSurface {
         } else {
             hoveredRow = nil
             table.reloadData()
+        }
+        if let selected {
+            if let row = next.firstIndex(where: { DetailsMemberListSlot($0) == selected }) {
+                table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+                if wasVisible { table.scrollRowToVisible(row) }
+            } else {
+                table.deselectAll(nil)
+            }
         }
         if let pointer {
             hover(at: pointer)

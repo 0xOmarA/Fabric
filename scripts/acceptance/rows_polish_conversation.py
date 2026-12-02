@@ -82,7 +82,7 @@ def inspect_source(t):
         return area, bar, float(bar["value"])
     def copy(where):
         before = app.find(role="AXButton", exact="Copy Original") or app.find(role="AXButton", exact="Copied")
-        app.press(f"path={before['path']}")
+        app.press(f"path={before['path']}")  # not a message: Copy Original in the inspector
         after = app.wait_for("the local copy confirmation", 8, role="AXButton", exact="Copied")
         t.check(before["frame"] == after["frame"], f"the copy button kept its frame in {where}")
         capture(app, f"source-{where.lower()}-copied")
@@ -361,3 +361,55 @@ def draft_place(t):
     choose("Garden")
     t.wait("the restarted process restored the same text, selection and reading line", same, 15)
     capture(app, "draft-after-relaunch")
+
+
+@kit.row("UX76", "A selected member remains in view after renaming; each member speaks their own presence once", unlocked=True)
+def reading_members(t):
+    from rows_b23 import show_details, press_tab
+    names = [f"Gardener {n:02d}" for n in range(28)]
+    app, alice, room, people = open_garden(t, people=names)
+    for person, presence in zip(people, ("online", "offline")):
+        person.call("PUT", f"/_matrix/client/v3/presence/{matrix.quote(person.user_id)}/status", {"presence": presence})
+    show_details(t, app, "Garden")
+    press_tab(t, app, "Members")
+    def find(person):
+        return next((n for n in app.tree(32) if n["role"] == "AXCell" and person in kit.name_of(n)), None)
+    target = names[10]
+    cell = t.wait("the fourth gardener", lambda: find(target), 15)
+    app.select("path=" + cell["path"])
+    def active(person):
+        node = find(person)
+        if not node: return None
+        table = next(n for n in app.tree(32) if n["role"] == "AXTable" and node["path"].startswith(n["path"] + "/"))
+        index = int(node["path"][len(table["path"])+1:].split("/")[0])
+        selected = app.drawn("role=AXTable;label=" + kit.name_of(table), "selected member")["selectedRows"]
+        scroll = next(n for n in app.tree(32) if n["role"] == "AXScrollArea" and table["path"].startswith(n["path"] + "/"))
+        _, top, _, height = scroll["frame"]
+        return index if index in selected and top <= node["frame"][1] < top + height else None
+    before = t.wait("a selected visible gardener", lambda: active(target), 10)
+    capture(app, "member-before-remote-rename")
+    new_name = "Zinnia, previously Gardener 10"
+    person = people[10]
+    person.call("PUT", f"/_matrix/client/v3/profile/{matrix.quote(person.user_id)}/displayname", {"displayname": new_name})
+    t.wait("the remote name arrived and retained selection", lambda: active(new_name), 15)
+    # The member list sorts by canonical ID within a role. A departure ahead of the rename changes its index.
+    people[0].call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/leave", {})
+    t.wait("the renamed member still selected and visible at their new index", lambda: (i := active(new_name)) and i != before, 20)
+    capture(app, "member-after-remote-rename")
+    # Bring the first names back into the viewport to inspect the three presence presentations.
+    from rows_b9_b19 import set_presence
+    set_presence(people[11], "online")
+    set_presence(people[12], "offline")
+    # Invitations have no subscribed presence. Their canonical identities remain named.
+    unknown = "@new-gardener:localhost"
+    alice.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/invite", {"user_id": unknown})
+    first = t.wait("the first remaining gardener", lambda: find(names[11]), 10)
+    app.select("path=" + first["path"])
+    for name, status in ((names[11], "online"), (names[12], "offline"), (unknown, None)):
+        node = t.wait("the member's presence", lambda: (n := find(name)) and (status is None or status in kit.name_of(n).lower()) and n, 12)
+        label = kit.name_of(node)
+        t.check((label.lower().count(status) == 1) if status else all(s not in label.lower() for s in ("online", "offline")), "member row: " + label)
+        dots = [n for n in app.tree(32) if n["path"].startswith(node["path"] + "/") and n["role"] == "AXImage" and
+                any(s in kit.name_of(n).lower() for s in ("online", "offline", "presence"))]
+        t.check(not dots, "the presence indicator adds no accessibility stop")
+    capture(app, "member-list-presence")

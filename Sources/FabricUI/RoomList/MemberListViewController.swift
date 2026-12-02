@@ -89,10 +89,21 @@ package final class MemberListViewController: NSViewController, FrameClient {
         }
         let diff = ListDiffer.diff(from: displayed, to: items)
         let plan = TableUpdatePlan(from: displayed.map(\.id), to: items.map(\.id), diff: diff)
+        let selectedIndex = table.selectedRow
+        let selected = displayed.indices.contains(selectedIndex) ? displayed[selectedIndex].id : nil
+        let wasVisible = selected != nil && table.visibleRect.intersects(table.rect(ofRow: selectedIndex))
         displayed = items
         table.beginUpdates()
         plan.apply(to: table)
         table.endUpdates()
+        if let selected {
+            if let index = items.firstIndex(where: { $0.id == selected }) {
+                table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+                if wasVisible { table.scrollRowToVisible(index) }
+            } else {
+                table.deselectAll(nil)
+            }
+        }
         table.reloadData(forRowIndexes: IndexSet(plan.updates), columnIndexes: IndexSet(integer: 0))
     }
 

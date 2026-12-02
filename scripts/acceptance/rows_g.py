@@ -90,6 +90,30 @@ def g1(t: Row) -> None:
             f"aiortc connected to Fabric's call and heard {heard[0]['frames']} audio frames of Fabric's synthetic tone; "
             f"it received {stats['inbound_packets']['audio']} and sent {stats['outbound_packets']['audio']} audio packets")
     app.wait_for("the call window's Leave Call", 15, role="AXButton", label="hangUp")
+    from rows_activity_inbox import capture
+    original = t.room_name
+    hangup = app.find(role="AXButton", label="hangUp")
+    call_window = hangup["path"].split("/")[0] + "/"
+    close = next(n for n in app.tree(30) if n["path"].startswith(call_window) and n.get("subrole") == "AXCloseButton")
+    app.press("path=" + close["path"])
+    side = "Greenhouse repairs"
+    alice.create_room(side)
+    steps.wait_listed(t, app, side)
+    app.select("role=AXCell;label=" + side)
+    steps.wait_open(t, app, side)
+    back = app.wait_for("the docked active call", 12, role="AXButton", label="callCapsule.showWindow")
+    help_text = back.get("help", "")
+    if not help_text:
+        import json
+        audit = [json.loads(line) for line in app.ax("audit", backend=backends.OUTSIDE).stdout.splitlines() if line.startswith("{")]
+        help_text = next((n.get("help", "") for n in audit if n.get("identifier") == "callCapsule.showWindow"), "")
+    t.check((original in help_text or "bob" in help_text.lower()) and side not in help_text,
+            f"the return control identifies the original call: {help_text}")
+    app.ax("focus", "path=" + back["path"])
+    capture(app, "active-call-in-another-room")
+    app.press("id=callCapsule.showWindow")
+    app.wait_for("the original call window reopens", 8, role="AXButton", label="hangUp")
+    capture(app, "returned-to-call", window_of="id=hangUp")
     app.press("role=AXButton;id=hangUp")
     ended = callpeer.wait_phase(t, peer, "ended", 15, call_id)
     hangups = [e for e in callpeer.call_events(bob, room, "hangup") if e["content"].get("call_id") == call_id]
@@ -104,6 +128,8 @@ def g1(t: Row) -> None:
             f"sample {first[1]} (above zero: decoded sound, not silence)")
 
     # Received: aiortc calls, Join in the conversation header answers, aiortc hangs up. (The ring's notification is G6.)
+    app.select("role=AXCell;label=" + original)
+    steps.wait_open(t, app, original)
     placed = peer.send("call", {"room": room, "video": False, "invitee": alice.user_id})
     incoming = placed["call_id"]
     app.wait_for("the header's Join", 15, role="AXButton", exact="Join")

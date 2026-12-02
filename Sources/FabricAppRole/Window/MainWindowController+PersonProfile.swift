@@ -737,7 +737,7 @@ extension MainWindowController {
                     switch presenceMark(of: report, guest: guest) {
                     case .online?: .online
                     case .away?: .away
-                    case nil: nil
+                    case nil: report.state == "offline" ? .offline(L10n.profileMenuOffline()) : nil
                     }
                 return DetailsMemberPresence(presence: presence, status: report.statusMessage)
             }

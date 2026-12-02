@@ -40,7 +40,6 @@ package final class CallCapsuleView: DockedCallBar {
         showWindowButton.action = #selector(showCallWindow)
         showWindowButton.identifier = NSUserInterfaceItemIdentifier("callCapsule.showWindow")
         showWindowButton.image = CallGlyph.popOut(side: DockedCallMetrics.popOutGlyph, label: CallStrings.showCallWindow)
-        showWindowButton.toolTip = CallStrings.showCallWindow
         showWindowButton.setVoiceOverLabel(CallStrings.showCallWindow)
         show(name: name, face: face, duration: duration)
     }
@@ -50,6 +49,8 @@ package final class CallCapsuleView: DockedCallBar {
 
     /// Refreshes the title and duration announcement for the current call.
     package func show(name: UserText, face: AvatarContent, duration: String) {
+        showWindowButton.toolTip = CallStrings.showCallWindow + " · " + CallStrings.windowTitle(with: name)
+        showWindowButton.setAccessibilityHelp(showWindowButton.toolTip)
         showTitle(CallStrings.windowTitle(with: name), spoken: "\(CallStrings.inCallLabel(name)), \(duration)")
     }
 
