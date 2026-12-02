@@ -263,7 +263,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
     }
 
     private var accessoryWidth: CGFloat {
-        timestamp.intrinsicContentSize.width + stateLabel.intrinsicContentSize.width + 14 + 3 * Self.actionWidth
+        timestamp.intrinsicContentSize.width + stateLabel.intrinsicContentSize.width + 24 + 3 * Self.actionWidth
     }
 
     private func layoutAccessories(start: CGFloat, end: CGFloat, y: CGFloat, line: CGFloat, trailingTime: Bool) {

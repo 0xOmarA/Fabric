@@ -2,13 +2,14 @@ package import AppKit
 internal import FabricCore
 
 /// A native table keeps Activity scroll, keyboard and accessible row navigation independent of source detail.
-package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
+package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
     package var onAction: (ActivityFeedAction) -> Void = { _ in }
     package var keyboardTarget: NSView { table }
     package var filterAnchor: NSView { filters }
     package var addViewAnchor: NSView { addView }
     package var settingsAnchor: NSView { settings }
     package var sortAnchor: NSView { sort }
+    package var surfaceFill: NSColor { style.surface }
 
     private let heading = NSTextField(labelWithString: "Activity")
     private let settings = ActivityIconButton(frame: .zero)
