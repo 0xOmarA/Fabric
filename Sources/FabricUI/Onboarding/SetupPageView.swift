@@ -699,6 +699,7 @@ package final class SetupPageView: SetupPageLayoutView {
                 hostWindow.makeFirstResponder(view)
             }
             view.currentEditor()?.selectAll(nil)
+            revealRefusal(for: id)
         } else if let edited, let view = field(edited.id), view.isEnabled {
             if view.currentEditor() == nil {
                 hostWindow.makeFirstResponder(view)
@@ -709,6 +710,13 @@ package final class SetupPageView: SetupPageLayoutView {
         } else if nowhere, let target = initialFocus {
             hostWindow.makeFirstResponder(target)
         }
+    }
+
+    /// Keeps a refused credential's label, field and explanation visible above the pinned footer.
+    private func revealRefusal(for id: SetupFieldID) {
+        guard let box = boxes[id], let index = rows.firstIndex(where: { $0.views.contains(box) }) else { return }
+        let explanation = rows.dropFirst(index + 1).prefix(while: { !$0.kind.isInput }).first { $0.kind == .fieldLine }
+        reveal(box, including: rows[index].views + (explanation?.views ?? []))
     }
 
     /// After a same-page removal, hands focus to the next available control, or the last one if nothing follows.

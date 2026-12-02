@@ -337,11 +337,14 @@ open class SetupPageLayoutView: NSView {
         }
     }
 
-    /// Scrolls the field or next action fully into view if it belongs to the scrolling column.
-    package func reveal(_ view: NSView) {
-        if viewport != nil, view.isDescendant(of: contentColumn) {
-            view.scrollToVisible(view.bounds)
+    /// Scrolls the field or action into view together with any related views in the column.
+    package func reveal(_ view: NSView, including related: [NSView] = []) {
+        guard viewport != nil, view.isDescendant(of: contentColumn) else { return }
+        var visible = view.convert(view.bounds, to: contentColumn)
+        for neighbour in related where neighbour.isDescendant(of: contentColumn) {
+            visible = visible.union(neighbour.convert(neighbour.bounds, to: contentColumn))
         }
+        contentColumn.scrollToVisible(visible)
     }
 
     /// Returns an overflowing page to the start of its column.
