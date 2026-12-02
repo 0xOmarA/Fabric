@@ -37,7 +37,7 @@ struct MediaReservationTests {
     ]
 
     /// Model part of C93: every malformed `info` decodes without failing the message, reserves a box within
-    /// 48...400 × 48...320 pt with an aspect within 1:4 ... 4:1 (the 320 × 240 fallback when the declaration
+    /// 48...400 × 48...320 pt with the picture fitted inside (the 320 × 240 fallback when the declaration
     /// is unusable), asks only for integer thumbnail buckets, and a decode corrects the box at most once, so
     /// the anchored timeline never moves twice for one image.
     @Test func malformedMediaInfoCorpusRendersWithoutCrashAndKeepsAnchor() throws {
@@ -72,7 +72,7 @@ struct MediaReservationTests {
         // Assert
         #expect(contents.allSatisfy { if case .image = $0.kind { true } else { false } })
         #expect(boxes.allSatisfy { (48...400).contains($0.width) && (48...320).contains($0.height) })
-        #expect(boxes.allSatisfy { Double($0.width) / Double($0.height) <= 4 && Double($0.height) / Double($0.width) <= 4 })
+        #expect(boxes.allSatisfy { $0.pictureWidth <= $0.width && $0.pictureHeight <= $0.height })
         #expect(zip(declared, boxes).allSatisfy { declared, box in
             if case .valid = declared { true } else { box == MediaReservation.fallback }
         })
@@ -110,8 +110,8 @@ struct MediaReservationTests {
         #expect(photoBox == DisplayBox(width: 400, height: 300, pictureWidth: 400, pictureHeight: 300))
     }
 
-    /// A declaration that matches the decoded image keeps the reservation; a panorama letterboxes at 4:1.
-    @Test func matchingDeclarationKeepsBoxAndPanoramaLetterboxes() throws {
+    /// A declaration that matches the decoded image keeps the reservation; a panorama reserves only its fitted height and the minimum target.
+    @Test func matchingDeclarationKeepsBoxAndPanoramaReservesItsFittedHeight() throws {
         // Arrange
         let photo = try PixelSize(width: 4_000, height: 3_000)
         let panorama = try PixelSize(width: 12_000, height: 1_000)
@@ -125,7 +125,7 @@ struct MediaReservationTests {
         #expect(photoBox.width == 400)
         #expect(photoBox.height == 300)
         #expect(panoramaBox.width == 400)
-        #expect(panoramaBox.height == 100)
+        #expect(panoramaBox.height == 48 && panoramaBox.pictureHeight == 33)
         #expect(photoCorrection == .keep)
     }
 }

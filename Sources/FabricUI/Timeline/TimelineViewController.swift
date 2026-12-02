@@ -52,6 +52,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
     private var liveScrollObservations: [NotificationObservation] = []
     /// Whether the person is scrolling the list now (a live scroll: a gesture, the wheel, the scroller).
     package internal(set) var isLiveScrolling = false
+    /// The viewport origin when a wheel or drag gesture first moved the transcript.
+    private var dateScrollOrigin: CGFloat?
+    /// Stays set through momentum and closely spaced wheel events.
+    private var showsScrollDate = false
+    /// Releases the floating date once browsing has settled.
+    private var dateRest: ModelTask?
     /// The table.
     package let table = TimelineTableView()
     /// The "New below" jump pill [C62]: W14.1's glass capsule with the count of messages that arrived below a list
@@ -517,7 +523,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
         scrollView.verticalScroller = scroller
         scrollView.autohidesScrollers = true
         if let personal = scrollView as? TimelineScrollView {
-            personal.personScrolled = { [weak self] in self?.showScrollerForPerson() }
+            personal.personScrolled = { [weak self] in
+                self?.showScrollerForPerson()
+                self?.beginDateScroll()
+                if self?.isLiveScrolling == false { self?.finishDateScrollAfterRest() }
+            }
             personal.pointerOnStrip = { [weak self] inside in
                 guard let self else {
                     return
@@ -619,15 +629,17 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
     }
 
-    /// A live scroll started or ended: while it runs the sticky date pill floats over the rows, as Slack's does; once it
-    /// ends the pill is placed again, at rest.
+    /// Starts tracking the distance of a scroll gesture and gives its momentum time to settle before hiding the date.
     private func liveScrollChanged(scrolling: Bool) {
         isLiveScrolling = scrolling
         if scrolling {
+            beginDateScroll()
             placedAt = nil
             finishInlineEditHeight()
             model?.keepOpeningPosition()
             loopAlarm.personActed()
+        } else {
+            finishDateScrollAfterRest()
         }
         placeUnreadLandingCover()
         placeStickyDate()
@@ -1700,6 +1712,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// The clip view scrolled: visibility, history, preparation and media follow the viewport, and the sticky date pill.
     private func scrolled() {
+        updateDateScroll(in: scrollView.contentView.documentVisibleRect)
         if isPinnedToLiveEdge {
             hideJumpPill()
         }
@@ -1754,16 +1767,14 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// A changed conversation releases the old pill, its action and its clock.
     private func resetStickyDate() {
+        dateRest?.cancel()
+        dateRest = nil
+        dateScrollOrigin = nil
+        showsScrollDate = false
         stickyDate.show(.hidden)
     }
 
-    /// Places the sticky date pill for the topmost visible day, or hides it (DESIGN C45): it looks back from the first
-    /// visible row to that day's divider and on to the next day's, so the work is the day's rows, never the list's. The
-    /// divider's own row hides its pill while the sticky one shows its day. As Slack's, the pill floats over the rows
-    /// while they scroll under it; at rest it never covers text: where it would lie over a visible row's words, it does
-    /// not show. Every change is whole in the frame in which it happens (DECISIONS "Motion": no fade, no linger that
-    /// takes the pill away later), and a divider's own pill that the list's top edge cuts does not show either, so the top
-    /// of the list never shows part of a date (the owner's report of 2026-11-24: "the dates just jump around").
+    /// A floating date accompanies deliberate travel through history. Inline day separators remain available at rest.
     func placeStickyDate() {
         guard isViewLoaded else {
             return
@@ -1788,9 +1799,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         {
             let label = DayDividerLabel.text(of: separator, today: rowContext.today, locale: rowContext.locale)
             let pill = stickyDate.measure(label: label, top: placed.top)
-            let pillInTable = table.convert(pill.frame, from: stickyDate)
-            let shows = isLiveScrolling || !visibleTextFrames(near: pillInTable).contains { $0.intersects(pillInTable) }
-            if shows {
+            if showsScrollDate {
                 showStickyDate(pill)
             } else {
                 stickyDate.show(.hidden)
@@ -2286,6 +2295,37 @@ package enum ThreadRootAnchor: Sendable {
         switch self {
         case .repliesLine: .bottom
         case .top: .top
+        }
+    }
+}
+
+extension TimelineViewController {
+    /// Reveal the browsing date after the first substantial movement of a gesture.
+    private func updateDateScroll(in viewport: CGRect) {
+        guard let dateScrollOrigin, !showsScrollDate else { return }
+        showsScrollDate = abs(viewport.minY - dateScrollOrigin) >= min(96, max(32, viewport.height / 3))
+    }
+
+    /// Touch and momentum share one browsing session, including short pauses between wheel events.
+    private func beginDateScroll() {
+        dateRest?.cancel()
+        dateRest = nil
+        if dateScrollOrigin == nil { dateScrollOrigin = scrollView.contentView.documentVisibleRect.minY }
+    }
+
+    /// Keeps the current date in place across a brief pause in scrolling.
+    private func finishDateScrollAfterRest() {
+        guard dateScrollOrigin != nil else { return }
+        dateRest?.cancel()
+        let clock = OpenedClock.continuous(of: environment.animationTime ?? .system)
+        dateRest = tasks.spawnCancellable { [weak self] in
+            do throws(CancellationError) {
+                try await clock.sleep(for: .milliseconds(900))
+            } catch { return }
+            self?.dateScrollOrigin = nil
+            self?.showsScrollDate = false
+            self?.dateRest = nil
+            self?.placeStickyDate()
         }
     }
 }

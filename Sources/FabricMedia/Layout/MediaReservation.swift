@@ -4,8 +4,7 @@ package import FabricProtocol
 /// The space a media item reserves before its bytes exist, from the event's declared size only (ES 1.5.5,
 /// C93), and the one correction a decode may cause.
 ///
-/// The declared size is fitted into 400 × 320 pt without enlarging, with its aspect ratio clamped to
-/// 1:4 ... 4:1 (extreme panoramas letterbox), and the box is at least 48 pt on each side while the picture keeps its own
+/// The declared size is fitted into 400 × 320 pt without enlarging, at its original aspect ratio, and the box is at least 48 pt on each side while the picture keeps its own
 /// size inside it (`DisplayBox.pictureWidth` and `pictureHeight`: a 20 × 16 picture is drawn at 20 × 16 in a 48 × 48
 /// box, never enlarged, DESIGN C42); an `invalid` or `absent`
 /// declaration reserves 320 × 240 pt. When the decoded image's box differs in aspect from the reservation by
@@ -24,8 +23,6 @@ package enum MediaReservation {
     package static let fallback = DisplayBox(width: 320, height: 240)
     /// The smallest side.
     package static let smallestSide = 48
-    /// The most extreme aspect ratio kept (width to height or height to width).
-    package static let extremeAspect = 4.0
     /// The aspect difference above which a decode corrects the reservation.
     package static let correctionThreshold = 0.02
 
@@ -41,11 +38,9 @@ package enum MediaReservation {
     package static func box(for size: PixelSize) -> DisplayBox {
         let width = Double(size.width)
         let height = Double(size.height)
-        let clampedWidth = max(width, height / extremeAspect)
-        let clampedHeight = max(height, width / extremeAspect)
-        let scale = min(Double(largest.width) / clampedWidth, Double(largest.height) / clampedHeight, 1)
-        let pictureWidth = max(Int((clampedWidth * scale).rounded()), 1)
-        let pictureHeight = max(Int((clampedHeight * scale).rounded()), 1)
+        let scale = min(Double(largest.width) / width, Double(largest.height) / height, 1)
+        let pictureWidth = max(Int((width * scale).rounded()), 1)
+        let pictureHeight = max(Int((height * scale).rounded()), 1)
         return DisplayBox(
             width: max(pictureWidth, smallestSide), height: max(pictureHeight, smallestSide), pictureWidth: pictureWidth,
             pictureHeight: pictureHeight)

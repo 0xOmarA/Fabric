@@ -86,6 +86,7 @@ struct TimelineTableTests {
         }
 
         // Act
+        NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroll)
         let stuck = scrolled(to: timeline.table.rect(ofRow: second).minY + 5)
         let earlier = scrolled(to: timeline.table.rect(ofRow: second).minY - 40)
         _ = scrolled(to: timeline.table.rect(ofRow: second).minY + 5)
@@ -182,13 +183,26 @@ struct TimelineTableTests {
         timeline.scrollView.reflectScrolledClipView(timeline.scrollView.contentView)
         window.layout()
         let atRest = shown()
-        let scrolling = shown(NSScrollView.willStartLiveScrollNotification)
-        let ended = shown(NSScrollView.didEndLiveScrollNotification)
+        let touched = shown(NSScrollView.willStartLiveScrollNotification)
+        let clip = timeline.scrollView.contentView
+        func move(_ distance: CGFloat) {
+            clip.scroll(to: NSPoint(x: 0, y: clip.bounds.minY + distance))
+            timeline.scrollView.reflectScrolledClipView(clip)
+            window.layout()
+        }
+        move(4)
+        let nudged = shown()
+        move(104)
+        let browsing = shown()
+        let paused = shown(NSScrollView.didEndLiveScrollNotification)
+        await timeline.tasks.untilRunning(atMost: 0)
+        let ended = shown()
 
         // Assert
         #expect(line.width > TimelineWindow.size.width / 2)
         #expect(atRest == nil)
-        #expect(scrolling != nil)
+        #expect(touched == nil && nudged == nil)
+        #expect(browsing != nil && paused == browsing)
         #expect(ended == nil)
         window.close()
         await store.release()
