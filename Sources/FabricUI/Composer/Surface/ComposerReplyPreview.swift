@@ -1,7 +1,7 @@
 package import AppKit
 package import FabricCore
 package import FabricPresentation
-internal import FabricRichText
+package import FabricRichText
 internal import FabricStrings
 internal import FabricSync
 
@@ -36,12 +36,12 @@ nonisolated package struct ComposerReplyPreview: Sendable, Equatable {
     package static let waiting = ComposerReplyPreview(sender: nil, quote: L10n.composerReplyWaiting())
 
     /// The preview of a transcript row, or `nil` for a row that is not a message.
-    package init?(item: TimelineItem, thumbnail: CGImage? = nil) {
+    package init?(item: TimelineItem, thumbnail: CGImage? = nil, names: any MentionNameLookup = NoMentionNames()) {
         switch item.content {
         case .message(let message):
             self.init(
                 sender: TimelineText.sender(message.header.senderLabel),
-                quote: Self.oneLine(PlainProjection.text(of: message.document, for: .preview(Self.words), names: NoMentionNames()).revealForDisplay()))
+                quote: Self.oneLine(PlainProjection.text(of: message.document, for: .preview(Self.words), names: names).revealForDisplay()))
         case .media(let media):
             let quote: String =
                 switch media.kind {
@@ -94,6 +94,6 @@ extension TimelineViewController {
     package func composerReplyPreview(to event: EventId) -> ComposerReplyPreview {
         guard let item = TimelineItem.row(.item(.event(event)), in: displayed) else { return .waiting }
         let image = environment.media?.image(for: item.id)
-        return ComposerReplyPreview(item: item, thumbnail: image) ?? .waiting
+        return ComposerReplyPreview(item: item, thumbnail: image, names: environment.textLayout.mentionNames) ?? .waiting
     }
 }

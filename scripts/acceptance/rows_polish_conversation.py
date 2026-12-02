@@ -50,15 +50,16 @@ def typing_sessions(t):
     capture(app, "typing-again-after-a-minute")
 
 
-def message_action(t, app, subject, name):
+def message_action(t, app, subject, name, locate=None):
+    locate = locate or (lambda: message_cell(app, subject))
     def act(query, cell):
         action = next((a for a in cell.get("actions", []) if a.splitlines()[0].removeprefix("Name:").casefold() == name.casefold()), None)
         if action:
             app.ax("action", query, action)
         else:
             app.in_app_menu(query, name, "the transcript message's menu")
-    t.wait(f"the message {subject}", lambda: message_cell(app, subject), 15)
-    kit.act_on_message(app, subject, lambda: message_cell(app, subject), act,
+    t.wait(f"the message {subject}", locate, 15)
+    kit.act_on_message(app, subject, locate, act,
                        gone=f"the source message {subject} must remain in this room")
 
 
@@ -106,3 +107,44 @@ def inspect_source(t):
         mode(name)
         t.check(abs(reading()[2] - positions[name]) < 0.002, f"{name} returned to scroll fraction {positions[name]}")
         capture(app, f"source-{name.lower()}-restored")
+
+
+@kit.row("UX44", "DM previews prefer a reply's own words and reply excerpts use the same names as the transcript", unlocked=True)
+def reply_previews(t):
+    server = t.server()
+    alice, sam = server.register("alice"), server.register("sam")
+    room = sam.create_room("Garden discussion", invite=[alice.user_id], direct=True)
+    alice.join(room)
+    sam.call("PUT", f"/_matrix/client/v3/profile/{matrix.quote(sam.user_id)}/displayname", {"displayname": "Sam Green"})
+    alice.call("PUT", f"/_matrix/client/v3/user/{matrix.quote(alice.user_id)}/account_data/m.direct",
+               {sam.user_id: [room]})
+    original = alice.send_text(room, "First line\nSecond line\nThird line\nFourth line")
+    send(sam, room, {"msgtype": "m.text", "body": "> First line\n> Second line\n> Third line\n> Fourth line\n\nYes",
+                     "format": "org.matrix.custom.html",
+                     "formatted_body": "<blockquote>First line<br>Second line<br>Third line<br>Fourth line</blockquote><p>Yes</p>",
+                     "m.relates_to": {"m.in_reply_to": {"event_id": original}}})
+    app = t.launch(agent=False, attention="attended")
+    steps.sign_in(t, app, server, alice)
+    steps.wait_listed(t, app, "Garden discussion")
+    app.press("role=AXRadioButton;label=DMs")
+    dm = app.wait_for("the latest DM shows its own reply", 20, role="AXCell", label="Yes")
+    t.check("First line" not in kit.name_of(dm), "the quoted original is absent from the direct message preview")
+    capture(app, "dm-reply-authored")
+    app.select(f"path={dm['path']}")
+    steps.wait_open(t, app, "Garden discussion")
+    for user, identity, tag in [(sam.user_id, "Sam Green", "known"), ("@unknown:west.example", "@unknown:west.example", "unknown")]:
+        send(sam, room, {"msgtype": "m.text", "body": user, "format": "org.matrix.custom.html",
+                         "formatted_body": f'<a href="https://matrix.to/#/{user}">{user}</a>', "m.mentions": {"user_ids": [user]}})
+        def mentioned_cell():
+            tree = app.tree(32)
+            link = next((n for n in tree if n["role"] == "AXLink" and identity in kit.name_of(n)), None)
+            if link:
+                return next((n for n in reversed(tree) if n["role"] == "AXCell" and link["path"].startswith(n["path"] + "/")
+                             and any(a.startswith("Name:Reply\n") for a in n.get("actions", []))), None)
+        message_action(t, app, identity, "Reply", locate=mentioned_cell)
+        app.wait_for("the composer replies", 15, role="AXButton", label="Cancel Reply")
+        capture(app, f"reply-mention-{tag}")
+        group = next((kit.name_of(n) for n in app.tree(32) if n["role"] == "AXGroup" and "Replying to" in kit.name_of(n)), "")
+        excerpt = group.partition(": ")[2]
+        t.check(identity in excerpt, f"the composer excerpt names {identity}: {excerpt}")
+        app.press("role=AXButton;label=Cancel Reply")

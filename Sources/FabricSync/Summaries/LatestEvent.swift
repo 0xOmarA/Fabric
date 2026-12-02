@@ -194,14 +194,19 @@ enum LatestPreviewBasis: Sendable {
             guard media.caption != nil || (media.filename.map { $0 != message.body } ?? false) else {
                 return .media
             }
-            return text(RichContent.document(for: message), words: words, names: names)
+            return text(RichContent.document(for: message), words: words, names: names, reply: message.relatesTo?.inReplyTo != nil)
         case .text, .emote, .notice, .location, .serverNotice, .keyVerificationRequest, .unknown:
-            return text(RichContent.document(for: message), words: words, names: names)
+            return text(RichContent.document(for: message), words: words, names: names, reply: message.relatesTo?.inReplyTo != nil)
         }
     }
 
     /// The preview projection of a document, its pills named by `names`; an empty projection has no text to show.
-    private static func text(_ document: RichDocument, words: ProjectionVocabulary, names: any MentionNameLookup) -> SummaryPreview {
+    private static func text(_ document: RichDocument, words: ProjectionVocabulary, names: any MentionNameLookup, reply: Bool = false) -> SummaryPreview {
+        if reply, case .quote? = document.blocks.first {
+            let authored = document.blocks.drop { if case .quote = $0 { true } else { false } }
+            let preview = PlainProjection.text(of: RichDocument(blocks: Array(authored)), for: .preview(words), names: names)
+            if preview != UserText("") { return .text(preview) }
+        }
         let projected = PlainProjection.text(of: document, for: .preview(words), names: names)
         return projected == UserText("") ? .none : .text(projected)
     }
