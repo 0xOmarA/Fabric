@@ -413,3 +413,57 @@ def reading_members(t):
                 any(s in kit.name_of(n).lower() for s in ("online", "offline", "presence"))]
         t.check(not dots, "the presence indicator adds no accessibility stop")
     capture(app, "member-list-presence")
+
+
+@kit.row("UX83", "A remote reaction and receipt preserve a partially typed inline edit and its selection", unlocked=True)
+def editing_through_refresh(t):
+    app, alice, room, (sam,) = open_garden(t, people=("Sam",))
+    original = "The gardening crew meets on Tuesday."
+    event = alice.send_text(room, original)
+    t.wait("the editable message arrives", lambda: message_cell(app, original), 15)
+    field = "role=AXTextArea;label=Edit message"
+    message_action(t, app, original, "Edit")
+    app.wait_for("the inline editor", 15, role="AXTextArea", label="Edit message")
+    editor(app, field, "select", str(original.index("meets")), "5")
+    app.ax("keys", field, "text:gathers", backend=backends.IN_APP)
+    before = original.replace("meets", "gathers")
+    day = before.index("Tuesday")
+    editor(app, field, "select", str(day), "7")
+    capture(app, "inline-edit-before-reaction")
+    send(sam, room, {"m.relates_to": {"rel_type": "m.annotation", "event_id": event, "key": "🌻"}}, "m.reaction")
+    sam.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/receipt/m.read/{matrix.quote(event)}", {})
+    from rows_activity_inbox import fixture_database
+    def refreshed():
+        with fixture_database(t, "store.sqlite") as db:
+            return db.execute("SELECT count FROM reaction_aggregate JOIN event_ref ON event_nid=target_nid WHERE event_id=? AND key_norm=?",
+                              (event, "🌻")).fetchone() and db.execute("SELECT 1 FROM receipt JOIN event_ref USING(event_nid) WHERE event_id=?", (event,)).fetchone()
+    t.wait("the remote reaction and receipt reached the edited event", refreshed, 12)
+    state = editor(app, field, "state")
+    t.check(state["focused"] and state["text"] == before and state["selection"] == [day, 7], "the same editor retained its contents, focus and selection")
+    capture(app, "inline-edit-after-reaction")
+    app.ax("keys", field, "text:Thursday", backend=backends.IN_APP)
+    app.press("role=AXButton;exact=Save")
+    def replacements():
+        return [e["content"]["m.new_content"]["body"] for e in sam.messages(room) if e.get("content", {}).get("m.relates_to", {}).get("event_id") == event and
+                "m.new_content" in e.get("content", {})]
+    t.wait("one correct edit reached the peer", lambda: replacements() == [before.replace("Tuesday", "Thursday")], 12)
+    capture(app, "saved-edit-after-reaction")
+
+
+@kit.row("UX84", "Rapidly alternating two threads keeps a separate unsent reply under each root", unlocked=True)
+def distinct_thread_drafts(t):
+    from rows_b6 import reply_in_thread
+    app, _, room, (sam,) = open_garden(t, people=("Sam",))
+    threads = [("Irrigation schedule", "Water the south beds first"), ("Tomato seedlings", "Bring the spare trays")]
+    query = "role=AXTextArea;label=Reply"
+    for root, _ in threads: sam.send_text(room, root)
+    for root, draft in threads:
+        reply_in_thread(t, app, root)
+        t.wait("the reply field accepts typing", lambda: app.ax("keys", query, "text:" + draft, backend=backends.IN_APP, check=False).returncode == 0, 6)
+        app.press("role=AXButton;exact=Close Thread")
+    for visit, (root, draft) in enumerate(threads * 2):
+        reply_in_thread(t, app, root)
+        t.wait("the saved reply belongs to " + root, lambda: editor(app, query, "state")["text"] == draft, 8)
+        if visit >= 2: capture(app, "independent-thread-draft-" + str(visit))
+        app.press("role=AXButton;exact=Close Thread")
+    t.check(all(e.get("content", {}).get("body") not in {d for _, d in threads} for e in sam.messages(room)), "both drafts stayed local")
