@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 import uuid
 
+import backends
 import kit
 import matrix
 import rows_a6
@@ -1911,3 +1912,34 @@ def shared_person_picture(t):
     press_tab(t, app, "Members")
     app.wait_for("the photo-less gardener", 12, role="AXCell", label="Dev")
     capture(app, "person-fallback-members")
+
+
+@kit.row("UX18", "A replied-to thread shows its new unread activity independently in both inbox densities", unlocked=True)
+def replied_and_unread(t):
+    from rows_b6 import send_in_thread
+    from rows_polish_conversation import open_garden
+    app, alice, room, (sam,) = open_garden(t, people=("Sam",))
+    app.resize(1280, 750)
+    app.press("role=AXRadioButton;label=Activity")
+    root = alice.send_text(room, "Garden irrigation schedule")
+    first = send_in_thread(sam, room, root, root, "Which day should we water?")
+    row_action(t, app, "Which day", "More actions")
+    app.press("role=AXMenuItem;exact=Reply in Thread")
+    field = app.wait_for("the thread composer", 15, role="AXTextArea", label="Reply")
+    app.set("path=" + field["path"], "Water on Sunday")
+    app.in_app_step("keys", "path=" + field["path"], "send the thread reply", "return")
+    t.wait("the replied status", lambda: any("Replied" in kit.name_of(n) for n in feed_rows(app)), 20)
+    close = next((n for n in app.tree(32) if n["role"] == "AXButton" and kit.name_of(n) in ("Close Thread", "Close Activity detail")), None)
+    if close: app.press("path=" + close["path"])
+    def state(read):
+        return next((n for n in feed_rows(app) if "Replied" in kit.name_of(n) and
+                     (", Read" in kit.name_of(n) if read else "unread" in kit.name_of(n).lower())), None)
+    def both(read):
+        for density in ("Detailed", "Dense"):
+            app.press("role=AXRadioButton;exact=" + density)
+            node = t.wait("the same row exposes reply and read state", lambda: state(read), 15)
+            t.note(kit.name_of(node))
+            capture(app, "activity-replied-" + ("read-" if read else "unread-") + density.lower())
+    both(True)
+    send_in_thread(sam, room, root, first, "Which section needs more water?")
+    both(False)

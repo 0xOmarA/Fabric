@@ -467,3 +467,40 @@ def distinct_thread_drafts(t):
         if visit >= 2: capture(app, "independent-thread-draft-" + str(visit))
         app.press("role=AXButton;exact=Close Thread")
     t.check(all(e.get("content", {}).get("body") not in {d for _, d in threads} for e in sam.messages(room)), "both drafts stayed local")
+
+
+@kit.row("UX91", "Back and Forward remain usable when a previously visited room revokes access", unlocked=True)
+def unavailable_history(t):
+    app, alice, _, (sam,) = open_garden(t, people=("Sam",))
+    visited = {}
+    for title in ("Nursery", "Tool library"):
+        rid = sam.create_room(title, invite=[alice.user_id])
+        alice.join(rid)
+        visited[title] = rid
+        steps.wait_listed(t, app, title)
+        app.select("role=AXCell;label=" + title)
+        steps.wait_open(t, app, title)
+    sam.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(visited['Nursery'])}/ban", {"user_id": alice.user_id, "reason": "Membership revoked"})
+    from rows_activity_inbox import fixture_database
+    def revoked():
+        with fixture_database(t, "store.sqlite") as db:
+            return db.execute("SELECT membership FROM room_member JOIN room_ref USING(room_nid) WHERE room_id=? AND user_id=?", (visited["Nursery"], alice.user_id)).fetchone()
+    t.wait("the local store knows the revoked membership", lambda: revoked() and revoked()[0] != 1, 15)
+    app.press("role=AXButton;exact=Back")
+    def readable():
+        if steps.conversation(app).is_of("Garden"): return "Garden"
+        words = " ".join(app.texts()).lower()
+        if "nursery" in words and any(term in words for term in ("removed", "access", "left", "banned", "no longer")): return "Nursery"
+        return None
+    t.note("After Back: " + " | ".join(app.texts())[-1800:])
+    landing = t.wait("a valid conversation or an explanation of revoked access", readable, 12)
+    capture(app, "back-after-revoked-access")
+    app.press("role=AXButton;exact=Back")
+    t.note("Second Back: " + " | ".join(app.texts())[-1500:])
+    steps.wait_open(t, app, "Garden")
+    app.press("role=AXButton;exact=Forward")
+    if landing == "Nursery" and not steps.conversation(app).is_of("Tool library"):
+        t.wait("Forward explains the held room", readable, 10)
+        app.press("role=AXButton;exact=Forward")
+    steps.wait_open(t, app, "Tool library")
+    capture(app, "forward-after-revoked-access")
