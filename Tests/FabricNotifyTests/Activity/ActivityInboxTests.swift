@@ -88,6 +88,42 @@ struct ActivityInboxTests {
         await reopened.release()
     }
 
+    /// A personal mention at the root or in a reply begins participation without enrolling earlier replies.
+    @Test func participationFollowsFutureRepliesAndHonorsExplicitOff() async throws {
+        // Arrange
+        let owner = try await LedgerFixture.make(projectsActivity: true)
+        let inbox = self.inbox(owner)
+        try await owner.createRoom(Self.release, members: [Self.ben, Self.ava])
+        let addressed = TestEvent.text("$addressed-root", from: Self.ben, "For you", mentions: [LedgerFixture.me])
+        let another = TestEvent.text("$another-root", from: Self.ben, "Current plans")
+        let early = TestEvent.text("$early-reply", from: Self.ava, "Any update?", thread: another.id)
+        let mention = TestEvent.text("$reply-mention", from: Self.ava, "Please review", mentions: [LedgerFixture.me], thread: another.id)
+        let answer = TestEvent.text("$root-answer", from: Self.ava, "One answer", thread: addressed.id)
+        let later = TestEvent.text("$later-reply", from: Self.ben, "One more update", thread: another.id)
+
+        // Act
+        try await owner.sync(Self.release, [addressed, another, early, mention, answer, later], origin: LedgerOrigins.live())
+        var threadView = ActivityQuery()
+        threadView.types = .thread
+        let threads = threadView
+        let before = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(threads, in: snapshot) }
+        try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
+            try ActivityPreferences.setFollow(.off, root: another.id, room: Self.release, in: &txn)
+        }
+        let excluded = TestEvent.text("$unfollowed", from: Self.ava, "General follow-up", thread: another.id)
+        let stillAddressed = TestEvent.text("$unfollowed-mention", from: Self.ben, "A question for you", mentions: [LedgerFixture.me], thread: another.id)
+        try await owner.sync(Self.release, [excluded, stillAddressed], origin: LedgerOrigins.live(since: "unfollow"))
+        let after = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+        let afterThreads = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(threads, in: snapshot) }
+
+        // Assert
+        #expect(Set(before.groups.flatMap(\.members)) == [answer.id.rawValue, mention.id.rawValue, later.id.rawValue])
+        #expect(Set(afterThreads.groups.flatMap(\.members)) == Set(before.groups.flatMap(\.members)))
+        #expect(Set(after.groups.flatMap(\.members)) == [addressed.id.rawValue, answer.id.rawValue, mention.id.rawValue,
+                                                       later.id.rawValue, stillAddressed.id.rawValue])
+        await owner.release()
+    }
+
     /// A named view's sealed predicate and display preferences survive reopening the account.
     @Test func savedViewsKeepOrderAndRejectStaleResurrection() async throws {
         // Arrange

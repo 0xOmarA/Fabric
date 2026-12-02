@@ -139,15 +139,15 @@ struct ActivityIntake {
         source.addressed = addressed
         source.delivery = context.delivery
         source.enrolledRoom = context.interest?.allPosts ?? (context.setting == .allMessages)
-        if let root, post.placement.role == .main, addressed.contains(.personalMention) {
-            try txn.execute(ActivityParticipationWrite(), Parameters(context.nid, root, post.placement.key), effect: .bookkeeping)
+        let trigger = try edit.flatMap { event throws(StoreFailure) in try TimelineReads.placement(of: event, in: txn) } ?? post.placement
+        if trigger.role == .main, addressed.contains(.personalMention) {
+            try txn.execute(ActivityParticipationWrite(), Parameters(context.nid, root ?? stored.nid, trigger.key), effect: .bookkeeping)
         }
         let reasons = source.reasons
         guard !reasons.isEmpty else {
             if edit != nil { try txn.execute(ActivityWithdraw.event, stored.nid.value, effect: effect) }
             return
         }
-        let trigger = try edit.flatMap { event throws(StoreFailure) in try TimelineReads.placement(of: event, in: txn) } ?? post.placement
         let key = trigger.role == .main ? trigger.key : nil
         let receipt = try key.flatMap { _ throws(StoreFailure) in
             try txn.query(ActivityReceiptRead(), Parameters(context.nid, own, root?.value ?? -1)).first
