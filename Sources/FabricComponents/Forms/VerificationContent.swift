@@ -11,8 +11,6 @@ nonisolated package enum VerificationContentMetrics {
     static let tile: CGFloat = 64
     /// Space between code tiles.
     static let tileGap: CGFloat = 10
-    /// The caption can use the gap on both sides of its tile.
-    static let captionWidth = tile + tileGap
     /// Space between the tile and its caption.
     static let captionGap: CGFloat = 6
     /// Space between the method picker and its code.
@@ -151,13 +149,14 @@ package struct VerificationComparisonCard: View {
     private let meta: Color
     /// The caption typography.
     private let caption: Font
+    private let columnWidth: CGFloat
     /// The typography of the numeric comparison.
     private let digits: Font
 
     /// Displays only agreed methods and makes both accessible when both are present.
     package init(
         symbols: [VerificationCodeSymbol], numbers: [Int], method: Binding<VerificationDisplayMethod>,
-        fill: Color, edge: Color, meta: Color, caption: Font, digits: Font
+        fill: Color, edge: Color, meta: Color, caption: Font, columnWidth: CGFloat, digits: Font
     ) {
         self.symbols = symbols
         self.numbers = numbers
@@ -166,6 +165,7 @@ package struct VerificationComparisonCard: View {
         self.edge = edge
         self.meta = meta
         self.caption = caption
+        self.columnWidth = columnWidth
         self.digits = digits
     }
 
@@ -188,7 +188,7 @@ package struct VerificationComparisonCard: View {
                     .frame(height: VerificationContentMetrics.tile)
                     .background(plate)
             } else {
-                HStack(alignment: .top, spacing: VerificationContentMetrics.tileGap) {
+                VerificationSymbolLayout(minimum: columnWidth, gap: VerificationContentMetrics.tileGap) {
                     ForEach(symbols.indices, id: \.self) { index in
                         let symbol = symbols[index]
                         VStack(spacing: VerificationContentMetrics.captionGap) {
@@ -201,9 +201,7 @@ package struct VerificationComparisonCard: View {
                                 .font(caption)
                                 .foregroundStyle(meta)
                                 .multilineTextAlignment(.center)
-                                .frame(width: VerificationContentMetrics.captionWidth)
                                 .fixedSize(horizontal: false, vertical: true)
-                                .frame(width: VerificationContentMetrics.tile)
                         }
                     }
                 }
@@ -223,5 +221,35 @@ package struct VerificationComparisonCard: View {
         RoundedRectangle(cornerRadius: VerificationContentMetrics.radius)
             .fill(fill)
             .overlay(RoundedRectangle(cornerRadius: VerificationContentMetrics.radius).strokeBorder(edge, lineWidth: VerificationContentMetrics.edge))
+    }
+}
+
+/// Measures all seven SAS symbols, including rows below the fold, so assistive readers retain the full sequence.
+private struct VerificationSymbolLayout: Layout {
+    let minimum: CGFloat
+    let gap: CGFloat
+
+    private func geometry(_ available: CGFloat?, _ cells: Subviews) -> (columns: Int, width: CGFloat, cell: CGSize) {
+        let ideal = max(0, (minimum + gap) * CGFloat(cells.count) - gap)
+        let width = available.flatMap { $0.isFinite ? max(0, $0) : nil } ?? ideal
+        let columns = max(1, Int(min(CGFloat(cells.count), (width + gap) / (minimum + gap))))
+        let cellWidth = max(0, (width - CGFloat(columns - 1) * gap) / CGFloat(columns))
+        let height = cells.map { $0.sizeThatFits(.init(width: cellWidth, height: nil)).height }.max() ?? 0
+        return (columns, width, CGSize(width: cellWidth, height: height))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let g = geometry(proposal.width, subviews)
+        let rows = (subviews.count + g.columns - 1) / g.columns
+        return CGSize(width: g.width, height: CGFloat(rows) * g.cell.height + CGFloat(max(0, rows - 1)) * gap)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let g = geometry(bounds.width, subviews)
+        for (i, view) in subviews.enumerated() {
+            let x = bounds.minX + CGFloat(i % g.columns) * (g.cell.width + gap) + g.cell.width / 2
+            let y = bounds.minY + CGFloat(i / g.columns) * (g.cell.height + gap)
+            view.place(at: CGPoint(x: x, y: y), anchor: .top, proposal: .init(width: g.cell.width, height: nil))
+        }
     }
 }

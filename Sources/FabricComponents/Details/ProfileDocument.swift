@@ -67,6 +67,8 @@ open class ProfileDocument: NSView {
     package let photo: PersonPictureView
     /// The name and optional verification seal.
     package let name: NSTextField
+    /// A separate trailing slot keeps the verification seal visible when the name truncates.
+    package let nameMark = NSImageView()
     /// The selectable user ID.
     package let userID: NSTextField
     /// The presence text beside the mark.
@@ -104,6 +106,8 @@ open class ProfileDocument: NSView {
         self.localTime = localTime
         self.serverStatus = serverStatus
         super.init(frame: CGRect(origin: .zero, size: ProfileDocumentMetrics.initialSize))
+        nameMark.setAccessibilityElement(false)
+        addSubview(nameMark)
         wantsLayer = true
         for view in [photo, name, userID, presence, status, clock, localTime, serverStatus] as [NSView] {
             addSubview(view)
@@ -141,10 +145,21 @@ open class ProfileDocument: NSView {
         }
         if !compactPortrait { y += side + ProfileDocumentMetrics.nameGap }
         let titleWidth = max(1, textWidth - titleInset)
-        let nameHeight = name.sizeThatFits(CGSize(width: titleWidth, height: .greatestFiniteMagnitude)).height
+        let markWidth = nameMark.image == nil ? 0 : nameMark.intrinsicContentSize.width + 4
+        let textRoom = max(0, titleWidth - markWidth)
+        let nameHeight = name.sizeThatFits(CGSize(width: textRoom, height: .greatestFiniteMagnitude)).height
         if apply {
             let titleY = compactPortrait ? y + max(0, (side - nameHeight) / 2) : y
-            name.frame = CGRect(x: inset + titleInset, y: titleY, width: titleWidth, height: nameHeight)
+            let rtl = userInterfaceLayoutDirection == .rightToLeft
+            let start = inset + titleInset
+            name.frame = CGRect(x: start + (rtl ? markWidth : 0), y: titleY, width: textRoom, height: nameHeight)
+            if markWidth > 0 {
+                let used = min(textRoom, ceil(name.attributedStringValue.size().width))
+                let size = nameMark.intrinsicContentSize
+                let line = name.font?.boundingRectForFont.height ?? size.height
+                let x = rtl ? start + titleWidth - used - markWidth : start + used + 4
+                nameMark.frame = CGRect(x: x, y: titleY + max(0, (line - size.height) / 2), width: size.width, height: size.height)
+            }
         }
         y += compactPortrait ? max(side, nameHeight) + ProfileDocumentMetrics.nameGap / 2 : nameHeight
         /// Places the visible label after its predecessor and returns its optional mark's frame.

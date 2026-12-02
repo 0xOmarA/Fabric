@@ -7,6 +7,7 @@ internal import FabricSearch
 internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
+internal import FabricTextLayout
 package import FabricUI
 internal import os
 
@@ -135,11 +136,20 @@ extension MainWindowController {
             }
             session?.verifications.closed(model)
         }
+        if let flow = session.verifications.flows[model.flowID], case .inRoom(let room) = flow.transport,
+            case .person(let user) = model.state.subject?.peer {
+            model.restart = { [weak self, weak session, weak model] in
+                guard let self, let session, let model, self.verificationSheet.model === model else { return }
+                let name = model.state.subject?.displayName ?? user.rawValue
+                close()
+                self.requestVerification(.userInChat(user, room), of: user, name: name, in: session)
+            }
+        }
         if let peer = model.state.subject?.peer, case .ownDevice = peer,
             case .loaded(let overview) = session.settings.security.content, case .thisDeviceUnverified = overview.identity {
             model.updateSubject(VerificationSubject(peer: peer, verifyingThisMac: true))
         }
-        let controller = FormHosting.verification(model, cameras: parts.capture.qrCameras, avatars: session.avatars, resolve: { [weak session] peer in
+        let controller = FormHosting.verification(model, cameras: parts.capture.qrCameras, textSize: textLayout.style.textSize.points, avatars: session.avatars, resolve: { [weak session] peer in
             guard let session else { return VerificationSubject(peer: peer) }
             switch peer {
             case .person(let user):

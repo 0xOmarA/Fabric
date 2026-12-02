@@ -341,10 +341,12 @@ struct DetailsSheetTests {
     }
 
     /// With context the profile uses a 78 pt header; the photo fits up to 240 pt and shares the body inset with the name.
-    @Test func detailsGeometryMatchesSpec() {
+    @Test func detailsGeometryMatchesSpec() throws {
         // Arrange
+        let bitmap = try #require(ComponentGallery.blankBitmap(pixelsWide: 8, pixelsHigh: 8))
+        let picture = try #require(bitmap.cgImage)
         let content = ProfileContent(
-            context: .person("Alice Chen"), photo: .person("@alice:example.org"), name: "Alice Chen",
+            context: .person("Alice Chen"), photo: .photo(picture), name: "Alice Chen",
             userID: "@alice:example.org", isVerified: false, presence: .online, status: "In a meeting", localTime: nil, buttons: [.call(.menu(.enabled)), .overflow], cards: [])
         let wide = ProfilePanelController(content: content) { _ in }
         let narrow = ProfileBodyView(content: content, inset: 20) { _ in }
@@ -385,7 +387,7 @@ struct DetailsSheetTests {
 
         // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in profile })
-        let clock = profile.subviews.compactMap { $0 as? NSImageView }.first { !$0.isHidden }
+        let clock = profile.clock
 
         // Assert
         #expect(bitmap.pixelsWide == 740)
@@ -394,7 +396,7 @@ struct DetailsSheetTests {
         #expect(profile.presence.frame.minX == expectedX)
         #expect(profile.presence.frame.minX == profile.localTime.frame.minX)
         #expect(abs(profile.localTime.frame.midY - profile.presence.frame.midY - 26) <= 0.5)
-        #expect(clock?.frame.size == CGSize(width: 12, height: 12))
+        #expect(clock.frame.size == CGSize(width: 12, height: 12))
         #expect(profile.localTime.font?.pointSize == 13)
     }
 

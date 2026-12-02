@@ -439,7 +439,7 @@ def undecryptable_from(peer: NioPeer, room: str, sender: str) -> List[str]:
 
 
 def find_app_request(t: Row, peer: NioPeer, app_user: matrix.User, app_device: str, room: str,
-                     timeout: float = 120) -> Tuple[PeerFlow, Dict[str, Any]]:
+                     timeout: float = 120, exclude: Optional[str] = None) -> Tuple[PeerFlow, Dict[str, Any]]:
     """The app's verification request at `peer`: an `m.key.verification.request` message in a room (the direct chat
     `room`, or a new one the app creates and invites the peer to, which the peer joins), or a to-device
     `m.key.verification.request`. Returns the flow and the request's content."""
@@ -455,12 +455,13 @@ def find_app_request(t: Row, peer: NioPeer, app_user: matrix.User, app_device: s
                     peer.call("join", room=data["room_id"])
                 if event["event"] in ROOM_KINDS and data.get("room_id") in joined and data.get("sender") == app_user.user_id:
                     content = (data.get("source") or {}).get("content") or {}
-                    if content.get("msgtype") == "m.key.verification.request":
+                    if content.get("msgtype") == "m.key.verification.request" and data.get("event_id") != exclude:
                         return index, content, data["room_id"], data.get("event_id")
                 if (event["event"] == "to_device" and data.get("sender") == app_user.user_id
                         and data.get("event_type") == "m.key.verification.request"):
                     content = data.get("content") or {}
-                    return index, content, None, content.get("transaction_id")
+                    if content.get("transaction_id") != exclude:
+                        return index, content, None, content.get("transaction_id")
             peer.sync()
         return None
     index, content, in_room, flow_id = t.wait(f"the app's verification request at {peer.user_id}'s nio", found,
@@ -576,6 +577,28 @@ def run_sas(t: Row, app: kit.App, me: matrix.User, mac: str, person: Person, sta
     seen["emoji"] = shown
     seen["names"] = names
     seen["expected_names"] = [n for _, n in expected]
+
+    if outcome == "withdraw":
+        from rows_activity_inbox import capture
+        capture(app, "verification-comparing-seven")
+        scroll = next((n for n in sheet_nodes(app) if n["role"] == "AXScrollArea"), None)
+        if scroll:
+            app.scroll("path=" + scroll["path"], by=900, times=2)
+            capture(app, "verification-comparing-last-symbols")
+        flow.send("m.key.verification.cancel", {"code": "m.user", "reason": "Cancelled on the other phone"})
+        t.wait("the Mac reports remote cancellation", lambda: sheet_says(app, "other device cancelled"), 20)
+        nodes = sheet_nodes(app)
+        t.check(not sheet_button(nodes, "They Match") and not sheet_button(nodes, "They Don't Match"), "obsolete decisions disappeared")
+        capture(app, "verification-remote-cancel")
+        press_in_sheet(t, app, "Try Again", 10)
+        fresh, request = find_app_request(t, peer, me, mac, person.room, 30, exclude=flow.id)
+        t.check(fresh.id != flow.id and fresh.room == person.room and request.get("to") == other.user_id,
+                "the new encrypted request addresses the original person in the original room")
+        t.check("m.key.verification.mac" not in flow.kinds_seen(), "the cancelled flow sent no confirmation")
+        capture(app, "verification-retry-same-peer")
+        fresh.send("m.key.verification.cancel", {"code": "m.user", "reason": "Retry received"})
+        press_in_sheet(t, app, "Done", 20)
+        return seen
 
     peer_mac = peer.call("ext_ei_sas_mac", txn=flow.id, sender=[other.user_id, peer.device_id], receiver=[me.user_id, mac],
                          keys=[[f"ed25519:{peer.device_id}", person.identity["device_key"]],
@@ -790,3 +813,46 @@ def d3(t: Row) -> None:
         problems.append(f"alice's password is in the app's unified log: {leaks[:3]}")
     if problems:
         raise Fail(" | ".join(problems))
+
+@row("UX100", "Cancelling a live comparison removes confirmation and retry addresses the same peer", unlocked=True)
+def remote_cancel(t: Row) -> None:
+    from rows_activity_inbox import capture
+    import rows_k6_settings as ax
+    table = nio_emoji_table()
+    server = t.server()
+    alice = server.register("alice")
+    host = NioHost(t)
+    bob = Person(t, host, server, "bob")
+    full = ("Robin Gardener of the Orchard and the Conservatory, Northwestern District, "
+            "Mountain Research Group and Regional Botanical Collections")
+    bob.user.call("PUT", f"/_matrix/client/v3/profile/{matrix.quote(bob.user.user_id)}/displayname", {"displayname": full})
+    bob.name = "Orchard office"
+    app = t.launch(agent=False)
+    mac = steps.sign_in(t, app, server, alice)
+    own = t.wait("the Mac publishes its signing identity", lambda: (c := cross_signing(alice, alice.user_id)) and c["master_key"] and c, 90)
+    key = own["answer"]["device_keys"][alice.user_id][mac]["keys"][f"ed25519:{mac}"]
+    keys = {"device_key": key, "master_key": own["master_key"]}
+    bob.room = accept_direct_chat(t, app, alice, bob.peer, bob.name)
+    bob.peer.call("ext_ei_nio_track", user=alice.user_id)
+    bob.peer.sync()
+    def profile(verified):
+        app.resize(1180, 710)
+        t.note("Profile source: " + " | ".join(app.texts())[:1500])
+        open_chat(t, app, bob.name)
+        if profile_label(app, bob.user.user_id) is None:
+            open_details(t, app, bob.name)
+        t.wait("the long profile name and verified state", lambda: (v := profile_label(app, bob.user.user_id)) and full in v and
+               ("Verified" in [part.strip() for part in v.split(",")]) == verified, 15)
+        app.resize(472, 710)
+        help_lines = [bare(n.get("help")) for n in ax.audit(app) if full in bare(n.get("help"))]
+        t.note("Profile title tooltips: " + str(help_lines))
+        t.check(any(("verified" in h.lower()) == verified for h in help_lines), "the tooltip contains the entire name and its current trust status")
+        capture(app, "long-profile-" + ("verified" if verified else "unverified"))
+        app.press("role=AXButton;exact=Close")
+        app.resize(1180, 710)
+    app.resize(1180, 710)
+    profile(False)
+    for _ in range(9): app.menu("View/Bigger")
+    run_sas(t, app, alice, mac, bob, "peer", "withdraw", table, keys)
+    run_sas(t, app, alice, mac, bob, "peer", "match", table, keys)
+    profile(True)

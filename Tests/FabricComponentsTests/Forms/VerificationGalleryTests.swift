@@ -34,6 +34,26 @@ struct VerificationGalleryTests {
         #expect(heights.count == 6)
     }
 
+    /// The longest French SAS labels use the large type setting at compact form width.
+    @Test(arguments: [ComponentGalleryAppearance.light, .dark])
+    func largeComparisonNames(appearance: ComponentGalleryAppearance) throws {
+        let names = [("👍", "Pouce en l’air"), ("🔧", "Clé à molette"), ("🎧", "Casque audio"),
+                     ("🍄", "Champignon"), ("🎅", "Père Noël"), ("☂️", "Parapluie"), ("☎️", "Téléphone")]
+        let caption = NSFont.systemFont(ofSize: 30)
+        let widest = names.map { ($0.1 as NSString).size(withAttributes: [.font: caption]).width }.max() ?? 0
+        let card = VerificationComparisonCard(symbols: names.map { .init($0.0, name: $0.1) }, numbers: [],
+            method: .constant(.emoji), fill: Color(nsColor: .controlBackgroundColor), edge: Color(nsColor: .separatorColor),
+            meta: .secondary, caption: Font(caption), columnWidth: ceil(widest) + 2, digits: .body)
+        let host = NSHostingController(rootView: card.frame(width: 424))
+        let size = host.sizeThatFits(in: CGSize(width: 424, height: 1200))
+        #expect(size.width == 424)
+        #expect(size.height > 3 * 64)
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host.view })
+        let folder = URL(filePath: FileManager.default.currentDirectoryPath).appending(path: ".build/verification-gallery")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try #require(bitmap.representation(using: .png, properties: [:])).write(to: folder.appending(path: "long-french-\(appearance).png"))
+    }
+
     /// The phase samples cover the comparison picker and both camera directions.
     private enum Phase: CaseIterable, Hashable {
         /// Waiting for the other side.
@@ -106,7 +126,7 @@ struct VerificationGalleryTests {
                     ],
                     numbers: [4917, 28, 3355], method: .constant(phase == .emoji ? .emoji : .numbers),
                     fill: Color(nsColor: .controlBackgroundColor), edge: Color(nsColor: .separatorColor),
-                    meta: .secondary, caption: .system(size: 12), digits: .system(size: 28, weight: .semibold, design: .rounded))
+                    meta: .secondary, caption: .system(size: 12), columnWidth: 96, digits: .system(size: 28, weight: .semibold, design: .rounded))
             case .camera:
                 CameraScanView(cameras: Camera(), found: { _ in }, failed: { _ in })
             case .recovery:

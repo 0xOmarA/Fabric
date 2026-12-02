@@ -190,8 +190,8 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
     private var attempt = 0
     /// Whether the user has acted on this sheet.
     package private(set) var interaction = SheetInteraction.untouched
-    /// Asks this account's other devices again, for a flow this device started with them: the ended sheet's Try Again.
-    package let restart: (@MainActor () -> Void)?
+    /// Starts a fresh request to the original counterpart when the ended sheet offers Try Again.
+    package var restart: (@MainActor () -> Void)?
 
     /// A sheet for `flow`; `restart`, for a request this device sent to its own devices, asks them again.
     package init(

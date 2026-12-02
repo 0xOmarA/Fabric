@@ -19,6 +19,7 @@ struct VerificationSheetView: View {
     let model: VerificationSheetModel
     /// Where the scan view's camera comes from (`InterfaceParts.capture`).
     let cameras: any QRCodeCameras
+    var textSize: CGFloat = TranscriptScale.standard.bodyPointSize
     /// Supplies the account's person pictures.
     let avatars: (any RoomAvatarImages)?
     /// Enriches the flow's typed identity with a name and picture.
@@ -192,11 +193,14 @@ struct VerificationSheetView: View {
 
     /// The symbols with their names, or the numbers.
     private func comparisonView(_ comparison: VerificationComparison) -> some View {
-        VerificationComparisonCard(
+        let base = FabricFont.font(.sasEmojiName)
+        let caption = NSFont(descriptor: base.fontDescriptor, size: base.pointSize * textSize / TranscriptScale.standard.bodyPointSize) ?? base
+        let longest = comparison.symbols.map { ceil(($0.name as NSString).size(withAttributes: [.font: caption]).width) }.max() ?? 0
+        return VerificationComparisonCard(
             symbols: comparison.symbols.map { VerificationCodeSymbol($0.emoji, name: $0.name) },
             numbers: comparison.numbers, method: $method,
             fill: colour(.codeBlockFill), edge: colour(.codeBlockEdge), meta: colour(.metaText),
-            caption: Font(FabricFont.font(.sasEmojiName) as CTFont), digits: Font(FabricFont.font(.sasNumber) as CTFont))
+            caption: Font(caption as CTFont), columnWidth: max(64, longest + 2), digits: Font(FabricFont.font(.sasNumber) as CTFont))
     }
 
     /// The buttons the phase allows.
@@ -229,7 +233,7 @@ struct VerificationSheetView: View {
         }
     }
 
-    /// The buttons of an ended flow: Done, and Try Again where this device's request to its own devices ended without
+    /// The buttons of an ended flow: Done, and Try Again when a request with a known counterpart ended without
     /// verifying (cancelled there, timed out, failed), which asks them again. A flow that ended without some secrets
     /// offers no retry: the secrets were asked for and are kept whenever they come, and an ended flow never moves again.
     @ViewBuilder private func finishedButtons(_ result: VerificationResult) -> some View {

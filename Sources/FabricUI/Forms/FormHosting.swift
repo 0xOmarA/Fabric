@@ -64,11 +64,11 @@ package enum FormHosting {
 
     /// The verification sheet, scanning with `cameras`' camera.
     package static func verification(
-        _ model: VerificationSheetModel, cameras: any QRCodeCameras, avatars: (any RoomAvatarImages)? = nil,
+        _ model: VerificationSheetModel, cameras: any QRCodeCameras, textSize: CGFloat = TranscriptScale.standard.bodyPointSize, avatars: (any RoomAvatarImages)? = nil,
         resolve: (@MainActor @Sendable (VerificationPeer) async -> VerificationSubject)? = nil, close: @escaping () -> Void
     ) -> NSViewController {
         let controller = FormSheetHostingController(
-            rootView: VerificationSheetView(model: model, cameras: cameras, avatars: avatars, resolve: resolve, close: close),
+            rootView: VerificationSheetView(model: model, cameras: cameras, textSize: textSize, avatars: avatars, resolve: resolve, close: close),
             title: model.title, titleBarFill: { FabricColor.color(.cardBackground) })
         model.titleChanged = { [weak controller] name in controller?.nameSheet(name) }
         return controller

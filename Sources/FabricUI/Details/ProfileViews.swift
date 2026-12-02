@@ -71,7 +71,7 @@ package final class ProfileBodyView: ProfileDocument {
         }
         // Keep the identity's accessibility group in place while its text changes.
         name.setVoiceOverLabel(([content.name] + (content.isVerified ? [L10n.detailsVerified()] : [])).joined(separator: ", "))
-        name.toolTip = content.isVerified ? L10n.trustPersonVerified(name: UserText(content.name)) : nil
+        name.toolTip = content.isVerified ? L10n.trustPersonVerified(name: UserText(content.name)) : content.name
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(
@@ -170,19 +170,13 @@ package final class ProfileBodyView: ProfileDocument {
 
     /// Resolves the identity before measuring it through either host.
     private func prepareIdentity() {
-        name.attributedStringValue = nameString(in: DesignAppearance(effectiveAppearance))
+        let appearance = DesignAppearance(effectiveAppearance)
+        name.attributedStringValue = ProfileIdentityName.text(content.name, font: DetailsType.profileName,
+            ink: FabricColor.resolved(.nameText, in: appearance).color, marks: [])
+        nameMark.image = content.isVerified ? FabricSymbol.image(SymbolUse(.checkmarkSealFill, DetailsHeaderTokens.profileSealGlyph)) : nil
+        nameMark.contentTintColor = FabricColor.resolved(.accent, in: appearance).color
+        nameMark.toolTip = content.isVerified ? L10n.trustPersonVerified(name: UserText(content.name)) : nil
         applyColours()
-    }
-
-    /// The name with the seal after a verified person's.
-    private func nameString(in appearance: DesignAppearance) -> NSAttributedString {
-        var marks: [ProfileIdentityName.Mark] = []
-        if content.isVerified, let seal = FabricSymbol.image(SymbolUse(.checkmarkSealFill, DetailsHeaderTokens.profileSealGlyph)) {
-            marks.append(.init(
-                image: seal, bounds: CGRect(x: 0, y: DetailsHeaderTokens.profileSealBaseline, width: DetailsHeaderTokens.profileSealBox, height: DetailsHeaderTokens.profileSealBox),
-                separated: true, ink: FabricColor.resolved(.accent, in: appearance).color))
-        }
-        return ProfileIdentityName.text(content.name, font: DetailsType.profileName, ink: FabricColor.resolved(.nameText, in: appearance).color, marks: marks)
     }
 
     /// Every colour in the body's appearance.
