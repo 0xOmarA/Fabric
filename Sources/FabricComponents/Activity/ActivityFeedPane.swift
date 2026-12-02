@@ -15,9 +15,8 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
     private let addView = NSButton(title: "", target: nil, action: nil)
     private let viewOverflow = NSButton(title: "", target: nil, action: nil)
     private let tabs: TabStripView
-    private let tabScroll = NSScrollView()
     private let rule = NSBox()
-    private let pageCheck = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let pageCheck = NSButton(title: "Select page", target: nil, action: nil)
     private let unread = NSButton(checkboxWithTitle: "Unreads", target: nil, action: nil)
     private let filters = NSButton(title: "Filters", target: nil, action: nil)
     private let search = NSButton(title: "", target: nil, action: nil)
@@ -33,10 +32,12 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
     private let table = ActivityFeedTable()
     private let emptyHeading = NSTextField(labelWithString: "")
     private let empty = NSTextField(wrappingLabelWithString: "")
+    private lazy var emptyState = ContentStateView(placement: .card, spokenText: "", heading: emptyHeading, details: [empty])
     private let notice = NSTextField(wrappingLabelWithString: "")
     private let more = NSButton(title: "Load more", target: nil, action: nil)
     private var state = ActivityFeedState(tabs: [], selectedTab: "", rows: [])
     private var searching = false
+    private var measuredRowWidth: CGFloat = 0
     private var style: ActivityFeedStyle
     private weak var hostingWindow: NSWindow?
     private var scrollObservation: NotificationObservation?
@@ -46,14 +47,14 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
         self.style = style
         tabs = TabStripView(
             style: TabStripStyle(font: style.font(13, emphasized: true), spacing: 18, underlineGap: 6, underlineHeight: 2, underlineRadius: 1)
-        ) { _ in TabStripColours(rest: style.metadata, selected: style.ink, underline: style.accent) }
+        ) { _ in TabStripColours(rest: style.metadata, selected: style.ink, underline: style.tabUnderline ?? style.accent) }
         super.init(frame: .zero)
         wantsLayer = true
         configureHeading()
         configureActions()
         configureList()
         configureFeedback()
-        for view in [heading, settings, tabScroll, addView, viewOverflow, rule, bulk, expand, query, scroll, emptyHeading, empty, notice, more] + actions {
+        for view in [heading, settings, tabs, addView, viewOverflow, rule, bulk, expand, query, scroll, emptyState, notice, more] + actions {
             addSubview(view)
         }
         updateStyle(style)
@@ -73,10 +74,6 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
         tabs.setAccessibilityLabel("Activity views")
         tabs.allowsArrowSelection = true
         tabs.moveFocus = { [weak self] view in self?.hostingWindow?.makeFirstResponder(view) }
-        tabScroll.drawsBackground = false
-        tabScroll.documentView = tabs
-        tabScroll.hasHorizontalScroller = false
-        tabScroll.horizontalScrollElasticity = .none
         rule.boxType = .separator
         icon(settings, "gearshape", "Activity settings", #selector(openSettings))
         icon(addView, "plus", "Add or manage Activity views", #selector(createView))
@@ -84,7 +81,6 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
     }
 
     private func configureActions() {
-        pageCheck.allowsMixedState = true
         pageCheck.setAccessibilityLabel("Select this page")
         unread.setAccessibilityLabel("Unreads")
         bind(pageCheck, #selector(checkPage))
@@ -125,6 +121,7 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
         scroll.documentView = table
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
+        scroll.scrollerStyle = .overlay
         scroll.autohidesScrollers = true
         scroll.contentView.postsBoundsChangedNotifications = true
         scrollObservation = NotificationObservation(
@@ -158,6 +155,7 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
     private func updateList(previous: ActivityFeedState, anchor: ScrollAnchor?, selection: String?) {
         table.rowHeight = ActivityNotificationRowView.height(for: state.density, scale: style.scale)
         table.reloadData()
+        table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: state.rows.indices))
         if let selection, let index = index(of: selection) { table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false) }
         if let anchor, let index = index(of: anchor.id) {
             scroll.contentView.scroll(to: CGPoint(x: 0, y: max(0, table.rect(ofRow: index).minY + anchor.offset)))
@@ -167,6 +165,7 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
         requestedPage = nil
         emptyHeading.stringValue = state.isLoading && state.rows.isEmpty ? "Loading activity…" : state.emptyTitle
         empty.stringValue = state.emptyMessage
+        emptyState.setAccessibilityLabel([emptyHeading.stringValue, state.emptyMessage].filter { !$0.isEmpty }.joined(separator: ". "))
         notice.stringValue = state.notices ?? ""
         more.isEnabled = state.canLoadMore && !state.isLoading
     }
@@ -182,7 +181,7 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
     }
 
     private func updateToolbar() {
-        pageCheck.state = state.pageCheck
+        pageCheck.isEnabled = !state.rows.isEmpty
         unread.state = state.unreadOnly ? .on : .off
         unread.isEnabled = !state.cleared
         filters.title = state.activeFilterCount == 0 ? "Filters" : "Filters (\(state.activeFilterCount))"
@@ -211,7 +210,7 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
             label.font = style.font(13)
             label.textColor = style.metadata
         }
-        tabs.setColours { _ in TabStripColours(rest: style.metadata, selected: style.ink, underline: style.accent) }
+        tabs.setColours { _ in TabStripColours(rest: style.metadata, selected: style.ink, underline: style.tabUnderline ?? style.accent) }
         guard !state.tabs.isEmpty else { return }
         show(state)
     }
@@ -244,6 +243,11 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
     }
 
     package func numberOfRows(in tableView: NSTableView) -> Int { state.rows.count }
+
+    package func tableView(_ tableView: NSTableView, heightOfRow index: Int) -> CGFloat {
+        guard let row = row(at: index) else { return tableView.rowHeight }
+        return ActivityNotificationRowView.height(for: row, density: state.density, style: style, width: measuredRowWidth)
+    }
 
     package func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row index: Int) -> NSView? {
         let identifier = NSUserInterfaceItemIdentifier("activity-row")
@@ -390,12 +394,15 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
         place(addView, x: width - 44, y: 48, w: 28, h: 28)
         let size = tabs.intrinsicContentSize
         viewOverflow.isHidden = size.width <= width - 66
+        let selected = state.tabs.first { $0.id == state.selectedTab }
+        viewOverflow.toolTip = selected.map { "All Activity views (\($0.visibleTitle) selected)" } ?? "All Activity views"
         if !viewOverflow.isHidden { place(viewOverflow, x: width - 74, y: 48, w: 28, h: 28) }
-        place(tabScroll, x: 16, y: 44, w: width - (viewOverflow.isHidden ? 66 : 96), h: 39)
-        tabs.frame = CGRect(x: 0, y: 0, width: max(size.width, tabScroll.contentSize.width), height: max(37, size.height))
-        tabs.layoutSubtreeIfNeeded()
-        if let index = state.tabs.firstIndex(where: { $0.id == state.selectedTab }), tabs.buttons.indices.contains(index) {
-            tabs.scrollToVisible(tabs.buttons[index].frame)
+        let tabWidth = max(0, width - (viewOverflow.isHidden ? 66 : 96))
+        place(tabs, x: 16, y: 48, w: tabWidth, h: max(29, size.height))
+        let focusedTab = hostingWindow?.firstResponder as? NSButton
+        tabs.fitTabs(in: tabWidth)
+        if let focusedTab, focusedTab.isHidden, tabs.buttons.contains(where: { $0 === focusedTab }) {
+            hostingWindow?.makeFirstResponder(viewOverflow)
         }
         place(rule, x: 0, y: 82, w: width, h: 1)
     }
@@ -425,11 +432,11 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
     }
 
     private func layoutActions(y: CGFloat) {
-        let width = bounds.width
-        let compact = width < 440
-        let iconOnly = width < 560
+        let width = min(bounds.width, ActivityNotificationRowView.readingWidth)
+        let compact = width < 540
+        let iconOnly = width < 640
         var leading: CGFloat = 16
-        for (control, size) in [(pageCheck, 22.0), (unread, 74), (filters, iconOnly ? 30 : 94), (search, 30)] {
+        for (control, size) in [(pageCheck, 102.0), (unread, 78), (filters, iconOnly ? 30 : 94), (search, 30)] {
             place(control, x: leading, y: y, w: size, h: 28)
             leading += size + 6
         }
@@ -468,11 +475,18 @@ package final class ActivityFeedPane: NSView, NSTableViewDataSource, NSTableView
         }
         scroll.isHidden = state.rows.isEmpty
         place(scroll, x: 0, y: start, w: width, h: max(0, bottom - start))
-        emptyHeading.isHidden = !state.rows.isEmpty
-        empty.isHidden = !state.rows.isEmpty || state.emptyMessage.isEmpty
-        let center = start + max(0, bottom - start) / 2
-        place(emptyHeading, x: 20, y: max(start, center - 38), w: width - 40, h: 26)
-        place(empty, x: 24, y: center - 6, w: width - 48, h: 64)
+        let rowWidth = width
+        if rowWidth != measuredRowWidth {
+            let anchor = scrollAnchor()
+            measuredRowWidth = rowWidth
+            table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: state.rows.indices))
+            if let anchor, let index = index(of: anchor.id) {
+                scroll.contentView.scroll(to: CGPoint(x: 0, y: max(0, table.rect(ofRow: index).minY + anchor.offset)))
+            }
+        }
+        emptyState.isHidden = !state.rows.isEmpty
+        empty.isHidden = state.emptyMessage.isEmpty
+        place(emptyState, x: 0, y: start, w: width, h: max(0, bottom - start))
     }
 
     private func place(_ view: NSView, x: CGFloat, y: CGFloat, w: CGFloat, h: CGFloat) {

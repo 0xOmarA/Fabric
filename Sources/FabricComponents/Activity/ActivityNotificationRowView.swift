@@ -6,7 +6,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
     private let initials = NSTextField(labelWithString: "")
     private let reason = NSImageView()
     private let sender = NSTextField(labelWithString: "")
-    private let context = NSTextField(labelWithString: "")
+    private let context = NSTextField(wrappingLabelWithString: "")
     private let preview = NSTextField(wrappingLabelWithString: "")
     private let timestamp = NSTextField(labelWithString: "")
     private let stateLabel = NSTextField(labelWithString: "")
@@ -32,15 +32,16 @@ package final class ActivityNotificationRowView: NSTableCellView {
         avatar.layer?.masksToBounds = true
         reason.imageScaling = .scaleProportionallyDown
         initials.alignment = .center
-        timestamp.alignment = .right
-        stateLabel.alignment = .right
         for view in [avatar, initials, reason, sender, context, preview, timestamp, stateLabel] {
             view.setAccessibilityElement(false)
             addSubview(view)
         }
-        for label in [sender, context, timestamp, stateLabel] {
+        for label in [sender, timestamp, stateLabel] {
             label.lineBreakMode = .byTruncatingTail
         }
+        context.maximumNumberOfLines = 0
+        context.lineBreakMode = .byWordWrapping
+        context.cell?.wraps = true
         preview.cell?.truncatesLastVisibleLine = true
         for (button, action) in [(checkbox, #selector(check)), (mark, #selector(markRow)),
                                  (clear, #selector(clearRow)), (more, #selector(moreActions))] {
@@ -58,12 +59,46 @@ package final class ActivityNotificationRowView: NSTableCellView {
 
     package override var isFlipped: Bool { true }
 
-    /// Measured pitch including the card gutter, with room for the configured font at every size.
+    // The reading column stays close to the identity even in a wide, undivided inbox.
+    static let readingWidth = WorkspaceCollectionMetrics.detailedWidth
+    private static let denseInlineWidth: CGFloat = 560
+    private static let actionWidth: CGFloat = 24
+
+    private static func isStacked(_ density: ActivityFeedDensity, width: CGFloat, scale: CGFloat) -> Bool {
+        density == .detailed || width < denseInlineWidth || scale > 1.2
+    }
+
     package static func height(for density: ActivityFeedDensity, scale: CGFloat) -> CGFloat {
-        switch density {
-        case .detailed: max(88, ceil(20 + 66 * scale))
-        case .dense: max(40, ceil(12 + 22 * scale))
+        density == .detailed ? max(112, ceil(45 + 85 * scale)) : max(40, ceil(12 + 22 * scale))
+    }
+
+    /// Measures source identity at the same width and font as its on-screen label.
+    static func height(for row: ActivityFeedRow, density: ActivityFeedDensity, style: ActivityFeedStyle, width: CGFloat) -> CGFloat {
+        guard width > 0, isStacked(density, width: width, scale: style.scale) else {
+            return height(for: density, scale: style.scale)
         }
+        let detailed = density == .detailed
+        let cardInsets = WorkspaceCollectionMetrics.inset * 2
+        let textWidth = max(1, min(width, readingWidth) - (detailed ? 89 + cardInsets : 73))
+        let sourceHeight = measure(row.context, font: style.font(13), width: textWidth)
+        let senderHeight = lineHeight(style.senderFont ?? style.font(15, emphasized: row.unread > 0))
+        let body = style.messageFont ?? style.font(15)
+        let excerptHeight = measurePreview(row.preview, font: body, width: textWidth, density: density)
+        let timeHeight = lineHeight(style.timeFont ?? style.font(12))
+        return (detailed ? 27 : 18) + senderHeight + sourceHeight + excerptHeight + max(actionWidth, timeHeight)
+    }
+
+    private static func measure(_ text: String, font: NSFont, width: CGFloat) -> CGFloat {
+        // NSTextField's label cell reserves two points at each edge for its text.
+        let size = CGSize(width: max(1, width - 4), height: .greatestFiniteMagnitude)
+        let rect = (text as NSString).boundingRect(with: size, options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font])
+        return max(lineHeight(font), ceil(rect.height) + 2)
+    }
+
+    private static func measurePreview(_ text: String, font: NSFont, width: CGFloat, density: ActivityFeedDensity) -> CGFloat {
+        guard !text.isEmpty else { return 0 }
+        let line = lineHeight(font)
+        return density == .detailed ? min(2 * line, measure(text, font: font, width: width)) : line
     }
 
     /// Clears stale data whenever the table assigns the view to a different occurrence.
@@ -94,13 +129,13 @@ package final class ActivityNotificationRowView: NSTableCellView {
         let unread = row.unread > 0
         let count = row.unread > 99 ? "99+" : String(row.unread)
         stateLabel.stringValue = row.status ?? (unread ? (row.unread == 1 ? "•" : count) : "")
-        sender.font = style.font(density == .detailed ? 15 : 13, emphasized: unread)
+        sender.font = style.senderFont ?? style.font(15, emphasized: unread)
         context.font = style.font(13)
-        preview.font = style.font(14, emphasized: density == .dense && unread)
+        preview.font = style.messageFont ?? style.font(15)
         preview.maximumNumberOfLines = density == .detailed ? 2 : 1
         preview.lineBreakMode = density == .detailed ? .byWordWrapping : .byTruncatingTail
-        timestamp.font = style.font(12)
-        stateLabel.font = style.font(12, emphasized: unread)
+        timestamp.font = style.timeFont ?? style.font(12)
+        stateLabel.font = timestamp.font
         sender.textColor = style.ink
         context.textColor = style.metadata
         preview.textColor = density == .dense && !unread ? style.metadata : style.ink
@@ -157,8 +192,6 @@ package final class ActivityNotificationRowView: NSTableCellView {
         mark.isHidden = !actions || isCleared
         clear.isHidden = !actions
         more.isHidden = !actions
-        timestamp.isHidden = actions
-        stateLabel.isHidden = actions
     }
 
     package override func updateTrackingAreas() {
@@ -204,62 +237,74 @@ package final class ActivityNotificationRowView: NSTableCellView {
     package override func layout() {
         super.layout()
         let detailed = density == .detailed
-        let card = bounds.insetBy(dx: detailed ? 12 : 0, dy: detailed ? 3 : 0)
+        let card = detailed ? cardBounds : bounds
+        let stacked = Self.isStacked(density, width: bounds.width, scale: style.scale)
         let inset = card.minX + (detailed ? 10 : 8)
-        let edge = card.maxX - 10
+        let edge = min(card.maxX, detailed ? Self.readingWidth : WorkspaceCollectionMetrics.denseWidth) - 10
         let side: CGFloat = detailed ? 36 : 24
-        let picture = CGRect(x: inset + 22, y: detailed ? card.minY + 10 : card.midY - side / 2, width: side, height: side)
+        let picture = CGRect(x: inset + 22, y: stacked ? card.minY + 10 : card.midY - side / 2, width: side, height: side)
         place(checkbox, x: inset, y: picture.midY - 8, w: 16, h: 16)
         place(avatar, picture)
-        let height = lineHeight(style.font(14))
-        let initialsHeight = initials.font.map(lineHeight) ?? height
+        let height = Self.lineHeight(preview.font ?? style.font(15))
+        let initialsHeight = initials.font.map(Self.lineHeight) ?? height
         place(initials, x: picture.minX, y: picture.midY - initialsHeight / 2, w: side, h: initialsHeight)
         avatar.layer?.cornerRadius = side / 4
         let badge: CGFloat = detailed ? 14 : 12
         place(reason, x: picture.maxX - badge + 2, y: picture.maxY - badge + 2, w: badge, h: badge)
-        let trailing = layoutAccessories(edge: edge, y: picture.minY, line: height)
         let start = picture.maxX + 9
-        if detailed {
-            layoutDetailed(start: start, end: edge, trailing: trailing, y: picture.minY)
+        if stacked {
+            layoutStacked(start: start, end: edge, y: picture.minY)
         } else {
-            layoutDense(start: start, trailing: trailing, y: card.midY - height / 2, height: height)
+            let y = card.midY - height / 2
+            let timeWidth = timestamp.intrinsicContentSize.width + stateLabel.intrinsicContentSize.width + 12
+            let infoStart = edge - 3 * Self.actionWidth - timeWidth
+            layoutAccessories(start: infoStart, end: edge, y: y, line: height)
+            layoutDense(start: start, trailing: infoStart - 10, y: y, height: height)
         }
     }
 
-    private func layoutAccessories(edge: CGFloat, y: CGFloat, line: CGFloat) -> CGFloat {
-        let timeWidth = min(max(76, bounds.width * 0.35), timestamp.intrinsicContentSize.width + 4)
-        let stateWidth = stateLabel.stringValue.isEmpty ? 0 : min(70, stateLabel.intrinsicContentSize.width + 6)
-        let start = edge - max(72, timeWidth + stateWidth)
-        place(timestamp, x: edge - timeWidth, y: y, w: timeWidth, h: line)
-        place(stateLabel, x: edge - timeWidth - stateWidth, y: y, w: stateWidth, h: line)
+    private var cardBounds: CGRect {
+        CGRect(x: 0, y: 0, width: min(bounds.width, Self.readingWidth), height: bounds.height).insetBy(dx: WorkspaceCollectionMetrics.inset, dy: 3)
+    }
+
+    private func layoutAccessories(start: CGFloat, end: CGFloat, y: CGFloat, line: CGFloat) {
+        let settledEnd = max(start, end - Self.actionWidth * 3)
+        let timeWidth = min(settledEnd - start, timestamp.intrinsicContentSize.width + 4)
+        place(timestamp, x: start, y: y, w: timeWidth, h: line)
+        let statusStart = start + timeWidth + 6
+        place(stateLabel, x: statusStart, y: y, w: settledEnd - statusStart, h: line)
         for (index, button) in [more, clear, mark].enumerated() {
-            place(button, x: edge - CGFloat(index + 1) * 24, y: y - 3, w: 24, h: max(24, line + 3))
+            place(button, x: end - CGFloat(index + 1) * Self.actionWidth, y: y - 2, w: Self.actionWidth, h: max(Self.actionWidth, line))
         }
-        return start - 6
     }
 
-    private func layoutDetailed(start: CGFloat, end: CGFloat, trailing: CGFloat, y: CGFloat) {
-        let senderLine = lineHeight(style.font(15))
-        let contextLine = lineHeight(style.font(13))
+    private func layoutStacked(start: CGFloat, end: CGFloat, y: CGFloat) {
+        let width = max(1, end - start)
+        let senderLine = Self.lineHeight(sender.font ?? style.font(15))
+        let contextLine = Self.measure(context.stringValue, font: context.font ?? style.font(13), width: width)
+        let previewHeight = Self.measurePreview(preview.stringValue, font: preview.font ?? style.font(15), width: width, density: density)
         context.isHidden = false
-        place(sender, x: start, y: y, w: trailing - start, h: senderLine)
-        place(context, x: start, y: y + senderLine, w: end - start, h: contextLine)
-        place(preview, x: start, y: y + senderLine + contextLine, w: end - start, h: 2 * lineHeight(style.font(14)))
+        context.preferredMaxLayoutWidth = width
+        place(sender, x: start, y: y, w: width, h: senderLine)
+        place(context, x: start, y: y + senderLine, w: width, h: contextLine)
+        place(preview, x: start, y: y + senderLine + contextLine, w: width, h: previewHeight)
+        layoutAccessories(start: start, end: end, y: y + senderLine + contextLine + previewHeight + 3,
+                          line: Self.lineHeight(timestamp.font ?? style.font(12)))
     }
 
     private func layoutDense(start: CGFloat, trailing: CGFloat, y: CGFloat, height: CGFloat) {
         let space = max(0, trailing - start)
-        let nameWidth = min(sender.intrinsicContentSize.width + 4, space * 0.6)
-        let contextRoom = space - nameWidth - 8
-        let contextWidth = space >= 190 ? max(0, min(context.intrinsicContentSize.width + 5, contextRoom / 2)) : 0
-        context.isHidden = contextWidth == 0
+        let nameWidth = min(sender.intrinsicContentSize.width + 4, space * 0.42)
+        let contextWidth = min((space - nameWidth) / 2, context.intrinsicContentSize.width + 4)
+        context.preferredMaxLayoutWidth = contextWidth
+        context.isHidden = false
         place(sender, x: start, y: y, w: nameWidth, h: height)
         place(context, x: start + nameWidth + 4, y: y, w: contextWidth, h: height)
-        let previewStart = start + nameWidth + (contextWidth == 0 ? 6 : contextWidth + 10)
+        let previewStart = start + nameWidth + contextWidth + 12
         place(preview, x: previewStart, y: y, w: trailing - previewStart, h: height)
     }
 
-    private func lineHeight(_ font: NSFont) -> CGFloat { ceil(font.ascender - font.descender + font.leading) }
+    private static func lineHeight(_ font: NSFont) -> CGFloat { ceil(font.ascender - font.descender + font.leading) + 2 }
 
     private func place(_ view: NSView, x: CGFloat, y: CGFloat, w: CGFloat, h: CGFloat) {
         place(view, CGRect(x: x, y: y, width: max(0, w), height: h))
@@ -277,7 +322,8 @@ package final class ActivityNotificationRowView: NSTableCellView {
         super.draw(dirtyRect)
         guard let row else { return }
         if density == .detailed {
-            let card = bounds.insetBy(dx: 12, dy: 3)
+            let card = userInterfaceLayoutDirection == .rightToLeft
+                ? cardBounds.offsetBy(dx: bounds.width - min(bounds.width, Self.readingWidth), dy: 0) : cardBounds
             let state = ActivityCard.state(hovered: hovered, selected: keyboardFocused, emphasized: keyboardFocused)
             let palette = Self.palette(style, fill: row.checked ? style.selection : style.surface)
             ActivityCard.draw(in: card, state: state, palette: palette)
@@ -301,7 +347,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
             NSBezierPath(roundedRect: avatar.frame, xRadius: 5, yRadius: 5).fill()
         }
         guard row.unread > 0 else { return }
-        let left: CGFloat = density == .detailed ? 13 : 0
+        let left: CGFloat = density == .detailed ? WorkspaceCollectionMetrics.inset + 1 : 0
         let leading = userInterfaceLayoutDirection == .rightToLeft ? bounds.width - left - 3 : left
         style.accent.setFill()
         NSBezierPath(roundedRect: CGRect(x: leading, y: 8, width: 3, height: bounds.height - 16), xRadius: 1.5, yRadius: 1.5).fill()
