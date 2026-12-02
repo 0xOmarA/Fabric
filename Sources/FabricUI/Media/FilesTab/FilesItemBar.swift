@@ -4,7 +4,7 @@ package import FabricCore
 package import FabricPresentation
 internal import FabricStrings
 
-/// An action of the Files tab's hover bar (`channel-header/034`: download, share, info, more), in the bar's order.
+/// An action of the Files tab's hover bar (`channel-header/034`: download, share, source message, more), in the bar's order.
 package enum FilesItemAction: Sendable, Hashable, CaseIterable {
     /// Save… the original where the person chooses (3.26.3).
     case save
@@ -35,7 +35,7 @@ package enum FilesItemAction: Sendable, Hashable, CaseIterable {
         switch self {
         case .save: SymbolUse(.squareAndArrowDown, FileActionBarMetrics.glyphSize)
         case .forward: SymbolUse(.arrowshapeTurnUpRight, FileActionBarMetrics.glyphSize)
-        case .showInConversation: SymbolUse(.infoCircle, FileActionBarMetrics.glyphSize)
+        case .showInConversation: SymbolUse(.textBubble, FileActionBarMetrics.glyphSize)
         case .more: SymbolUse(.ellipsis, FileActionBarMetrics.glyphSize)
         }
     }
@@ -174,7 +174,7 @@ package final class FilesItemBar: FilesActionBar {
 }
 
 /// One button of the bar: a borderless 32 pt button with a 15 pt symbol (the pointing hand, as every key-stop control),
-/// Slack's grey plate while lit and a darker one while pressed, 2 pt inside the button with the hover cell's radius.
+/// A quiet interaction plate 2 pt inside the button, with the native keyboard focus ring.
 package final class FilesBarButton: KeyStopButton {
     /// The action.
     package let barAction: FilesItemAction
@@ -268,6 +268,6 @@ package final class FilesBarButton: KeyStopButton {
         let appearance = DesignAppearance(effectiveAppearance)
         FileActionTreatment.show(
             treatment, in: bounds, state: InteractionState(isEnabled: isEnabled, isHovered: lit, isPressed: held),
-            hover: FabricColor.resolved(.rowHover, in: appearance).color, press: FabricColor.resolved(.hairline, in: appearance).color)
+            hover: FabricColor.resolved(.rowHover, in: appearance).color)
     }
 }

@@ -975,9 +975,37 @@ package final class AccountSession {
         announceView(after: before)
     }
 
+    /// The last conversations selected in the account's two room lists.
+    private var lastDirectRoom: RoomId?
+    private var lastHomeRoom: RoomId?
+
+    /// Restores the conversation belonging to the rows that just reached the window.
+    package func restoreRailConversation() {
+        guard !showsPreview, !listView.showsUnreads else { return }
+        if listView.tab == .home {
+            if shownRoom == nil, let room = lastHomeRoom, list.displayed.contains(where: { $0.id == room }) {
+                open(room, origin: .selection)
+            }
+        } else if listView.tab == .directMessages {
+            if list.displayed.contains(where: { $0.id == shownRoom }) { return }
+            if let room = lastDirectRoom, list.displayed.contains(where: { $0.id == room }) {
+                open(room, origin: .selection)
+            } else if shownRoom != nil {
+                showNoRoom()
+            }
+        }
+    }
+
     /// A rail tab or its View menu item chose `tab`: the list shows the filter `SessionListView` gives for it.
     package func chooseView(_ tab: RailTab) {
         let before = (filter: listModel.filter, tab: listView.tab)
+        if tab != before.tab, let room = shownRoom, !showsPreview {
+            switch before.tab {
+            case .home: lastHomeRoom = room
+            case .directMessages: lastDirectRoom = room
+            case .mentions: break
+            }
+        }
         chooseFilter(listView.choose(tab, showing: listModel.filter))
         announceView(after: before)
     }

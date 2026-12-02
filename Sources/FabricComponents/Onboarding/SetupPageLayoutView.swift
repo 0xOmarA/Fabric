@@ -210,7 +210,7 @@ open class SetupPageLayoutView: NSView {
 
     /// Full column height, including the clearance below the final row.
     package var requiredColumnHeight: CGFloat {
-        columnTop + height(of: fittedRows) + columnClearance
+        columnTop + height(of: rows) + columnClearance
     }
 
     /// The margin below the final row or pinned actions.
@@ -219,19 +219,6 @@ open class SetupPageLayoutView: NSView {
             return SetupPageMetrics.sheetInset
         }
         return deviceGrantIndex == nil ? SetupPageMetrics.columnMargin : SetupPageMetrics.deviceGrantBottomMargin
-    }
-
-    /// Gives the manual code and its address space before fitting the QR plate to a short window.
-    private var fittedRows: [SetupRow] {
-        guard let index = deviceGrantIndex else {
-            return rows
-        }
-        var fitted = rows
-        let preferred = rows[index].height
-        let minimum = min(preferred, SetupPageMetrics.minimumDeviceGrantSide)
-        let occupied = columnTop + height(of: rows) - preferred + columnClearance
-        fitted[index].height = min(preferred, max(minimum, bounds.height - occupied))
-        return fitted
     }
 
     /// The column width after applying its variant's margins and cap.
@@ -261,7 +248,6 @@ open class SetupPageLayoutView: NSView {
 
     /// Fits the column and places each row. The callbacks bracket any move that could end field editing.
     package func layoutRows(willMoveColumn: () -> Void = {}, didMoveColumn: (Bool) -> Void = { _ in }) {
-        let rows = fittedRows
         let needed = columnTop + height(of: rows) + columnClearance
         let overflows = needed > bounds.height
         let hasDeviceGrant = deviceGrantIndex != nil
@@ -351,11 +337,14 @@ open class SetupPageLayoutView: NSView {
         }
     }
 
-    /// Scrolls the field or next action fully into view if it belongs to the scrolling column.
-    package func reveal(_ view: NSView) {
-        if viewport != nil, view.isDescendant(of: contentColumn) {
-            view.scrollToVisible(view.bounds)
+    /// Scrolls the field or action into view together with any related views in the column.
+    package func reveal(_ view: NSView, including related: [NSView] = []) {
+        guard viewport != nil, view.isDescendant(of: contentColumn) else { return }
+        var visible = view.convert(view.bounds, to: contentColumn)
+        for neighbour in related where neighbour.isDescendant(of: contentColumn) {
+            visible = visible.union(neighbour.convert(neighbour.bounds, to: contentColumn))
         }
+        contentColumn.scrollToVisible(visible)
     }
 
     /// Returns an overflowing page to the start of its column.

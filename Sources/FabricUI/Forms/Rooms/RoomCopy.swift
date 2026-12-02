@@ -197,10 +197,10 @@ nonisolated package enum RoomCopy {
     /// The label of a history visibility.
     package static func history(_ history: RoomHistory) -> String {
         switch history {
-        case .invited: "Members, from when they were invited"
+        case .invited: "Invited people, from when they were invited"
         case .joined: "Members, from when they joined"
-        case .shared: "Members, all history"
-        case .worldReadable: "Anyone, even without joining"
+        case .shared: "Joined members, all history"
+        case .worldReadable: "Anyone, all history without joining"
         }
     }
 

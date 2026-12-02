@@ -183,8 +183,8 @@ struct SearchPageStateTests {
         // Assert
         #expect(wide.width >= englishWidth + 2 * page.emptyTitle.inkInset)
         #expect(heading.height > wide.height)
-        #expect(mark.minX >= SearchPageMetrics.wideMargin)
-        #expect(heading.maxX <= page.document.bounds.width - SearchPageMetrics.wideMargin)
+        #expect(mark.minX >= WorkspaceCollectionMetrics.inset)
+        #expect(heading.maxX <= page.document.bounds.width - WorkspaceCollectionMetrics.inset)
         #expect(action.minY >= heading.maxY)
     }
 

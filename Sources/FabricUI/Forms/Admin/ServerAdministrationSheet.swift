@@ -68,6 +68,10 @@ nonisolated package struct ServerAdministrationContent: Sendable, Equatable {
     package var retryRead = false
     /// The server rejected further commands for this subject.
     package var commandsRefused = false
+    /// The signed-in account no longer has permission to inspect this subject.
+    package var accessRevoked = false
+    /// The account whose own grant controls this view.
+    package var revocableAccount: String?
     /// The active account has no network path.
     package var offline = false
     /// Confirmed writes still waiting for the server, one per offered action.
@@ -225,7 +229,9 @@ package final class ServerAdministrationSheet: FormSheetController {
         if content.offline {
             body.append(FormKit.label(L10n.serverAdminOffline(), font: FormKit.metaFont, ink: .metaText, lines: 2))
         }
-        body.append(FormKit.label(L10n.serverAdminFooter(server: content.server), font: FabricFont.font(size: 12.5, weight: .regular, design: .standard), ink: .metaText, lines: 2))
+        if !content.accessRevoked {
+            body.append(FormKit.label(L10n.serverAdminFooter(server: content.server), font: FabricFont.font(size: 12.5, weight: .regular, design: .standard), ink: .metaText, lines: 2))
+        }
         let done = FormKit.dialogButton(L10n.serverAdminDone(), style: .green)
         done.target = self
         done.action = #selector(donePressed)

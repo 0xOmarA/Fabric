@@ -56,6 +56,8 @@ nonisolated package enum LogExportCopy {
     package static var explanation: String { L10n.settingsLogExportExplanation() }
     /// Progress text.
     package static let exporting = "Writing the log…"
+    /// Picks a replacement for an unwritable destination.
+    static let chooseAnotherLocation = "Choose Another Location…"
     /// The dismiss button.
     package static let done = "Done"
 
@@ -137,8 +139,12 @@ struct LogExportRows: View {
                         ])
                     }
                 }
+            case .finished(let url, .failed(.destinationUnwritable)):
+                PrefsStatusLine(LogExportCopy.result(.failed(.destinationUnwritable), file: url.lastPathComponent),
+                                button: PrefsButton(LogExportCopy.chooseAnotherLocation) { model.begin(chooser: chooser, on: host.window) })
             case .finished(let url, let result):
-                PrefsStatusLine(LogExportCopy.result(result, file: url.lastPathComponent), button: PrefsButton(LogExportCopy.done) { model.dismiss() })
+                PrefsStatusLine(LogExportCopy.result(result, file: url.lastPathComponent),
+                                button: actionInFooter ? nil : PrefsButton(LogExportCopy.done) { model.dismiss() })
             }
         } explanation: {
             PrefsText(explanation, role: .prefsHelp, colour: .fixed(.metaText))

@@ -1096,18 +1096,19 @@ package final class SetupQuietButton: SetupPointerButton {
 
     /// Dims the title while disabled.
     override package var isEnabled: Bool {
-        didSet { alphaValue = isEnabled ? 1 : SetupQuietActionMetrics.disabledAlpha }
+        didSet {
+            alphaValue = isEnabled ? 1 : SetupQuietActionMetrics.disabledAlpha
+            plateView.fill = plateFill?.color
+        }
     }
 
     /// The fill behind the title as it is now: `rowHover` while hovered, `rowHover` twice over while pressed, none at
     /// rest.
     package var plateFill: SRGBValue? {
-        guard isPressed || isHovered else {
-            return nil
-        }
+        let state = InteractionState(isEnabled: isEnabled, isHovered: isHovered, isPressed: isPressed)
         let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
         let fill = FabricColor.resolved(.rowHover, in: appearance)
-        return isPressed ? fill.withAlpha(SetupQuietActionMetrics.pressedAlpha(fill.alpha)) : fill
+        return state.plate.quietOverlayAlpha(fill.alpha).map { fill.withAlpha($0) }
     }
 
     /// Redraws the plate.

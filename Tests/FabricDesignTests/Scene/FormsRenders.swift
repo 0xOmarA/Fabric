@@ -112,12 +112,13 @@ struct FormsRenders {
                     words += ["Alice Chen", "@ava:matrix.org", "Searching example.org"]
                 case "add-people-chips":
                     sheet.prefill([PersonToken(user: alice, name: "Alice Chen"), PersonToken(unknown: "bob")])
-                    words += ["Alice Chen", "Add"]
+                    words += ["Alice Chen", "Remove", "Add"]
                 default:
-                    sheet.prefill([PersonToken(user: alice, name: "Alice Chen"), PersonToken(user: ava, name: "Ava Stone")])
+                    sheet.prefill([PersonToken(user: alice, name: "Alice Chen"), PersonToken(user: ava, name: "Ava Stone"),
+                                   PersonToken(user: avaElsewhere, name: "Ava Stone")])
                     sheet.add()
                     await model.settled()
-                    words += ["Invited", "Already a member", "Done"]
+                    words += ["Invited", "Already a member", "@ava:example.org", "@ava:matrix.org", "Done"]
                 }
                 let key = try RenderKey(surface: "s17", state: state, appearance: appearance)
                 outputs.append((try WindowRenderer.render(window, RenderRequest(key: key), into: folder), words))
@@ -291,9 +292,9 @@ struct FormsRenders {
                     state == "settings-admin"
                     ? [
                         "Name", "A conversation's name, topic and picture are not encrypted.", "Topic", "Who can join", "Encryption", "Edit",
-                        "People who ask to join", "Everything", "Internal ID",
+                        "People who ask to join", "Joined members, all history", "Internal ID",
                     ]
-                    : ["Name", "Add a topic", "Only admins can change this.", "Not encrypted", "Since they joined"]
+                    : ["Name", "Add a topic", "Only admins can change this.", "Not encrypted", "Members, from when they joined"]
                 let key = try RenderKey(surface: "s18", state: state, appearance: appearance, size: DesignSize(width: 560, height: 820))
                 outputs.append((try WindowRenderer.render(window, RenderRequest(key: key), into: folder), words))
             }
@@ -302,7 +303,7 @@ struct FormsRenders {
             let sheets: [(String, SettingsEditSheet.Kind, RoomSettings, [String])] = [
                 ("name-and-photo", .name, settings, ["Name and photo", "Edit", "Save Changes", "Cancel"]),
                 ("who-can-join", .joinRule, settings.with(joinRule: .publicRoom), ["Who can join", "Only invited people", "People who ask to join", "Anyone"]),
-                ("who-can-read-history", .history, settings.with(history: .joined), ["Who can read history", "Since they joined", "New members can't read"]),
+                ("who-can-read-history", .history, settings.with(history: .joined), ["Who can read history", "Members, from when they joined", "New members can't read"]),
             ]
             for (state, kind, draft, words) in sheets {
                 let sheet = SettingsEditSheet(model: model, kind: kind)
@@ -448,10 +449,12 @@ struct FormsRenders {
         let climbing = JoinSheetRoom(id: "!climbing:example.org", name: "Climbing Club", address: "#climbing:example.org", memberCount: 212)
         let knock = JoinSheetRoom(id: "!knock:example.org", name: "Knock Club", address: "#knock:example.org", memberCount: 38, account: "@noor:example.org")
         let bare = JoinSheetRoom(id: "!bare:example.org", name: nil, address: nil, memberCount: nil)
+        let bareElsewhere = JoinSheetRoom(id: "!bare:matrix.example.net", name: nil, address: nil, memberCount: nil)
         let cases: [(String, JoinSheetRoom, Bool, [String], [String])] = [
             ("join-sheet", climbing, false, ["Join \u{201C}Climbing Club\u{201D}?", "Climbing Club", "212 members", "Cancel", "Join"], []),
             ("ask-sheet", knock, true, ["Ask to join", "Knock Club", "38 members", "You're asking as @noor:example.org", "Add a message (optional)", "Ask to Join"], []),
-            ("join-sheet-no-card", bare, false, ["Join \u{201C}Unnamed conversation\u{201D}?", "Cancel"], ["members", "Join this conversation?", "!bare:example.org"]),
+            ("join-sheet-no-card", bare, false, ["Join \u{201C}Unnamed conversation\u{201D}?", "Cancel", "!bare:example.org"], ["members", "!bare:matrix.example.net"]),
+            ("join-sheet-other-server", bareElsewhere, false, ["Join \u{201C}Unnamed conversation\u{201D}?", "Cancel", "!bare:matrix.example.net"], ["members", "!bare:example.org"]),
         ]
         var outputs: [(RenderOutput, [String], [String])] = []
 
@@ -466,7 +469,7 @@ struct FormsRenders {
         }
 
         // Assert
-        #expect(outputs.count == 6)
+        #expect(outputs.count == 8)
         for (output, words, absent) in outputs {
             #expect(output.sidecar.render.size.width == 440, "\(output.sidecar.render)")
             let lines = RenderedText.texts(in: output.sidecar)

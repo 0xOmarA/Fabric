@@ -996,7 +996,14 @@ struct AccountInformationTab: View {
                     PrefsCheckboxRow(
                         AccountFormCopy.showOnline, help: AccountFormCopy.showOnlineHelp,
                         isOn: Binding(get: { showOnline }, set: { model.perform(.showOnline($0)) }))
-                    failureLine(facts, .showOnline)
+                    if let failure = facts.failure(of: .showOnline) {
+                        let confirmed = showOnline ? "People can still see when you’re online." : "People still see you as offline."
+                        let requested = if case .showOnline(let shows)? = failure.retry {
+                            shows ? "Try Again will show when you’re online." : "Try Again will hide when you’re online."
+                        } else { "" }
+                        let sentence = [failure.sentence, confirmed, requested].filter { !$0.isEmpty }.joined(separator: " ")
+                        PrefsErrorLine(sentence, retry: failure.retry.map { action in { model.perform(action) } })
+                    }
                     if facts.statusUnreadable {
                         PrefsErrorLine(AccountFormCopy.statusUnreadable, retry: { model.perform(.readPresence) })
                     } else if let status = facts.status {
@@ -1097,41 +1104,35 @@ struct AccountInformationTab: View {
         }
     }
 
-    /// The profile: the name field (or value) and the Matrix ID beside the 64 pt photo.
+    /// Keeps the photo and its recovery in their own row, after the profile identity.
     private func profile(_ facts: AccountFormFacts) -> some View {
         PrefsSection(AccountFormCopy.profile) {
-            VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 16) {
-                VStack(alignment: .leading, spacing: 0) {
-                    if facts.nameEditable {
-                        PrefsFieldRow(
-                            AccountFormCopy.name, value: Binding(get: { facts.displayName }, set: { model.perform(.setName($0)) }),
-                            width: AccountFormLayout.fields,
-                            emptyQuestion: PrefsEmptyQuestion(AccountFormCopy.removeNameQuestion, confirm: AccountFormCopy.removeName)
-                        )
-                        .id(facts.failure(of: .name)?.attempt ?? 0)
-                        failureLine(facts, .name)
-                    } else {
-                        PrefsValueRow(AccountFormCopy.name, value: facts.displayName)
-                        PrefsText(AccountFormCopy.nameManaged(facts.server), role: .prefsHelp, colour: .fixed(.metaText)).padding(.bottom, 10)
-                    }
-                    PrefsValueRow(AccountFormCopy.matrixID, value: facts.account.userId.rawValue)
-                }
-                .frame(width: AccountFormLayout.fields, alignment: .leading)
-                if !facts.account.isGuest {
-                    profilePhoto(model: model, facts: facts, picture: model.photoPicture)
-                }
+            if facts.nameEditable {
+                PrefsFieldRow(
+                    AccountFormCopy.name, value: Binding(get: { facts.displayName }, set: { model.perform(.setName($0)) }),
+                    width: AccountFormLayout.fields,
+                    emptyQuestion: PrefsEmptyQuestion(AccountFormCopy.removeNameQuestion, confirm: AccountFormCopy.removeName)
+                )
+                .id(facts.failure(of: .name)?.attempt ?? 0)
+                failureLine(facts, .name)
+            } else {
+                PrefsValueRow(AccountFormCopy.name, value: facts.displayName)
+                PrefsText(AccountFormCopy.nameManaged(facts.server), role: .prefsHelp, colour: .fixed(.metaText)).padding(.bottom, 10)
             }
-            // The photo's managed line and its failure with Retry take the whole measure under the name and photo, not the
-            // 64 pt photo column, where they broke into a one-word ladder (C-288).
+            PrefsValueRow(AccountFormCopy.matrixID, value: facts.account.userId.rawValue)
             if !facts.account.isGuest {
-                if facts.photoManaged {
-                    PrefsText(AccountFormCopy.photoManaged(facts.server), role: .prefsHelp, colour: .fixed(.metaText))
+                HStack(alignment: .top, spacing: FabricMetric[.space12]) {
+                    profilePhoto(model: model, facts: facts, picture: model.photoPicture)
+                    VStack(alignment: .leading, spacing: FabricMetric[.space4]) {
+                        PrefsText(AccountFormCopy.profilePhoto, role: .prefsBody, colour: .fixed(.bodyText))
+                        if facts.photoManaged {
+                            PrefsText(AccountFormCopy.photoManaged(facts.server), role: .prefsHelp, colour: .fixed(.metaText))
+                        }
+                        failureLine(facts, .photo)
+                    }
                 }
-                failureLine(facts, .photo)
+                .padding(.top, FabricMetric[.space8])
             }
-            }
-            .frame(width: PreferencesRows.measure, alignment: .leading)
         }
     }
 
@@ -1498,7 +1499,8 @@ package enum SettingsPaneViews {
     package static func notificationReadState(
         _ state: NotificationPaneReadState, settings: SettingsModel, retry: (() -> Void)? = nil
     ) -> AnyView {
-        AnyView(NotificationPaneUnavailable(state: state, accountPicker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil, retry: retry))
+        AnyView(NotificationPaneUnavailable(state: state, accountPicker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil, retry: retry)
+            .id(settings.chosenAccount?.key))
     }
 
     /// Account Information; the Status field takes `settings`' focus request.

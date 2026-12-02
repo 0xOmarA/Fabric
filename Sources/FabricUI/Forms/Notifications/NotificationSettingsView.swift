@@ -265,7 +265,7 @@ struct NotificationSettingsView: View {
 }
 
 /// The two pre-snapshot presentations in Settings › Notifications.
-nonisolated package enum NotificationPaneReadState: Sendable {
+nonisolated package enum NotificationPaneReadState: Hashable, Sendable {
     /// Reading the account's settings.
     case loading
     /// The store could not provide the settings.
@@ -281,16 +281,37 @@ struct NotificationPaneUnavailable: View {
     /// The read remedy, where the store could recover.
     let retry: (() -> Void)?
 
-    /// One progress line or one recoverable refusal.
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    /// The account selector remains above the full-pane read state.
     var body: some View {
-        FormSection(hasRows: true, description: Optional<EmptyView>.none, heading: { EmptyView() }) {
+        VStack(alignment: .leading, spacing: FabricMetric[.space16]) {
             if let accountPicker { accountPicker }
-            switch state {
-            case .loading:
-                NotificationProgressLine(text: NotificationCopy.reading)
-            case .unavailable:
-                PrefsErrorLine(NotificationCopy.unreadable, retry: retry, retrySize: .small)
-            }
+            NativeFormControl(make: makeState, update: { _ in })
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: TextStateView.scrollMinimumHeight)
+                .id(state)
+                .id(appearance)
+                .id(retry != nil)
+        }
+    }
+
+    private var appearance: DesignAppearance {
+        switch (scheme, contrast) {
+        case (.dark, .increased): .highContrastDark
+        case (.dark, _): .dark
+        case (_, .increased): .highContrastLight
+        default: .light
+        }
+    }
+
+    private func makeState() -> TextStateView {
+        switch state {
+        case .loading:
+            TextStateView(title: NotificationCopy.reading, body: nil, appearance: appearance)
+        case .unavailable:
+            TextStateView(title: nil, body: NotificationCopy.unreadable, actions: retry.map { [.tryAgain(perform: $0)] } ?? [], appearance: appearance)
         }
     }
 }

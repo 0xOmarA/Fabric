@@ -45,12 +45,12 @@ struct ModerationReasonLineTests {
         field.insertText(" spam", replacementRange: NSRange(location: (field.string as NSString).length, length: 0))
         ComposerSurfaceTests.lay(surface)
         let withReason = surface.returnHint.stringValue
-        surface.show(subject: ComposerSubject(name: "design-review", glyph: .lock, notEncrypted: true))
+        surface.show(subject: ComposerSubject(name: "design-review", glyph: .privateRoom, notEncrypted: true))
         ComposerSurfaceTests.lay(surface)
         let unencrypted = surface.returnHint.stringValue
         field.string = ""
         field.insertText("/me kicks @ava:example.org gently", replacementRange: NSRange(location: 0, length: 0))
-        surface.show(subject: ComposerSubject(name: "design-review", glyph: .lock, notEncrypted: false))
+        surface.show(subject: ComposerSubject(name: "design-review", glyph: .privateRoom, notEncrypted: false))
         ComposerSurfaceTests.lay(surface)
         let otherCommand = surface.returnHint.stringValue
 

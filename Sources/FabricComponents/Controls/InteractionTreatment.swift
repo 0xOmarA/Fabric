@@ -68,6 +68,15 @@ nonisolated package enum InteractionPlate: Sendable, Equatable, CaseIterable {
     case selectedInactive
     /// The action is unavailable.
     case disabled
+
+    /// Quiet actions use one wash on hover and the same wash twice on press. Focus has its own outline.
+    package func quietOverlayAlpha(_ hover: CGFloat) -> CGFloat? {
+        switch self {
+        case .hovered: hover
+        case .pressed: 1 - (1 - hover) * (1 - hover)
+        case .rest, .selected, .selectedInactive, .disabled: nil
+        }
+    }
 }
 
 /// The inside or outside focus lines measured by a placement.

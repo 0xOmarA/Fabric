@@ -37,8 +37,22 @@ struct ReportView: View {
 
     /// One page per state.
     var body: some View {
-        FormSheet(subject.title, size: subject.size, close: close) {
+        FormSheet(model.submissionBlocked ? "Report Couldn’t Be Sent" : subject.title, size: subject.size, close: close) {
             switch model.state {
+            case .editing(_, let failure) where model.submissionBlocked:
+                PrefsText(subject.title, role: .prefsBody, colour: .fixed(.bodyText))
+                if let message = subject.message, case .event(let room, _) = model.target {
+                    ReportMessageTarget(message: message, room: room, avatars: avatars)
+                }
+                if model.reasonChoices.indices.contains(choice) {
+                    PrefsText(model.reasonChoices[choice], role: .prefsLabel, colour: .fixed(.bodyText))
+                }
+                if !reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    PrefsText(reason, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(3)
+                }
+                if let failure {
+                    PrefsErrorLine(subject.sentence(of: failure))
+                }
             case .editing(let problem, let failure):
                 PrefsText(subject.explanation, role: .prefsDescription, colour: .fixed(.metaText))
                 if let message = subject.message, case .event(let room, _) = model.target {
@@ -73,12 +87,12 @@ struct ReportView: View {
             }
         } footer: {
             switch model.state {
-            case .editing:
+            case .editing(_, let failure):
                 if model.submissionBlocked {
                     button(FormsCopy.close, kind: .primary) { close() }.keyboardShortcut(.defaultAction)
                 } else {
                     button(RoomCopy.cancel) { close() }.keyboardShortcut(.cancelAction)
-                    button(RoomCopy.reportButton, kind: .primary, reach: .others) {
+                    button(failure == nil ? RoomCopy.reportButton : FormsCopy.tryAgain, kind: .primary, reach: .others) {
                         model.send(reason: reason, choice: choice >= 0 ? choice : nil)
                     }.keyboardShortcut(.defaultAction)
                 }

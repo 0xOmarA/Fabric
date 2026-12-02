@@ -222,8 +222,11 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
             return
         }
         failed = false
+        let selection = table.selectedRowIndexes
         readers += named
         table.reloadData()
+        table.selectRowIndexes(selection, byExtendingSelection: false)
+        fitReaderList()
         wantPhotos?(Set(readers.compactMap(\.avatar).map { PersonPhoto(uri: $0, pixels: TimelinePeoplePhotos.rowPixels) }))
         await lookForNewReaders()
         drawFooter()

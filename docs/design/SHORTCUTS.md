@@ -330,6 +330,7 @@ the Slack 4.53.292 desktop menu and keyboard navigation guidance, checked 2026-1
 | `files.showInConversation` | files | Unassigned |
 | `files.videosOnly` | files | Unassigned |
 | `message.cancelUpload` | message | Unassigned |
+| `message.chooseSmallerFile` | message | Unassigned |
 | `message.closeThread` | thread | ← |
 | `message.contactAdministrator` | message | Unassigned |
 | `message.contactServerSupport` | message | Unassigned |

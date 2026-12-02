@@ -91,9 +91,10 @@ struct SearchPageRenders {
             default: break
             }
         }
-        #expect(wide.width == SearchPageMetrics.widest)
-        #expect(abs(wide.left - wide.right) <= 1)
-        #expect(narrow.left >= SearchPageMetrics.wideMargin && narrow.right >= SearchPageMetrics.wideMargin - 1)
+        let inset = WorkspaceCollectionMetrics.inset
+        #expect(wide.width == WorkspaceCollectionMetrics.detailedWidth - 2 * inset)
+        #expect(wide.left == inset && wide.right >= inset)
+        #expect(narrow.left == inset && narrow.right >= inset - 1)
         #expect(chips.contains("From \(hit.senderName)"))
         #expect(chips.contains("In \(place.shownName)"))
         #expect(field.hasPrefix(query) && field.contains("from:\(hit.record.sender.rawValue)"))
@@ -102,7 +103,7 @@ struct SearchPageRenders {
         #expect((popovers["page-in-popover"] ?? 0) > 0)
     }
 
-    /// The category menu starts the filter row. Sort and count use separate leading-aligned lines.
+    /// The category menu starts the filter row. The count and sort share the summary line.
     private static func headerFits(_ page: SearchResultsPageController) -> Bool {
         let column = page.titleLabel.frame
         guard let firstFilter = page.chips.first else {
@@ -112,7 +113,8 @@ struct SearchPageRenders {
         return page.categoryPicker.itemArray.filter { !$0.isHidden }.count == 4
             && category.width > 0 && category.minX == column.minX && category.maxX <= column.maxX
             && category.minY == firstFilter.frame.minY && category.maxX < firstFilter.frame.minX
-            && page.sortButton.frame.maxY + 4 == page.countLine.frame.minY
+            && page.sortButton.frame.minY == page.countLine.frame.minY
+            && page.countLine.frame.maxX < page.sortButton.frame.minX
             && page.sortButton.frame.maxX <= column.maxX
             && page.countLine.frame.minX == column.minX
     }

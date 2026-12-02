@@ -12,11 +12,6 @@ nonisolated package enum SetupQuietActionMetrics {
         titleFrame.insetBy(dx: -plate.x, dy: -plate.y)
     }
 
-    /// Two overlays produce the press colour while keeping the same footprint.
-    package static func pressedAlpha(_ alpha: CGFloat) -> CGFloat {
-        1 - (1 - alpha) * (1 - alpha)
-    }
-
     /// Draws the one outline used for paint and keyboard focus.
     @MainActor package static func drawOutline(in rect: CGRect) {
         NSBezierPath(roundedRect: rect, xRadius: plate.radius, yRadius: plate.radius).fill()

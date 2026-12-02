@@ -103,7 +103,7 @@ package final class RingMirrorPanel {
             let screenOrigin = parent.convertPoint(toScreen: origin)
             let placementBounds = display.isOnScreen ? (parent.screen?.visibleFrame ?? parent.frame) : parent.frame
             let goesLeft = parent.contentView?.userInterfaceLayoutDirection == .rightToLeft
-            place(at: screenOrigin, slot: slot, top: placementBounds.maxY, goesLeft: goesLeft)
+            place(at: screenOrigin, slot: slot, in: placementBounds, goesLeft: goesLeft)
             host = parent
             if display.isOnScreen, panel.parent !== parent {
                 panel.parent?.removeChildWindow(panel)
@@ -118,14 +118,17 @@ package final class RingMirrorPanel {
             }
             let inset = RingInvitationMetrics.screenInset
             let base = CGPoint(x: visible.maxX - inset - RingMirrorView.size.width, y: visible.minY + inset)
-            place(at: base, slot: slot, top: visible.maxY - inset, goesLeft: true)
+            place(at: base, slot: slot, in: visible.insetBy(dx: inset, dy: inset), goesLeft: true)
         }
     }
 
-    /// Places a card in its assigned slot with the first position left exactly at the anchor.
-    private func place(at base: CGPoint, slot: Int, top: CGFloat, goesLeft: Bool) {
-        let offset = RingInvitationMetrics.stackOffset(slot: slot, height: max(0, top - base.y), towardLeading: goesLeft)
-        let origin = CGPoint(x: base.x + offset.x, y: base.y + offset.y)
+    /// Fits the card to the available area even when the list-pane anchor is near an edge.
+    private func place(at base: CGPoint, slot: Int, in bounds: CGRect, goesLeft: Bool) {
+        let size = RingMirrorView.size
+        let bottom = max(bounds.minY, min(base.y, bounds.maxY - size.height))
+        let offset = RingInvitationMetrics.stackOffset(slot: slot, height: max(0, bounds.maxY - bottom), towardLeading: goesLeft)
+        let x = max(bounds.minX, min(base.x + offset.x, bounds.maxX - size.width))
+        let origin = CGPoint(x: x, y: bottom + offset.y)
         if placement.place(at: origin) {
             // A new frame animation of the window replaces the slide's, so the slide does not carry the card back.
             NSAnimationContext.runAnimationGroup { context in

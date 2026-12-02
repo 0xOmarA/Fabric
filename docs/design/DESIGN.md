@@ -12589,7 +12589,7 @@ numbers, these win; they were measured from Slack at 1x (`composer/018`, `compos
 | Part | Size and place |
 |------|----------------|
 | Glass | radius 14 (fixed: it nests in no window corner); 44 pt in one row; 84 pt in two rows with one line of text; plus 21 pt per extra line, plus each fill row and chip row with its spacing |
-| Height cap | 40 percent of the card's height; past it the text area scrolls inside the glass (the fill rows and the tool row stay put). The cap never cuts the text area below one full line: with many fill rows the glass grows past 40 percent instead |
+| Height cap | 40 percent of the card's height; past it the text area scrolls inside the glass (the fill rows and the tool row stay put). At standard text size the editor can keep three full lines. As text grows, fewer lines can take that space, with at least one full line always visible |
 | + | 28 pt circle in `glassFill`, `plus` 14 pt medium in `glassSecondary`; 8 pt from the glass's leading edge; vertically centred in the 44 pt row or the 40 pt tool row |
 | Text, one row | starts 10 pt after the + circle, ends 8 pt before the first tool; one 21 pt line, vertically centred |
 | Text, two rows | 12 pt from the glass's leading and trailing edges; top inset 12 pt, or 8 pt under the last fill row; 11 pt between the last text line and the tool row, or 8 pt above the chip band |
@@ -12686,9 +12686,10 @@ differs, as revision 2's D4 did.
 - D4 writes these placeholders as "Message #design-review" and "Message #glass-experiments (not encrypted)". Both
   mean "Message ⟨glyph⟩ design-review" and "Message ⟨glyph⟩ glass-experiments (not encrypted)": the inline `number`
   or `lock` glyph of this section, never a typed "#". The "# " in the table above stands for the same glyph.
-- Truncation. When the placeholder is wider than the text area, the name is cut at its end with "…"; "Message" and
-  " (not encrypted)" are never cut. When not even one character of the name fits, the glyph and name are dropped:
-  "Message (not encrypted)". (S4's render cuts the suffix to "(not encrypt…"; that is a mockup defect.) Check:
+- Truncation. When the placeholder is wider than the text area, the name is cut at its end with "…". When no character
+  of the name fits, the glyph and name are dropped, leaving "Message (not encrypted)". If enlarged text leaves too
+  little room for that line, the editor shows the complete "Not encrypted" warning. VoiceOver reads the full placeholder.
+  Check:
   `unencryptedSuffixNeverTruncates` (a 64-character room name in the 288 pt thread composer and in a 480 pt card: the
   suffix is whole in the sidecar text).
 - Colour: `placeholder` (`secondaryLabelColor`, vibrant on the glass), not `tertiaryLabelColor`. The placeholder is

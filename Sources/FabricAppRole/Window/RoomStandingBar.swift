@@ -33,6 +33,8 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
     package var line: NSTextField { caption }
     /// Accept (join the room the invite names): the bar's forward action.
     package let acceptButton = ComposerBarButton(title: AppCopy.acceptInvite, forward: true)
+    /// An invitation from a suspected lookalike has a separate, non-primary acceptance control.
+    private let acceptRiskButton = ComposerBarButton(title: "Accept Anyway", forward: false)
     /// Decline (reject the invite, which also settles a refused Accept).
     package let declineButton = ComposerBarButton(title: AppCopy.declineInvite, forward: false)
     /// Block… (ignore whoever sent the invite, which hides every invitation they send, and decline it; hostile-input B17).
@@ -89,6 +91,8 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
         super.init(font: FabricFont.font(size: RoomStatusStrip.captionFontSize, weight: .regular, design: .standard), ink: FabricColor.color(.glassLabel))
         acceptButton.target = self
         acceptButton.action = #selector(accept(_:))
+        acceptRiskButton.target = self
+        acceptRiskButton.action = #selector(accept(_:))
         declineButton.target = self
         declineButton.action = #selector(decline(_:))
         blockButton.target = self
@@ -127,7 +131,7 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
         keepUnencryptedButton.action = #selector(keepUnencrypted(_:))
         retryEncryptionButton.target = self
         retryEncryptionButton.action = #selector(retryEncryption(_:))
-        installControls(orderedButtons.map { _, button in
+        installControls((orderedButtons.map(\.1) + [acceptRiskButton]).map { button in
             RoomStatusStrip.Control(button) { CGSize(width: button.capsuleWidth, height: ComposerBarButton.height) }
         })
     }
@@ -148,7 +152,7 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
         case .invited(.open(nil)):
             .bar(StandingBarContent(line: AppCopy.invitedLine, buttons: [.accept, .decline]))
         case .invited(.acceptRefused(let refusal)):
-            .bar(StandingBarContent(line: GuestCopy.joinRefusal(refusal), buttons: [.decline]))
+            .bar(StandingBarContent(line: GuestCopy.joinRefusal(refusal), buttons: [.decline], refusal: true))
         case .requestRefused(let request):
             .bar(StandingBarContent(line: FormsCopy.requestNotAccepted, buttons: request.askAgain ? [.askAgain] : []))
         case .requestPending:
@@ -162,7 +166,7 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
         case .left(let departure, let reentry):
             .bar(StandingBarContent(line: GuestCopy.departureLine(departure), buttons: departureButtons(departure, reentry: reentry, canForget: canForget)))
         case .replaced:
-            .bar(StandingBarContent(line: L10n.standingReplacedLine(), buttons: [.goToNewRoom]))
+            replacedContent(offering: nil)
         case .readOnly:
             .bar(StandingBarContent(line: L10n.standingReadOnlyLine(), buttons: []))
         case .encryptionChangeFailed:
@@ -196,17 +200,25 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
     /// line where it may not, and no button while unknown.
     package static func replacedContent(offering offer: SuccessorOffer?) -> PaneStanding {
         switch offer {
-        case .open?, .askToJoin?:
-            .bar(StandingBarContent(line: L10n.standingReplacedLine(), buttons: [.goToNewRoom]))
-        case .join?:
-            .bar(StandingBarContent(line: L10n.standingReplacedLine(), buttons: [.joinNewRoom]))
+        case .open(let room)?:
+            successorLine(room, button: .goToNewRoom)
+        case .askToJoin(let link)?:
+            successorLine(link.room, button: .goToNewRoom)
+        case .join(let link)?:
+            successorLine(link.room, button: .joinNewRoom)
         case .caption(.needsInvitation)?:
             .bar(StandingBarContent(line: L10n.standingReplacedInviteOnly(), buttons: []))
         case .caption(.restricted)?, .caption(.guestsNotAllowed)?, .caption(.versionUnsupported)?:
             .bar(StandingBarContent(line: L10n.standingReplacedClosed(), buttons: []))
-        case .none?, nil:
-            .bar(StandingBarContent(line: L10n.standingReplacedLine(), buttons: []))
+        case nil:
+            .bar(StandingBarContent(line: "This conversation was replaced. Looking up the new room…", buttons: []))
+        case .none?:
+            .bar(StandingBarContent(line: "This conversation was replaced. The new room is unavailable.", buttons: []))
         }
+    }
+
+    private static func successorLine(_ room: RoomId, button: StandingBarButton) -> PaneStanding {
+        .bar(StandingBarContent(line: "This conversation was replaced by \(room.rawValue).", buttons: [button]))
     }
 
     /// An Accept in progress shows "Joining…" and disables the membership choices. Finishing or refusing the join ends the wait.
@@ -217,7 +229,13 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
         }
         let text = isAccepting ? L10n.timelineWaitingJoin() : content.line
         let invitation = isAccepting ? nil : content.invitation
-        let controls = orderedButtons.compactMap { action, button in content.buttons.contains(action) ? button as NSButton : nil }
+        let warning = content.invitation?.warning
+        acceptRiskButton.toolTip = warning
+        acceptRiskButton.setVoiceOverHelp(warning)
+        let controls: [NSButton] = orderedButtons.compactMap { action, button in
+            guard content.buttons.contains(action) else { return nil }
+            return action == .accept && warning != nil ? acceptRiskButton : button
+        }
         let glyph: NSImage?
         if content.refusal {
             glyph = FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, RoomStatusStrip.refusalMarkSize))?
@@ -225,8 +243,9 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
         } else {
             glyph = content.pending ? FabricSymbol.image(SymbolUse(.clock, RoomStatusStrip.pendingMarkSize)) : nil
         }
-        showCaption(text, styled: invitation?.attributed(), expands: invitation?.hasNotes == true, actions: controls,
-                    glyph: glyph, actionsEnabled: !isAccepting, refusal: content.refusal)
+        let wrapsGuidance = invitation?.hasNotes == true || content.buttons.contains(.decline)
+        showCaption(text, styled: invitation?.attributed(), expands: wrapsGuidance, actions: controls,
+                    glyph: glyph, actionsEnabled: !isAccepting, refusal: content.refusal || warning != nil)
     }
 
     /// The held invitation's progress or refusal with only the actions that are still available.

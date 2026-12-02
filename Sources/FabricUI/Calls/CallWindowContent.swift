@@ -75,7 +75,7 @@ nonisolated package struct CallWindowContent: Sendable, Equatable {
         case .ended:
             endedActions =
                 [CallControlState(control: .close, availability: .available, reading: .notAToggle)]
-                + (callBack
+                + (callBack && statusLine != .ended(.identityUnconfirmed)
                     ? [CallControlState(control: .callBack, availability: anotherCall ? .unavailable(.anotherCall) : .available, reading: .notAToggle)]
                     : [])
         case .preparing, .calling, .incoming, .answering, .connecting, .connected, .reconnecting:
@@ -422,6 +422,8 @@ nonisolated package struct RingMirrorContent: Sendable, Equatable {
     /// The buttons, Decline then Accept, as `RingResponse` offers them: Accept is absent where the room refuses the user
     /// `m.call.answer` and disabled offline, and neither is there for an account that cannot send.
     package let controls: [CallControlState]
+    /// The reason Join is unavailable while the caller is still ringing.
+    package let answerStatus: String?
 
     /// The content of a ringing call of `kind` (by default the invite's: "Screen Sharing" for a call placed by sharing,
     /// else its media); `account` names the called account while two or more are signed in, and `answerable` says
@@ -435,6 +437,12 @@ nonisolated package struct RingMirrorContent: Sendable, Equatable {
         self.facts = facts
         self.kind = kind ?? (facts.streams.ringsBySharing ? .screenSharing : facts.media == .video ? .video : .voice)
         self.account = account
+        answerStatus = switch response.answer {
+        case .pending: "Checking permission to join…"
+        case .absent: "You don’t have permission to join."
+        case .disabled: "You’re offline."
+        case .enabled: nil
+        }
         controls = [CallControl.decline, .answer].compactMap { control in
             switch response.button(for: control) {
             case .absent, .pending: nil

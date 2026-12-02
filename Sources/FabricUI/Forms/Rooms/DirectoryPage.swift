@@ -73,6 +73,8 @@ package final class DirectoryPageController: NSViewController {
     private var unsizedRelinks = 0
     /// The rows' column.
     private let column = FormKit.column([], spacing: 12)
+    private weak var viewport: NSScrollView?
+    private var fullPaneState: ContentStateView?
     /// The centred column the results stand in, which the search field shares (tests and renders).
     package var resultsColumn: NSView { column }
     /// The rows' one hover (3.16.1: `rowHover` on the row under the pointer, and its Join or Ask to Join green).
@@ -135,6 +137,7 @@ package final class DirectoryPageController: NSViewController {
         let band = makeBand()
         let scroll = SpaceBrowserLayout.install(in: root, header: makeHeader(), column: column, band: band)
         hover.follow(scroll)
+        viewport = scroll
         if let bandRow {
             bandRow.leadingAnchor.constraint(equalTo: column.leadingAnchor).isActive = true
         }
@@ -306,6 +309,9 @@ package final class DirectoryPageController: NSViewController {
         let keyFocus = RoomRowsKeyFocus(holder: roomRows, in: view)
         defer { keyFocus.restore(on: roomRows) }
         column.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        fullPaneState?.removeFromSuperview()
+        fullPaneState = nil
+        viewport?.isHidden = false
         var views: [NSView] = []
         var hoverable: [any RoomRowsHoverable] = []
         defer { hover.show(hoverable) }
@@ -316,12 +322,17 @@ package final class DirectoryPageController: NSViewController {
             nil
         }
         if let guestDenial {
-            // The page's other first-read refusals' line, with Create Account… as its remedy (DESIGN 3.16.1's guest state).
-            views.append(
-                FormWeatherLine(
-                    guestDenial, buttonTitle: createAccount == nil ? nil : FormsCopy.createAccount, target: self, action: #selector(createAccountPressed)))
+            showFullPaneState(guestDenial, action: createAccount == nil ? nil : (FormsCopy.createAccount, #selector(createAccountPressed)))
+            return
+        } else if state.rooms.isEmpty, let retry = state.listingRetry {
+            showFullPaneState(RoomCopy.notice(retry.notice), action: state.activity == .idle ? (FormsCopy.tryAgain, #selector(retryListingPressed)) : nil)
+            return
+        } else if state.rooms.isEmpty, let notice = state.notice {
+            showFullPaneState(RoomCopy.notice(notice))
+            return
         } else if state.activity == .searching && state.rooms.isEmpty {
-            views.append(Self.container(rows: (0..<6).map { _ in makeDirectoryLoadingRow() }))
+            showFullPaneState("Loading public rooms…")
+            return
         } else if !state.rooms.isEmpty {
             let roomRows = state.rooms.map { room in
                 let refusal = state.noticeRoom == room.id ? state.notice.map(RoomCopy.notice) : nil
@@ -361,7 +372,10 @@ package final class DirectoryPageController: NSViewController {
                 views.append(holder)
             }
         } else if let query = state.query, state.activity == .idle, state.notice == nil {
-            views.append(emptyState(searched: !query.text.isEmpty, server: query.server?.rawValue ?? server))
+            let searched = !query.text.isEmpty
+            let title = searched ? FormsCopy.noResults : FormsCopy.noPublicRooms(on: query.server?.rawValue ?? server)
+            showFullPaneState(title, detail: searched ? FormsCopy.noResultsBody : nil)
+            return
         }
         if let notice = state.notice, guestDenial == nil, !state.rooms.contains(where: { $0.id == state.noticeRoom }) {
             if state.listingRetry?.notice != notice {
@@ -406,25 +420,32 @@ package final class DirectoryPageController: NSViewController {
         return box
     }
 
-    /// The text-only empty state: "No Public Rooms on example.org", or "No Results" with its line after a search.
-    private func emptyState(searched: Bool, server: String) -> NSView {
-        let title = FormKit.label(searched ? FormsCopy.noResults : FormsCopy.noPublicRooms(on: server), font: FabricFont.font(.emptyTitle), ink: .bodyText)
-        var views: [NSView] = [title]
-        if searched {
-            views.append(FormKit.label(FormsCopy.noResultsBody, font: FabricFont.font(.emptyBody), ink: .metaText))
+    /// Keeps first-load, empty and blocking failure text at the same reading position.
+    private func showFullPaneState(_ title: String, detail: String? = nil, action: (String, Selector)? = nil) {
+        guard let viewport else { return }
+        let heading = FormKit.label(title, font: FabricFont.font(.emptyTitle), ink: .bodyText, lines: 0)
+        heading.alignment = .center
+        let details = detail.map { text -> NSTextField in
+            let label = FormKit.label(text, font: FabricFont.font(.emptyBody), ink: .metaText, lines: 0)
+            label.alignment = .center
+            return label
         }
-        return Self.centered(views)
-    }
-
-    /// Centres a status or empty result in the directory's content column.
-    private static func centered(_ views: [NSView]) -> NSStackView {
-        let stack = FormKit.column(views, spacing: 4)
-        stack.alignment = .centerX
-        stack.edgeInsets = NSEdgeInsets(top: 32, left: 0, bottom: 0, right: 0)
-        for view in views {
-            view.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor).isActive = true
+        let buttons = action.map { title, selector in
+            let button = FormKit.button(title, style: .outlined)
+            button.target = self
+            button.action = selector
+            return button
         }
-        return stack
+        let state = ContentStateView(placement: .card, spokenText: [title, detail].compactMap { $0 }.joined(separator: ". "),
+                                     heading: heading, details: [details].compactMap { $0 }, actions: [buttons].compactMap { $0 })
+        state.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(state, positioned: .above, relativeTo: viewport)
+        NSLayoutConstraint.activate([
+            state.leadingAnchor.constraint(equalTo: viewport.leadingAnchor), state.trailingAnchor.constraint(equalTo: viewport.trailingAnchor),
+            state.topAnchor.constraint(equalTo: viewport.topAnchor), state.bottomAnchor.constraint(equalTo: viewport.bottomAnchor),
+        ])
+        viewport.isHidden = true
+        fullPaneState = state
     }
 
     /// Create Account… under a guest's refused directory: the upgrade sheet.

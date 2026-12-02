@@ -90,7 +90,12 @@ package final class HealthLinesView: StatusLineStackView {
             let count = fitted.folded
             let more = prior.last.flatMap { $0.line == nil ? $0 : nil }
                 ?? HealthLineRowView(moreCount: count, palette: palette) { [weak self] row in self?.showAll(from: row) }
-            more.updateOverflow(text: "\(count) more…", spoken: "\(count) more")
+            let remaining = lines.filter { !visible.contains($0) }
+            let notifications = remaining.contains { line in
+                line.button?.action == .fix(.requestNotificationPermission) || line.button?.action == .fix(.openNotificationPermissionSettings)
+            }
+            let title = notifications ? (count == 1 ? "Notifications…" : "Notifications and more…") : "More notices…"
+            more.updateOverflow(text: title, spoken: title)
             next.append(more)
         }
         let anchorLost = detailAnchor.map { anchor in !next.contains(where: { $0 === anchor }) } ?? false

@@ -12,6 +12,7 @@ extension SheetPrompts {
             return .gone
         }
         let (sheet, picker) = Self.jumpToDateSheet(latest: latest, calendar: calendar)
+        sheet.window.centeredSize = sheet.preferredContentSize
         return begin(sheet, on: window) { response in
             guard response == .alertFirstButtonReturn else {
                 answer(.cancelled)
@@ -34,6 +35,7 @@ extension SheetPrompts {
             return .gone
         }
         let (sheet, chosen) = Self.customRangeSheet(initial: initial, latest: latest, calendar: calendar)
+        sheet.window.centeredSize = sheet.preferredContentSize
         return begin(sheet, on: window) { response in
             guard response == .alertFirstButtonReturn else {
                 answer(.cancelled)
@@ -60,9 +62,12 @@ extension SheetPrompts {
         let days = RangeCalendars(initial: initial, latest: latest, calendar: calendar, width: (Self.sheetColumn - SearchPageMetrics.rangeCalendarGap) / 2)
         // Each label sits on its calendar as a field's label on its field (N28L-32: the system calendar's own top
         // margin set From and To about 38 pt above their months).
-        let control = FormKit.row(
+        let calendars = FormKit.row(
             [FormKit.labelled(L10n.searchRangeFrom(), days.first), FormKit.labelled(L10n.searchRangeTo(), days.last)], spacing: SearchPageMetrics.rangeCalendarGap)
-        control.alignment = .top
+        calendars.alignment = .top
+        let control = FormKit.column([days.summary, calendars], spacing: FabricMetric[.space12])
+        FormKit.fillWidth(control)
+        days.first.widthAnchor.constraint(equalTo: days.last.widthAnchor).isActive = true
         let sheet = PromptSheet(
             question: PromptQuestion(title: L10n.searchRangeTitle(), detail: L10n.searchRangeDetail(), confirm: L10n.searchRangeConfirm(), cancel: AppCopy.cancel, reach: .onlyHere),
             control: control, focus: days.first)
@@ -81,9 +86,6 @@ extension SheetPrompts {
         picker.dateValue = latest
         picker.setVoiceOverLabel(L10n.jumpToDateCalendar())
         picker.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            picker.widthAnchor.constraint(equalToConstant: width), picker.heightAnchor.constraint(equalToConstant: picker.intrinsicContentSize.height),
-        ])
         return picker
     }
 }
@@ -95,6 +97,8 @@ final class RangeCalendars: NSObject {
     let first: MonthCalendarView
     /// The last day searched.
     let last: MonthCalendarView
+    /// The current inclusive range is visible even while browsing another month.
+    let summary = FormKit.label("", font: FormKit.bodyFont, ink: .bodyText, lines: 0)
     /// The calendar the days are counted in.
     private let calendar: Calendar
 
@@ -111,6 +115,9 @@ final class RangeCalendars: NSObject {
         last.setVoiceOverLabel(L10n.searchRangeToCalendar())
         first.target = self
         first.action = #selector(firstChanged(_:))
+        last.target = self
+        last.action = #selector(lastChanged(_:))
+        updateRange()
     }
 
     /// The days chosen, the first through the last.
@@ -125,5 +132,20 @@ final class RangeCalendars: NSObject {
         if last.dateValue < first.dateValue {
             last.dateValue = first.dateValue
         }
+        updateRange()
+    }
+
+    @objc private func lastChanged(_ sender: MonthCalendarView) {
+        updateRange()
+    }
+
+    private func updateRange() {
+        let range = chosen
+        first.highlightedRange = range
+        last.highlightedRange = range
+        let style = Date.FormatStyle(date: .abbreviated, locale: calendar.locale ?? .current, calendar: calendar, timeZone: calendar.timeZone)
+        let from = range.lowerBound.formatted(style)
+        let through = range.upperBound.formatted(style)
+        summary.stringValue = from == through ? from : from + " – " + through
     }
 }

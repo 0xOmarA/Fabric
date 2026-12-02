@@ -149,7 +149,13 @@ package final class AppKitFormViewport: NSScrollView {
     package var visibleHeight: CGFloat { heightRule?.constant ?? 0 }
 
     /// The rows' own height, before the parent's limit applies.
-    package var naturalHeight: CGFloat { preferredTableHeight ?? ((column?.fittingSize.height ?? 0) + 2 * fieldHalo) }
+    package var naturalHeight: CGFloat {
+        if let preferredTableHeight, let table = documentView as? NSTableView {
+            let rowCount = max(1, table.numberOfRows)
+            return min(preferredTableHeight, CGFloat(rowCount) * (table.rowHeight + table.intercellSpacing.height))
+        }
+        return (column?.fittingSize.height ?? 0) + 2 * fieldHalo
+    }
 
     /// The most height a form takes in a parent window whose content is `height` tall.
     package static func formHeight(inParent height: CGFloat) -> CGFloat {

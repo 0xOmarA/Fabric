@@ -121,9 +121,13 @@ package final class MessageMenuReceipts {
             return
         }
         unreadable = Self.rows(of: people, verifyThisMac: verifyThisMac)
-        for (offset, item) in unreadable.enumerated() {
-            menu.insertItem(item, at: index + 1 + offset)
-        }
+        guard !unreadable.isEmpty else { return }
+        let details = NSMenu()
+        details.autoenablesItems = false
+        unreadable.forEach(details.addItem)
+        let entry = NSMenuItem(title: "Delivery Details", action: nil, keyEquivalent: "")
+        entry.submenu = details
+        menu.insertItem(entry, at: index + 1)
     }
 
     /// The rows of `people`: one per person and reason with what the user can do under it, at most `namedUnreadable`

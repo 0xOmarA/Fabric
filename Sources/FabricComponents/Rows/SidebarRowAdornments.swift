@@ -30,7 +30,7 @@ package final class RowLabel: NSTextField {
     }
 }
 
-/// Fits a room name by keeping the end in whole words, then adding as much leading context as fits.
+/// Fits a room name by keeping a useful ending in whole words and adding leading context.
 nonisolated package enum SidebarNameFit {
     /// Returns a shortened title, or nil if the native label should fit it.
     package static func shortened(_ title: String, fits: (String) -> Bool) -> String? {
@@ -45,6 +45,22 @@ nonisolated package enum SidebarNameFit {
             tail = candidate
         }
         guard start < words.count else { return nil }
+        if tail.allSatisfy({ $0.isPunctuation || $0.isWhitespace }) {
+            var low = 1
+            var high = title.count - 1
+            var prefix: String?
+            while low <= high {
+                let count = (low + high) / 2
+                let candidate = title.prefix(count).trimmingCharacters(in: .whitespaces) + "…"
+                if fits(candidate) {
+                    prefix = candidate
+                    low = count + 1
+                } else {
+                    high = count - 1
+                }
+            }
+            return prefix
+        }
         var fitted = "… " + tail
         for end in 1..<start {
             let candidate = words.prefix(end).joined(separator: " ") + " … " + tail

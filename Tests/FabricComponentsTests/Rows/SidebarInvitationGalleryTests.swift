@@ -21,6 +21,19 @@ struct SidebarInvitationGalleryTests {
         #expect(oneWord == nil)
     }
 
+    /// Trailing decoration cannot take up the space needed to identify the channel.
+    @Test func punctuationSuffixKeepsTheLeadingName() {
+        // Arrange
+        let title = "Launch notes 版本 تحديثات ···················"
+
+        // Act
+        let shown = SidebarNameFit.shortened(title) { $0.count <= 24 }
+
+        // Assert
+        #expect(shown?.hasPrefix("Launch notes") == true)
+        #expect(shown?.hasSuffix("…") == true)
+    }
+
     /// The narrow row and the default row both put the name before a long address.
     @Test(arguments: ComponentGalleryAppearance.allCases, [200, 260])
     func longInviterLeavesRoomForTheRoomName(appearance: ComponentGalleryAppearance, rowWidth: Int) throws {

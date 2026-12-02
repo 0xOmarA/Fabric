@@ -59,7 +59,9 @@ struct SearchTokenFieldRenders {
             ("token-field-three-tokens", three, false, Self.standardWidth),
             ("token-field-editing-three-tokens", three, true, Self.standardWidth),
             ("token-field-not-found", "budget from:@nobody", false, Self.standardWidth),
+            ("token-field-editing-not-found", "budget from:@nobody", true, Self.standardWidth),
             ("token-field-narrow-three-tokens", three, true, Self.narrowWidth),
+            ("token-field-narrow-idle", "budget from:@nobody in:#quarterly-planning-operations-and-reports:example.org is:unread", false, Self.narrowWidth),
         ]
         var outputs: [(name: String, render: RenderOutput, tokens: [CGRect], acceptsEditing: Bool, editing: Bool)] = []
 
@@ -91,12 +93,19 @@ struct SearchTokenFieldRenders {
         let expectedShapes: [String: Int] = [
             "token-field-idle": 0, "token-field-locked": 0, "plain-token-field-idle": 0, "plain-token-field-editing": 0,
             "token-field-one-token": 1, "token-field-three-tokens": 3, "token-field-editing-three-tokens": 3,
-            "token-field-not-found": 0, "token-field-narrow-three-tokens": 3,
+            "token-field-not-found": 1, "token-field-editing-not-found": 1, "token-field-narrow-three-tokens": 3,
+            "token-field-narrow-idle": 0,
         ]
         #expect(outputs.allSatisfy { expectedShapes[$0.0] == $0.2.count })
         #expect(outputs.allSatisfy { $0.acceptsEditing == ($0.name != "token-field-locked") })
         let editing = Set(states.filter(\.focused).map(\.name))
         #expect(outputs.allSatisfy { $0.editing == editing.contains($0.name) })
+        for (_, _, native) in appearances {
+            let appearance = FabricUI.DesignAppearance(try #require(NSAppearance(named: native)))
+            let fill = FabricColor.resolved(ColourRole.searchTokenFill, in: appearance)
+            let ink = FabricColor.resolved(ColourRole.searchTokenText, in: appearance)
+            #expect(ink.contrast(with: fill) >= 4.5)
+        }
         let plain = outputs.filter { $0.0.hasPrefix("plain-") }
         #expect(plain.count == 2 * appearances.count)
         #expect(plain.allSatisfy { RenderedText.contains("budget review", in: $0.1.sidecar) })

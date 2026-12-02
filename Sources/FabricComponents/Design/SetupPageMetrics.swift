@@ -24,11 +24,9 @@ nonisolated package enum SetupPageMetrics {
     package static let sheetInset: CGFloat = 24
     /// The clearance below device sign-in's visible Cancel action.
     package static let deviceGrantBottomMargin: CGFloat = 16
-    /// The smallest readable QR plate in a short device sign-in page.
-    package static let minimumDeviceGrantSide: CGFloat = 128
     /// The visible continuation line when an unusually short device sign-in scrolls.
     package static let deviceGrantScrollHintHeight: CGFloat = 22
-    /// The space from the device sign-in instruction to the QR plate.
+    /// The gap before the manual code and the picture disclosure.
     private static let deviceGrantPictureGap: CGFloat = 12
     /// The space on either side of the manual code.
     private static let deviceGrantCodeGap: CGFloat = 6
@@ -98,9 +96,9 @@ nonisolated package enum SetupPageMetrics {
     /// Keeps the device picture, manual code, address and actions close together.
     package static func deviceGrantGap(before kind: SetupRowKind, after previous: SetupRowKind?) -> CGFloat {
         switch (previous, kind) {
-        case (.title, .qrCode), (.body, .qrCode): deviceGrantPictureGap
-        case (.qrCode, .grantCode), (.grantCode, .line): deviceGrantCodeGap
-        case (.line, .notice), (.notice, .leading): deviceGrantStatusGap
+        case (.title, .grantCode), (.body, .grantCode), (.line, .qrCode): deviceGrantPictureGap
+        case (.grantCode, .line): deviceGrantCodeGap
+        case (.qrCode, .notice), (.notice, .leading): deviceGrantStatusGap
         default: gap(before: kind, after: previous)
         }
     }

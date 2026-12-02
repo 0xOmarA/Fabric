@@ -149,6 +149,26 @@ def activity_inbox(t):
            lambda: any(row["frame"][3] > original_height for row in feed_rows(app)), 12)
     capture(app, "activity-mentions-minimum-maximum-type")
 
+    second_name = "Release checklist follow-up"
+    second = bob.create_room(second_name, invite=[alice.user_id])
+    alice.join(second)
+    send(bob, second, {"msgtype": "m.text", "body": "Follow-up review", "m.mentions": {"user_ids": [alice.user_id]}})
+    t.wait("the second same-prefix room at maximum size", lambda: includes(app, [second_name]), 30)
+    capture(app, "activity-source-identity-maximum-type")
+    app.resize(1280, 800)
+    capture(app, "activity-source-max-wide")
+    app.resize(472, 480)
+    app.menu("View/Actual Size")
+    t.wait("both rooms at standard text size",
+           lambda: includes(app, ["Release checklist", second_name])
+           and all(row["frame"][3] < 210 for row in feed_rows(app)), 15)
+    capture(app, "activity-source-identity-standard-type")
+    app.resize(1280, 800)
+    press_tab(t, app, "Threads")
+    app.resize(472, 480)
+    t.wait("Threads remains wholly available at minimum width", lambda: tab(app, "Threads"), 15)
+    capture(app, "activity-threads-minimum")
+
 
 @kit.row("V962", "An identified DM appears once and can be read and cleared from Activity", unlocked=True)
 def activity_triage(t):

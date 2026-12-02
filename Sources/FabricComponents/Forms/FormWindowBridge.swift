@@ -1,14 +1,18 @@
 package import AppKit
 package import SwiftUI
 
-/// Resolves an AppKit view's window through the application's retained windows.
+/// Resolves the native window that owns an AppKit view.
 @MainActor
 package enum AppKitFormWindow {
     /// The window showing this view, including a view used as a SwiftUI window anchor.
     package static func containing(_ view: NSView) -> NSWindow? {
-        NSApp?.windows.first { window in
-            window.contentView.map { view.isDescendant(of: $0) } ?? false
-        }
+        NSApp?.windows.lazy.compactMap { containing(view, in: $0) }.first
+    }
+
+    /// AppKit can omit an attached sheet from the application's window list.
+    private static func containing(_ view: NSView, in window: NSWindow) -> NSWindow? {
+        if let content = window.contentView, view.isDescendant(of: content) { return window }
+        return window.sheets.lazy.compactMap { containing(view, in: $0) }.first
     }
 }
 

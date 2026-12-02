@@ -91,6 +91,14 @@ package final class CallViewController: NSViewController {
     private let captions = CallOverlayView()
     /// The status pill.
     private let statusPill = CallStatusPill()
+    private let cameraIssue = FormKit.label("", font: FormKit.metaFont, ink: .bodyText, lines: 2)
+    private let cameraSettings = ContentButton(title: "Camera Settings…", style: .smallOutlined)
+    private let verifyAction = ContentButton(title: "Verify Identity…", style: .outlined)
+    private let previewsButton = ContentButton(title: "Hide Participants", style: .smallOutlined)
+    private var previewsCollapsed = false
+    private var cameraPermissionRefused = false
+    package var openCameraPrivacy: (() -> Void)?
+    package var verifyPeer: ((UserId, String, RoomId) -> Void)?
     /// The small window's stage: Slack's mini window draws its stage as an inset panel between the title and the row.
     private var stageFill: NSView { stage.panel }
     /// The holder of the peer's shared screen in the large window.
@@ -500,6 +508,20 @@ package final class CallViewController: NSViewController {
         endedButtons[.callBack] = CallFlatButton(
             state: CallControlState(control: .callBack, availability: .available, reading: .notAToggle), look: .primary, glyph: .headphones, onPress: press)
         endedButtons.values.forEach(endedRow.addSubview)
+        verifyAction.target = self
+        verifyAction.action = #selector(verifyIdentity)
+        verifyAction.setVoiceOverLabel(verifyAction.title)
+        endedRow.addSubview(verifyAction)
+        cameraIssue.isHidden = true
+        cameraIssue.drawsBackground = true
+        cameraIssue.backgroundColor = FabricColor.color(.cardBackground)
+        cameraSettings.isHidden = true
+        cameraSettings.target = self
+        cameraSettings.action = #selector(openCameraSettings)
+        cameraSettings.setVoiceOverLabel(cameraSettings.title)
+        previewsButton.isHidden = true
+        previewsButton.target = self
+        previewsButton.action = #selector(togglePreviews)
         for role in [CallParticipantTile.Role.share, .me, .peer] {
             participantTiles[role] = CallParticipantTile(role: role)
         }
@@ -515,7 +537,8 @@ package final class CallViewController: NSViewController {
         captions.wantsLayer = true
         captions.addSubview(statusPill)
         captions.addSubview(titleView)
-        [heldLabel, endedAvatar, endedReason, captions, sizeButton, row, endedRow].forEach(stage.addSubview)
+        [heldLabel, endedAvatar, endedReason, captions, sizeButton, row, endedRow,
+         cameraIssue, cameraSettings, previewsButton].forEach(stage.addSubview)
         stage.onPointerMoved = { [weak self] in
             self?.pointerMoved()
         }
@@ -541,6 +564,11 @@ package final class CallViewController: NSViewController {
 
     /// Applies new content.
     package func apply(_ content: CallWindowContent) {
+        if content.facts.session != self.content.facts.session {
+            cameraIssue.stringValue = ""
+            cameraPermissionRefused = false
+            previewsCollapsed = false
+        }
         if content.keypadReported != self.content.keypadReported {
             // A newer report of the media than the more menu's own reading.
             checkedKeypad = nil
@@ -1054,6 +1082,21 @@ package final class CallViewController: NSViewController {
         }
     }
 
+    @objc private func openCameraSettings() {
+        openCameraPrivacy?()
+    }
+
+    @objc private func togglePreviews() {
+        previewsCollapsed.toggle()
+        showStage(content, name: name)
+        stage.needsLayout = true
+    }
+
+    @objc private func verifyIdentity() {
+        guard content.statusLine == .ended(.identityUnconfirmed), case .user(let user) = content.facts.counterpart else { return }
+        verifyPeer?(user, name.revealForDisplay(), content.facts.room)
+    }
+
     /// Explains the camera failure and confirms audio when the call is still connected and off hold.
     private func cameraEnded(_ outcome: MediaChangeOutcome) {
         let audioContinues = if case .connected = content.facts.stage {
@@ -1063,11 +1106,20 @@ package final class CallViewController: NSViewController {
         }
         switch outcome {
         case .changed, .failed(.callEnded):
-            return
+            cameraIssue.stringValue = ""
+            cameraPermissionRefused = false
         case .failed(.capture(.permissionDenied(.camera))):
-            showFailure(CallStrings.cameraRefused(audioContinues: audioContinues))
+            cameraPermissionRefused = true
+            cameraIssue.stringValue = CallStrings.cameraRefused(audioContinues: audioContinues)
         case .unavailable, .failed(.negotiationFailed), .failed(.capture):
-            showFailure(CallStrings.cameraFailed(audioContinues: audioContinues))
+            cameraPermissionRefused = false
+            cameraIssue.stringValue = CallStrings.cameraFailed(audioContinues: audioContinues)
+        }
+        if isViewLoaded {
+            show(content)
+            if !cameraIssue.stringValue.isEmpty {
+                poster.announce(cameraIssue.stringValue, priority: .medium, from: stage)
+            }
         }
     }
 
@@ -1163,6 +1215,10 @@ package final class CallViewController: NSViewController {
             button.isHidden = state == nil
         }
         endedRow.isHidden = !ended
+        let knownPeer = if case .user = content.facts.counterpart { true } else { false }
+        verifyAction.isHidden = content.statusLine != .ended(.identityUnconfirmed) || verifyPeer == nil || !knownPeer
+        cameraIssue.isHidden = ended || cameraIssue.stringValue.isEmpty
+        cameraSettings.isHidden = cameraIssue.isHidden || !cameraPermissionRefused || openCameraPrivacy == nil
         endedAvatar.isHidden = !ended
         endedReason.isHidden = !ended
         endedAvatar.show(face)
@@ -1193,8 +1249,11 @@ package final class CallViewController: NSViewController {
         } else {
             remoteHolder.setAccessibilityLabel(nil)
         }
+        previewsButton.isHidden = !screen || content.tiles.isEmpty
+        previewsButton.title = previewsCollapsed ? "Show Participants" : "Hide Participants"
+        previewsButton.setVoiceOverLabel(previewsButton.title)
         for (kind, tile) in tiles {
-            tile.isHidden = !(screen && content.tiles.contains(kind))
+            tile.isHidden = !(screen && !previewsCollapsed && content.tiles.contains(kind))
             tile.alphaValue = held == nil ? 1 : 0.5
         }
         if screen {
@@ -1295,21 +1354,42 @@ package final class CallViewController: NSViewController {
             x: size.width - sizeCentre - CallVisualMetrics.sizeButtonSide / 2, y: (layout.titleCentreY - CallVisualMetrics.sizeButtonSide / 2 + (large ? 0 : CallVisualMetrics.miniSizeLift)).rounded(), width: CallVisualMetrics.sizeButtonSide,
             height: CallVisualMetrics.sizeButtonSide)
         stageFill.frame = layout.stage
-        remoteHolder.frame = layout.stage
+        let previews = showsScreen && !previewsCollapsed ? content.tiles : []
+        let previewHeight = previews.isEmpty ? 0 : min(CallWindowLayout.tileSize.height, layout.stage.height / 4)
+        let disclosureSize = previewsButton.isHidden ? CGSize.zero : previewsButton.intrinsicContentSize
+        let disclosureHeight = disclosureSize.height == 0 ? 0 : disclosureSize.height + FabricMetric[.space8]
+        let stripHeight = max(previewHeight, disclosureHeight)
+        let cameraHeight = cameraIssue.isHidden ? 0 : 2 * FabricMetric[.space16] + FabricMetric[.space12]
+        let statusHeight = !showsScreen || statusPill.isHidden ? 0 : CallStatusPill.height + 2 * CallWindowLayout.statusInset
+        remoteHolder.frame = CGRect(
+            x: layout.stage.minX, y: layout.stage.minY + stripHeight + cameraHeight, width: layout.stage.width,
+            height: max(0, layout.stage.height - stripHeight - statusHeight - cameraHeight))
         heldDim.frame = layout.stage
         let statusWidth = statusPill.fittingWidth(limit: max(0, layout.stage.width - 2 * CallWindowLayout.statusInset))
         statusPill.frame = CGRect(
             x: layout.stage.minX + CallWindowLayout.statusInset, y: layout.stage.maxY - CallWindowLayout.statusInset - CallStatusPill.height,
             width: statusWidth, height: CallStatusPill.height)
         let roles = gridRoles(content)
-        for (role, frame) in zip(roles, CallWindowLayout.tiles(count: roles.count, in: layout.stage, window: window, compactIdentity: showsCompactIdentities)) {
+        let cameraArea = CGRect(x: layout.stage.minX, y: layout.stage.minY + cameraHeight, width: layout.stage.width,
+                                height: max(0, layout.stage.height - cameraHeight))
+        for (role, frame) in zip(roles, CallWindowLayout.tiles(count: roles.count, in: cameraArea, window: window, compactIdentity: showsCompactIdentities)) {
             participantTiles[role]?.frame = frame
         }
-        let stacked = content.tiles.filter { $0 != .peerCamera }
-        for (tile, frame) in zip(stacked, CallWindowLayout.stackedTiles(count: stacked.count, in: layout.stage)) {
-            tiles[tile]?.frame = frame
+        if showsScreen {
+            let spacing = FabricMetric[.space8]
+            let strip = CGRect(x: layout.stage.minX, y: layout.stage.minY, width: max(0, layout.stage.width - disclosureSize.width - 2 * spacing),
+                               height: previewHeight)
+            previewsButton.frame = CGRect(x: layout.stage.maxX - disclosureSize.width - spacing,
+                                          y: layout.stage.minY + (stripHeight - disclosureSize.height) / 2,
+                                          width: disclosureSize.width, height: disclosureSize.height)
+            let frames = CallWindowLayout.tiles(count: previews.count, in: strip, window: .small)
+            for (tile, frame) in zip(previews, frames) { tiles[tile]?.frame = frame.intersection(strip) }
+        } else {
+            let stacked = content.tiles.filter { $0 != .peerCamera }
+            for (tile, frame) in zip(stacked, CallWindowLayout.stackedTiles(count: stacked.count, in: layout.stage)) {
+                tiles[tile]?.frame = frame
+            }
         }
-        tiles[.peerCamera]?.frame = CallWindowLayout.peerTile(in: layout.stage)
         let peer = roles.contains(.peer) ? participantTiles[.peer] : nil
         let heldArea = Self.heldArea(peerTile: peer?.frame, stage: layout.stage)
         var labelFrame = stage.heldLabelFrame(in: heldArea)
@@ -1321,6 +1401,14 @@ package final class CallViewController: NSViewController {
             }
         }
         heldLabel.frame = labelFrame
+        if !cameraIssue.isHidden {
+            let inset = FabricMetric[.space12]
+            let width = cameraSettings.isHidden ? 0 : cameraSettings.intrinsicContentSize.width
+            let y = layout.stage.minY + stripHeight
+            cameraIssue.frame = CGRect(x: layout.stage.minX + inset, y: y, width: max(0, layout.stage.width - width - 3 * inset), height: cameraHeight)
+            cameraSettings.frame = CGRect(x: layout.stage.maxX - inset - width, y: y + inset / 2, width: width,
+                                          height: cameraSettings.intrinsicContentSize.height)
+        }
         layoutEnded(size: size, stage: layout.stage)
     }
 
@@ -1328,8 +1416,11 @@ package final class CallViewController: NSViewController {
     private func layoutEnded(size: CGSize, stage area: CGRect) {
         stage.placeEndedContent(avatar: endedAvatar, in: area, width: size.width)
         endedRow.frame = stage.bounds
-        let shown = [CallControl.close, .callBack].compactMap { control in endedButtons[control].flatMap { $0.isHidden ? nil : $0 } }
-        for (button, frame) in zip(shown, CallWindowLayout.endedActions(widths: shown.map { max($0.fittingWidth, CallVisualMetrics.minimumActionWidth) }, size: size)) {
+        let shown: [NSButton] = [CallControl.close, .callBack].compactMap { control in
+            endedButtons[control].flatMap { $0.isHidden ? nil : $0 }
+        } + (verifyAction.isHidden ? [] : [verifyAction])
+        let widths = shown.map { max($0.intrinsicContentSize.width, CallVisualMetrics.minimumActionWidth) }
+        for (button, frame) in zip(shown, CallWindowLayout.endedActions(widths: widths, size: size)) {
             button.frame = frame
         }
     }

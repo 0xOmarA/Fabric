@@ -149,7 +149,7 @@ nonisolated package struct PollCard: Equatable {
                 let share = NSRect(x: row.minX, y: row.minY, width: (row.width * CGFloat(votes) / CGFloat(total)).rounded(), height: row.height)
                 drawing.marks.append(RowMark(frame: share, shape: .rounded(radius: radius, fill: .pollShareFill, edge: nil)))
             }
-            if result.chosen || voting != .denied {
+            if showsChoice(chosen: result.chosen) {
                 let mark = NSRect(x: row.minX + inset, y: center - Self.markSide / 2, width: Self.markSide, height: Self.markSide)
                 drawMark(in: mark, chosen: result.chosen, into: &drawing)
             }
@@ -178,13 +178,6 @@ nonisolated package struct PollCard: Equatable {
             for (index, words) in result.layout.words.enumerated() {
                 let frame = result.layout.frame(ofLine: index).offsetBy(dx: x, dy: y)
                 drawing.lines.append(RowLine(text: words, frame: frame, style: result.style))
-            }
-            if result.style == .pollOptionWinner {
-                let markX = row.maxX - inset - result.countWidth - result.facesWidth - PollResultSpacing.winnerWidth
-                drawing.marks.append(
-                    RowMark(
-                        frame: NSRect(x: markX, y: center - Self.markSide / 2, width: Self.markSide, height: Self.markSide),
-                        shape: .symbol(.starFill, size: 13, weight: .regular, colour: .accent)))
             }
             drawing.pollOptions.append(
                 PollOptionControl(
@@ -222,11 +215,19 @@ nonisolated package struct PollCard: Equatable {
         let countWidth = item.showsResults ? ceil(TimelineRowLines.measure(String(votes(of: id)), font: RowLineStyle.pollCount.font)) + 2 : 0
         let faces = item.showsResults ? min(item.faces[id]?.count ?? 0, PollVoter.shownLimit) : 0
         let facesWidth = faces > 0 ? CGFloat(faces) * Self.faceSide + CGFloat(faces - 1) * Self.faceGap + Self.faceToCount : 0
+        var labels = [text]
+        if winner { labels.append(winners.count > 1 ? "Tied winner" : "Winner") }
+        if chosen && item.hasEnded { labels.append("Your vote") }
         return (
             PollResultLayout(
-                text: text, font: style.font, width: inner, ornaments: countWidth + facesWidth,
-                showsChoice: item.hasEnded || chosen || voting != .denied, winner: winner, preservesLabel: true),
+                text: labels.joined(separator: " · "), font: style.font, width: inner, ornaments: countWidth + facesWidth,
+                showsChoice: showsChoice(chosen: chosen), winner: false, preservesLabel: true),
             style, chosen, countWidth, facesWidth)
+    }
+
+    /// Closed results identify the viewer's vote in words and reserve the row for results.
+    private func showsChoice(chosen: Bool) -> Bool {
+        !item.hasEnded && (chosen || voting != .denied)
     }
 
     /// An answer's mark: a circle for one choice, a rounded square for several; filled `accent` with a white check when

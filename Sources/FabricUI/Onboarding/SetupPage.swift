@@ -617,3 +617,11 @@ extension SetupAction {
         }
     }
 }
+
+
+extension SetupPart {
+    /// A temporary device sign-in grant which owns its displayed QR code.
+    var isDeviceCode: Bool {
+        if case .qrCode = self { true } else { false }
+    }
+}

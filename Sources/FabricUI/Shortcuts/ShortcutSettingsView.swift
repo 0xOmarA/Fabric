@@ -151,7 +151,7 @@ package struct ShortcutSettingsView: View {
                 propose(command.defaultKeys, for: command)
             }
         }
-        let canClear = !keys.isEmpty || pointer != nil || !assignment.customized
+        let canClear = !keys.isEmpty || pointer != nil
         let rowActions: [ShortcutEditorRowAction: (() -> Void)?] = [
             .clear: canClear ? clear : nil,
             .reset: assignment.customized ? reset : nil,

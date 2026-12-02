@@ -186,7 +186,11 @@ def help_shows_assignment(t: Row, app: kit.App, keys: str) -> None:
     nodes = app.tree()
     close = next((node for node in nodes if node.get("subrole") == "AXCloseButton"
                   and node["path"].startswith(window + "/")), None)
-    t.check(close is not None, "the help panel has a close button")
+    if close is None:
+        sheet = app.find(role="AXSheet")
+        if sheet:
+            close = app.find(role="AXButton", exact="Close", within=sheet["path"])
+    t.check(close is not None, "the help dialog has a close button")
     app.press(f"path={close['path']}")
 
 

@@ -235,7 +235,7 @@ package final class SearchFacetPopover: NSView, NSSearchFieldDelegate {
 
     /// The measured document extends beyond the viewport when necessary.
     private func listHeight(forWidth width: CGFloat) -> CGFloat {
-        let rowsHeight = if failureNotice.isHidden { CGFloat(rows.count) * Self.rowHeight } else { failureHeight(forWidth: width) }
+        let rowsHeight = if failureNotice.isHidden { rows.reduce(CGFloat(0)) { $0 + $1.height(forWidth: width) } } else { failureHeight(forWidth: width) }
         return CGFloat(headers.count) * Self.headerHeight + max(rowsHeight, Self.rowHeight) + SearchPageMetrics.facetBottom
     }
 
@@ -274,8 +274,9 @@ package final class SearchFacetPopover: NSView, NSSearchFieldDelegate {
             y += Self.headerHeight
             let count = index == 0 && recentCount > 0 ? recentCount : rows.count - rowIndex
             for row in rows[rowIndex..<min(rowIndex + count, rows.count)] {
-                row.frame = CGRect(x: 0, y: y, width: listWidth, height: Self.rowHeight)
-                y += Self.rowHeight
+                let height = row.height(forWidth: listWidth)
+                row.frame = CGRect(x: 0, y: y, width: listWidth, height: height)
+                y += height
             }
             rowIndex += count
         }
@@ -331,11 +332,18 @@ package final class SearchFacetRow: NSView {
     /// The picture.
     private let picture: NSView
     /// The displayed option name, separate from the checkbox's spoken name.
-    private let name = searchLabel(FabricFont.font(size: SearchPageMetrics.facetNameFont, weight: .regular, design: .standard))
+    private let name: SetupFormLabel
     /// The secondary address only visible when the same name identifies two filter targets.
-    private let address = searchLabel(FabricFont.font(size: SearchPageMetrics.identityFont, weight: .regular, design: .standard))
+    private let address = SetupFormLabel(
+        text: "", font: FabricFont.font(size: SearchPageMetrics.identityFont, weight: .regular, design: .standard), ink: FabricColor.color(.metaText))
     /// The secondary address shown in the current row, if any.
     package var shownAddress: String? { address.isHidden ? nil : address.stringValue }
+    /// An identity never shares a line with the display name.
+    func height(forWidth width: CGFloat) -> CGFloat {
+        let textWidth = labelWidth(width)
+        let height = name.height(forColumnWidth: textWidth) + addressHeight(textWidth)
+        return max(SearchFacetPopover.rowHeight, height + 2 * SearchPageMetrics.choiceAddressGap)
+    }
     /// The entire row uses native press tracking while the checkbox remains its spoken action.
     private let press = ContentButtonView(
         .title("", FabricFont.font(size: SearchPageMetrics.facetEntryFont, weight: .regular, design: .standard)),
@@ -352,6 +360,8 @@ package final class SearchFacetRow: NSView {
     /// A row of `value`, checked or not.
     init(value: SearchFacetValue, checked: Bool, avatars: (any RoomAvatarImages)? = nil) {
         self.value = value
+        name = SetupFormLabel(
+            text: value.name, font: FabricFont.font(size: SearchPageMetrics.facetNameFont, weight: .regular, design: .standard), ink: FabricColor.color(.bodyText))
         let check = ActionButtonView(checkboxWithTitle: value.name, target: nil, action: nil)
         check.reach = .shared
         // Tab reaches the choice when the window's Keyboard Navigation is on, as every other control of the window.
@@ -364,7 +374,7 @@ package final class SearchFacetRow: NSView {
             picture = avatar
         case .room(let mark):
             let glyph = DecorativeImageView()
-            glyph.image = FabricSymbol.image(SymbolUse(mark == .privateRoom ? .lock : .number, 14))
+            glyph.image = FabricSymbol.image(SymbolUse(mark == .privateRoom ? .person2 : .number, 14))
             glyph.contentTintColor = FabricColor.color(.metaText)
             picture = glyph
         }
@@ -374,14 +384,14 @@ package final class SearchFacetRow: NSView {
         checkbox.setVoiceOverLabel(value.name)
         checkbox.target = self
         checkbox.action = #selector(checkboxChanged(_:))
-        name.stringValue = value.name
-        name.textColor = FabricColor.color(.bodyText)
         name.hideFromVoiceOver()
         addSubview(checkbox)
         addSubview(picture)
         addSubview(name)
         address.textColor = FabricColor.color(.metaText)
-        address.lineBreakMode = .byTruncatingMiddle
+        address.font = FabricFont.font(size: SearchPageMetrics.identityFont, weight: .regular, design: .standard)
+        address.lineBreakMode = .byCharWrapping
+        address.cell?.truncatesLastVisibleLine = false
         address.hideFromVoiceOver()
         address.isHidden = true
         addSubview(address)
@@ -418,20 +428,26 @@ package final class SearchFacetRow: NSView {
         checkbox.performClick(nil)
     }
 
+    private func labelWidth(_ width: CGFloat) -> CGFloat {
+        max(width - SearchFacetPopover.row.name - SearchPageMetrics.facetTrailingInset, 1)
+    }
+
+    private func addressHeight(_ width: CGFloat) -> CGFloat {
+        address.isHidden ? 0 : address.height(forColumnWidth: width)
+    }
+
     /// Places the checkbox, the picture and the name.
     override package func layout() {
         super.layout()
         let layout = SearchFacetPopover.row
         checkbox.frame = CGRect(x: layout.checkbox - 2, y: (bounds.height - 18) / 2, width: 18, height: 18)
         picture.frame = CGRect(x: layout.picture, y: (bounds.height - layout.pictureSide) / 2, width: layout.pictureSide, height: layout.pictureSide)
-        let textWidth = max(bounds.width - layout.name - SearchPageMetrics.facetTrailingInset, 0)
-        let gap = address.isHidden ? 0 : SearchPageMetrics.choiceAddressGap
-        let reserved = address.isHidden ? 0 : min(ceil(address.intrinsicContentSize.width), textWidth * 2 / 3)
-        let nameWidth = address.isHidden ? textWidth : min(ceil(name.intrinsicContentSize.width), max(textWidth - gap - reserved, 0))
-        name.frame = CGRect(x: layout.name, y: (bounds.height - 18) / 2, width: nameWidth, height: 18)
-        let addressHeight = SearchPageMetrics.choiceAddressHeight
-        address.frame = CGRect(x: name.frame.maxX + gap, y: (bounds.height - addressHeight) / 2,
-                               width: max(textWidth - nameWidth - gap, 0), height: addressHeight)
+        let textWidth = labelWidth(bounds.width)
+        let identityHeight = addressHeight(textWidth)
+        let titleHeight = name.height(forColumnWidth: textWidth)
+        let top = (bounds.height - titleHeight - identityHeight) / 2
+        name.frame = CGRect(x: layout.name, y: top, width: textWidth, height: titleHeight)
+        address.frame = CGRect(x: layout.name, y: name.frame.maxY, width: textWidth, height: identityHeight)
         press.frame = bounds
     }
 

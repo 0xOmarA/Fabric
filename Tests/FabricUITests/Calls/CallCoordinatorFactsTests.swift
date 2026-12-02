@@ -57,7 +57,7 @@ import Testing
 
         // Assert
         #expect(beforeFacts.isEmpty)
-        #expect(refused.sentence == "\u{2068}Ava Chen\u{2069} is inviting you to a voice call \u{00B7} Noor Haddad")
+        #expect(refused.sentence == "Ava Chen\nNoor Haddad\nVoice Call\nYou don’t have permission to join.")
         #expect(refused.accept == nil)
         #expect(samePanel)
         #expect(allowed != nil)
@@ -88,9 +88,9 @@ import Testing
 
         // Assert
         #expect(snapshot.map { CallMediaFacts($0.phase).ringsBySharing } == true)
-        #expect(row?.sentence.stringValue.hasSuffix(" is inviting you to see their screen") == true)
+        #expect(row?.sentence.stringValue.contains("\nScreen Sharing") == true)
         #expect(row?.content.kind == .screenSharing)
-        #expect(row?.text == "Screen sharing from \u{2068}@alice:example.org\u{2069}")
+        #expect(row?.text == "Screen sharing from \u{2068}@alice:example.org\u{2069} · Checking permission to join…")
     }
 
     /// The name capsule of a window the coordinator built asks for the conversation through the press the app handed
@@ -322,7 +322,9 @@ import Testing
         let window = try #require(coordinator.window(for: CallIDs.room("video"))?.window?.frame)
 
         // Assert
-        #expect(mirror == CGRect(x: 3812, y: 76, width: 244, height: 124))
+        #expect(mirror.size == RingInvitationMetrics.size)
+        #expect(mirror.maxX == visible.maxX - RingInvitationMetrics.screenInset)
+        #expect(mirror.minY == visible.minY + RingInvitationMetrics.screenInset)
         #expect(window == CGRect(x: 2836, y: 205, width: 960, height: 600))
         #expect(visible.contains(mirror) && visible.contains(window))
     }

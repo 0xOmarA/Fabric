@@ -49,7 +49,7 @@ nonisolated package struct SearchFieldToken: Sendable, Equatable {
 }
 
 /// How a token is drawn (C63, DESIGN.md 3.6.8.1): `searchTokenText` ink on a `searchTokenFill` shape of radius 3 behind
-/// the clause's glyphs; an unresolved clause drawn the same, with a dotted `metaText` underline instead of the fill.
+/// the clause's glyphs. An unresolved clause keeps the same readable ink and fill, with a dotted underline and border.
 @MainActor
 package enum SearchTokenLook {
     /// The fill's corner radius.
@@ -85,7 +85,7 @@ package enum SearchTokenLook {
             return []
         }
         return tokens.compactMap { token in
-            guard token.kind != .notFound, token.range.length > 0, NSMaxRange(token.range) <= length else {
+            guard token.range.length > 0, NSMaxRange(token.range) <= length else {
                 return nil
             }
             let first = layout.glyphIndexForCharacter(at: token.range.location)
@@ -104,6 +104,8 @@ nonisolated package final class SearchTokenLayoutManager: NSLayoutManager {
     var tokens: [SearchFieldToken] = []
     /// The tokens' fill, `searchTokenFill`, set by the field.
     var fill: NSColor = .clear
+    /// The unresolved clause border and dotted underline use the readable chip ink.
+    var unresolvedInk: NSColor = .clear
     /// The length of the text laid out, set by the field with the tokens.
     var length = 0
     /// The symbols and avatar pictures in the displayed query, keyed by their character slot.
@@ -132,11 +134,15 @@ nonisolated package final class SearchTokenLayoutManager: NSLayoutManager {
     /// The token fills, then the backgrounds AppKit draws (the selection among them, so a selected token shows as
     /// selected).
     override package func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
-        let shapes = SearchTokenLook.shapes(of: tokens, in: self, length: length, at: origin)
-        if !shapes.isEmpty {
-            fill.setFill()
-            for shape in shapes {
-                NSBezierPath(roundedRect: shape, xRadius: SearchTokenLook.radius, yRadius: SearchTokenLook.radius).fill()
+        fill.setFill()
+        for token in tokens {
+            guard let shape = SearchTokenLook.shapes(of: [token], in: self, length: length, at: origin).first else { continue }
+            let plate = NSBezierPath(roundedRect: shape, xRadius: SearchTokenLook.radius, yRadius: SearchTokenLook.radius)
+            plate.fill()
+            if token.kind == .notFound {
+                unresolvedInk.setStroke()
+                plate.lineWidth = 1
+                plate.stroke()
             }
         }
         super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
@@ -258,6 +264,7 @@ package final class SearchTokenFieldEditor: NSTextView {
         layout.tokens = fitting
         layout.length = length
         layout.fill = fill
+        layout.unresolvedInk = unresolvedInk
         needsDisplay = true
     }
 

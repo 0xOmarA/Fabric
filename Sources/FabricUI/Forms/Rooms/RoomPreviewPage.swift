@@ -111,11 +111,7 @@ package final class RoomPreviewPageController: NSViewController {
         guard isViewLoaded else {
             return
         }
-        if case .showing(let preview) = model.state {
-            showFooter(offers.offer(for: preview.action))
-        } else {
-            showFooter(nil)
-        }
+        draw(model.state)
     }
 
     /// A page over `model`, drawing the room's picture from `photos`, offering what `offers` allows.
@@ -240,6 +236,11 @@ package final class RoomPreviewPageController: NSViewController {
                 lines.append(detail)
             }
             let offer = offer(for: preview)
+            let joinRefusal = offer == .join ? refusalLine() : nil
+            if let joinRefusal {
+                views.append(joinRefusal.view)
+                lines.append(joinRefusal.text)
+            }
             switch preview.content {
             case .peeking:
                 views.append(Self.skeleton(rows: 3))
@@ -255,7 +256,7 @@ package final class RoomPreviewPageController: NSViewController {
                     lines += messages.map(\.line)
                 }
             case .notPeekable:
-                if let line = RoomPreviewText.contentLine(for: offer) {
+                if joinRefusal == nil, let line = RoomPreviewText.contentLine(for: offer) {
                     views.append(FormKit.label(line, font: FormKit.metaFont, ink: .metaText))
                     lines.append(line)
                 }
@@ -329,14 +330,13 @@ package final class RoomPreviewPageController: NSViewController {
             let sentence = FormKit.label(L10n.timelineWaitingJoin(), font: FormKit.metaFont, ink: .metaText)
             line = AppKitFormLayout.submissionProgress(indicator: SlackSpinnerView(side: Self.joiningSpinnerSide), sentence: sentence)
             actionButton.isEnabled = false
-        case .refused(let text, let retry):
-            line = FormWeatherLine(text)
+        case .refused(_, let retry):
             actionButton.title = FormsCopy.tryAgain
             actionButton.isHidden = !retry
-        case .refusedForLimit(let text, _):
-            // An account limit with its page: Learn More after the line, no Try Again (DESIGN 3.21.3, C-303).
-            line = FormWeatherLine(text, buttonTitle: FormsCopy.learnMore, target: self, action: #selector(learnMorePressed))
+            return
+        case .refusedForLimit:
             actionButton.isHidden = true
+            return
         }
         line.translatesAutoresizingMaskIntoConstraints = false
         band.addSubview(line)
@@ -346,6 +346,18 @@ package final class RoomPreviewPageController: NSViewController {
             line.trailingAnchor.constraint(lessThanOrEqualTo: actionButton.leadingAnchor, constant: -12),
         ])
         attemptLine = line
+    }
+
+    /// Keeps the reason the room could not be joined beside its summary.
+    private func refusalLine() -> (text: String, view: NSView)? {
+        switch attempt {
+        case .none, .joining:
+            return nil
+        case .refused(let text, _):
+            return (text, FormWeatherLine(text))
+        case .refusedForLimit(let text, _):
+            return (text, FormWeatherLine(text, buttonTitle: FormsCopy.learnMore, target: self, action: #selector(learnMorePressed)))
+        }
     }
 
     /// The side of the footer's Joining… spinner (DESIGN.md 3.21.1).

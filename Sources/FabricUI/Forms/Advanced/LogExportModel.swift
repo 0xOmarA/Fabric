@@ -74,6 +74,8 @@ package final class LogExportModel: StateModel<LogExportState> {
 
     /// Writes the file.
     private let exporter: any LogExporting
+    /// One destination picker at a time, even before any write has started.
+    private var choosingDestination = false
     /// Bounds the export.
     private let runner: AttemptRunner<LogExportOutcome>
     /// Follows the running export's reach; cancelled when it ends, so `settled()` never waits for it.
@@ -121,14 +123,13 @@ package final class LogExportModel: StateModel<LogExportState> {
     /// Asks for the file with a save panel that is a sheet on `window`, the window the form is in, and starts the
     /// export once it is chosen; a cancelled panel changes nothing.
     package func begin(chooser: any FileChoosing, on window: NSWindow?) {
-        switch state {
-        case .exporting: return
-        case .idle, .finished: break
-        }
+        guard runner.isSettled, !choosingDestination else { return }
+        if case .exporting = state { return }
+        choosingDestination = true
         chooser.chooseExportDestination(suggestedName: Self.suggestedName, on: window) { [weak self] destination in
-            if let destination {
-                self?.export(to: destination)
-            }
+            guard let self else { return }
+            choosingDestination = false
+            if let destination { export(to: destination) }
         }
     }
 

@@ -168,6 +168,7 @@ struct ConversationActivityView: View {
     var body: some View {
         FormSheet(L10n.activitySheetTitle(), size: .standard, close: close) {
             PrefsText(L10n.activitySheetLine(), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+            PrefsText(L10n.activitySheetExample(), role: .prefsHelp, colour: .fixed(.metaText))
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(ActivityLineKind.allCases, id: \.self) { kind in
                     PrefsPopUpRow(

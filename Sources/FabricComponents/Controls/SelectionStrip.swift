@@ -252,6 +252,25 @@ package final class TabStripView: NSView {
         selection.items.compactMap { tabs[$0.id] }
     }
 
+    /// Show whole tabs, reserving room for the selected tab before taking earlier ones.
+    /// The host supplies access to the rest through its overflow menu.
+    package func fitTabs(in width: CGFloat) {
+        let selected = selection.selected.flatMap { tabs[$0] }
+        let selectedFits = (selected?.intrinsicContentSize.width ?? 0) <= width
+        var remaining = width
+        if selectedFits, let selected { remaining -= selected.intrinsicContentSize.width + style.spacing }
+        for tab in buttons {
+            if tab === selected {
+                tab.isHidden = !selectedFits
+                continue
+            }
+            let tabWidth = tab.intrinsicContentSize.width
+            tab.isHidden = tabWidth > remaining
+            if !tab.isHidden { remaining -= tabWidth + style.spacing }
+        }
+        needsLayout = true
+    }
+
     /// The summed title widths and the existing measured spacing.
     override package var intrinsicContentSize: NSSize {
         measuredSize()
@@ -268,7 +287,7 @@ package final class TabStripView: NSView {
     override package func layout() {
         super.layout()
         var x = bounds.minX
-        for tab in buttons {
+        for tab in buttons where !tab.isHidden {
             let size = tab.intrinsicContentSize
             tab.frame = CGRect(origin: CGPoint(x: x, y: bounds.minY), size: size)
             x += size.width + style.spacing
@@ -311,8 +330,8 @@ package final class TabStripView: NSView {
         guard let next = selection.adjacent(to: id, forward: forward), let tab = tabs[next] else {
             return false
         }
-        moveFocus(tab)
         select(next)
+        if !tab.isHidden { moveFocus(tab) }
         return true
     }
 }

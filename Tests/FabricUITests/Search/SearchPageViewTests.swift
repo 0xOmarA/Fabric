@@ -80,9 +80,9 @@ struct SearchPageViewTests {
     @Test func theFilterStripMirrorsAllOfItsWrappedLines() async throws {
         // Arrange
         let page = try Self.loadedPage()
-        page.view.frame.size = CGSize(width: 420, height: 340)
+        page.view.frame.size = CGSize(width: 315, height: 340)
         await Self.shown(page)
-        let placed: [NSView] = [page.categoryPicker] + page.chips
+        let placed: [NSView] = [page.categoryPicker] + page.chips.filter { !$0.isHidden }
         page.document.userInterfaceLayoutDirection = .leftToRight
         page.refresh()
         let left = placed.map(\.frame)
@@ -115,7 +115,7 @@ struct SearchPageViewTests {
         let page = try Self.loadedPage()
         page.view.frame.size = CGSize(width: 900, height: 600)
         await Self.shown(page)
-        let lines: [NSView] = [page.sortedBy, page.sortButton, page.countLine, page.noteGlyph, page.note].filter { !$0.isHidden }
+        let lines: [NSView] = [page.sortButton, page.countLine, page.noteGlyph, page.note].filter { !$0.isHidden }
         page.document.userInterfaceLayoutDirection = .leftToRight
         page.refresh()
         let left = lines.map(\.frame)
@@ -127,15 +127,15 @@ struct SearchPageViewTests {
         let width = page.document.bounds.width
 
         // Assert
-        #expect(lines.count >= 3, "\(lines.map { type(of: $0) })")
+        #expect(lines.contains(page.countLine) && lines.contains(page.sortButton))
         for (view, (one, other)) in zip(lines, zip(left, right)) {
             #expect(one.minY == other.minY && one.size == other.size, "\(type(of: view))")
             #expect(abs(one.minX + other.maxX - width) <= 1, "\(type(of: view)) at \(one.minX) left to right and \(other.minX) right to left")
         }
     }
 
-    /// The title and the reused In chip share the current query's subscription, including after it is cleared.
-    @Test func inChipAndTitleShareTheCurrentConversationPhoto() throws {
+    /// The reused In chip owns the photo while the heading keeps the search subject.
+    @Test func theInChipUsesTheCurrentPhotoWithoutRepeatingTheFilterInTheTitle() throws {
         // Arrange
         let gull = try SearchPersonPhotoTests.filterConversation("gull")
         let tern = try SearchPersonPhotoTests.filterConversation("tern")
@@ -152,18 +152,17 @@ struct SearchPageViewTests {
         let chip = try #require(page.chips.first { $0.role == .in })
         let picture = try #require(SearchPersonPhotoTests.avatars(in: chip).first)
         let first = picture.content
-        let cachedTitle = Self.attachmentPicture(page.titleLabel.attributedStringValue)
+        let cachedTitle = page.titleLabel.stringValue
 
         // Act
         page.model.search("pricing in:\(tern.room.rawValue)")
         page.refresh()
         let second = picture.content
-        let fallbackTitle = Self.attachmentPicture(page.titleLabel.attributedStringValue)
         avatars.waiting.first { $0.uri == gullURI }?.deliver(cached)
         let afterStale = picture.content
         avatars.waiting.first { $0.uri == ternURI }?.deliver(late)
         let received = picture.content
-        let receivedTitle = Self.attachmentPicture(page.titleLabel.attributedStringValue)
+        let receivedTitle = page.titleLabel.stringValue
         let reused = SearchPersonPhotoTests.avatars(in: chip).first === picture
         page.model.search("pricing")
         page.refresh()
@@ -176,7 +175,8 @@ struct SearchPageViewTests {
         #expect(afterStale == second)
         #expect(received == .photo(late))
         #expect(reused)
-        #expect(cachedTitle != nil && receivedTitle == cachedTitle && fallbackTitle != cachedTitle)
+        #expect(cachedTitle.contains("pricing") && !cachedTitle.contains("in:"))
+        #expect(receivedTitle == cachedTitle)
         #expect(SearchPersonPhotoTests.avatars(in: chip).isEmpty)
         #expect(picture.content == .personNotKnown)
         #expect(Self.attachmentPicture(page.titleLabel.attributedStringValue) == nil)
@@ -514,7 +514,7 @@ struct SearchPageViewTests {
         // Act
         let titles = page.moreMenu().items.map(\.title)
         let dates = page.moreMenu().items.first?.submenu?.items.map(\.title)
-        let has = page.moreMenu().items.dropFirst().first?.submenu?.items.map(\.title)
+        let has = page.moreMenu().items.first { $0.title == "Has" }?.submenu?.items.map(\.title)
         page.model.choose(SearchResultKind.files)
         await Self.until { if case .shown(let shown) = page.model.state { shown.request.kind == .files } else { false } }
         page.refresh()
@@ -524,10 +524,10 @@ struct SearchPageViewTests {
         let written = page.popover?.modifier
 
         // Assert
-        #expect(titles == ["Date", "Has", "With…", "Mentions…", "Direct Messages Only"])
+        #expect(titles == ["Date", "Mentions Me", "In a Thread", "Has", "With…", "Mentions…", "Direct Messages Only"])
         #expect(dates == ["Any Time", "Today", "Yesterday", "Last 30 Days", "This Year"])
         #expect(has == ["Link", "File", "Image", "Video", "Audio", "Poll", "Location", "Pinned", "Reaction"])
-        #expect(filesTitles == ["Date", "Has", "With…", "Mentions…", "Type", "Direct Messages Only"])
+        #expect(filesTitles == ["Date", "Mentions Me", "In a Thread", "Has", "With…", "Mentions…", "Type", "Direct Messages Only"])
         #expect(written == .with)
     }
 
@@ -681,8 +681,8 @@ struct SearchPageViewTests {
         #expect(page.countLine.frame.minY == page.categoryPicker.frame.maxY + 10)
     }
 
-    /// Mistake: a count that shares the sort line or a category chooser that uses a separate row even when filters fit.
-    @Test func theWidePageStartsWithOneFilterRowThenStacksSortAndCount() async throws {
+    /// Results share a count and sort line underneath the filters.
+    @Test func theWidePageAlignsCountAndSortUnderTheFilters() async throws {
         // Arrange
         let page = try Self.loadedPage()
 
@@ -695,7 +695,8 @@ struct SearchPageViewTests {
         #expect(page.categoryPicker.frame.minY == from.frame.minY)
         #expect(page.categoryPicker.frame.maxX + 8 == from.frame.minX)
         #expect(page.countLine.frame.minX == page.titleLabel.frame.minX)
-        #expect(page.countLine.frame.minY == page.sortButton.frame.maxY + 4)
+        #expect(page.countLine.frame.minY == page.sortButton.frame.minY)
+        #expect(page.countLine.frame.maxX < page.sortButton.frame.minX)
     }
 
     /// Mistake: a bounded page that does not say so, or says it somewhere other than after its last result.

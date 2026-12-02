@@ -774,6 +774,10 @@ package final class ConversationHeaderView: NSView {
         } else if content.encrypted {
             spoken.append(L10n.detailsEncrypted())
         }
+        let encryption = content.notEncrypted ? "Messages not encrypted" : (content.encrypted ? "Messages encrypted" : nil)
+        let privacy = [kind, encryption].compactMap { $0 }.joined(separator: " · ")
+        titleButton.toolTip = privacy
+        kindGlyph.toolTip = privacy
         titleButton.setVoiceOverLabel(spoken.joined(separator: ", "))
         titleButton.setVoiceOverHelp(content.details == .offered ? L10n.detailsSheetLabel() : nil)
         nameHeading.setAccessibilityLabel(content.name)
@@ -786,7 +790,7 @@ package final class ConversationHeaderView: NSView {
         case .publicRoom:
             kindGlyph.image = nil
         case .privateRoom:
-            kindGlyph.image = SlackGlyph.padlock.image(label: "")
+            kindGlyph.image = FabricSymbol.image(SymbolUse(.person2, 14))
         case .person(let avatar):
             kindAvatar.mark = content.kindPresence.map(AvatarMark.presence) ?? .none
             kindAvatar.show(avatar)
@@ -954,8 +958,8 @@ package final class ConversationHeaderView: NSView {
             nameGap = FabricMetric[.headerNameGap] - 4
         case .privateRoom:
             kindView = kindGlyph
-            let padlock = SlackGlyph.padlock.size
-            kindGlyph.frame = CGRect(x: x, y: centre - padlock.height / 2, width: padlock.width, height: padlock.height)
+            let glyphSize = FabricMetric[.space16]
+            kindGlyph.frame = CGRect(x: x, y: centre - glyphSize / 2, width: glyphSize, height: glyphSize)
             nameGap = Self.padlockToName - nameInk()
         case .person:
             kindView = kindAvatar

@@ -51,7 +51,7 @@ open class RingInvitationCard: NSView {
         card.frame = bounds
         card.autoresizingMask = [.width, .height]
         sentence.maximumNumberOfLines = RingInvitationMetrics.lineCount
-        sentence.lineBreakMode = .byWordWrapping
+        sentence.lineBreakMode = .byTruncatingMiddle
         sentence.setAccessibilityElement(false)
         sentence.cell?.setAccessibilityElement(false)
         card.addSubview(portrait)
@@ -67,30 +67,19 @@ open class RingInvitationCard: NSView {
     /// The card requires its resolved presentation facts.
     public required init?(coder: NSCoder) { nil }
 
-    /// Fits the invitation together with the account before handing the copy to the label.
-    package func showInvitation(caller: String, account: String?, spoken: String, invitation: (String) -> String) {
-        let width = max(0, bounds.width - 2 * (RingInvitationMetrics.padding + RingInvitationMetrics.textSidePadding))
+    /// Caller, account and response state keep separate lines within the card.
+    package func showInvitation(caller: String, account: String?, kind: String, status: String? = nil, spoken: String) {
         let ink = resolvedColours.ink
-        let full = text(caller: caller, account: account, ink: ink, invitation: invitation)
-        if measuredHeight(full, width: width) <= textHeight {
-            sentence.attributedStringValue = full
-        } else {
-            let callerWord = max(1, caller.prefix(while: { !$0.isWhitespace }).count)
-            let firstWord = Self.shortened(caller, limit: callerWord)
-            let firstAccountCharacter = account.map { Self.shortened($0, limit: 1) }
-            let wordFits = measuredHeight(text(caller: firstWord, account: firstAccountCharacter, ink: ink, invitation: invitation), width: width) <= textHeight
-            let shortestCaller = wordFits ? firstWord : Self.shortened(caller, limit: 1)
-            let visibleAccount = account.map { account in
-                Self.longestPrefix(of: account) {
-                    measuredHeight(text(caller: shortestCaller, account: $0, ink: ink, invitation: invitation), width: width) <= textHeight
-                }
-            }
-            let visibleCaller = Self.longestPrefix(of: caller) {
-                measuredHeight(text(caller: $0, account: visibleAccount, ink: ink, invitation: invitation), width: width) <= textHeight
-            }
-            sentence.attributedStringValue = text(caller: visibleCaller, account: visibleAccount, ink: ink, invitation: invitation)
-        }
-        setAccessibilityLabel(account.map { spoken + " \u{00B7} " + $0 } ?? spoken)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.firstLineHeadIndent = RingInvitationMetrics.avatarSide + RingInvitationMetrics.avatarGap
+        paragraph.headIndent = paragraph.firstLineHeadIndent
+        paragraph.lineBreakMode = .byTruncatingMiddle
+        let words = [caller, account, kind, status].compactMap { $0 }.joined(separator: "\n")
+        let text = NSMutableAttributedString(string: words, attributes: [.font: fonts.body, .foregroundColor: ink, .paragraphStyle: paragraph])
+        text.addAttribute(.font, value: fonts.caller, range: NSRange(location: 0, length: caller.utf16.count))
+        sentence.attributedStringValue = text
+        sentence.toolTip = words
+        setAccessibilityLabel([spoken, account, status].compactMap { $0 }.joined(separator: " · "))
         paint()
         needsLayout = true
     }
@@ -98,23 +87,6 @@ open class RingInvitationCard: NSView {
     /// Resolves display roles in the context of this card.
     private var resolvedColours: (background: NSColor, ink: NSColor) {
         colours(effectiveAppearance)
-    }
-
-    /// Gives the localized invitation the measured hanging indent and bold caller.
-    private func text(caller: String, account: String?, ink: NSColor, invitation: (String) -> String) -> NSAttributedString {
-        var words = invitation(caller)
-        if let account {
-            words += " \u{00B7} " + account
-        }
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.firstLineHeadIndent = RingInvitationMetrics.avatarSide + RingInvitationMetrics.avatarGap
-        paragraph.headIndent = paragraph.firstLineHeadIndent
-        paragraph.lineBreakMode = .byWordWrapping
-        let text = NSMutableAttributedString(string: words, attributes: [.font: fonts.body, .foregroundColor: ink, .paragraphStyle: paragraph])
-        if let range = words.range(of: caller), !caller.isEmpty {
-            text.addAttribute(.font, value: fonts.caller, range: NSRange(range, in: words))
-        }
-        return text
     }
 
     /// Height of the same two lines the label can draw.
@@ -127,27 +99,6 @@ open class RingInvitationCard: NSView {
     /// Measures the full copy at the label's actual width.
     private func measuredHeight(_ text: NSAttributedString, width: CGFloat) -> CGFloat {
         ceil(text.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin]).height)
-    }
-
-    /// Keeps the longest prefix that fits without slicing graphemes.
-    private static func longestPrefix(of name: String, fits: (String) -> Bool) -> String {
-        guard !fits(name) else { return name }
-        var lower = 1
-        var upper = max(1, name.count - 1)
-        while lower < upper {
-            let middle = lower + (upper - lower + 1) / 2
-            if fits(shortened(name, limit: middle)) {
-                lower = middle
-            } else {
-                upper = middle - 1
-            }
-        }
-        return shortened(name, limit: lower)
-    }
-
-    /// Adds an ellipsis only if the identity was shortened.
-    private static func shortened(_ name: String, limit: Int) -> String {
-        name.count <= limit ? name : String(name.prefix(limit)) + "…"
     }
 
     /// Repacks only the responses the room permits.

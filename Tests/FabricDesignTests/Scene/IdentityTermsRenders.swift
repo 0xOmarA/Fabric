@@ -36,13 +36,14 @@ struct IdentityTermsRenders {
                 try SecurityRender.render(view, surface: "c-identity-terms", state: "same-translation", appearance: appearance, contrast: set.contrast, into: folder)
             }
         }
-        let first = try #require(Self.buttons(in: host).first { $0.accessibilityLabel() == shared })
+        let first = try #require(Self.buttons(in: host).first { $0.accessibilityLabel() == "\(shared) (privacy, v2)" })
         first.performClick(nil)
         await SwiftUIElements.mainQueueTurn()
         _ = SwiftUIElements.press(L10n.identityTermsAgree(), in: host)
         await SwiftUIElements.mainQueueTurn()
         let beforeSecond = agreements
-        let afterOne = Self.buttons(in: host).filter { $0.accessibilityLabel() == shared }
+        let policyLabels = Set(["\(shared) (privacy, v2)", "\(shared) (community, v2)"])
+        let afterOne = Self.buttons(in: host).filter { policyLabels.contains($0.accessibilityLabel() ?? "") }
         let count = afterOne.filter { $0.state == .on }.count
         try #require(afterOne.first { $0.state == .off }).performClick(nil)
         await SwiftUIElements.mainQueueTurn()

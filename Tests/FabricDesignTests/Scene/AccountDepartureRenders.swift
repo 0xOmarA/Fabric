@@ -24,18 +24,25 @@ struct AccountDepartureRenders {
             password: .change, signOut: true, createAccount: false, signOutAll: true, deactivate: true)
         let warning = "These room keys do not have a backup."
         let offered = DepartureConsentFacts(action: .signOutOfAllDevices, user: account.userId.rawValue, offersErasure: false, keysAtRisk: warning)
-        let states: [(String, DepartureSheetState, String)] = [
-            ("consent", .asking(offered), warning),
-            ("held", .running(.signOutOfAllDevices, cancellable: false), L10n.departureSigningOut()),
-            ("queued", .running(.deactivate, cancellable: true), L10n.departureDeactivating()),
-            ("outcome", .outcome(.deactivate, ["The request has ended."], cancelRequest: false), "The request has ended."),
+        let states: [(String, DepartureSheetState, String, String)] = [
+            ("consent", .asking(offered), L10n.departureSignOutAllTitle(), warning),
+            ("held", .running(.signOutOfAllDevices, cancellable: false), "Signing Out of All Devices…", L10n.departureSigningOut()),
+            ("sending", .running(.deactivate, cancellable: true), "Deactivating Account…", L10n.departureDeactivating()),
+            ("queued", .outcome(.deactivate, [L10n.departureQueuedDeactivate(user: account.userId.rawValue)], cancelRequest: true),
+             "Request Queued", L10n.departureQueuedDeactivate(user: account.userId.rawValue)),
+            ("success", .outcome(.deactivate, [L10n.departureDeactivated()], cancelRequest: false, title: "Account Deactivated"),
+             "Account Deactivated", L10n.departureDeactivated()),
+            ("unknown", .outcome(.deactivate, [L10n.departureUnconfirmedDeactivation()], cancelRequest: false, title: "Request Outcome Unconfirmed"),
+             "Request Outcome Unconfirmed", L10n.departureUnconfirmedDeactivation()),
+            ("refused", .outcome(.deactivate, [L10n.departureFailed(server: "example.org")], cancelRequest: false),
+             "Request Couldn’t Be Completed", L10n.departureFailed(server: "example.org")),
         ]
         let folder = try DesignRenders.folder(named: "account-departure")
-        var warned: [(RenderOutput, String)] = []
+        var warned: [(RenderOutput, String, String)] = []
         var actions: [AccountFormAction] = []
 
         // Act
-        for (name, state, sentence) in states {
+        for (name, state, title, sentence) in states {
             let model = AccountFormModel(facts: facts) { actions.append($0) }
             model.showDepartureSheet(state)
             let view = AccountDepartureSheet(model: model)
@@ -43,7 +50,7 @@ struct AccountDepartureRenders {
                 for appearance in set.appearances {
                     let output = try SecurityRender.render(
                         view, surface: "c-account-departure", state: name, appearance: appearance, contrast: set.contrast, into: folder)
-                    warned.append((output, sentence))
+                    warned.append((output, title, sentence))
                 }
             }
             let host = NSHostingView(rootView: view)
@@ -58,11 +65,12 @@ struct AccountDepartureRenders {
         }
 
         // Assert
-        #expect(warned.count == 16)
-        #expect(actions == [.closeDepartureSheet, .closeDepartureSheet, .closeDepartureSheet])
-        for (output, sentence) in warned {
+        #expect(warned.count == states.count * 4)
+        #expect(actions == Array(repeating: .closeDepartureSheet, count: states.count - 1))
+        for (output, title, sentence) in warned {
             #expect(output.sidecar.render.size.width == 480, "as wide as the window's Sign Out question (B-78)")
             let lines = RenderedText.texts(in: output.sidecar)
+            #expect(RenderedText.contains(title, in: lines))
             #expect(RenderedText.contains(sentence, in: lines))
             if output.png.lastPathComponent.contains("consent") {
                 let cancel = lines.lastIndex(of: L10n.departureCancel())

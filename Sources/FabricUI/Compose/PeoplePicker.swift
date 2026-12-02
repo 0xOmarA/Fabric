@@ -173,6 +173,13 @@ package final class PeoplePicker {
         panel.isHidden = true
     }
 
+    /// Explains the correction at the point where an unresolvable recipient blocks submission.
+    package func invalidRecipient(_ tokens: [PersonToken]) -> String? {
+        guard let token = tokens.first(where: \.isUnknown) else { return nil }
+        let format = acceptsEmail() ? "a full Matrix ID or email address" : "a full Matrix ID"
+        return "Remove “\(token.name)” and enter \(format)."
+    }
+
     /// Turns the typed text into chips, one per entry of `PeopleEntries` (a pasted "@a:x, @b:y" gives two, a typed
     /// "Alice Chen" one): a person for a Matrix ID, a grey chip otherwise; answers whether it made any. A form calls it
     /// before it sends, so people typed but not yet committed are never dropped.

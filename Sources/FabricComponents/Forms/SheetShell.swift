@@ -108,6 +108,8 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
     private let close: Close
     /// The fitting rule for the body.
     private let bodyFit: SheetBodyFit
+    /// Whether the hosting window can propose a narrower frame.
+    private let fitsWidth: Bool
     /// The current form body.
     private let content: Content
     /// The actions in reading order.
@@ -125,7 +127,7 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
 
     /// A sheet with the supplied content and controls. Keyboard shortcuts and activation belong to those controls.
     package init(
-        _ title: String, size: SheetShellSize, surface: Color = .clear, leading: AnyView? = nil, bodyFit: SheetBodyFit = .fitted,
+        _ title: String, size: SheetShellSize, surface: Color = .clear, leading: AnyView? = nil, bodyFit: SheetBodyFit = .fitted, fitsWidth: Bool = false,
         @ViewBuilder heading: () -> Heading, @ViewBuilder close: () -> Close,
         @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer
     ) {
@@ -134,6 +136,7 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
         self.surface = surface
         self.leading = leading
         self.bodyFit = bodyFit
+        self.fitsWidth = fitsWidth
         self.heading = heading()
         self.close = close()
         self.content = content()
@@ -171,7 +174,7 @@ package struct SheetShell<Heading: View, Close: View, Content: View, Footer: Vie
             }
         }
         .padding(export ? 0 : SheetShellMetrics.padding)
-        .frame(width: size.width)
+        .frame(minWidth: fitsWidth ? 0 : size.width, idealWidth: size.width, maxWidth: size.width)
         .fixedSize(horizontal: false, vertical: true)
         .presentationSizing(.fitted)
         .background(surface)

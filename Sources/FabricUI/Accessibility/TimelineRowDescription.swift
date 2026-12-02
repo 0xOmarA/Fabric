@@ -432,6 +432,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case sendUnencrypted
     /// Send a text message the server found too long as a text file (DESIGN 3.12.2).
     case sendAsFile
+    /// Choose a smaller replacement for a failed file upload.
+    case chooseSmallerFile
     /// Open the page an account-limit refusal points to (DESIGN 3.12.2).
     case learnMore
     /// Write to the administrator a resource-limit refusal names (DESIGN 3.12.2).
@@ -507,6 +509,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .sendNow: .timelineFixSendNow
         case .sendUnencrypted: .timelineFixSendUnencrypted
         case .sendAsFile: .timelineFixSendAsFile
+        case .chooseSmallerFile: .timelineFixChooseSmallerFile
         case .learnMore: .timelineFixLearnMore
         case .contactAdministrator: .timelineFixContactAdministrator
         case .reviewDevices: .timelineFixReviewDevices
@@ -622,7 +625,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .delete: .account(.redact)
         case .report: .account(.report)
         case .endPoll: .account(.poll)
-        case .copy, .copyLink, .viewSource, .viewReactions, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .contactServerSupport, .reviewDevices, .sendAnyway,
+        case .copy, .copyLink, .viewSource, .viewReactions, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .chooseSmallerFile, .learnMore, .contactAdministrator, .contactServerSupport, .reviewDevices, .sendAnyway,
             .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
             .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .pollDetails, .markUnreadFromHere:
             .local
@@ -808,7 +811,7 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
             !Self.refuses(capabilities, "m.room.message")
         case (.react, .read(let capabilities)): !Self.refuses(capabilities, "m.reaction")
         case (.reply, .notRead), (.react, .notRead), (.replyInThread, .notRead), (.edit, .notRead), (.copy, _), (.copyLink, _), (.forward, _),
-            (.viewSource, _), (.viewReactions, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendNow, _), (.sendUnencrypted, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.contactServerSupport, _), (.reviewDevices, _),
+            (.viewSource, _), (.viewReactions, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendNow, _), (.sendUnencrypted, _), (.sendAsFile, _), (.chooseSmallerFile, _), (.learnMore, _), (.contactAdministrator, _), (.contactServerSupport, _), (.reviewDevices, _),
             (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _), (.openEncryptionSettings, _), (.explainUnreadable, _), (.restoreFromRecoveryKey, _), (.importKeys, _), (.setUpRecovery, _), (.verifyThisMac, _),
             (.saveToFile, _), (.cancelUpload, _), (.dismissNotice, _), (.open, _), (.openInMaps, _), (.pollDetails, _), (.markUnreadFromHere, _):
             true

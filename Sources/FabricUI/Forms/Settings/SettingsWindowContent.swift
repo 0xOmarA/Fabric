@@ -299,7 +299,16 @@ struct SettingsModalHeader: View {
         FormTitleBar(style: .settings, surface: colour(.cardBackground), separator: colour(.hairline)) {
             HStack(spacing: FabricMetric[.space12]) {
                 if let back {
-                    Button(action: back) { Text(L10n.detailsBack()) }
+                    Button(action: back) {
+                        HStack(spacing: FabricMetric[.space4]) {
+                            if let glyph = FabricSymbol.image(SymbolUse(.chevronLeft, FabricMetric[.space12], .semibold)) {
+                                Image(nsImage: glyph).flipsForRightToLeftLayoutDirection(true).accessibilityHidden(true)
+                            }
+                            Text(SettingsCopy.windowTitle)
+                        }
+                    }
+                        .accessibilityLabel(SettingsCopy.windowTitle)
+                        .fixedSize()
                         .buttonStyle(PrefsPlainButtonStyle())
                         .disabled(!closeEnabled)
                 }
@@ -355,6 +364,8 @@ package final class SettingsModalController: NSViewController {
     private var header: NSHostingView<AnyView>?
     /// Whether the close × is on: not while a sheet is over the window (C-183).
     private var closeEnabled = true
+    /// Tracks pane changes, including deep links that keep the same compact width.
+    private var headerFollower: FormFollower?
     /// Whether a sheet is over the window, as its notices said: from the one a sheet begins with, which can come before
     /// AppKit names it the window's attached sheet, to the one it ends with.
     package var sheetIsOver: Bool { !closeEnabled }
@@ -371,6 +382,7 @@ package final class SettingsModalController: NSViewController {
         columns.showsBackChanged = { [weak self] in self?.refreshHeader() }
         SettingsWindowLayout.installTitle(header, above: columns.view, in: root)
         view = root
+        headerFollower = FormFollower(host: root) { [weak self] in self?.refreshHeader() }
     }
 
     /// Follows `window`'s sheets: while one is over it the header's close × is off, as the window refuses to close under
@@ -396,10 +408,17 @@ package final class SettingsModalController: NSViewController {
         header?.rootView = headerView()
     }
 
+    override package func updateViewConstraints() {
+        headerFollower?.update()
+        super.updateViewConstraints()
+    }
+
     /// The header with its close × as it stands.
     private func headerView() -> AnyView {
         let close = close
-        let header = SettingsModalHeader(close: { close() }, closeEnabled: closeEnabled,
+        let pane = columns.list.model.pane
+        let title = columns.showsBack ? SettingsCopy.title(pane) : SettingsCopy.windowTitle
+        let header = SettingsModalHeader(title: title, close: { close() }, closeEnabled: closeEnabled,
                                          back: columns.showsBack ? { [weak columns] in columns?.showPaneList() } : nil)
             .environment(\.prefsPointerCursor, pointerCursor)
         return AnyView(SettingsContrastRoot(contrast: columns.contrast, content: header))

@@ -1,5 +1,7 @@
 internal import AppKit
+internal import FabricCore
 package import FabricPresentation
+internal import FabricSync
 
 /// Keeps a card's upload pill on the uploads sent from that card (DESIGN.md 3.11.8: the pill stays while any upload
 /// from the card runs): the shown timeline's `cardUploads`, given to its message box again at each of their changes.
@@ -15,14 +17,19 @@ package import FabricPresentation
 package final class ComposerUploadsFollower {
     /// The message box whose pill shows the uploads.
     private weak var surface: ComposerSurfaceView?
+    /// The timeline can already be reporting an upload in a visible file card.
+    private weak var timeline: TimelineViewController?
+    private var echoes: [TimelineItem] = []
     /// The re-reads of the followed timeline's uploads.
     private let reads = ModelTasks()
     /// The timeline model whose uploads the pill follows.
     package private(set) weak var model: TimelineModel?
 
     /// A follower that shows what it follows in `surface`'s pill.
-    package init(surface: ComposerSurfaceView) {
+    package init(surface: ComposerSurfaceView, timeline: TimelineViewController? = nil) {
         self.surface = surface
+        self.timeline = timeline
+        timeline?.uploadVisibilityChanged = { [weak self] in self?.updatePill() }
     }
 
     /// Follows `model`'s card uploads from now on, in place of any timeline followed before; `nil` follows none and
@@ -30,6 +37,7 @@ package final class ComposerUploadsFollower {
     package func follow(_ model: TimelineModel?) {
         self.model = model
         guard let model else {
+            echoes = []
             surface?.uploads = nil
             return
         }
@@ -45,6 +53,29 @@ package final class ComposerUploadsFollower {
                 }
             }
         }
-        surface?.uploads = ComposerUploads(items: echoes)
+        self.echoes = echoes
+        updatePill()
+    }
+
+    /// An on-screen file already carries its own progress. Aggregates and off-screen files keep the composer summary.
+    private func updatePill() {
+        let running = echoes.filter {
+            guard case .outgoing(let echo) = $0.content, case .uploading(_, _) = echo.phase else { return false }
+            return true
+        }
+        if running.count == 1, let item = running.first, let timeline,
+           let index = timeline.displayed.firstIndex(where: { $0.id == item.id }),
+           index < timeline.table.numberOfRows,
+           Self.showsEntireRow(index, in: timeline) {
+            surface?.uploads = nil
+        } else {
+            surface?.uploads = ComposerUploads(items: running)
+        }
+    }
+
+    private static func showsEntireRow(_ index: Int, in timeline: TimelineViewController) -> Bool {
+        let row = timeline.table.rect(ofRow: index)
+        let visible = timeline.scrollView.contentView.documentVisibleRect.insetBy(dx: 0, dy: -1)
+        return row.height > 0 && row.minY >= visible.minY && row.maxY <= visible.maxY
     }
 }

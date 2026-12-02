@@ -148,11 +148,26 @@ package final class PolicyServerSheet: FormSheetController {
             lines.append(FormKit.label(L10n.roomAdminPolicyNotOffered(server: server), font: FormKit.metaFont, ink: .metaText, lines: 2))
         }
         lines.forEach(result.addArrangedSubview)
+        switch answer {
+        case .membersUnread, .unreachable:
+            let retry = FormKit.dialogButton(FormsCopy.tryAgain, style: .outlined)
+            retry.target = self
+            retry.action = #selector(retryPressed)
+            result.addArrangedSubview(retry)
+        default:
+            break
+        }
         if case .offered = answer {
             useButton.isHidden = false
         } else {
             useButton.isHidden = true
         }
+    }
+
+    /// Keeps the typed server and returns focus to it when the retry control disappears.
+    @objc private func retryPressed() {
+        FormKit.window(of: box.field)?.makeFirstResponder(box.field)
+        changed(name)
     }
 
     /// Cancel was pressed.

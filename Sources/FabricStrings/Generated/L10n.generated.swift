@@ -3619,6 +3619,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The failure line's inline fix and the fix menu's item that sends a too-long text message as a text file (DESIGN 3.12.2).
     case timelineFixSendAsFile
 
+    /// Opens the file chooser to replace an upload the server refused for its size.
+    case timelineFixChooseSmallerFile
+
     /// The fix menu's item that opens the server's page about the account limit a message reached (DESIGN 3.12.2).
     case timelineFixLearnMore
 
@@ -6375,6 +6378,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Settings pane list's row and pane title for storage.
     case settingsPaneStorage
 
+    /// The Settings pane list’s row and pane title for message history and sync.
+    case settingsPaneSync
+
     /// The Settings pane list's row and pane title for advanced settings.
     case settingsPaneAdvanced
 
@@ -6908,6 +6914,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The sentence under the activity sheet's title.
     case activitySheetLine
+
+    /// A sample transcript event shown in the conversation display settings.
+    case activitySheetExample
 
     /// The activity sheet's label for people joining and leaving.
     case activityKindJoins
@@ -13470,6 +13479,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Send as File"),
             ])
+        case .timelineFixChooseSmallerFile:
+            return L10nTemplate(segments: [
+                .literal("Choose Smaller File…"),
+            ])
         case .timelineFixLearnMore:
             return L10nTemplate(segments: [
                 .literal("Learn More"),
@@ -17628,6 +17641,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Storage"),
             ])
+        case .settingsPaneSync:
+            return L10nTemplate(segments: [
+                .literal("Sync"),
+            ])
         case .settingsPaneAdvanced:
             return L10nTemplate(segments: [
                 .literal("Advanced"),
@@ -18328,11 +18345,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .settingsActivityTitle:
             return L10nTemplate(segments: [
-                .literal("Activity in conversations"),
+                .literal("Events shown in chat"),
             ])
         case .settingsActivityDescription:
             return L10nTemplate(segments: [
-                .literal("Each conversation can be set differently in its details."),
+                .literal("Choose whether events such as a member joining appear among messages. Each conversation can be set differently in its details."),
             ])
         case .settingsActivityJoins:
             return L10nTemplate(segments: [
@@ -18400,11 +18417,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .activitySheetTitle:
             return L10nTemplate(segments: [
-                .literal("Activity in this conversation"),
+                .literal("Events shown in chat"),
             ])
         case .activitySheetLine:
             return L10nTemplate(segments: [
                 .literal("Choose what shows among this conversation's messages."),
+            ])
+        case .activitySheetExample:
+            return L10nTemplate(segments: [
+                .literal("Example · Maya joined the conversation"),
             ])
         case .activityKindJoins:
             return L10nTemplate(segments: [
@@ -30717,6 +30738,14 @@ package enum L10n {
         resolver.render(.timelineFixSendAsFile, arguments: [])
     }
 
+    /// Opens the file chooser to replace an upload the server refused for its size.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFixChooseSmallerFile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFixChooseSmallerFile, arguments: [])
+    }
+
     /// The fix menu's item that opens the server's page about the account limit a message reached (DESIGN 3.12.2).
     ///
     /// - Parameters:
@@ -38426,6 +38455,14 @@ package enum L10n {
         resolver.render(.settingsPaneStorage, arguments: [])
     }
 
+    /// The Settings pane list’s row and pane title for message history and sync.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsPaneSync(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsPaneSync, arguments: [])
+    }
+
     /// The Settings pane list's row and pane title for advanced settings.
     ///
     /// - Parameters:
@@ -39893,6 +39930,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func activitySheetLine(resolver: L10nResolver = .main) -> String {
         resolver.render(.activitySheetLine, arguments: [])
+    }
+
+    /// A sample transcript event shown in the conversation display settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activitySheetExample(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activitySheetExample, arguments: [])
     }
 
     /// The activity sheet's label for people joining and leaving.

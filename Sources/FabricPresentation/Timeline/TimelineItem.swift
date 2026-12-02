@@ -1205,6 +1205,14 @@ nonisolated package struct GapItem: Sendable, Hashable {
     package let gap: HistoryGap
     /// Its fill state.
     package let fill: GapFill
+    /// The visible event preceding this gap, where the page includes one.
+    package let after: ServerInstant?
+
+    package init(gap: HistoryGap, fill: GapFill, after: ServerInstant? = nil) {
+        self.gap = gap
+        self.fill = fill
+        self.after = after
+    }
 }
 
 /// A day separator row.

@@ -191,7 +191,7 @@ struct CallWindowRenders {
         // Assert
         let primary = try #require(frames.first)
         let secondary = try #require(frames.last)
-        #expect(primary.origin == anchor)
+        #expect(primary.origin == CGPoint(x: backdrop.bounds.maxX - primary.width, y: anchor.y))
         #expect(secondary.minY - primary.maxY == 8)
         #expect(frames.allSatisfy(backdrop.bounds.contains))
         for output in outputs {

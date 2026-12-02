@@ -1,8 +1,8 @@
 """B7. Scroll back to the beginning of a room, jump to a date, open a permalink.
 
 Jump to a date: Conversation › Jump to Date… in a room whose first sync held only its newest messages. Its calendar
-("Day to jump to") opens on today and offers no later day; the row chooses yesterday in it as VoiceOver does, by
-setting the control's value through Accessibility (`axdrive set-date`: no keystroke, no click), and presses Jump. The
+("Day to jump to") opens on today and offers no later day; the row presses yesterday's named day through Accessibility
+and presses Jump. The
 app signs in through a recording proxy of the row's, so the row reads that the app asked the server's
 `/timestamp_to_event` for the start of that chosen day (in the Mac's time zone, forward), and the transcript must then
 show the first message the server holds on or after it, and not the newest. A calendar that takes no date through
@@ -366,18 +366,7 @@ def jump_to_date(t: Row, app: kit.App, alice: matrix.User, tag: str, names: Dict
             f"before the jump the transcript shows calendar {span(opened)}, not “{first['content']['body']}”")
     app.menu(JUMP_MENU)
     app.wait_for("the Jump to date sheet's Jump", 20, role="AXButton", exact=JUMP_BUTTON)
-    picker = t.wait(f"the calendar “{JUMP_CALENDAR}” in the sheet", lambda: next(
-        (n for n in app.tree() if JUMP_CALENDAR in (n.get("title"), n.get("description"))), None), 15)
-    before = picker.get("value")
-    noon = day + timedelta(hours=12)
-    chosen = app.ax("set-date", f"path={picker['path']}", f"{noon.timestamp():.0f}", check=False)
-    after_set = next((n for n in app.tree() if n["path"] == picker["path"]), {})
-    if chosen.returncode != 0:
-        raise kit.Fail(f"the calendar “{JUMP_CALENDAR}” ({picker['role']}, value {before!r}) takes no date through "
-                       f"Accessibility ({chosen.stderr.strip()[:200]}): a VoiceOver user cannot choose a day to jump to")
-    t.note(f"{JUMP_MENU.replace('/', ' › ')} opened its sheet; its calendar “{JUMP_CALENDAR}” ({picker['role']}) read "
-           f"{before!r} and, after yesterday ({noon:%Y-%m-%d %H:%M}) was set through Accessibility, reads "
-           f"{after_set.get('value')!r}")
+    steps.choose_calendar_day(t, app, JUMP_CALENDAR, day.date())
     mark = len(proxy.seen)
     started = time.monotonic()
     app.press(f"role=AXButton;exact={JUMP_BUTTON}")

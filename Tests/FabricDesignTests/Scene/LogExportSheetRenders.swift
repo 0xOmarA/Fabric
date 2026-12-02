@@ -27,14 +27,14 @@ struct LogExportSheetRenders {
             ("writing", .exporting(location), "Writing the log", false),
             ("writing-share", .exporting(location, share: 0.4), "Writing the log", false),
             ("destination-failed", .finished(location, .failed(.destinationUnwritable)), "Choose another place", true),
-            ("long-filename", .finished(location, .written(LogExportSummary(scope: .thisProcess, entries: 19))), "Wrote 19 log lines", true),
-            ("timed-out", .finished(location, .timedOut), "taking longer than expected", true),
+            ("long-filename", .finished(location, .written(LogExportSummary(scope: .thisProcess, entries: 19))), "Wrote 19 log lines", false),
+            ("timed-out", .finished(location, .timedOut), "taking longer than expected", false),
         ]
         var renders: [(RenderOutput, [String], String, Bool)] = []
 
         // Act
         for appearance in RenderSet.a.appearances {
-            for (state, facts, expected, done) in samples {
+            for (state, facts, expected, chooseAnother) in samples {
                 let model = LogExportModel(exporter: RecordedExports(), time: ManualTimeSource().timeSource)
                 model.move(to: facts)
                 let sheet = ExportLogsSheet(model: model, chooser: ChosenFile(url: location)) { _ in }
@@ -43,18 +43,19 @@ struct LogExportSheetRenders {
                 defer { window.close() }
                 let output = try render(window, state: state, appearance: appearance, size: sheet.sheetFittingSize, into: folder)
                 let accessibility = output.sidecar.views.compactMap { $0.accessibility?.label }
-                renders.append((output, RenderedText.texts(in: output.sidecar) + accessibility, expected, done))
+                renders.append((output, RenderedText.texts(in: output.sidecar) + accessibility, expected, chooseAnother))
             }
         }
 
         // Assert
         #expect(renders.count == 12)
-        for (output, text, expected, done) in renders {
+        for (output, text, expected, chooseAnother) in renders {
             #expect(output.sidecar.render.size.width == 480)
             #expect(output.sidecar.render.size.height >= 260)
             #expect(RenderedText.contains("Close", in: text))
             #expect(RenderedText.contains(expected, in: text))
-            #expect(RenderedText.contains("Done", in: text) == done)
+            #expect(!RenderedText.contains("Done", in: text))
+            #expect(RenderedText.contains("Choose Another Location", in: text) == chooseAnother)
             #expect(RenderedText.contains("24 hours", in: text))
         }
     }

@@ -307,10 +307,16 @@ struct DetailsSheetTests {
     /// In a short window (760 × 480: the profile shows about 400 pt of its body) the portrait is at most 120 pt, so the
     /// name, presence and the action buttons show without scrolling (A137: the 240 pt portrait pushed every action below
     /// the fold); a tall profile keeps the 240 pt portrait.
-    @Test func aShortProfileKeepsItsActionsInSight() {
+    @Test func aShortProfileKeepsItsActionsInSight() throws {
         // Arrange
+        let bitmap = try #require(ComponentGallery.blankBitmap(pixelsWide: 8, pixelsHigh: 8))
+        let graphics = try #require(NSGraphicsContext(bitmapImageRep: bitmap)).cgContext
+        graphics.setFillColor(CGColor(srgbRed: 0, green: 0.4, blue: 0.4, alpha: 1))
+        graphics.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        graphics.flush()
+        let photo = try #require(bitmap.cgImage)
         let content = ProfileContent(
-            context: .person("River Lamp"), photo: .person("@river:example.org"), name: "River Lamp",
+            context: .person("River Lamp"), photo: .photo(photo), name: "River Lamp",
             userID: "@river:example.org", isVerified: false, presence: .online, status: nil, localTime: nil,
             buttons: [.message, .call(.menu(.enabled)), .overflow], cards: [])
         let short = ProfilePanelController(content: content) { _ in }

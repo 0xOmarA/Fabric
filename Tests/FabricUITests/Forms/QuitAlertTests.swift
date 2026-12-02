@@ -24,10 +24,8 @@ struct QuitAlertTests {
         return quit
     }
 
-    /// One reason: its sentence is the body, the footer is the fix, Cancel and Quit Anyway (the default, Return); the
-    /// fix keeps Fabric running with that reason's fix, Cancel decides nothing to do, and Quit Anyway with "Don't ask
-    /// again" ticked silences the reason. Two reasons: Cancel and Quit Anyway only, and a row per reason whose own fix
-    /// and checkbox act on it. One reason of two accounts names both. Every decision ends the dialog once.
+    /// The repair and suppression controls belong to their warning in both dialog layouts.
+    /// Cancel keeps Fabric running and Quit Anyway applies the selected suppressions.
     @Test func quitAlertListsEachReasonWithItsFix() async throws {
         // Arrange
         let loginItem = try Self.concern(1, "@ada:example.org", .loginItemNeedsApproval)
@@ -42,7 +40,7 @@ struct QuitAlertTests {
         let titles = oneAlert.buttons.map(\.title)
         let defaultButton = oneAlert.buttons.last?.keyEquivalent
         let informative = oneAlert.sentence?.stringValue
-        oneAlert.buttons.first?.performClick(nil)
+        oneAlert.rows.first?.fix?.performClick(nil)
         let fixed = one.state
 
         let cancelled = try #require(await QuitSheetModel.prepare(concerns: [loginItem], suppression: suppression))
@@ -66,10 +64,11 @@ struct QuitAlertTests {
 
         // Assert
         #expect(oneAlert.sheet?.titleLabel.stringValue == "Fabric can't notify you while it's closed")
-        #expect(titles == ["Open Login Items…", "Cancel", "Quit Anyway"])
+        #expect(titles == ["Cancel", "Quit Anyway"])
+        #expect(oneAlert.rows.first?.fix?.title == "Open Login Items…")
         #expect(defaultButton == "\r")
         #expect(informative == BannerCopy.delivery(.loginItemNeedsApproval))
-        #expect(oneAlert.suppression?.words.stringValue == "Don't ask again")
+        #expect(oneAlert.suppression?.words.stringValue == "Skip warnings about Login Items")
         #expect(fixed == .decided(.fix(.openLoginItems)))
         #expect(cancelled.state == .decided(.cancel))
         #expect(silenced.state == .decided(.quit))
@@ -137,11 +136,11 @@ struct QuitAlertTests {
         // Assert
         #expect(!classes.contains { $0.contains("NSAlert") }, "\(classes)")
         #expect(sheet.frame.width == QuitAlert.width && sheet.titleLabel.font == FabricFont.font(.sheetTitle))
-        #expect(styles == [.outlined, .outlined, .destructive])
+        #expect(styles == [.outlined, .destructive])
         #expect(quitAnyway.fill == .destructiveFill && reds == [0xCE365C, 0xE01E5A])
         #expect(ring.drawn && ring.placed == FormKit.dialogButtonHeight && ring.outset == 2 * (SlackFocus.edge + SlackFocus.halo), "\(ring)")
-        #expect(others == [false, false])
-        #expect(fonts == [FormKit.dialogButtonFont, FormKit.dialogButtonFont, FabricFont.font(size: 15, weight: .semibold, design: .standard)])
+        #expect(others == [false])
+        #expect(fonts == [FormKit.dialogButtonFont, FabricFont.font(size: 15, weight: .semibold, design: .standard)])
         #expect(model.state == .decided(.cancel))
     }
 

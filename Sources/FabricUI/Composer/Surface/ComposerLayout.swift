@@ -1,7 +1,6 @@
 internal import AppKit
 internal import FabricComponents
 package import Foundation
-internal import FabricComponents
 
 /// A band across the top of the message box (DESIGN.md 3.11.8), in the order they stack: the context rows Slack attaches
 /// to its box (a notice, the message replied to) and the formatting bar. Uploads are no band: Slack shows them in a pill
@@ -15,6 +14,8 @@ nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
     case reply
     /// The formatting bar, Slack's toolbar band (Aa on).
     case formatting
+    /// The persistent label above the poll question.
+    case pollQuestion
     /// The poll editor's band with `fields` choice fields (DESIGN C44).
     case poll(fields: Int, viewport: CGFloat? = nil)
 
@@ -25,6 +26,7 @@ nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
         case .notice(let lines): ComposerNoticeBand.height(lines: min(lines, 2))
         case .reply: ComposerReplyMetrics.height
         case .formatting: ComposerLayout.formattingBarHeight
+        case .pollQuestion: FabricMetric[.space24]
         case .poll(let fields, let viewport):
             ComposerPollChoiceList.headerHeight + (viewport ?? ComposerPollChoiceList.contentHeight(fields: fields)) + ComposerPollChoiceList.footerHeight
         }
@@ -42,8 +44,9 @@ nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
         case .trust: 0
         case .notice: 1
         case .reply: 2
-        case .poll: 3
-        case .formatting: 4
+        case .pollQuestion: 3
+        case .poll: 4
+        case .formatting: 5
         }
     }
 
@@ -183,16 +186,19 @@ nonisolated package enum ComposerLayout {
 
     /// The box's height and how many lines of the editor show, for text whose laid-out lines end at `lineBottoms` (from
     /// the editor's own layout, so lists, code and headings count as they draw). As many whole lines as fit under the 40
-    /// percent cap, never fewer than `minimumVisibleLines`; the text area ends at the last shown line's bottom, so the
-    /// next line never shows as a slice (A118), and one line keeps Slack's 22 pt.
-    package static func glassHeight(lineBottoms: [CGFloat], fillRows: [ComposerFillRow], chipRows: Int, cardHeight: CGFloat) -> ComposerHeight {
+    /// percent cap. The minimum editor area is three standard lines, so enlarged text can scroll before it uses up the
+    /// transcript. The text area ends at a whole line's bottom (A118).
+    package static func glassHeight(
+        lineBottoms: [CGFloat], fillRows: [ComposerFillRow], chipRows: Int, cardHeight: CGFloat, bodyLineHeight: CGFloat = lineHeight
+    ) -> ComposerHeight {
         let fixed = glassHeightWithoutText(fillRows: fillRows, chipRows: chipRows)
         guard !lineBottoms.isEmpty else {
             return ComposerHeight(glass: fixed + lineHeight, visibleLines: 1)
         }
         let room = cardHeight * capShare - fixed
         let fitting = lineBottoms.prefix { $0 <= room }.count
-        let visible = max(fitting, min(lineBottoms.count, minimumVisibleLines))
+        let floor = max(1, min(minimumVisibleLines, Int(CGFloat(minimumVisibleLines) * lineHeight / max(bodyLineHeight, lineHeight))))
+        let visible = max(fitting, min(lineBottoms.count, floor))
         return ComposerHeight(glass: fixed + max(lineHeight, lineBottoms[visible - 1]), visibleLines: visible)
     }
 

@@ -3,6 +3,7 @@ import FabricComponents
 import FabricCore
 import FabricPlatform
 import FabricPresentation
+import FabricSearch
 import Foundation
 import Testing
 
@@ -15,6 +16,32 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct SearchTokenFieldTests {
+    /// A resolver answer marks its own query without touching the user's draft or caret.
+    @Test func unresolvedSearchResultMarksOnlyItsSubmittedQuery() throws {
+        // Arrange
+        let (field, editor, window) = try Self.editing()
+        defer { window.close() }
+        let controller = SearchFieldController(field: field)
+        let query = "budget from:\"Unknown Person\" in:#design"
+        let rejected = SearchUnresolvedFilter(modifier: .from, value: "\"Unknown Person\"", candidates: [])
+        controller.show(text: query)
+        let caret = editor.selectedRange()
+
+        // Act
+        controller.showUnresolved([rejected], in: query)
+        let marked = field.tokens.map(\.kind)
+        let original = field.currentText
+        let markedCaret = editor.selectedRange()
+        let correction = "budget from:\"Known Person\" in:#design"
+        controller.show(text: correction)
+
+        // Assert
+        #expect(marked == [.notFound, .conversation])
+        #expect(original == query && markedCaret == caret)
+        #expect(field.tokens.map(\.kind) == [.person, .conversation])
+        #expect(field.currentText == correction)
+    }
+
     /// Late photos repaint the current editor token, including when two conversations have identical display text.
     @Test func theCurrentConversationOwnsTheFieldBadge() throws {
         // Arrange
@@ -371,9 +398,7 @@ struct SearchTokenFieldTests {
         window.close()
     }
 
-    /// Mistake caught: the idle drawing placed apart from the editor's, or a not-found clause filled. A resolved token's
-    /// fill sits in one place whether the field is edited or idle, drawn both times; a clause that names no one is drawn
-    /// with no fill (its dotted underline shows in the renders).
+    /// Both the resolved and unresolved token use the same readable fill at rest and during editing.
     @Test func idleAndEditingDrawTheTokensInOnePlace() throws {
         // Arrange
         let (field, editor, window) = try Self.editing("budget from:@ava in:@nobody")
@@ -387,7 +412,7 @@ struct SearchTokenFieldTests {
         // Assert
         #expect(field.tokens.map(\.kind) == [.person, .notFound])
         #expect(idle.editor == nil)
-        #expect(editing.shapes.count == 1 && idle.shapes.count == 1, "\(editing.shapes) \(idle.shapes)")
+        #expect(editing.shapes.count == 2 && idle.shapes.count == 2, "\(editing.shapes) \(idle.shapes)")
         let close = zip(editing.shapes, idle.shapes).allSatisfy {
             abs($0.minX - $1.minX) <= 0.5 && abs($0.minY - $1.minY) <= 0.5 && abs($0.width - $1.width) <= 0.5
         }
@@ -396,7 +421,7 @@ struct SearchTokenFieldTests {
         window.close()
     }
 
-    /// An idle room token elides inside its field while retaining the full query for its next edit.
+    /// An overlong idle room token becomes a filter count while retaining the full query for its next edit.
     @Test(arguments: [214.0, 400.0], [false, true])
     func idleRoomTokenReservesTheClearButton(width: CGFloat, dark: Bool) throws {
         // Arrange
@@ -412,8 +437,7 @@ struct SearchTokenFieldTests {
         // Act
         let idle = field.idleLayout(in: field.bounds)
         let truncated = idle.layout.truncatedGlyphRange(inLineFragmentForGlyphAt: 0)
-        let shape = try #require(field.tokenShapes.first)
-        let drawing = Self.drawn(field)
+        let idleShapes = field.tokenShapes
         let grab = try #require(Self.pixels(of: field))
         let clearPixels = stride(from: text.maxX + 1, to: field.bounds.maxX - 1, by: 0.5).flatMap { x in
             stride(from: field.bounds.minY + 1, to: field.bounds.maxY - 1, by: 1).map { y in
@@ -425,13 +449,12 @@ struct SearchTokenFieldTests {
         window.makeFirstResponder(field)
 
         // Assert
-        #expect(truncated.location != NSNotFound && truncated.length > 0)
-        #expect(shape.maxX <= text.maxX && shape.width >= 65)
+        #expect(truncated.location == NSNotFound)
+        #expect(idleShapes.isEmpty)
         #expect(wasIdle)
-        #expect(drawing.count == 1 && drawing.first?.fill == true && drawing.first?.ink == true, "\(drawing)")
         #expect(!clearPixels.contains { Self.isRole($0, .searchTokenFill, in: field, tolerance: 0.035) })
         #expect(idleQuery == query && field.currentText == query)
-        #expect(idle.storage.string == query)
+        #expect(idle.storage.string.contains("+1 filter"))
     }
 
     /// Mistake caught: an editor that shrinks to its text. Focused while empty, then given a query from outside the
@@ -567,7 +590,7 @@ struct SearchTokenFieldTests {
         #expect(differing * 100 <= compared, "\(differing) of \(compared) pixels differ between idle and editing")
     }
 
-    /// A long idle filter elides inside the toolbar field and leaves its clear button and Help area unobscured.
+    /// A long idle filter is summarized inside the toolbar and leaves Clear and Help unobscured.
     @Test(arguments: [NSAppearance.Name.aqua, .darkAqua], [CGFloat(760), 1_680])
     func longIdleTokenStaysInsideTheSearchTextArea(appearance: NSAppearance.Name, width: CGFloat) throws {
         // Arrange
@@ -611,8 +634,9 @@ struct SearchTokenFieldTests {
         let leaked = stride(from: area.maxX + 1, to: min(fieldFrame.maxX + 8, band.bounds.maxX), by: 1).contains(where: tokenFill(at:))
 
         // Assert
-        #expect(truncated.length > 0 && truncated.location != NSNotFound)
-        #expect(visible && !leaked)
+        #expect(truncated.location == NSNotFound)
+        #expect(idle.storage.string.contains("+1 filter"))
+        #expect(!visible && !leaked)
         #expect(field.currentEditor() == nil && field.stringValue == query)
     }
 

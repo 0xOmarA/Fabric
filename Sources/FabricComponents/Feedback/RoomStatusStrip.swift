@@ -95,8 +95,8 @@ open class RoomStatusStrip: NSView {
     private var visibleControls: [Control] = []
     /// The supplied styled caption, when the room includes an attribution or note.
     private var styledCaption: NSAttributedString?
-    /// Invite notes expand to keep the full warning readable.
-    private var expandsForNotes = false
+    /// The full invitation guidance or refusal must remain readable.
+    private var wrapsWholeCaption = false
     /// A refused choice keeps its full explanation above the remaining remedies.
     private var showsRefusal = false
     /// The native font at the strip's measured caption size.
@@ -146,17 +146,17 @@ open class RoomStatusStrip: NSView {
         statusMark.image = glyph
         statusMark.isHidden = glyph == nil
         styledCaption = styled
-        expandsForNotes = expands
+        wrapsWholeCaption = expands || refusal
         showsRefusal = refusal
         if let styled {
             caption.maximumNumberOfLines = 0
             caption.lineBreakMode = .byWordWrapping
             caption.attributedStringValue = styled
         } else {
-            caption.maximumNumberOfLines = refusal ? 0 : 2
+            caption.maximumNumberOfLines = wrapsWholeCaption ? 0 : 2
             // A truncating break mode keeps a label to one line; wrapping with a truncated last line keeps both.
             caption.lineBreakMode = .byWordWrapping
-            caption.cell?.truncatesLastVisibleLine = true
+            caption.cell?.truncatesLastVisibleLine = !wrapsWholeCaption
             caption.stringValue = text
         }
         caption.setAccessibilityLabel(text)
@@ -181,7 +181,7 @@ open class RoomStatusStrip: NSView {
             let actions = visibleControls.isEmpty ? 0 : Metrics.gap + actionHeight
             return max(Metrics.wrapped, (height + actions + 2 * Metrics.inset).rounded(.up))
         }
-        if expandsForNotes || height > Metrics.ordinaryCaption {
+        if height > Metrics.ordinaryCaption {
             return max(Metrics.wrapped, (height + 2 * Metrics.inset).rounded(.up))
         }
         return height > Metrics.lineThreshold ? Metrics.wrapped : Metrics.singleLine
@@ -245,7 +245,7 @@ open class RoomStatusStrip: NSView {
         let text = styledCaption ?? NSAttributedString(string: caption.stringValue, attributes: [.font: caption.font ?? captionFont])
         let size = CGSize(width: width, height: Metrics.measureLimit)
         let measured = text.boundingRect(with: size, options: [.usesLineFragmentOrigin, .usesFontLeading]).height.rounded(.up)
-        if expandsForNotes || showsRefusal {
+        if wrapsWholeCaption {
             let native = caption.cell?.cellSize(forBounds: CGRect(origin: .zero, size: size)).height ?? 0
             return max(measured, native.rounded(.up))
         }

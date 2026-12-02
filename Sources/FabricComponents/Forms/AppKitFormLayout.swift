@@ -146,10 +146,11 @@ package enum AppKitFormLayout {
     }
 
     /// Arranges the title, close, body, notice and footer on a sheet surface of the requested width.
+    @discardableResult
     package static func installSheet(
         in surface: NSView, width: CGFloat, inset: CGFloat, title: NSView, subtitle: NSView?, close: NSView,
         body: NSStackView, titleGap: CGFloat, notice: NSView?, leading: NSView?, actions: [NSView], height: CGFloat? = nil
-    ) {
+    ) -> NSLayoutConstraint {
         let header = column([title] + [subtitle].compactMap { $0 }, spacing: subtitleGap)
         let footer = makeFooter(leading: leading, actions: actions)
         let stack = column([header, body] + [notice].compactMap { $0 } + [footer], spacing: noticeGap)
@@ -158,8 +159,9 @@ package enum AppKitFormLayout {
         close.translatesAutoresizingMaskIntoConstraints = false
         surface.addSubview(stack)
         surface.addSubview(close)
+        let widthConstraint = surface.widthAnchor.constraint(equalToConstant: width)
         NSLayoutConstraint.activate([
-            surface.widthAnchor.constraint(equalToConstant: width),
+            widthConstraint,
             stack.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: inset),
             stack.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -inset),
             stack.topAnchor.constraint(equalTo: surface.topAnchor, constant: inset),
@@ -181,6 +183,7 @@ package enum AppKitFormLayout {
         for view in body.arrangedSubviews {
             view.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
         }
+        return widthConstraint
     }
 
     /// Aligns the close control with the title's centre line.

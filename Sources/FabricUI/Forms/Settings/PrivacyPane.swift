@@ -414,6 +414,9 @@ package final class PrivacyPaneModel: Observable {
     }
 }
 
+/// Attaches the transfer dialog for the current account and reports whether the account could present it.
+package typealias PresentSettingsKeyTransfer = @MainActor (SheetWindow, NSWindow, @escaping @MainActor () -> Void) -> Bool
+
 /// Settings › Privacy & Security (3.24.6): the Account pop-up with two or more accounts, Invitations, Blocked people and
 /// the encryption card.
 struct PrivacyPane: View {
@@ -425,8 +428,16 @@ struct PrivacyPane: View {
     let chooser: any FileChoosing
     /// The account whose stored member data can identify blocked people.
     let avatars: (any RoomAvatarImages)?
+    /// Attaches and tracks the key transfer through the account that owns it.
+    let presentTransfer: PresentSettingsKeyTransfer?
     /// The sheet Verify This Mac's Use Recovery Key opens once Verify This Mac has gone, as one sheet replaces another.
     @State private var afterVerify: PrivacySheet?
+    /// The Preferences window that the key transfer can temporarily replace.
+    @State private var host = HostWindow()
+    /// The replacement dialog while a key transfer is being filled in.
+    @State private var transferDialog: SheetWindow?
+    /// Keeps the replacement form at the same contrast as Preferences.
+    @Environment(\.fabricContrast) private var contrast
 
     /// The pane.
     var body: some View {
@@ -450,7 +461,7 @@ struct PrivacyPane: View {
                     PrefsListCard(
                         rows: blocked.map(\.userId), empty: card.line,
                         removal: PrefsRowRemoval(
-                            label: { id in PrivacyCopy.unblock(blocked.first { $0.userId == id }?.name ?? id) }, action: { model.perform(.unblock($0)) }),
+                            title: "Unblock", label: { id in PrivacyCopy.unblock(id) }, action: { model.perform(.unblock($0)) }),
                         add: card == .loading ? nil : PrefsButton(PrivacyCopy.blockSomeone) { model.showSheet(.block("")) }
                     ) { id in
                         BlockedRow(person: blocked.first { $0.userId == id } ?? BlockedPerson(userId: id, name: nil), avatars: avatars)
@@ -475,11 +486,14 @@ struct PrivacyPane: View {
                 EncryptionCard(model: model, guest: guest)
             }
         }
-        .sheet(item: Binding(get: { Self.input(of: model.sheet) }, set: { if $0 == nil { model.showSheet(nil) } })) { shown in
+        .sheet(item: Binding(get: { inputSheet }, set: { if $0 == nil { model.showSheet(nil) } })) { shown in
             if let actions = model.securityActions {
                 SecurityInputSheetView(sheet: shown, actions: actions, chooser: chooser) { model.showSheet(nil) }
             }
         }
+        .readFormWindow(host)
+        .onChange(of: transfer) { _, input in showTransfer(input) }
+        .onDisappear { transferDialog?.close() }
         .sheet(isPresented: Binding(get: { Self.repair(of: model.sheet) != nil }, set: { if !$0 { model.showSheet(nil) } })) {
             if let offer = Self.repair(of: model.sheet), let actions = model.securityActions {
                 RepairSheet(offer: offer, actions: actions) { model.showSheet(nil) }
@@ -526,13 +540,59 @@ struct PrivacyPane: View {
     }
 
     /// The input sheet `sheet` presents, when it is one of the encryption card's other than a repair or the reset.
-    private static func input(of sheet: PrivacySheet?) -> SecurityInputSheet? {
-        guard case .encryption(let opened) = sheet else {
+    private var inputSheet: SecurityInputSheet? {
+        guard case .encryption(let opened) = model.sheet else {
             return nil
         }
         switch opened {
         case .repair, .resetBackup, .verifyThisMac: return nil
-        case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .exportKeys, .importKeys: return opened.input
+        case .exportKeys, .importKeys: return presentTransfer == nil ? opened.input : nil
+        case .setUpRecovery, .changeRecoveryKey, .enterRecovery: return opened.input
+        }
+    }
+
+    /// The key transfer requested by the current pane.
+    private var transfer: SecurityInputSheet? {
+        guard presentTransfer != nil else { return nil }
+        switch model.sheet {
+        case .encryption(.exportKeys): return .exportKeys
+        case .encryption(.importKeys): return .importKeys
+        default: return nil
+        }
+    }
+
+    /// Shows the key form in Preferences' place, then restores Preferences and its focused control.
+    private func showTransfer(_ input: SecurityInputSheet?) {
+        guard let input else {
+            transferDialog?.close()
+            return
+        }
+        guard transferDialog == nil, let presentTransfer, let parent = host.window, let actions = model.securityActions else { return }
+        let form = SecurityInputSheetView(sheet: input, actions: actions, chooser: chooser) { [weak model] in
+            model?.showSheet(nil)
+        }
+        let controller = NSHostingController(rootView: form.environment(\.fabricContrast, contrast))
+        controller.title = SecurityInputSheet.title(of: input)
+        controller.sizingOptions = []
+        controller.safeAreaRegions = []
+        let dialog = SheetWindow(contentViewController: controller)
+        dialog.styleMask = [.titled, .fullSizeContentView]
+        dialog.titlebarAppearsTransparent = true
+        dialog.titleVisibility = .hidden
+        dialog.isReleasedWhenClosed = false
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            dialog.standardWindowButton(button)?.isHidden = true
+        }
+        let size = controller.sizeThatFits(in: CGSize(width: SheetShellSize.standard.width, height: parent.frame.height))
+        dialog.setContentSize(size)
+        transferDialog = dialog
+        let presented = presentTransfer(dialog, parent) {
+            transferDialog = nil
+            if transfer == input { model.showSheet(nil) }
+        }
+        if !presented {
+            transferDialog = nil
+            model.showSheet(nil)
         }
     }
 
@@ -1472,9 +1532,11 @@ struct ResetBackupSheet: View {
 extension SettingsPaneViews {
     /// Privacy & Security for the chosen account, with the Account pop-up when two or more accounts are signed in.
     package static func privacy(
-        _ model: PrivacyPaneModel, settings: SettingsModel, chooser: any FileChoosing, avatars: (any RoomAvatarImages)? = nil
+        _ model: PrivacyPaneModel, settings: SettingsModel, chooser: any FileChoosing, avatars: (any RoomAvatarImages)? = nil,
+        presentTransfer: PresentSettingsKeyTransfer? = nil
     ) -> AnyView {
         AnyView(PrivacyPane(
-            model: model, accountPicker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil, chooser: chooser, avatars: avatars))
+            model: model, accountPicker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil, chooser: chooser, avatars: avatars,
+            presentTransfer: presentTransfer))
     }
 }

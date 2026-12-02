@@ -723,7 +723,7 @@ package final class FormWeatherLine: NSStackView {
 /// A sheet in Slack's modal anatomy ([C67], `channel-management/005`, `006`): 24 pt padding, the title in 22 pt Bold
 /// (`sheetTitle`) with the close × at the top trailing corner, an optional subtitle line under it, the body, then a
 /// footer holding the step ("Step 1 of 3", 14 pt `metaText`) at the leading end and the buttons at the trailing end.
-/// Its height follows the title and the body; its width is fixed.
+/// Its height follows the title and the body, with a preferred width the presentation can constrain.
 package final class FormSheetView: FormSurfaceView {
     /// Gives the current form controls a chance to handle assigned keys.
     package var shortcut: (NSEvent) -> Bool = { _ in false }
@@ -745,6 +745,10 @@ package final class FormSheetView: FormSurfaceView {
     package let step: NSTextField?
     /// A view above the footer (the weather line of a refusal), when one shows.
     package let notice: NSView?
+    /// The ordinary width and the constraint used to fit narrower windows.
+    private let preferredWidth: CGFloat
+    /// The width rule installed by the shared form layout.
+    private var widthConstraint: NSLayoutConstraint?
 
     /// A sheet `width` wide titled `title` (made of `titleParts` when given), with an optional `subtitle` view, the
     /// `body` views `titleGap` under the title, the footer's `step` and `buttons`, and an optional `notice` above the
@@ -763,6 +767,7 @@ package final class FormSheetView: FormSurfaceView {
         self.buttons = buttons
         self.step = step.map { FormKit.label($0, font: FormKit.bodyFont, ink: .metaText) }
         self.notice = notice
+        preferredWidth = width
         super.init(fill: .cardBackground, edge: nil, radius: 0)
         let titleRow: NSView
         if titleParts.isEmpty {
@@ -776,10 +781,17 @@ package final class FormSheetView: FormSurfaceView {
             titleRow.setAccessibilityRole(VoiceOverHeading.role)
             titleRow.setAccessibilityLabel(title)
         }
-        AppKitFormLayout.installSheet(
+        widthConstraint = AppKitFormLayout.installSheet(
             in: self, width: width, inset: FabricMetric[.sheetPadding], title: titleRow, subtitle: subtitle, close: close,
             body: body, titleGap: titleGap, notice: notice, leading: self.step, actions: buttons, height: height
         )
+    }
+
+    /// Uses the form's preferred width where it fits and keeps its insets at narrower widths.
+    func fitWidth(to available: CGFloat) {
+        let width = min(preferredWidth, available)
+        guard widthConstraint?.constant != width else { return }
+        widthConstraint?.constant = width
     }
 
     /// Sheets are never decoded from archives.
@@ -795,6 +807,14 @@ package class FormSheetController: NSViewController {
     package private(set) var sheet: FormSheetView?
     /// Called when the sheet is cancelled (the close ×, Escape).
     package var onCancel: (() -> Void)?
+    /// The current window's width budget, also applied when the form changes steps.
+    private var availableWidth: CGFloat?
+
+    /// Fits the current form and any subsequent steps inside the presentation window.
+    func fitWidth(to width: CGFloat) {
+        availableWidth = width
+        sheet?.fitWidth(to: width)
+    }
 
     /// A controller with no sheet yet.
     package init() {
@@ -815,6 +835,7 @@ package class FormSheetController: NSViewController {
     package func show(_ sheet: FormSheetView, firstResponder: NSView? = nil) {
         self.sheet?.removeFromSuperview()
         self.sheet = sheet
+        if let availableWidth { sheet.fitWidth(to: availableWidth) }
         view.addSubview(sheet)
         NSLayoutConstraint.activate([
             sheet.leadingAnchor.constraint(equalTo: view.leadingAnchor),

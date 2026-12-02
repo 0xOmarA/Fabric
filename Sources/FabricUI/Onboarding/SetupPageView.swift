@@ -103,6 +103,10 @@ package final class SetupPageView: SetupPageLayoutView {
     private var builtTitleWidth: CGFloat = SetupPageMetrics.titleWidth
     /// Keeps the controls' targets alive.
     private var targets: [ClosureButtonTarget] = []
+    private(set) var showsDeviceCode = false
+    private weak var deviceCodePlate: DeviceGrantCodeView?
+    private var deviceCodeButton: ContentButton?
+    private var revealsDeviceCode = false
     /// Whether the next layout scrolls an overflowing page to its top: the column just moved into the scroll view, or a
     /// page with another title is shown.
     private var scrollsToTop = false
@@ -162,6 +166,11 @@ package final class SetupPageView: SetupPageLayoutView {
             return
         }
         let shown = self.page
+        if shown.parts.filter({ $0.isDeviceCode }) != page.parts.filter({ $0.isDeviceCode }) {
+            showsDeviceCode = false
+            revealsDeviceCode = false
+            deviceCodeButton = nil
+        }
         if !shown.isBusy, page.isBusy {
             editedBeforeBusy = editingField().flatMap { editing in
                 fields.first { $0.value === editing.field }.map { ($0.key, editing.selection) }
@@ -273,7 +282,7 @@ package final class SetupPageView: SetupPageLayoutView {
         let builder = SetupRowBuilder(
             page: page, width: rowWidth, titleWidth: fittedTitleWidth, appearance: appearance, contrast: contrast, appIcon: appIcon, host: self)
         let built = builder.rows(primary: trailingButton, leading: leadingButton)
-        deviceGrantScrollHint = built.contains { $0.kind == .qrCode }
+        deviceGrantScrollHint = !showsDeviceCode && built.contains { $0.kind == .qrCode }
             ? SetupText.plain(SetupCopy.deviceGrantScrollHint, font: SetupText.fieldLineFont, colour: .metaText, alignment: .center)
             : nil
         install(built, retaining: leadingButton.map { [$0.plateView] } ?? [])
@@ -601,6 +610,27 @@ package final class SetupPageView: SetupPageLayoutView {
         return box
     }
 
+    /// The disclosure stays focused as its square is added or removed from the scrollable column.
+    func codeDisclosure(for plate: DeviceGrantCodeView) -> ContentButton {
+        let title = showsDeviceCode ? "Hide QR Code" : "Show QR Code"
+        let button = deviceCodeButton ?? ContentButton(title: title, style: .outlined)
+        deviceCodeButton = button
+        deviceCodePlate = plate
+        button.title = title
+        button.setVoiceOverLabel(title)
+        let target = ClosureButtonTarget { [weak self] in
+            guard let self else { return }
+            showsDeviceCode.toggle()
+            revealsDeviceCode = showsDeviceCode
+            rebuild()
+            layoutSubtreeIfNeeded()
+        }
+        targets.append(target)
+        button.target = target
+        button.action = #selector(ClosureButtonTarget.run(_:))
+        return button
+    }
+
     // MARK: Layout
 
     /// Frames the column from the page's top, in the scroll view when it overflows the page, which then opens at its top;
@@ -621,6 +651,10 @@ package final class SetupPageView: SetupPageLayoutView {
         if scrollsToTop {
             scrollsToTop = false
             scrollToTop()
+        }
+        if revealsDeviceCode, let deviceCodePlate {
+            revealsDeviceCode = false
+            reveal(deviceCodePlate)
         }
         returnFocusIfPending()
         focusReplacementAction()
@@ -665,6 +699,7 @@ package final class SetupPageView: SetupPageLayoutView {
                 hostWindow.makeFirstResponder(view)
             }
             view.currentEditor()?.selectAll(nil)
+            revealRefusal(for: id)
         } else if let edited, let view = field(edited.id), view.isEnabled {
             if view.currentEditor() == nil {
                 hostWindow.makeFirstResponder(view)
@@ -675,6 +710,13 @@ package final class SetupPageView: SetupPageLayoutView {
         } else if nowhere, let target = initialFocus {
             hostWindow.makeFirstResponder(target)
         }
+    }
+
+    /// Keeps a refused credential's label, field and explanation visible above the pinned footer.
+    private func revealRefusal(for id: SetupFieldID) {
+        guard let box = boxes[id], let index = rows.firstIndex(where: { $0.views.contains(box) }) else { return }
+        let explanation = rows.dropFirst(index + 1).prefix(while: { !$0.kind.isInput }).first { $0.kind == .fieldLine }
+        reveal(box, including: rows[index].views + (explanation?.views ?? []))
     }
 
     /// After a same-page removal, hands focus to the next available control, or the last one if nothing follows.

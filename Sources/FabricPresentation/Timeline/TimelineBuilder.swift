@@ -41,6 +41,7 @@ nonisolated struct TimelineBuilder {
         var placed: [PlacedItem] = []
         var run = PendingRun()
         var setup = CreationSetup.none
+        var previousDate: ServerInstant?
         for (index, entry) in entries.enumerated() {
             if case .folding(let creator, let directness) = setup {
                 if case .hidden = entry.kind {
@@ -63,6 +64,9 @@ nonisolated struct TimelineBuilder {
             if hides(entry.kind) {
                 continue
             }
+            defer {
+                if let date = entry.timestamp { previousDate = date }
+            }
             switch entry.kind {
             case .membership(let change):
                 run.add(change, id: entry.id, order: entry.order, timestamp: entry.timestamp)
@@ -71,7 +75,13 @@ nonisolated struct TimelineBuilder {
                 run.addHidden()
             case .visible(let content, let timestamp):
                 placed.append(contentsOf: run.flush())
-                placed.append(PlacedItem(item: TimelineItem(id: .item(entry.id), content: content), order: entry.order, dated: timestamp))
+                let situated: TimelineItemContent
+                if case .gap(let gap) = content {
+                    situated = .gap(GapItem(gap: gap.gap, fill: gap.fill, after: previousDate))
+                } else {
+                    situated = content
+                }
+                placed.append(PlacedItem(item: TimelineItem(id: .item(entry.id), content: situated), order: entry.order, dated: timestamp))
                 lastShown = index
             }
         }

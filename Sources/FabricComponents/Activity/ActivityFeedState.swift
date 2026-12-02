@@ -171,10 +171,15 @@ package struct ActivityFeedStyle {
     package var baseFont: NSFont
     package var headingFont: NSFont
     package var scale: CGFloat
+    package var senderFont: NSFont?
+    package var messageFont: NSFont?
+    package var timeFont: NSFont?
+    package var tabUnderline: NSColor?
 
     package init(
         surface: NSColor, ink: NSColor, metadata: NSColor, border: NSColor, accent: NSColor,
-        selection: NSColor, hover: NSColor, baseFont: NSFont, headingFont: NSFont, scale: CGFloat = 1
+        selection: NSColor, hover: NSColor, baseFont: NSFont, headingFont: NSFont, scale: CGFloat = 1,
+        senderFont: NSFont? = nil, messageFont: NSFont? = nil, timeFont: NSFont? = nil, tabUnderline: NSColor? = nil
     ) {
         self.surface = surface
         self.ink = ink
@@ -186,6 +191,10 @@ package struct ActivityFeedStyle {
         self.baseFont = baseFont
         self.headingFont = headingFont
         self.scale = scale
+        self.senderFont = senderFont
+        self.messageFont = messageFont
+        self.timeFont = timeFont
+        self.tabUnderline = tabUnderline
     }
 
     /// The default dynamic AppKit colours follow the window appearance.

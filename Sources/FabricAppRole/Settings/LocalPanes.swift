@@ -774,7 +774,7 @@ package final class SettingsAccountModels {
             }
             tasks.spawn { _ = await settings.accountSecurity.cancelDeparture() }
         case .cancelDepartureRequest:
-            guard case .outcome(let action, let shown, cancelRequest: true) = form.departureSheet else {
+            guard case .outcome(let action, let shown, cancelRequest: true, _) = form.departureSheet else {
                 return
             }
             let user = session.surface.account.userId.rawValue
@@ -928,7 +928,7 @@ package final class SettingsAccountModels {
                 case .deactivate: await security.deactivate(erasure: erase ? .eraseContent : .keepContent, consent: consent)
                 }
             var next = AccountSheetCopy.sheet(after: result, of: action, user: user, server: server)
-            if case .departed(.stayed(.interrupted(.held(.awaitingUser)))) = result, case .outcome(_, let shown, _) = next {
+            if case .departed(.stayed(.interrupted(.held(.awaitingUser)))) = result, case .outcome(_, let shown, _, _) = next {
                 let cancellation = await security.cancelDeparture()
                 next = AccountSheetCopy.sheet(afterCancelling: cancellation, of: action, user: user, server: server, shown: shown) ?? next
             }

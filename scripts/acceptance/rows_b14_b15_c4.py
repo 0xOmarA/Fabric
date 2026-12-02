@@ -280,13 +280,16 @@ def b15(t: Row) -> None:
         press_in_row(t, app, alpha_name, "View")
         readable = t.wait(f"the preview of “{alpha_name}”", lambda: preview_pane(app, alpha_name), 60)
         t.wait("the fourth readable history line", lambda: find_label(app, f"{said} 4"), 60)
+        # Read the pane again after loading. The history can move the preview from the directory's initial frame.
+        readable = t.wait(f"the laid out preview of “{alpha_name}”", lambda: preview_pane(app, alpha_name), 30)
         join = t.wait("the short preview's Join", lambda: under(app, readable, "AXButton", "Join"), 30)
+        app.in_app_picture("room-preview-short-history", "the short preview with four readable history lines")
+        t.note(f"preview frame {readable.get('frame')}, Join frame {join.get('frame')}")
         x, y, width, height = (join.get("frame") or [0, 0, 0, 0])
         card_x, card_y, card_width, card_height = (readable.get("frame") or [0, 0, 0, 0])
         t.check(width > 0 and height > 0 and card_x <= x and card_y <= y
                 and x + width <= card_x + card_width and y + height <= card_y + card_height,
                 "the full Join button fits inside the conversation preview")
-        app.in_app_picture("room-preview-short-history", "the short preview with four readable history lines")
         close = t.wait("the readable preview's Close", lambda: under(app, readable, "AXButton", "Close"), 30)
         app.press(f"path={close['path']}")
         app.wait_for("the directory with its search", 30, role="AXTextField", label=draft)

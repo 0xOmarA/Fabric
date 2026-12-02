@@ -3818,6 +3818,9 @@
 /* The failure line's inline fix and the fix menu's item that sends a too-long text message as a text file (DESIGN 3.12.2). */
 "timelineFixSendAsFile" = "Send as File";
 
+/* Opens the file chooser to replace an upload the server refused for its size. */
+"timelineFixChooseSmallerFile" = "Choose Smaller File…";
+
 /* The fix menu's item that opens the server's page about the account limit a message reached (DESIGN 3.12.2). */
 "timelineFixLearnMore" = "Learn More";
 
@@ -6852,6 +6855,9 @@
 /* The Settings pane list's row and pane title for storage. */
 "settingsPaneStorage" = "Storage";
 
+/* The Settings pane list’s row and pane title for message history and sync. */
+"settingsPaneSync" = "Sync";
+
 /* The Settings pane list's row and pane title for advanced settings. */
 "settingsPaneAdvanced" = "Advanced";
 
@@ -7357,10 +7363,10 @@
 "actionRemoveVote" = "Remove Vote for %1$@";
 
 /* Settings › Messages & media: the title of the section whose rows choose which activity lines show in conversations (DESIGN 3.8.8.4). */
-"settingsActivityTitle" = "Activity in conversations";
+"settingsActivityTitle" = "Events shown in chat";
 
 /* Settings › Messages & media: the description under the activity section's title, saying each conversation can differ. */
-"settingsActivityDescription" = "Each conversation can be set differently in its details.";
+"settingsActivityDescription" = "Choose whether events such as a member joining appear among messages. Each conversation can be set differently in its details.";
 
 /* Settings › Messages & media: the checkbox that shows people joining and leaving in conversations. */
 "settingsActivityJoins" = "Show when people join or leave";
@@ -7411,10 +7417,13 @@
 "detailsActivitySetHere" = "Set for this conversation";
 
 /* Title of the sheet that chooses which activity lines show in one conversation. */
-"activitySheetTitle" = "Activity in this conversation";
+"activitySheetTitle" = "Events shown in chat";
 
 /* The sentence under the activity sheet's title. */
 "activitySheetLine" = "Choose what shows among this conversation's messages.";
+
+/* A sample transcript event shown in the conversation display settings. */
+"activitySheetExample" = "Example · Maya joined the conversation";
 
 /* The activity sheet's label for people joining and leaving. */
 "activityKindJoins" = "People joining and leaving";

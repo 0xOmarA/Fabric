@@ -29,7 +29,7 @@ struct DeviceSettingsGalleryTests {
         // Assert
         #expect(heights[.loading] == heights[.listed])
         #expect(heights[.refused] == 64)
-        #expect(heights[.narrowRequest] == 28)
+        #expect((heights[.narrowRequest] ?? 0) > DeviceRequestMetrics.height)
         #expect(heights[.wideRequest] == 28)
     }
 
@@ -73,7 +73,7 @@ struct DeviceSettingsGalleryTests {
                 }
             case .narrowRequest, .wideRequest:
                 DeviceRequestLayout(
-                    name: "An example device with a long name", subject: "“An example device with a long name”",
+                    subject: "“An example device with a long name”",
                     endings: [" wants to verify."], shortForms: ["Wants to verify."],
                     sentence: "An example device with a long name wants to verify.", help: "Verify the device",
                     glyph: NSImage(systemSymbolName: "laptopcomputer", accessibilityDescription: nil),

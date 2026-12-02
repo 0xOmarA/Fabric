@@ -93,23 +93,24 @@ struct SetupRowBuilder {
         }
         var methods: [SetupMethodButton] = []
         let spins = page.footer.trailing?.isRunning != true
+        var statusSlot = page.reservedStatusLine.map {
+            SetupNoticeRow.row(.done($0), centred: false, host: host)
+        }
         for part in page.parts {
             if case .method(let method) = part {
                 methods.append(stepMethodButton(method))
             } else if case .recoveryKey(let key) = part {
                 rows.append(recoveryKeyRow(key, leadingAligned: true))
             } else if case .notice(let notice) = part {
-                if page.reservedStatusLine == nil {
-                    rows.append(SetupNoticeRow.row(notice, centred: false, spins: spins, host: host))
-                }
+                let row = SetupNoticeRow.row(notice, centred: false, spins: spins, host: host)
+                rows.append(statusSlot?.reservingSpace(for: row) ?? row)
+                statusSlot = nil
             } else {
                 rows.append(row(part))
             }
         }
-        if let status = page.reservedStatusLine {
-            let slot = SetupNoticeRow.row(.done(status), centred: false, host: host)
-            let notice = page.notice.map { SetupNoticeRow.row($0, centred: false, spins: spins, host: host) }
-            rows.append(slot.reservingSpace(for: notice))
+        if let statusSlot {
+            rows.append(statusSlot.reservingSpace(for: nil))
         }
         let buttons: [NSButton] = (primary.map { [$0] } ?? []) + methods
         if sheet, !buttons.isEmpty || leading != nil {
@@ -284,6 +285,9 @@ struct SetupRowBuilder {
         }
         view.setAccessibilityLabel(field.placeholder)
         view.cell?.setAccessibilityLabel(field.placeholder)
+        let help = fieldRefusal(for: field.id)
+        view.setAccessibilityHelp(help)
+        view.cell?.setAccessibilityHelp(help)
         if view.isEnabled == page.isBusy {
             view.isEnabled = !page.isBusy
         }
@@ -301,9 +305,31 @@ struct SetupRowBuilder {
         }
         box.suffix = field.suffix
         box.cornerRadius = page.layout == .step ? SetupFieldBox.stepRadius : SetupFieldBox.radius
+        switch field.id {
+        case .server, .account, .userName, .password, .newPassword, .verifyPassword, .registrationToken, .resetContact, .emailAddress, .phoneNumber:
+            let title = field.id == .newPassword ? SetupCopy.newPasswordPlaceholder : field.placeholder
+            let label = SetupLabel(SetupText.plain(title, font: SetupText.fieldLineFont, colour: .nameText, alignment: .natural), lines: 1)
+            let titleHeight = FabricMetric[.space24]
+            return SetupRow(kind: .field, height: SetupFieldBox.height + titleHeight, views: [label, box]) { frame in
+                label.frame = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: titleHeight)
+                box.frame = CGRect(x: frame.minX, y: frame.minY + titleHeight, width: frame.width, height: SetupFieldBox.height)
+                    .insetBy(dx: -SetupFieldBox.outset, dy: -SetupFieldBox.outset)
+            }
+        default:
+            break
+        }
         return SetupRow(kind: .field, height: SetupFieldBox.height, views: [box]) { frame in
             box.frame = frame.insetBy(dx: -SetupFieldBox.outset, dy: -SetupFieldBox.outset)
         }
+    }
+
+    /// A refusal immediately after a field belongs to that field and follows its focus.
+    private func fieldRefusal(for id: SetupFieldID) -> String? {
+        guard let index = page.parts.firstIndex(where: { if case .field(let field) = $0 { field.id == id } else { false } }),
+              let next = page.parts.dropFirst(index + 1).first,
+              case .notice(.refusal(let text)) = next
+        else { return nil }
+        return text
     }
 
     /// The region pop-up under a field that reads as a phone number, in Slack's select (`SetupSelectBox`): the page
@@ -408,7 +434,15 @@ struct SetupRowBuilder {
             let edge = dark ? FabricColor.resolved(.controlEdge, in: appearance).color : nil
             return (fill, edge)
         }
-        return plate.row(availableWidth: width)
+        let button = host.codeDisclosure(for: plate)
+        let disclosure = SetupInlineRows.aligned(.qrCode, view: button, size: button.intrinsicContentSize, alignment: .center)
+        guard host.showsDeviceCode else { return disclosure }
+        let code = plate.row(availableWidth: width)
+        let gap = FabricMetric[.space12]
+        return SetupRow(kind: .qrCode, height: disclosure.height + gap + code.height, views: [button, plate]) { frame in
+            disclosure.place(CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: disclosure.height))
+            code.place(CGRect(x: frame.minX, y: frame.minY + disclosure.height + gap, width: frame.width, height: code.height))
+        }
     }
 
     /// Slack's 16 pt spinner in `metaText`, centred.

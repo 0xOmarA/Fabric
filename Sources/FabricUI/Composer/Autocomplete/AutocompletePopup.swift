@@ -386,9 +386,7 @@ package final class AutocompleteRowView: NSTableRowView {
 }
 
 /// One suggestion's row (Slack's `message-actions/060` and `composer/030`): the 20 pt emoji or avatar 16 pt in, the
-/// title in 15 pt 8 pt after it with the typed part on `suggestionMatch`, and the detail in 13 pt `metaText` 8 pt after
-/// the title, cut first. While chosen the words are white and the typed part sits on `suggestionMatchSelected` in
-/// `suggestionMatchSelectedText`.
+/// title in 15 pt 8 pt after it, with the match underlined in the row's text colour. The secondary name uses `metaText`.
 package final class SuggestionCell: NSView, PointerHoverable {
     /// The row's leading inset.
     package static let inset = CompactListRowVariant.completionInset
@@ -570,16 +568,6 @@ package final class SuggestionCell: NSView, PointerHoverable {
         chosen ? .onPrimary : .composerText
     }
 
-    /// The fill behind the typed part: Slack's deeper yellow on the chosen row, its pale yellow otherwise.
-    package var matchFill: ColourRole {
-        chosen ? .suggestionMatchSelected : .suggestionMatch
-    }
-
-    /// The typed part's colour: Slack's dark blue on the chosen row's yellow, the title's otherwise.
-    package var matchInk: ColourRole {
-        chosen ? .suggestionMatchSelectedText : titleInk
-    }
-
     /// The detail's colour: white on the chosen row's bar, `metaText` otherwise.
     package var detailInk: ColourRole {
         chosen ? .onPrimary : .metaText
@@ -589,7 +577,7 @@ package final class SuggestionCell: NSView, PointerHoverable {
     package func attributedTitle() -> NSAttributedString {
         let title = NSMutableAttributedString(string: suggestion.title, attributes: [.font: Self.titleFont, .foregroundColor: FabricColor.color(titleInk)])
         if let range = Self.match(of: typed, in: suggestion.title) {
-            title.addAttributes([.backgroundColor: FabricColor.color(matchFill), .foregroundColor: FabricColor.color(matchInk)], range: range)
+            title.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range)
         }
         return title
     }

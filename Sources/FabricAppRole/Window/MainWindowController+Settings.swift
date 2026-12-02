@@ -429,6 +429,14 @@ extension MainWindowController {
         session.calls.coordinator.showConversation = { [weak self] room in
             self?.showCallConversation(room, of: account)
         }
+        session.calls.coordinator.openCameraPrivacy = { [weak self] in
+            self?.parts.systemSettings.open(.cameraPrivacy)
+        }
+        session.calls.coordinator.verifyPeer = { [weak self, weak session] user, name, room in
+            guard let self, let session, session.ui.isLive else { return }
+            showCallConversation(room, of: account)
+            verify(user, name: name, in: session)
+        }
         session.calls.coordinator.screen = { [weak self] in
             self?.window?.screen?.visibleFrame
         }

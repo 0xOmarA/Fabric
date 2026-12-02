@@ -28,6 +28,10 @@ package final class MonthCalendarView: NSControl {
             refresh()
         }
     }
+    /// The inclusive search interval. A jump picker leaves this unset.
+    package var highlightedRange: ClosedRange<Date>? {
+        didSet { refresh() }
+    }
     /// The earliest day offered; none without a limit.
     package var minDate: Date? {
         didSet { refresh() }
@@ -86,8 +90,8 @@ package final class MonthCalendarView: NSControl {
             addSubview(day)
             return day
         }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
+        setVoiceOverElement(true)
+        setVoiceOverRole(.group)
         refresh()
     }
 
@@ -100,6 +104,11 @@ package final class MonthCalendarView: NSControl {
     /// Its width and six weeks' height.
     override package var intrinsicContentSize: NSSize {
         NSSize(width: width, height: Metrics.height)
+    }
+
+    /// Keeps the month controls and the visible days reachable inside the labelled group.
+    override package func accessibilityChildren() -> [Any]? {
+        [title, previous, next] as [NSView] + days.filter { !$0.isHidden }
     }
 
     /// The month's title row, the day names, then the weeks.
@@ -115,12 +124,13 @@ package final class MonthCalendarView: NSControl {
             label.frame = CGRect(x: CGFloat(column) * cell, y: arrow, width: cell, height: Metrics.weekdayHeight)
         }
         let top = arrow + Metrics.weekdayHeight
-        let side = min(cell, Metrics.dayHeight)
+        let rowHeight = min(Metrics.dayHeight, max(0, (bounds.height - top) / CGFloat(Metrics.cells / Metrics.columns)))
+        let side = min(cell, rowHeight)
         for (index, day) in days.enumerated() {
             let column = index % Metrics.columns
             let row = index / Metrics.columns
             let x = CGFloat(column) * cell + (cell - side) / 2
-            day.frame = CGRect(x: x, y: top + CGFloat(row) * Metrics.dayHeight + (Metrics.dayHeight - side) / 2, width: side, height: side)
+            day.frame = CGRect(x: x, y: top + CGFloat(row) * rowHeight + (rowHeight - side) / 2, width: side, height: side)
         }
     }
 
@@ -183,7 +193,8 @@ package final class MonthCalendarView: NSControl {
             day.show(
                 MonthDayButton.Face(
                     number: number, spoken: date.formatted(Date.FormatStyle(date: .complete, locale: locale, calendar: calendar, timeZone: calendar.timeZone)),
-                    chosen: calendar.startOfDay(for: date) == chosen, today: calendar.startOfDay(for: date) == today, offered: offers(date)))
+                    chosen: calendar.startOfDay(for: date) == chosen, today: calendar.startOfDay(for: date) == today,
+                    offered: offers(date), inRange: highlightedRange?.contains(calendar.startOfDay(for: date)) == true))
         }
         needsLayout = true
     }
@@ -270,6 +281,7 @@ package final class MonthDayButton: NSButton {
         let today: Bool
         /// Whether it may be chosen.
         let offered: Bool
+        let inRange: Bool
     }
 
     /// What the day shows now; none outside the month.
@@ -302,7 +314,7 @@ package final class MonthDayButton: NSButton {
             string: "\(face.number)", attributes: [.font: font, .foregroundColor: FabricColor.color(ink).withAlphaComponent(face.offered ? 1 : 0.5), .paragraphStyle: paragraph])
         isEnabled = face.offered
         setVoiceOverLabel(face.spoken)
-        setAccessibilityValue(face.chosen ? L10n.dateCalendarChosen() : nil)
+        setVoiceOverValue(face.chosen ? L10n.dateCalendarChosen() : face.inRange ? "In the selected date range" : nil)
         needsLayout = true
         needsDisplay = true
     }
@@ -311,6 +323,12 @@ package final class MonthDayButton: NSButton {
     override package func layout() {
         super.layout()
         layer?.cornerRadius = bounds.height / 2
-        layer?.backgroundColor = face?.chosen == true ? FabricColor.color(.prefsNavSelected).cgColor : nil
+        layer?.backgroundColor = if face?.chosen == true {
+            FabricColor.color(.prefsNavSelected).cgColor
+        } else if face?.inRange == true {
+            FabricColor.color(.selectedCardTint).cgColor
+        } else {
+            nil
+        }
     }
 }

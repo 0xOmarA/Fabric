@@ -35,7 +35,7 @@ nonisolated package enum DepartureSheetState: Sendable, Hashable {
     /// The departure runs; Cancel is drawn only while its intent is unwritten or queued.
     case running(AccountDepartureAction, cancellable: Bool)
     /// How `action` ended: the sentences, and whether Cancel Request is offered beside OK.
-    case outcome(AccountDepartureAction, [String], cancelRequest: Bool)
+    case outcome(AccountDepartureAction, [String], cancelRequest: Bool, title: String = "Request Couldn’t Be Completed")
 
     /// The window and header follow the same availability rule as the footer's Cancel.
     package var allowsClose: Bool {
@@ -49,7 +49,7 @@ nonisolated package enum DepartureSheetState: Sendable, Hashable {
     package var action: AccountDepartureAction {
         switch self {
         case .asking(let facts): facts.action
-        case .running(let action, _), .outcome(let action, _, _): action
+        case .running(let action, _), .outcome(let action, _, _, _): action
         }
     }
 }
@@ -89,7 +89,7 @@ package struct AccountDepartureSheet: View {
     package var body: some View {
         let state = model.departureSheet ?? .outcome(.signOutOfAllDevices, [], cancelRequest: false)
         FormSheet(
-            Self.title(of: state.action, user: model.facts.account.userId.rawValue), size: .confirmation, allowsClose: state.allowsClose,
+            title(for: state), size: .confirmation, allowsClose: state.allowsClose,
             close: { model.perform(.closeDepartureSheet) }, shortcuts: shortcutActions(state)
         ) {
             content(state)
@@ -113,7 +113,7 @@ package struct AccountDepartureSheet: View {
                 : [close, confirm]
         case .running(_, let cancellable):
             return cancellable ? [SheetShortcutAction(SearchCallFileShortcuts.stopDeparture) { model.perform(.cancelDeparture) }] : []
-        case .outcome(_, _, let cancelRequest):
+        case .outcome(_, _, let cancelRequest, _):
             return cancelRequest
                 ? [close, SheetShortcutAction(SearchCallFileShortcuts.cancelDepartureRequest) { model.perform(.cancelDepartureRequest) }]
                 : [close]
@@ -125,6 +125,14 @@ package struct AccountDepartureSheet: View {
         switch action {
         case .signOutOfAllDevices: L10n.departureSignOutAllTitle()
         case .deactivate: L10n.departureDeactivateTitle(user: user)
+        }
+    }
+
+    private func title(for state: DepartureSheetState) -> String {
+        switch state {
+        case .asking(let facts): Self.title(of: facts.action, user: facts.user)
+        case .running(let action, _): action == .signOutOfAllDevices ? "Signing Out of All Devices…" : "Deactivating Account…"
+        case .outcome(_, _, let queued, let title): queued ? "Request Queued" : title
         }
     }
 
@@ -144,11 +152,10 @@ package struct AccountDepartureSheet: View {
                     PrefsCheckboxRow(L10n.departureEraseCheckbox(), help: L10n.departureEraseHelp(), isOn: $erase)
                 }
             }
-        case .running(let action, _):
-            PrefsText(
-                action == .signOutOfAllDevices ? L10n.departureSignOutAllBody(user: model.facts.account.userId.rawValue) : L10n.departureDeactivateBody(),
-                role: .prefsBody, colour: .fixed(.bodyText))
-        case .outcome(_, let sentences, _):
+        case .running:
+            PrefsText(model.facts.account.userId.rawValue, role: .prefsBody, colour: .fixed(.bodyText))
+        case .outcome(_, let sentences, _, _):
+            PrefsText(model.facts.account.userId.rawValue, role: .prefsBody, colour: .fixed(.bodyText))
             ForEach(sentences, id: \.self) { sentence in
                 PrefsText(sentence, role: .prefsBody, colour: .fixed(.bodyText))
             }
@@ -176,13 +183,13 @@ package struct AccountDepartureSheet: View {
                 Button(L10n.departureCancel()) { model.perform(.cancelDeparture) }.buttonStyle(PrefsButtonStyle.dialog()).fixedSize()
                     .keyboardShortcut(.cancelAction).accessibilityLabel(L10n.departureCancel())
             }
-        case .outcome(_, _, let cancelRequest):
+        case .outcome(_, _, let cancelRequest, _):
             if cancelRequest {
                 Button(L10n.departureCancelRequest()) { model.perform(.cancelDepartureRequest) }.buttonStyle(PrefsButtonStyle.dialog()).fixedSize()
                     .accessibilityLabel(L10n.departureCancelRequest())
             }
-            Button(L10n.departureOK()) { model.perform(.closeDepartureSheet) }.buttonStyle(PrefsButtonStyle.dialog(.primary)).fixedSize()
-                .keyboardShortcut(.defaultAction).accessibilityLabel(L10n.departureOK())
+            Button(SettingsCopy.close) { model.perform(.closeDepartureSheet) }.buttonStyle(PrefsButtonStyle.dialog(.primary)).fixedSize()
+                .keyboardShortcut(.defaultAction).accessibilityLabel(SettingsCopy.close)
         }
     }
 }

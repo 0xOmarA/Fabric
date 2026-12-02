@@ -1,4 +1,5 @@
 internal import FabricComponents
+internal import FabricStrings
 package import FabricCore
 package import FabricPresentation
 package import Foundation
@@ -7,12 +8,12 @@ package import SwiftUI
 /// The words of Settings › Sync and of the window's sync status.
 nonisolated package enum SyncPageCopy {
     /// The pane's name in the list.
-    package static let pane = "Sync"
+    package static var pane: String { L10n.settingsPaneSync() }
     /// The section's title.
     package static let section = "Message history"
     /// What the sync does, under the title.
     package static let description =
-        "Fabric downloads the history of every conversation you're in to this Mac, newest messages first, so conversations open at once and search finds every message."
+        "Search includes messages already stored on this Mac."
     /// The line while the first overview is read.
     package static let reading = "Reading the sync's progress…"
     /// Try Again on every failed row at once.
@@ -32,7 +33,7 @@ nonisolated package enum SyncPageCopy {
         }
         let messages = overview.conversations.reduce(0) { $0 + $1.messagesOnDevice }
         if overview.allDone {
-            return "All your history is on this Mac: \(number(total)) \(total == 1 ? "conversation" : "conversations"), \(number(messages)) \(messages == 1 ? "message" : "messages")."
+            return "Search includes all downloaded history: \(number(total)) \(total == 1 ? "conversation" : "conversations"), \(number(messages)) \(messages == 1 ? "message" : "messages")."
         }
         let complete = "\(number(counts.done)) of \(number(total)) \(total == 1 ? "conversation is" : "conversations are") complete"
         let share = "\(overview.percent)% of your messages are on this Mac. \(complete)."

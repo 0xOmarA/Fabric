@@ -56,7 +56,7 @@ nonisolated package struct SendingFixes: Equatable {
                 limit > 0
                 ? L10n.timelineReasonFileTooLargeSize(server: server, size: ByteCountFormatter.string(fromByteCount: limit, countStyle: .file))
                 : L10n.timelineReasonFileTooLarge(server: server)
-            self.init(reasons: [reason], fixes: [], then: [.deleteUnsent] + copy)
+            self.init(reasons: [reason], fixes: [.chooseSmallerFile], then: [.deleteUnsent] + copy)
         case .blocked(.trustPolicy):
             // Send Anyway accepts a changed identity, so it is never the failure line's one-click fix.
             let review: [TimelineRowAction] = echo.heldBy.isEmpty ? [] : [.reviewDevices]

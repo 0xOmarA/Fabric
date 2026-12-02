@@ -469,7 +469,7 @@ extension MainWindowController: MenuCommandHandling {
     /// and a sheet says why.
     func confirmLeave(_ room: RoomId, of session: AccountSession) {
         let message = knownName(of: room, in: session).map(AppCopy.leaveQuestion(named:)) ?? AppCopy.leaveQuestion
-        let question = Confirmation(message: message, detail: AppCopy.leaveDetail, confirmTitle: AppCopy.leaveConfirm)
+        let question = Confirmation(message: message, detail: AppCopy.leaveDetail, confirmTitle: AppCopy.leaveConfirm, destructive: true, defaultButton: .cancel)
         session.ui.confirm(question, on: window) { [weak self, weak session] answer in
             guard case .confirmed = answer, let session else {
                 return
@@ -743,6 +743,7 @@ extension MainWindowController: MenuCommandHandling {
             sheet.standardWindowButton(button)?.isHidden = true
         }
         sheet.setContentSize(size)
+        if controller is CreateRoomSheetController { sheet.centeredSize = size }
         return sheet
     }
 

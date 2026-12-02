@@ -92,6 +92,7 @@ struct IdentityTermsSheet: View {
 
     /// The sheet.
     var body: some View {
+        let nameCounts = Dictionary(grouping: terms.policies, by: \.name).mapValues(\.count)
         let canAgree = AcknowledgementListLayout.allAgreed(terms.policies, selection: ticked)
         FormSheet(L10n.identityTermsTitle(server: terms.server), size: .compact, close: decline, shortcuts: [
             SheetShortcutAction(SearchCallFileShortcuts.declineIdentityTerms, perform: decline),
@@ -99,9 +100,11 @@ struct IdentityTermsSheet: View {
         ]) {
             PrefsText(L10n.identityTermsBody(server: terms.server), role: .prefsBody, colour: .fixed(.bodyText))
             AcknowledgementList(terms.policies, selection: $ticked) { policy, accepted in
-                PrefsCheckboxRow(policy.name, isOn: accepted)
+                let name = nameCounts[policy.name, default: 0] > 1
+                    ? "\(policy.name) (\(policy.id.policy), v\(policy.id.version))" : policy.name
+                PrefsCheckboxRow(name, isOn: accepted)
                 if let url = policy.url {
-                    PrefsQuietLink(L10n.identityTermsRead(policy: policy.name)) { openURL(url) }.fixedSize()
+                    PrefsQuietLink(L10n.identityTermsRead(policy: name)) { openURL(url) }.fixedSize()
                         .padding(.leading, AcknowledgementListLayout.linkInset)
                 }
             }

@@ -87,6 +87,8 @@ open class ProfileDocument: NSView {
     package var actionSlots: [ActionSlot] = []
     /// The visible detail sections.
     package var sections: [DetailsSection] = []
+    /// A generated identity tile shares its row with the name.
+    package var compactPortrait = false
 
     /// Installs the person picture and native identity labels once.
     package init(
@@ -129,19 +131,22 @@ open class ProfileDocument: NSView {
     /// Places every part at `width` when `apply`, and returns the height they take.
     package func layoutProfile(width: CGFloat, apply: Bool) -> CGFloat {
         let textWidth = max(width - 2 * inset, 0)
-        let side = ProfileDocumentMetrics.portraitSide(width: width, visibleHeight: enclosingScrollView?.contentView.bounds.height)
-        let pictureSize = PersonPictureSize.profile(availableWidth: side + PersonPictureTokens.profileMargin)
+        let side = compactPortrait ? 48 : ProfileDocumentMetrics.portraitSide(width: width, visibleHeight: enclosingScrollView?.contentView.bounds.height)
+        let pictureSize = compactPortrait ? PersonPictureSize.avatar(side) : .profile(availableWidth: side + PersonPictureTokens.profileMargin)
+        let titleInset = compactPortrait ? side + ProfileDocumentMetrics.nameGap : 0
         var y = ProfileDocumentMetrics.photoTop
         if apply {
             photo.pictureSize = pictureSize
             photo.frame = CGRect(x: inset, y: y, width: side, height: side)
         }
-        y += side + ProfileDocumentMetrics.nameGap
-        let nameHeight = name.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
+        if !compactPortrait { y += side + ProfileDocumentMetrics.nameGap }
+        let titleWidth = max(1, textWidth - titleInset)
+        let nameHeight = name.sizeThatFits(CGSize(width: titleWidth, height: .greatestFiniteMagnitude)).height
         if apply {
-            name.frame = CGRect(x: inset, y: y, width: textWidth, height: nameHeight)
+            let titleY = compactPortrait ? y + max(0, (side - nameHeight) / 2) : y
+            name.frame = CGRect(x: inset + titleInset, y: titleY, width: titleWidth, height: nameHeight)
         }
-        y += nameHeight
+        y += compactPortrait ? max(side, nameHeight) + ProfileDocumentMetrics.nameGap / 2 : nameHeight
         /// Places the visible label after its predecessor and returns its optional mark's frame.
         func place(_ label: NSTextField, glyphSide: CGFloat = 0, wraps: Bool = false) -> CGRect {
             let textHeight = wraps
