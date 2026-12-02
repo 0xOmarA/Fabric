@@ -16,13 +16,12 @@ package struct ActivityHistoryMigration: DataMigration {
     package func migrateChunk(after cursor: MigrationCursor, in txn: inout WriteTransaction) throws(StoreFailure) -> DataMigrationChunk {
         let previous: Int64
         if case .after(let key) = cursor.key { previous = key } else { previous = 0 }
-        let records = try txn.query(ActivityHistoryPage.next, Parameters(previous, Self.batch))
-        guard let last = records.last else { return .finished(processed: 0) }
-        try txn.execute(
-            ActivityHistoryImport.rows, Parameters(previous, last, ActivityReasons.otherHighlight.rawValue),
-            effect: .changes([.activityInbox: [.account]]))
-        let count = Int64(records.count)
-        if count < Self.batch { return .finished(processed: count) }
+        let records = try txn.query(ActivityHistoryPage.next, Parameters(previous, Self.batch + 1))
+        let batch = records.prefix(Int(Self.batch))
+        guard let last = batch.last else { return .finished(processed: 0) }
+        try ActivityHistoryImport.publish(after: previous, through: last, in: &txn)
+        let count = Int64(batch.count)
+        if records.count == batch.count { return .finished(processed: count) }
         return .advanced(to: MigrationCursor(after: last), processed: count)
     }
 }
@@ -32,7 +31,12 @@ private enum ActivityHistoryCount: StoreQuery {
     typealias Bindings = NoBindings
     typealias Row = Int64
     var module: SchemaModuleID { .notify }
-    var sql: StaticString { "SELECT count(*) FROM notify_history WHERE kind = 1" }
+    var sql: StaticString {
+        """
+        SELECT count(*) FROM notify_history AS h WHERE kind = 1
+          AND NOT EXISTS (SELECT 1 FROM activity_occurrence AS a WHERE a.occurrence_id = h.event_id)
+        """
+    }
 }
 
 private enum ActivityHistoryPage: StoreQuery {
@@ -40,13 +44,25 @@ private enum ActivityHistoryPage: StoreQuery {
     typealias Bindings = Parameters<Int64, Int64>
     typealias Row = Int64
     var module: SchemaModuleID { .notify }
-    var sql: StaticString { "SELECT record_id FROM notify_history WHERE record_id > ?1 AND kind = 1 ORDER BY record_id LIMIT ?2" }
+    var sql: StaticString {
+        """
+        SELECT record_id FROM notify_history AS h WHERE record_id > ?1 AND kind = 1
+          AND NOT EXISTS (SELECT 1 FROM activity_occurrence AS a WHERE a.occurrence_id = h.event_id)
+        ORDER BY record_id LIMIT ?2
+        """
+    }
 }
 
-private enum ActivityHistoryImport: StoreStatement {
+enum ActivityHistoryImport: StoreStatement {
     case rows
     typealias Bindings = Parameters<Int64, Int64, Int64>
     var module: SchemaModuleID { .notify }
+
+    /// Imports an accessible historical highlight range without producing new unread attention.
+    static func publish(after previous: Int64, through last: Int64, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(rows, Parameters(previous, last, ActivityReasons.otherHighlight.rawValue), effect: .changes([.activityInbox: [.account]]))
+    }
+
     var sql: StaticString {
         """
         INSERT INTO activity_occurrence (

@@ -1,4 +1,5 @@
 package import FabricRuntime
+package import FabricStore
 
 /// Where the Mentions list asks the server for its older mentions (DESIGN.md 3.5.6; spec `push.md` "Listing
 /// Notifications"): the account's `OlderMentionsLoader` while this process owns the account. Each page commits its
@@ -49,5 +50,41 @@ nonisolated package enum OlderMentions: Sendable, Equatable {
         case .notAsked, .loading, .more, .failed: true
         case .none, .unsupported: false
         }
+    }
+}
+
+/// What one ask of the server's mentions ended with.
+nonisolated package struct OlderMentionsBatch: Sendable {
+    /// What the server may still hold.
+    package let older: OlderMentions
+    /// The commit of the last page that added a mention, which the rows must show before the list says `older`.
+    package let shownAt: StoreVersion?
+}
+
+extension OlderMentionsRequesting {
+    /// Fetches the server's mentions from `token`, page after page until a page adds a mention, the server has no more,
+    /// `pageLimit` pages added nothing, or a request ends without a page; returns what the server may still hold,
+    /// and the commit the rows must show first when the last page added a mention.
+    package func fetchOlder(from token: String?, pageLimit: Int) async -> OlderMentionsBatch {
+        var token = token
+        for _ in 0..<pageLimit {
+            if Task.isCancelled { break }
+            switch await olderMentions(from: token) {
+            case .stored(let page):
+                let shownAt = page.added > 0 ? page.version : nil
+                guard case .more(let next) = page.next else {
+                    return OlderMentionsBatch(older: OlderMentions.none, shownAt: shownAt)
+                }
+                guard page.added == 0 else {
+                    return OlderMentionsBatch(older: .more(next), shownAt: shownAt)
+                }
+                token = next
+            case .failed(.unsupported):
+                return OlderMentionsBatch(older: .unsupported, shownAt: nil)
+            case .failed, .notOwned:
+                return OlderMentionsBatch(older: .failed(resumeFrom: token), shownAt: nil)
+            }
+        }
+        return OlderMentionsBatch(older: token.map(OlderMentions.more) ?? .notAsked, shownAt: nil)
     }
 }

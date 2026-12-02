@@ -51,6 +51,7 @@ struct OlderMentionsLoaderTests {
         let again = try await loader.page(from: nil, trace: .random())
         let last = try await loader.page(from: "page-2", trace: .random())
         let recorded = try await unit.highlights()
+        let activity = try await unit.activity()
         let queries = server.queries
         await unit.end()
 
@@ -60,6 +61,9 @@ struct OlderMentionsLoaderTests {
         #expect(Self.counts(last) == OlderMentionsPage(reported: 0, added: 0, next: .end))
         #expect(page.version != nil && again.version.map { version in page.version.map { version > $0 } ?? false } == true)
         #expect(recorded == ["$in-thread in $root", "$plain-mention in main"])
+        #expect(activity.groups.flatMap(\.members) == ["$in-thread", "$plain-mention"])
+        #expect(activity.groups.allSatisfy { $0.unread == 0 && $0.preview.reasons == .otherHighlight })
+        #expect(activity.badge == .none && activity.tabs.mentions == .none)
         #expect(queries.first == ["limit=20", "only=highlight"])
         #expect(queries.last == ["from=page-2", "limit=20", "only=highlight"])
     }
@@ -152,6 +156,15 @@ private struct LoaderUnit {
                 }
             }
         }.value
+    }
+
+    /// Projects the same archived records into Activity's Mentions tab.
+    func activity() async throws -> ActivityPage {
+        let inbox = ActivityInbox(account: owner.account, user: Self.alice, plaintext: DecryptedRelationPlaintext(), vocabulary: unit.environment.vocabulary)
+        var mentions = ActivityQuery()
+        mentions.types = .mentions
+        let query = mentions
+        return try await owner.readers.read { snapshot throws(StoreFailure) in try inbox.read(query, in: snapshot) }.value
     }
 
     /// Quits the runtime.

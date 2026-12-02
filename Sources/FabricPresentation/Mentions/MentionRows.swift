@@ -122,13 +122,13 @@ package final class MentionsListModel: Observable {
         setOlder(.loading)
         let older = self.older
         tasks.spawn { [weak self] in
-            let ended = await Self.fetchOlder(from: token, through: older)
+            let ended = await older.fetchOlder(from: token, pageLimit: Self.serverPagesPerAsk)
             self?.finishOlder(ended)
         }
     }
 
     /// Says what the server may still hold, once the rows show the commit of the last page that added a mention.
-    private func finishOlder(_ ended: FetchedOlder) {
+    private func finishOlder(_ ended: OlderMentionsBatch) {
         guard let version = ended.shownAt, !Self.shows(query.shownVersion, version) else {
             setOlder(ended.older)
             return
@@ -142,31 +142,6 @@ package final class MentionsListModel: Observable {
             return false
         }
         return read >= version
-    }
-
-    /// Fetches the server's mentions from `token`, page after page until a page adds a mention, the server has no more,
-    /// `serverPagesPerAsk` pages added nothing, or a request ends without a page; returns what the server may still hold,
-    /// and the commit the rows must show first when the last page added a mention.
-    private static func fetchOlder(from token: String?, through older: any OlderMentionsRequesting) async -> FetchedOlder {
-        var token = token
-        for _ in 0..<serverPagesPerAsk {
-            switch await older.olderMentions(from: token) {
-            case .stored(let page):
-                let shownAt = page.added > 0 ? page.version : nil
-                guard case .more(let next) = page.next else {
-                    return FetchedOlder(older: OlderMentions.none, shownAt: shownAt)
-                }
-                guard page.added == 0 else {
-                    return FetchedOlder(older: .more(next), shownAt: shownAt)
-                }
-                token = next
-            case .failed(.unsupported):
-                return FetchedOlder(older: .unsupported, shownAt: nil)
-            case .failed, .notOwned:
-                return FetchedOlder(older: .failed(resumeFrom: token), shownAt: nil)
-            }
-        }
-        return FetchedOlder(older: token.map(OlderMentions.more) ?? .notAsked, shownAt: nil)
     }
 
     /// Records what the server may still hold.
@@ -193,14 +168,6 @@ package final class MentionsListModel: Observable {
             setOlder(awaiting.older)
         }
     }
-}
-
-/// What one ask of the server's mentions ended with.
-private struct FetchedOlder: Sendable {
-    /// What the server may still hold.
-    let older: OlderMentions
-    /// The commit of the last page that added a mention, which the rows must show before the list says `older`.
-    let shownAt: StoreVersion?
 }
 
 /// The Mentions view's live query: the records, then each one's message and conversation name.

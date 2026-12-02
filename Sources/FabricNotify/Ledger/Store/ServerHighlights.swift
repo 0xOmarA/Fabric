@@ -28,10 +28,14 @@ package enum ServerHighlights {
         guard case .interned(let reference) = try txn.lookup(event), reference.container == roomNid else {
             return .notStored
         }
-        guard try txn.query(HistoryEventQuery.byEvent, event.rawValue).isEmpty else {
+        if let record = try txn.query(HistoryEventQuery.byEvent, event.rawValue).first {
+            try ActivityHistoryImport.publish(after: record - 1, through: record, in: &txn)
             return .alreadyRecorded
         }
         try txn.execute(ServerHighlightWrite.insert, Parameters(roomNid, reference.nid, threadRoot?.rawValue), effect: CandidateStore.effect(room))
+        if let record = try txn.query(HistoryEventQuery.byEvent, event.rawValue).first {
+            try ActivityHistoryImport.publish(after: record - 1, through: record, in: &txn)
+        }
         return .recorded
     }
 }
