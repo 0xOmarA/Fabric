@@ -3,15 +3,7 @@ internal import FabricComponents
 internal import FabricPresentation
 package import FabricRuntime
 
-/// The quit dialog (DESIGN.md 3.30.4; PN's `QuitSheetModel`, ES 1.8.11), drawn as Slack draws its own confirm dialogs
-/// (`states/046`, [S30]) rather than as the system's alert: Slack's modal anatomy (`FormSheetView`), titled "Fabric
-/// can't notify you while it's closed" in 22 pt Bold with the close ×, no app icon. One reason: its sentence in 15 pt,
-/// Slack's checkbox "Don't ask again" under it, and the footer's fix outlined, Cancel outlined and Quit Anyway, the
-/// default, in Slack's red with Slack's focus ring and its white title in 15 pt Semibold, as Slack's "Delete" reads
-/// lighter than its Bold "Cancel" (quitting is what loses the notifications). Several reasons: one row per reason (its warning
-/// glyph, its sentence, its fix as a small outlined button trailing and its own "Don't ask again" under the sentence),
-/// and the footer's Cancel and Quit Anyway. The close ×, Escape and Cancel cancel.
-///
+/// Confirms Quit when background delivery is unavailable. Each reason contains its repair and its own suppression.
 /// ```swift
 /// let quit = QuitAlert(model: sheet)
 /// window.beginSheet(quit.window)
@@ -19,19 +11,17 @@ package import FabricRuntime
 package final class QuitAlert: FormSheetController {
     /// The model the dialog asks for.
     package let model: QuitSheetModel
-    /// The reason rows of the several-reasons form.
+    /// One row for each reason.
     package private(set) var rows: [QuitReasonRow] = []
-    /// The footer's buttons, leading to trailing: the one reason's fix, Cancel, Quit Anyway.
+    /// The footer's Cancel and Quit Anyway buttons.
     package private(set) var buttons: [FormButton] = []
-    /// The one reason's "Don't ask again", nil with several reasons.
-    package private(set) var suppression: QuitCheckbox?
-    /// The one reason's sentence, nil with several reasons.
-    package private(set) var sentence: NSTextField?
+    /// The suppression control when the dialog names exactly one reason.
+    package var suppression: QuitCheckbox? { rows.count == 1 ? rows.first?.checkbox : nil }
+    /// The sentence when the dialog names exactly one reason.
+    package var sentence: NSTextField? { rows.count == 1 ? rows.first?.sentence : nil }
     /// The note that the reasons are those of the accounts read last, shown only while the list of accounts cannot be
     /// read.
     package private(set) var accountsNote: NSTextField?
-    /// The one reason's code, when there is one reason.
-    private let single: String?
     /// Whether the list of accounts could not be read, so the reasons are those of the accounts read last.
     private let unreadable: Bool
     /// The dialog's window: what a sheet or an app-modal session shows, and what renders draw.
@@ -52,9 +42,7 @@ package final class QuitAlert: FormSheetController {
     /// The dialog of `model`'s reasons.
     package init(model: QuitSheetModel) {
         self.model = model
-        let reasons: [QuitReason] = if case .asking(let content) = model.state { content.reasons } else { [] }
         unreadable = if case .asking(let content) = model.state { content.accountsUnreadable } else { false }
-        single = reasons.count == 1 ? reasons[0].code : nil
         super.init()
         end = { [weak self] in self?.close() }
         onCancel = { [weak self] in self?.cancelPressed() }
@@ -69,34 +57,18 @@ package final class QuitAlert: FormSheetController {
     override package func viewDidLoad() {
         super.viewDidLoad()
         let reasons: [QuitReason] = if case .asking(let content) = model.state { content.reasons } else { [] }
-        var body: [NSView] = []
-        var footer: [FormButton] = []
-        if reasons.count == 1, let reason = reasons.first {
-            let words = FormKit.label(reasonSentence(for: reason), font: FormKit.bodyFont, ink: .bodyText, lines: 0)
-            sentence = words
-            let box = QuitCheckbox(title: Self.suppressionTitle(for: reason.problem))
-            suppression = box
-            body = [words] + unreadableNote(unreadable) + [box]
-            if let fix = Self.fixTitle(of: reason.problem) {
-                let button = FormKit.dialogButton(fix, style: .outlined)
-                button.target = self
-                button.action = #selector(fixPressed)
-                body.insert(button, at: 1)
+        rows = reasons.map { reason in
+            let fix = Self.fixTitle(of: reason.problem).map { title in
+                let target = ClosureButtonTarget { [weak self] in self?.fix(code: reason.code) }
+                targets.append(target)
+                return (title, target)
             }
-        } else {
-            rows = reasons.map { reason in
-                let fix = Self.fixTitle(of: reason.problem).map { title in
-                    let target = ClosureButtonTarget { [weak self] in self?.fix(code: reason.code) }
-                    targets.append(target)
-                    return (title, target)
-                }
-                let row = QuitReasonRow(sentence: reasonSentence(for: reason), fix: fix, width: Self.accessoryWidth,
-                                        suppression: Self.suppressionTitle(for: reason.problem))
-                row.checkbox.onToggle = { [weak self] in self?.model.toggleDontAskAgain(code: reason.code) }
-                return row
-            }
-            body = unreadableNote(unreadable) + rows
+            let row = QuitReasonRow(sentence: reasonSentence(for: reason), fix: fix, width: Self.accessoryWidth,
+                                    suppression: Self.suppressionTitle(for: reason.problem))
+            row.checkbox.onToggle = { [weak self] in self?.model.toggleDontAskAgain(code: reason.code) }
+            return row
         }
+        let body = unreadableNote(unreadable) + rows
         let cancel = FormKit.dialogButton(BannerCopy.quitCancel, style: .outlined)
         cancel.target = self
         cancel.action = #selector(cancelPressed)
@@ -108,9 +80,8 @@ package final class QuitAlert: FormSheetController {
         // Slack's confirm dialog opens with its red primary button focused, drawn with Slack's focus ring (`states/046`);
         // the ring moves off it when Tab gives the keyboard to another button, so two rings never show.
         quit.ringFollowsFocus = true
-        footer += [cancel, quit]
-        buttons = footer
-        show(FormSheetView(width: Self.width, title: BannerCopy.quitTitle, body: body, buttons: footer, closeLabel: BannerCopy.quitCancel))
+        buttons = [cancel, quit]
+        show(FormSheetView(width: Self.width, title: BannerCopy.quitTitle, body: body, buttons: buttons, closeLabel: BannerCopy.quitCancel))
     }
 
     /// Keeps the rows' fix targets alive.
@@ -168,13 +139,10 @@ package final class QuitAlert: FormSheetController {
         }
     }
 
-    /// Quit Anyway: the one reason's "Don't ask again" tick is remembered, then the app quits.
+    /// Applies the selected suppressions and quits.
     @objc private func quitPressed() {
-        guard case .asking(let content) = model.state else {
+        guard case .asking = model.state else {
             return
-        }
-        if let single, suppression?.isOn == true, content.reasons.first(where: { $0.code == single })?.dontAskAgain == false {
-            model.toggleDontAskAgain(code: single)
         }
         model.quitAnyway()
         end()
@@ -187,14 +155,6 @@ package final class QuitAlert: FormSheetController {
         }
         model.cancel()
         end()
-    }
-
-    /// The one reason's fix: Fabric stays open and carries it out.
-    @objc private func fixPressed() {
-        guard let single else {
-            return
-        }
-        fix(code: single)
     }
 
     /// The fix of the reason with `code`, then the dialog ends at once.
@@ -237,8 +197,7 @@ package final class QuitAlert: FormSheetController {
     }
 }
 
-/// One reason of the several-reasons quit dialog: the 13 pt warning glyph as its health line shows it [C36], the
-/// sentence in 15 pt `bodyText`, the fix as a small outlined button trailing, and "Don't ask again" under the sentence.
+/// One delivery warning, with an outlined repair button and a labelled suppression control.
 package final class QuitReasonRow: NSView {
     /// The sentence.
     package let sentence: NSTextField
