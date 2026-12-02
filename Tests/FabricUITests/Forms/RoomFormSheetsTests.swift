@@ -217,14 +217,15 @@ struct RoomFormSheetsTests {
         sheet.prefill([PersonToken(unknown: "bob")])
         let greyEnabled = add()?.isEnabled
         sheet.prefill([PersonToken(user: try UserId("@ava:example.org"), name: "Ava"), PersonToken(unknown: "bob")])
-        let chosenEnabled = add()?.isEnabled
+        let mixedEnabled = add()?.isEnabled
         sheet.prefill([PersonToken(user: try UserId("@ava:example.org"), name: "Ava")])
+        let chosenEnabled = add()?.isEnabled
         sheet.add()
         await model.settled()
 
         // Assert
         #expect(emptyEnabled == false)
-        #expect(greyEnabled == false)
+        #expect(greyEnabled == false && mixedEnabled == false)
         #expect(chosenEnabled == true)
         #expect(gateways.asked == ["invite @ava:example.org"])
     }
@@ -369,7 +370,7 @@ struct RoomFormSheetsTests {
     }
 
     /// The history footer per option (3.18.5): shared and world-readable histories warn in an encrypted room, joined and
-    /// invited say what new members miss, and an unencrypted room has a footer only for world-readable history.
+    /// invited say what new members miss, and an unencrypted room distinguishes the two earlier-history audiences.
     @Test func historyFooterNamesSharedEncryptedHistory() {
         // Arrange
         let options: [RoomHistory] = [.invited, .joined, .shared, .worldReadable]
@@ -383,7 +384,7 @@ struct RoomFormSheetsTests {
         #expect(encrypted[2] == shared && encrypted[3] == shared)
         #expect(encrypted[1] == "New members can't read messages sent before they joined.")
         #expect(encrypted[0] == "New members can't read messages sent before they were invited.")
-        #expect(plain[2] == nil)
+        #expect(plain[2] == "Members can read messages sent before they joined. Joining is required.")
         #expect(plain[3] == "Anyone can read this conversation without joining.")
     }
 
