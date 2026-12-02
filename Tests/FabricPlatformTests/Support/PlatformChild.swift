@@ -127,6 +127,8 @@ enum PlatformChildScenario: String {
     /// Receives signals over `DistributedProcessSignals`, writes them down after the terminator and answers with
     /// `agentStatusChanged`.
     case signalEcho
+    case updateReader
+    case updateExchangeInterruption
 
     /// The scenario this process was started for, if it is a child.
     static var current: PlatformChildScenario? {

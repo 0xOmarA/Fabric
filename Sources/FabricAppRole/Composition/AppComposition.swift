@@ -165,6 +165,30 @@ package final class AppComposition {
     /// built, as AppKit then shows it at the launch's end anyway.
     package var ordersWindowAtLaunchEnd = false
 
+    var softwareUpdates: UpdateCoordinator?
+    var updateRehearsal: UpdateRehearsal?
+    var requestUpdateDrain: ((UUID) -> Void)?
+    private var updateDrain: UUID?
+
+    func prepareUpdateDrain(_ id: UUID) async -> Bool {
+        guard updateRehearsal != nil, phase == .running, canCheckpointForUpdate,
+              await window?.saveDraftsForUpdate() == true, canCheckpointForUpdate else { return false }
+        updateDrain = id
+        return true
+    }
+
+    private var canCheckpointForUpdate: Bool {
+        guard let window, window.verificationClose == nil, window.form == nil, confirmedActsBeingSaved() == 0,
+              NSApp.modalWindow == nil, SheetsAtQuit.innermostAttached(in: NSApp.windows) == nil else { return false }
+        return sessions.values.allSatisfy { !$0.calls.hasActiveCall }
+    }
+
+    func acknowledgeUpdateDrain() -> Bool {
+        guard let updateDrain, let updateRehearsal else { return false }
+        updateRehearsal.acknowledge(.app, transaction: updateDrain)
+        return true
+    }
+
     /// The window shell, created once (`applicationWillFinishLaunching`), after Fabric's Lato faces are registered for
     /// the process (`Typeface`, DESIGN.md principle 19), so no view measures text in a fallback face.
     @discardableResult
@@ -175,6 +199,7 @@ package final class AppComposition {
         parts.applyAppearance(parts.preferences.appearance)
         Typeface.registerBundledFaces()
         let window = MainWindowController(parts: parts)
+        window.softwareUpdates = softwareUpdates
         window.openAccount = { [weak self] account in
             await self?.opening(for: account) ?? .unreadable
         }
@@ -226,6 +251,10 @@ package final class AppComposition {
         firstFrameDrawn = true
         sessions.values.forEach { $0.startWatching() }
         window.launchFrameDrawn()
+        let updates = softwareUpdates.map { updates in
+            parts.time.activity.root("app.updates") { await updates.schedule(role: .app, agentLock: system.paths.agentLock) }
+        }
+        defer { updates?.cancel() }
         dock?.start()
         await queue.windowReady(
             ActivationServices(
@@ -237,6 +266,18 @@ package final class AppComposition {
             return .quit
         }
         phase = .running
+        let rehearsal = updateRehearsal.map { rehearsal in
+            parts.time.activity.root("app.updateRehearsal") {
+                await rehearsal.observe(.app) { transaction in
+                    await MainActor.run {
+                        guard self.canCheckpointForUpdate, let request = self.requestUpdateDrain else { return false }
+                        request(transaction)
+                        return true
+                    }
+                }
+            }
+        }
+        defer { rehearsal?.cancel() }
         sessions.values.forEach { $0.startFollowingOwnName() }
         parts.recording.record(.runtimeStarted(.now()))
         if case .heard = earlyActivation {

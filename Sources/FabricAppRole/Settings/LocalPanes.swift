@@ -1,3 +1,4 @@
+internal import FabricPlatform
 package import AppKit
 package import FabricAccount
 internal import FabricAPI
@@ -1325,6 +1326,7 @@ nonisolated package struct BlockedList: Sendable, Equatable {
 /// departure consent's slot and the window's clocks.
 @MainActor
 package struct SettingsWindowParts {
+    var softwareUpdates: UpdateCoordinator? = nil
     /// The sessions the composition opened.
     package let sessions: () -> [AccountSession]
     /// The registry's signed-in accounts (`active` or `softLoggedOut`), in the registry's order, or that the registry

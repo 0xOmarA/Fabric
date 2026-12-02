@@ -1,3 +1,4 @@
+internal import FabricPlatform
 package import AppKit
 package import FabricComponents
 package import FabricCore
@@ -277,6 +278,7 @@ package final class MainWindowController: NSWindowController {
     package private(set) var exportSheet: ExportLogsSheet?
     /// The Settings window, once opened.
     package internal(set) var settings: SettingsWindowController?
+    var softwareUpdates: UpdateCoordinator?
     /// The settings model the Settings window shows, its chosen row and tabs kept in the window's preferences.
     package let settingsModel: SettingsModel
     /// First run of the account this window just signed in (`FirstRunCoordinator`), while it runs.

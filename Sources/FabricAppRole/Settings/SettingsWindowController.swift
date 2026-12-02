@@ -602,6 +602,8 @@ package final class SettingsPanes {
                 return SettingsPaneViews.line(waitingLine(for: account.key))
             }
             return SettingsPaneViews.sync(models.session.syncPage, settings: settings)
+        case .softwareUpdates:
+            return SettingsPaneViews.softwareUpdates(window.softwareUpdates, open: window.openURL)
         case .advanced:
             return SettingsPaneViews.advanced(local, logs: logExport(), chooser: window.chooser)
         }

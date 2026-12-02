@@ -8831,3 +8831,108 @@
 
 /* Move to the next top-level navigation rail item. */
 "activityInboxNextDestination" = "Next Navigation View";
+/* Application menu command that immediately checks for a software update. */
+"menuCheckForUpdates" = "Check for Updates…";
+/* About link to the Software Updates pane. */
+"aboutSoftwareUpdates" = "Software Updates…";
+/* Title of the device-wide software updates pane. */
+"settingsPaneSoftwareUpdates" = "Software Updates";
+/* Automatic updates section heading. */
+"updatesAutomatic" = "Automatic updates";
+/* Automatic update check switch. */
+"updatesChecks" = "Automatically check for updates";
+/* Help for automatic update checks. */
+"updatesChecksHelp" = "Check for stable releases about once an hour.";
+/* Automatic update installation switch. */
+"updatesInstalls" = "Automatically download and install updates";
+/* Help for automatic update installation. */
+"updatesInstallsHelp" = "Update when you’re away or when Fabric is closed.";
+/* Immediate check control. */
+"updatesCheckNow" = "Check Now";
+/* Retry a failed check. */
+"updatesTryAgain" = "Try Again";
+/* Release notes action. */
+"updatesNotes" = "Release Notes";
+/* Open the public list of releases. */
+"updatesOpenReleases" = "Open Releases";
+/* Manual installation website. */
+"updatesOpenStable" = "Open Stable Download";
+/* The first check has yet to complete. */
+"updatesNeverChecked" = "No check completed yet.";
+/* Last successful software update check. */
+/* @args date:text */
+"updatesLastCheck" = "Last successful check %1$@";
+/* Update discovery in progress. */
+"updatesChecking" = "Checking for updates…";
+/* Installed version is current. */
+"updatesCurrent" = "Fabric is up to date.";
+/* Installed version is newer than Latest. */
+"updatesAhead" = "This version of Fabric is newer than the latest public release.";
+/* A newer stable version is available. */
+/* @args version:text */
+"updatesAvailable" = "Fabric %1$@ is available.";
+/* Installation is waiting for an idle moment. */
+/* @args version:text */
+"updatesReady" = "Fabric %1$@ is ready. It will install when you’re away.";
+/* Installer verification is in progress. */
+"updatesVerifying" = "Verifying update…";
+/* Bundle replacement in progress. */
+/* @args version:text */
+"updatesInstalling" = "Installing Fabric %1$@…";
+/* Package download status. */
+/* @args version:text, downloaded:text, total:text */
+"updatesDownloading" = "Downloading Fabric %1$@ · %2$@ of %3$@";
+/* Automatic updates are disabled. */
+"updatesDisabled" = "Automatic updates are off. You can still check manually.";
+/* Last update check failed. */
+"updatesFailed" = "Couldn’t check for updates.";
+/* GitHub release fetch is temporarily unavailable. */
+"updatesUnavailable" = "GitHub’s latest release is unavailable.";
+/* Network error while checking. */
+"updatesNetwork" = "Check your internet connection and try again.";
+/* Invalid update metadata. */
+"updatesInvalidRelease" = "The latest release doesn’t have a valid installer for this Mac.";
+/* Rate limit retry date. */
+/* @args date:text */
+"updatesRateLimited" = "GitHub asked Fabric to wait until %1$@.";
+/* Package verification failure. */
+"updatesVerificationFailed" = "Fabric couldn’t verify this update. Your installed version is still running.";
+/* Unwritable install location. */
+"updatesProtected" = "This copy needs administrator permission to be replaced.";
+/* Non-install location. */
+"updatesMove" = "Move Fabric to Applications to enable automatic updates.";
+/* Duplicate copy. */
+"updatesOtherCopy" = "Waiting for the other copy of Fabric to close.";
+/* Organization-managed preference. */
+"updatesManaged" = "Updates are managed by your organization.";
+/* An update needs a newer OS. */
+/* @args version:text */
+"updatesIncompatible" = "This update requires macOS %1$@.";
+/* No validated update source for this distribution. */
+"updatesUnavailableBuild" = "Automatic installation is unavailable for this build.";
+/* Download and install action. */
+"updatesDownloadAndInstall" = "Download and Install…";
+/* Confirm one version for installation. */
+"updatesInstall" = "Install";
+/* Explain the restart before authorizing an update. */
+"updatesRestartExplanation" = "Fabric will restart when it can update safely.";
+/* Restart and update action. */
+"updatesRestartNow" = "Restart and Update Now";
+/* Stop a transfer or dismiss a confirmation. */
+"updatesCancel" = "Cancel";
+/* Defer an update for a day. */
+"updatesRemindTomorrow" = "Remind Me Tomorrow";
+/* Wait for a current call. */
+"updatesWaitingCall" = "Waiting for your call to end.";
+/* Wait for current work to complete. */
+"updatesFinishingWork" = "Finishing current work…";
+/* Wait for an unconstrained network. */
+"updatesWaitingNetwork" = "Waiting for an unmetered connection.";
+/* Wait for space. */
+"updatesWaitingDisk" = "Waiting for sufficient disk space.";
+/* Wait for sufficient power. */
+"updatesWaitingPower" = "Waiting for sufficient power.";
+/* Installation cannot be safely recovered automatically. */
+"updatesRepair" = "Fabric needs attention before it can update.";
+/* Override an unmetered network deferral for this download. */
+"updatesDownloadNow" = "Download Now";

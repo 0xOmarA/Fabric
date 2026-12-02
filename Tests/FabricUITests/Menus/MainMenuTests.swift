@@ -20,7 +20,7 @@ struct MainMenuTests {
         (
             "Fabric",
             [
-                "About Fabric", "Settings…", "Services",
+                "About Fabric", "Check for Updates…", "Settings…", "Services",
                 "Hide Fabric", "Hide Others",
                 "Show All", "Quit Fabric",
             ]
