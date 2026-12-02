@@ -11,7 +11,7 @@ struct FilesActionBarGalleryTests {
         // Arrange
         let commands = [("Save", "square.and.arrow.down")]
             + (offersForward ? [("Forward", "arrowshape.turn.up.right")] : [])
-            + [("Show in Conversation", "info.circle"), ("More", "ellipsis")]
+            + [("Show in Conversation", "text.bubble"), ("More", "ellipsis")]
         let bar = FilesActionBar(label: "File actions") { _ in .separatorColor }
         let buttons = commands.map { command in
             let button = ActionButtonView()
@@ -45,7 +45,8 @@ struct FilesActionBarGalleryTests {
         for (name, state) in states {
             host.layoutSubtreeIfNeeded()
             first.isEnabled = state.isEnabled
-            FileActionTreatment.show(face, in: first.bounds, state: state, hover: dark ? .gray : .lightGray, press: dark ? .darkGray : .gray)
+            let hover = (dark ? NSColor.white : .black).withAlphaComponent(0.12)
+            FileActionTreatment.show(face, in: first.bounds, state: state, hover: hover)
             let bitmap = try #require(ComponentGallery.bitmap(size: host.bounds.size, appearance: appearance) { _ in host })
             if let directory = ProcessInfo.processInfo.environment["FABRIC_CALLS_GALLERY"] {
                 let png = try #require(bitmap.representation(using: .png, properties: [:]))

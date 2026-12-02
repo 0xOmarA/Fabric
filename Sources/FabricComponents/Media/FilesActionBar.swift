@@ -98,11 +98,11 @@ private final class FilesActionBarContents: NSView {
 package enum FileActionTreatment {
     /// Applies native held and grid-hover input to the shared interaction plate.
     package static func show(_ layer: InteractionTreatmentLayer, in bounds: CGRect, state: InteractionState,
-                             hover: NSColor, press: NSColor) {
+                             hover: NSColor) {
         let inset = FileActionBarMetrics.cellInset
         layer.show(in: bounds.insetBy(dx: inset, dy: inset), geometry: InteractionGeometry(radius: FileActionBarMetrics.cellRadius, continuous: false),
                    state: state) { plate in
-            InteractionColours(fill: plate == .pressed ? press : plate == .hovered ? hover : nil)
+            InteractionColours(fill: plate.quietOverlayAlpha(hover.alphaComponent).map { hover.withAlphaComponent($0) })
         }
     }
 }

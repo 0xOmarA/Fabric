@@ -95,7 +95,7 @@ struct SetupButtonFaceGalleryTests {
         root.addSubview(plate)
         root.addSubview(button)
         let hover = ink.withAlphaComponent(0.12)
-        let press = ink.withAlphaComponent(SetupQuietActionMetrics.pressedAlpha(0.12))
+        let press = InteractionPlate.pressed.quietOverlayAlpha(0.12).map { ink.withAlphaComponent($0) }
         let fills: [(String, NSColor?)] = [("rest", nil), ("hover", hover), ("press", press)]
 
         // Act

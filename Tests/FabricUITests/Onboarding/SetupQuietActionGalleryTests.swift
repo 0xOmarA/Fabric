@@ -41,4 +41,46 @@ struct SetupQuietActionGalleryTests {
         #expect(button.plateView.frame == button.frame && button.focusRingMaskBounds == button.bounds)
         #expect(pointer == [.pointingHand, .arrow])
     }
+
+    /// Both shipping hosts paint the same ordered gesture states over the same background.
+    @Test(arguments: ComponentGalleryAppearance.allCases)
+    func filesAndSetupShareTheQuietControlProgression(_ appearance: ComponentGalleryAppearance) throws {
+        // Arrange
+        let root = NSView(frame: CGRect(x: 0, y: 0, width: 280, height: 72))
+        root.wantsLayer = true
+        let setup = SetupQuietButton(title: "Back", contrast: appearance.increasedContrast ? .increased : .standard)
+        let save = FilesBarButton(action: .save)
+        root.addSubview(setup)
+        root.addSubview(save)
+        setup.place(titleFrame: CGRect(origin: CGPoint(x: 64, y: 24), size: setup.titleSize))
+        save.frame = CGRect(x: 186, y: 20, width: 32, height: 32)
+        let native = appearance.appearance
+        root.appearance = NSAppearance(named: native)
+        root.layer?.backgroundColor = FabricColor.resolved(.cardBackground, in: DesignAppearance(
+            root.effectiveAppearance, contrast: appearance.increasedContrast ? .increased : .standard)).color.cgColor
+        let states: [(String, Bool, Bool, Bool)] = [
+            ("rest", true, false, false), ("hovered", true, true, false),
+            ("pressed", true, true, true), ("disabled", false, true, false),
+        ]
+
+        // Act
+        var alphas: [CGFloat] = []
+        for (name, enabled, hover, press) in states {
+            setup.isEnabled = enabled
+            save.isEnabled = enabled
+            setup.pointerHoverChanged(hover)
+            save.lit = hover
+            setup.highlight(press)
+            save.highlight(press)
+            save.needsLayout = true
+            let bitmap = try #require(ComponentGallery.bitmap(size: root.bounds.size, appearance: appearance) { _ in root })
+            try SetupGalleryImage.write(bitmap, named: "quiet-files-and-setup-\(name)-\(native.rawValue)")
+            alphas.append(setup.plateFill?.alpha ?? 0)
+        }
+
+        // Assert
+        #expect(alphas[0] == 0 && alphas[1] > 0 && alphas[2] > alphas[1] && alphas[3] == 0)
+        #expect(setup.focusRingMaskBounds == setup.bounds)
+    }
+
 }

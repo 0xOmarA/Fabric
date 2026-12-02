@@ -174,7 +174,7 @@ package final class FilesItemBar: FilesActionBar {
 }
 
 /// One button of the bar: a borderless 32 pt button with a 15 pt symbol (the pointing hand, as every key-stop control),
-/// Slack's grey plate while lit and a darker one while pressed, 2 pt inside the button with the hover cell's radius.
+/// A quiet interaction plate 2 pt inside the button, with the native keyboard focus ring.
 package final class FilesBarButton: KeyStopButton {
     /// The action.
     package let barAction: FilesItemAction
@@ -266,10 +266,8 @@ package final class FilesBarButton: KeyStopButton {
     /// Applies the current pointer and native AppKit state.
     private func paint() {
         let appearance = DesignAppearance(effectiveAppearance)
-        let hover = FabricColor.resolved(.rowHover, in: appearance)
-        let press = hover.withAlpha(SetupQuietActionMetrics.pressedAlpha(hover.alpha))
         FileActionTreatment.show(
             treatment, in: bounds, state: InteractionState(isEnabled: isEnabled, isHovered: lit, isPressed: held),
-            hover: hover.color, press: press.color)
+            hover: FabricColor.resolved(.rowHover, in: appearance).color)
     }
 }
