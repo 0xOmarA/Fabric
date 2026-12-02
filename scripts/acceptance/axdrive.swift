@@ -1982,6 +1982,11 @@ case "restore-frame":
     let operation = arguments[2]
     let window = windows(of: pid).1.first { text($0, kAXSubroleAttribute) == "AXStandardWindow" }
     guard let window else { fail(2, "no standard window") }
+    if operation == "areas" {
+        let areas = [true, false].compactMap { screenArea(builtin: $0) }
+        print(json(areas.map { [$0.minX, $0.minY, $0.width, $0.height] }))
+        exit(0)
+    }
     if operation != "read" {
         guard operation == "builtin" || operation == "external" else { fail(64, "unknown display") }
         guard let area = screenArea(builtin: operation == "builtin") else { fail(3, "display unavailable") }
