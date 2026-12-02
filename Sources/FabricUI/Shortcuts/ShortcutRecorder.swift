@@ -13,6 +13,7 @@ struct ShortcutRecorder: View {
     let commandName: String
     /// Applies the recorded candidate through Settings validation.
     let record: (MenuKeyEquivalent) -> Void
+    var recordClick: ((MenuModifiers) -> Void)?
     /// The enabled Clear and Reset controls beside the recorder.
     let rowActions: [ShortcutEditorRowAction: () -> Void]
 
@@ -27,6 +28,7 @@ struct ShortcutRecorder: View {
             return button
         }, update: { view in
             view.setAssignment(label, commandName: commandName, record: record, rowActions: rowActions)
+            view.recordClick = recordClick
         })
     }
 }
@@ -121,6 +123,19 @@ package final class ShortcutRecorderButton: ActionButtonView, NativeControlSizin
               !raw.isEmpty, raw != "\u{1b}" || !modifiers.isEmpty else { return true }
         record(MenuKeyEquivalent(raw.lowercased(), modifiers))
         return true
+    }
+
+    var recordClick: ((MenuModifiers) -> Void)?
+
+    override package func mouseDown(with event: NSEvent) {
+        let modifiers = MenuModifiers(event.modifierFlags)
+        guard recording, let recordClick, !modifiers.isEmpty else {
+            super.mouseDown(with: event)
+            return
+        }
+        recording = false
+        showTitle(assignment)
+        recordClick(modifiers)
     }
 
     /// Records an unmodified key through the button's ordinary key event.

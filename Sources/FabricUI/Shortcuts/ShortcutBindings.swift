@@ -27,6 +27,12 @@ package final class ShortcutBindings {
 
     /// Only changed and cleared commands are stored. An empty array is a clear.
     private var overrides: [String: [MenuKeyEquivalent]] = [:]
+    /// Mouse and keyboard assignments are mutually exclusive for a command.
+    private var clicks: [String: MenuModifiers] = [:]
+    private struct SavedAssignments: Codable {
+        let keys: [String: [MenuKeyEquivalent]]
+        let clicks: [String: MenuModifiers]
+    }
     /// The registry whose command identities can be saved.
     private let commands: [ShortcutCommand]
     /// The app's local defaults database, when persistence is requested.
@@ -46,25 +52,30 @@ package final class ShortcutBindings {
     package init(defaults: UserDefaults? = nil, commands: [ShortcutCommand] = ShortcutRegistry.commands) {
         self.defaults = defaults
         self.commands = commands
-        if let data = defaults?.data(forKey: Self.storageKey),
-           let saved = try? JSONDecoder().decode([String: [MenuKeyEquivalent]].self, from: data) {
-            overrides = recover(saved)
-            if overrides != saved { persist() }
+        guard let data = defaults?.data(forKey: Self.storageKey) else { return }
+        let decoder = JSONDecoder()
+        if let saved = try? decoder.decode(SavedAssignments.self, from: data) {
+            let pointerCommands = Set(commands.filter { $0.pointerDefault != nil }.map(\.id))
+            clicks = saved.clicks.filter { pointerCommands.contains($0.key) && !$0.value.isEmpty }
+            overrides = recover(saved.keys.filter { clicks[$0.key] == nil })
+        } else if let previous = try? decoder.decode([String: [MenuKeyEquivalent]].self, from: data) {
+            overrides = recover(previous)
+            if overrides != previous { persist() }
         }
     }
 
     /// All commands changed from their defaults.
-    package var changedCount: Int { overrides.count }
+    package var changedCount: Int { overrides.count + clicks.count }
 
     /// The keys in effect for this command.
     package func keys(for command: ShortcutCommand) -> [MenuKeyEquivalent] {
-        overrides[command.id] ?? command.defaultKeys
+        clicks[command.id] != nil ? [] : overrides[command.id] ?? command.defaultKeys
     }
 
     /// The keys the menus and the shortcut list show for a command: its own, without the other keyboard layouts'
     /// versions it also takes (`ShortcutCommand.alternates`); a person's own assignment as they set it.
     package func shownKeys(for command: ShortcutCommand) -> [MenuKeyEquivalent] {
-        overrides[command.id] ?? command.defaultKeys.filter { !command.alternates.contains($0) }
+        clicks[command.id] != nil ? [] : overrides[command.id] ?? command.defaultKeys.filter { !command.alternates.contains($0) }
     }
 
     /// The keys in effect for a command identity.
@@ -74,19 +85,29 @@ package final class ShortcutBindings {
 
     /// The default pointer gesture applies only while this command has no override.
     package func pointerGesture(for command: ShortcutCommand) -> ShortcutPointerGesture? {
-        hasOverride(for: command) ? nil : command.pointerDefault
+        if let modifiers = clicks[command.id] { return .click(modifiers) }
+        return overrides[command.id] == nil ? command.pointerDefault : nil
+    }
+
+    /// Rebinds the existing modified click without changing ordinary primary-click navigation.
+    package func setClick(_ modifiers: MenuModifiers, for command: ShortcutCommand) {
+        guard let base = command.pointerDefault, !modifiers.isEmpty else { return }
+        overrides[command.id] = nil
+        clicks[command.id] = modifiers == base.modifiers ? nil : modifiers
+        changed()
     }
 
     /// Restores a pointer default specifically, since an empty keyboard assignment also clears it.
     package func resetPointerGesture(for command: ShortcutCommand) {
         guard command.pointerDefault != nil else { return }
+        clicks[command.id] = nil
         overrides[command.id] = nil
         changed()
     }
 
     /// Whether a command is customized or cleared.
     package func hasOverride(for command: ShortcutCommand) -> Bool {
-        overrides[command.id] != nil
+        overrides[command.id] != nil || clicks[command.id] != nil
     }
 
     /// Checks the scope, macOS reservations and other current assignments.
@@ -151,6 +172,7 @@ package final class ShortcutBindings {
             for id in ids { overrides[id] = [] }
         case .conflict, .reserved, .modifierRequired: return result
         }
+        clicks[command.id] = nil
         overrides[command.id] = keys == command.defaultKeys && command.pointerDefault == nil ? nil : keys
         changed()
         return result
@@ -158,6 +180,7 @@ package final class ShortcutBindings {
 
     /// Keeps an explicit clear even when this version shipped the command unbound.
     package func clear(_ command: ShortcutCommand) {
+        clicks[command.id] = nil
         overrides[command.id] = []
         changed()
     }
@@ -165,6 +188,7 @@ package final class ShortcutBindings {
     /// Restores the entire default keyboard layout.
     package func restoreDefaults() {
         overrides.removeAll()
+        clicks.removeAll()
         changed()
     }
 
@@ -183,7 +207,9 @@ package final class ShortcutBindings {
 
     /// Keeps the local override table apart from the shipped defaults.
     private func persist() {
-        guard let defaults, let data = try? JSONEncoder().encode(overrides) else { return }
-        defaults.set(data, forKey: Self.storageKey)
+        guard let defaults else { return }
+        let encoder = JSONEncoder()
+        let data = clicks.isEmpty ? try? encoder.encode(overrides) : try? encoder.encode(SavedAssignments(keys: overrides, clicks: clicks))
+        if let data { defaults.set(data, forKey: Self.storageKey) }
     }
 }

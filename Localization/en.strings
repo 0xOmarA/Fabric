@@ -9105,3 +9105,13 @@
 
 /* The recipient list has more matches than its eight visible suggestions. */
 "peopleSearchFirstEight" = "Showing the first 8 matches. Type more of the name to narrow the list.";
+
+
+/* Examples of the same room notification at the three preview privacy levels. */
+"notificationFullExample" = "For a message from Sam in Garden, you’ll see Sam, Garden and “See you at two.”";
+
+/* Sender-only privacy keeps the sender and room, with a generic body. */
+"notificationSenderExample" = "For the same message, you’ll see Sam, Garden and “New message.”";
+
+/* Hidden previews identify neither the person nor the conversation. */
+"notificationHiddenExample" = "For the same message, you’ll see “New activity.” Sam, Garden and the message are hidden.";

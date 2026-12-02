@@ -630,15 +630,21 @@ private struct BlockedRow: View {
 
     /// The row.
     var body: some View {
-        SettingsInlineIdentity {
+        HStack(alignment: .top, spacing: FormSectionMetrics.breakGap) {
             SettingsPersonAvatar(user: try? UserId(person.userId), photo: nil, avatars: avatars)
-        } name: {
-            PrefsText(person.name ?? person.userId, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1)
-        } id: {
-            if person.name != nil {
-                PrefsText(person.userId, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).lineLimit(1).truncationMode(.middle)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                if let name = person.name {
+                    PrefsText(name, role: .prefsBody, colour: .fixed(.bodyText))
+                }
+                PrefsText(person.userId, role: person.name == nil ? .prefsBody : .prefsDescription,
+                          colour: .fixed(person.name == nil ? .bodyText : .prefsDescriptionText))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
             }
         }
+        .accessibilityElement(children: .combine)
+        .help(person.userId)
     }
 }
 

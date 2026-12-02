@@ -142,6 +142,30 @@ struct ShortcutRegistryTests {
         #expect(reset == initial && !settings.hasOverride(for: command))
     }
 
+    /// A saved keyboard assignment survives the first mouse customization and its later reset.
+    @Test(.scratchDirectory)
+    func modifiedClickRoundTripsAlongsideExistingKeys() throws {
+        let suite = try TestScratch.newDefaultsDomain(named: "shortcut-clicks")
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let pointer = NavigationShortcuts.allSections
+        let copy = WindowShortcuts.copy
+        let key = MenuKeyEquivalent("l", [.control, .command])
+        func reopen() -> ShortcutBindings {
+            ShortcutBindings(defaults: defaults, commands: [pointer, copy])
+        }
+
+        reopen().set([key], for: copy)
+        reopen().setClick([.command, .shift], for: pointer)
+        let customized = reopen()
+        #expect(customized.pointerGesture(for: pointer) == .click([.command, .shift]))
+        #expect(customized.keys(for: copy) == [key])
+        customized.clear(pointer)
+        #expect(reopen().pointerGesture(for: pointer) == nil)
+        reopen().resetPointerGesture(for: pointer)
+        #expect(reopen().pointerGesture(for: pointer) == pointer.pointerDefault)
+        #expect(reopen().keys(for: copy) == [key])
+    }
+
     /// A shifted key matches its recorded base character only when its key code explains the delivered character.
     @Test func shiftedKeyCodeMustExplainTheDeliveredCharacter() throws {
         // Arrange

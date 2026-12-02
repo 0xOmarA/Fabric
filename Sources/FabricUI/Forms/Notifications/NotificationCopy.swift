@@ -1,3 +1,4 @@
+internal import FabricStrings
 internal import FabricPresentation
 package import FabricNotify
 package import FabricRuntime
@@ -71,9 +72,9 @@ nonisolated package enum NotificationCopy {
     /// The help line of a preview choice.
     package static func privacyHelp(_ privacy: NotificationPrivacy) -> String? {
         switch privacy {
-        case .full: nil
-        case .senderOnly: "Notifications read \u{201C}New message\u{201D}."
-        case .hidden: "Notifications read \u{201C}New activity\u{201D} and name no one."
+        case .full: L10n.notificationFullExample()
+        case .senderOnly: L10n.notificationSenderExample()
+        case .hidden: L10n.notificationHiddenExample()
         }
     }
 

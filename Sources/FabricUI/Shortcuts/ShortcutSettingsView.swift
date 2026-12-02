@@ -113,9 +113,9 @@ package struct ShortcutSettingsView: View {
             return query.isEmpty || ShortcutCatalog.title(command).localizedCaseInsensitiveContains(query)
                 || bindings.keys(for: command).contains { $0.matchesSearch(query) }
                 || command.defaultKeys.contains { $0.matchesSearch(query) }
-                || command.pointerDefault.map {
+                || [bindings.pointerGesture(for: command), command.pointerDefault].compactMap { $0 }.contains {
                     MenuKeyEquivalent(L10n.shortcutPointerClick().lowercased(), $0.modifiers).matchesSearch(query)
-                } == true
+                }
         }
     }
 
@@ -152,6 +152,7 @@ package struct ShortcutSettingsView: View {
             }
         }
         let canClear = !keys.isEmpty || pointer != nil
+        let showsDefault = canClear || assignment.customized || !command.defaultKeys.isEmpty || command.pointerDefault != nil
         let rowActions: [ShortcutEditorRowAction: (() -> Void)?] = [
             .clear: canClear ? clear : nil,
             .reset: assignment.customized ? reset : nil,
@@ -160,12 +161,14 @@ package struct ShortcutSettingsView: View {
         return LabeledFormRow(
             style: .field, label: PrefsText(name, role: .prefsLabel, colour: .fixed(.bodyText)),
             confirmation: inlineConfirmation, validation: nil as PrefsText?,
-            help: PrefsText(help, role: .prefsHelp, colour: .fixed(.metaText))
+            help: showsDefault ? PrefsText(help, role: .prefsHelp, colour: .fixed(.metaText)) : nil
         ) {
             HStack {
                 ShortcutRecorder(
                     label: assignment.current, commandID: command.id, commandName: name,
-                    record: { propose([$0], for: command) }, rowActions: rowActions.compactMapValues { $0 })
+                    record: { propose([$0], for: command) },
+                    recordClick: command.pointerDefault == nil ? nil : { bindings.setClick($0, for: command) },
+                    rowActions: rowActions.compactMapValues { $0 })
                 Spacer()
                 Button(L10n.shortcutsClear(), action: clear)
                     .buttonStyle(PrefsButtonStyle())

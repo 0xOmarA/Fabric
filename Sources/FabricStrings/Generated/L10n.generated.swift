@@ -8625,6 +8625,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The recipient list has more matches than its eight visible suggestions.
     case peopleSearchFirstEight
 
+    /// Examples of the same room notification at the three preview privacy levels.
+    case notificationFullExample
+
+    /// Sender-only privacy keeps the sender and room, with a generic body.
+    case notificationSenderExample
+
+    /// Hidden previews identify neither the person nor the conversation.
+    case notificationHiddenExample
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -21068,6 +21077,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .peopleSearchFirstEight:
             return L10nTemplate(segments: [
                 .literal("Showing the first 8 matches. Type more of the name to narrow the list."),
+            ])
+        case .notificationFullExample:
+            return L10nTemplate(segments: [
+                .literal("For a message from Sam in Garden, you’ll see Sam, Garden and “See you at two.”"),
+            ])
+        case .notificationSenderExample:
+            return L10nTemplate(segments: [
+                .literal("For the same message, you’ll see Sam, Garden and “New message.”"),
+            ])
+        case .notificationHiddenExample:
+            return L10nTemplate(segments: [
+                .literal("For the same message, you’ll see “New activity.” Sam, Garden and the message are hidden."),
             ])
         }
     }
@@ -45278,5 +45299,29 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func peopleSearchFirstEight(resolver: L10nResolver = .main) -> String {
         resolver.render(.peopleSearchFirstEight, arguments: [])
+    }
+
+    /// Examples of the same room notification at the three preview privacy levels.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func notificationFullExample(resolver: L10nResolver = .main) -> String {
+        resolver.render(.notificationFullExample, arguments: [])
+    }
+
+    /// Sender-only privacy keeps the sender and room, with a generic body.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func notificationSenderExample(resolver: L10nResolver = .main) -> String {
+        resolver.render(.notificationSenderExample, arguments: [])
+    }
+
+    /// Hidden previews identify neither the person nor the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func notificationHiddenExample(resolver: L10nResolver = .main) -> String {
+        resolver.render(.notificationHiddenExample, arguments: [])
     }
 }
