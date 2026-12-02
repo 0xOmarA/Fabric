@@ -47,7 +47,8 @@ package enum SuitePicture {
             return .failed(4, "the picture could not be written")
         }
         let frame = window.frame
-        let top = (window.screen ?? NSScreen.screens.first).map { $0.frame.maxY - frame.maxY } ?? 0
+        // Accessibility uses the top of the primary display for every window on the desktop.
+        let top = NSScreen.screens.first.map { $0.frame.maxY - frame.maxY } ?? 0
         let line: [String: Any] = [
             "path": file.path(percentEncoded: false), "width": image.width, "height": image.height,
             "frame": [Double(frame.minX), Double(top), Double(frame.width), Double(frame.height)],
