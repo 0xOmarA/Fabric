@@ -35,9 +35,6 @@ struct SoftwareUpdatesPane: View {
                     }
                 }
                 status
-                if case .available = snapshot.status, !snapshot.canInstall {
-                    detail(L10n.updatesUnavailableBuild())
-                }
                 if let last = snapshot.lastSuccess {
                     detail(L10n.updatesLastCheck(date: date(last)))
                 } else if snapshot.status != .firstCheck || !snapshot.preferences.checks {
@@ -59,8 +56,12 @@ struct SoftwareUpdatesPane: View {
                         perform { try await $0.setChecks(value) }
                     }
                     Divider()
-                    switchRow(L10n.updatesInstalls(), help: L10n.updatesInstallsHelp(), value: snapshot.preferences.installs,
-                              disabled: snapshot.managed || !snapshot.canCheck || !snapshot.preferences.checks) { value in
+                    switchRow(
+                        L10n.updatesInstalls(),
+                        help: snapshot.canCheck && !snapshot.canInstall ? L10n.updatesUnavailableBuild() : L10n.updatesInstallsHelp(),
+                        value: snapshot.preferences.installs,
+                        disabled: snapshot.managed || !snapshot.canInstall || !snapshot.preferences.checks
+                    ) { value in
                         perform { try await $0.setInstalls(value) }
                     }
                 }
@@ -121,6 +122,7 @@ struct SoftwareUpdatesPane: View {
             Spacer(minLength: 0)
             SoftwareUpdateSwitch(title: title, help: help, value: value, enabled: !disabled, change: change)
                 .fixedSize()
+                .opacity(disabled ? 0.5 : 1)
         }
         .padding(.vertical, 4)
     }
@@ -263,12 +265,13 @@ private struct SoftwareUpdateSwitch: NSViewRepresentable {
         control.target = context.coordinator
         control.action = #selector(Action.changed(_:))
         control.setVoiceOverLabel(title)
-        control.setAccessibilityHelp(help)
+        control.setVoiceOverHelp(help)
         return control
     }
 
     func updateNSView(_ control: FormToggle, context: Context) {
         context.coordinator.change = change
+        if control.accessibilityHelp() != help { control.setVoiceOverHelp(help) }
         control.state = value ? .on : .off
         control.isEnabled = enabled
     }

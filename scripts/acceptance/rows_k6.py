@@ -648,7 +648,7 @@ def leave_call(ctx: "Context") -> None:
 
 
 PANES = ["Notifications", "Appearance", "Messages & media", "Keyboard Shortcuts", "Calls", "Privacy & security", "Agents", "Storage",
-         "Sync", "Advanced", "Accessibility"]
+         "Sync", "Software Updates", "Advanced", "Accessibility"]
 
 SURFACES: List[Surface] = [
     Surface("sign-in: server page", None, {"label": "Sign in to Matrix"}),
