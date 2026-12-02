@@ -576,6 +576,9 @@ private final class SetupQRDisclosure: NSView {
         let card = HealthLinesView.makeDetailSurface(content: controller, label: "Sign-in QR code") { [weak self] _ in
             self?.codeCard = nil
         }
+        code.code.setAccessibilityElement(true)
+        code.code.setAccessibilityRole(.image)
+        card.card.setAccessibilityChildren([code.code])
         codeCard = card
         card.mount(in: window, over: host, beside: host.convert(button.bounds, from: button), fallbackFocus: button)
     }

@@ -411,8 +411,9 @@ def code_page(t: Row, app: kit.App, proxy: b20.TokenProxy, since: float) -> Dict
     steps.wait_shows_anywhere(t, app, f"Or enter the code at {address}", 20)
     reveal = app.wait_for("the full-size QR code action", 20, role="AXButton", exact="Show QR Code")
     app.press(f"path={reveal['path']};role=AXButton")
+    app.in_app_picture("device-sign-in-disclosure", "the device sign-in page after opening its QR code", including_sheets=True)
     qr = t.wait("the code page's QR picture", lambda: next(
-        (n for n in app.tree() if n["role"] == "AXImage" and (n.get("description") or "").startswith(QR_LABEL)), None), 30)
+        (n for n in app.tree() if n["role"] == "AXImage" and any((n.get(key) or "").startswith(QR_LABEL) for key in ("description", "label", "title"))), None), 30)
     _, _, width, height = qr.get("frame") or [0, 0, 0, 0]
     t.check(width >= 200 and height >= 200 and abs(width - height) < 1, "the entire square QR code has room to render")
     app.in_app_picture("device-sign-in-qr", "the disclosed device sign-in code", including_sheets=True)

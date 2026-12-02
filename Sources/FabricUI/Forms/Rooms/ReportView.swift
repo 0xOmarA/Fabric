@@ -44,6 +44,12 @@ struct ReportView: View {
                 if let message = subject.message, case .event(let room, _) = model.target {
                     ReportMessageTarget(message: message, room: room, avatars: avatars)
                 }
+                if model.reasonChoices.indices.contains(choice) {
+                    PrefsText(model.reasonChoices[choice], role: .prefsLabel, colour: .fixed(.bodyText))
+                }
+                if !reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    PrefsText(reason, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(3)
+                }
                 if let failure {
                     PrefsErrorLine(subject.sentence(of: failure))
                 }
