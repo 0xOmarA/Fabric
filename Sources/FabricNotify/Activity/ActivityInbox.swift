@@ -78,6 +78,8 @@ package struct ActivityTabCounts: Sendable, Equatable {
 package struct ActivityQuery: Sendable, Equatable {
     package var types: ActivityReasons = []
     package var rooms: Set<RoomId>?
+    /// Live scope choices are alternatives within this dimension and intersect the fixed room predicate.
+    package var scopes: Set<ActivityScope> = []
     package var unreadOnly = false
     package var cleared = false
     package var oldestFirst = false
@@ -282,13 +284,26 @@ package struct ActivityInbox: Sendable {
     }
 
     private func filter(_ query: ActivityQuery, visible: ActivityReasons, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ActivityFilterBindings {
-        var scoped: [String] = []
+        var fixed: Set<RoomNid>?
         if let rooms = query.rooms {
+            var found: Set<RoomNid> = []
             for room in rooms {
-                if case .interned(let nid) = try snapshot.lookup(room) { scoped.append(String(nid.value)) }
+                if case .interned(let nid) = try snapshot.lookup(room) { found.insert(nid) }
             }
+            fixed = found
         }
-        let scope = query.rooms == nil ? nil : "[\(scoped.joined(separator: ","))]"
+        var scoped: Set<RoomNid>?
+        if !query.scopes.isEmpty {
+            var found: Set<RoomNid> = []
+            for scope in query.scopes { try found.formUnion(scope.rooms(in: snapshot)) }
+            scoped = found
+        }
+        let matched: Set<RoomNid>?
+        if let fixed, let scoped { matched = fixed.intersection(scoped) }
+        else { matched = fixed ?? scoped }
+        let scope = matched.map { values in
+            "[\(values.map { String($0.value) }.sorted().joined(separator: ","))]"
+        }
         return Parameters(visible.rawValue, query.types.rawValue, query.cleared ? 1 : 0, query.unreadOnly && !query.cleared ? 1 : 0, scope)
     }
 

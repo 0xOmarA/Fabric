@@ -32,6 +32,9 @@ package struct ActivitySavedView: Sendable, Equatable {
         if let scopes = definition["rooms"] {
             query.rooms = Set(try scopes.elements().map { room throws(JSONDecodingError) in try room.decode(RoomId.self) })
         }
+        if let scopes = definition["scopes"] {
+            query.scopes = Set(try scopes.elements().map { scope throws(JSONDecodingError) in ActivityScope(storedID: try scope.string()) })
+        }
         self.query = query
     }
 
@@ -45,6 +48,9 @@ package struct ActivitySavedView: Sendable, Equatable {
         ]
         if let rooms = query.rooms {
             object.append(JSONObject.Member(key: "rooms", value: .array(rooms.map(\.rawValue).sorted().map(JSONValue.string))))
+        }
+        if !query.scopes.isEmpty {
+            object.append(JSONObject.Member(key: "scopes", value: .array(query.scopes.map(\.storedID).sorted().map(JSONValue.string))))
         }
         return .object(JSONObject(members: object))
     }

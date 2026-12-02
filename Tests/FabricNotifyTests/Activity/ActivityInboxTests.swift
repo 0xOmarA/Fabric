@@ -186,6 +186,7 @@ struct ActivityInboxTests {
         var filter = ActivityQuery()
         filter.types = [.direct, .personalMention]
         filter.rooms = [Self.release]
+        filter.scopes = [.conversation(Self.release), .tag("u.release/notes"), .unavailable("future/example")]
         filter.unreadOnly = true
         let named = ActivitySavedView(id: "catch-up", title: UserText("Catch up"), query: filter, dense: true)
         let hidden = ActivitySavedView(id: "mentions", title: UserText("Mentions"), query: ActivityQuery(), hidden: true)
@@ -227,7 +228,7 @@ struct ActivityInboxTests {
         try await owner.sync(Self.release, [owned] + replies, origin: LedgerOrigins.live())
         try await owner.sync(other, [mention], origin: LedgerOrigins.live())
         var definition = ActivityQuery()
-        definition.rooms = [Self.release]
+        definition.scopes = [.conversation(Self.release), .unavailable("future/scope")]
         let scoped = ActivitySavedView(id: "status", title: UserText("Status"), query: definition)
         definition.cleared = true
         let archived = ActivitySavedView(id: "archived", title: UserText("Archived"), query: definition)
