@@ -25,8 +25,6 @@ struct FootNoticeClearanceCompositionTests {
         case home
         /// The DMs view.
         case directMessages
-        /// The Mentions view.
-        case mentions
         /// View › All Unreads.
         case unreads
     }
@@ -122,12 +120,12 @@ struct FootNoticeClearanceCompositionTests {
     static func choose(_ view: PaneView, in open: OpenWindow) async {
         let window = open.window
         switch view {
-        case .home, .directMessages, .mentions:
+        case .home, .directMessages:
             if window.unreadsList != nil {
                 window.router.perform(.showMessagesScope, sender: nil)
                 await open.scene.settle { window.unreadsList == nil }
             }
-            let tile = window.shell.rail.tabTiles[view == .home ? 0 : view == .directMessages ? 1 : 2]
+            let tile = window.shell.rail.tabTiles[view == .home ? 0 : 1]
             tile.sendAction(tile.action, to: tile.target)
         case .unreads:
             window.router.perform(.showAllUnreads, sender: nil)
@@ -140,7 +138,6 @@ struct FootNoticeClearanceCompositionTests {
         switch view {
         case .home: open.session.listView.tab == .home && open.window.unreadsList == nil ? open.session.list.table : nil
         case .directMessages: open.session.listView.tab == .directMessages ? open.session.list.table : nil
-        case .mentions: open.window.mentionsList?.table
         case .unreads: open.window.unreadsList?.table
         }
     }
@@ -192,8 +189,7 @@ struct FootNoticeClearanceCompositionTests {
         }
         // No band between the list and the first notice wider than the list's own bottom inset: the room list's rule and
         // its breathing space, and the band of its capsule while that shows (3.4.8); none for a view in its place. Read
-        // away from the list's top, where the room list may also end above a section heading it would leave alone at
-        // its foot (`SidebarFooterEdge.initialHeight`).
+        // at the end as well as on initial layout.
         let end = clip.convert(clip.bounds, to: nil)
         let capsule = view == .home || view == .directMessages ? open.session.list.mentionsCapsule : nil
         let capsuleBand = capsule.map { $0.isHidden ? 0 : $0.intrinsicContentSize.height + 2 * UnreadMentionsCapsule.bottomGap } ?? 0

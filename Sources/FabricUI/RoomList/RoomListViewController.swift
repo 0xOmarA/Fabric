@@ -423,8 +423,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         header.frame = layout.header
         headerRule.frame = layout.headerRule
         heldStrip.frame = layout.held
-        let pair = followsFooter && scrollView.contentView.documentVisibleRect.minY <= 0 ? section(endingNear: layout.availableListHeight) : nil
-        var frame = layout.listFrame(endingIn: pair)
+        var frame = layout.listFrame
         listFoot = frame.minY
         listHead = frame.maxY
         if capsuleBand > 0 {
@@ -460,21 +459,6 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let occupied = max(bottom - visible.minY, 0)
         let frame = scrollView.frame
         loadingRows.frame = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: max(frame.height - occupied, 0))
-    }
-
-    /// A cutoff inside a section heading or its first room returns the range they occupy together.
-    private func section(endingNear height: CGFloat) -> ClosedRange<CGFloat>? {
-        let cutoff = table.row(at: NSPoint(x: 0, y: height))
-        for index in [cutoff, cutoff - 1] where rows.indices.contains(index) {
-            guard case .header = rows[index] else { continue }
-            let heading = table.rect(ofRow: index)
-            let first = index + 1
-            if rows.indices.contains(first), case .room = rows[first] {
-                return heading.minY...table.rect(ofRow: first).maxY
-            }
-            return heading.minY...heading.maxY
-        }
-        return nil
     }
 
     /// Shows a row at the list's top for each held new conversation or room, and lays the list out under them.
@@ -1540,8 +1524,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
         footEdge.fill = ink
         footEdge.frame = NSRect(x: viewport.minX, y: viewport.minY, width: viewport.width, height: height)
         let scrolled = visible.minY > 0.5
-        headerRule.isHidden = headerRule.frame.height == 0 || scrolled
-        topEdge.isHidden = !scrolled
+        headerRule.isHidden = headerRule.frame.isEmpty
+        topEdge.isHidden = !headerRule.isHidden || !scrolled
         topEdge.fill = ink
         topEdge.frame = NSRect(x: viewport.minX, y: viewport.maxY - height, width: viewport.width, height: height)
     }

@@ -189,7 +189,7 @@ struct SidebarListControllerTests {
         await store.release()
     }
 
-    @Test func footerEndsBeforeAPartialHeadingAndKeepsACompletePair() async throws {
+    @Test func footerKeepsTheSameClearanceAtEveryRowPosition() async throws {
         // Arrange
         let store = try await ListsStore.make()
         let room = Self.id("room"), direct = Self.id("direct")
@@ -209,7 +209,7 @@ struct SidebarListControllerTests {
         list.footerHeight = full - heading.midY - 9
 
         // Assert
-        #expect(list.listFrame.height == heading.minY)
+        #expect(list.listFrame.height == heading.midY)
         let edge = try #require(list.view.subviews.compactMap { $0 as? SidebarFooterEdge }.first)
         #expect(edge.frame.minY == list.footerHeight + 8)
         #expect(edge.frame.height == 1)
@@ -232,15 +232,18 @@ struct SidebarListControllerTests {
         await window.run { list.table.numberOfRows >= 24 && window.scheduler.state == .paused }
         let scroll = try #require(list.table.enclosingScrollView)
         let clip = scroll.contentView
+        let rule = list.headerRule.frame
         let lastRow = list.table.rect(ofRow: list.table.numberOfRows - 1)
         clip.scroll(to: clip.constrainBoundsRect(clip.bounds.offsetBy(dx: 0, dy: clip.documentRect.height)).origin)
         scroll.reflectScrolledClipView(clip)
         let before = clip.bounds.maxY - lastRow.maxY
+        #expect(list.headerRule.frame == rule && !list.headerRule.isHidden && list.topEdge.isHidden)
 
         // Act
         list.footerHeight = 72
 
         // Assert
+        #expect(list.headerRule.frame == rule && !list.headerRule.isHidden && list.topEdge.isHidden)
         #expect(before > 0)
         #expect(abs(clip.bounds.maxY - lastRow.maxY - before) < 1)
         window.close()

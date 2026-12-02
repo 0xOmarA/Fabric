@@ -119,7 +119,7 @@ open class AccountReminderView: NSView {
         true
     }
 
-    /// Anchors the remedy at the dismiss control and abbreviates the sentence in its own space.
+    /// Groups the message and remedy at the leading edge and keeps dismissal at the trailing edge.
     override public func layout() {
         super.layout()
         let height = bounds.height
@@ -127,19 +127,24 @@ open class AccountReminderView: NSView {
         dismissButton.frame = CGRect(x: closeX, y: ((height - Self.dismissSide) / 2).rounded(), width: Self.dismissSide, height: Self.dismissSide)
         let bellSize = bell.fittingSize
         let linkSize = actionButton.intrinsicContentSize
-        let linkX = closeX - Self.actionClearance - linkSize.width
-        sentenceLabel.stringValue = text
-        let naturalWidth = ceil(sentenceLabel.fittingSize.width)
-        let bellX = max(Self.leadingInset, linkX - bellSize.width - 2 * Self.gap - naturalWidth)
+        let lastLinkX = closeX - Self.actionClearance - linkSize.width
+        let bellX = Self.leadingInset
         let sentenceX = bellX + bellSize.width + Self.gap
-        let room = max(0, linkX - Self.gap - sentenceX)
+        let room = max(0, lastLinkX - Self.gap - sentenceX)
         let shown = sentenceFitting(width: room)
         sentenceLabel.stringValue = shown
         sentenceLabel.toolTip = shown == text ? nil : text
         let sentenceSize = sentenceLabel.fittingSize
+        let width = min(room, ceil(sentenceSize.width))
+        let linkX = min(lastLinkX, sentenceX + width + Self.gap)
         bell.frame = CGRect(x: bellX, y: ((height - bellSize.height) / 2).rounded(), width: bellSize.width, height: bellSize.height)
-        sentenceLabel.frame = CGRect(x: sentenceX, y: ((height - sentenceSize.height) / 2).rounded(), width: room, height: sentenceSize.height)
+        sentenceLabel.frame = CGRect(x: sentenceX, y: ((height - sentenceSize.height) / 2).rounded(), width: width, height: sentenceSize.height)
         actionButton.frame = CGRect(x: linkX, y: ((height - linkSize.height) / 2).rounded(), width: linkSize.width, height: linkSize.height)
+        if userInterfaceLayoutDirection == .rightToLeft {
+            for control in [bell, sentenceLabel, actionButton, dismissButton] {
+                control.setFrameOrigin(CGPoint(x: bounds.width - control.frame.maxX, y: control.frame.minY))
+            }
+        }
     }
 
     /// The full sentence; else the short sentence, whole, when there is one and it fits; else the longest fitting prefix

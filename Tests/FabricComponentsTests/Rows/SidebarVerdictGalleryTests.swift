@@ -16,9 +16,6 @@ struct SidebarVerdictGalleryTests {
         #expect(bitmap.pixelsHigh == 2)
         #expect((bitmap.colorAt(x: 10, y: 0)?.alphaComponent ?? 0) > 0)
         #expect(SidebarFooterEdge.reserve == 9)
-        #expect(SidebarFooterEdge.initialHeight(137, section: 128...184) == 128)
-        #expect(SidebarFooterEdge.initialHeight(184, section: 128...184) == 184)
-        #expect(SidebarFooterEdge.initialHeight(110, section: nil) == 110)
     }
 
     @Test(arguments: ComponentGalleryAppearance.allCases, [true, false])

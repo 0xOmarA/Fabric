@@ -57,7 +57,7 @@ struct SidebarViewportGalleryTests {
         table.dataSource = provider
         scroll.show(table)
         scroll.scrollerStyle = .legacy
-        let viewport = layout.listFrame(endingIn: nil)
+        let viewport = layout.listFrame
         scroll.frame = viewport
         field.addSubview(scroll)
         table.reloadData()
@@ -84,7 +84,7 @@ struct SidebarViewportGalleryTests {
             heldHeight: 0, footerHeight: 37, liveListHeight: 56, noticeHeight: noticeHeight + 4)
         notice.frame = CGRect(x: 8, y: failureLayout.notice.maxY - noticeHeight, width: measure, height: noticeHeight)
         field.addSubview(notice)
-        scroll.frame = failureLayout.listFrame(endingIn: nil)
+        scroll.frame = failureLayout.listFrame
         let failure = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
         try RowsGalleryArtifact.write(failure, named: "sidebar-scope-failed-keeps-conversations", appearance: appearance)
         retry.performClick(nil)
@@ -107,7 +107,7 @@ struct SidebarViewportGalleryTests {
         #expect(scroll.scrollerStyle == .overlay && scroll.contentSize.width == size.width)
         #expect(table.selectedRow == 1 && table.numberOfRows == 4)
         #expect(status.frame == scroll.frame && heading.frame.minY > viewport.maxY)
-        #expect(layout.listFrame(endingIn: 120...176).height == 120)
+        #expect(viewport.maxY == layout.held.minY)
     }
 
     /// A plain document can scroll its choices without moving the field above the clip.

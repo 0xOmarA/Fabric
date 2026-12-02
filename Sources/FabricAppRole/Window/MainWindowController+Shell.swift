@@ -1138,6 +1138,7 @@ extension MainWindowController: MenuBarFacts {
         if !mentions, session.listView.showsUnreads {
             showUnreadsList()
         } else {
+            if unreadsList != nil { session.sidebar.showReplacement(nil) }
             showActivityFeed(mentions)
         }
         let railChanged = shell.rail.chosenTab != session.railSelection.tab

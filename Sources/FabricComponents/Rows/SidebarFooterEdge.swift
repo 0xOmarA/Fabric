@@ -36,12 +36,4 @@ package final class SidebarFooterEdge: NSView {
         super.viewDidChangeEffectiveAppearance()
         needsDisplay = true
     }
-
-    /// Leaves a section heading with its first row at the initial scroll position.
-    nonisolated package static func initialHeight(_ height: CGFloat, section: ClosedRange<CGFloat>?) -> CGFloat {
-        guard let section, section.lowerBound > 0, section.lowerBound < height, height < section.upperBound else {
-            return height
-        }
-        return section.lowerBound
-    }
 }

@@ -14,7 +14,7 @@ nonisolated package struct SidebarViewportLayout {
     package let held: CGRect
     /// The edge drawn only while the health footer is present.
     package let footerRule: CGRect
-    /// The initial span before any orphaned section heading is trimmed from the viewport.
+    /// The space available to the live list after reserving its chrome.
     package let availableListHeight: CGFloat
     /// Whether the footer's boundary has something to separate.
     package let showsFooterRule: Bool
@@ -44,9 +44,8 @@ nonisolated package struct SidebarViewportLayout {
         showsFooterRule = shown && availableListHeight > 0
     }
 
-    /// Leaves the heading and its first conversation together when the viewport is initially at the top.
-    package func listFrame(endingIn section: ClosedRange<CGFloat>?) -> CGRect {
-        let height = SidebarFooterEdge.initialHeight(availableListHeight, section: section)
-        return CGRect(x: held.minX, y: held.minY - height, width: held.width, height: height)
+    /// The scroll view fills the space between the header and footer at every scroll position.
+    package var listFrame: CGRect {
+        CGRect(x: held.minX, y: held.minY - availableListHeight, width: held.width, height: availableListHeight)
     }
 }
