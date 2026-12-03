@@ -1,5 +1,5 @@
 import AppKit
-import FabricComponents
+@testable import FabricComponents
 import Testing
 
 /// Settings' compact Roles and Banned People keep separate, measured variants of one person row.
@@ -21,7 +21,7 @@ struct AppKitSettingsPersonGalleryTests {
         let accessory = role ? badge : nil
         let width: CGFloat = 340
         let height: CGFloat = role ? 36 : 52
-        AppKitSettingsPersonLayout.install(in: row, variant: variant, portrait: image, words: words, accessory: accessory, inset: 20)
+        AppKitSettingsPersonLayout.install(in: row, variant: variant, portrait: image, words: words, accessory: accessory)
         row.widthAnchor.constraint(equalToConstant: width).isActive = true
 
         // Act

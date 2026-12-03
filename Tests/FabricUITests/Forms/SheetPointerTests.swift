@@ -191,7 +191,9 @@ struct SheetPointerTests {
             ], target: nil, readOnly: false)
         card.frame = CGRect(x: 0, y: 0, width: 480, height: 200)
         let window = Self.window(holding: card)
-        let rows = Self.descendants(of: card).compactMap { $0 as? RoomSettingsRowView }
+        let rows = Self.descendants(of: card).filter {
+            $0.accessibilityRole() == .group && ["Name, design", "Topic, Weekly"].contains($0.accessibilityLabel() ?? "")
+        }
         let links = Self.descendants(of: card).compactMap { $0 as? LinkButton }
         let pointer = PointerPath(window: window, order: order)
         let appearance = DesignAppearance(card.effectiveAppearance)

@@ -11,7 +11,7 @@ package enum AppKitSettingsValueLayout {
     private static let gap: CGFloat = 12
 
     /// Mounts a title and an optional value or action without changing their baseline or pitch.
-    package static func install(in row: NSView, title: NSView, trailing: NSView?) {
+    static func install(in row: NSView, title: NSView, trailing: NSView?) {
         let interior = SurfaceInterior.settingsValue.installGuide(in: row)
         row.addSubview(title)
         NSLayoutConstraint.activate([

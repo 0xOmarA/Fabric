@@ -1,5 +1,5 @@
 import AppKit
-import FabricComponents
+@testable import FabricComponents
 import Testing
 
 /// A policy value, including a mixed value, keeps the same compact geometry under the Permissions heading.

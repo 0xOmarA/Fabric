@@ -2292,7 +2292,7 @@
     "owners": [
       "Sources/FabricComponents/Forms/RoomSettingsRowView.swift"
     ],
-    "call": "\\bRoomSettingsRowView\\s*\\(",
+    "call": "\\bRoomSettingsRowContent\\b",
     "bypass": "\\bclass\\s+\\w*(?:RoomSettingsRowView|SettingsRowView)\\w*\\s*:"
   },
   {
@@ -2472,7 +2472,7 @@
     "owners": [
       "Sources/FabricComponents/Forms/AppKitSettingsPersonLayout.swift"
     ],
-    "call": "\\bAppKitSettingsPersonLayout\\.install\\s*\\(",
+    "call": "\\bAppKitSettingsPersonLayout\\.(?:roleBadge|Variant)\\b",
     "bypass": "\\benum\\s+\\w*AppKitSettingsPersonLayout\\b"
   },
   {

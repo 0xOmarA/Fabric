@@ -73,39 +73,33 @@ package struct SettingsPersonRow {
     }
 }
 
-/// A person row of a Settings card: one element for VoiceOver reading the row, with its button as a named action, and a
-/// right-click menu holding that action; both press the row's button, so each way runs the one handler the button has.
-package final class SettingsPersonRowView: NSView {
-    /// The trailing button, when the row has one.
-    package let button: FormButton?
-    /// The person's user ID.
-    package let user: String
+/// The native member exposed for accessibility and moderation actions.
+package typealias SettingsPersonRowView = RoomSettingsMemberView
 
-    /// A row showing `row`, its button sending to `target`.
-    init(row: SettingsPersonRow, target: AnyObject?) {
-        button = row.button.map { FormKit.button($0.title, style: .outlined) }
-        user = row.user
-        super.init(frame: .zero)
-        translatesAutoresizingMaskIntoConstraints = false
-        let variant: AppKitSettingsPersonLayout.Variant = row.role == nil ? .moderation : .role
+/// Resolves a member's live picture, descriptive text and available actions for the card.
+extension SettingsPersonRow {
+    /// Supplies the member's content to the same card that measures ordinary settings.
+    @MainActor fileprivate func entry(target: AnyObject?) -> RoomSettingsCardLayout.Entry {
+        let button = self.button.map { FormKit.button($0.title, style: .outlined) }
+        let variant: AppKitSettingsPersonLayout.Variant = role == nil ? .moderation : .role
         let avatar = AvatarView(side: variant.portraitSide, surface: .card)
         avatar.translatesAutoresizingMaskIntoConstraints = false
-        if let user = try? UserId(row.user) {
-            avatar.show(person: user, in: row.room, from: row.avatars)
+        if let user = try? UserId(self.user) {
+            avatar.show(person: user, in: room, from: avatars)
         }
         let name = FormKit.label(
-            row.name.revealForDisplay(), font: FabricFont.font(size: variant.titleSize, weight: .semibold, design: .standard), ink: .bodyText)
-        let lines = row.lines.map { line in
+            self.name.revealForDisplay(), font: FabricFont.font(size: variant.titleSize, weight: .semibold, design: .standard), ink: .bodyText)
+        let lines = self.lines.map { line in
             PersonDetailLine(line, font: FabricFont.font(size: variant.detailSize, weight: .regular, design: .standard), lines: variant.detailLines)
         }
         let text = FormKit.column([name] + lines, spacing: variant.detailGap)
-        if let button, let action = row.button?.action {
+        if let button, let action = self.button?.action {
             button.target = target
             button.action = action
             // The button acts on the room for others to see, and refuses a click that only brings Fabric forward.
             button.refusesFirstClick = true
         }
-        let badge = row.role.map { role in
+        let badge = role.map { role in
             let font = FabricFont.font(size: AppKitSettingsPersonLayout.roleFontSize, weight: .semibold, design: .standard)
             return AppKitSettingsPersonLayout.roleBadge(role, font: font) { native in
                 let appearance = DesignAppearance(native)
@@ -113,54 +107,17 @@ package final class SettingsPersonRowView: NSView {
                     fill: FabricColor.resolved(.rowHover, in: appearance).color, ink: FabricColor.resolved(.metaText, in: appearance).color)
             }
         }
-        let status = row.progress.map { sentence in
+        let status = progress.map { sentence in
             let words = FormKit.label(sentence, font: FormKit.metaFont, ink: .metaText)
             return AppKitFormLayout.submissionProgress(indicator: SlackSpinnerView(), sentence: words)
         }
-        let accessories: [NSView?] = [button, badge, status]
-        let accessory = AppKitSettingsPersonLayout.accessoryGroup(accessories.compactMap { $0 })
-        AppKitSettingsPersonLayout.install(in: self, variant: variant, portrait: avatar, words: text, accessory: accessory, inset: DetailsMetrics.rowInset)
         badge?.hideTreeFromVoiceOver()
         status?.hideTreeFromVoiceOver()
         avatar.hideFromVoiceOver()
         text.hideTreeFromVoiceOver()
-        if row.role != nil {
-            toolTip = row.user
-        }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
-        setAccessibilityLabel([row.spoken, row.progress].compactMap { $0 }.joined(separator: ", "))
-    }
-
-    /// Rows are never decoded from archives.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The row's button as a named action (Unban), through the getter: an outside client (VoiceOver) gets a view's actions
-    /// from the getter, not from a list set on it.
-    override package func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
-        guard let button else {
-            return nil
-        }
-        return [
-            NSAccessibilityCustomAction(name: button.title) { [weak button] in
-                button?.performClick(nil)
-                return button != nil
-            }
-        ]
-    }
-
-    /// A right-click on the row: a menu holding the row's button's action, which presses the button; none without one.
-    override package func menu(for event: NSEvent) -> NSMenu? {
-        guard let button else {
-            return nil
-        }
-        let menu = NSMenu()
-        let item = NSMenuItem(title: button.title, action: #selector(NSButton.performClick(_:)), keyEquivalent: "")
-        item.target = button
-        menu.addItem(item)
-        return menu
+        return .person(
+            user: user, variant: variant, portrait: avatar, words: text, button: button, badge: badge, status: status,
+            spoken: [spoken, progress].compactMap { $0 }.joined(separator: ", "))
     }
 }
 
@@ -171,24 +128,17 @@ package final class SettingsCardView: FormSurfaceView {
     /// The card holding `rows`, sending its controls' actions to `target`, read-only or not.
     package init(rows: [SettingsRow], target: AnyObject?, readOnly: Bool) {
         super.init(fill: .cardBackground, edge: .hairline, radius: DetailsMetrics.cardRadius)
-        let views = rows.map { Self.view(of: $0, target: target) }
+        let entries = rows.map { Self.entry(of: $0, target: target) }
         let note = readOnly ? FormKit.label(FormsCopy.onlyAdmins, font: DetailsType.meta, ink: .metaText) : nil
-        RoomSettingsCardLayout.install(
-            in: self, rows: views, note: note, separator: { HairlineView() },
-            edge: DetailsMetrics.cardLine, metrics: Self.metrics
-        )
+        RoomSettingsCardLayout.install(in: self, rows: entries, note: note) { native, state in
+            ContentButtonLook.fill(of: .plain, in: ContentButtonState(state), appearance: DesignAppearance(native))
+        }
     }
 
     /// Cards are never decoded from archives.
     package required init?(coder: NSCoder) {
         nil
     }
-
-    /// The room Details measurements shared by the Settings cards.
-    private static let metrics = RoomSettingsRowMetrics(
-        row: DetailsMetrics.row, line: DetailsMetrics.rowLine, labelMinimum: DetailsMetrics.labelRowMinimum,
-        inset: DetailsMetrics.rowInset, padding: DetailsMetrics.labelRowPadding
-    )
 
     /// `label` on Slack's line pitch for its font (`DetailsType.pitch(of:)`): 22 pt lines for 15 pt text, 18 pt for 13 pt,
     /// as Slack wraps a setting's sentence.
@@ -200,7 +150,7 @@ package final class SettingsCardView: FormSurfaceView {
     }
 
     /// Projects the current room settings into rows and attaches the actions allowed by the caller.
-    private static func view(of row: SettingsRow, target: AnyObject?) -> NSView {
+    private static func entry(of row: SettingsRow, target: AnyObject?) -> RoomSettingsCardLayout.Entry {
         let content: RoomSettingsRowContent
         var linkButton: LinkButton?
         switch row {
@@ -255,8 +205,7 @@ package final class SettingsCardView: FormSurfaceView {
             box.isEnabled = action != nil
             box.setAccessibilityHelp(line)
             content = .toggle(
-                title: name, sentence: sentence, checkbox: box, markInset: DetailsCheckbox.headingTextInset,
-                sentenceIndent: DetailsCheckbox.sentenceIndent, capCentre: DetailsType.capCentreAboveBaseline(for: DetailsType.row)
+                title: name, sentence: sentence, checkbox: box, capCentre: DetailsType.capCentreAboveBaseline(for: DetailsType.row)
             )
         case .action(let symbol, let title, let action):
             let button = LinkButton(title: title, size: LinkButtonPresentation.settingsActionSize, ink: .bodyText)
@@ -266,7 +215,7 @@ package final class SettingsCardView: FormSurfaceView {
             content = .action(button: button, glyph: glyph)
             linkButton = button
         case .person(let person):
-            return SettingsPersonRowView(row: person, target: target)
+            return person.entry(target: target)
         case .note(let text):
             content = .note(FormKit.label(
                 text, font: FabricFont.font(size: RoomSettingsCardLayout.noteSize, weight: .regular, design: .standard),
@@ -275,19 +224,14 @@ package final class SettingsCardView: FormSurfaceView {
         case .status(let status):
             content = .status(status)
         }
-        let view = RoomSettingsRowView(content, metrics: metrics) { native, state in
-            ContentButtonLook.fill(of: .plain, in: ContentButtonState(state), appearance: DesignAppearance(native))
-        }
-        if case .toggle = content { view.hideFromVoiceOver() }
-        linkButton?.onLook = { [weak view] state in view?.show(state) }
-        return view
+        return .setting(content)
     }
 }
 
 /// A text link drawn as Slack's "Edit": 13 pt Bold in `link`, no bezel; an action row's words in another ink. It shows
 /// the pointing hand where a click reaches it (`PointerHand`) and tells its row its hover (`PointerHover`, only where a
 /// click would reach it) and press, which the row shows as its tint (`onLook`).
-package final class LinkButton: NSButton, PointerHoverable {
+package final class LinkButton: NSButton, PointerHoverable, RoomSettingsRowAction {
     /// Whether the link changes the room for other people at once (Unblock), so a click that only brings Fabric forward
     /// does not press it (`FirstClick.swift`); a link that opens a question or a sheet takes that click.
     package var refusesFirstClick = false

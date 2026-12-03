@@ -1,26 +1,10 @@
 package import AppKit
 
-/// The geometry of a room's Settings cards, supplied by the shared details tokens.
-package struct RoomSettingsRowMetrics {
-    /// A compact row's height.
-    package let row: CGFloat
-    /// The title and value line pitch.
-    package let line: CGFloat
-    /// The minimum height of the title followed by its value.
-    package let labelMinimum: CGFloat
-    /// The leading and trailing card insets.
-    package let inset: CGFloat
-    /// The top and bottom text insets.
-    package let padding: CGFloat
-
-    /// Uses the dimensions of the enclosing room details card.
-    package init(row: CGFloat, line: CGFloat, labelMinimum: CGFloat, inset: CGFloat, padding: CGFloat) {
-        self.row = row
-        self.line = line
-        self.labelMinimum = labelMinimum
-        self.inset = inset
-        self.padding = padding
-    }
+/// A native link publishes its hover and press to the renderer that owns the row's background.
+@MainActor
+package protocol RoomSettingsRowAction: AnyObject {
+    /// Receives the current link state.
+    var onLook: (ButtonFaceState) -> Void { get set }
 }
 
 /// The visual arrangement of a room setting, with native controls supplied by its host.
@@ -32,7 +16,7 @@ package enum RoomSettingsRowContent {
     /// A standalone heading and its optional action.
     case heading(title: NSView, action: NSButton?)
     /// A label and checkbox whose explanation names the change.
-    case toggle(title: NSView, sentence: NSView, checkbox: NSButton, markInset: CGFloat, sentenceIndent: CGFloat, capCentre: CGFloat)
+    case toggle(title: NSView, sentence: NSView, checkbox: NSButton, capCentre: CGFloat)
     /// One action with an optional leading symbol.
     case action(button: NSButton, glyph: NSView?)
     /// A wrapped informational sentence.
@@ -42,35 +26,24 @@ package enum RoomSettingsRowContent {
 }
 
 /// A room's Settings row and the appearance it shares with its action.
-package final class RoomSettingsRowView: NSView {
-    /// The trailing Edit or Copy action's space from the value.
-    private static let actionGap: CGFloat = 12
-    /// The toggle sentence's lower inset.
-    private static let toggleBottom: CGFloat = 20
-    /// The symbol's centre in an action row.
-    private static let glyphCentre: CGFloat = 10.5
-    /// The action label's offset after its symbol.
-    private static let glyphLead: CGFloat = 33
-
+final class RoomSettingsRowView: NSView {
     /// The row's current resting, hovered or held state.
     private var face = ButtonFaceState.rest
     /// The corresponding shared card roles.
     private let tint: (NSAppearance, ButtonFaceState) -> NSColor?
-    /// The geometry supplied by the details placement.
-    private let metrics: RoomSettingsRowMetrics
 
     /// Installs a setting's label, value and action in the appropriate layout.
-    package init(
-        _ content: RoomSettingsRowContent, metrics: RoomSettingsRowMetrics,
+    init(
+        _ content: RoomSettingsRowContent,
         tint: @escaping (NSAppearance, ButtonFaceState) -> NSColor?
     ) {
-        self.metrics = metrics
         self.tint = tint
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         switch content {
         case .value(let title, let value, let help, let action, let summary):
             installValue(title: title, value: value, help: help, action: action)
+            observe(action)
             setAccessibilityElement(true)
             setAccessibilityRole(.group)
             setAccessibilityLabel(summary)
@@ -84,26 +57,29 @@ package final class RoomSettingsRowView: NSView {
             toolTip = help
         case .heading(let title, let action):
             AppKitSettingsValueLayout.install(in: self, title: title, trailing: action)
-        case .toggle(let title, let sentence, let checkbox, let markInset, let sentenceIndent, let capCentre):
-            installToggle(title: title, sentence: sentence, checkbox: checkbox, markInset: markInset, sentenceIndent: sentenceIndent, capCentre: capCentre)
+            observe(action)
+        case .toggle(let title, let sentence, let checkbox, let capCentre):
+            installToggle(title: title, sentence: sentence, checkbox: checkbox, capCentre: capCentre)
+            setAccessibilityElement(false)
         case .action(let button, let glyph):
             installAction(button, glyph: glyph)
-        case .note(let words):
+            observe(button)
+        case .note(let words), .status(let words):
             installNote(words)
-        case .status(let words):
-            installNote(words)
-            NSLayoutConstraint.activate([
-                words.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: metrics.padding / 2),
-                words.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -metrics.padding / 2),
-            ])
         }
     }
 
     /// Rows are built from the current room's display data.
-    package required init?(coder: NSCoder) { nil }
+    required init?(coder: NSCoder) { nil }
+
+    /// The button retains its native tracking while the renderer owns the row tint.
+    private func observe(_ button: NSButton?) {
+        guard let source = button as? any RoomSettingsRowAction else { return }
+        source.onLook = { [weak self] state in self?.show(state) }
+    }
 
     /// Reports the visual state of the native row action.
-    package func show(_ look: ButtonFaceState) {
+    private func show(_ look: ButtonFaceState) {
         guard face != look else { return }
         face = look
         wantsLayer = true
@@ -111,7 +87,7 @@ package final class RoomSettingsRowView: NSView {
     }
 
     /// Re-resolves the current action tint in the new appearance.
-    override package func viewDidChangeEffectiveAppearance() {
+    override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         if face != .rest {
             applyTint()
@@ -130,7 +106,7 @@ package final class RoomSettingsRowView: NSView {
         content.translatesAutoresizingMaskIntoConstraints = false
         line.addSubview(content)
         NSLayoutConstraint.activate([
-            line.heightAnchor.constraint(greaterThanOrEqualToConstant: metrics.line),
+            line.heightAnchor.constraint(greaterThanOrEqualToConstant: DetailsRowMetrics.rowLine),
             content.leadingAnchor.constraint(equalTo: line.leadingAnchor),
             content.trailingAnchor.constraint(equalTo: line.trailingAnchor),
             content.centerYAnchor.constraint(equalTo: line.centerYAnchor),
@@ -141,24 +117,29 @@ package final class RoomSettingsRowView: NSView {
 
     /// Wraps the value and help under their title with an independent trailing action.
     private func installValue(title: NSView, value: NSView, help: NSView?, action: NSButton?) {
+        let guide = SurfaceInterior.roomSetting.installGuide(in: self)
         let text = AppKitFormLayout.column([line(title), line(value)] + [help].compactMap { $0 }, spacing: 0)
         addSubview(text)
         Self.hideDuplicatedText(text)
+        let preferredTop = text.topAnchor.constraint(equalTo: guide.topAnchor)
+        preferredTop.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(greaterThanOrEqualToConstant: metrics.labelMinimum),
-            text.leadingAnchor.constraint(equalTo: leadingAnchor, constant: metrics.inset),
-            text.topAnchor.constraint(equalTo: topAnchor, constant: metrics.padding),
-            text.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -metrics.padding),
+            text.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
+            text.topAnchor.constraint(greaterThanOrEqualTo: guide.topAnchor),
+            text.bottomAnchor.constraint(lessThanOrEqualTo: guide.bottomAnchor),
+            preferredTop,
         ])
         if let action {
             addSubview(action)
             NSLayoutConstraint.activate([
-                action.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -metrics.inset),
+                action.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
+                action.topAnchor.constraint(greaterThanOrEqualTo: guide.topAnchor),
+                action.bottomAnchor.constraint(lessThanOrEqualTo: guide.bottomAnchor),
                 action.centerYAnchor.constraint(equalTo: title.centerYAnchor),
-                text.trailingAnchor.constraint(lessThanOrEqualTo: action.leadingAnchor, constant: -Self.actionGap),
+                text.trailingAnchor.constraint(lessThanOrEqualTo: action.leadingAnchor, constant: -DetailsRowMetrics.trailingGap),
             ])
         } else {
-            text.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -metrics.inset).isActive = true
+            text.trailingAnchor.constraint(lessThanOrEqualTo: guide.trailingAnchor).isActive = true
         }
     }
 
@@ -171,59 +152,75 @@ package final class RoomSettingsRowView: NSView {
 
     /// Aligns the checkbox with the first line of its explanatory sentence.
     private func installToggle(
-        title: NSView, sentence: NSView, checkbox: NSButton, markInset: CGFloat, sentenceIndent: CGFloat, capCentre: CGFloat
+        title: NSView, sentence: NSView, checkbox: NSButton, capCentre: CGFloat
     ) {
         let titleLine = line(title)
         let firstLine = line(sentence)
         [titleLine, checkbox, firstLine].forEach(addSubview)
         let side = ChoiceMarkVariant.details.side
         NSLayoutConstraint.activate([
-            titleLine.leadingAnchor.constraint(equalTo: leadingAnchor, constant: metrics.inset),
-            titleLine.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -metrics.inset),
-            titleLine.topAnchor.constraint(equalTo: topAnchor, constant: metrics.padding),
-            checkbox.leadingAnchor.constraint(equalTo: titleLine.leadingAnchor, constant: markInset),
+            titleLine.leadingAnchor.constraint(equalTo: leadingAnchor, constant: DetailsRowMetrics.rowInset),
+            titleLine.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -DetailsRowMetrics.rowInset),
+            titleLine.topAnchor.constraint(equalTo: topAnchor, constant: DetailsRowMetrics.labelRowPadding),
+            checkbox.leadingAnchor.constraint(equalTo: titleLine.leadingAnchor, constant: DetailsChoiceMetrics.headingTextInset),
             checkbox.widthAnchor.constraint(equalToConstant: side),
             checkbox.heightAnchor.constraint(equalToConstant: side),
             checkbox.centerYAnchor.constraint(equalTo: sentence.firstBaselineAnchor, constant: -capCentre),
-            firstLine.leadingAnchor.constraint(equalTo: checkbox.leadingAnchor, constant: sentenceIndent),
-            firstLine.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -metrics.inset),
+            firstLine.leadingAnchor.constraint(equalTo: checkbox.leadingAnchor, constant: DetailsChoiceMetrics.sentenceIndent),
+            firstLine.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -DetailsRowMetrics.rowInset),
             firstLine.topAnchor.constraint(equalTo: titleLine.bottomAnchor),
-            firstLine.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Self.toggleBottom),
+            firstLine.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -DetailsRowMetrics.checkboxFoot),
         ])
     }
 
     /// Places a room action beside its optional glyph.
     private func installAction(_ button: NSButton, glyph: NSView?) {
+        let guide = SurfaceInterior.roomEntry.installGuide(in: self)
         addSubview(button)
         if let glyph {
             addSubview(glyph)
             NSLayoutConstraint.activate([
-                glyph.centerXAnchor.constraint(equalTo: leadingAnchor, constant: metrics.inset + Self.glyphCentre),
-                glyph.centerYAnchor.constraint(equalTo: centerYAnchor),
+                glyph.centerXAnchor.constraint(equalTo: guide.leadingAnchor, constant: DetailsRowMetrics.symbolCentre),
+                glyph.centerYAnchor.constraint(equalTo: guide.centerYAnchor),
+                glyph.topAnchor.constraint(greaterThanOrEqualTo: guide.topAnchor),
+                glyph.bottomAnchor.constraint(lessThanOrEqualTo: guide.bottomAnchor),
             ])
         }
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: metrics.row),
-            button.leadingAnchor.constraint(equalTo: leadingAnchor, constant: metrics.inset + (glyph == nil ? 0 : Self.glyphLead)),
-            button.centerYAnchor.constraint(equalTo: centerYAnchor),
+            button.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: glyph == nil ? 0 : DetailsRowMetrics.symbolText),
+            button.trailingAnchor.constraint(lessThanOrEqualTo: guide.trailingAnchor),
+            button.centerYAnchor.constraint(equalTo: guide.centerYAnchor),
+            button.topAnchor.constraint(greaterThanOrEqualTo: guide.topAnchor),
+            button.bottomAnchor.constraint(lessThanOrEqualTo: guide.bottomAnchor),
         ])
     }
 
-    /// Keeps a stand-alone explanation at least one compact row tall.
+    /// The longest line of feedback and its action participate in the card's fitted height.
     private func installNote(_ words: NSView) {
+        let guide = SurfaceInterior.roomEntry.installGuide(in: self)
         words.translatesAutoresizingMaskIntoConstraints = false
         addSubview(words)
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(greaterThanOrEqualToConstant: metrics.row),
-            words.leadingAnchor.constraint(equalTo: leadingAnchor, constant: metrics.inset),
-            words.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -metrics.inset),
-            words.centerYAnchor.constraint(equalTo: centerYAnchor),
+            words.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
+            words.trailingAnchor.constraint(lessThanOrEqualTo: guide.trailingAnchor),
+            words.centerYAnchor.constraint(equalTo: guide.centerYAnchor),
+            words.topAnchor.constraint(greaterThanOrEqualTo: guide.topAnchor),
+            words.bottomAnchor.constraint(lessThanOrEqualTo: guide.bottomAnchor),
         ])
     }
 }
 
 /// The arrangement of the Room Settings cards, including their separators and read-only note.
 package enum RoomSettingsCardLayout {
+    /// Content of a card entry. Native row views are constructed inside the card.
+    package enum Entry {
+        /// A setting, explanation or action.
+        case setting(RoomSettingsRowContent)
+        /// A member's identity and independently actionable control.
+        case person(user: String, variant: AppKitSettingsPersonLayout.Variant, portrait: NSView, words: NSView,
+                    button: NSButton?, badge: NSView?, status: NSView?, spoken: String)
+    }
+
     /// The marker offset before a room's value.
     package static let valueMarkGap: CGFloat = 5
     /// The leading mark beside a full-width action.
@@ -240,16 +237,27 @@ package enum RoomSettingsCardLayout {
 
     /// Aligns the rows and their divider within one rounded card.
     package static func install(
-        in card: AppKitFormSurface, rows: [NSView], note: NSView?, separator: () -> NSView,
-        edge: CGFloat, metrics: RoomSettingsRowMetrics
+        in card: AppKitFormSurface, rows: [Entry], note: NSView?,
+        tint: @escaping (NSAppearance, ButtonFaceState) -> NSColor?
     ) {
         card.layer?.masksToBounds = true
         let content = AppKitFormLayout.column([], spacing: 0)
         for (index, row) in rows.enumerated() {
             if index > 0 {
-                content.addArrangedSubview(separator())
+                let separator = AppKitFormSurface(radius: 0) { [weak card] appearance in
+                    (card?.colours(appearance).edge, nil, nil)
+                }
+                separator.heightAnchor.constraint(equalToConstant: DetailsSectionMetrics.rule).isActive = true
+                content.addArrangedSubview(separator)
             }
-            content.addArrangedSubview(row)
+            switch row {
+            case .setting(let setting):
+                content.addArrangedSubview(RoomSettingsRowView(setting, tint: tint))
+            case .person(let user, let variant, let portrait, let words, let button, let badge, let status, let spoken):
+                content.addArrangedSubview(RoomSettingsMemberView(
+                    user: user, variant: variant, portrait: portrait, words: words,
+                    button: button, badge: badge, status: status, spoken: spoken))
+            }
         }
         if let note {
             let holder = NSView()
@@ -257,10 +265,10 @@ package enum RoomSettingsCardLayout {
             note.translatesAutoresizingMaskIntoConstraints = false
             holder.addSubview(note)
             NSLayoutConstraint.activate([
-                note.leadingAnchor.constraint(equalTo: holder.leadingAnchor, constant: metrics.inset),
-                note.trailingAnchor.constraint(lessThanOrEqualTo: holder.trailingAnchor, constant: -metrics.inset),
+                note.leadingAnchor.constraint(equalTo: holder.leadingAnchor, constant: DetailsRowMetrics.rowInset),
+                note.trailingAnchor.constraint(lessThanOrEqualTo: holder.trailingAnchor, constant: -DetailsRowMetrics.rowInset),
                 note.topAnchor.constraint(equalTo: holder.topAnchor),
-                note.bottomAnchor.constraint(equalTo: holder.bottomAnchor, constant: -metrics.padding),
+                note.bottomAnchor.constraint(equalTo: holder.bottomAnchor, constant: -DetailsRowMetrics.labelRowPadding),
             ])
             content.addArrangedSubview(holder)
         }
@@ -269,8 +277,8 @@ package enum RoomSettingsCardLayout {
         NSLayoutConstraint.activate([
             content.leadingAnchor.constraint(equalTo: card.leadingAnchor),
             content.trailingAnchor.constraint(equalTo: card.trailingAnchor),
-            content.topAnchor.constraint(equalTo: card.topAnchor, constant: edge),
-            content.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -edge),
+            content.topAnchor.constraint(equalTo: card.topAnchor, constant: card.edgeWidth),
+            content.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -card.edgeWidth),
         ])
         card.setAccessibilityElement(true)
         card.setAccessibilityRole(.group)

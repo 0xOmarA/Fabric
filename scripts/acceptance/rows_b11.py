@@ -27,6 +27,7 @@ import json
 import os
 import secrets
 import struct
+import time
 import urllib.request
 import zlib
 from pathlib import Path
@@ -226,6 +227,62 @@ def group_with(app: App, *words: str) -> Optional[dict]:
                  and all(w in n.get("description", "") for w in words)), None)
 
 
+def capture_settings_row(t: Row, app: App, find_row: Callable[[], Optional[dict]], name: str) -> None:
+    """Capture the real card in its scrolled sheet, at the current and minimum window widths."""
+    if not os.getenv("FABRIC_ACTIVITY_E2E_DIR") or t.driver != backends.OUTSIDE:
+        return
+    from rows_activity_inbox import capture
+
+    def capture_at_size(width: int, height: int, filename: str) -> None:
+        last_layout = None
+        stable_since = 0.0
+
+        def settled():
+            nonlocal last_layout, stable_since
+            bounds = app.find(role="AXWindow")["frame"]
+            if tuple(bounds[2:]) != (width, height):
+                return False
+            layout = visible_layout()
+            if not layout or layout != last_layout:
+                last_layout = layout
+                stable_since = time.monotonic()
+                return False
+            return time.monotonic() - stable_since >= 0.4
+
+        t.wait(f"{filename} settles inside its viewport at {width} by {height}", settled, 15, interval=0.2)
+        capture(app, filename)
+        path = Path(os.environ["FABRIC_ACTIVITY_E2E_DIR"]) / (filename + ".png")
+        with path.open("rb") as bitmap:
+            bitmap.seek(16)
+            pixels_wide, pixels_high = struct.unpack(">II", bitmap.read(8))
+        t.check(pixels_wide * height == pixels_high * width and visible_layout() == last_layout,
+                f"{filename} records the visible row in the settled {width} by {height} window")
+
+    def visible_layout():
+        target = find_row()
+        if not target:
+            return False
+        area = next((n for n in reversed(app.tree(32)) if n["role"] == "AXScrollArea"
+                     and target["path"].startswith(n["path"] + "/")), None)
+        if not area:
+            return False
+        _, top, _, height = area["frame"]
+        _, y, _, h = target["frame"]
+        if top <= y and y + h <= top + height:
+            return tuple(area["frame"]), tuple(target["frame"])
+        app.scroll(f"path={area['path']}", by=round(y + h / 2 - top - height / 2))
+        return False
+
+    window = app.find(role="AXWindow")
+    width, height = window["frame"][2:]
+    capture_at_size(width, height, name)
+    try:
+        app.resize(472, 600)
+        capture_at_size(472, 600, name + "-minimum")
+    finally:
+        app.resize(width, height)
+
+
 def button_in(app: App, group: dict, words: str) -> Optional[dict]:
     """The button named `words` inside `group`."""
     return next((n for n in app.tree() if n["path"].startswith(group["path"] + "/") and n["role"] == "AXButton"
@@ -305,7 +362,9 @@ def run_b11(t: Row) -> None:
     chosen = t.folder / "room-photo-source" / "room-photo.png"
     chosen.parent.mkdir(exist_ok=True)
     chosen.write_bytes(png(96))
-    app = t.launch(agent=False, extra_env=t.choose_files(chosen))
+    appearance = os.getenv("FABRIC_EXTREME_THEME")
+    arguments = {"light": ["-NSRequiresAquaSystemAppearance", "YES"], "dark": ["-AppleInterfaceStyle", "Dark"]}
+    app = t.launch(agent=False, extra_env=t.choose_files(chosen), arguments=arguments.get(appearance))
     steps.sign_in(t, app, server, alice)
     failures: List[str] = []
 
@@ -483,20 +542,7 @@ def run_b11(t: Row) -> None:
         current = levels_of(bob, room).get("invite", 0)
         target, words = (50, "Moderators and admins") if current != 50 else (100, "Admins only")
         edit = app.wait_for("Edit Permissions in the room settings", 20, role="AXButton", exact="Edit Permissions…")
-        if os.getenv("FABRIC_ACTIVITY_E2E_DIR") and t.driver == backends.OUTSIDE:
-            from rows_activity_inbox import capture
-            def permission_visible():
-                nodes = app.tree(32)
-                button = next(n for n in nodes if n["path"] == edit["path"])
-                area = next(n for n in reversed(nodes) if n["role"] == "AXScrollArea" and button["path"].startswith(n["path"] + "/"))
-                _, start, _, height = area["frame"]
-                _, y, _, h = button["frame"]
-                if start <= y and y + h <= start + height:
-                    return True
-                app.scroll(f"path={area['path']}", by=round(y - start - height * 0.7))
-                return False
-            t.wait("the Permissions overview and its Edit action scroll into view", permission_visible, 10, interval=0.3)
-            capture(app, "room-settings-permissions")
+        capture_settings_row(t, app, lambda: app.find(role="AXButton", exact="Edit Permissions…"), "room-settings-permissions")
         t.note(f"the Permissions card reads “{setting_value(app, label)}” for {label} (the server's invite level is "
                f"{current})")
         app.press(f"path={edit['path']}")
@@ -530,6 +576,7 @@ def run_b11(t: Row) -> None:
                lambda: levels_of(bob, room).get("users", {}).get(carol.user_id) == 50, 20)
         row = t.wait(f"the Roles card to list {carol.user_id} as Moderator",
                      lambda: group_with(app, carol.user_id, "Moderator"), 20)
+        capture_settings_row(t, app, lambda: group_with(app, carol.user_id, "Moderator"), "room-settings-moderator")
         t.note(f"Make Someone a Moderator or Admin…, {carol.user_id}, Moderator: the server gives her 50 and the "
                f"Roles card reads “{row['description']}”")
         # The role row is one element; its Change is the row's named action, as VoiceOver reaches it (SettingsPersonRowView).
@@ -594,9 +641,12 @@ def run_b11(t: Row) -> None:
                      and "dave" in n.get("description", "").lower()), None)
 
     def app_unban() -> None:
-        alice.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/ban", {"user_id": dave.user_id, "reason": "B11"})
+        reason = "The moderators reviewed the repeated invitations and asked this member to use the support room before returning."
+        alice.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/ban", {"user_id": dave.user_id, "reason": reason})
         t.wait(f"the server to hold {dave.user_id} banned", lambda: bob.membership(room, dave.user_id) == "ban", 15)
         row = t.wait(f"Banned People to list {dave.user_id} with its VoiceOver action Unban", banned_row, 30)
+        t.check(reason in row["description"], "the banned member and the whole moderation reason share one accessible row")
+        capture_settings_row(t, app, banned_row, "room-settings-banned")
         button = app.wait_for("the row's accessible Unban button", 10, role="AXButton", exact="Unban", within=row["path"])
         t.note(f"the banned row reads “{row.get('description')}” and offers an Unban button")
         app.press(f"path={button['path']}")

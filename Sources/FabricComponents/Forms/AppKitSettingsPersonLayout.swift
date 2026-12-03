@@ -4,7 +4,7 @@ package import AppKit
 @MainActor
 package enum AppKitSettingsPersonLayout {
     /// Appearance of a member in a Settings section.
-    package enum Variant: Equatable {
+    nonisolated package enum Variant: Equatable {
         /// Banned People shows the reason and attribution below a member.
         case moderation
         /// Roles shows a compact member and permission pill.
@@ -30,13 +30,11 @@ package enum AppKitSettingsPersonLayout {
 
     /// The space from the portrait and from any trailing controls to the words.
     private static let textClearance: CGFloat = 12
-    /// The shortest clearance above a wrapping moderation caption.
-    private static let topInset: CGFloat = 8
     /// Gap between a role's Edit action and its badge.
     private static let accessoryGap: CGFloat = 8
 
     /// Fits one or more trailing controls into the same reserved column.
-    package static func accessoryGroup(_ views: [NSView]) -> NSView? {
+    static func accessoryGroup(_ views: [NSView]) -> NSView? {
         guard let first = views.first else { return nil }
         guard views.count > 1 else { return first }
         let group = NSStackView(views: views)
@@ -48,30 +46,33 @@ package enum AppKitSettingsPersonLayout {
     }
 
     /// Installs the current row without changing its picture or action when the enclosing card narrows.
-    package static func install(
-        in row: NSView, variant: Variant, portrait: NSView, words: NSView, accessory: NSView?, inset: CGFloat
-    ) {
+    static func install(in row: NSView, variant: Variant, portrait: NSView, words: NSView, accessory: NSView?) {
+        let guide = SurfaceInterior.roomPerson(variant).installGuide(in: row)
         row.addSubview(portrait)
         row.addSubview(words)
         NSLayoutConstraint.activate([
-            row.heightAnchor.constraint(greaterThanOrEqualToConstant: variant.pitch),
             portrait.widthAnchor.constraint(equalToConstant: variant.portraitSide),
             portrait.heightAnchor.constraint(equalToConstant: variant.portraitSide),
-            portrait.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: inset),
-            portrait.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+            portrait.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
+            portrait.centerYAnchor.constraint(equalTo: guide.centerYAnchor),
+            portrait.topAnchor.constraint(greaterThanOrEqualTo: guide.topAnchor),
+            portrait.bottomAnchor.constraint(lessThanOrEqualTo: guide.bottomAnchor),
             words.leadingAnchor.constraint(equalTo: portrait.trailingAnchor, constant: textClearance),
-            words.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            words.topAnchor.constraint(greaterThanOrEqualTo: row.topAnchor, constant: topInset),
+            words.centerYAnchor.constraint(equalTo: guide.centerYAnchor),
+            words.topAnchor.constraint(greaterThanOrEqualTo: guide.topAnchor),
+            words.bottomAnchor.constraint(lessThanOrEqualTo: guide.bottomAnchor),
         ])
         if let accessory {
             row.addSubview(accessory)
             NSLayoutConstraint.activate([
-                accessory.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -inset),
-                accessory.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+                accessory.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
+                accessory.centerYAnchor.constraint(equalTo: guide.centerYAnchor),
+                accessory.topAnchor.constraint(greaterThanOrEqualTo: guide.topAnchor),
+                accessory.bottomAnchor.constraint(lessThanOrEqualTo: guide.bottomAnchor),
                 words.trailingAnchor.constraint(lessThanOrEqualTo: accessory.leadingAnchor, constant: -textClearance),
             ])
         } else {
-            words.trailingAnchor.constraint(lessThanOrEqualTo: row.trailingAnchor, constant: -inset).isActive = true
+            words.trailingAnchor.constraint(lessThanOrEqualTo: guide.trailingAnchor).isActive = true
         }
     }
 
@@ -84,5 +85,50 @@ package enum AppKitSettingsPersonLayout {
         badge.widthAnchor.constraint(equalToConstant: badge.fittingSize.width).isActive = true
         badge.heightAnchor.constraint(equalToConstant: style.height).isActive = true
         return badge
+    }
+}
+
+/// A card-owned person row. Its button, menu and VoiceOver action identify the same member.
+package final class RoomSettingsMemberView: NSView {
+    /// The canonical member identity.
+    package let user: String
+    /// The independent moderation or role action.
+    package let button: NSButton?
+
+    /// Mounts the resolved content inside the renderer's member layout.
+    init(user: String, variant: AppKitSettingsPersonLayout.Variant, portrait: NSView, words: NSView,
+         button: NSButton?, badge: NSView?, status: NSView?, spoken: String) {
+        self.user = user
+        self.button = button
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        let accessory = AppKitSettingsPersonLayout.accessoryGroup([button, badge, status].compactMap { $0 })
+        AppKitSettingsPersonLayout.install(in: self, variant: variant, portrait: portrait, words: words, accessory: accessory)
+        if variant == .role { toolTip = user }
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel(spoken)
+    }
+
+    /// The renderer constructs member rows from the current room.
+    required init?(coder: NSCoder) { nil }
+
+    /// VoiceOver invokes the same native button as the pointer.
+    override package func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        guard let button else { return nil }
+        return [NSAccessibilityCustomAction(name: button.title) { [weak button] in
+            button?.performClick(nil)
+            return button != nil
+        }]
+    }
+
+    /// The context menu acts on the member under the pointer.
+    override package func menu(for event: NSEvent) -> NSMenu? {
+        guard let button else { return nil }
+        let menu = NSMenu()
+        let item = NSMenuItem(title: button.title, action: #selector(NSButton.performClick(_:)), keyEquivalent: "")
+        item.target = button
+        menu.addItem(item)
+        return menu
     }
 }

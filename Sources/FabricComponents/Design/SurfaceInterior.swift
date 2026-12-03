@@ -9,6 +9,12 @@ nonisolated enum SurfaceInterior {
     case emptyNotice
     /// A compact label and value in room settings.
     case settingsValue
+    /// A room setting with a title, value, optional help and an independent edit action.
+    case roomSetting
+    /// An action or a potentially multiline message in a room administration card.
+    case roomEntry
+    /// A room member with a role or a moderation record.
+    case roomPerson(AppKitSettingsPersonLayout.Variant)
 
     /// Minimum clearance between the content of a compact control and its edge.
     private static let controlEdge: CGFloat = 4
@@ -17,11 +23,17 @@ nonisolated enum SurfaceInterior {
     private var insets: EdgeInsets {
         switch self {
         case .listEntry(let action):
-            EdgeInsets(top: Self.controlEdge, leading: 12, bottom: Self.controlEdge, trailing: action ? 6 : 12)
+            return EdgeInsets(top: Self.controlEdge, leading: 12, bottom: Self.controlEdge, trailing: action ? 6 : 12)
         case .emptyNotice:
-            EdgeInsets(top: 10, leading: 18, bottom: 10, trailing: 18)
+            return EdgeInsets(top: 10, leading: 18, bottom: 10, trailing: 18)
+        case .roomSetting:
+            return EdgeInsets(top: DetailsRowMetrics.labelRowPadding, leading: DetailsRowMetrics.rowInset,
+                              bottom: DetailsRowMetrics.labelRowPadding, trailing: DetailsRowMetrics.rowInset)
+        case .roomEntry, .roomPerson:
+            let clearance = DetailsRowMetrics.labelRowPadding / 2
+            return EdgeInsets(top: clearance, leading: DetailsRowMetrics.rowInset, bottom: clearance, trailing: DetailsRowMetrics.rowInset)
         case .settingsValue:
-            EdgeInsets(top: Self.controlEdge, leading: DetailsRowMetrics.rowInset, bottom: Self.controlEdge, trailing: DetailsRowMetrics.rowInset)
+            return EdgeInsets(top: Self.controlEdge, leading: DetailsRowMetrics.rowInset, bottom: Self.controlEdge, trailing: DetailsRowMetrics.rowInset)
         }
     }
 
@@ -30,6 +42,9 @@ nonisolated enum SurfaceInterior {
         switch self {
         case .listEntry: 36
         case .emptyNotice: 48
+        case .roomPerson(let variant): variant.pitch
+        case .roomEntry: DetailsRowMetrics.row
+        case .roomSetting: DetailsRowMetrics.labelRowMinimum
         case .settingsValue: 28
         }
     }
