@@ -227,13 +227,13 @@ def group_with(app: App, *words: str) -> Optional[dict]:
                  and all(w in n.get("description", "") for w in words)), None)
 
 
-def capture_settings_row(t: Row, app: App, find_row: Callable[[], Optional[dict]], name: str) -> None:
+def capture_settings_row(t: Row, app: App, find_row: Callable[[], Optional[dict]], name: str, *, wrapping: bool = False) -> None:
     """Capture the real card in its scrolled sheet, at the current and minimum window widths."""
     if not os.getenv("FABRIC_ACTIVITY_E2E_DIR") or t.driver != backends.OUTSIDE:
         return
     from rows_activity_inbox import capture
 
-    def capture_at_size(width: int, height: int, filename: str) -> None:
+    def settle_at_size(width: int, height: int):
         last_layout = None
         stable_since = 0.0
 
@@ -249,7 +249,11 @@ def capture_settings_row(t: Row, app: App, find_row: Callable[[], Optional[dict]
                 return False
             return time.monotonic() - stable_since >= 0.4
 
-        t.wait(f"{filename} settles inside its viewport at {width} by {height}", settled, 15, interval=0.2)
+        t.wait(f"{name} settles inside its viewport at {width} by {height}", settled, 15, interval=0.2)
+        return last_layout
+
+    def capture_at_size(width: int, height: int, filename: str):
+        last_layout = settle_at_size(width, height)
         capture(app, filename)
         path = Path(os.environ["FABRIC_ACTIVITY_E2E_DIR"]) / (filename + ".png")
         with path.open("rb") as bitmap:
@@ -257,6 +261,7 @@ def capture_settings_row(t: Row, app: App, find_row: Callable[[], Optional[dict]
             pixels_wide, pixels_high = struct.unpack(">II", bitmap.read(8))
         t.check(pixels_wide * height == pixels_high * width and visible_layout() == last_layout,
                 f"{filename} records the visible row in the settled {width} by {height} window")
+        return last_layout[1][3]
 
     def visible_layout():
         target = find_row()
@@ -275,10 +280,27 @@ def capture_settings_row(t: Row, app: App, find_row: Callable[[], Optional[dict]
 
     window = app.find(role="AXWindow")
     width, height = window["frame"][2:]
-    capture_at_size(width, height, name)
+    wide_row_height = capture_at_size(width, height, name)
     try:
         app.resize(472, 600)
-        capture_at_size(472, 600, name + "-minimum")
+        narrow_row_height = capture_at_size(472, 600, name + "-minimum")
+        if wrapping:
+            app.resize(472, 480)
+            capture_at_size(472, 480, name + "-short-window")
+            t.check(narrow_row_height > wide_row_height, "the long moderation reason gains a line at 472 pt")
+            narrow, wide = 472, width
+            while wide - narrow > 1:
+                candidate = (narrow + wide) // 2
+                app.resize(candidate, 600)
+                if settle_at_size(candidate, 600)[1][3] > wide_row_height:
+                    narrow = candidate
+                else:
+                    wide = candidate
+            app.resize(narrow, 600)
+            before = capture_at_size(narrow, 600, name + "-wrap-before")
+            app.resize(wide, 600)
+            after = capture_at_size(wide, 600, name + "-wrap-after")
+            t.check(before > after, f"one point of width ({narrow} to {wide}) changes the fitted height from {before} to {after}")
     finally:
         app.resize(width, height)
 
@@ -646,7 +668,7 @@ def run_b11(t: Row) -> None:
         t.wait(f"the server to hold {dave.user_id} banned", lambda: bob.membership(room, dave.user_id) == "ban", 15)
         row = t.wait(f"Banned People to list {dave.user_id} with its VoiceOver action Unban", banned_row, 30)
         t.check(reason in row["description"], "the banned member and the whole moderation reason share one accessible row")
-        capture_settings_row(t, app, banned_row, "room-settings-banned")
+        capture_settings_row(t, app, banned_row, "room-settings-banned", wrapping=True)
         button = app.wait_for("the row's accessible Unban button", 10, role="AXButton", exact="Unban", within=row["path"])
         t.note(f"the banned row reads “{row.get('description')}” and offers an Unban button")
         app.press(f"path={button['path']}")
