@@ -77,6 +77,22 @@ AppKit callers attach the kit view directly and update it with new inputs as cel
 
 Declare every reachable state, including the precedence of combined states. A passive picture has no hover, pressed, selected, focused, or disabled state. Its enclosing action may have those states. An interactive control owns the click target, keyboard activation, focus treatment, accessibility label, role and actions. A host registers a key stop when needed. An absent action takes no hit area or key stop.
 
+### Renderer migration acceptance
+
+A migration covers the component and every production host that measures, embeds or interacts with it.
+Record the feature path, renderer, overflow behavior, integrated commit and dummy-server evidence.
+Identify native system-owned regions separately. Fabric owns the layout around them.
+
+| Property | In code | In the running application |
+| --- | --- | --- |
+| Space and measurement | The renderer reserves each edge and gap once using the design relationship. It measures a child at the width left after insets, artwork and actions. The reported size includes those insets. Each enclosing host honors the result. | On native captures, compare short and wrapped content and record the clearance to each adjacent border, divider and control in points. Check each edge independently. Wrapping can increase the height while preserving that clearance. |
+| Constrained space | Each surface defines how required information and actions remain reachable when its preferred size exceeds the available space. Editing stays in the native editor. | Exercise both sides of each layout change, the smallest supported window, large text, long localized strings and right-to-left content where applicable. Inspect the window around the component as well as the component itself. For an editor, type across a wrap and delete back through it while recording the caret and viewport. |
+| Actions and identity | Passive content shares its parent's primary action. Independent controls own their actions. Selection, focus and scroll anchors follow stable item IDs or text positions as data changes. | Activate the label, background and each independent control. Capture what opened or changed. Insert, reorder and remove items around a focused item, then check which item retains focus and where focus returns when it disappears. |
+| Enforcement | The supported feature interface accepts content, identity and intent. It exposes no way to undersize or clip the rendered result, replace its hit target, or insert a divider through content. A build check rejects a representative bypass in both feature and host code. | Review images from the revision that enforces the boundary in an isolated Fabric Tests window. Include the state, actual window size, backing scale, appearance and text setting. Preserve input traces for behavior a still cannot establish. |
+
+Close a migration when its production callers, code guard and reviewed images are linked and its discrepancies are resolved.
+The app-wide migration is complete when every Fabric-owned path has that record, including loading, empty, failure and editing states where present, and a new feature must use the same boundary.
+
 ## Grouped Settings controls
 
 `FormGroupList` fits the Privacy & Security groups at the Settings measure. Groups start 20 pt after the
