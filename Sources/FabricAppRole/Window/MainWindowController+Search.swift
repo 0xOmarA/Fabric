@@ -41,17 +41,19 @@ package final class WindowSearch {
     package internal(set) var recommit: Destination?
     /// Whether a chosen result is being shown beside the results: such a preview is no visit of Back's history.
     var previewing = false
-    fileprivate var indexChanges: ModelTask?
+    /// Watches the index for this account until its search is torn down.
+    fileprivate let indexChanges: ModelTasks
     /// Results that gave way to a navigation the person asked for (`searchGivesWay()`), parked again at the history
     /// entry that navigation lands on, so Back from there shows them; the person's next navigation drops it.
     var landing: ((HistoryEntry?) -> ParkedSearch)?
 
     /// Search over an account's results page and window presentation.
     init(
-        presenter: SearchCardPresenter, describer: StoreSearchDescriber, open: @escaping (String) -> Void
+        presenter: SearchCardPresenter, describer: StoreSearchDescriber, census: ResourceCensus, open: @escaping (String) -> Void
     ) {
         self.presenter = presenter
         self.describer = describer
+        indexChanges = ModelTasks(census: census)
         self.open = open
     }
 
@@ -154,14 +156,14 @@ extension MainWindowController {
         let key = surface.key
         let page = makeSearchResultsPage(for: session, source: seamResultsSource(of: session))
         let presenter = SearchCardPresenter(split: split, results: page, options: parts.displayOptions)
-        let search = WindowSearch(presenter: presenter, describer: describer) { [weak self] text in
+        let search = WindowSearch(presenter: presenter, describer: describer, census: surface.feed.census) { [weak self] text in
             self?.searchField.show(text: text)
             self?.openSearch(text)
         }
         self.search = search
         let indexed = surface.feed.subscribe([.timeline, .decryption, .redactions, .searchCoverage])
         let clock = OpenedClock.continuous(of: parts.time)
-        search.indexChanges = tasks.spawnCancellable { [weak search] in
+        search.indexChanges.spawn { [weak search] in
             defer { indexed.cancel() }
             for await _ in indexed.wakeups {
                 guard search != nil else { return }
@@ -377,7 +379,7 @@ extension MainWindowController {
     /// account (suggestions, recents and any read still on its way). Nothing of the
     /// account's search stays on screen or answers the field.
     func dropSearch() {
-        search?.indexChanges?.cancel()
+        search?.indexChanges.cancelAll()
         if search != nil {
             closeSearch(restore: false)
         }
