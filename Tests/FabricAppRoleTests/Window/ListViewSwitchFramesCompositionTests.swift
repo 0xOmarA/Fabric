@@ -10,7 +10,7 @@ import Testing
 
 /// The rail's Home and DMs, frame by frame (the owner's report of 2026-11-18, "the app seems to be full of these
 /// flickers"): from Home to DMs and back, the list shows one view's rows or the other's in every frame, all of them,
-/// never no row and never a part, and the conversation shown keeps its rows. (Measured on develop: the rail's chosen
+/// never no row and never a part. A DM visible in both lists keeps its transcript. (Measured on develop: the rail's chosen
 /// tile changes a frame before the list, whose rows and header change together in its next frame.)
 @MainActor
 @Suite(.serialized, .scratchDirectory)
@@ -23,15 +23,17 @@ struct ListViewSwitchFramesCompositionTests {
         return "\(open.session.listView.tab) \(rows), conversation \(open.window.timeline.table.numberOfRows)"
     }
 
-    /// Four conversations, the last two direct ones with Alice, the first shown: Home, DMs, Home.
-    @Test func homeToDirectMessagesAndBackNeverShowsAnEmptyList() async throws {
+    /// A shared DM keeps its transcript. A Home channel gives way to the unselected DMs page and returns on Home.
+    @Test(arguments: [true, false])
+    func homeToDirectMessagesAndBackNeverShowsAnEmptyList(startInDM: Bool) async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 4, messages: 3) { scene, account in
             try await scene.syncGlobalAccountData(
                 type: "m.direct", content: #"{"@alice:fabric.test":["!room2:fabric.test","!room3:fabric.test"]}"#, in: account.key)
         }
         await open.waitUntilOwned()
-        try await open.showRoomWithRows(open.rooms[0])
+        let selected = open.rooms[startInDM ? 2 : 0]
+        try await open.showRoomWithRows(selected)
         let rail = open.window.shell.rail
         let split = open.window.split
         split.resizeList(by: 1)
@@ -52,9 +54,11 @@ struct ListViewSwitchFramesCompositionTests {
             let button = rail.tabTiles[tile]
             button.sendAction(button.action, to: button.target)
             record()
+            let destination = tab == .directMessages && !startInDM ? nil : selected
             await open.scene.settle {
                 record()
-                return open.session.listView.tab == tab
+                return open.session.listView.tab == tab && open.session.shownRoom == destination
+                    && (open.window.timeline.table.numberOfRows == 0) == (destination == nil)
             }
             _ = await open.scene.rest()
             record()
@@ -62,7 +66,10 @@ struct ListViewSwitchFramesCompositionTests {
         await open.close()
 
         // Assert
-        #expect(!frames.contains { $0.contains("list 0") || $0.contains("no list") || $0.hasSuffix("conversation 0") }, "\(frames)")
+        #expect(!frames.contains { $0.contains("list 0") || $0.contains("no list") }, "\(frames)")
+        if startInDM {
+            #expect(!frames.contains { $0.hasSuffix("conversation 0") }, "The selected DM must keep its rows: \(frames)")
+        }
         let counts = Set(frames.compactMap { frame in frame.split(separator: " ").dropFirst(2).first.flatMap { Int($0.trimmingCharacters(in: .punctuationCharacters)) } })
         #expect(counts == [6, 2], "Home's six rows or the DMs' two, never another count: \(frames)")
         #expect(sidebarWidths.allSatisfy { abs($0 - sidebarWidth) < 1 }, "The same divider position holds through every frame: \(sidebarWidths)")
