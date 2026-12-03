@@ -9,3 +9,4 @@ Tests/FabricAppRoleTests/Quit/QuitChildProcess.swift:childQuits  # opt-in: the g
 Tests/FabricAppRoleTests/Quit/QuitChildProcess.swift:offscreenWindow  # opt-in: the gui suite's quit path; the window lies off every display
 Tests/FabricAppRoleTests/Quit/QuitChildProcess.swift:attachSheet  # opt-in: the gui suite's quit path; AppKit attaches the sheets whose refusal is the subject
 Tests/FabricAppRoleTests/Window/NativeShortcutWindowGuiTests.swift:ownWindowActionChild  # opt-in: the gui suite's reassigned Hide and Minimize, AppKit's real menu actions in a child process that never activates; its window lies off every display
+Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:userOpenKeepsTheForegroundAfterTheFirstFrame  # opt-in: WindowServer window ordering is the behavior under test on the dedicated desktop

@@ -38,3 +38,4 @@ Tests/FabricUITests/Design/ComponentGalleryTests.swift:galleryRendersIntoTheRend
 Tests/FabricUITests/RoomList/SidebarHoverTests.swift:hoverChangesAreTracedByKindAtMostFourLinesASecond  # build-configuration gate, not an environment one: runs in every debug run, skipped by name in a release build, which has no LogTap
 Tests/Platform/Glass/GlassShellChecks.swift:GlassShell  # opt-in platform suite: GlassScreenCheck skips as not granted, never asking, while the driver lacks Screen Recording (product owner 2026-11-09)
 Tests/Platform/PlatformChecks.swift:PlatformChecks  # opt-in platform suite (scripts/test.sh platform --opt-in)
+Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:userOpenKeepsTheForegroundAfterTheFirstFrame  # opt-in gui suite: explicit permission to occupy the foreground on a dedicated desktop

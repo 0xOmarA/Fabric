@@ -108,8 +108,8 @@ app_strip_suite_claims() {
 # server as an accessory application and macOS never brings it forward when it is launched: LaunchServices decides that
 # at check-in, before the app's first statement runs, and with a sibling test copy in front it brought every launch
 # forward despite NSWorkspace's `activates = false` (row D12, 2026-11-23: a copy that took the front got another tool's
-# Escape). The copy makes itself a regular application at once as the real app does (`InstanceGate`), so its Dock tile,
-# menu bar and a deliberate raise are as before; the real app's Info.plist carries no LSUIElement.
+# Escape). It stays an accessory until deliberately activated. An ordinary Fabric bundle has no LSUIElement
+# and preserves the foreground or background placement assigned by LaunchServices.
 app_mark_suite_accessory() {
     plutil -replace LSUIElement -bool true "$1/Contents/Info.plist" || app_fail "cannot write LSUIElement to $1" || return 1
 }

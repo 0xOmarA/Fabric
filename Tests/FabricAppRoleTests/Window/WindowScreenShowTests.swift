@@ -129,8 +129,8 @@ struct WindowScreenShowTests {
         return controller
     }
 
-    /// A normal visible launch asks the workspace to activate. Suite launches leave the desktop focus alone.
-    @Test(arguments: [false, true]) func visibleLaunchActivationRespectsLaunchIntent(isSuite: Bool) throws {
+    /// Completing launch orders a deferred window once and leaves foreground ownership to LaunchServices.
+    @Test(arguments: [false, true]) func launchCompletionRespectsWorkspaceActivation(isSuite: Bool) throws {
         // Arrange
         let scene = try AppScene()
         scene.parts.presentation = .onScreen
@@ -151,7 +151,7 @@ struct WindowScreenShowTests {
 
         // Assert
         #expect(shown.orderedBy == ["makeKeyAndOrderFront"])
-        #expect(scene.activations.count == (isSuite ? 0 : 1))
+        #expect(scene.activations.count == 0)
     }
 
     /// A form or the verification window the account's scope opens (`AccountUIScope.open(_:as:closed:)`) is centred

@@ -226,6 +226,7 @@ nonisolated extension LaunchMilestone {
         switch outcome {
         case .handedOver: "handedOver"
         case .refused: "refused"
+        case .signalledInBackground: "signalledInBackground"
         case .noInterface: "noInterface"
         }
     }

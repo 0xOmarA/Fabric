@@ -1,5 +1,6 @@
 import AppKit
 import FabricAppRole
+import FabricCore
 import FabricTestScratchTesting
 import Foundation
 import Testing
@@ -18,7 +19,7 @@ struct SuiteWindowAtLaunchEndTests {
         // Arrange
         let scene = try AppScene()
         let composition = scene.composition()
-        composition.ordersWindowAtLaunchEnd = InterfaceActivation(driver: .socket(
+        composition.ordersWindowAtLaunchEnd = InterfaceActivation(mark: .suite("gui"), driver: .socket(
             URL(filePath: "/Volumes/Scratch/suite/root/driver/socket", directoryHint: .notDirectory),
             root: URL(filePath: "/Volumes/Scratch/suite/root", directoryHint: .isDirectory))).ordersWindowAtLaunchEnd
         let delegate = AppDelegate(composition: composition, events: AppEvents())
@@ -40,7 +41,7 @@ struct SuiteWindowAtLaunchEndTests {
         // Arrange
         let scene = try AppScene()
         let composition = scene.composition()
-        composition.ordersWindowAtLaunchEnd = InterfaceActivation(driver: .none).ordersWindowAtLaunchEnd
+        composition.ordersWindowAtLaunchEnd = InterfaceActivation(mark: .production, driver: .none).ordersWindowAtLaunchEnd
         let delegate = AppDelegate(composition: composition, events: AppEvents())
 
         // Act

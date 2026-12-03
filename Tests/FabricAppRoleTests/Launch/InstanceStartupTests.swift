@@ -13,14 +13,14 @@ import Testing
 
 /// The UI role's `instanceLock` phase (PN 1.13, 1.8.7 step 3; C100) over the real `app.lock` of a scratch root.
 ///
-/// Weaker oracle than `secondAppLaunchYieldsActivationToFirstAndExitsWithoutWindow` (the `gui` suite's
-/// `AppRoleGuiTests`, which launches the bundled app twice): here the second launch is this process taking the lock a
+/// Weaker oracle than `secondAutomatedLaunchSignalsFirstAndExitsWithoutWindow` (the `gui` suite's
+/// `BackgroundInstanceLaunchTests`, which launches the bundled app twice): here the second launch is this process taking the lock a
 /// second time through another open file, as a second process does, and its yield and signal go to recorders.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct InstanceStartupTests {
     /// C100: while a running UI holds `app.lock`, a second UI-role launch retries for exactly the phase's 500 ms of
-    /// manual time (still retrying at 499 ms, done at 500 ms), stays `.accessory` (the policy is never touched), yields
+    /// manual time (still retrying at 499 ms, done at 500 ms), becomes an accessory, yields
     /// activation to the running UI once, posts `activationRequested` and builds no UI at all.
     @Test func heldLockIsRetriedForExactlyFiveHundredMillisecondsOfManualTimeThenTheLaunchYields() async throws {
         // Arrange
@@ -29,8 +29,9 @@ struct InstanceStartupTests {
         guard case .acquired(let running) = await RoleLock.acquireApp(paths, retryFor: .zero, time: time.timeSource) else {
             throw StartupTestError.lockNotTaken
         }
-        let policy = RecordedPolicy()
-        let yielder = RecordedYielder()
+        let policy = RecordedPolicy(initial: .regular)
+        var policyAtHandover: NSApplication.ActivationPolicy?
+        let yielder = RecordedYielder { policyAtHandover = policy.activationPolicy() }
         let signals = RecordedSignals()
         let milestones = RecordedMilestones()
         var built = 0
@@ -58,14 +59,15 @@ struct InstanceStartupTests {
         #expect(retryingAt500Milliseconds == 0)
         #expect(Self.isActivator(start))
         #expect(built == 0)
-        #expect(policy.policies.isEmpty)
+        #expect(policyAtHandover == .regular)
+        #expect(policy.policies == [.accessory])
         #expect(yielder.yields == 1)
         #expect(signals.posted == [.activationRequested])
         #expect(milestones.milestones == [.activator(.handedOver(pid: 4242))])
     }
 
     /// A running UI that quits 200 ms into a second launch's retry window loses `app.lock` to the launch's next retry,
-    /// 20 ms later on the manual clock: the launch becomes the UI, switches to `.regular` before building its UI, builds
+    /// 20 ms later on the manual clock: the launch becomes the UI, keeps its regular policy while building its UI, builds
     /// it once and yields to nobody.
     @Test func lockReleasedInsideTheRetryWindowIsTakenAtTheNextRetryAndTheLaunchBuildsTheInterface() async throws {
         // Arrange
@@ -74,7 +76,7 @@ struct InstanceStartupTests {
         guard case .acquired(let running) = await RoleLock.acquireApp(paths, retryFor: .zero, time: time.timeSource) else {
             throw StartupTestError.lockNotTaken
         }
-        let policy = RecordedPolicy()
+        let policy = RecordedPolicy(initial: .regular)
         let yielder = RecordedYielder()
         let signals = RecordedSignals()
         var policiesWhenBuilt: [NSApplication.ActivationPolicy] = []
@@ -104,18 +106,18 @@ struct InstanceStartupTests {
         #expect(retryingAfterTheRelease == 1)
         #expect(retryingAt220Milliseconds == 0)
         #expect(held != nil)
-        #expect(policiesWhenBuilt == [.regular])
+        #expect(policiesWhenBuilt.isEmpty)
         #expect(yielder.yields == 0)
         #expect(signals.posted.isEmpty)
         #expect(presenceWhileHeld == .running)
     }
 
-    /// The first UI-role launch takes `app.lock`, switches to `.regular` before building its UI, builds it once and
+    /// The first UI-role launch takes `app.lock`, keeps its regular policy while building its UI, builds it once and
     /// signals nothing; the lock is held until released, so a second taker finds it held.
-    @Test func firstLaunchTakesTheLockBecomesRegularAndBuildsTheInterfaceOnce() async throws {
+    @Test func firstLaunchTakesTheLockAndBuildsTheInterfaceOnce() async throws {
         // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "instance"))
-        let policy = RecordedPolicy()
+        let policy = RecordedPolicy(initial: .regular)
         let yielder = RecordedYielder()
         let signals = RecordedSignals()
         var policiesWhenBuilt: [NSApplication.ActivationPolicy] = []
@@ -135,7 +137,7 @@ struct InstanceStartupTests {
 
         // Assert
         #expect(held != nil)
-        #expect(policiesWhenBuilt == [.regular])
+        #expect(policiesWhenBuilt.isEmpty)
         #expect(yielder.yields == 0)
         #expect(signals.posted.isEmpty)
         #expect(presenceWhileHeld == .running)
@@ -145,13 +147,13 @@ struct InstanceStartupTests {
     /// B54: a copy started for a suite run (it carries the suite driver) takes the lock and builds its interface while
     /// still an accessory: it asks to turn regular only once it is active, so it cannot come to the front by itself
     /// when macOS has just seen real input.
-    @Test func aSuiteCopyStaysAnAccessoryUntilItIsFirstActive() async throws {
+    @Test(arguments: [false, true]) func aSuiteCopyStaysAnAccessoryUntilItIsFirstActive(hasDriver: Bool) async throws {
         // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "suite-instance"))
-        let policy = RecordedPolicy()
+        let policy = RecordedPolicy(initial: .accessory)
         var policiesWhenBuilt: [NSApplication.ActivationPolicy] = []
         let socket = URL(filePath: "/Volumes/Scratch/suite/root/driver/socket", directoryHint: .notDirectory)
-        let activation = InterfaceActivation(driver: .socket(socket, root: URL(filePath: "/Volumes/Scratch/suite/root", directoryHint: .isDirectory)))
+        let activation = InterfaceActivation(mark: .suite("gui"), driver: hasDriver ? .socket(socket, root: socket.deletingLastPathComponent()) : .none)
 
         // Act
         let attempt = await RoleLockTaker(time: ManualTimeSource().timeSource).takeAppLock(paths)
@@ -170,19 +172,18 @@ struct InstanceStartupTests {
         #expect(policy.waitsForActivation == 1)
     }
 
-    /// The shipping app's launch is unchanged by B54: a bundle without the suite mark turns regular at check-in even
-    /// when its environment names the suite driver inside the data root it also names, so the suite's condition can
-    /// never reach a person's launch.
-    @Test func theShippingLaunchTurnsRegularAtCheckInWhateverItsEnvironmentSays() async throws {
+    /// LaunchServices grants a bundled GUI its regular policy. Preserve that grant from check-in through window
+    /// creation even if the environment contains test-driver variables.
+    @Test func shippingLaunchPreservesTheRegularPolicyThroughWindowCreation() async throws {
         // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "shipping-instance"))
         let environment = ["FABRIC_DATA_ROOT": "/Volumes/Scratch/acceptance/3/A2/root", SuiteDriverChoice.variable: "/Volumes/Scratch/acceptance/3/A2/root/driver/socket"]
         let shipping = try AppLaunchOptions.read(bundle: Bundle(for: ShippingBundleMarker.self), arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
-        let policy = RecordedPolicy()
+        let policy = RecordedPolicy(initial: .regular)
         var policiesWhenBuilt: [NSApplication.ActivationPolicy] = []
 
         // Act
-        let activation = InterfaceActivation(driver: shipping.driver)
+        let activation = InterfaceActivation(mark: .production, driver: shipping.driver)
         let attempt = await RoleLockTaker(time: ManualTimeSource().timeSource).takeAppLock(paths)
         let start = InstanceStartup.start(
             InstanceGate.standing(of: attempt), policy: policy, yielder: RecordedYielder(), signals: RecordedSignals(), recording: RecordedMilestones(),
@@ -194,9 +195,27 @@ struct InstanceStartupTests {
         if case .interface(let lock) = start { lock.release() }
 
         // Assert
-        #expect(activation == .atCheckIn)
-        #expect(policiesWhenBuilt == [.regular])
+        #expect(activation == .workspace)
+        #expect(policiesWhenBuilt.isEmpty && policy.policies.isEmpty)
         #expect(policy.waitsForActivation == 0)
+    }
+
+    /// A second automated launch can deliver work to the first without transferring keyboard focus.
+    @Test func duplicateSuiteLaunchOnlySignalsTheRunningCopy() {
+        // Arrange
+        let yielder = RecordedYielder()
+        let signals = RecordedSignals()
+        let milestones = RecordedMilestones()
+
+        // Act
+        let start = InstanceStartup.start(.activator, policy: RecordedPolicy(initial: .accessory), yielder: yielder,
+            signals: signals, recording: milestones, activation: .onceActive) { _ in Issue.record("duplicate built a window") }
+
+        // Assert
+        #expect(Self.isActivator(start))
+        #expect(yielder.yields == 0)
+        #expect(signals.posted == [.activationRequested])
+        #expect(milestones.milestones == [.activator(.signalledInBackground)])
     }
 
     /// Whether `start` is an activator's.
@@ -214,8 +233,15 @@ final class RecordedPolicy: ActivationPolicyControl {
     /// The policies, in order.
     private(set) var policies: [NSApplication.ActivationPolicy] = []
 
-    /// None yet.
-    init() {}
+    private let initial: NSApplication.ActivationPolicy
+
+    init(initial: NSApplication.ActivationPolicy) {
+        self.initial = initial
+    }
+
+    func activationPolicy() -> NSApplication.ActivationPolicy {
+        policies.last ?? initial
+    }
 
     /// How many times the policy was asked to turn regular once the app is active.
     private(set) var waitsForActivation = 0
@@ -241,11 +267,15 @@ final class RecordedYielder: InterfaceYielding {
     /// The yields.
     private(set) var yields = 0
 
-    /// None yet.
-    init() {}
+    private let onYield: () -> Void
+
+    init(onYield: @escaping () -> Void = {}) {
+        self.onYield = onYield
+    }
 
     /// Counts the yield.
     func yieldToRunningInterface() -> ActivatorOutcome {
+        onYield()
         yields += 1
         return .handedOver(pid: 4242)
     }

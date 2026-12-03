@@ -158,6 +158,8 @@ package enum ActivatorOutcome: Sendable, Equatable {
     case refused(pid: Int32)
     /// No UI role of this bundle runs besides this process.
     case noInterface
+    /// A controlled test copy notified its running interface without changing desktop focus.
+    case signalledInBackground
 }
 
 /// The open configuration of a cold launch: always a new instance, always activating, with the activation argument and

@@ -1,4 +1,5 @@
 import AppKit
+import CoreGraphics
 import FabricAccount
 import FabricCore
 import FabricJSON
@@ -12,9 +13,8 @@ import Testing
 /// The app role of the real bundle that needs the owner at the Mac (ES 4.3 gui checks; ES-S1, C100): they run only in
 /// `scripts/test.sh gui --opt-in` started by him outside the machine queue, and are listed in docs/ACCEPTANCE.md
 /// ("Checks that need the owner") and scripts/expected-skips.txt. ES-S1 needs a person in the system browser sheet: it
-/// prints what to do and waits for the account. C100's second launch activates the first instance, by design (PN
-/// 1.8.7): that takes the person's focus. The bundle's other app-role checks run in every check: `AppWindowGuiTests`
-/// (launched windows, the gui step) and `BundleSignatureTests` (no window, the system step).
+/// prints what to do and waits for the account. The foreground check explicitly opens an isolated ordinary GUI
+/// and reads WindowServer’s frontmost window after it draws. Automated duplicate launches only signal the running test copy.
 @Suite(.scratchDirectory, .serialized, .timeLimit(.minutes(30)), .enabled(if: GuiSuite.isOptedIn), .skippedUnderTheScreenRequest)
 struct AppRoleGuiTests {
     /// ES-S1: on a Mac with no account, the bundled app started with `FABRIC_SIGN_IN_SERVER` (a suite setting) looks up
@@ -53,33 +53,40 @@ struct AppRoleGuiTests {
         #expect(report.events.firstIndex(of: "firstFrame") ?? Int.max < report.events.firstIndex(of: "signedIn") ?? Int.min)
     }
 
-    /// C100 `secondAppLaunchYieldsActivationToFirstAndExitsWithoutWindow`: with the bundled app running on a root, a
-    /// second instance launched through LaunchServices reports itself an activator that created no window and exits,
-    /// while the first keeps running and draws no second first frame.
-    @Test @MainActor func secondAppLaunchYieldsActivationToFirstAndExitsWithoutWindow() async throws {
+    /// A cold user open keeps the foreground through the first window and runtime startup, including the
+    /// interval where a delayed policy change used to return it to the previous app. The keychain suite packages
+    /// the real executable with isolated account data and an ordinary application plist.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["FABRIC_TEST_FOREGROUND_LAUNCH"] == "1"))
+    @MainActor func userOpenKeepsTheForegroundAfterTheFirstFrame() async throws {
         // Arrange
-        let bundle = try AppBundleRig.assemble(suite: "gui")
+        let bundle = try AppBundleRig.assemble(suite: "keychain")
         defer { AppBundleRig.unregister(bundle) }
-        let root = try TestScratch.newFolder(named: "app-root")
-        let firstReport = try AppReport.make(named: "first")
-        let secondReport = try AppReport.make(named: "second")
-        let first = try await AppBundleRig.open(bundle, root: root, keychainRun: "w121-second", report: firstReport.file)
-        defer { first.forceTerminate() }
-        _ = try await firstReport.line("firstFrame", from: first) { _ in true }
+        let root = try TestScratch.newFolder(named: "foreground-root")
+        let report = try AppReport.make(named: "foreground")
+        let plist = try #require(Bundle(url: bundle.app))
+        #expect(plist.object(forInfoDictionaryKey: "LSUIElement") == nil)
 
         // Act
-        let second = try await AppBundleRig.open(bundle, root: root, keychainRun: "w121-second", report: secondReport.file)
-        let activator = try await secondReport.line("activator", from: second) { _ in true }
-        await AppBundleRig.awaitExit(second)
-        let firstRunning = !first.isTerminated
-        await AppBundleRig.quitAwaitingExit(first, root: root)
+        let app = try await AppBundleRig.open(bundle, root: root, keychainRun: "user-open", report: report.file, foreground: true)
+        defer { if !app.isTerminated { app.forceTerminate() } }
+        _ = try await report.line("firstFrame", from: app) { _ in true }
 
         // Assert
-        #expect(try activator.decode(Int64.self, at: "windows") == 0)
-        #expect(try activator.decode(String.self, at: "outcome") != "noInterface")
-        #expect(secondReport.events == ["activator"])
-        #expect(firstRunning)
-        #expect(firstReport.events.filter { $0 == "firstFrame" }.count == 1)
+        for _ in 0..<10 {
+            #expect(app.activationPolicy == .regular)
+            #expect(NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier)
+            let windows = try #require(CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]])
+            let front = windows.first { ($0[kCGWindowLayer as String] as? Int) == 0 && ($0[kCGWindowAlpha as String] as? Double ?? 0) > 0 }
+            #expect(front?[kCGWindowOwnerPID as String] as? Int32 == app.processIdentifier)
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let secondReport = try AppReport.make(named: "foreground-duplicate")
+        let duplicate = try await AppBundleRig.open(bundle, root: root, keychainRun: "user-open", report: secondReport.file, foreground: true)
+        _ = try await secondReport.line("activator", from: duplicate) { _ in true }
+        await AppBundleRig.awaitExit(duplicate)
+        #expect(app.isActive)
+        #expect(NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier)
+        await AppBundleRig.quitAwaitingExit(app, root: root)
     }
 }
 

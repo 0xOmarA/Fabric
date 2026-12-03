@@ -52,3 +52,4 @@ Tests/FabricCapabilityTests/Security/KeyCancellationReportTests.swift  # report 
 Tests/FabricAppRoleTests/Quit/QuitChildProcess.swift  # the opt-in gui suite's child process: AppKit's own run loop must turn for its sheets, menus and Apple events, and the case is AppKit's real terminate:, which no manual clock drives
 Tests/FabricSearchTests/Writer/SearchFileBatchReportTests.swift  # report suite (scripts/test.sh report): wall-clock figures of the search writer's batch path at 100,000 and 1,000,000 generated messages beside its counted work, which never gate (docs/TESTING.md rule 4)
 Tests/FabricSearchTests/Wiring/SearchFileMentionsPagingReportTests.swift:clock-now#1  # opt-in report measures the sealed search reader's page time and makes no assertion on wall-clock duration
+Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:task-sleep#1  # opt-in foreground check observes the WindowServer across one real second after launch

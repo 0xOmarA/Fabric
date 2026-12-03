@@ -11,14 +11,11 @@ internal import os
 /// The app role of the one `Fabric` executable (ES 1.9; PN 1.8.7, 1.13; backbone 1.4.1): `main.swift` calls `run()`
 /// when no role argument is present, and it never returns.
 ///
-/// Before `finishLaunching`, in order: the test-suite settings of a suite bundle, which refuse a copy without a data root
-/// and keychain run of its own before AppKit starts (`SuiteIsolation`, which `main.swift` already ran); the activation
-/// policy `.accessory` (no Dock tile, menu bar or switcher entry yet, able to yield activation); `app.lock` with a 500 ms
-/// retry. A process that
-/// finds the lock held is the activator of PN 1.8.7: it yields activation to the running UI, posts
-/// `activationRequested` and exits without creating a window, never having been a regular application. The process
-/// that holds the lock installs the window-screen watch when the run asks for the built-in display
-/// (`WindowScreenWatch`), switches to `.regular` (its Dock tile appears exactly once), installs the notification response
+/// Before AppKit check-in, a suite bundle validates its data root and keychain run (`SuiteIsolation`). The UI role
+/// then tries `app.lock` with a 500 ms retry. The owner keeps the bundled app's regular activation policy so
+/// LaunchServices can honor the original open request. A second instance becomes an accessory, yields activation
+/// to the owner, posts `activationRequested` and exits before creating a window. The owner installs the requested
+/// window-screen watch (`WindowScreenWatch`) and the notification response
 /// router as the notification center's delegate, and runs AppKit's run loop; `applicationWillFinishLaunching` builds
 /// the menu and the window shell, and the role's one task composes the process and draws the first frame from the
 /// store before the runtime starts (`AppComposition`). The `--activation <seq>` argument of a launch by the headless
@@ -57,10 +54,9 @@ package enum AppRole {
             SuiteIsolation.refuse(error)
         }
         options.autoFill.apply(to: .standard)
-        let application = FabricApplication.shared
-        _ = application.setActivationPolicy(.accessory)
         let recording = recording(of: options)
         if let selfTest = SelfTest(options.selfTest) {
+            _ = FabricApplication.shared.setActivationPolicy(.accessory)
             runAndExit(selfTest, recording: recording, time: time, bound: bound)
         }
         let paths: FabricPaths
@@ -90,9 +86,11 @@ package enum AppRole {
         let attempt = BlockingWait.value(within: lockWait, on: bound, orElse: RoleLockAttempt.failed(errno: ETIMEDOUT)) {
             await RoleLockTaker(time: time).takeAppLock(paths)
         }
+        let application = FabricApplication.shared
+        let activation = InterfaceActivation(mark: SuiteMark(bundle: .main), driver: options.driver)
         let start = InstanceStartup.start(
             InstanceGate.standing(of: attempt), policy: application, yielder: ApplicationLauncher(time: time), signals: DistributedProcessSignals(namespace: options.signalNamespace),
-            recording: recording, activation: InterfaceActivation(driver: options.driver)
+            recording: recording, activation: activation
         ) { lock in
             InterfaceLaunch(lock: lock)
         }
@@ -103,7 +101,7 @@ package enum AppRole {
             exit(EX_CANTCREAT)
         case .interface(let launch):
             runInterface(
-                application: application, options: options, arguments: arguments, recording: recording, interval: interval, lock: launch.lock,
+                application: application, activation: activation, options: options, arguments: arguments, recording: recording, interval: interval, lock: launch.lock,
                 time: time, bound: bound, paths: paths, rehearsal: rehearsal, updateLease: updateLease)
         }
     }
@@ -126,7 +124,7 @@ package enum AppRole {
     /// `bound`.
     @MainActor
     private static func runInterface(
-        application: NSApplication, options: AppLaunchOptions, arguments: [String], recording: any LaunchRecording, interval: ActiveSignpost,
+        application: NSApplication, activation: InterfaceActivation, options: AppLaunchOptions, arguments: [String], recording: any LaunchRecording, interval: ActiveSignpost,
         lock: HeldRoleLock, time: TimeSource, bound: any LaunchBound, paths: FabricPaths,
         rehearsal: UpdateRehearsal?, updateLease: UpdateRehearsal.Lease?
     ) -> Never {
@@ -165,7 +163,7 @@ package enum AppRole {
             scenario: scenario)
         composition.updateRehearsal = rehearsal
         composition.softwareUpdates = UpdateCoordinator.production(root: paths.root, time: time)
-        composition.ordersWindowAtLaunchEnd = InterfaceActivation(driver: options.driver).ordersWindowAtLaunchEnd
+        composition.ordersWindowAtLaunchEnd = activation.ordersWindowAtLaunchEnd
         let interface = AppInterface(composition: composition)
         composition.requestUpdateDrain = { [events = interface.events] id in events.send(.rehearsalUpdate(id)) }
         application.delegate = interface.delegate

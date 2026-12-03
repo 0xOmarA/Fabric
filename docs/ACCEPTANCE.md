@@ -297,7 +297,7 @@ they are listed in the second table with the row that checks the same on the rea
 | test | why it needs the owner | row |
 |------|------------------------|-----|
 | `AppRoleGuiTests/oauthSignInThroughTheSystemBrowserSheetCreatesTheAccount` | a person signs in in the system browser sheet (`ASWebAuthenticationSession`), which no check may open or drive | A3 |
-| `AppRoleGuiTests/secondAppLaunchYieldsActivationToFirstAndExitsWithoutWindow` | the second launch activates the first instance by design (PN 1.8.7), which takes the person's focus | |
+| `AppRoleGuiTests/userOpenKeepsTheForegroundAfterTheFirstFrame` | opens an isolated regular Fabric window and checks the actual frontmost PID for one second after the first frame. Requires `FABRIC_TEST_FOREGROUND_LAUNCH=1` on a dedicated GUI session | |
 | `AgentBundleGuiTests/headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp` | it reads the running agent's heap and threads with `heap` and `sample`, which attach to the process | |
 | `AgentBundleGuiTests/agentRoleOfTheSharedBinaryCreatesNoAppOnlyState` | the same censuses under traffic, with `heap` and `sample` | |
 

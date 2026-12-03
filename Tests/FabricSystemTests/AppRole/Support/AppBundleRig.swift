@@ -48,16 +48,22 @@ enum AppBundleRig {
 
     /// Launches a new instance of `bundle` through LaunchServices on `root`, opening `urls`, reporting to `report`, with
     /// the suite settings of `environment` added and the run's signpost switch passed on (LaunchServices gives the app
-    /// none of this process's environment). Never activated, whatever the run asks: a launched copy never takes the
-    /// person's focus; its windows go on the built-in display (`launchEnvironment`).
+    /// none of this process's environment). Copies open in the background. Only the explicitly opted-in foreground
+    /// launch check requests activation on its isolated desktop.
     @MainActor
     static func open(
         _ bundle: GuiAgentBundle, root: URL, keychainRun: String, report: URL, urls: [URL] = [], arguments: [String] = [],
-        environment: [String: String] = [:]
+        environment: [String: String] = [:], foreground: Bool = false
     ) async throws -> NSRunningApplication {
+        if foreground {
+            guard GuiSuite.isOptedIn, GuiSuite.mayTakeTheScreen,
+                ProcessInfo.processInfo.environment["FABRIC_TEST_FOREGROUND_LAUNCH"] == "1" else {
+                throw AgentRigError.tool("foreground launch requires an explicitly enabled GUI session")
+            }
+        }
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
-        configuration.activates = false
+        configuration.activates = foreground
         configuration.addsToRecentItems = false
         configuration.arguments = try launchArguments(arguments)
         configuration.environment = try launchEnvironment(root: root, keychainRun: keychainRun, report: report).merging(environment) { _, added in added }

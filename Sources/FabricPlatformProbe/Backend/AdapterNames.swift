@@ -59,6 +59,7 @@ enum AdapterNames {
         switch outcome {
         case .handedOver(let pid): ["yield": "handedOver", "target": String(pid)]
         case .refused(let pid): ["yield": "refused", "target": String(pid)]
+        case .signalledInBackground: ["yield": "signalledInBackground"]
         case .noInterface: ["yield": "noInterface"]
         }
     }
