@@ -1796,14 +1796,6 @@
     "bypass": "\\b(?:struct|enum)\\s+\\w*ReactionPickerPlacement\\b"
   },
   {
-    "name": "ListWidthTransition",
-    "owners": [
-      "Sources/FabricComponents/Shell/ListWidthTransition.swift"
-    ],
-    "call": "\\bListWidthTransition\\s*\\(",
-    "bypass": "\\b(?:class|struct)\\s+\\w*ListWidthTransition\\s*[:{]"
-  },
-  {
     "name": "SettingsRowPlate",
     "owners": [
       "Sources/FabricComponents/Rows/SettingsRowPlate.swift"

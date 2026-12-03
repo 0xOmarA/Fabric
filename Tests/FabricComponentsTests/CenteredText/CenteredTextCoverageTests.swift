@@ -263,7 +263,6 @@ struct CenteredTextCoverageTests {
         "TimelineClipView",
         "MessageExplanation",
         "ReactionPickerPlacement",
-        "ListWidthTransition",
         "FileEntryCard",
         "SpaceBrowserLayout",
         "SpaceJoinAllLayout",
