@@ -481,6 +481,9 @@ def run_b11(t: Row) -> None:
         current = levels_of(bob, room).get("invite", 0)
         target, words = (50, "Moderators and admins") if current != 50 else (100, "Admins only")
         edit = app.wait_for("Edit Permissions in the room settings", 20, role="AXButton", exact="Edit Permissions…")
+        from rows_activity_inbox import capture
+        app.ax("focus", f"path={edit['path']}")
+        capture(app, "room-settings-permissions")
         t.note(f"the Permissions card reads “{setting_value(app, label)}” for {label} (the server's invite level is "
                f"{current})")
         app.press(f"path={edit['path']}")

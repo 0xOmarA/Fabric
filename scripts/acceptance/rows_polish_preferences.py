@@ -113,6 +113,23 @@ def check_blocked_edges(t, picture, window, top, bottom):
             t.check(abs(clearance - 4) <= 1 / picture.scale, f"{clearance:g} pt of clear surface {side} the {label} identity")
 
 
+@kit.row("UIR1", "Kept interface files reserve space around their independent recovery and removal controls", unlocked=True)
+def damaged_file_rows(t):
+    t.root.mkdir(parents=True, exist_ok=True)
+    files = [f"ui.sqlite.corrupt-{index}" for index in (1, 2)]
+    for name in files:
+        (t.root / name).write_bytes(b"unreadable test database")
+    app = settings(t, "Storage")
+    for name in files:
+        app.wait_for(name, 12, label=name)
+    for width in (500, 1050):
+        app.resize(width, 650)
+        buttons = [node for node in app.tree(32) if node["role"] == "AXButton" and kit.named(node, "Recover Drafts")]
+        t.check(len(buttons) == 2, "each file has an independent recovery action")
+        app.ax("focus", f"path={buttons[-1]['path']}")
+        capture(app, f"damaged-files-{width}")
+
+
 def update_preferences(t, mode):
     folder = t.root
     folder.mkdir(parents=True, exist_ok=True)
