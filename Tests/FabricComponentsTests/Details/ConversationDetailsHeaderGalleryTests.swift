@@ -5,6 +5,26 @@ import Testing
 /// The measured header variants used on the details sheet and its pushed pages.
 @MainActor
 struct ConversationDetailsHeaderGalleryTests {
+    /// The private membership symbol is wider than the public number sign.
+    @Test(arguments: [true, false])
+    func roomTitleStartsAfterItsActualSymbol(isPublic: Bool) {
+        // Arrange
+        let title = NSTextField(labelWithString: "Design review")
+        let close = NSButton()
+        let glyph = NSImageView()
+        let header = ConversationDetailsHeader(title: title, close: close)
+        [title, close, glyph].forEach(header.addSubview)
+        let width: CGFloat = isPublic ? 17 : 29
+        let content = ConversationDetailsHeaderContent(leading: .roomGlyph(.init(glyph, width: width), height: 22, isPublic: isPublic))
+
+        // Act
+        header.layoutHeader(content, divider: .separatorColor, selection: .controlAccentColor)
+
+        // Assert
+        #expect(title.frame.minX - glyph.frame.maxX == ConversationDetailsHeaderMetrics.titleItemGap)
+        #expect(title.frame.maxX <= close.frame.minX - ConversationDetailsHeaderMetrics.closeGap)
+    }
+
     /// Changing the close inset, pill height, or tab pitch breaks the sheet alignment; the chosen tab reaches the hairline,
     /// so its underline (the 2 pt above it) is part of the tab (B-118).
     @Test(arguments: ComponentGalleryAppearance.allCases)

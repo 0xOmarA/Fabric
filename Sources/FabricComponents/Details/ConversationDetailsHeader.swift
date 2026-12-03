@@ -28,12 +28,8 @@ nonisolated package enum ConversationDetailsHeaderMetrics {
     package static let glyphLift: CGFloat = 1
     /// Horizontal adjustment for the system number glyph.
     package static let numberOffset: CGFloat = -1.5
-    /// Horizontal adjustment for the filled padlock.
-    package static let lockOffset: CGFloat = 1.5
-    /// Distance from the leading edge to a public room title.
-    package static let numberAdvance: CGFloat = 21
-    /// Distance from the leading edge to a private room title.
-    package static let lockAdvance: CGFloat = 20
+    /// Optical alignment for the private membership symbol.
+    package static let privateRoomOffset: CGFloat = 1.5
     /// Space after the avatar or encryption badge.
     package static let titleItemGap: CGFloat = 8
     /// How far the Back target overhangs the content column.
@@ -78,7 +74,7 @@ package struct ConversationDetailsHeaderContent {
         case back(NSView)
         /// A picture of a space or group.
         case avatar(NSView)
-        /// The number glyph or padlock.
+        /// The public or private membership symbol at its fitted size.
         case roomGlyph(Item, height: CGFloat, isPublic: Bool)
     }
 
@@ -195,9 +191,9 @@ open class ConversationDetailsHeader: NSView {
             avatar.frame = CGRect(x: inset, y: centre - side / 2, width: side, height: side)
             return avatar.frame.maxX + Metrics.titleItemGap
         case .roomGlyph(let glyph, let height, let isPublic):
-            let offset = isPublic ? Metrics.numberOffset : Metrics.lockOffset
+            let offset = isPublic ? Metrics.numberOffset : Metrics.privateRoomOffset
             glyph.view.frame = CGRect(x: inset + offset, y: (centre - height / 2 - Metrics.glyphLift).rounded(), width: glyph.width, height: height)
-            return inset + (isPublic ? Metrics.numberAdvance : Metrics.lockAdvance)
+            return glyph.view.frame.maxX + Metrics.titleItemGap
         }
     }
 
