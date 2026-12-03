@@ -10,7 +10,7 @@ import FabricStore
 import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
-import FabricUI
+@testable import FabricUI
 import FabricWork
 import Foundation
 import Testing

@@ -10,7 +10,7 @@ package import Foundation
 /// One row of a Settings tab card (DESIGN.md 3.13.2's row forms, as 3.18.1 uses them), drawn as the About tab draws
 /// its rows and as Slack's channel details Settings tab draws its own (`channel-header/043`).
 @MainActor
-package enum SettingsRow {
+enum SettingsRow {
     /// A label row: a 15 pt Bold label over a 15 pt value (`metaText` for a placeholder) on 22 pt lines, an optional 13 pt
     /// line under it, a leading glyph before the value (a room's `#` or padlock), and a trailing link ("Edit", "Copy")
     /// on the label's line.
@@ -36,17 +36,17 @@ package enum SettingsRow {
 }
 
 /// One person row of a Settings card's list.
-package struct SettingsPersonRow {
+struct SettingsPersonRow {
     /// The person's user ID, which picks their default avatar.
-    package let user: String
+    let user: String
     /// The name shown.
-    package let name: UserText
+    let name: UserText
     /// The lines under the name, each in `metaText`.
-    package let lines: [String]
+    let lines: [String]
     /// What VoiceOver reads for the row.
-    package let spoken: String
+    let spoken: String
     /// The trailing button's title and action, when the person may be acted on.
-    package let button: (title: String, action: Selector)?
+    let button: (title: String, action: Selector)?
     /// The pending action sentence, when the row is waiting for its write.
     let progress: String?
     /// The role pill, in a compact Settings Roles row.
@@ -57,7 +57,7 @@ package struct SettingsPersonRow {
     let room: RoomId?
 
     /// A row of its parts.
-    package init(
+    init(
         user: String, name: UserText, lines: [String], spoken: String, button: (title: String, action: Selector)?,
         avatars: (any RoomAvatarImages)? = nil, room: RoomId? = nil, progress: String? = nil, role: String? = nil
     ) {
@@ -126,9 +126,13 @@ extension SettingsPersonRow {
 /// can change this.".
 package final class SettingsCardView: FormSurfaceView {
     /// The card holding `rows`, sending its controls' actions to `target`, read-only or not.
-    package init(rows: [SettingsRow], target: AnyObject?, readOnly: Bool) {
+    static func make(rows: [SettingsRow], target: AnyObject?, readOnly: Bool) -> SettingsCardView {
+        SettingsCardView(entries: rows.map { Self.entry(of: $0, target: target) }, readOnly: readOnly)
+    }
+
+    /// Fits the section's entries with their own action targets.
+    init(entries: [RoomSettingsCardLayout.Entry], readOnly: Bool) {
         super.init(fill: .cardBackground, edge: .hairline, radius: DetailsMetrics.cardRadius)
-        let entries = rows.map { Self.entry(of: $0, target: target) }
         let note = readOnly ? FormKit.label(FormsCopy.onlyAdmins, font: DetailsType.meta, ink: .metaText) : nil
         RoomSettingsCardLayout.install(in: self, rows: entries, note: note) { native, state in
             ContentButtonLook.fill(of: .plain, in: ContentButtonState(state), appearance: DesignAppearance(native))
@@ -150,7 +154,7 @@ package final class SettingsCardView: FormSurfaceView {
     }
 
     /// Projects the current room settings into rows and attaches the actions allowed by the caller.
-    private static func entry(of row: SettingsRow, target: AnyObject?) -> RoomSettingsCardLayout.Entry {
+    static func entry(of row: SettingsRow, target: AnyObject?, reach: FirstClickReach = .onlyHere) -> RoomSettingsCardLayout.Entry {
         let content: RoomSettingsRowContent
         var linkButton: LinkButton?
         switch row {
@@ -224,6 +228,7 @@ package final class SettingsCardView: FormSurfaceView {
         case .status(let status):
             content = .status(status)
         }
+        linkButton?.refusesFirstClick = reach == .others
         return .setting(content)
     }
 }
@@ -353,8 +358,15 @@ package final class RoomSettingsTabController: NSViewController {
     /// The stacked sheet shown, if any.
     package private(set) var editSheet: FormSheetController?
     /// Cards the window adds under the tab's own (Permissions, Roles, Addresses), drawn again with the tab.
-    package var appendix: [NSView] = [] {
-        didSet { replaceAppendix(oldValue) }
+    private var administration: [RoomSettingsSection] = []
+    /// The mounted section roots in reading order.
+    var appendix: [NSView] { administration.map(\.view) }
+
+    /// Mounts fitted sections and preserves the responders of sections that are still present.
+    package func showAdministration(_ sections: [RoomSettingsSection]) {
+        let old = appendix
+        administration = sections
+        replaceAppendix(old)
     }
     /// What the appendix's buttons act through, kept while the tab shows them.
     package var adminActions: AnyObject?
@@ -635,7 +647,7 @@ package final class RoomSettingsTabController: NSViewController {
             ),
         ]
         for (index, (title, rows, cardReadOnly)) in cards.enumerated() {
-            let card = SettingsCardView(rows: rows, target: self, readOnly: cardReadOnly)
+            let card = SettingsCardView.make(rows: rows, target: self, readOnly: cardReadOnly)
             card.setAccessibilityElement(true)
             card.setAccessibilityRole(.group)
             card.setAccessibilityLabel(title)

@@ -7,7 +7,7 @@ import FabricPresentation
 import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
-import FabricUI
+@testable import FabricUI
 import Foundation
 import Testing
 

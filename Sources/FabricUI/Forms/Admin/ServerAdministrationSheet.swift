@@ -206,7 +206,7 @@ package final class ServerAdministrationSheet: FormSheetController {
         }
         var body: [NSView] = [FormKit.label(content.person, font: FormKit.bodyFont, ink: .metaText)]
         if !rows.isEmpty {
-            let card = SettingsCardView(rows: rows, target: self, readOnly: false)
+            let card = SettingsCardView.make(rows: rows, target: self, readOnly: false)
             card.setAccessibilityLabel(L10n.serverAdminTitle())
             body.append(card)
         }
@@ -304,7 +304,7 @@ package final class ServerAdministrationSheet: FormSheetController {
                 titleFont: DetailsType.label, detailFont: DetailsType.meta,
                 ink: FabricColor.color(.bodyText), detailInk: FabricColor.color(.metaText)))
         }
-        let card = SettingsCardView(rows: rows, target: nil, readOnly: false)
+        let card = SettingsCardView.make(rows: rows, target: nil, readOnly: false)
         card.setAccessibilityLabel(device.caption)
         let caption = FormKit.label(device.caption, font: FabricFont.font(size: 12.5, weight: .regular, design: .monospaced), ink: .metaText)
         return [caption, card]

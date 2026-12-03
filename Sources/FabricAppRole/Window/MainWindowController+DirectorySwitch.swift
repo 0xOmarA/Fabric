@@ -1,7 +1,6 @@
 internal import AppKit
 internal import FabricAPI
 internal import FabricAccount
-internal import FabricComponents
 internal import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
@@ -53,64 +52,52 @@ extension MainWindowController {
     }
 
     /// The Room Directory card shows the confirmed switch or the first read's failure and local Retry.
-    func directoryCard(actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession) -> NSView? {
+    func directoryCard(tab: RoomSettingsTabController, room: RoomId, session: AccountSession) -> RoomSettingsSection? {
         guard !Self.isGuest(session) else {
             return nil
         }
         guard details.directory.room == room else { return nil }
         guard let server = details.directory.confirmed else {
-            return directoryReadCard(actions: actions, tab: tab, room: room, session: session)
+            return directoryReadCard(tab: tab, room: room, session: session)
         }
         let pending = session.surface.admin.directoryChanges.current(in: room)
         let editable = mayEditDirectory && pending == nil
         let wanted: DirectoryVisibility = server == .listed ? .unlisted : .listed
-        let row = SettingsRow.toggle(
+        let change: (@MainActor () -> Void)? = editable ? { @MainActor [weak self, weak tab] in
+            guard let tab else { return }
+            self?.setDirectoryListing(wanted, tab: tab, room: room)
+        } : nil
+        let row = RoomSettingsSection.Row.toggle(
             title: L10n.roomAdminDirectorySwitch(), line: L10n.roomAdminDirectoryLine(server: session.surface.account.userId.server.rawValue),
-            isOn: server == .listed, action: editable ? #selector(RoomAdminActions.fire(_:)) : nil)
-        let handlers: [@MainActor () -> Void] =
-            editable
-            ? [{ [weak self, weak tab] in
-                if let tab {
-                    self?.setDirectoryListing(wanted, tab: tab, room: room)
-                }
-            }] : []
-        var footer: NSView?
+            isOn: server == .listed, change: change)
+        var footer: RoomSettingsSection.Feedback?
         if let pending {
-            let sentence = FormKit.label(FormsCopy.changingDirectoryVisibility(pending.requested == .listed), font: FormKit.metaFont, ink: .metaText)
-            footer = AppKitFormLayout.submissionProgress(indicator: SlackSpinnerView(), sentence: sentence)
+            footer = .progress(FormsCopy.changingDirectoryVisibility(pending.requested == .listed))
         } else if let problem = details.directory.problem, let retry = details.directory.retry, editable {
-            let line = FormWeatherLine(
-                problem, buttonTitle: L10n.roomAdminTryAgain(), target: actions, action: #selector(RoomAdminActions.fire(_:)), reach: .others)
-            line.button?.tag = actions.add { [weak self, weak tab] in
-                if let tab {
-                    self?.setDirectoryListing(retry, tab: tab, room: room)
-                }
-            }
-            footer = line
+            footer = .problem(problem, remedy: .init(L10n.roomAdminTryAgain(), reach: .others) { [weak self, weak tab] in
+                guard let tab else { return }
+                self?.setDirectoryListing(retry, tab: tab, room: room)
+            })
         } else if let problem = details.directory.problem {
-            footer = FormWeatherLine(problem)
+            footer = .problem(problem)
         }
-        return adminCard(L10n.roomAdminDirectoryTitle(), rows: [row], handlers: handlers, actions: actions, readOnly: !mayEditDirectory, footer: footer)
+        return RoomSettingsSection(L10n.roomAdminDirectoryTitle(), rows: [row], readOnly: !mayEditDirectory, footer: footer)
     }
 
     /// An unreadable listing stays visible and retries only its own read.
-    private func directoryReadCard(actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession) -> NSView? {
+    private func directoryReadCard(tab: RoomSettingsTabController, room: RoomId, session: AccountSession) -> RoomSettingsSection? {
         guard let problem = details.directory.readProblem else { return nil }
-        let row: SettingsRow
+        let feedback: RoomSettingsSection.Feedback
         if details.directory.reading != nil {
-            let sentence = FormKit.label(FormsCopy.listingReading, font: FormKit.metaFont, ink: .metaText)
-            row = .status(AppKitFormLayout.submissionProgress(indicator: SlackSpinnerView(), sentence: sentence))
+            feedback = .progress(FormsCopy.listingReading)
         } else {
-            let line = FormWeatherLine(
-                problem, buttonTitle: L10n.roomAdminTryAgain(), target: actions, action: #selector(RoomAdminActions.fire(_:)))
-            line.button?.tag = actions.add { [weak self, weak tab, weak session] in
+            feedback = .problem(problem, remedy: .init(L10n.roomAdminTryAgain()) { [weak self, weak tab, weak session] in
                 guard let self, let tab, let session, self.session === session else { return }
                 self.readDirectoryListing(of: room, into: tab, session: session, retry: true)
                 self.refreshDirectoryCard(in: tab, room: room, session: session)
-            }
-            row = .status(line)
+            })
         }
-        return adminCard(L10n.roomAdminDirectoryTitle(), rows: [row], handlers: [], actions: actions)
+        return RoomSettingsSection(L10n.roomAdminDirectoryTitle(), rows: [.feedback(feedback)])
     }
 
     /// Records one change and keeps it pending until the server confirms the outcome.

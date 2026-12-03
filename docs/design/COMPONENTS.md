@@ -67,7 +67,9 @@ and Report Person keep the same C67 shell and name their respective target and r
 `AppKitSettingsCardSection` aligns the heading, current card and optional footer. The card keeps its place in the
 tab while an independent fact arrives. A cold read shows progress after 150 ms. An unavailable section uses the
 same card with one retry, a confirmed empty section has a passive note, and an unsupported section takes no space.
-The app supplies account permissions, reads and button actions.
+The app supplies account permissions, reads and button actions. Room administration submits `RoomSettingsSection`
+values to the tab. Each row carries its own command and feedback carries its own remedy. The tab mounts each
+section at the document width and retains existing sections when another read completes.
 
 ## Using the kit
 

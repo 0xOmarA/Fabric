@@ -17,25 +17,62 @@ struct RoomAdminCardUpdatesTests {
         let tab = RoomSettingsTabController(model: model)
         let window = DirectoryPointerTests.window(for: tab)
         defer { window.close() }
-        let first = SettingsCardView(rows: [.note("No addresses.")], target: nil, readOnly: false)
-        let second = SettingsCardView(rows: [.note("No bans.")], target: nil, readOnly: false)
-        tab.appendix = [first]
+        let first = RoomSettingsSection("Addresses", rows: [.note("No addresses.")])
+        let second = RoomSettingsSection("Banned People", rows: [.note("No bans.")])
+        tab.showAdministration([first])
         DirectoryPointerTests.apply(tab, in: window)
-        let core = try #require(DirectoryPointerTests.views(of: SettingsCardView.self, in: tab.view).first { $0 !== first })
+        let core = try #require(DirectoryPointerTests.views(of: SettingsCardView.self, in: tab.view).first { !$0.isDescendant(of: first.view) })
         let mounted = try #require(DirectoryPointerTests.views(of: NSStackView.self, in: tab.view).first {
-            $0.arrangedSubviews.contains { $0 === first }
+            $0.arrangedSubviews.contains { $0 === first.view }
         })
 
         // Act
-        tab.appendix = [first, second]
+        tab.showAdministration([first, second])
         DirectoryPointerTests.apply(tab, in: window)
         let current = DirectoryPointerTests.views(of: SettingsCardView.self, in: tab.view)
         let retainsCore = current.contains { $0 === core }
-        let retainsFirst = mounted.arrangedSubviews.contains { $0 === first }
-        let mountsSecond = mounted.arrangedSubviews.contains { $0 === second }
+        let retainsFirst = mounted.arrangedSubviews.contains { $0 === first.view }
+        let mountsSecond = mounted.arrangedSubviews.contains { $0 === second.view }
 
         // Assert
         #expect(retainsCore && retainsFirst && mountsSecond)
-        #expect(tab.appendix == [first, second])
+        #expect(tab.appendix == [first.view, second.view])
+    }
+
+    /// A repeated title, a passive row and a local remedy keep independent recipients across a refresh.
+    @Test func controlsKeepTheirSubjectsWhenSectionsRefresh() throws {
+        // Arrange
+        typealias Section = RoomSettingsSection
+        var activated: [String] = []
+        let room = try RoomId("!room:example.org")
+        let model = RoomSettingsModel(
+            room: room, settings: RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed),
+            editor: ScriptedRoomGateways(), time: ManualTimeSource().timeSource)
+        let tab = RoomSettingsTabController(model: model)
+        let window = DirectoryPointerTests.window(for: tab)
+        defer { window.close() }
+        func section(_ members: [String]) -> Section {
+            let rows: [Section.Row] = members.map { member in
+                .value(label: "Server", value: member, link: .init("Unblock", reach: .others) { activated.append(member) })
+            }
+            return Section("Servers", rows: [.note("Changes apply to this room.")] + rows,
+                           footer: .problem("Refresh failed", remedy: .init("Retry") { activated.append("refresh") }))
+        }
+        tab.showAdministration([section(["east.example", "west.example"])])
+
+        // Act
+        tab.showAdministration([section(["west.example", "east.example"])])
+        DirectoryPointerTests.apply(tab, in: window)
+        let controls = DirectoryPointerTests.views(of: NSButton.self, in: tab.view)
+        let unblocks = controls.compactMap { $0 as? LinkButton }.filter { $0.title == "Unblock" }
+        let retry = try #require(controls.first { $0.title == "Retry" })
+        for control in unblocks { control.performClick(nil) }
+        retry.performClick(nil)
+
+        let protected = unblocks.allSatisfy(\.refusesFirstClick)
+
+        // Assert
+        #expect(protected)
+        #expect(activated == ["west.example", "east.example", "refresh"])
     }
 }

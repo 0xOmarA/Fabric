@@ -6,11 +6,11 @@ import FabricCore
 import FabricStrings
 import FabricTestScratchTesting
 import FabricTestTime
-import FabricUI
+@testable import FabricUI
 import Testing
 
 /// Room Settings' admin cards (Permissions, Roles, Addresses and Upgrade) do not keep the account's session alive: the
-/// Settings tab keeps the cards' handlers (`RoomAdminActions`), so a handler that held the tab strongly made the tab keep
+/// Settings tab keeps the cards' handlers with their sections, so a handler that held the tab strongly made the tab keep
 /// itself, and with it the session and its model tasks, after the window was gone (fixed in
 /// `MainWindowController+RoomAdmin.swift`; this test fails with that fix taken out: the session is not freed and tasks
 /// stay alive). The Upgrade card's handler holds the session weakly too; it never held the tab, and this test passes with

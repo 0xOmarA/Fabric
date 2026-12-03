@@ -3,7 +3,7 @@ import FabricCore
 import FabricStrings
 import FabricTestHarness
 import FabricTestScratchTesting
-import FabricUI
+@testable import FabricUI
 import Testing
 
 /// The live room Settings people card holds its read-only, available and pending actions in every appearance.
@@ -22,7 +22,7 @@ struct RoomAdminPeopleRenders {
             button: nil, progress: FormsCopy.unbanPending)
         let creator = SettingsPersonRow(
             user: "@jo:example.org", name: UserText("Jo"), lines: [], spoken: "Jo, Creator", button: nil, role: L10n.detailsRoleCreator())
-        let card = SettingsCardView(rows: [.person(creator), .person(ready), .person(held)], target: target, readOnly: false)
+        let card = SettingsCardView.make(rows: [.person(creator), .person(ready), .person(held)], target: target, readOnly: false)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 148), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentView = card

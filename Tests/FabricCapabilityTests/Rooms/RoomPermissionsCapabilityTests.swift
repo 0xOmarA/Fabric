@@ -4,7 +4,7 @@ import FabricCore
 import FabricJSON
 import FabricTestHarness
 import FabricTestScratchTesting
-import FabricUI
+@testable import FabricUI
 import Foundation
 import Testing
 

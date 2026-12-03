@@ -4,7 +4,7 @@ import FabricAppRole
 import FabricCore
 import FabricStrings
 import FabricTestScratchTesting
-import FabricUI
+@testable import FabricUI
 import Testing
 
 /// A role change the account could not undo itself is asked about first (DESIGN.md 3.13.5), in the production window:

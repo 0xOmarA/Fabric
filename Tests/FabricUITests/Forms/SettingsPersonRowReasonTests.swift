@@ -17,7 +17,7 @@ struct SettingsPersonRowReasonTests {
     static func card(reason: String) -> (NSWindow, NSTextField?) {
         let row = SettingsPersonRow(
             user: "@bob:example.org", name: UserText("Bob Stone"), lines: [reason, "Banned by Alice on 3 Nov"], spoken: "Bob Stone", button: nil)
-        let card = SettingsCardView(rows: [.person(row)], target: nil, readOnly: false)
+        let card = SettingsCardView.make(rows: [.person(row)], target: nil, readOnly: false)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 400), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentView = card

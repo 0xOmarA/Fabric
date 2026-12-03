@@ -18,7 +18,7 @@ internal import os
 /// alternatives. Every Edit, Change, Remove and Add is offered only where the room's rules let the account make that
 /// change (`RoomPermissions.setting(_:to:)`, the `m.room.canonical_alias` level), and the values stay readable to anyone.
 /// Each change is queued through `RoomSettingsAdmin`, and the cards are read again once the server took it. The tab keeps
-/// the cards' handlers (`RoomAdminActions`), so a handler holds the tab and the session weakly: a strong one would keep
+/// the sections and their handlers, so a handler holds the tab and the session weakly: a strong one would keep
 /// both, and the session's model tasks, alive after the window closed.
 extension MainWindowController {
     /// The window a Room Settings question or message opens on: the details sheet, or the sheet on top of it (Server
@@ -81,9 +81,8 @@ extension MainWindowController {
                         }
                         if presentation.bans != nil { return !progress.waiting.isEmpty }
                     }
-                    let actions = RoomAdminActions()
-                    let cards = owner.adminSectionCards(result, section: section, actions: actions, tab: tab, room: room, session: session)
-                    presentation.show(section, cards: cards, actions: actions)
+                    let cards = owner.adminSectionCards(result, section: section, tab: tab, room: room, session: session)
+                    presentation.show(section, cards: cards)
                 } else {
                     var showPolicy = false
                     if case .known(let versions) = capabilities.versions {
@@ -91,12 +90,11 @@ extension MainWindowController {
                     }
                     for section in RoomAdminSection.allCases
                     where progress.waiting.contains(section) && (section != .policy || showPolicy) && !presentation.hasCards(section) {
-                        let actions = RoomAdminActions()
-                        let cards = owner.adminSectionStatus(section, status: .loading, actions: actions) {}
-                        presentation.show(section, cards: cards, actions: actions)
+                        let cards = owner.adminSectionStatus(section, status: .loading) {}
+                        presentation.show(section, cards: cards)
                     }
                 }
-                tab.appendix = presentation.cards
+                tab.showAdministration(presentation.cards)
                 return !progress.waiting.isEmpty
             }
         }
@@ -129,52 +127,50 @@ extension MainWindowController {
         guard let presentation = tab.adminActions as? RoomAdminCardsPresentation, let acl = details.shownACL else {
             return
         }
-        let actions = RoomAdminActions()
-        let cards = adminSectionCards(.acl(.read(.known(acl))), section: .acl, actions: actions, tab: tab, room: room, session: session)
-        presentation.show(.acl, cards: cards, actions: actions)
-        tab.appendix = presentation.cards
+        let cards = adminSectionCards(.acl(.read(.known(acl))), section: .acl, tab: tab, room: room, session: session)
+        presentation.show(.acl, cards: cards)
+        tab.showAdministration(presentation.cards)
     }
 
     /// Installs the current directory card in the shared appendix.
     private func applyDirectoryCard(in tab: RoomSettingsTabController, room: RoomId, session: AccountSession) -> RoomAdminCardsPresentation {
         let presentation = (tab.adminActions as? RoomAdminCardsPresentation) ?? RoomAdminCardsPresentation()
         tab.adminActions = presentation
-        let directoryActions = RoomAdminActions()
-        let directory = directoryCard(actions: directoryActions, tab: tab, room: room, session: session)
-        presentation.show(.directory, cards: [directory].compactMap(\.self), actions: directoryActions)
-        tab.appendix = presentation.cards
+        let directory = directoryCard(tab: tab, room: room, session: session)
+        presentation.show(.directory, cards: [directory].compactMap(\.self))
+        tab.showAdministration(presentation.cards)
         return presentation
     }
 
     /// Renders the answer through the existing card builders. A supported card with an unreadable answer has its own retry.
     private func adminSectionCards(
-        _ reading: RoomAdminSectionResult, section: RoomAdminSection, actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession
-    ) -> [NSView] {
+        _ reading: RoomAdminSectionResult, section: RoomAdminSection, tab: RoomSettingsTabController, room: RoomId, session: AccountSession
+    ) -> [RoomSettingsSection] {
         switch reading {
         case .addresses(.read(.known(let addresses))):
-            return [addressCard(addresses, actions: actions, tab: tab, room: room, session: session)]
+            return [addressCard(addresses, tab: tab, room: room, session: session)]
         case .permissions(.read(.known(let permissions))):
-            return permissionCards(permissions, actions: actions, tab: tab, room: room, session: session)
+            return permissionCards(permissions, tab: tab, room: room, session: session)
         case .acl(let acl):
-            if let card = aclCard(acl, actions: actions, tab: tab, room: room, session: session) {
+            if let card = aclCard(acl, tab: tab, room: room, session: session) {
                 return [card]
             }
         case .policy(.notSupported):
             return []
         case .policy(let policy):
-            if let card = policyCard(policy, actions: actions, tab: tab, room: room, session: session) {
+            if let card = policyCard(policy, tab: tab, room: room, session: session) {
                 return [card]
             }
         case .upgrade(let plan):
-            if let card = upgradeCard(of: room, plan: plan, actions: actions, session: session) {
+            if let card = upgradeCard(of: room, plan: plan, session: session) {
                 return [card]
             }
         case .addresses(.read(.confirmedAbsent)), .permissions(.read(.confirmedAbsent)):
-            return adminSectionStatus(section, status: .empty, actions: actions) {}
+            return adminSectionStatus(section, status: .empty) {}
         case .addresses, .permissions, .bans, .loading:
             break
         }
-        return adminSectionStatus(section, status: .unavailable, actions: actions) { [weak self, weak session, weak tab] in
+        return adminSectionStatus(section, status: .unavailable) { [weak self, weak session, weak tab] in
             guard let self, let session, let tab, self.session === session, self.details.room == room else { return }
             self.loadRoomAdmin(into: tab, room: room, session: session)
         }
@@ -182,24 +178,19 @@ extension MainWindowController {
 
     /// Makes a placeholder in the same measured slot as the relevant Settings card.
     private func adminSectionStatus(
-        _ section: RoomAdminSection, status: RoomAdminSectionStatus, actions: RoomAdminActions, retry: @escaping @MainActor () -> Void
-    ) -> [NSView] {
+        _ section: RoomAdminSection, status: RoomAdminSectionStatus, retry: @escaping @MainActor () -> Void
+    ) -> [RoomSettingsSection] {
         section.titles.map { title in
-            let row: SettingsRow
+            let row: RoomSettingsSection.Row
             switch status {
             case .loading:
-                let words = FormKit.label(FormsCopy.adminReading(title), font: FormKit.metaFont, ink: .metaText)
-                row = .status(AppKitFormLayout.submissionProgress(indicator: SlackSpinnerView(), sentence: words))
+                row = .feedback(.progress(FormsCopy.adminReading(title)))
             case .empty:
                 row = .note(FormsCopy.adminSectionEmpty)
             case .unavailable:
-                let line = FormWeatherLine(
-                    FormsCopy.adminSectionUnavailable, buttonTitle: FormsCopy.tryAgain, target: actions,
-                    action: #selector(RoomAdminActions.fire(_:)))
-                line.button?.tag = actions.add(retry)
-                row = .status(line)
+                row = .feedback(.problem(FormsCopy.adminSectionUnavailable, remedy: .init(FormsCopy.tryAgain, perform: retry)))
             }
-            return adminCard(title, rows: [row], handlers: [], actions: actions)
+            return RoomSettingsSection(title, rows: [row])
         }
     }
 
@@ -207,8 +198,8 @@ extension MainWindowController {
 
     /// The Permissions card and the Roles card of `permissions`.
     private func permissionCards(
-        _ permissions: RoomPermissions, actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession
-    ) -> [NSView] {
+        _ permissions: RoomPermissions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession
+    ) -> [RoomSettingsSection] {
         let levels = permissions.facts.levels
         let policies = RoomAdminWords.permissionLines(of: levels)
         let changeable = policies.compactMap { line -> RoomAdminPermissionEdit? in
@@ -219,10 +210,9 @@ extension MainWindowController {
             guard !allowed.isEmpty else { return nil }
             return RoomAdminPermissionEdit(title: line.title, target: target, current: line.level, choices: allowed)
         }
-        let edit = #selector(RoomAdminActions.fire(_:))
         // The heading stands above the card as every administration section's does, and the card's action is its last
         // row, as the others put theirs (N28L-28: Permissions alone drew its heading inside its card).
-        var rows: [SettingsRow] = policies.map { line -> SettingsRow in
+        var rows: [RoomSettingsSection.Row] = policies.map { line -> RoomSettingsSection.Row in
             let value: String
             if line.explanation != nil {
                 value = FormsCopy.mixedPermission
@@ -234,38 +224,30 @@ extension MainWindowController {
             return .pair(label: line.title, value: value, explanation: line.explanation)
         }
         if !changeable.isEmpty {
-            rows.append(.action(symbol: nil, title: FormsCopy.editPermissions, action: edit))
-        }
-        let handlers: [@MainActor () -> Void] = changeable.isEmpty ? [] : [
-            { [weak self, weak tab, weak session] in
+            rows.append(.action(symbol: nil, command: .init(FormsCopy.editPermissions) { [weak self, weak tab, weak session] in
                 guard let self, let tab, let session else { return }
                 self.askWhichPermission(changeable, permissions: permissions, tab: tab, room: room, session: session)
-            }
-        ]
-        let permissionsCard = adminCard(L10n.roomAdminPermissionsTitle(), rows: rows, handlers: handlers, actions: actions)
-        var roleRows: [SettingsRow] = []
-        var roleHandlers: [@MainActor () -> Void] = []
+            }))
+        }
+        let permissionsCard = RoomSettingsSection(L10n.roomAdminPermissionsTitle(), rows: rows)
+        var roleRows: [RoomSettingsSection.Row] = []
         // A version 12 room's creators stand above every level and are never in the list: they show first, as admins no
         // one can change.
         for user in permissions.elevatedCreators.users {
-            roleRows.append(settingsRole(user, role: L10n.detailsRoleCreator(), editable: false, room: room, session: session))
+            roleRows.append(settingsRole(user, role: L10n.detailsRoleCreator(), command: nil, room: room, session: session))
         }
         let people = permissions.explicitUsers.filter { $0.value > levels.usersDefault }.sorted { ($0.value, $1.key.rawValue) > ($1.value, $0.key.rawValue) }
         for (user, level) in people {
             let name = memberName(of: user)
             let choices = RoomAdminWords.roleChoices(levels: levels).filter { Self.allows(permissions, .user(user), $0.level) }
             let editable = choices.contains { $0.level != level } && Self.allows(permissions, .user(user), level)
-            roleRows.append(settingsRole(user, role: RoomAdminWords.role(level, levels: levels), editable: editable, room: room, session: session))
-            if editable {
-                roleHandlers.append { [weak self, weak tab, weak session] in
-                    guard let self, let tab, let session else {
-                        return
-                    }
-                    self.askLevel(
-                        of: .user(user), title: L10n.roomAdminChangeRoleQuestion(name: UserText(name)), detail: L10n.roomAdminRoleDetail(), choices: choices,
-                        current: level, permissions: permissions, tab: tab, room: room, session: session)
-                }
-            }
+            let change: RoomSettingsSection.Command? = editable ? .init(L10n.roomAdminChangeRole()) { [weak self, weak tab, weak session] in
+                guard let self, let tab, let session else { return }
+                self.askLevel(
+                    of: .user(user), title: L10n.roomAdminChangeRoleQuestion(name: UserText(name)), detail: L10n.roomAdminRoleDetail(), choices: choices,
+                    current: level, permissions: permissions, tab: tab, room: room, session: session)
+            } : nil
+            roleRows.append(settingsRole(user, role: RoomAdminWords.role(level, levels: levels), command: change, room: room, session: session))
         }
         // Whether the account may give a role to someone without one: judged on a person the levels do not name.
         let newcomer = try? UserId("@someone:example.org")
@@ -273,18 +255,17 @@ extension MainWindowController {
             RoomAdminWords.roleChoices(levels: levels).contains { $0.level > levels.usersDefault && Self.allows(permissions, .user(person), $0.level) }
         } ?? false
         if grantable {
-            roleRows.append(.action(symbol: .personBadgePlus, title: L10n.roomAdminAddRole(), action: #selector(RoomAdminActions.fire(_:))))
-            roleHandlers.append { [weak self, weak tab, weak session] in
+            roleRows.append(.action(symbol: .personBadgePlus, command: .init(L10n.roomAdminAddRole()) { [weak self, weak tab, weak session] in
                 guard let self, let tab, let session else {
                     return
                 }
                 self.askNewRole(levels: levels, permissions: permissions, tab: tab, room: room, session: session)
-            }
+            }))
         }
         guard !roleRows.isEmpty else {
             return [permissionsCard]
         }
-        return [permissionsCard, adminCard(L10n.roomAdminRolesTitle(), rows: roleRows, handlers: roleHandlers, actions: actions)]
+        return [permissionsCard, RoomSettingsSection(L10n.roomAdminRolesTitle(), rows: roleRows)]
     }
 
     /// The overview offers one Edit action. The first choice names which policy to edit, and the next shows its value.
@@ -306,12 +287,10 @@ extension MainWindowController {
     }
 
     /// A compact role row with the room portrait and the same Creator vocabulary as Members.
-    private func settingsRole(_ user: UserId, role: String, editable: Bool, room: RoomId, session: AccountSession) -> SettingsRow {
+    private func settingsRole(_ user: UserId, role: String, command: RoomSettingsSection.Command?, room: RoomId, session: AccountSession) -> RoomSettingsSection.Row {
         let name = memberName(of: user)
         let spoken = (name == user.rawValue ? [name, role] : [name, user.rawValue, role]).joined(separator: ", ")
-        let button: (String, Selector)? = editable ? (L10n.roomAdminChangeRole(), #selector(RoomAdminActions.fire(_:))) : nil
-        return .person(SettingsPersonRow(
-            user: user.rawValue, name: UserText(name), lines: [], spoken: spoken, button: button, avatars: session.avatars, room: room, role: role))
+        return .person(user: user.rawValue, name: UserText(name), lines: [], spoken: spoken, button: command, avatars: session.avatars, room: room, role: role)
     }
 
     /// Whether `permissions` let the account set `target` to `level`.
@@ -482,48 +461,31 @@ extension MainWindowController {
 
     /// The Addresses card: the published address, then each alternative, then Add.
     private func addressCard(
-        _ addresses: RoomAddresses, actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession
-    ) -> NSView {
+        _ addresses: RoomAddresses, tab: RoomSettingsTabController, room: RoomId, session: AccountSession
+    ) -> RoomSettingsSection {
         let editable = (try? EventType("m.room.canonical_alias")).map { details.facts?.capabilities.sendState($0, stateKey: "") == .allowed } ?? false
-        var rows: [SettingsRow] = [
-            .label(
-                label: L10n.roomAdminPublishedAddress(), value: addresses.main?.rawValue ?? L10n.roomAdminNoAddress(), placeholder: addresses.main == nil,
-                line: L10n.roomAdminPublishedAddressLine(), glyph: nil, link: editable ? (FormsCopy.edit, #selector(RoomAdminActions.fire(_:))) : nil,
-                monospaced: false)
+        let edit: RoomSettingsSection.Command? = editable ? .init(FormsCopy.edit) { [weak self, weak tab, weak session] in
+            guard let self, let tab, let session else { return }
+            self.askAddress(main: true, current: addresses.main?.rawValue ?? "", addresses: addresses, tab: tab, room: room, session: session)
+        } : nil
+        var rows: [RoomSettingsSection.Row] = [
+            .value(label: L10n.roomAdminPublishedAddress(), value: addresses.main?.rawValue ?? L10n.roomAdminNoAddress(),
+                   placeholder: addresses.main == nil, line: L10n.roomAdminPublishedAddressLine(), link: edit)
         ]
-        var handlers: [@MainActor () -> Void] = []
-        if editable {
-            handlers.append { [weak self, weak tab, weak session] in
-                guard let self, let tab, let session else {
-                    return
-                }
-                self.askAddress(main: true, current: addresses.main?.rawValue ?? "", addresses: addresses, tab: tab, room: room, session: session)
-            }
-        }
         for alias in addresses.alternatives {
-            rows.append(
-                .label(
-                    label: L10n.roomAdminAlternativeAddress(), value: alias.rawValue, placeholder: false, line: nil, glyph: nil,
-                    link: editable ? (L10n.roomAdminRemove(), #selector(RoomAdminActions.fire(_:))) : nil, monospaced: false))
-            if editable {
-                handlers.append { [weak self, weak tab, weak session] in
-                    guard let self, let tab, let session else {
-                        return
-                    }
-                    self.confirmRemoval(of: alias, tab: tab, room: room, session: session)
-                }
-            }
+            let remove: RoomSettingsSection.Command? = editable ? .init(L10n.roomAdminRemove()) { [weak self, weak tab, weak session] in
+                guard let self, let tab, let session else { return }
+                self.confirmRemoval(of: alias, tab: tab, room: room, session: session)
+            } : nil
+            rows.append(.value(label: L10n.roomAdminAlternativeAddress(), value: alias.rawValue, link: remove))
         }
         if editable {
-            rows.append(.action(symbol: .plus, title: L10n.roomAdminAddAlternative(), action: #selector(RoomAdminActions.fire(_:))))
-            handlers.append { [weak self, weak tab, weak session] in
-                guard let self, let tab, let session else {
-                    return
-                }
+            rows.append(.action(symbol: .plus, command: .init(L10n.roomAdminAddAlternative()) { [weak self, weak tab, weak session] in
+                guard let self, let tab, let session else { return }
                 self.askAddress(main: false, current: "", addresses: addresses, tab: tab, room: room, session: session)
-            }
+            }))
         }
-        return adminCard(L10n.roomAdminAddressesTitle(), rows: rows, handlers: handlers, actions: actions)
+        return RoomSettingsSection(L10n.roomAdminAddressesTitle(), rows: rows)
     }
 
     /// Asks for an address, then publishes it in the directory when the room does not have it yet and makes it the main
@@ -625,10 +587,9 @@ extension MainWindowController {
     /// Replaces only Banned People, keeping the other cards and their controls in place.
     private func showBannedPeople(_ presentation: RoomAdminCardsPresentation, in tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
         guard let banned = presentation.bans else { return }
-        let actions = RoomAdminActions()
-        let card = bannedCard(banned, actions: actions, presentation: presentation, tab: tab, room: room, session: session)
-        presentation.show(.bans, cards: [card], actions: actions)
-        tab.appendix = presentation.cards
+        let card = bannedCard(banned, presentation: presentation, tab: tab, room: room, session: session)
+        presentation.show(.bans, cards: [card])
+        tab.showAdministration(presentation.cards)
     }
 
     /// Appends the next page of bans to the visible list. Only the outstanding request owns the footer.
@@ -689,13 +650,12 @@ extension MainWindowController {
     /// once the server's member event arrives (`RoomSettingsWatch`). Its handlers hold the window weakly and nothing
     /// else, as every card's do.
     private func bannedCard(
-        _ banned: BannedPeople, actions: RoomAdminActions, presentation: RoomAdminCardsPresentation,
+        _ banned: BannedPeople, presentation: RoomAdminCardsPresentation,
         tab: RoomSettingsTabController, room: RoomId, session: AccountSession
-    ) -> NSView {
+    ) -> RoomSettingsSection {
         let capabilities = details.facts?.capabilities
         let now = TimeFormatter.date(of: parts.echoClock.now())
-        var rows: [SettingsRow] = []
-        var handlers: [@MainActor () -> Void] = []
+        var rows: [RoomSettingsSection.Row] = []
         for member in banned.members {
             let name: UserText =
                 switch member.name {
@@ -719,42 +679,31 @@ extension MainWindowController {
             let subject = DetailsModerationSubject(account: session.surface.key, room: room, user: member.user)
             let pending = details.pendingModerations.contains(subject)
             let mayUnban = !pending && capabilities?.unban(member.user) == .allowed
-            rows.append(
-                .person(
-                    SettingsPersonRow(
-                        user: member.user.rawValue, name: name, lines: lines, spoken: spoken,
-                        button: mayUnban ? (L10n.moderationUnbanConfirm(), #selector(RoomAdminActions.fire(_:))) : nil,
-                        avatars: session.avatars, room: room, progress: pending ? FormsCopy.unbanPending : nil)))
-            if mayUnban {
-                let person = member.user
-                handlers.append { [weak self, weak tab, weak session] in
-                    guard let self, let tab, let session else { return }
-                    self.unbanFromSettings(person, in: tab, room: room, session: session)
-                }
-            }
+            let person = member.user
+            let unban: RoomSettingsSection.Command? = mayUnban ? .init(L10n.moderationUnbanConfirm(), reach: .others) { [weak self, weak tab, weak session] in
+                guard let self, let tab, let session else { return }
+                self.unbanFromSettings(person, in: tab, room: room, session: session)
+            } : nil
+            rows.append(.person(user: person.rawValue, name: name, lines: lines, spoken: spoken, button: unban,
+                                avatars: session.avatars, room: room, progress: pending ? FormsCopy.unbanPending : nil))
         }
         if banned.members.isEmpty {
             rows.append(.note(L10n.roomAdminNoOneBanned()))
         }
         if presentation.bansPaging {
-            let words = FormKit.label(FormsCopy.moreBansPending, font: FormKit.metaFont, ink: .metaText)
-            rows.append(.status(AppKitFormLayout.submissionProgress(indicator: SlackSpinnerView(), sentence: words)))
+            rows.append(.feedback(.progress(FormsCopy.moreBansPending)))
         } else if banned.next != nil {
             let load: @MainActor () -> Void = { [weak self, weak tab, weak session] in
                 guard let self, let tab, let session else { return }
                 self.readMoreBans(in: tab, room: room, session: session)
             }
             if presentation.banPageFailed {
-                let refusal = FormWeatherLine(
-                    FormsCopy.moreBansUnavailable, buttonTitle: FormsCopy.tryAgain, target: actions, action: #selector(RoomAdminActions.fire(_:)))
-                rows.append(.status(refusal))
-                handlers.append(load)
+                rows.append(.feedback(.problem(FormsCopy.moreBansUnavailable, remedy: .init(FormsCopy.tryAgain, perform: load))))
             } else {
-                rows.append(.action(symbol: nil, title: L10n.detailsShowMore(), action: #selector(RoomAdminActions.fire(_:))))
-                handlers.append(load)
+                rows.append(.action(symbol: nil, command: .init(L10n.detailsShowMore(), perform: load)))
             }
         }
-        return adminCard(L10n.roomAdminBannedTitle(), rows: rows, handlers: handlers, actions: actions)
+        return RoomSettingsSection(L10n.roomAdminBannedTitle(), rows: rows)
     }
 
     /// The day of a ban as Banned People words it (D18): the month and day this year, with the year before it; the
@@ -848,26 +797,6 @@ extension MainWindowController {
         }
         let admin = session.surface.admin.roomSettings
         runAdminEdit({ await admin.setLevel(.user(user), to: level, in: room) }, in: session) {}
-    }
-
-    /// A card titled `title` of `rows`, each Edit, Change, Remove or Add of it running the next of `handlers` in order.
-    func adminCard(
-        _ title: String, rows: [SettingsRow], handlers: [@MainActor () -> Void], actions: RoomAdminActions, readOnly: Bool = false,
-        footer: NSView? = nil
-    ) -> NSView {
-        let card = SettingsCardView(rows: rows, target: actions, readOnly: readOnly)
-        card.setAccessibilityLabel(title)
-        let buttons = Self.buttons(in: card).filter { $0.action == #selector(RoomAdminActions.fire(_:)) }
-        for (button, handler) in zip(buttons, handlers) {
-            button.tag = actions.add(handler)
-        }
-        let heading = FormKit.label(title, font: FabricFont.font(size: AppKitSettingsCardSection.titleSize, weight: .bold, design: .standard), ink: .bodyText)
-        return AppKitSettingsCardSection.make(title: heading, card: card, footer: footer)
-    }
-
-    /// Every button under `view`, depth first in subview order: the order of the card's rows.
-    private static func buttons(in view: NSView) -> [NSButton] {
-        view.subviews.flatMap { child in [child as? NSButton].compactMap(\.self) + buttons(in: child) }
     }
 
     /// The name the open details give `user`, else the ID.
@@ -973,8 +902,8 @@ private enum RoomAdminSectionStatus {
 /// Retains the unchanged cards and their targets as other groups finish or the room rereads them.
 @MainActor
 private final class RoomAdminCardsPresentation {
-    /// The views and action target for each rendered group.
-    private var groups: [RoomAdminSection: (cards: [NSView], actions: RoomAdminActions)] = [:]
+    /// The fitted sections for each group of related settings.
+    private var groups: [RoomAdminSection: [RoomSettingsSection]] = [:]
 
     /// The bans beneath Moderation and the cursor for their next page.
     var bans: BannedPeople?
@@ -988,35 +917,14 @@ private final class RoomAdminCardsPresentation {
     var banPageFailed = false
 
     /// The currently rendered cards in the Settings tab's established order.
-    var cards: [NSView] { RoomAdminSection.allCases.flatMap { groups[$0]?.cards ?? [] } }
+    var cards: [RoomSettingsSection] { RoomAdminSection.allCases.flatMap { groups[$0] ?? [] } }
 
     /// A displayed group stays readable while it refreshes.
-    func hasCards(_ section: RoomAdminSection) -> Bool { !(groups[section]?.cards.isEmpty ?? true) }
+    func hasCards(_ section: RoomAdminSection) -> Bool { !(groups[section]?.isEmpty ?? true) }
 
     /// Replaces a single group and keeps its handlers alive with it.
-    func show(_ section: RoomAdminSection, cards: [NSView], actions: RoomAdminActions) {
-        groups[section] = (cards, actions)
-    }
-}
-
-/// The target of the admin cards' buttons: each button's tag names its handler.
-@MainActor
-final class RoomAdminActions: NSObject {
-    /// The handlers, by tag.
-    private var handlers: [@MainActor () -> Void] = []
-
-    /// Keeps `handler`; returns its tag.
-    func add(_ handler: @escaping @MainActor () -> Void) -> Int {
-        handlers.append(handler)
-        return handlers.count - 1
-    }
-
-    /// A button of the cards was pressed.
-    @objc func fire(_ sender: NSButton) {
-        guard handlers.indices.contains(sender.tag) else {
-            return
-        }
-        handlers[sender.tag]()
+    func show(_ section: RoomAdminSection, cards: [RoomSettingsSection]) {
+        groups[section] = cards
     }
 }
 

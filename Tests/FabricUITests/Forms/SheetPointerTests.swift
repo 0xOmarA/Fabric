@@ -184,7 +184,7 @@ struct SheetPointerTests {
     func settingsCardTintsOnlyTheHoveredLinksRow(order: PointerPath.Order) throws {
         // Arrange
         let edit = #selector(NSResponder.cancelOperation(_:))
-        let card = SettingsCardView(
+        let card = SettingsCardView.make(
             rows: [
                 .label(label: "Name", value: "design", placeholder: false, line: nil, glyph: nil, link: ("Edit", edit), monospaced: false),
                 .label(label: "Topic", value: "Weekly", placeholder: false, line: nil, glyph: nil, link: ("Edit", edit), monospaced: false),

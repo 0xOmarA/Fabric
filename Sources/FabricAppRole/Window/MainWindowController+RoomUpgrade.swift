@@ -11,11 +11,11 @@ internal import os
 /// plain sentence of what an upgrade does, and Upgrade Conversation… where the room's plan allows it now (the server
 /// offers a newer default version and the account may send the tombstone, `RoomUpgradePlan.command(to:creators:)`).
 /// The question says what happens and that it cannot be undone; once the server made the new room, the window follows
-/// it there. The Settings tab keeps the card's handler (`RoomAdminActions`); the handler holds the session weakly, as the
+/// it there. The Settings tab keeps the card's handler; the handler holds the session weakly, as the
 /// other admin cards' handlers do, so the tab never keeps the session.
 extension MainWindowController {
     /// The Upgrade card of `room`, or nil where the room's version or the server's versions are not known.
-    func upgradeCard(of room: RoomId, plan reading: RoomUpgradePlanReading, actions: RoomAdminActions, session: AccountSession) -> NSView? {
+    func upgradeCard(of room: RoomId, plan reading: RoomUpgradePlanReading, session: AccountSession) -> RoomSettingsSection? {
         guard case .plan(let plan) = reading else {
             return nil
         }
@@ -24,22 +24,16 @@ extension MainWindowController {
         let waiting = details.upgrading.contains(room)
         let offered = !waiting && target != plan.advice.current && (try? plan.command(to: .serverDefault, creators: .carried)) != nil
         let line = waiting ? FormsCopy.upgradePending : offered ? L10n.roomUpgradeLine(version: target.rawValue) : nil
-        var rows: [SettingsRow] = [
-            .label(
-                label: L10n.roomUpgradeVersion(), value: L10n.roomUpgradeVersionValue(version: plan.advice.current.rawValue), placeholder: false,
-                line: line, glyph: nil, link: nil, monospaced: false)
+        var rows: [RoomSettingsSection.Row] = [
+            .value(label: L10n.roomUpgradeVersion(), value: L10n.roomUpgradeVersionValue(version: plan.advice.current.rawValue), line: line)
         ]
-        var handlers: [@MainActor () -> Void] = []
         if offered {
-            rows.append(.action(symbol: .arrowUpCircle, title: L10n.roomUpgradeAction(), action: #selector(RoomAdminActions.fire(_:))))
-            handlers.append { [weak self, weak session] in
-                guard let self, let session else {
-                    return
-                }
+            rows.append(.action(symbol: .arrowUpCircle, command: .init(L10n.roomUpgradeAction()) { [weak self, weak session] in
+                guard let self, let session else { return }
                 self.confirmUpgrade(plan, to: target, in: room, session: session)
-            }
+            }))
         }
-        return adminCard(L10n.roomUpgradeTitle(), rows: rows, handlers: handlers, actions: actions)
+        return RoomSettingsSection(L10n.roomUpgradeTitle(), rows: rows)
     }
 
     /// Draws Room Settings' administration cards of `room` again, while its Settings tab is shown.

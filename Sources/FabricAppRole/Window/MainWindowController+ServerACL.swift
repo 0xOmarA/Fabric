@@ -27,8 +27,8 @@ extension MainWindowController {
 
     /// The Blocked Servers card; nil while the room's ACL is not known.
     func aclCard(
-        _ reading: AdminStoreReading<ServerACLDisplay>, actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession
-    ) -> NSView? {
+        _ reading: AdminStoreReading<ServerACLDisplay>, tab: RoomSettingsTabController, room: RoomId, session: AccountSession
+    ) -> RoomSettingsSection? {
         let acl: ServerACLDisplay?
         switch reading {
         case .read(.known(let known)): acl = known
@@ -37,99 +37,50 @@ extension MainWindowController {
         }
         details.shownACL = acl
         let editable = (try? EventType("m.room.server_acl")).map { details.facts?.capabilities.sendState($0, stateKey: "") == .allowed } ?? false
-        let link = { (title: String) -> (String, Selector)? in editable ? (title, #selector(RoomAdminActions.fire(_:))) : nil }
-        var rows: [SettingsRow] = []
-        var handlers: [@MainActor () -> Void] = []
-        // A blocked server being unblocked keeps its row, saying so with no Unblock, until the server answers; the empty
-        // line never claims a change still waiting (C-207). A refusal gives the row its Unblock back (`unblock`).
+        var rows: [RoomSettingsSection.Row] = []
         let deny = acl?.deny ?? []
         if deny.isEmpty {
-            // The section's heading names the card; its empty line does not say it again (N28L-28).
             rows.append(.note(L10n.roomAdminNoServersBlocked()))
         }
         for pattern in deny {
-            if details.unblocking.contains(pattern) {
-                rows.append(
-                    .label(
-                        label: L10n.roomAdminBlockedServer(), value: pattern, placeholder: false, line: FormsCopy.unblockPending, glyph: nil, link: nil,
-                        monospaced: false))
-                continue
-            }
-            rows.append(
-                .label(label: L10n.roomAdminBlockedServer(), value: pattern, placeholder: false, line: nil, glyph: nil, link: link(L10n.roomAdminUnblock()), monospaced: false))
-            if editable {
-                handlers.append { [weak self, weak tab, weak session] in
-                    guard let self, let tab, let session else {
-                        return
-                    }
-                    self.unblock(pattern, tab: tab, room: room, session: session)
-                }
-            }
+            let pending = details.unblocking.contains(pattern)
+            let unblock: RoomSettingsSection.Command? = editable && !pending ? .init(L10n.roomAdminUnblock(), reach: .others) { [weak self, weak tab, weak session] in
+                guard let self, let tab, let session else { return }
+                self.unblock(pattern, tab: tab, room: room, session: session)
+            } : nil
+            rows.append(.value(label: L10n.roomAdminBlockedServer(), value: pattern, line: pending ? FormsCopy.unblockPending : nil, link: unblock))
         }
         if editable {
-            rows.append(.action(symbol: .plus, title: L10n.roomAdminBlockServer(), action: #selector(RoomAdminActions.fire(_:))))
-            handlers.append { [weak self, weak tab, weak session] in
-                guard let self, let tab, let session else {
-                    return
-                }
+            rows.append(.action(symbol: .plus, command: .init(L10n.roomAdminBlockServer()) { [weak self, weak tab, weak session] in
+                guard let self, let tab, let session else { return }
                 self.askToBlock(tab: tab, room: room, session: session)
-            }
+            }))
         }
         if let acl {
             if acl.allow.isEmpty {
-                rows.append(
-                    .label(
-                        label: L10n.roomAdminAllowedServersTitle(), value: L10n.roomAdminNoServers(), placeholder: false, line: L10n.roomAdminAllowsNoServer(),
-                        glyph: nil, link: nil, monospaced: false))
+                rows.append(.value(label: L10n.roomAdminAllowedServersTitle(), value: L10n.roomAdminNoServers(), line: L10n.roomAdminAllowsNoServer()))
             }
             for pattern in acl.allow {
-                rows.append(
-                    .label(
-                        label: L10n.roomAdminAllowedServer(), value: pattern == "*" ? L10n.roomAdminAllServers() : pattern, placeholder: false, line: nil,
-                        glyph: nil, link: link(L10n.roomAdminRemove()), monospaced: false))
-                if editable {
-                    handlers.append { [weak self, weak tab, weak session] in
-                        guard let self, let tab, let session else {
-                            return
-                        }
-                        self.askToStopAllowing(pattern, tab: tab, room: room, session: session)
-                    }
-                }
+                let remove: RoomSettingsSection.Command? = editable ? .init(L10n.roomAdminRemove()) { [weak self, weak tab, weak session] in
+                    guard let self, let tab, let session else { return }
+                    self.askToStopAllowing(pattern, tab: tab, room: room, session: session)
+                } : nil
+                rows.append(.value(label: L10n.roomAdminAllowedServer(), value: pattern == "*" ? L10n.roomAdminAllServers() : pattern, link: remove))
             }
             if editable {
-                rows.append(.action(symbol: .plus, title: L10n.roomAdminAllowServer(), action: #selector(RoomAdminActions.fire(_:))))
-                handlers.append { [weak self, weak tab, weak session] in
-                    guard let self, let tab, let session else {
-                        return
-                    }
+                rows.append(.action(symbol: .plus, command: .init(L10n.roomAdminAllowServer()) { [weak self, weak tab, weak session] in
+                    guard let self, let tab, let session else { return }
                     self.askToAllow(tab: tab, room: room, session: session)
-                }
+                }))
             }
         }
         let allowsIP = acl?.allowsIPLiterals ?? true
-        rows.append(
-            .toggle(
-                title: L10n.roomAdminIPSwitch(), line: L10n.roomAdminIPSwitchLine(), isOn: allowsIP,
-                action: editable ? #selector(RoomAdminActions.fire(_:)) : nil))
-        if editable {
-            handlers.append { [weak self, weak tab, weak session] in
-                guard let self, let tab, let session else {
-                    return
-                }
-                self.editACL(.setAllowIPLiterals(!allowsIP), tab: tab, room: room, session: session)
-            }
-        }
-        let card = adminCard(L10n.roomAdminBlockedServersTitle(), rows: rows, handlers: handlers, actions: actions, readOnly: !editable)
-        // Unblock changes the room for others at once: a click that only brings Fabric forward does not press it.
-        for link in Self.links(in: card) where link.title == L10n.roomAdminUnblock() {
-            link.refusesFirstClick = true
-        }
-        return card
-    }
-
-    /// Every link under `view`.
-    private static func links(in view: NSView) -> [LinkButton] {
-        view.subviews.flatMap { child in [child as? LinkButton].compactMap(\.self) + links(in: child) }
+        let change: (@MainActor () -> Void)? = editable ? { @MainActor [weak self, weak tab, weak session] in
+            guard let self, let tab, let session else { return }
+            self.editACL(.setAllowIPLiterals(!allowsIP), tab: tab, room: room, session: session)
+        } : nil
+        rows.append(.toggle(title: L10n.roomAdminIPSwitch(), line: L10n.roomAdminIPSwitchLine(), isOn: allowsIP, change: change))
+        return RoomSettingsSection(L10n.roomAdminBlockedServersTitle(), rows: rows, readOnly: !editable)
     }
 
     /// Block a Server…: asks for a name or pattern, refuses one that would shut out the account's own server, then asks
@@ -251,17 +202,15 @@ extension MainWindowController {
     /// names, read-only, with the line that this server does not check with it; nil otherwise and while the room's state is
     /// not read.
     func policyCard(
-        _ setting: PolicyServerSetting, actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession
-    ) -> NSView? {
+        _ setting: PolicyServerSetting, tab: RoomSettingsTabController, room: RoomId, session: AccountSession
+    ) -> RoomSettingsSection? {
         let state: PolicyServerState
         switch setting {
         case .supported(let supported):
             state = supported
         case .notCheckedByServer(let naming):
-            let row = SettingsRow.label(
-                label: L10n.roomAdminPolicyRow(), value: naming.server.rawValue, placeholder: false, line: L10n.roomAdminPolicyNotChecked(), glyph: nil,
-                link: nil, monospaced: false)
-            return adminCard(L10n.roomAdminPolicyTitle(), rows: [row], handlers: [], actions: actions, readOnly: true)
+            let row = RoomSettingsSection.Row.value(label: L10n.roomAdminPolicyRow(), value: naming.server.rawValue, line: L10n.roomAdminPolicyNotChecked())
+            return RoomSettingsSection(L10n.roomAdminPolicyTitle(), rows: [row], readOnly: true)
         case .notSupported, .notRead:
             return nil
         }
@@ -279,30 +228,20 @@ extension MainWindowController {
                 line = L10n.roomAdminPolicyNotInUse(server: naming.server.rawValue)
             }
         }
-        var rows: [SettingsRow] = [
-            .label(
-                label: L10n.roomAdminPolicyRow(), value: value, placeholder: named == nil, line: line, glyph: nil,
-                link: changeable ? (L10n.roomAdminPolicySet(), #selector(RoomAdminActions.fire(_:))) : nil, monospaced: false)
+        let set: RoomSettingsSection.Command? = changeable ? .init(L10n.roomAdminPolicySet()) { [weak self, weak tab, weak session] in
+            guard let self, let tab, let session else { return }
+            self.openPolicyServerSheet(tab: tab, room: room, session: session)
+        } : nil
+        var rows: [RoomSettingsSection.Row] = [
+            .value(label: L10n.roomAdminPolicyRow(), value: value, placeholder: named == nil, line: line, link: set)
         ]
-        var handlers: [@MainActor () -> Void] = []
-        if changeable {
-            handlers.append { [weak self, weak tab, weak session] in
-                guard let self, let tab, let session else {
-                    return
-                }
-                self.openPolicyServerSheet(tab: tab, room: room, session: session)
-            }
-            if let named {
-                rows.append(.action(symbol: nil, title: L10n.roomAdminPolicyRemove(), action: #selector(RoomAdminActions.fire(_:))))
-                handlers.append { [weak self, weak tab, weak session] in
-                    guard let self, let tab, let session else {
-                        return
-                    }
-                    self.askToRemovePolicyServer(named, tab: tab, room: room, session: session)
-                }
-            }
+        if changeable, let named {
+            rows.append(.action(symbol: nil, command: .init(L10n.roomAdminPolicyRemove()) { [weak self, weak tab, weak session] in
+                guard let self, let tab, let session else { return }
+                self.askToRemovePolicyServer(named, tab: tab, room: room, session: session)
+            }))
         }
-        return adminCard(L10n.roomAdminPolicyTitle(), rows: rows, handlers: handlers, actions: actions, readOnly: !changeable)
+        return RoomSettingsSection(L10n.roomAdminPolicyTitle(), rows: rows, readOnly: !changeable)
     }
 
     /// Set…: the Set Policy Server sheet (DESIGN 3.18.8), one of the account's sheets over the details. Each name typed

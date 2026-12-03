@@ -5,7 +5,7 @@ import FabricAccount
 import FabricCore
 import FabricStrings
 import FabricTestScratchTesting
-import FabricUI
+@testable import FabricUI
 import Foundation
 import Testing
 
