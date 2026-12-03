@@ -3,7 +3,7 @@ import FabricComponents
 import FabricCore
 import FabricMedia
 import FabricPresentation
-import FabricUI
+@testable import FabricUI
 import ImageIO
 import SwiftUI
 import Testing
@@ -47,7 +47,7 @@ struct ProfilePhotoTests {
         let model = AccountFormModel(facts: try Self.facts(hasPhoto: true), chooser: FixedFileChooser(destination: nil, source: nil, picture: file)) {
             performed.append($0)
         }
-        let host = NSHostingView(rootView: SettingsPaneViews.accountInformation(model))
+        let host = NSHostingView(rootView: AccountInformationTab(model: model, settings: nil))
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 640, height: 900), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentView = host
@@ -178,7 +178,7 @@ struct ProfilePhotoTests {
             window.showing = false
             window.close()
         }
-        let host = NSHostingView(rootView: SettingsPaneViews.accountInformation(model))
+        let host = NSHostingView(rootView: AccountInformationTab(model: model, settings: nil))
         window.contentView = host
         host.setFrameSize(CGSize(width: 640, height: 900))
         host.layoutSubtreeIfNeeded()

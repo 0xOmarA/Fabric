@@ -268,9 +268,7 @@ struct SettingsPaneListLookTests {
     }
 
     /// Add Account… opens sign-in from the keyboard (Return or Space once the arrows rest on it) and from VoiceOver's
-    /// press, and the list keeps its selection each time (DESIGN.md 3.24, "Add Account…"). Return before the arrows rest
-    /// on it is a key nobody takes, which AppKit answers with its beep at the end of the responder chain; the beep guard
-    /// records it instead of playing it.
+    /// press. Return on an ordinary row opens the selected pane (DESIGN.md 3.24, "Add Account…").
     @Test func addAccountRowOpensSignIn() throws {
         // Arrange
         let model = Self.model(accounts: [ava], choosing: .calls)
@@ -283,6 +281,8 @@ struct SettingsPaneListLookTests {
 
         // Act
         let returnBeforeResting = try Self.key("\r", code: 36)
+        var opened: [SettingsPaneRow] = []
+        table.pressChoice = { opened.append(model.pane.row) }
         let (_, returnBeeps) = AppKitBeeps.expecting {
             table.keyDown(with: returnBeforeResting)
         }
@@ -305,7 +305,7 @@ struct SettingsPaneListLookTests {
 
         // Assert
         #expect(beforeResting == 0)
-        #expect(returnBeeps == [Self.unhandledKeyBeep])
+        #expect(opened == [.pane(.calls)] && returnBeeps.isEmpty)
         #expect(rested == addAccount)
         #expect(afterReturn == 1)
         #expect(afterSpace == 2)
@@ -318,8 +318,7 @@ struct SettingsPaneListLookTests {
 
     /// The keyboard resting on Add Account… stays on Add Account… when an account signs in or out above it: the ring
     /// draws on Add Account… in its new place and never on the account that took its old one, Up from there chooses the
-    /// account just above it and Return on that account does not open sign-in (a key nobody takes, which AppKit answers
-    /// with its beep, recorded by the beep guard), and after a sign-out the keyboard is on Add Account….
+    /// account just above it, Return opens that account, and after a sign-out the keyboard is on Add Account….
     /// The moved ring stands at least 3:1 off the card in light and dark.
     @Test(arguments: [DesignAppearance.light, .dark])
     func keyboardOnAddAccountFollowsItWhenAccountsChange(in appearance: DesignAppearance) throws {
@@ -345,6 +344,8 @@ struct SettingsPaneListLookTests {
         table.keyDown(with: try Self.arrow(.upArrow))
         let afterUp = (pane: model.pane.row, rested: table.keyboardCommandRow)
         let returnOnBen = try Self.key("\r", code: 36)
+        var opened: [SettingsPaneRow] = []
+        table.pressChoice = { opened.append(model.pane.row) }
         let (_, returnOnBenBeeps) = AppKitBeeps.expecting {
             table.keyDown(with: returnOnBen)
         }
@@ -364,7 +365,7 @@ struct SettingsPaneListLookTests {
         #expect(afterUp.pane == .account(ben.key))
         #expect(afterUp.rested == nil)
         #expect(afterReturnOnBen == 0)
-        #expect(returnOnBenBeeps == [Self.unhandledKeyBeep])
+        #expect(opened == [.account(ben.key)] && returnOnBenBeeps.isEmpty)
         #expect(afterSignOut.addAccount == 1)
         #expect(afterSignOut.rested == afterSignOut.addAccount)
     }
@@ -741,9 +742,6 @@ struct SettingsPaneListLookTests {
             charactersIgnoringModifiers: character, isARepeat: false, keyCode: key == .downArrow ? 125 : 126))
     }
 
-    /// AppKit's beep for a key no responder of the list's window takes, as the beep guard names it.
-    static let unhandledKeyBeep = "AppKit beeped: a keyDown: nobody handled at NSWindow, the end of the responder chain"
-
     /// A key-down event of `characters` with the virtual key `code`.
     static func key(_ characters: String, code: UInt16) throws -> NSEvent {
         try #require(NSEvent.keyEvent(
@@ -780,7 +778,7 @@ private struct Hosted {
 
     /// The columns over `model` in `appearance`; Add Account… runs `addAccount`.
     init(model: SettingsModel, appearance: DesignAppearance, addAccount: @escaping () -> Void = {}) {
-        columns = SettingsColumnsController(model: model, content: SettingsColumnContent(pane: { _ in AnyView(EmptyView()) }), addAccount: addAccount)
+        columns = SettingsColumnsController(model: model, content: SettingsColumnContent(pane: { _ in .line("") }), addAccount: addAccount)
         let size = NSSize(width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight - SettingsModalController.headerHeight)
         window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false

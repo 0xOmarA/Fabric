@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricComponents
 internal import Foundation
 package import FabricPresentation
 internal import SwiftUI
@@ -150,7 +151,8 @@ nonisolated package struct StorageRetentionFacts: Sendable, Equatable {
 /// ```swift
 /// StoragePane(model: storage, accounts: figures)
 /// ```
-struct StoragePane: View {
+@MainActor
+struct StoragePane {
     /// The damaged files' model.
     let model: StorageSettingsModel
     /// The accounts' figures, in the pane list's order.
@@ -165,40 +167,42 @@ struct StoragePane: View {
     var confirm: PresentSettingsConfirmation = { _, answer in answer(false) }
     /// The photo address and media source, scoped to each account.
     var picture: (AccountKey) -> (MxcUri?, (any RoomAvatarImages)?) = { _ in (nil, nil) }
-    /// The pane.
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let warning {
-                let action = warning.buttons.first.flatMap { button in
-                    bannerActions.map { actions in StateAction(title: BannerCopy.label(of: button)) { actions.perform(button) } }
-                }
-                PrefsBannerRow(kind: warning.kind, text: BannerText(title: warning.title, body: warning.body), action: action)
-                    .id(warning.title + warning.body)
-            }
-            let stores = accounts.map { figures in
-                let (photo, avatars) = picture(figures.account.key)
-                return PrefsListItem(.account(figures, photo: photo, avatars: avatars, remeasure: { remeasure(figures.account.key) }))
-            }
-            PrefsListSection(StorageCopy.onThisMac, list: stores.isEmpty ? nil : PrefsList(items: stores, empty: SettingsCopy.signInFirst)) {
-                if stores.isEmpty {
-                    PrefsText(SettingsCopy.signInFirst, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-                }
-            }
-            if showsDamaged {
-                PrefsSectionDivider()
-                PrefsListSection(StorageCopy.damagedTitle, description: StorageCopy.damagedExplanation, list: damagedFiles) {
-                    if model.state.activity == .loading {
-                        PrefsStatusLine(StorageCopy.loading)
-                    } else if let notice = model.state.notice {
-                        if model.state.listingFailed {
-                            PrefsStatusLine(StorageCopy.notice(notice), button: PrefsButton(StorageCopy.tryAgain) { model.load() })
-                        } else {
-                            PrefsText(StorageCopy.notice(notice), role: .prefsHelp, colour: .fixed(.metaText))
-                        }
-                    }
-                }
-            }
+    /// Stable section identities survive account updates, retries and reordering.
+    enum Section: Hashable {
+        /// The space used by each account.
+        case accounts
+        /// Retained interface files and their available remedies.
+        case damaged
+    }
+
+    /// The main window and Preferences expose the same repair for the same problem.
+    var warningAction: StateAction? {
+        guard let button = warning?.buttons.first, let bannerActions else { return nil }
+        return StateAction(title: BannerCopy.label(of: button)) { bannerActions.perform(button) }
+    }
+
+    /// The feature supplies content and actions. Only the destination renderer can mount or size these sections.
+    var sections: [SettingsListSectionContent<Section>] {
+        let stores = accounts.map { figures in
+            let (photo, avatars) = picture(figures.account.key)
+            return PrefsListItem(.account(figures, photo: photo, avatars: avatars, remeasure: { remeasure(figures.account.key) }))
         }
+        let accounts = SettingsListSectionContent(id: Section.accounts, title: StorageCopy.onThisMac,
+            list: stores.isEmpty ? nil : PrefsList(items: stores, empty: SettingsCopy.signInFirst),
+            feedback: stores.isEmpty ? .description(SettingsCopy.signInFirst) : nil)
+        guard showsDamaged else { return [accounts] }
+        return [accounts, SettingsListSectionContent(id: .damaged, title: StorageCopy.damagedTitle, description: StorageCopy.damagedExplanation,
+                                                    list: damagedFiles, feedback: damagedFeedback)]
+    }
+
+    /// A failed read is retried in place. Other operation outcomes stay beside the affected list.
+    private var damagedFeedback: SettingsSectionFeedback? {
+        if model.state.activity == .loading { return .status(StorageCopy.loading, nil) }
+        guard let notice = model.state.notice else { return nil }
+        if model.state.listingFailed {
+            return .status(StorageCopy.notice(notice), PrefsButton(StorageCopy.tryAgain) { model.load() })
+        }
+        return .help(StorageCopy.notice(notice))
     }
 
     /// Whether the damaged section is drawn: while a file is kept, the list is being read, or an outcome is shown.
@@ -250,39 +254,32 @@ struct StorageAccountRow: View {
     /// The media source for this account.
     let avatars: (any RoomAvatarImages)?
 
-    /// The block.
+    /// The account identity, usage and any local recovery stay together when the text wraps.
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            heading
+        VStack(alignment: .leading, spacing: SettingsListCardMetrics.inlineGap) {
+            FormStatusAction(placement: .trailingWhenFits, action: usage) {
+                SettingsInlineIdentity {
+                    SettingsPersonAvatar(user: figures.account.userId, photo: photo, avatars: avatars)
+                } name: {
+                    PrefsText(SettingsCopy.name(of: figures.account), role: .prefsLabel, colour: .fixed(.bodyText))
+                } id: {
+                    PrefsText(SettingsCopy.detail(of: figures.account), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                }
+            }
             if figures.store == .unavailable {
                 PrefsText(SettingsCopy.accountUnavailable, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-                    .padding(.leading, 38).padding(.bottom, 8)
-            }
-            if figures.store == .unmeasured {
-                PrefsErrorLine(StorageCopy.unmeasured, retry: remeasure).padding(.leading, 38).padding(.bottom, 8)
-            }
-            if let retention = figures.retention {
+            } else if figures.store == .unmeasured {
+                PrefsErrorLine(StorageCopy.unmeasured, retry: remeasure)
+            } else if let retention = figures.retention {
                 PrefsText(StorageCopy.encryptedShare(retention.encryptedBytes), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-                    .padding(.leading, 38).padding(.bottom, 8)
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// The monogram, the name over the user ID, and the space used.
-    private var heading: some View {
-        let account = figures.account
-        return HStack(spacing: 10) {
-            SettingsPersonAvatar(user: account.userId, photo: photo, avatars: avatars)
-            VStack(alignment: .leading, spacing: 0) {
-                PrefsText(SettingsCopy.name(of: account), role: .prefsLabel, colour: .fixed(.bodyText)).lineLimit(1)
-                PrefsText(SettingsCopy.detail(of: account), role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).lineLimit(1).truncationMode(.middle)
-            }
-            Spacer(minLength: 8)
-            if figures.store == .measuring || figures.used != nil {
-                PrefsText(figures.used.map { StorageCopy.bytes($0) } ?? StorageCopy.measuring, role: .prefsBody, colour: .fixed(figures.used == nil ? .metaText : .bodyText))
-                    .monospacedDigit()
-            }
-        }
-        .padding(.vertical, 8)
+    /// The byte count or pending measurement, absent if the store could not report.
+    private var usage: (some View)? {
+        let label = figures.used.map(StorageCopy.bytes) ?? (figures.store == .measuring ? StorageCopy.measuring : nil)
+        return label.map { PrefsText($0, role: .prefsBody, colour: .fixed(figures.used == nil ? .metaText : .bodyText)).monospacedDigit() }
     }
 }

@@ -16,6 +16,7 @@ import backends
 import kit
 import steps
 from kit import Fail, Row, row
+from rows_activity_inbox import capture
 
 PANES = ["Notifications", "Appearance", "Messages & media", "Keyboard Shortcuts", "Calls", "Privacy & security", "Agents", "Storage",
          "Sync", "Software Updates", "Advanced", "Accessibility"]
@@ -104,7 +105,7 @@ def k6s(t: Row) -> None:
     t.note(f"chosen when Settings opened: {chosen}; window title “{name_of(seen['window'] or {})}”")
     t.check(len(chosen) == 1, f"exactly one row says it is the chosen one (read: {chosen})")
 
-    for pane in ("Notifications", "Privacy & security", "Storage"):
+    for pane in PANES:
         target = t.wait(f"the element that reads “{pane}”", lambda: next(
             (r["element"] for r in (sidebar(app) or {"rows": []})["rows"]
              if r["element"] and name_of(r["element"]).startswith(pane)), None), 30)
@@ -124,6 +125,21 @@ def k6s(t: Row) -> None:
             return None
         t.wait(f"the {pane} pane to open with its row the one chosen", opened, 20)
         t.note(f"the window's title is “{pane}” and its row alone reads as chosen")
+        capture(app, "preferences-" + pane.lower().replace(" & ", "-").replace(" ", "-"))
+        if pane == "Calls":
+            original = next(node["frame"] for node in app.tree() if node["role"] == "AXWindow")
+            app.resize(472, 650)
+            nodes = app.tree()
+            for notice in [node for node in nodes if node["role"] == "AXGroup" and "Permissions below" in kit.name_of(node)]:
+                area = next(n for n in reversed(nodes) if n["role"] == "AXScrollArea" and notice["path"].startswith(n["path"] + "/"))
+                left, top, width, height = notice["frame"]
+                t.check(area["frame"][0] < left and left + width < area["frame"][0] + area["frame"][2],
+                        "both sides of the microphone warning fit inside the compact content column")
+                label = next(n for n in nodes if n["role"] == "AXStaticText" and n["path"].startswith(notice["path"] + "/"))
+                _, y, _, h = label["frame"]
+                t.check(top < y and y + h < top + height, "the wrapped warning clears both painted edges")
+            capture(app, "preferences-calls-minimum")
+            app.resize(int(original[2]), int(original[3]))
 
     add = t.wait("the element that reads “Add Account…”", lambda: next(
         (r["element"] for r in (sidebar(app) or {"rows": []})["rows"]

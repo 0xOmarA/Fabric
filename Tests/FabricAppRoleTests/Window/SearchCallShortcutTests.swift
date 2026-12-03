@@ -312,7 +312,7 @@ struct SearchCallShortcutTests {
         open.window.openSettings(.messagesAndMedia)
         let settings = try #require(open.window.settings)
         let window = try #require(settings.window)
-        _ = settings.panes.view(for: .messagesAndMedia)
+        _ = settings.panes.content(for: .messagesAndMedia)
         let local = settings.panes.local
         local.change { values in
             values.correctsSpelling = true

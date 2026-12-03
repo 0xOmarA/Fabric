@@ -7,7 +7,7 @@ import FabricPresentation
 import FabricTestTime
 import FabricTestHarness
 import FabricTestScratchTesting
-import FabricUI
+@testable import FabricUI
 import Foundation
 import SwiftUI
 import Synchronization
@@ -176,14 +176,14 @@ struct SettingsSheetRenders {
                 let facts = AccountFormFacts(
                     account: account, server: "example.org", displayName: "Noor Haddad", nameEditable: true, showOnline: true, shareTimeZone: nil,
                     contacts: nil, password: nil, signOut: false, createAccount: false, signOutAll: false, deactivate: false, status: "", failures: [failure.row: failure])
-                let view = FailurePane { SettingsPaneViews.accountInformation(AccountFormModel(facts: facts) { _ in }) }
+                let view = FailurePane { AccountInformationTab(model: AccountFormModel(facts: facts) { _ in }, settings: nil) }
                 written.append((try SecurityRender.render(view, surface: "s24-failures", state: state, appearance: appearance, into: folder), failure.sentence))
             }
             for (state, failure, read) in privacy {
                 let facts = PrivacyFacts(
                     account: account, server: "example.org", allowInvitations: nil, blocked: .listed(people), blockFailure: failure, sharingPolicy: nil)
                 let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: nil, encryptionRead: read) { _ in }
-                let view = FailurePane { SettingsPaneViews.privacy(model, settings: SettingsModel(), chooser: PanelFileChooser()) }
+                let view = FailurePane { PrivacyPane(model: model, accountPicker: nil, chooser: PanelFileChooser(), avatars: nil, presentTransfer: nil) }
                 written.append((try SecurityRender.render(view, surface: "s24-failures", state: state, appearance: appearance, into: folder), failure?.sentence ?? PrivacyCopy.encryptionUnreadable))
             }
         }
@@ -215,7 +215,7 @@ struct SettingsSheetRenders {
         for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
             for (state, overview, line, offersCreate) in states {
                 let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: nil, encryptionRead: .read(overview)) { _ in }
-                let view = FailurePane { SettingsPaneViews.privacy(model, settings: SettingsModel(), chooser: PanelFileChooser()) }
+                let view = FailurePane { PrivacyPane(model: model, accountPicker: nil, chooser: PanelFileChooser(), avatars: nil, presentTransfer: nil) }
                 written.append((try SecurityRender.render(view, surface: "s24-this-mac", state: state, appearance: appearance, into: folder), line, offersCreate))
             }
         }
@@ -248,7 +248,7 @@ struct SettingsSheetRenders {
             for (policy, _) in PrivacyCopy.sharingPolicies {
                 let facts = PrivacyFacts(account: account, server: "example.org", allowInvitations: nil, blocked: .listed([]), sharingPolicy: policy)
                 let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: nil, encryptionRead: .loading) { _ in }
-                let view = FailurePane { SettingsPaneViews.privacy(model, settings: SettingsModel(), chooser: PanelFileChooser()) }
+                let view = FailurePane { PrivacyPane(model: model, accountPicker: nil, chooser: PanelFileChooser(), avatars: nil, presentTransfer: nil) }
                 let state = policy.name.reduce(into: "") { $0 += $1.isUppercase ? "-" + $1.lowercased() : String($1) }
                 written.append((try SecurityRender.render(view, surface: "s24-send-keys", state: state, appearance: appearance, into: folder), policy))
             }
@@ -650,7 +650,7 @@ extension SettingsSheetRenders {
         let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: actions, encryptionRead: .read(overview)) { _ in }
         actions.begin(.showKeptRecoveryKey)
         await actions.settled()
-        let view = FailurePane { SettingsPaneViews.privacy(model, settings: SettingsModel(), chooser: PanelFileChooser()) }
+        let view = FailurePane { PrivacyPane(model: model, accountPicker: nil, chooser: PanelFileChooser(), avatars: nil, presentTransfer: nil) }
         var outputs: [RenderOutput] = []
         for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
             outputs.append(try SecurityRender.render(view, surface: "s24", state: "recovery-key-not-saved", appearance: appearance, into: folder))

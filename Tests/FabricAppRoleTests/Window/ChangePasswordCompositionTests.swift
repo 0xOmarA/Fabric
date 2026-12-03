@@ -31,7 +31,7 @@ struct ChangePasswordCompositionTests {
         let pane: SettingsPane = .account(open.account.key, tab: .accountInformation)
         open.window.openSettings(pane)
         let panes = try #require(open.window.settings?.panes)
-        _ = panes.view(for: pane)
+        _ = panes.content(for: pane)
         let form = try #require(panes.accountModels(open.account.key)?.form)
         let command = try #require(ShortcutRegistry.commands.first { $0.id == "settings.sheet.password.cancel" })
         let bindings = ShortcutBindings.shared
@@ -93,7 +93,7 @@ struct ChangePasswordCompositionTests {
         window.firstRun?.finished()
         window.openSettings(.account(key, tab: .accountInformation))
         let panes = try #require(window.settings?.panes)
-        _ = panes.view(for: .account(key, tab: .accountInformation))
+        _ = panes.content(for: .account(key, tab: .accountInformation))
         let form = try #require(panes.accountModels(key)?.form)
         let fields = Self.secureFields(of: form)
         let end = await scene.quit(composition, run: run)
@@ -124,7 +124,7 @@ struct ChangePasswordCompositionTests {
             on: open.scene.transport, account: open.account, keys: try await ReauthenticationCompositionTests.identityKeys(of: open))
         open.window.openSettings(.account(key, tab: .accountInformation))
         let panes = try #require(open.window.settings?.panes)
-        _ = panes.view(for: .account(key, tab: .accountInformation))
+        _ = panes.content(for: .account(key, tab: .accountInformation))
         let models = try #require(panes.accountModels(key))
         _ = await open.scene.rest()
         let asGuest = (asks: models.form.facts.asksCurrentPassword, fields: Self.secureFields(of: models.form))
@@ -196,7 +196,7 @@ struct ChangePasswordCompositionTests {
             await open.close()
             return
         }
-        _ = panes.view(for: .account(member.key, tab: .accountInformation))
+        _ = panes.content(for: .account(member.key, tab: .accountInformation))
         guard let models = panes.accountModels(member.key) else {
             Issue.record("the new account has no Settings models")
             await open.close()
@@ -234,7 +234,7 @@ struct ChangePasswordCompositionTests {
             on: open.scene.transport, account: open.account, keys: try await ReauthenticationCompositionTests.identityKeys(of: open))
         open.window.openSettings(.account(key, tab: .accountInformation))
         let panes = try #require(open.window.settings?.panes)
-        _ = panes.view(for: .account(key, tab: .accountInformation))
+        _ = panes.content(for: .account(key, tab: .accountInformation))
         let models = try #require(panes.accountModels(key))
         _ = await open.scene.rest()
         let before = (asks: models.form.facts.asksCurrentPassword, fields: Self.secureFields(of: models.form))
@@ -280,7 +280,7 @@ struct ChangePasswordCompositionTests {
         // Act
         open.window.openSettings(.account(key, tab: .accountInformation))
         let panes = try #require(open.window.settings?.panes)
-        _ = panes.view(for: .account(key, tab: .accountInformation))
+        _ = panes.content(for: .account(key, tab: .accountInformation))
         let models = try #require(panes.accountModels(key))
         let before = (asks: models.form.facts.asksCurrentPassword, fields: Self.secureFields(of: models.form))
         await open.scene.settle(untilAsync: {

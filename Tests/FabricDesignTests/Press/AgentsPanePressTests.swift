@@ -7,7 +7,7 @@ import FabricPresentation
 import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
-import FabricUI
+@testable import FabricUI
 import FabricWork
 import SwiftUI
 import Testing
@@ -32,7 +32,7 @@ struct AgentsPanePressTests {
         let facts = AgentsFacts(access: .known(true), apps: .listed([waiting, approved]), helperPath: DesignScene.agentHelperPath)
         let performed = PerformedActions()
         let model = AgentsPaneModel(facts: facts) { performed.actions.append($0) }
-        let host = NSHostingView(rootView: SettingsPaneViews.agents(model))
+        let host = NSHostingView(rootView: AgentsPane(model: model))
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 640, height: 640), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentView = host

@@ -24,7 +24,7 @@ struct PrivacyPaneReadingTests {
         var performed: [PrivacyAction] = []
         let facts = PrivacyFacts(account: try Self.account(), server: "example.org", allowInvitations: nil, blocked: .failed, sharingPolicy: nil)
         let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: nil) { performed.append($0) }
-        let pane = await Hosted(SettingsPaneViews.privacy(model, settings: SettingsModel(), chooser: PanelFileChooser()))
+        let pane = await Hosted(PrivacyPane(model: model, accountPicker: nil, chooser: PanelFileChooser(), avatars: nil, presentTransfer: nil))
         let labels = await pane.labels { $0.contains(PrivacyCopy.blockedUnreadable) }
 
         // Act

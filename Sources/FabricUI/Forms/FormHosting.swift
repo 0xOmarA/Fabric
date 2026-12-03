@@ -1,6 +1,5 @@
 internal import FabricComponents
 package import AppKit
-package import Foundation
 package import FabricPresentation
 internal import SwiftUI
 internal import FabricStrings
@@ -57,11 +56,6 @@ package enum FormHosting {
         return window
     }
 
-    /// Settings → Notifications.
-    package static func notificationSettings(_ model: NotificationSettingsModel, actions: any BannerActions) -> NSViewController {
-        NSHostingController(rootView: NotificationSettingsView(model: model, actions: actions, accountPicker: nil).padding(32))
-    }
-
     /// The verification sheet, scanning with `cameras`' camera.
     package static func verification(
         _ model: VerificationSheetModel, cameras: any QRCodeCameras, textSize: CGFloat = TranscriptScale.standard.bodyPointSize, avatars: (any RoomAvatarImages)? = nil,
@@ -72,16 +66,6 @@ package enum FormHosting {
             title: model.title, titleBarFill: { FabricColor.color(.cardBackground) })
         model.titleChanged = { [weak controller] name in controller?.nameSheet(name) }
         return controller
-    }
-
-    /// Settings → Accounts → Sessions.
-    package static func sessions(_ model: SessionsModel, open: @escaping (URL) -> Void) -> NSViewController {
-        NSHostingController(rootView: SessionsView(model: model, open: open).frame(width: PreferencesRows.measure).padding(32))
-    }
-
-    /// Settings → Storage.
-    package static func storage(_ model: StorageSettingsModel) -> NSViewController {
-        NSHostingController(rootView: StoragePane(model: model, accounts: [], remeasure: { _ in }).padding(32))
     }
 
     /// New Group or Room, or Create Space when `context` says so, opened in `context`, suggesting `people` on its People

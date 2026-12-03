@@ -124,7 +124,7 @@ extension CapabilityApp {
             guard let panes = window.settings?.panes else {
                 return false
             }
-            _ = panes.view(for: pane)
+            _ = panes.content(for: pane)
             return panes.accountModels(key) != nil
         }
         guard let form = window.settings?.panes.accountModels(key)?.form else {

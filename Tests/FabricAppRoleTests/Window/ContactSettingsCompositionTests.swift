@@ -131,7 +131,7 @@ struct ContactSettingsCompositionTests {
         let pane = SettingsPane.account(key, tab: .accountInformation)
         open.window.openSettings(pane)
         let panes = try #require(open.window.settings?.panes)
-        _ = panes.view(for: pane)
+        _ = panes.content(for: pane)
         let form = try #require(panes.accountModels(key)?.form)
         await open.scene.settle { form.facts.addsContacts }
         form.perform(.addContact(.phone))
@@ -180,7 +180,7 @@ struct ContactSettingsCompositionTests {
         let pane = SettingsPane.account(key, tab: .accountInformation)
         open.window.openSettings(pane)
         let panes = try #require(open.window.settings?.panes)
-        _ = panes.view(for: pane)
+        _ = panes.content(for: pane)
         let form = try #require(panes.accountModels(key)?.form)
         let stages = open.session.settings.stages
         await open.scene.settle { form.facts.addsContacts }
@@ -313,7 +313,7 @@ struct ContactSettingsCompositionTests {
         let pane = SettingsPane.account(key, tab: .accountInformation)
         open.window.openSettings(pane)
         let panes = try #require(open.window.settings?.panes)
-        _ = panes.view(for: pane)
+        _ = panes.content(for: pane)
         let form = try #require(panes.accountModels(key)?.form)
         await open.scene.settle { form.facts.removesContacts && form.facts.contacts == .listed(["ada@example.org"], kinds: ["ada@example.org": .email]) }
         let offered = form.facts.removesContacts
@@ -349,7 +349,7 @@ struct ContactSettingsCompositionTests {
         // Act
         open.window.openSettings(pane)
         let panes = try #require(open.window.settings?.panes)
-        _ = panes.view(for: pane)
+        _ = panes.content(for: pane)
         let form = try #require(panes.accountModels(key)?.form)
         await open.scene.settle { form.facts.contacts == .listed(["ada@example.org"], kinds: ["ada@example.org": .email]) }
         let facts = form.facts

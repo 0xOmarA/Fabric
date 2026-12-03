@@ -4,7 +4,7 @@ import FabricCore
 import FabricStrings
 import FabricTestHarness
 import FabricTestScratchTesting
-import FabricUI
+@testable import FabricUI
 import Foundation
 import SwiftUI
 import Testing
@@ -27,7 +27,7 @@ struct IdentityServerLeaveRenders {
             contacts: nil, password: nil, signOut: false, createAccount: false, signOutAll: false, deactivate: false)
         let form = AccountFormModel(facts: facts) { asked.append($0) }
         let state = IdentityServerLeaveState(server: "id.example.org", addresses: ["noor@example.org", "447700900123"])
-        let view = SettingsPaneViews.identityServerLeave(form, state)
+        let view = IdentityServerLeaveSheet(model: form, state: state)
         var outputs: [RenderOutput] = []
         for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
             outputs.append(try SecurityRender.render(view, surface: "s24-sheets", state: "identity-server-leave", appearance: appearance, into: folder))
@@ -83,8 +83,8 @@ struct IdentityServerLeaveRenders {
         partial.problem = "The remaining address could not be stopped."
         var actions: [AccountFormAction] = []
         let form = AccountFormModel(facts: facts) { actions.append($0) }
-        let busy = SettingsPaneViews.identityServerLeave(form, state)
-        let after = SettingsPaneViews.identityServerLeave(form, partial)
+        let busy = IdentityServerLeaveSheet(model: form, state: state)
+        let after = IdentityServerLeaveSheet(model: form, state: partial)
         var sampled: [([String], [String])] = []
 
         // Act

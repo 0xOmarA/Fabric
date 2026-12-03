@@ -3,7 +3,7 @@ import FabricAPI
 import FabricAccount
 import FabricPresentation
 import FabricTestTime
-import FabricUI
+@testable import FabricUI
 import SwiftUI
 import Testing
 
@@ -69,7 +69,7 @@ struct SignInCodeGalleryTests {
         let presentation = SignInCodePresentation(account: "@demo:example.org", model: tokens, copy: { _ in }, announce: { _ in })
 
         // Act
-        let window = AgentAsksPressTests.window(SettingsPaneViews.devices(sessions, signInCode: presentation) { _ in })
+        let window = AgentAsksPressTests.window(SessionsView(model: sessions, open: { _ in }, signInCode: presentation))
         let button = AgentsPanePressTests.element(labelled: SignInCodeWords.open, in: window)
         let pressed = AgentsPanePressTests.press(button)
         let activityAtPress = tokens.state.activity

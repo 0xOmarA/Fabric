@@ -16,7 +16,7 @@ final class SettingsPressWindow {
     private let modal: SettingsModalController
 
     /// A window on `pane` of `account`, its rows from `rows`.
-    init(account: SettingsAccount, pane: SettingsPane, rows: @escaping (SettingsModel) -> AnyView) {
+    init(account: SettingsAccount, pane: SettingsPane, rows: @escaping (SettingsModel) -> SettingsPaneBody) {
         let settings = SettingsModel()
         self.settings = settings
         settings.showAccounts([account])

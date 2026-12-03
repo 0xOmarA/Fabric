@@ -2,6 +2,7 @@ import AppKit
 import FabricComponents
 import FabricAPI
 import FabricCore
+import FabricPlatform
 import FabricPresentation
 import FabricTestTime
 import SwiftUI
@@ -192,7 +193,7 @@ final class CardRowWindow {
         let settings = SettingsModel()
         settings.select(.notifications)
         let cursor = cursor
-        let view: AnyView
+        let paneBody: SettingsPaneBody
         switch pane {
         case .devices(let count):
             let sessions = try (0..<count).map { index in
@@ -203,7 +204,7 @@ final class CardRowWindow {
             model.load()
             await model.settled()
             models = [model]
-            view = AnyView(SessionsView(model: model, open: { _ in }))
+            paneBody = .devices(model, open: { _ in })
         case .apps(let count):
             let rows = (0..<count).map { index in
                 index == 0
@@ -214,10 +215,11 @@ final class CardRowWindow {
             facts.selectedRequest = "req0"
             let model = AgentsPaneModel(facts: facts) { _ in }
             models = [model]
-            view = AnyView(AgentsPane(model: model))
+            paneBody = .agents(model)
         }
-        let content = SettingsColumnContent { _ in AnyView(view.environment(\.prefsPointerCursor, cursor)) }
+        let content = SettingsColumnContent { _ in paneBody }
         let columns = SettingsColumnsController(model: settings, content: content, addAccount: {})
+        columns.column.view = NSHostingView(rootView: SettingsColumnView(model: settings, content: content).environment(\.prefsPointerCursor, cursor))
         modal = SettingsModalController(columns: columns) {}
         modal.pointerCursor = PointerCursor()
         let size = NSSize(width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight)
@@ -229,6 +231,10 @@ final class CardRowWindow {
         window.setContentSize(size)
         window.layoutIfNeeded()
         modal.view.layoutSubtreeIfNeeded()
+        SuiteDriverCommands.announced = false
+        _ = await withCheckedContinuation { (done: CheckedContinuation<Int, Never>) in
+            SuiteDriverCommands.prepare(NSApplication.shared) { done.resume(returning: $0) }
+        }
         pointer = PointerPath(window: window, order: order)
         cursor.show = { [weak self] in self?.shapes.append($0) }
         modal.pointerCursor?.show = { _ in }
@@ -260,12 +266,27 @@ final class CardRowWindow {
     func passOverRows(stops: [Int]) throws -> CardRowPass {
         let geometry = try geometry()
         let rows = (stops.max() ?? 0) + 1
-        let probes = (0..<rows).map { geometry.probe(of: $0) }
+        let centers = try (0..<rows).map { index -> CGFloat in
+            guard chosenTint == .selectedCardTint else { return geometry.probe(of: index).y }
+            let root = try #require(AccessibilityElement(window))
+            var frame: CGRect?
+            var visibleButtons: [String] = []
+            SuiteDriverCommands.walk([root], depth: 60) { node in
+                let element = node.element
+                if element.role == "AXButton" {
+                    visibleButtons.append(contentsOf: element.labels)
+                    if element.labels.contains(where: { $0.hasPrefix("App " + String(index) + ",") }) { frame = element.frame }
+                }
+                return frame == nil
+            }
+            return window.convertFromScreen(try #require(frame, "App \(index) among \(visibleButtons)")).midY
+        }
+        let probes = centers.map { CGPoint(x: geometry.probeX, y: $0) }
         let atRest = try read(probes)
         var seen: [[[CGFloat]]] = []
         var hands: [PointerShape?] = []
         for stop in stops {
-            move(to: geometry.pointer(of: stop))
+            move(to: CGPoint(x: geometry.pointerX, y: centers[stop]))
             seen.append(try read(probes))
             hands.append(cursor.shown)
         }

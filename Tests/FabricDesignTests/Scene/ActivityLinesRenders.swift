@@ -5,7 +5,7 @@ import FabricStrings
 import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
-import FabricUI
+@testable import FabricUI
 import SwiftUI
 import Testing
 
@@ -37,7 +37,7 @@ struct ActivityLinesRenders {
             for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
                 let section = ActivityLinesSettingsModel(facts: facts) { _ in }
                 let local = SettingsLocalModel(values: .standard, actions: .inert)
-                let view = SettingsPaneViews.messagesAndMedia(local, activity: .account(.ready(section)), settings: SettingsModel())
+                let view = MessagesAndMediaPane(model: local, activity: .account(.ready(section)), accountPicker: nil)
                 let window = Self.window(NSHostingController(rootView: view.frame(width: 560).padding(32)), appearance: appearance)
                 outputs.append((try Self.render(window, surface: "s24-activity", state: state, appearance: appearance, into: folder), words, state))
                 window.close()
@@ -78,7 +78,7 @@ struct ActivityLinesRenders {
         // Act
         for (state, choice, message, hasPicker) in states {
             for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
-                let body = SettingsPaneViews.messagesAndMedia(local, activity: choice, settings: settings)
+                let body = MessagesAndMediaPane(model: local, activity: choice, accountPicker: .whenNeeded(for: settings))
                 let window = Self.window(NSHostingController(rootView: body.frame(width: 560).padding(32)), appearance: appearance)
                 let output = try Self.render(window, surface: "s24-activity", state: state, appearance: appearance, into: folder)
                 let words = RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibility?.label }

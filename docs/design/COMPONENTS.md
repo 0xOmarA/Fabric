@@ -102,6 +102,14 @@ Record each measurement against the list-entry inset. A single total between the
 could hide a missing inset on one side. Both server names and both Unblock actions must be visible.
 Remove one identity and confirm that the surviving address keeps its own action.
 
+At sign-off, reconcile the inventory against the reachable production routes on the integrated
+revision. Each entry needs its code owner, parent chain, accepted and rejected example, and
+reviewed native capture from the isolated app connected to a dummy server. Record backing scale,
+viewport, appearance and text setting with each capture. Allow one physical pixel of rounding
+when comparing a measured edge with its specified position. For actions or editing, record the
+observed recipient, focus or caret across the transition. A usable host override, a missing state
+or an unexplained visual discrepancy keeps the entry open. Completion requires zero open entries.
+
 For a row, subtract the actual accessory widths, gaps and side insets before measuring text.
 Its fitted height must accommodate the top inset, the tallest child at that width and the bottom inset.
 The minimum target height still applies to short content. A divider contributes its thickness once between fitted rows.

@@ -22,8 +22,8 @@ struct SettingsControlRowsTests {
                 Color.blue.frame(width: 18, height: 8)
             }
         }
-        let banner = SettingsBannerPlacement(size: CGSize(width: 80, height: 34)) {
-            Color.blue
+        let banner = SettingsBannerPlacement {
+            Color.blue.frame(width: 80, height: 34)
         }
         let row = VStack(alignment: .leading, spacing: 0) {
             actions

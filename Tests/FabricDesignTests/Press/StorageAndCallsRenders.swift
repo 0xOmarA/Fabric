@@ -42,7 +42,7 @@ struct StorageAndCallsRenders {
             let model = StorageSettingsModel(access: KeptFiles(files: files), drafts: NoRestore(), time: ManualTimeSource().timeSource)
             model.load()
             await model.settled()
-            let window = SettingsPressWindow(account: ava, pane: .storage) { _ in SettingsPaneViews.storage(model, accounts: accounts) }
+            let window = SettingsPressWindow(account: ava, pane: .storage) { _ in SettingsPaneBody.storage(model, accounts: accounts) }
             for appearance in RenderSet.a.appearances {
                 outputs.append(try Self.render(window, state: state, appearance: appearance, into: folder))
             }
@@ -75,7 +75,7 @@ struct StorageAndCallsRenders {
         for (state, permission) in states {
             let model = SettingsLocalModel(values: .standard, actions: .inert)
             model.show(SettingsMachineFacts(cameras: [], camera: permission, microphone: permission, mediaCache: .measuring))
-            let window = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .calls) { _ in SettingsPaneViews.calls(model) }
+            let window = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .calls) { _ in SettingsPaneBody.calls(model) }
             for appearance in RenderSet.a.appearances {
                 outputs.append(try Self.render(window, state: state, appearance: appearance, into: folder))
             }
@@ -106,7 +106,7 @@ struct StorageAndCallsRenders {
         await model.settled()
         let ava = StorageAccountFigures(account: StoragePanePressTests.ava, store: .measured(StorageRetentionFacts(usedBytes: 48_234_496, encryptedBytes: 12_582_912)))
         let window = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .storage) { _ in
-            SettingsPaneViews.storage(model, accounts: [ava])
+            SettingsPaneBody.storage(model, accounts: [ava])
         }
         defer { window.close() }
 

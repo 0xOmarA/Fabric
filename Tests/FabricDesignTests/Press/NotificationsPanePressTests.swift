@@ -87,7 +87,7 @@ struct NotificationsPanePressTests {
         let actions = RecordedNotificationActions()
         let model = NotificationSettingsModel(snapshot: Self.snapshot, controller: controller, time: ManualTimeSource().timeSource)
         let window = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .notifications) { settings in
-            SettingsPaneViews.notifications(model, actions: actions, settings: settings)
+            SettingsPaneBody.notifications(model, actions: actions, settings: settings)
         }
         window.window.setContentSize(NSSize(width: 780, height: 1280))
         window.layout()
@@ -166,7 +166,7 @@ struct NotificationsPanePressTests {
             background: .on, agent: .running, groupRooms: .everyMessage, directChats: .on, calls: .on, invites: .on, keywords: [], everythingOff: false)
         let model = NotificationSettingsModel(snapshot: snapshot, controller: AnsweringNotificationController([]), time: ManualTimeSource().timeSource)
         let window = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .notifications) { settings in
-            SettingsPaneViews.notifications(model, actions: actions, settings: settings)
+            SettingsPaneBody.notifications(model, actions: actions, settings: settings)
         }
         window.window.setContentSize(NSSize(width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight * 2))
         window.layout()
@@ -186,7 +186,7 @@ struct NotificationsPanePressTests {
         DrawnTextReader.enable()
         var presses = 0
         let window = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .notifications) { settings in
-            SettingsPaneViews.notificationReadState(.unavailable, settings: settings, retry: { presses += 1 })
+            SettingsPaneBody.notificationReadState(.unavailable, settings: settings, retry: { presses += 1 })
         }
 
         // Act
@@ -201,7 +201,7 @@ struct NotificationsPanePressTests {
     /// Hosts the pane at its usual width with room for the push-rule rows and their inline error.
     private static func window(for model: NotificationSettingsModel) -> SettingsPressWindow {
         let window = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .notifications) { settings in
-            SettingsPaneViews.notifications(model, actions: NoBannerActions(), settings: settings)
+            SettingsPaneBody.notifications(model, actions: NoBannerActions(), settings: settings)
         }
         window.window.setContentSize(
             NSSize(width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight * 2))

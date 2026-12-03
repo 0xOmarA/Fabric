@@ -107,16 +107,18 @@ private final class SettingsPointerWindow {
         ])
         model.select(.notifications)
         let cursor = cursor
-        let content = SettingsColumnContent { _ in
-            AnyView(
-                VStack(alignment: .leading, spacing: Self.pitch - PrefsButtonStyle.height) {
-                    Button("Clear Media Cache…") {}.buttonStyle(PrefsButtonStyle()).fixedSize()
-                    Button("Continue") {}.buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
-                    PrefsCheckboxRow("Show link previews", isOn: .constant(true))
-                }
-                .environment(\.prefsPointerCursor, cursor))
-        }
-        let columns = SettingsColumnsController(model: model, content: content, addAccount: {})
+        let columns = SettingsColumnsController(model: model, content: SettingsColumnContent { _ in .line("") }, addAccount: {})
+        // This pointer fixture deliberately puts three unrelated controls in the same column.
+        columns.column.view = NSHostingView(rootView: SettingsPaneLayout(
+            identity: model.pane.row, header: Optional<EmptyView>.none, notice: Optional<EmptyView>.none,
+            surface: Color(nsColor: FabricColor.color(.cardBackground)), separator: Color(nsColor: FabricColor.color(.hairline))
+        ) {
+            VStack(alignment: .leading, spacing: Self.pitch - PrefsButtonStyle.height) {
+                Button("Clear Media Cache…") {}.buttonStyle(PrefsButtonStyle()).fixedSize()
+                Button("Continue") {}.buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+                PrefsCheckboxRow("Show link previews", isOn: .constant(true))
+            }
+        }.environment(\.prefsPointerCursor, cursor))
         modal = SettingsModalController(columns: columns) {}
         modal.pointerCursor = headerCursor
         let size = NSSize(width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight)

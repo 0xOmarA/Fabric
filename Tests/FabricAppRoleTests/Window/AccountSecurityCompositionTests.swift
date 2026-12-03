@@ -383,7 +383,7 @@ struct AccountSecurityCompositionTests {
         let key = open.account.key
         open.window.openSettings(.account(key, tab: .accountInformation))
         let panes = try #require(open.window.settings?.panes)
-        _ = panes.view(for: .account(key, tab: .accountInformation))
+        _ = panes.content(for: .account(key, tab: .accountInformation))
         let models = try #require(panes.accountModels(key))
         let form = models.form
         let held = HeldFirstPass()
@@ -420,7 +420,7 @@ struct AccountSecurityCompositionTests {
         let key = open.account.key
         open.window.openSettings(.account(key, tab: .accountInformation))
         let panes = try #require(open.window.settings?.panes)
-        _ = panes.view(for: .account(key, tab: .accountInformation))
+        _ = panes.content(for: .account(key, tab: .accountInformation))
         let models = try #require(panes.accountModels(key))
         let form = models.form
         let held = HeldFirstPass()

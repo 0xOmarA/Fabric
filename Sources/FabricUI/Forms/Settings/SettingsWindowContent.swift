@@ -8,9 +8,6 @@ internal import FabricStrings
 /// The shared window dimensions used by the Settings host and its composition.
 package typealias SettingsColumnMetrics = SettingsWindowMetrics
 
-/// A pane's rows as the composition hands them to the column.
-package typealias SettingsPaneBody = AnyView
-
 /// The display options' contrast the Settings window's SwiftUI draws with, following every change of the source (C-355:
 /// no view of the window was told it, so each pane drew its standard inks under Increase Contrast, and Appearance never
 /// said that a brought-in theme gives way to Fabric's high-contrast colours). Without a source it stays standard.
@@ -68,10 +65,10 @@ struct SettingsContrastRoot<Content: View>: View {
 @MainActor
 package struct SettingsColumnContent {
     /// The rows of `pane`.
-    package let pane: (SettingsPane) -> AnyView
+    package let pane: (SettingsPane) -> SettingsPaneBody
 
     /// Content of its parts.
-    package init(pane: @escaping (SettingsPane) -> AnyView) {
+    package init(pane: @escaping (SettingsPane) -> SettingsPaneBody) {
         self.pane = pane
     }
 }
@@ -88,7 +85,7 @@ package final class SettingsColumnsController: NSViewController {
     /// The pane list.
     package let list: SettingsPaneListController
     /// The content column.
-    package let column: NSViewController
+    let column: NSViewController
     /// The contrast the column and the window's header draw with.
     package let contrast: SettingsContrast
     /// Updates the title bar when the compact Back control appears or disappears.
@@ -167,53 +164,6 @@ package final class SettingsColumnsController: NSViewController {
             showsBack = back
             showsBackChanged()
         }
-    }
-}
-
-/// The content column: an account's header (its name, user ID and tabs over a hairline), then the pane's sections in a
-/// scroll view on opaque `cardBackground`. The other panes have no header of their own: the window's modal header
-/// names the window, as Slack's Preferences does, and the sections start under it.
-struct SettingsColumnView: View {
-    /// The window's navigation.
-    let model: SettingsModel
-    /// The panes' rows.
-    let content: SettingsColumnContent
-    /// The display options' contrast.
-    @Environment(\.fabricContrast) private var contrast
-
-    /// The column.
-    var body: some View {
-        let pane = model.pane
-        SettingsPaneLayout(
-            identity: SettingsColumnIdentity(row: pane.row, account: model.chosenAccount?.key),
-            header: accountHeader(for: pane), notice: authenticationNotice, surface: colour(.cardBackground), separator: colour(.hairline)
-        ) {
-            content.pane(pane)
-        }
-    }
-
-    /// Only the account pane supplies an account header and its tab controls.
-    private func accountHeader(for pane: SettingsPane) -> SettingsAccountHeaderView? {
-        if case .account = pane {
-            return SettingsAccountHeaderView(model: model)
-        }
-        return nil
-    }
-
-    /// The authorization notice is pinned until the form no longer has to wait.
-    private var authenticationNotice: PrefsBannerRow? {
-        guard model.authenticationWaitsForForm else {
-            return nil
-        }
-        return PrefsBannerRow(
-            kind: .info, text: BannerText(title: SettingsCopy.authenticationWaitsForForm, body: ""),
-            action: StateAction(title: SettingsCopy.showMainWindow) { model.showMainWindow?() }
-        )
-    }
-
-    /// `role` in the display options' contrast.
-    private func colour(_ role: ColourRole) -> Color {
-        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
     }
 }
 

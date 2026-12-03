@@ -217,7 +217,7 @@ struct MessagesAndMediaPane: View {
     /// The chosen account's activity section.
     let activity: ActivityLinesSectionChoice
     /// The picker shared with the other account-specific Settings panes.
-    let accountPicker: AnyView?
+    let accountPicker: SettingsAccountPopUp?
 
     /// The pane.
     var body: some View {

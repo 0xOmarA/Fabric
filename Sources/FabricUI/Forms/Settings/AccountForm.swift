@@ -1430,6 +1430,11 @@ struct ServerSettingsTab: View {
 /// The Account pop-up of Notifications and Privacy & Security (3.24, "Rows that belong to one account"): drawn with two
 /// or more accounts signed in; choosing an account chooses its row in the pane list too.
 struct SettingsAccountPopUp: View {
+    /// The picker appears only when another account is available.
+    static func whenNeeded(for model: SettingsModel) -> Self? {
+        model.showsAccountPopUp ? Self(model: model) : nil
+    }
+
     /// The window's navigation.
     let model: SettingsModel
 
@@ -1450,94 +1455,5 @@ struct SettingsAccountPopUp: View {
                         model.chooseAccount(accounts[index].key)
                     }
                 }))
-    }
-}
-
-/// The SwiftUI views of the Settings panes, for the composition: each pane's rows over its model.
-@MainActor
-package enum SettingsPaneViews {
-    /// The Mac's keyboard shortcut preferences.
-    package static func keyboardShortcuts() -> AnyView {
-        AnyView(ShortcutSettingsView())
-    }
-
-    /// Appearance.
-    package static func appearance(_ local: SettingsLocalModel, themes: ThemeSettingsModel) -> AnyView {
-        AnyView(AppearancePane(model: local, themes: themes))
-    }
-
-    /// Messages & Media, with the chosen account's activity section under the Account pop-up when two or more accounts
-    /// are signed in. The account stays selectable while its settings open or if the Mac cannot open them.
-    package static func messagesAndMedia(_ local: SettingsLocalModel, activity: ActivityLinesSectionChoice, settings: SettingsModel) -> AnyView {
-        AnyView(MessagesAndMediaPane(model: local, activity: activity, accountPicker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil))
-    }
-
-    /// Accessibility.
-    package static func accessibility(_ local: SettingsLocalModel) -> AnyView {
-        AnyView(AccessibilityPane(model: local))
-    }
-
-    /// Calls.
-    package static func calls(_ local: SettingsLocalModel) -> AnyView {
-        AnyView(CallsPane(model: local))
-    }
-
-    /// Advanced.
-    package static func advanced(_ local: SettingsLocalModel, logs: LogExportModel, chooser: any FileChoosing) -> AnyView {
-        AnyView(AdvancedPane(model: local, logs: logs, chooser: chooser))
-    }
-
-    /// Notifications for the chosen account, with the Account pop-up when two or more accounts are signed in.
-    package static func notifications(_ model: NotificationSettingsModel, actions: any BannerActions, settings: SettingsModel) -> AnyView {
-        AnyView(NotificationSettingsView(model: model, actions: actions, accountPicker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil))
-    }
-
-    /// The notification pane before a snapshot or after a failed first read. The account picker remains available.
-    package static func notificationReadState(
-        _ state: NotificationPaneReadState, settings: SettingsModel, retry: (() -> Void)? = nil
-    ) -> AnyView {
-        AnyView(NotificationPaneUnavailable(state: state, accountPicker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil, retry: retry)
-            .id(settings.chosenAccount?.key))
-    }
-
-    /// Account Information; the Status field takes `settings`' focus request.
-    package static func accountInformation(_ form: AccountFormModel, settings: SettingsModel? = nil) -> AnyView {
-        AnyView(AccountInformationTab(model: form, settings: settings))
-    }
-
-    /// Server Settings.
-    package static func serverSettings(_ form: AccountFormModel) -> AnyView {
-        AnyView(ServerSettingsTab(model: form))
-    }
-
-    /// The question before leaving an identity server, as Server Settings' sheet shows it (renders and window tests).
-    package static func identityServerLeave(_ form: AccountFormModel, _ state: IdentityServerLeaveState) -> AnyView {
-        AnyView(IdentityServerLeaveSheet(model: form, state: state))
-    }
-
-    /// Devices.
-    package static func devices(
-        _ sessions: SessionsModel, confirm: @escaping PresentSettingsConfirmation = { _, answer in answer(false) },
-        signInCode: SignInCodePresentation? = nil, open: @escaping (URL) -> Void
-    ) -> AnyView {
-        AnyView(SessionsView(model: sessions, open: open, confirm: confirm, signInCode: signInCode))
-    }
-
-    /// Storage.
-    package static func storage(
-        _ storage: StorageSettingsModel, accounts: [StorageAccountFigures],
-        remeasure: @escaping (AccountKey) -> Void = { _ in },
-        warning: HealthCard? = nil, bannerActions: (any BannerActions)? = nil,
-        confirm: @escaping PresentSettingsConfirmation = { _, answer in answer(false) },
-        picture: @escaping (AccountKey) -> (MxcUri?, (any RoomAvatarImages)?) = { _ in (nil, nil) }
-    ) -> AnyView {
-        AnyView(StoragePane(
-            model: storage, accounts: accounts, remeasure: remeasure,
-            warning: warning, bannerActions: bannerActions, confirm: confirm, picture: picture))
-    }
-
-    /// One centred line in place of a pane's account-dependent rows (no account signed in, or a read in progress).
-    package static func line(_ text: String) -> AnyView {
-        AnyView(PrefsText(text, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)))
     }
 }

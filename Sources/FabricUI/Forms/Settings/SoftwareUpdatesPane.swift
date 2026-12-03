@@ -6,12 +6,6 @@ internal import FabricStrings
 internal import Foundation
 package import SwiftUI
 
-extension SettingsPaneViews {
-    package static func softwareUpdates(_ updates: UpdateCoordinator?, open: @escaping (URL) -> Void) -> AnyView {
-        AnyView(SoftwareUpdatesPane(updates: updates, open: open))
-    }
-}
-
 struct SoftwareUpdatesPane: View {
     let updates: UpdateCoordinator?
     let open: (URL) -> Void

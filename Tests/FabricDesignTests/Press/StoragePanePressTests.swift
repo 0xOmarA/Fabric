@@ -26,7 +26,7 @@ struct StoragePanePressTests {
         let model = StorageSettingsModel(access: NoDamagedFiles(), drafts: NoDrafts(), time: ManualTimeSource().timeSource)
         var remeasured: [AccountKey] = []
         let window = SettingsPressWindow(account: Self.ava, pane: .storage) { _ in
-            SettingsPaneViews.storage(model, accounts: [unmeasured, measured], remeasure: { remeasured.append($0) })
+            SettingsPaneBody.storage(model, accounts: [unmeasured, measured], remeasure: { remeasured.append($0) })
         }
         let sentence = window.shows(StorageCopy.unmeasured)
         let share = window.shows(StorageCopy.encryptedShare(1_024))
@@ -55,7 +55,7 @@ struct StoragePanePressTests {
         let model = StorageSettingsModel(access: NoDamagedFiles(), drafts: NoDrafts(), time: ManualTimeSource().timeSource)
         let actions = StorageWarningActions()
         let window = SettingsPressWindow(account: Self.ava, pane: .storage) { _ in
-            SettingsPaneViews.storage(model, accounts: [], warning: warning, bannerActions: actions)
+            SettingsPaneBody.storage(model, accounts: [], warning: warning, bannerActions: actions)
         }
         window.window.appearance = NSAppearance(named: appearance)
         defer { window.close() }

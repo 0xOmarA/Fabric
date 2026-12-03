@@ -16,7 +16,7 @@ struct SettingsDeviceFactsGalleryTests {
             values: .standard,
             actions: SettingsLocalActions(write: { _, _ in }, clearMediaCache: {}, openPrivacySettings: { opened.append($0) }))
         model.show(SettingsMachineFacts(cameras: [], camera: .notAllowed, microphone: .notAllowed, mediaCache: .measuring))
-        let calls = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .calls) { _ in SettingsPaneViews.calls(model) }
+        let calls = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .calls) { _ in SettingsPaneBody.calls(model) }
         defer { calls.close() }
 
         // Act
@@ -45,12 +45,12 @@ struct SettingsDeviceFactsGalleryTests {
 
         // Act
         let emptyWindow = SettingsPressWindow(account: account, pane: .messagesAndMedia) { settings in
-            SettingsPaneViews.messagesAndMedia(empty, activity: .notOffered, settings: settings)
+            SettingsPaneBody.messagesAndMedia(empty, activity: .notOffered, settings: settings)
         }
         let emptyLabels = emptyWindow.labels()
         emptyWindow.close()
         let fullWindow = SettingsPressWindow(account: account, pane: .messagesAndMedia) { settings in
-            SettingsPaneViews.messagesAndMedia(full, activity: .notOffered, settings: settings)
+            SettingsPaneBody.messagesAndMedia(full, activity: .notOffered, settings: settings)
         }
         let fullLabels = fullWindow.labels()
         fullWindow.close()
@@ -69,7 +69,7 @@ struct SettingsDeviceFactsGalleryTests {
         let model = SettingsLocalModel(values: .standard, actions: SettingsLocalActions(write: { _, _ in }, clearMediaCache: {}, openPrivacySettings: { _ in }))
         let shown = SettingsMachineFacts(cameras: [], camera: .allowed, microphone: .notAllowed, mediaCache: .measuring)
         model.show(shown)
-        let calls = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .calls) { _ in SettingsPaneViews.calls(model) }
+        let calls = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .calls) { _ in SettingsPaneBody.calls(model) }
         calls.window.appearance = appearance.appearance
         calls.layout()
         let before = calls.labels()

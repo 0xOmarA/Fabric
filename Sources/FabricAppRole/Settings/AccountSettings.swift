@@ -27,7 +27,7 @@ internal import os
 ///
 /// ```swift
 /// let settings = AccountSettings(surface: surface, context: context, capabilities: capabilities, verify: { target in await verifications.request(target) })
-/// FormHosting.sessions(settings.sessions, open: open)
+/// SettingsPaneBody.devices(settings.sessions, open: open)
 /// ```
 package final class AccountSettings {
     /// The account's surface.

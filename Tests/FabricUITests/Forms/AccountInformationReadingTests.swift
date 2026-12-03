@@ -4,7 +4,7 @@ import FabricCore
 import FabricPlatform
 import FabricPresentation
 import FabricStrings
-import FabricUI
+@testable import FabricUI
 import SwiftUI
 import Testing
 
@@ -167,7 +167,7 @@ private struct HostedForm {
 
     /// The form of `model`, laid out at Settings' width, its accessibility tree built.
     init(_ model: AccountFormModel) async {
-        let host = NSHostingView(rootView: SettingsPaneViews.accountInformation(model))
+        let host = NSHostingView(rootView: AccountInformationTab(model: model, settings: nil))
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 640, height: 1_200), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentView = host

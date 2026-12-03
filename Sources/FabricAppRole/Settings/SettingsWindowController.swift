@@ -46,7 +46,7 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         self.model = model
         self.panes = panes
         columns = SettingsColumnsController(
-            model: model, content: SettingsColumnContent(pane: { [weak panes] pane in panes?.view(for: pane) ?? SettingsPaneViews.line(SettingsCopy.signInFirst) }),
+            model: model, content: SettingsColumnContent(pane: { [weak panes] pane in panes?.content(for: pane) ?? .line(SettingsCopy.signInFirst) }),
             contrast: SettingsContrast(options: options), addAccount: { [weak panes] in panes?.addAccount() })
         let window = SheetWindow(contentRect: SettingsWindowLayout.initialFrame,
             styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: true)
@@ -512,16 +512,16 @@ package final class SettingsPanes {
     }
 
     /// The rows of `pane`, read inside the column's body so the column follows every model it reads.
-    package func view(for pane: SettingsPane) -> SettingsPaneBody {
+    package func content(for pane: SettingsPane) -> SettingsPaneBody {
         switch pane {
         case .account(let key, let tab):
             guard case .ready(let models) = paneState(of: key) else {
-                return SettingsPaneViews.line(waitingLine(for: key))
+                return .line(waitingLine(for: key))
             }
             switch tab {
             case .accountInformation:
                 models.readUpgradeState()
-                return SettingsPaneViews.accountInformation(models.form, settings: settings)
+                return .accountInformation(models.form, settings: settings)
             case .devices:
                 let parts = window
                 let accountSettings = models.session.settings
@@ -532,7 +532,7 @@ package final class SettingsPanes {
                         parts.poster.announce(words, priority: .medium, from: view)
                     })
                 let ui = models.session.ui
-                return SettingsPaneViews.devices(
+                return .devices(
                     accountSettings.sessions, confirm: { [weak ui] question, answer in
                         guard let ui, ui.isLive else {
                             answer(false)
@@ -540,50 +540,50 @@ package final class SettingsPanes {
                         }
                         ui.confirm(Self.settingsConfirmation(question, shortcuts: .deviceSignOut), on: parts.settingsWindow()) { answer($0 == .confirmed) }
                     }, signInCode: code, open: parts.openURL)
-            case .serverSettings: return SettingsPaneViews.serverSettings(models.form)
+            case .serverSettings: return .serverSettings(models.form)
             }
         case .notifications:
             guard let account = settings.chosenAccount else {
-                return SettingsPaneViews.line(SettingsCopy.signInFirst)
+                return .line(SettingsCopy.signInFirst)
             }
             guard case .ready(let models) = paneState(of: account.key) else {
-                return SettingsPaneViews.line(waitingLine(for: account.key))
+                return .line(waitingLine(for: account.key))
             }
             switch models.notificationState {
             case .notStarted, .loading:
-                return SettingsPaneViews.notificationReadState(.loading, settings: settings)
+                return .notificationReadState(.loading, settings: settings)
             case .unreadable(let failure):
                 let canRetry = failure == .transient || failure == .full
-                return SettingsPaneViews.notificationReadState(
+                return .notificationReadState(
                     .unavailable, settings: settings, retry: canRetry ? { [weak models] in models?.session.settings.retryNotifications() } : nil)
             case .ready(let notifications):
-                return SettingsPaneViews.notifications(notifications, actions: window.bannerActions, settings: settings)
+                return .notifications(notifications, actions: window.bannerActions, settings: settings)
             }
         case .appearance:
-            return SettingsPaneViews.appearance(local, themes: window.themes)
+            return .appearance(local, themes: window.themes)
         case .messagesAndMedia:
-            return SettingsPaneViews.messagesAndMedia(local, activity: activitySectionChoice(), settings: settings)
+            return .messagesAndMedia(local, activity: activitySectionChoice(), settings: settings)
         case .shortcuts:
-            return SettingsPaneViews.keyboardShortcuts()
+            return .keyboardShortcuts
         case .accessibility:
-            return SettingsPaneViews.accessibility(local)
+            return .accessibility(local)
         case .calls:
-            return SettingsPaneViews.calls(local)
+            return .calls(local)
         case .privacyAndSecurity:
             guard let account = settings.chosenAccount else {
-                return SettingsPaneViews.line(SettingsCopy.signInFirst)
+                return .line(SettingsCopy.signInFirst)
             }
             guard case .ready(let models) = paneState(of: account.key) else {
-                return SettingsPaneViews.line(waitingLine(for: account.key))
+                return .line(waitingLine(for: account.key))
             }
-            return SettingsPaneViews.privacy(models.privacy, settings: settings, chooser: window.chooser, avatars: models.session.avatars) {
+            return .privacy(models.privacy, settings: settings, chooser: window.chooser, avatars: models.session.avatars) {
                 [weak session = models.session] dialog, parent, ended in
                 session?.ui.attach(dialog, to: parent, as: .form, trackDismissal: true, ended: ended) != nil
             }
         case .agents:
-            return SettingsPaneViews.agents(agents)
+            return .agents(agents)
         case .storage:
-            return SettingsPaneViews.storage(
+            return .storage(
                 storage(), accounts: storageFigures(),
                 remeasure: { [weak self] key in self?.remeasure(key) },
                 warning: window.storageWarning(), bannerActions: window.bannerActions,
@@ -596,16 +596,16 @@ package final class SettingsPanes {
                 })
         case .sync:
             guard let account = settings.chosenAccount else {
-                return SettingsPaneViews.line(SettingsCopy.signInFirst)
+                return .line(SettingsCopy.signInFirst)
             }
             guard case .ready(let models) = paneState(of: account.key) else {
-                return SettingsPaneViews.line(waitingLine(for: account.key))
+                return .line(waitingLine(for: account.key))
             }
-            return SettingsPaneViews.sync(models.session.syncPage, settings: settings)
+            return .sync(models.session.syncPage, settings: settings)
         case .softwareUpdates:
-            return SettingsPaneViews.softwareUpdates(window.softwareUpdates, open: window.openURL)
+            return .softwareUpdates(window.softwareUpdates, open: window.openURL)
         case .advanced:
-            return SettingsPaneViews.advanced(local, logs: logExport(), chooser: window.chooser)
+            return .advanced(local, logs: logExport(), chooser: window.chooser)
         }
     }
 

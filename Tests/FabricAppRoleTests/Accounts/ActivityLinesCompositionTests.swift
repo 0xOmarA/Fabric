@@ -380,7 +380,7 @@ struct ActivityLinesCompositionTests {
         // Act
         open.window.openSettings(.messagesAndMedia)
         let controller = try #require(open.window.settings)
-        _ = controller.panes.view(for: .messagesAndMedia)
+        _ = controller.panes.content(for: .messagesAndMedia)
         await open.scene.settle { true }
         let settingsWords = Self.accessibleWords(of: controller.window?.contentView)
         open.window.perform(.toggleInspector)
@@ -434,7 +434,7 @@ struct ActivityLinesCompositionTests {
     static func section(of open: OpenWindow, untilRead: Bool = true) async throws -> ActivityLinesSettingsModel {
         open.window.openSettings(.messagesAndMedia)
         let controller = try #require(open.window.settings)
-        _ = controller.panes.view(for: .messagesAndMedia)
+        _ = controller.panes.content(for: .messagesAndMedia)
         let models = try #require(controller.panes.accountModels(open.account.key))
         let section = models.activityLines
         if untilRead {

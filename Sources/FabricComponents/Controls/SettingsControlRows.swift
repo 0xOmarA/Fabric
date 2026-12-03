@@ -57,19 +57,16 @@ package struct SettingsConfirmationLine<Prompt: View, Actions: View>: View {
 
 /// The measured space occupied by a Settings section's existing banner component.
 package struct SettingsBannerPlacement<Banner: View>: View {
-    /// The banner's fitted dimensions.
-    private let size: CGSize
     /// The banner that owns its content and actions.
     private let banner: Banner
 
-    /// Gives the banner its measured dimensions and row spacing.
-    package init(size: CGSize, @ViewBuilder banner: () -> Banner) {
-        self.size = size
+    /// Lets the banner measure at the width offered by the enclosing section.
+    package init(@ViewBuilder banner: () -> Banner) {
         self.banner = banner()
     }
 
     /// Keeps the banner at the section measure, above the next row.
     package var body: some View {
-        banner.frame(width: size.width, height: size.height).padding(.bottom, SettingsControlRowMetrics.bannerGap)
+        banner.fixedSize(horizontal: false, vertical: true).padding(.bottom, SettingsControlRowMetrics.bannerGap)
     }
 }

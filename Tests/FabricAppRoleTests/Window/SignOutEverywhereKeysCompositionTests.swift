@@ -64,7 +64,7 @@ struct SignOutEverywhereKeysCompositionTests {
         let key = open.account.key
         open.window.openSettings(.account(key, tab: .accountInformation))
         let panes = try #require(open.window.settings?.panes)
-        _ = panes.view(for: .account(key, tab: .accountInformation))
+        _ = panes.content(for: .account(key, tab: .accountInformation))
         let form = try #require(panes.accountModels(key)?.form)
         let security = open.session.settings.accountSecurity
         await open.scene.settle { security.actions.signOutEverywhere == .native && security.actions.deactivation == .native }
@@ -99,7 +99,7 @@ struct SignOutEverywhereKeysCompositionTests {
         let key = open.account.key
         open.window.openSettings(.account(key, tab: .accountInformation))
         let panes = try #require(open.window.settings?.panes)
-        _ = panes.view(for: .account(key, tab: .accountInformation))
+        _ = panes.content(for: .account(key, tab: .accountInformation))
         let form = try #require(panes.accountModels(key)?.form)
         let security = open.session.settings.accountSecurity
         await open.scene.settle { security.actions.signOutEverywhere == .native }

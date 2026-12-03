@@ -23,14 +23,14 @@ struct SettingsRowTextRenders {
 
         // Act
         for appearance in RenderSet.a.appearances {
-            let calls = SettingsPressWindow(account: account, pane: .calls) { _ in SettingsPaneViews.calls(model) }
+            let calls = SettingsPressWindow(account: account, pane: .calls) { _ in SettingsPaneBody.calls(model) }
             defer { calls.close() }
             let callPicture = try render(calls.window, state: "permission-actions", appearance: appearance, into: folder)
             for permission in [CapturePrivacyPane.camera, .microphone] {
                 samples.append((callPicture, LocalPaneCopy.permission(permission, .notAllowed), LocalPaneCopy.privacyAction(permission)))
             }
             let messages = SettingsPressWindow(account: account, pane: .messagesAndMedia) {
-                SettingsPaneViews.messagesAndMedia(model, activity: .notOffered, settings: $0)
+                SettingsPaneBody.messagesAndMedia(model, activity: .notOffered, settings: $0)
             }
             defer { messages.close() }
             let cachePicture = try render(messages.window, state: "cache-action", appearance: appearance, into: folder)

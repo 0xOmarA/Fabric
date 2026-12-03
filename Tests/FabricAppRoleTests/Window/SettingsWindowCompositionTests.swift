@@ -141,7 +141,7 @@ struct SettingsWindowCompositionTests {
         let key = open.account.key
         open.window.openSettings(.privacyAndSecurity)
         let controller = try #require(open.window.settings)
-        _ = controller.panes.view(for: .privacyAndSecurity)
+        _ = controller.panes.content(for: .privacyAndSecurity)
         let models = try #require(controller.panes.accountModels(key))
         _ = await open.scene.rest()
         let guestBefore = models.privacy.facts.account.isGuest
@@ -743,7 +743,7 @@ struct SettingsWindowCompositionTests {
         // Act
         open.window.openSettings(.account(open.account.key, tab: .accountInformation))
         let controller = try #require(open.window.settings)
-        _ = controller.panes.view(for: .account(open.account.key, tab: .accountInformation))
+        _ = controller.panes.content(for: .account(open.account.key, tab: .accountInformation))
         let models = try #require(controller.panes.accountModels(open.account.key))
         await open.scene.settle { models.form.facts.contacts == .failed }
         let contacts = models.form.facts.contacts

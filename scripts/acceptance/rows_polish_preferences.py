@@ -82,6 +82,13 @@ def notification_exception_rows(t):
             steps.select_settings_row(t, app, "Notifications")
         for width in (472, 1050):
             app.resize(width, 650)
+            field = visible_control(t, app, "AXTextField", "Keywords")
+            viewport = next(n for n in reversed(app.tree(32)) if n["role"] == "AXScrollArea" and field["path"].startswith(n["path"] + "/"))
+            left, _, field_width, _ = field["frame"]
+            pane_left, _, pane_width, _ = viewport["frame"]
+            t.check(pane_left < left and left + field_width < pane_left + pane_width,
+                    f"{theme}, {width} pt: both edges of the Keywords field fit inside the scroll pane")
+            capture(app, f"notification-keywords-{theme}-{width}")
             targets = visible_group(t, app, fields)
             for label, menu in zip(targets[::2], targets[1::2]):
                 _, y, label_width, h = label["frame"]
@@ -199,15 +206,30 @@ def damaged_file_rows(t):
     files = [f"ui.sqlite.corrupt-{index}" for index in (1, 2)]
     for name in files:
         (t.root / name).write_bytes(b"unreadable test database")
-    app = settings(t, "Storage")
+    server = t.server()
+    person = server.register("an.account.with.a.very.long.name.for.testing.storage.at.minimum.width")
+    person.call("PUT", f"/_matrix/client/v3/profile/{matrix.quote(person.user_id)}/displayname", {"displayname": "Garden coordinator"})
+    person.create_room("Garden")
+    app = sign_in_to_settings(t, server, person, "Storage", "Garden", arguments=["-AppleInterfaceStyle", "Dark"])
     for name in files:
         app.wait_for(name, 12, label=name)
-    for width in (500, 1050):
-        app.resize(width, 650)
-        buttons = [node for node in app.tree(32) if node["role"] == "AXButton" and kit.named(node, "Recover Drafts")]
-        t.check(len(buttons) == 2, "each file has an independent recovery action")
-        app.ax("focus", f"path={buttons[-1]['path']}")
-        capture(app, f"damaged-files-{width}")
+    for theme in ("dark", "light"):
+        if theme == "light":
+            app.quit()
+            app = t.launch(agent=False, attention="attended", arguments=["-NSRequiresAquaSystemAppearance", "YES"])
+            steps.wait_listed(t, app, "Garden")
+            app.menu("Fabric/Settings…")
+            steps.select_settings_row(t, app, "Storage")
+        for width in (472, 1050):
+            app.resize(width, 650)
+            identity = visible_control(t, app, "AXUnknown", "Garden coordinator, " + person.user_id)
+            t.check(identity["frame"][3] > 40, f"{theme}, {width} pt: the account name and wrapped address fit together")
+            capture(app, f"storage-identity-{theme}-{width}")
+            buttons = [node for node in app.tree(32) if node["role"] == "AXButton" and kit.named(node, "Recover Drafts")]
+            t.check(len(buttons) == 2, "each file has an independent recovery action")
+            app.ax("focus", f"path={buttons[-1]['path']}")
+            capture(app, f"damaged-files-{theme}-{width}")
+
 
 
 def update_preferences(t, mode):

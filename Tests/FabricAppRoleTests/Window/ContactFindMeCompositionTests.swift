@@ -40,7 +40,7 @@ struct ContactFindMeCompositionTests {
         transport.answer(.post, tokens, status: 200, body: Self.contactChallenge)
         open.window.openSettings(.account(key, tab: .accountInformation))
         let panes = try #require(open.window.settings?.panes)
-        _ = panes.view(for: .account(key, tab: .accountInformation))
+        _ = panes.content(for: .account(key, tab: .accountInformation))
         let form = try #require(panes.accountModels(key)?.form)
         let address = "someone@example.org"
         form.perform(.addContact(.email))
@@ -135,7 +135,7 @@ struct ContactFindMeCompositionTests {
         let key = open.account.key
         open.window.openSettings(.account(key, tab: .accountInformation))
         let panes = try #require(open.window.settings?.panes)
-        _ = panes.view(for: .account(key, tab: .accountInformation))
+        _ = panes.content(for: .account(key, tab: .accountInformation))
         let form = try #require(panes.accountModels(key)?.form)
         await open.scene.settle { form.facts.contacts == .listed(["ava@example.org"], kinds: ["ava@example.org": .email]) }
         let reads = transport.count(.get, list)
@@ -168,7 +168,7 @@ struct ContactFindMeCompositionTests {
         let key = open.account.key
         open.window.openSettings(.account(key, tab: .accountInformation))
         let panes = try #require(open.window.settings?.panes)
-        _ = panes.view(for: .account(key, tab: .accountInformation))
+        _ = panes.content(for: .account(key, tab: .accountInformation))
         let form = try #require(panes.accountModels(key)?.form)
         await open.scene.settle { form.facts.contacts == .listed([]) && form.facts.addsContacts }
         form.perform(.addContact(.email))

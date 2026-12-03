@@ -17,7 +17,7 @@ struct SettingsWaitPressTests {
         // Arrange
         DrawnTextReader.enable()
         var forward = 0
-        let window = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .privacyAndSecurity) { _ in AnyView(Text("Privacy & Security")) }
+        let window = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .privacyAndSecurity) { _ in .line("Privacy & Security") }
         window.settings.showMainWindow = { forward += 1 }
         let before = window.shows(SettingsCopy.authenticationWaitsForForm)
 

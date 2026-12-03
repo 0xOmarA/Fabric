@@ -1057,10 +1057,3 @@ extension AgentApproval: Identifiable {
         code
     }
 }
-
-extension SettingsPaneViews {
-    /// Agents.
-    package static func agents(_ model: AgentsPaneModel) -> AnyView {
-        AnyView(AgentsPane(model: model))
-    }
-}

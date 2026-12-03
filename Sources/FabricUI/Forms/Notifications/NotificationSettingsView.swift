@@ -23,7 +23,7 @@ struct NotificationSettingsView: View {
     /// Where the helper's fix and the system's notification settings lead.
     let actions: any BannerActions
     /// The Account pop-up, when two or more accounts are signed in.
-    let accountPicker: AnyView?
+    let accountPicker: SettingsAccountPopUp?
 
     /// Serialises setting writes without disabling independent navigation.
     private var writing: Bool { model.state.pending != nil }
@@ -60,7 +60,7 @@ struct NotificationSettingsView: View {
                 PrefsGroupGap()
                 PrefsSection(NotificationCopy.keywords, description: NotificationCopy.keywordsDescription) {
                     KeywordArea(keywords: snapshot.keywords, settled: model.state.pending == nil) { edits in model.applyKeywords(edits) }
-                        .frame(width: PreferencesRows.measure)
+                        .frame(maxWidth: PreferencesRows.measure, alignment: .leading)
                     errorLine(at: .keywords, top: 6)
                     PrefsText(NotificationCopy.keywordsHelp, role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 4).padding(.bottom, 10)
                 }
@@ -260,7 +260,7 @@ struct NotificationPaneUnavailable: View {
     /// The status supplied by the current account.
     let state: NotificationPaneReadState
     /// Account selection where the Settings window has more than one.
-    let accountPicker: AnyView?
+    let accountPicker: SettingsAccountPopUp?
     /// The read remedy, where the store could recover.
     let retry: (() -> Void)?
 

@@ -30,7 +30,7 @@ struct PrivacyPanePressTests {
         let facts = PrivacyFacts(account: Self.account, server: "example.org", allowInvitations: nil, blocked: nil, sharingPolicy: nil)
         let overview = SecurityOverview(identity: .verified, recovery: .loaded(.configured), keyStorage: .consistent, flows: [], serverBackup: .present)
         let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: actions, encryptionRead: .read(overview)) { _ in }
-        let rows: (SettingsModel) -> AnyView = { settings in SettingsPaneViews.privacy(model, settings: settings, chooser: NoFiles()) }
+        let rows: (SettingsModel) -> SettingsPaneBody = { settings in SettingsPaneBody.privacy(model, settings: settings, chooser: NoFiles()) }
         actions.begin(.setUpRecovery(.randomKey))
         await actions.settled()
         let shown = SettingsPressWindow(account: Self.account, pane: .privacyAndSecurity, rows: rows)

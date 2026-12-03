@@ -41,11 +41,11 @@ struct NotificationPaneStateRenders {
             controller: HeldWrites(release: release), time: ManualTimeSource().timeSource)
         held.apply(.rule(.calls(.off)))
         held.apply(.rule(.invites(.off)))
-        let states: [(name: String, size: DesignSize, pane: (SettingsModel) -> AnyView)] = [
-            ("notifications-reading", SettingsRenders.size, { SettingsPaneViews.notificationReadState(.loading, settings: $0) }),
-            ("notifications-unreadable", SettingsRenders.size, { SettingsPaneViews.notificationReadState(.unavailable, settings: $0, retry: {}) }),
-            ("notifications-saving", SettingsRenders.wholeForm, { SettingsPaneViews.notifications(held, actions: NoActions(), settings: $0) }),
-            ("notifications-not-allowed", SettingsRenders.size, { SettingsPaneViews.notifications(notAllowed, actions: NoActions(), settings: $0) }),
+        let states: [(name: String, size: DesignSize, pane: (SettingsModel) -> SettingsPaneBody)] = [
+            ("notifications-reading", SettingsRenders.size, { SettingsPaneBody.notificationReadState(.loading, settings: $0) }),
+            ("notifications-unreadable", SettingsRenders.size, { SettingsPaneBody.notificationReadState(.unavailable, settings: $0, retry: {}) }),
+            ("notifications-saving", SettingsRenders.wholeForm, { SettingsPaneBody.notifications(held, actions: NoActions(), settings: $0) }),
+            ("notifications-not-allowed", SettingsRenders.size, { SettingsPaneBody.notifications(notAllowed, actions: NoActions(), settings: $0) }),
         ]
 
         // Act

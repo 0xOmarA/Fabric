@@ -158,7 +158,7 @@ struct SyncPane: View {
     /// The chosen account's sync.
     let watch: SyncPageWatch
     /// The Account pop-up with two or more accounts.
-    let accountPicker: AnyView?
+    let accountPicker: SettingsAccountPopUp?
 
     /// The pane.
     var body: some View {
@@ -299,13 +299,6 @@ struct SyncConversationRow: View {
         }
         let sentence = SyncPageCopy.detail(conversation)
         return { AnyView(PrefsText(sentence, role: .prefsCaption, colour: .fixed(.metaText))) }
-    }
-}
-
-extension SettingsPaneViews {
-    /// Sync, for the chosen account, headed by the Account pop-up with two or more accounts.
-    package static func sync(_ watch: SyncPageWatch, settings: SettingsModel) -> AnyView {
-        AnyView(SyncPane(watch: watch, accountPicker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil))
     }
 }
 

@@ -473,18 +473,10 @@ package struct PrefsBannerRow: View {
         self.action = action
     }
 
-    /// The display options' contrast.
-    @Environment(\.fabricContrast) private var contrast
-    /// The colour scheme the banner is made in.
-    @Environment(\.colorScheme) private var colorScheme
-
-    /// The banner at the measure, as tall as its words need there, 12 pt above the section's next row.
+    /// The native banner wraps at the current section width and reserves its fitted height.
     package var body: some View {
-        let banner = PrefsBanner(kind: kind, text: text, action: action)
-        let width = PreferencesRows.measure
-        let height = banner.make(colorScheme: colorScheme, contrast: contrast).height(forWidth: width)
-        return SettingsBannerPlacement(size: CGSize(width: width, height: height)) {
-            banner
+        SettingsBannerPlacement {
+            PrefsBanner(kind: kind, text: text, action: action)
         }
     }
 }
@@ -505,6 +497,15 @@ struct PrefsBanner: NSViewRepresentable {
 
     /// Nothing changes after the banner is made: a new banner is a new row.
     func updateNSView(_ banner: BannerCardView, context: Context) {}
+
+    /// Fitting mutates an AppKit card's layout. Measure a detached card so a width probe cannot move the visible one.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: BannerCardView, context: Context) -> CGSize? {
+        let measure = PreferencesRows.measure
+        let width = min(measure, max(0, proposal.width ?? measure))
+        guard width > 0 else { return .zero }
+        let card = make(colorScheme: context.environment.colorScheme, contrast: context.environment.fabricContrast)
+        return CGSize(width: width, height: card.height(forWidth: width))
+    }
 
     /// A banner card in `colorScheme` and `contrast`. The row measures its height on one of its own, detached, since
     /// measuring lays the card out, which the hosted card must not do inside SwiftUI's sizing pass.

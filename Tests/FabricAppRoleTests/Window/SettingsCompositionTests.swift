@@ -45,7 +45,7 @@ struct SettingsCompositionTests {
         open.window.openSettings(.notifications)
         let controller = try #require(open.window.settings)
         let settings = open.session.settings
-        _ = controller.panes.view(for: .notifications)
+        _ = controller.panes.content(for: .notifications)
         await open.scene.settle { Self.notificationsRead(settings.notifications) }
         let models = try #require(controller.panes.accountModels(open.account.key))
         let rows = SettingsListRow.rows(accounts: controller.model.accounts)
@@ -483,7 +483,7 @@ struct SettingsCompositionTests {
         let root = open.scene.paths.uiStore.deletingLastPathComponent()
         try Data("not a database".utf8).write(to: root.appending(path: "ui.sqlite.corrupt-1"))
         open.window.openSettings(.storage)
-        _ = try #require(open.window.settings?.panes.view(for: .storage))
+        _ = try #require(open.window.settings?.panes.content(for: .storage))
 
         // Act
         let storage = try #require(open.window.settings?.panes.storageModel)
@@ -509,7 +509,7 @@ struct SettingsCompositionTests {
         // Act
         open.window.openSettings(.storage)
         let panes = try #require(open.window.settings?.panes)
-        _ = panes.view(for: .storage)
+        _ = panes.content(for: .storage)
         await open.scene.settle { panes.storageFigures().first { $0.account.key == key }?.used != nil }
         let shown = panes.storageFigures().first { $0.account.key == key }?.used
         let report = try await open.scene.read(key) { snapshot throws(StoreFailure) in try StorageReport.measure(in: snapshot) }

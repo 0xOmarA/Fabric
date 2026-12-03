@@ -423,7 +423,7 @@ struct PrivacyPane: View {
     /// The pane's model.
     let model: PrivacyPaneModel
     /// The Account pop-up, when two or more accounts are signed in.
-    let accountPicker: AnyView?
+    let accountPicker: SettingsAccountPopUp?
     /// The save and open panels of the key sheets.
     let chooser: any FileChoosing
     /// The account whose stored member data can identify blocked people.
@@ -1528,17 +1528,5 @@ struct ResetBackupSheet: View {
             actions.begin(action)
         }
         close()
-    }
-}
-
-extension SettingsPaneViews {
-    /// Privacy & Security for the chosen account, with the Account pop-up when two or more accounts are signed in.
-    package static func privacy(
-        _ model: PrivacyPaneModel, settings: SettingsModel, chooser: any FileChoosing, avatars: (any RoomAvatarImages)? = nil,
-        presentTransfer: PresentSettingsKeyTransfer? = nil
-    ) -> AnyView {
-        AnyView(PrivacyPane(
-            model: model, accountPicker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil, chooser: chooser, avatars: avatars,
-            presentTransfer: presentTransfer))
     }
 }

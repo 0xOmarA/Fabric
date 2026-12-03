@@ -11,7 +11,7 @@ import FabricStore
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricTestTime
-import FabricUI
+@testable import FabricUI
 import Foundation
 import SwiftUI
 import Testing
@@ -149,7 +149,7 @@ struct SecuritySettingsRenders {
         for (state, model, active) in states {
             for appearance in RenderSet.a.appearances {
                 let view = SettingsColumn(title: "Account") {
-                    SettingsPaneViews.devices(model) { _ in }
+                    SessionsView(model: model, open: { _ in })
                 }
                 .environment(\.controlActiveState, active)
                 let render = try SecurityRender.render(view, surface: "s14-settings", state: state, appearance: appearance, into: folder)
@@ -206,7 +206,7 @@ struct SecuritySettingsRenders {
         for (item, model) in zip(cases, models) {
             for appearance in RenderSet.a.appearances {
                 let view = SettingsColumn(title: "Account") {
-                    SettingsPaneViews.devices(model) { _ in }
+                    SessionsView(model: model, open: { _ in })
                 }
                 let render = try SecurityRender.render(view, surface: "s14-settings", state: item.state, appearance: appearance, into: folder)
                 outputs.append(render)
@@ -248,7 +248,7 @@ struct SecuritySettingsRenders {
         var readings: [(DesignRect, SRGBColour, SRGBColour, SRGBColour)] = []
         for appearance in RenderSet.a.appearances {
             let expected = try #require(SRGBColour(hex: appearance == .light ? "#1263A3" : "#004E76"))
-            let view = SettingsColumn(title: "Account") { SettingsPaneViews.devices(models) { _ in } }
+            let view = SettingsColumn(title: "Account") { SessionsView(model: models, open: { _ in }) }
                 .environment(\.controlActiveState, .inactive)
             let render = try SecurityRender.render(view, surface: "s14-settings", state: "selected-device", appearance: appearance, into: folder)
             let plate = try #require(render.sidecar.views.first { $0.className.contains("SettingsRowPlateView") })

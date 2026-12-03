@@ -76,7 +76,7 @@ struct SettingsRenders {
                     try await scene.settle("the devices list") { sessions.state.listing != .loading }
                 case .account(_, .accountInformation):
                     let panes = scene.composition.window?.settings?.panes
-                    _ = panes?.view(for: pane)
+                    _ = panes?.content(for: pane)
                     await Self.answerAccountReads(of: session, in: scene)
                     try await scene.settle("the email and phone list") { panes?.accountModels(key)?.form.facts.contacts != .loading }
                 default:
@@ -285,7 +285,7 @@ struct SettingsRenders {
             let pane = SettingsPane.account(key, tab: .accountInformation)
             let window = try await Self.open(pane, in: scene)
             let panes = try #require(scene.composition.window?.settings?.panes)
-            _ = panes.view(for: pane)
+            _ = panes.content(for: pane)
             let form = try #require(panes.accountModels(key)?.form)
             try await scene.settle("the presence choice") { form.facts.showOnline != nil }
             await scene.operate("scene.showOffline") { form.perform(.showOnline(false)) }
@@ -326,7 +326,7 @@ struct SettingsRenders {
             let pane = SettingsPane.account(key, tab: .accountInformation)
             let window = try await Self.open(pane, in: scene)
             let settings = try #require(scene.composition.window?.settings)
-            _ = settings.panes.view(for: pane)
+            _ = settings.panes.content(for: pane)
             await Self.answerAccountReads(of: session, in: scene)
             try await scene.settle("the email and phone list") { settings.panes.accountModels(key)?.form.facts.contacts != .loading }
             let list = settings.columns.list

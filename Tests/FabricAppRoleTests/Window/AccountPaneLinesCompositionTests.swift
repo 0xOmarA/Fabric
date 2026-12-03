@@ -28,7 +28,7 @@ struct AccountPaneLinesCompositionTests {
         let key = open.account.key
         open.window.openSettings(.account(key, tab: .accountInformation))
         let panes = try #require(open.window.settings?.panes)
-        _ = panes.view(for: .account(key, tab: .accountInformation))
+        _ = panes.content(for: .account(key, tab: .accountInformation))
         let form = try #require(panes.accountModels(key)?.form)
         _ = await open.scene.rest()
         let stored = form.facts.displayName
@@ -85,7 +85,7 @@ struct AccountPaneLinesCompositionTests {
         let key = open.account.key
         open.window.openSettings(.account(key, tab: .accountInformation))
         let panes = try #require(open.window.settings?.panes)
-        _ = panes.view(for: .account(key, tab: .accountInformation))
+        _ = panes.content(for: .account(key, tab: .accountInformation))
         let form = try #require(panes.accountModels(key)?.form)
         _ = await open.scene.rest()
         form.perform(.changePassword)

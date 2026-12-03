@@ -307,7 +307,7 @@ struct SettingsOpenersCompositionTests {
         let key = open.account.key
         open.window.openSettings(.account(key, tab: .accountInformation))
         let panes = try #require(open.window.settings?.panes)
-        _ = panes.view(for: .account(key, tab: .accountInformation))
+        _ = panes.content(for: .account(key, tab: .accountInformation))
         let form = try #require(panes.accountModels(key)?.form)
         await open.scene.settle { form.facts.password != .unknown }
         let facts = form.facts
@@ -379,7 +379,7 @@ struct SettingsOpenersCompositionTests {
         let key = open.account.key
         open.window.openSettings(.account(key, tab: .accountInformation))
         let panes = try #require(open.window.settings?.panes)
-        _ = panes.view(for: .account(key, tab: .accountInformation))
+        _ = panes.content(for: .account(key, tab: .accountInformation))
         let form = try #require(panes.accountModels(key)?.form)
         open.scene.prompts.confirmation = .confirmed
 
@@ -412,7 +412,7 @@ struct SettingsOpenersCompositionTests {
         let key = open.account.key
         open.window.openSettings(.account(key, tab: .accountInformation))
         let panes = try #require(open.window.settings?.panes)
-        _ = panes.view(for: .account(key, tab: .accountInformation))
+        _ = panes.content(for: .account(key, tab: .accountInformation))
         let form = try #require(panes.accountModels(key)?.form)
         let facts = form.facts
 
@@ -494,12 +494,12 @@ struct SettingsOpenersCompositionTests {
         let panes = try #require(open.window.settings?.panes)
 
         // Act
-        _ = panes.view(for: .account(key, tab: .accountInformation))
+        _ = panes.content(for: .account(key, tab: .accountInformation))
         let form = try #require(panes.accountModels(key)?.form)
         await open.scene.settle { form.facts.removalBlocked }
         let whileRunning = form.facts.removalBlocked
         standing.next = .guest(leaveConversations: .offered)
-        _ = panes.view(for: .account(key, tab: .accountInformation))
+        _ = panes.content(for: .account(key, tab: .accountInformation))
         await open.scene.settle { !form.facts.removalBlocked }
         let afterwards = form.facts.removalBlocked
         await open.close()
@@ -518,7 +518,7 @@ struct SettingsOpenersCompositionTests {
         let key = open.account.key
         open.window.openSettings(.account(key, tab: .accountInformation))
         let panes = try #require(open.window.settings?.panes)
-        _ = panes.view(for: .account(key, tab: .accountInformation))
+        _ = panes.content(for: .account(key, tab: .accountInformation))
         let form = try #require(panes.accountModels(key)?.form)
         _ = await open.scene.rest()
         let stored = form.facts.displayName
@@ -545,7 +545,7 @@ struct SettingsOpenersCompositionTests {
         let key = open.account.key
         open.window.openSettings(.privacyAndSecurity)
         let panes = try #require(open.window.settings?.panes)
-        _ = panes.view(for: .privacyAndSecurity)
+        _ = panes.content(for: .privacyAndSecurity)
         let privacy = try #require(panes.accountModels(key)?.privacy)
         let atFirst = privacy.facts.blocked
         await open.scene.settle { privacy.facts.blocked != .loading }

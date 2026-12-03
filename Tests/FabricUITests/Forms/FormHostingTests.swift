@@ -9,6 +9,7 @@ import FabricPresentation
 import FabricRuntime
 import Foundation
 import FabricTestTime
+import SwiftUI
 import Testing
 
 @testable import FabricUI
@@ -136,10 +137,13 @@ struct FormHostingTests {
         let logs = LogExportModel(exporter: ScriptedLogExporter { .failed(.readFailed) }, time: ManualTimeSource().timeSource)
 
         // Act
-        let sizes = [
-            Self.fittingSize(FormHosting.notificationSettings(notifications, actions: actions)), Self.fittingSize(FormHosting.storage(storage)),
-            Self.fittingSize(FormHosting.sessions(sessions, open: { _ in })), Self.fittingSize(ExportLogsSheet(model: logs, chooser: PanelFileChooser()) { _ in }),
+        let settings = SettingsModel()
+        let destinations: [SettingsPaneBody] = [
+            .notifications(notifications, actions: actions, settings: settings), .storage(storage, accounts: []), .devices(sessions, open: { _ in }),
         ]
+        let sizes = destinations.map { destination in
+            Self.fittingSize(NSHostingController(rootView: SettingsColumnView(model: settings, content: SettingsColumnContent { _ in destination })))
+        } + [Self.fittingSize(ExportLogsSheet(model: logs, chooser: PanelFileChooser()) { _ in })]
 
         // Assert
         #expect(sizes.allSatisfy(Self.isRendered))
