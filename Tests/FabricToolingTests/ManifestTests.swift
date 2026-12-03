@@ -161,8 +161,7 @@ struct ManifestViolation: Sendable, CustomTestStringConvertible {
     ]
 }
 
-/// BB-A20: the manifest refuses layering, agent-closure and dispatch violations, and lint L15 refuses a
-/// changed dispatch file.
+/// Verifies the executable and its dependency boundaries in the evaluated manifest.
 @Suite(.scratchDirectory)
 struct ManifestGraphTests {
     /// Evaluates a manifest copy placed alone in a scratch package folder.
@@ -313,43 +312,5 @@ struct ManifestGraphTests {
 
         // Assert
         #expect(resources == ["FabricUI": ["process Design/Symbols.xcassets"], "FabricTextLayout": ["copy Resources/Fonts"]])
-    }
-
-    /// BB-A20: a dispatch file that differs from the template by a single statement is caught by L15, so no
-    /// extra role can slip into the executable.
-    @Test func dispatchFileThatDiffersByOneStatementFailsLintFifteen() async throws {
-        // Arrange
-        let root = try Tooling.makeScratchDirectory()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let template = try String(
-            contentsOf: Tooling.repositoryRoot.appending(path: "scripts/templates/main.swift"), encoding: .utf8)
-        try FileManager.default.createDirectory(
-            at: root.appending(path: "scripts/templates"), withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(
-            at: root.appending(path: "Sources/Fabric"), withIntermediateDirectories: true)
-        try template.write(
-            to: root.appending(path: "scripts/templates/main.swift"), atomically: true, encoding: .utf8)
-        try (template + "AppRole.run()\n").write(
-            to: root.appending(path: "Sources/Fabric/main.swift"), atomically: true, encoding: .utf8)
-
-        // Act
-        let result = try await Tooling.run(
-            Tooling.script("lint.sh"), arguments: ["--root", root.path(), "--rules", "L15"])
-
-        // Assert
-        #expect(result.status == 1)
-        #expect(result.standardOutput.contains("L15 Sources/Fabric/main.swift:1: differs from scripts/templates/main.swift"))
-    }
-
-    /// Keeps the committed `Sources/Fabric/main.swift` equal to the template that L15 compares against.
-    @Test func checkedInDispatchFileIsByteIdenticalToTheTemplate() throws {
-        // Arrange
-        let template = try Data(contentsOf: Tooling.repositoryRoot.appending(path: "scripts/templates/main.swift"))
-
-        // Act
-        let dispatch = try Data(contentsOf: Tooling.repositoryRoot.appending(path: "Sources/Fabric/main.swift"))
-
-        // Assert
-        #expect(dispatch == template)
     }
 }

@@ -186,7 +186,7 @@
 # profile, gui-automation and gui-notify refuse a --filter after `--`, which only narrows a `swift test` run):
 #   lint           `scripts/lint.sh` alone, with the run's temporary folder and build folder; the runner builds
 #                  nothing (lint.sh's L6 runs the incremental debug build it reads the symbol graphs of); extra
-#                  arguments after `--` go to lint.sh (`-- --rules L15`). `all` and `lint` are the only runs that
+#                  arguments after `--` go to lint.sh (`-- --rules L14`). `all` and `lint` are the only runs that
 #                  lint: a suite run (a one-test --filter run above all) checks tests, not the sources' rules. There is no `bench` and no `long` suite: the FabricBench
 #                  scenarios run in `report`, and asking for either is refused as an unknown suite
 #   profile        scripts/profile.sh

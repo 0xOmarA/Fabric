@@ -85,13 +85,13 @@ struct RunnerPreflightTests {
 
         // Act
         let result = try await Tooling.run(
-            repository.runner, arguments: ["lint", "--scratch-path", folder, "--", "--rules", "L15"],
+            repository.runner, arguments: ["lint", "--scratch-path", folder, "--", "--rules", "L14"],
             environment: repository.environment)
         let tools = try repository.lines(of: repository.environmentLog).map { $0.split(separator: "\t").map(String.init) }
 
         // Assert
         #expect(result.status == 0, "\(result.standardError)")
-        #expect(try repository.lines(of: repository.lintLog) == ["\(folder)\t--rules L15"])
+        #expect(try repository.lines(of: repository.lintLog) == ["\(folder)\t--rules L14"])
         #expect(try repository.lines(of: repository.swiftLog).isEmpty)
         #expect(tools.map { $0.first ?? "" } == ["lint"])
         #expect(tools.allSatisfy { $0.count == 5 && $0[3] == "present" && $0[4] == "inherited" })
@@ -119,7 +119,7 @@ struct RunnerPreflightTests {
 
         // Act
         let result = try await Tooling.run(
-            repository.runner, arguments: ["lint", "--", "--filter", "L15"], environment: repository.environment)
+            repository.runner, arguments: ["lint", "--", "--filter", "L14"], environment: repository.environment)
 
         // Assert
         #expect(result.status == 1)

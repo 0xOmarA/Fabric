@@ -65,6 +65,24 @@ struct BundledAgentTests {
         #expect(refusals.map(\.windows) == [0, 0, 0])
     }
 
+    /// An unisolated test bundle exits before parsing even an invalid role. The same arguments reach
+    /// role parsing once both a scratch data directory and a scratch keychain namespace are present.
+    @Test func suiteIsolationPrecedesRoleSelection() throws {
+        // Arrange
+        let bundle = try GuiAgentBundle.assemble()
+        defer { AppBundleRig.unregister(bundle) }
+        let malformed = "--fabric-role=invalid"
+
+        // Act
+        let unisolated = try RoleRefusal.run(bundle.app, argument: malformed, keychainRun: "")
+        let isolated = try RoleRefusal.run(bundle.app, argument: malformed)
+
+        // Assert
+        #expect(unisolated.status == EX_CONFIG)
+        #expect(isolated.status == EX_USAGE)
+        #expect(unisolated.windows == 0 && isolated.windows == 0)
+    }
+
     /// PN-S36 `agentNoticesAnUpdateOnDisk`, primary branch `restartOnUpdate` (F-PN22): a new `FabricBuildID` installed in
     /// the bundle on disk makes the running agent exit 0 at once, and launchd's `KeepAlive` starts an agent of the disk
     /// build, which owns the account again; how long that takes (20 s with the 10 s throttle, F-PN28) is

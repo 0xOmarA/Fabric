@@ -47,7 +47,7 @@ struct LintRobustnessTests {
             ])
     }
 
-    /// Builds a root with `count` documented Swift files in FabricCore and the dispatch file with its template,
+    /// Builds a root with `count` documented Swift files in FabricCore and an executable entry point,
     /// which every rule but L6 and L10's swift-format part passes.
     private func makeLargeRoot(files count: Int) throws -> URL {
         let scratch = try Tooling.makeScratchDirectory()
@@ -59,11 +59,9 @@ struct LintRobustnessTests {
             try body.write(to: sources.appending(path: "File\(index).swift"), atomically: true, encoding: .utf8)
         }
         let dispatch = "/// Dispatches.\nlet role = 1\n"
-        for path in ["Sources/Fabric/main.swift", "scripts/templates/main.swift"] {
-            let file = root.appending(path: path)
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try dispatch.write(to: file, atomically: true, encoding: .utf8)
-        }
+        let file = root.appending(path: "Sources/Fabric/main.swift")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try dispatch.write(to: file, atomically: true, encoding: .utf8)
         return root
     }
 

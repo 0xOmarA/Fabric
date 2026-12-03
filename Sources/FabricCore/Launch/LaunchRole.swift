@@ -1,8 +1,7 @@
 internal import Foundation
 internal import os
 
-/// The role the bundled `Fabric` executable runs, chosen once by `main.swift` before any other code
-/// (backbone 1.4.1; G8, lint L15). Exactly two cases in every build and channel.
+/// The role selected from the bundled executable’s command line after suite isolation has been checked.
 package enum LaunchRole: Sendable, Hashable {
     /// The app role: `AppRole.run()` (FabricAppRole). Selected only when no role argument is present.
     case app

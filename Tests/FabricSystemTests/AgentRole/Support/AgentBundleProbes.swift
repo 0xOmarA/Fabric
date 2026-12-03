@@ -27,13 +27,15 @@ struct RoleRefusal: Sendable {
 
     /// Starts `app`'s executable with `argument` on a scratch data root, keychain run and home of its own (a test copy
     /// started without them refuses before it reads its role) and waits for it to end.
-    static func run(_ app: URL, argument: String) throws -> RoleRefusal {
+    static func run(
+        _ app: URL, argument: String, keychainRun: String = "refusal-\(UUID().uuidString.prefix(8).lowercased())"
+    ) throws -> RoleRefusal {
         let process = Process()
         process.executableURL = app.appending(path: "Contents/MacOS/Fabric")
         process.arguments = argument.split(separator: " ").map(String.init)
         process.environment = ProcessInfo.processInfo.environment.merging([
             "FABRIC_DATA_ROOT": try TestScratch.newFolder(named: "refusal-root").path(percentEncoded: false),
-            "FABRIC_KEYCHAIN_RUN": "refusal-\(UUID().uuidString.prefix(8).lowercased())",
+            "FABRIC_KEYCHAIN_RUN": keychainRun,
             "CFFIXED_USER_HOME": try TestScratch.newFolder(named: "refusal-home").path(percentEncoded: false),
         ]) { _, own in own }
         process.standardOutput = FileHandle.nullDevice
