@@ -374,6 +374,7 @@ extension ComposerTextView {
             if ComposerLineReader.isLineSeparator(text.character(at: index)) {
                 let range = NSRange(location: start, length: index - start)
                 lines.append((range, storage.flatMap { ComposerRuns.paragraph(of: $0, at: start) }))
+                index += ComposerLineReader.separatorLength(in: text, at: index) - 1
                 start = index + 1
             }
             index += 1

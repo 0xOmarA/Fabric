@@ -104,7 +104,8 @@ private struct LineRenderer<Names: MentionNameLookup> {
     /// The lines of `blocks`; export separates blocks with a blank line.
     func lines(of blocks: [RichBlock]) -> [String] {
         blocks.enumerated().flatMap { index, block -> [String] in
-            let separator: [String] = index > 0 && purpose.writesStructure ? [""] : []
+            let separator: [String]
+            if case .export = purpose, index > 0 { separator = [""] } else { separator = [] }
             return separator + lines(of: block)
         }
     }

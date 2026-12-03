@@ -113,6 +113,8 @@ package final class ComposerController: NSObject {
     package internal(set) var emojiPicker: EmojiPickerController?
     /// The message as it was loaded for editing, read back from the text view, which an unchanged edit leaves alone.
     private var editOriginal: RichDocument?
+    /// The received tree when projecting its formatting into native editor attributes loses information.
+    private(set) var editSource: ImportedMessageEdit?
 
     /// The edited message's text as it was loaded, as the text view reads it; `nil` outside an edit.
     var loadedEdit: RichDocument? {
@@ -203,11 +205,13 @@ package final class ComposerController: NSObject {
     /// conversation's or thread's composer never edits; it hands the edit to its host (`ComposerHost.composer(_:editInPlace:)`)
     /// and keeps what it holds.
     package func beginEdit(of message: EditableMessage) {
-        model.setMode(.edit(message.event, mentions: message.mentions))
+        model.setMode(.edit(message.event, mentions: message.mentions), original: message.original)
         textView.setDocument(message.document)
         // The message as the text view reads it back, so an untouched edit compares equal whatever form the shown
         // revision's document took (formats nested another way, text split into several runs).
-        editOriginal = textView.document
+        let baseline = textView.document
+        editOriginal = baseline
+        editSource = ImportedMessageEdit(original: message.document, baseline: baseline, typography: textView.typography)
         stateChanged()
     }
 
@@ -520,10 +524,14 @@ extension ComposerController: ComposerTextViewActions {
     }
 
     /// HTML pasted: parsed off the main actor, then inserted at the selection.
-    package func composer(_ view: ComposerTextView, needsParsing html: String) {
+    package func composer(_ view: ComposerTextView, needsParsing html: String, spacing: PastedLineSpacing) {
         tasks.spawn { [weak self] in
             let document = await RichContent.parseDocument(html: html)
-            self?.textView.insert(document)
+            switch spacing {
+            case .composer: self?.textView.insert(document)
+            case .paragraphs(let plain):
+                self?.textView.insert(MessageParagraphs.forEditing(document, body: plain.map { UserText($0) }))
+            }
         }
     }
 

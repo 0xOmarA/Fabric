@@ -4,17 +4,10 @@ package import FabricProtocol
 /// The `body`, formatted body and `m.mentions` of an outgoing message, built from the composer's document
 /// (ES 1.7.6, C98).
 ///
-/// A document without formatting is sent as plain text: its visible text is the `body` and `format` is
-/// omitted. Otherwise the line breaks that end a block are left out (an empty line typed before a quote or as a
-/// quote's last line: HTML reading drops a block's final `br`, and the gap between two blocks already shows it), links
-/// and mentions typed as text are detected, the document is serialised with `HTMLSerializer`, and the HTML is parsed
-/// back: when the parsed document's visible text equals the composer's, the message carries the HTML and a `body`
-/// from the export projection (pills as names, quotes as `> `, list items as `- ` or `1. `, every spoiler as the
-/// spec's `[Spoiler]` fallback, never its text); when it differs (a form feed, which HTML collapses), the message is sent as
-/// plain text whose `body` is that same export projection, so a quote keeps its `> ` and a list its markers in what
-/// the other side receives and in what an edit opens (owner report 2026-11-23: a quote sent as plain text lost its
-/// `>`), and each spoiler is its fallback there too (a spoiler is never sent without `formatted_body` carrying its
-/// hidden text in `body`, `instant_messaging.md` 308 to 343).
+/// Plain messages carry the editor's text. A formatted message carries two representations of the same draft.
+/// Its plain body preserves authored lines, with quote and list markers, link destinations and spoiler
+/// placeholders. Its HTML uses paragraph and list boundaries for the recipient's layout. The serializer
+/// reads that HTML back before sending it. If it changes the visible text, only the plain fallback is sent.
 /// `m.mentions` always lists the pills' users and `room: true` for an `@room` pill, so receivers never fall
 /// back to matching the body. Fabric never sends reply fallbacks.
 ///
@@ -41,15 +34,33 @@ package struct OutgoingText: Sendable, Hashable {
             format = .plain(.noFormatting)
             return
         }
-        let linked = RichDocument(blocks: Self.linkified(Self.withoutEndingBreaks(draft.blocks)))
+        let authored = RichDocument(blocks: Self.linkified(draft.blocks))
+        let linked = MessageParagraphs.forDisplay(authored)
         let html = HTMLSerializer.html(linked)
         let reparsed = RichContent.document(html: html)
-        body = PlainProjection.text(of: linked, for: .outgoingBody, names: names).revealForDisplay()
+        body = PlainProjection.text(of: authored, for: .outgoingBody, names: names).revealForDisplay()
         guard Self.sameVisibleText(VisibleText.of(reparsed), VisibleText.of(linked)) else {
             format = .plain(.htmlWouldDiffer)
             return
         }
         format = .html(FormattedBody(format: .customHTML, body: html))
+    }
+
+    /// Keeps another client's editable Markdown when it still encodes exactly this message.
+    /// Checks both bodies and mentions after parsing, so stale or unrelated fallback text cannot be sent.
+    package func preservingMarkdown(from previous: UserText?, names: some MentionNameLookup) -> OutgoingText {
+        guard let previous, case .html = format else { return self }
+        let raw = previous.revealForDisplay()
+        guard raw != body, raw.utf8.count <= 65_536 else { return self }
+        let settings = ShortcutSettings(formatAsYouType: .enabled, headings: .enabled)
+        func decoded(_ source: String) -> OutgoingText {
+            OutgoingText(draft: MarkdownShortcuts.document(typing: source, settings: settings), names: names)
+        }
+        let baseline = decoded(raw)
+        guard baseline.body != raw,
+            let updated = MarkdownBodyCorrection.update(raw, from: baseline.body, to: body),
+            decoded(updated) == self else { return self }
+        return OutgoingText(body: updated, format: format, mentions: mentions)
     }
 
     /// The text of a message the account's own user `own` sends: the same body and format, with `own` left out of
@@ -103,25 +114,6 @@ package struct OutgoingText: Sendable, Hashable {
     private static func sameVisibleText(_ parsed: String, _ composed: String) -> Bool {
         let spaced = { (text: String) in text.unicodeScalars.map { $0 == "\u{00A0}" || $0 == "\t" ? " " : $0 } }
         return spaced(parsed) == spaced(composed)
-    }
-
-    /// `blocks` without the line breaks that end a paragraph's or heading's content, which reading the HTML would drop
-    /// (`InlineNormalizer`), inside quotes, list items and details too; a paragraph left empty is left out, as reading
-    /// drops an empty `p`.
-    private static func withoutEndingBreaks(_ blocks: [RichBlock]) -> [RichBlock] {
-        blocks.compactMap { block -> RichBlock? in
-            switch block {
-            case .paragraph(let content):
-                let trimmed = InlineNormalizer.dropFinalLineBreak(content)
-                return trimmed.isEmpty ? nil : .paragraph(trimmed)
-            case .heading(let level, let content): return .heading(level, InlineNormalizer.dropFinalLineBreak(content))
-            case .quote(let blocks): return .quote(withoutEndingBreaks(blocks))
-            case .list(let style, let items): return .list(style, items: items.map(withoutEndingBreaks))
-            case .details(let summary, let body):
-                return .details(summary: InlineNormalizer.dropFinalLineBreak(summary), body: withoutEndingBreaks(body))
-            case .table, .codeBlock, .rule, .maths: return block
-            }
-        }
     }
 
     /// Blocks with links and mentions detected in their text.

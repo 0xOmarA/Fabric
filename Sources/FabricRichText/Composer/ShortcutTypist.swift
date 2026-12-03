@@ -126,10 +126,12 @@ struct ShortcutTypist {
             }
         }
         flush(&group, &blocks)
+        if blocks.first == .paragraph([]) { blocks.removeFirst() }
+        if blocks.last == .paragraph([]) { blocks.removeLast() }
         return blocks
     }
 
-    /// The block of a group of lines of one kind, or `nil` for a lone empty plain line.
+    /// The block of a group of lines of one kind, including an empty paragraph for a blank between structural blocks.
     private static func block(of group: [TypedLine]) -> RichBlock? {
         guard let first = group.first else {
             return nil
@@ -139,7 +141,7 @@ struct ShortcutTypist {
         }
         switch first.kind {
         case .plain:
-            return joined.isEmpty ? nil : .paragraph(joined)
+            return .paragraph(joined)
         case .bulletedItem:
             return .list(.bulleted, items: group.map(item))
         case .numberedItem(let start):

@@ -15,8 +15,8 @@ enum InlineNormalizer {
         var leading = WhitespaceState.lineStart
         let collapsed = collapse(inlines, state: &leading)
         var trailing = WhitespaceState.lineStart
-        let trimmed = dropFinalLineBreak(trimTrailing(collapsed, state: &trailing))
-        return autolink(merge(pruned(trimmed)), scan: .enabled)
+        let trimmed = pruned(trimTrailing(collapsed, state: &trailing))
+        return autolink(merge(pruned(removingTerminalBreak(trimmed))), scan: .enabled)
     }
 
     /// `inlines` with links and mentions detected in text outside links, mentions, inline code and maths, and
@@ -145,69 +145,21 @@ enum InlineNormalizer {
         }.reversed()
     }
 
-    /// `inlines` without the line breaks that end them, however deeply nested, so trailing `br`s add no line. Outgoing
-    /// text applies the same rule before it writes HTML (`OutgoingText`), so what it sends reads back unchanged.
-    static func dropFinalLineBreak(_ inlines: [RichInline]) -> [RichInline] {
-        droppingTrailingBreaks(inlines).inlines
-    }
-
-    /// The end of a list of inlines after trailing line breaks were removed.
-    private struct TrailingTrim {
-        /// What is left.
-        let inlines: [RichInline]
-        /// Whether visible content now ends the list.
-        let ending: TrailingEnding
-    }
-
-    /// What ends a list after trimming.
-    private enum TrailingEnding {
-        /// Visible content.
-        case content
-        /// Nothing: the list held only line breaks, empty text and empty wrappers.
-        case exhausted
-    }
-
-    /// Removes trailing line breaks, empty text and wrappers that held only those, from the end backwards.
-    private static func droppingTrailingBreaks(_ inlines: [RichInline]) -> TrailingTrim {
-        var kept = inlines
-        while let last = kept.last {
-            let inner: TrailingTrim
-            let rebuild: ([RichInline]) -> RichInline
-            switch last {
-            case .lineBreak:
-                kept.removeLast()
-                continue
-            case .text(let text):
-                guard text.revealForDisplay().isEmpty else {
-                    return TrailingTrim(inlines: kept, ending: .content)
-                }
-                kept.removeLast()
-                continue
-            case .mention, .inlineImage, .maths:
-                return TrailingTrim(inlines: kept, ending: .content)
-            case .styled(let style, let children):
-                inner = droppingTrailingBreaks(children)
-                rebuild = { .styled(style, $0) }
-            case .link(let target, let children):
-                inner = droppingTrailingBreaks(children)
-                rebuild = { .link(target, $0) }
-            case .colored(let colors, let children):
-                inner = droppingTrailingBreaks(children)
-                rebuild = { .colored(colors, $0) }
-            case .spoiler(let reason, let children):
-                inner = droppingTrailingBreaks(children)
-                rebuild = { .spoiler(reason, $0) }
-            }
-            kept.removeLast()
-            switch inner.ending {
-            case .content:
-                kept.append(rebuild(inner.inlines))
-                return TrailingTrim(inlines: kept, ending: .content)
-            case .exhausted:
-                continue
-            }
+    /// A final HTML br terminates the current line. Earlier breaks each occupy a line,
+    /// including when the last break sits inside an inline style.
+    private static func removingTerminalBreak(_ inlines: [RichInline]) -> [RichInline] {
+        guard let last = inlines.last, last.endsInLineBreak else { return inlines }
+        var result = inlines
+        result.removeLast()
+        switch last {
+        case .lineBreak: break
+        case .styled(let style, let children): result.append(.styled(style, removingTerminalBreak(children)))
+        case .colored(let colors, let children): result.append(.colored(colors, removingTerminalBreak(children)))
+        case .spoiler(let reason, let children): result.append(.spoiler(reason, removingTerminalBreak(children)))
+        case .link(let target, let children): result.append(.link(target, removingTerminalBreak(children)))
+        case .text, .mention, .inlineImage, .maths: return inlines
         }
-        return TrailingTrim(inlines: kept, ending: .exhausted)
+        return result
     }
 
     /// `inlines` without empty text and without wrappers left empty; mentions, images, maths and line breaks

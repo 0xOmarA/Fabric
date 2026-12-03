@@ -66,33 +66,9 @@ struct DocumentWriter {
                 appendMark(trailingMark, after: spacing)
             }
             output.closeParagraph(BlockContext.root(metrics).format(.emojiOnly), separatorAttributes: attributes)
-        } else if let trailingMark {
-            blocksEndingWith(trailingMark, document.blocks)
         } else {
-            blocks(document.blocks, in: .root(metrics))
+            blocks(document.blocks, in: .root(metrics), endingWith: trailingMark)
         }
-    }
-
-    /// Writes the root blocks as `blocks(_:in:)` does, with `mark` after the last paragraph's last word, or on a line of
-    /// its own when the last block is not a paragraph.
-    private mutating func blocksEndingWith(_ mark: TrailingTextMark, _ blocks: [RichBlock]) {
-        let root = BlockContext.root(metrics)
-        for (position, block) in blocks.enumerated() {
-            let context = position == 0 ? root : root.spaced(metrics.blockSpacing)
-            guard position == blocks.count - 1, case .paragraph(let content) = block else {
-                self.block(block, in: context)
-                continue
-            }
-            textWidth = context.textWidth(within: width)
-            inlines(content, bodyAttributes)
-            appendMark(mark, after: bodyAttributes)
-            close(context.format(.text))
-            return
-        }
-        let context = blocks.isEmpty ? root : root.spaced(metrics.blockSpacing)
-        textWidth = context.textWidth(within: width)
-        output.append(mark.text, markAttributes(mark))
-        close(context.format(.text))
     }
 
     /// Appends a space in `space`'s face, then `mark` in its own size and the meta ink.
@@ -137,10 +113,31 @@ struct DocumentWriter {
     /// The inherited slant of ordinary text, including headings inside an action.
     private var bodySlant: FontSlant { metrics.sheet.body?.italic == true ? .italic : .upright }
 
-    /// Writes blocks in `context`; each block after the first of a sequence gets the block spacing.
-    mutating func blocks(_ blocks: [RichBlock], in context: BlockContext) {
-        for (position, block) in blocks.enumerated() {
-            self.block(block, in: position == 0 ? context : context.spaced(metrics.blockSpacing))
+    /// Each explicit empty paragraph reserves one body line in addition to the ordinary block gap.
+    /// The edited mark uses the same positions as the original message.
+    mutating func blocks(_ blocks: [RichBlock], in context: BlockContext, endingWith mark: TrailingTextMark? = nil) {
+        var gap = context.spacing
+        for (index, block) in blocks.enumerated() {
+            let placement = context.spaced(gap)
+            if let mark, index == blocks.count - 1, case .paragraph(let content) = block {
+                textWidth = placement.textWidth(within: width)
+                inlines(content, bodyAttributes)
+                appendMark(mark, after: bodyAttributes)
+                close(placement.format(.text))
+                return
+            }
+            if case .paragraph([]) = block {
+                gap += metrics.lineHeight
+            } else {
+                self.block(block, in: placement)
+                gap = metrics.blockSpacing
+            }
+        }
+        if let mark {
+            let placement = context.spaced(gap)
+            textWidth = placement.textWidth(within: width)
+            output.append(mark.text, markAttributes(mark))
+            close(placement.format(.text))
         }
     }
 
@@ -213,9 +210,8 @@ struct DocumentWriter {
     /// text `codeInset` inside the box's edge, which starts at the paragraph's own indent.
     private mutating func codeParagraph(_ code: String, in context: BlockContext) {
         let normalized = code.replacing("\r\n", with: "\n").replacing("\r", with: "\n")
-        let trimmed = normalized.hasSuffix("\n") ? String(normalized.dropLast()) : normalized
         let font = FontKey(family: .monospace, weight: .regular, slant: .upright, size: metrics.codeSize)
-        output.append(trimmed.replacing("\n", with: "\u{2028}"), .plain(font))
+        output.append(normalized.replacing("\n", with: "\u{2028}"), .plain(font))
         // The separator after the block is in the code's face too, so the body's taller face never stretches its last line.
         output.closeParagraph(context.indented(metrics.codeInset).format(.code), separatorAttributes: .plain(font))
     }

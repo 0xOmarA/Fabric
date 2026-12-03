@@ -14,11 +14,17 @@ enum PlainBodyParser {
         let lines = body.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" || $0 == "\r\n" || $0 == "\r" })
         var blocks: [RichBlock] = []
         var paragraph: [Substring] = []
+        var blankLines = 0
         for line in lines {
             if line.utf8.allSatisfy(HTMLBytes.isWhitespace) {
                 appendParagraph(paragraph, to: &blocks)
                 paragraph.removeAll()
+                blankLines += 1
             } else {
+                if !blocks.isEmpty, blankLines > 1 {
+                    blocks.append(contentsOf: repeatElement(.paragraph([]), count: blankLines - 1))
+                }
+                blankLines = 0
                 paragraph.append(line)
             }
         }

@@ -12,6 +12,32 @@ import Testing
 /// Weaker oracle: no third-party counterpart lays out text (ES 4.2); the expectations are the geometry the design
 /// states (indents, flush-right right-to-left paragraphs, image limits) checked on Core Text's actual output.
 struct LayoutBehaviourTests {
+    /// The HTML reader already consumed the closing newline of a pre. An additional authored one is a code line.
+    @Test func codeKeepsAuthoredFinalLineBreak() throws {
+        // Arrange
+        let request = try LayoutFixtures.request(html: "<pre><code>one\n\n</code></pre><p>next</p>")
+
+        // Act
+        let prepared = TextLayoutEngine.preparedText(for: request)
+
+        // Assert
+        #expect(prepared.attributedString.string.contains("one\u{2028}"))
+    }
+
+    /// An intentional additional blank line occupies a line of the message's actual text size.
+    @Test func explicitBlankParagraphsReserveBodyLines() throws {
+        // Arrange
+        let short = try LayoutFixtures.request(html: "<ol><li>First</li></ol><p>Next</p>")
+        let longer = try LayoutFixtures.request(html: "<ol><li>First</li></ol><p><br></p><p><br></p><p>Next</p>")
+
+        // Act
+        let compact = TextLayoutEngine.preparedText(for: short)
+        let expanded = TextLayoutEngine.preparedText(for: longer)
+
+        // Assert
+        #expect(expanded.size.height - compact.size.height == 2 * StyleMetrics(sheet: longer.style).lineHeight)
+    }
+
     /// A long paragraph wraps into more lines in a narrower column, its height grows with the line count, and no
     /// line's visible glyphs run past the column.
     @Test func narrowerColumnWrapsIntoMoreLinesThatFitTheColumn() throws {

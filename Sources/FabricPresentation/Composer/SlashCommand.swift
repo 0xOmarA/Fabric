@@ -25,6 +25,36 @@ nonisolated package enum ComposerMode: Sendable, Equatable {
     }
 }
 
+/// A received action or notice keeps its message type when a word is edited. A leading slash already
+/// present in a message is literal content, including a command the sender originally escaped.
+nonisolated package struct ComposerEditOriginal: Sendable, Equatable {
+    /// The type of the effective Matrix message.
+    package let kind: TextMsgtype
+    /// Its original plain body, which may contain editable Markdown.
+    package let body: UserText?
+    /// A literal slash word already present before the edit.
+    private let slashWord: String?
+
+    /// Captures the shown revision once when the editor opens.
+    package init(kind: TextMsgtype, body: UserText?, document: RichDocument) {
+        self.kind = kind
+        self.body = body
+        slashWord = Self.leadingCommand(in: document)
+    }
+
+    /// An explicit, newly typed command still uses the composer's ordinary command handling.
+    func keepsMessageKind(for draft: RichDocument) -> Bool {
+        guard let command = Self.leadingCommand(in: draft) else { return true }
+        return command == slashWord
+    }
+
+    /// The visible first word when it starts with a slash.
+    private static func leadingCommand(in document: RichDocument) -> String? {
+        let visible = VisibleText.of(document)
+        return visible.hasPrefix("/") ? String(visible.prefix { !$0.isWhitespace }) : nil
+    }
+}
+
 /// What a draft asks for once its slash command is read (ES 1.8.6 rule 10): commands are recognised only at the
 /// message start, and an unknown one is never sent as text without the user saying so.
 nonisolated package enum ComposerIntent: Sendable, Equatable {

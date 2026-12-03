@@ -17,10 +17,10 @@ struct OutgoingRoundTripTests {
         SentRow("quote typed at the start", typed: "> quoted", body: "> quoted", html: "<blockquote>quoted</blockquote>"),
         SentRow("several quoted lines", typed: "> one\n> two", body: "> one\n> two", html: "<blockquote>one<br>two</blockquote>"),
         SentRow(
-            "own text, then a quote", typed: "mine\n> quoted", body: "mine\n\n> quoted",
+            "own text, then a quote", typed: "mine\n> quoted", body: "mine\n> quoted",
             html: "<p>mine</p><blockquote>quoted</blockquote>"),
         SentRow(
-            "a quote, then own text", typed: "> quoted\nmine", body: "> quoted\n\nmine",
+            "a quote, then own text", typed: "> quoted\nmine", body: "> quoted\nmine",
             html: "<blockquote>quoted</blockquote><p>mine</p>"),
         SentRow(
             "own text, an empty line, then a quote", typed: "mine\n\n> quoted", body: "mine\n\n> quoted",
@@ -28,7 +28,7 @@ struct OutgoingRoundTripTests {
         SentRow(
             "a quote whose last line is empty",
             document: RichDocument(blocks: [.quote([.paragraph([.text("quoted"), .lineBreak])])]),
-            body: "> quoted", html: "<blockquote>quoted</blockquote>"),
+            body: "> quoted\n>", html: "<blockquote>quoted<br><br></blockquote>"),
         SentRow(
             "a quote with an empty line inside",
             document: RichDocument(blocks: [.quote([.paragraph([.text("one"), .lineBreak, .lineBreak, .text("two")])])]),
@@ -36,10 +36,10 @@ struct OutgoingRoundTripTests {
         SentRow(
             "a quote whose last line is empty, then own text",
             document: RichDocument(blocks: [.quote([.paragraph([.text("quoted"), .lineBreak])]), .paragraph([.text("mine")])]),
-            body: "> quoted\n\nmine", html: "<blockquote>quoted</blockquote><p>mine</p>"),
+            body: "> quoted\n>\nmine", html: "<blockquote>quoted<br><br></blockquote><p>mine</p>"),
         SentRow(
             "a quote, own text ending in an empty line, another quote", typed: "> one\nmine\n\n> two",
-            body: "> one\n\nmine\n\n> two", html: "<blockquote>one</blockquote><p>mine</p><blockquote>two</blockquote>"),
+            body: "> one\nmine\n\n> two", html: "<blockquote>one</blockquote><p>mine</p><blockquote>two</blockquote>"),
         SentRow(
             "a quote with bold and inline code", typed: "> **b** and `c_d`", body: "> b and c_d",
             html: "<blockquote><strong>b</strong> and <code>c_d</code></blockquote>"),
@@ -52,10 +52,10 @@ struct OutgoingRoundTripTests {
             body: "> Alice said",
             html: "<blockquote><a href=\"https://matrix.to/#/@alice:example.org\">Alice</a> said</blockquote>"),
         SentRow(
-            "a quote, then a list", typed: "> quoted\n- item", body: "> quoted\n\n- item",
+            "a quote, then a list", typed: "> quoted\n- item", body: "> quoted\n- item",
             html: "<blockquote>quoted</blockquote><ul><li>item</li></ul>"),
         SentRow(
-            "a quote, then a code block", typed: "> quoted\n```\nlet x = 1", body: "> quoted\n\n```\nlet x = 1\n```",
+            "a quote, then a code block", typed: "> quoted\n```\nlet x = 1", body: "> quoted\n```\nlet x = 1\n```",
             html: "<blockquote>quoted</blockquote><pre><code>let x = 1</code></pre>"),
         SentRow(
             "a quote holding characters HTML escapes", typed: "> a < b & c > d", body: "> a < b & c > d",
@@ -104,7 +104,7 @@ struct OutgoingRoundTripTests {
             "own text, an empty line, then a list", typed: "mine\n\n- item", body: "mine\n\n- item",
             html: "<p>mine</p><ul><li>item</li></ul>"),
         SentRow(
-            "heading", typed: "# Title\nmine", settings: SentRow.headings, body: "Title\n\nmine",
+            "heading", typed: "# Title\nmine", settings: SentRow.headings, body: "Title\nmine",
             html: "<h1>Title</h1><p>mine</p>"),
         SentRow("inline code", typed: "`code_x`", body: "code_x", html: "<code>code_x</code>"),
         SentRow(
@@ -157,7 +157,7 @@ struct OutgoingRoundTripTests {
         #expect(formatted?.body == row.html, "formatted_body of \(row.name)")
         #expect(formatted.map { _ in HTMLSerializer.html(transcript) } == row.readHTML, "transcript structure of \(row.name)")
         #expect(
-            PlainProjection.text(of: transcript, for: .outgoingBody, names: NoMentionNames()).revealForDisplay()
+            PlainProjection.text(of: MessageParagraphs.forEditing(transcript, body: UserText(content.body)), for: .outgoingBody, names: NoMentionNames()).revealForDisplay()
                 == (row.html == nil ? VisibleText.of(transcript) : row.readBody), "transcript of \(row.name) reads as sent")
     }
 }

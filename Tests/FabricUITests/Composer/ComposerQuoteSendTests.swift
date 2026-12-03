@@ -34,11 +34,11 @@ struct ComposerQuoteSendTests {
         Way(name: "> typed at the start of the first line", body: "> quoted", html: "<blockquote>quoted</blockquote>") {
             $0.type("> quoted")
         },
-        Way(name: "a quote after a line of own text", body: "mine\n\n> quoted", html: "<p>mine</p><blockquote>quoted</blockquote>") {
+        Way(name: "a quote after a line of own text", body: "mine\n> quoted", html: "<p>mine</p><blockquote>quoted</blockquote>") {
             $0.type("mine\n> quoted")
         },
         Way(
-            name: "own text after a quote", body: "> quoted\n\nmine", html: "<blockquote>quoted</blockquote><p>mine</p>"
+            name: "own text after a quote", body: "> quoted\nmine", html: "<blockquote>quoted</blockquote><p>mine</p>"
         ) { $0.type("> quoted\n\nmine") },
         Way(name: "several quoted lines", body: "> one\n> two\n> three", html: "<blockquote>one<br>two<br>three</blockquote>") {
             $0.type("> one\ntwo\nthree")
@@ -51,7 +51,7 @@ struct ComposerQuoteSendTests {
             html: "<p>mine</p><blockquote>quoted</blockquote>"
         ) { $0.type("mine\n\n> quoted") },
         Way(
-            name: "own text, an empty line, a quote and an empty quoted line", body: "Hi,\n\n> quoted\n\nmine",
+            name: "own text, an empty line, a quote and an empty quoted line", body: "Hi,\n\n> quoted\nmine",
             html: "<p>Hi,</p><blockquote>quoted</blockquote><p>mine</p>"
         ) { $0.type("Hi,\n\n> quoted\n\nmine") },
         Way(name: "the format bar's quote button", body: "> quoted", html: "<blockquote>quoted</blockquote>") {
@@ -70,7 +70,7 @@ struct ComposerQuoteSendTests {
             $0.shortcut(for: .quote)
         },
         Way(
-            name: "a quote with bold, inline code and a link, then a list", body: "> b and c_d https://example.org/a_b\n\n- item",
+            name: "a quote with bold, inline code and a link, then a list", body: "> b and c_d https://example.org/a_b\n- item",
             html:
                 "<blockquote><strong>b</strong> and <code>c_d</code> <a href=\"https://example.org/a_b\">https://example.org/a_b</a></blockquote><ul><li>item</li></ul>"
         ) { $0.type("> **b** and `c_d` https://example.org/a_b\n\n- item") },
@@ -84,7 +84,7 @@ struct ComposerQuoteSendTests {
             $0.type("said")
         },
         Way(
-            name: "a quote, then a code block", body: "> quoted\n\n```\nlet x = 1\n```",
+            name: "a quote, then a code block", body: "> quoted\n```\nlet x = 1\n```",
             html: "<blockquote>quoted</blockquote><pre><code>let x = 1</code></pre>"
         ) {
             $0.type("> quoted\n\n```")
@@ -128,7 +128,7 @@ struct ComposerQuoteSendTests {
         let fills: [RichDocument] = [
             ComposerSerializer.document(from: ComposerSerializer.attributedString(from: draft, typography: .standard)),
             RichContent.document(html: HTMLSerializer.html(draft)),
-            RichContent.document(for: content),
+            MessageParagraphs.forEditing(RichContent.document(for: content), body: UserText(content.body)),
         ]
 
         // Act

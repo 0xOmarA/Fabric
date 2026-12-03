@@ -611,6 +611,14 @@ nonisolated package struct MessageItem: Sendable, Equatable {
     package let style: MessageStyle
     /// The sanitised content (DC 8.3's effective content).
     package let document: RichDocument
+    /// The effective revision’s fallback records the author’s paragraph breaks for editing.
+    package var editingBody: UserText? = nil
+
+    /// The rich text with the author’s paragraph gaps restored for the editor.
+    package var editingDocument: RichDocument {
+        editingBody.map { MessageParagraphs.forEditing(document, body: $0) } ?? document
+    }
+
     /// The mentions the shown revision makes: its `m.mentions`, or the document's pills when it carries none
     /// (DC 21.4). Editing the message compares against them, so the edit's outer `m.mentions` pings only the users
     /// it adds (ES 1.7.6).

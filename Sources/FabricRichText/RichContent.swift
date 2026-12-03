@@ -41,7 +41,7 @@ package enum RichContent {
             return plain()
         }
         let document = self.document(html: formatted.body)
-        return document.blocks.isEmpty ? plain() : document
+        return document.blocks.allSatisfy { $0 == .paragraph([]) } ? plain() : document
     }
 
     /// The document of HTML: a formatted body, or HTML from the pasteboard (ES 1.7.7).

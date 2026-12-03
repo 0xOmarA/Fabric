@@ -67,9 +67,19 @@ extension ComposerController {
             }
             return
         }
+        let submission: RichDocument
+        if isEditing, let editSource {
+            guard let preserved = editSource.revision(textView.attributedString(), as: document) else {
+                setNotice(.editFormattingUnavailable)
+                return
+            }
+            submission = preserved
+        } else {
+            submission = document
+        }
         let occurrences = activityOccurrences(mode)
         clearForSend()
-        submit(document) { model in await model.send(document, in: mode, activityOccurrences: occurrences) }
+        submit(submission) { model in await model.send(submission, in: mode, activityOccurrences: occurrences) }
     }
 
     /// Takes what the box holds as a send that waits behind the one in progress, and clears the box as a send does.

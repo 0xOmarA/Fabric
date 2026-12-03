@@ -90,6 +90,17 @@ package enum InlineImageKind: Sendable, Hashable {
 
 /// Construction helpers that keep derived values consistent.
 extension RichInline {
+    /// Whether the final rendered inline is a hard line break, including through inline styles.
+    var endsInLineBreak: Bool {
+        switch self {
+        case .lineBreak: true
+        case .styled(_, let children), .colored(_, let children), .spoiler(_, let children), .link(_, let children):
+            children.last?.endsInLineBreak == true
+        case .text(let text): text.revealForDisplay().hasSuffix("\n")
+        case .mention, .maths, .inlineImage: false
+        }
+    }
+
     /// Text from a plain string.
     package static func text(_ string: String) -> RichInline {
         .text(UserText(string))

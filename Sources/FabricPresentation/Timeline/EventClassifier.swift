@@ -302,8 +302,16 @@ nonisolated struct EventClassifier {
         -> MessageItem
     {
         let document = RichContent.document(for: shown)
+        let editingBody: UserText?
+        if header.authorship == .own {
+            let hasReplyFallback = shown.relatesTo?.inReplyTo != nil && (shown.body.hasPrefix("> <@") || shown.body.hasPrefix("> * <@"))
+            editingBody = UserText(hasReplyFallback ? ReplyFallback.strip(body: shown.body) : shown.body)
+        } else {
+            editingBody = nil
+        }
         return MessageItem(
-            header: header, style: style, document: document, mentions: Self.mentions(of: shown, document: document), reply: reply,
+            header: header, style: style, document: document, editingBody: editingBody,
+            mentions: Self.mentions(of: shown, document: document), reply: reply,
             mentionsOfYou: mentionsOfYou(event, document: document, marks: .drawnText))
     }
 

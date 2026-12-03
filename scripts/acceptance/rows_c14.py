@@ -2,6 +2,9 @@
 reached his colleague as plain text, Element and Fabric drew none, and opening the message for editing showed its `>`
 gone).
 
+C15 compares the plain body and HTML the other account receives before and after a one-word edit.
+It also opens an external replacement, saves and reopens it, and edits a spoiler beside a table.
+
 C14, in light and then in dark appearance (the same account, the copy relaunched with `-AppleInterfaceStyle Dark`): two
 messages are typed in the copy's own message box with the in-app driver's keys (nothing is posted to the session) and
 sent with Return.
@@ -86,10 +89,10 @@ def c14(t: Row) -> None:
         messages = [
             ("a quote, then own text", f"quoted {tag} one",
              ["text:> quoted " + tag + " one", "shift+return", "shift+return", "text:mine " + tag + " one", "return"],
-             f"> quoted {tag} one\n\nmine {tag} one"),
+             f"> quoted {tag} one\nmine {tag} one"),
             ("own text, an empty line, a quote, own text", f"quoted {tag} two",
              ["text:Hi,", "shift+return", "shift+return", "text:> quoted " + tag + " two", "shift+return",
-              "shift+return", "text:mine " + tag + " two", "return"], f"Hi,\n\n> quoted {tag} two\n\nmine {tag} two"),
+              "shift+return", "text:mine " + tag + " two", "return"], f"Hi,\n\n> quoted {tag} two\nmine {tag} two"),
         ]
         for what, quoted, keys, body in messages:
             where = f"{appearance}, {what}"
@@ -121,5 +124,110 @@ def c14(t: Row) -> None:
                 app.press("role=AXButton;exact=Cancel")
                 t.wait(f"{where}: the editor closed", lambda: app.find(role="AXTextArea", label="Edit message") is None, 15)
         app.quit()
+    if problems:
+        raise Fail(" | ".join(problems))
+
+
+@row("C15", "Paragraph gaps survive sending a mixed-format message and editing another client's replacement", unlocked=True)
+def paragraph_spacing(t: Row) -> None:
+    from rows_activity_inbox import capture, send
+
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    room = alice.create_room("Paragraph spacing", invite=[bob.user_id])
+    bob.join(room)
+    app = t.launch(agent=False)
+    steps.sign_in(t, app, server, alice)
+    open_room(t, app, "Paragraph spacing")
+    seen = {e.get("event_id") for e in alice.messages(room, 50)}
+    formats.keys(app, "text:Hello team", "shift+return", "shift+return",
+                 "text:Two routes", "shift+return", "shift+return", "text:1. First route",
+                 "shift+return", "text:Second route", "shift+return", "shift+return", "shift+return",
+                 "text:After the list", "shift+return", "shift+return", "text:Last paragraph")
+    before = [line["text"] for line in formats.lines(app)]
+    capture(app, "spacing-composer")
+    formats.keys(app, "return")
+    event = t.wait("Bob receives the formatted message", lambda: received(bob, room, alice, seen), 30)
+    sent = event["content"]
+    expected = "Hello team\n\nTwo routes\n\n1. First route\n2. Second route\n\nAfter the list\n\nLast paragraph"
+    t.note(f"Composer lines {before!r}; received {sent['body']!r}, {sent.get('formatted_body')!r}")
+    problems = []
+    if sent["body"] != expected or "</ol><p><br>" in sent.get("formatted_body", ""):
+        problems.append("the plain or formatted message adds a break after its list")
+    if "<ol>" not in sent.get("formatted_body", ""):
+        problems.append("the numbered list lost its formatting")
+    target = event["event_id"]
+    def save_word(lines, old, new):
+        preceding, found, _ = "\n".join(lines).partition(old)
+        t.check(bool(found), "the requested word is present in the editor")
+        offset = len(preceding.encode("utf-16-le")) // 2
+        length = len(found.encode("utf-16-le")) // 2
+        app.ax("text-input", EDITOR, "select", str(offset), str(length), backend=backends.IN_APP)
+        app.ax("keys", EDITOR, "text:" + new, backend=backends.IN_APP)
+        app.press("role=AXButton;exact=Save")
+        def received_edit():
+            for entry in bob.messages(room, 30):
+                content = entry["content"]
+                edit = content.get("m.new_content", {})
+                if content.get("m.relates_to", {}).get("event_id") == target and (new in edit.get("body", "") or new in edit.get("formatted_body", "")):
+                    return edit
+            return None
+        return t.wait("Bob receives the saved replacement", received_edit, 20)
+
+    formats.keys(app, "up")
+    app.wait_for("the original reopens for editing", 15, role="AXTextArea", label="Edit message")
+    if [line["text"] for line in editor_lines(app)] != before:
+        problems.append("Fabric reopened its own formatted message with different lines")
+    own_edit = save_word(before, "After", "Following")
+    if any(own_edit[key] != sent[key].replace("After", "Following") for key in ("body", "formatted_body")):
+        problems.append("changing one word altered other parts of the received message")
+    replacement = {
+        "msgtype": "m.text",
+        "body": expected.replace("Two routes", "Two **updated** routes"),
+        "format": "org.matrix.custom.html",
+        "formatted_body": "<p>Hello team</p>\n<p>Two <strong>updated</strong> routes</p>\n"
+                          "<ol><li>First route</li><li>Second route</li></ol>\n"
+                          "<p>After the list</p>\n<p>Last paragraph</p>",
+    }
+    alice.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/m.room.message/spacing-edit", {**replacement, "m.new_content": replacement,
+                      "m.relates_to": {"rel_type": "m.replace", "event_id": target}})
+    t.wait("the transcript displays the replacement", lambda: any("updated" in s for s in steps.conversation(app).texts), 20)
+    capture(app, "spacing-transcript")
+    formats.keys(app, "up")
+    app.wait_for("the inline editor", 15, role="AXTextArea", label="Edit message")
+    lines = editor_lines(app)
+    capture(app, "spacing-editor")
+    wanted = ["Hello team", "", "Two updated routes", "", "First route", "Second route", "", "After the list", "", "Last paragraph"]
+    t.note(f"Reopened replacement: {formats.shown(lines)}")
+    if [line["text"] for line in lines] != wanted:
+        problems.append("opening another client's edit changes its paragraph breaks")
+    # A second round trip must keep both the gaps and the HTML after the edit is confirmed.
+    saved = save_word(wanted, "Last", "Final")
+    if saved["body"] != replacement["body"].replace("Last paragraph", "Final paragraph"):
+        problems.append("saving the edited replacement changes its paragraph breaks")
+    if saved["formatted_body"] != replacement["formatted_body"].replace(">\n<", "><").replace("Last paragraph", "Final paragraph"):
+        problems.append("saving changes the replacement's paragraphs, list or emphasis")
+    formats.keys(app, "up")
+    app.wait_for("the saved edit reopens", 10, role="AXTextArea", label="Edit message")
+    if [line["text"] for line in editor_lines(app)] != wanted[:-1] + ["Final paragraph"]:
+        problems.append("paragraphs drift on the second edit")
+    app.press("role=AXButton;exact=Cancel")
+
+    # Import markup the native editor flattens for display. The replacement must retain the
+    # original tree and must never copy the concealed text into its plain fallback.
+    secret = '<span data-mx-spoiler="ending">old secret</span>'
+    table = "<table><tbody><tr><td>first</td><td>second</td></tr></tbody></table>"
+    markup = "<p>Public old; " + secret + "</p>" + table
+    target = send(alice, room, {"msgtype": "m.text", "body": "Public old; [Spoiler for ending]\nfirst\tsecond",
+                                "format": "org.matrix.custom.html", "formatted_body": markup})
+    t.wait("the imported table appears in the transcript", lambda: any("Public old" in s for s in steps.conversation(app).texts), 20)
+    formats.keys(app, "up")
+    app.wait_for("the imported message opens", 10, role="AXTextArea", label="Edit message")
+    secret_lines = [line["text"] for line in editor_lines(app)]
+    saved = save_word(secret_lines, "old secret", "revised secret")
+    if saved.get("formatted_body") != markup.replace("old secret", "revised secret"):
+        problems.append("editing a spoiler changes its wrapper or the adjacent table")
+    if "secret" in saved["body"] or "[Spoiler for ending]" not in saved["body"]:
+        problems.append("the spoiler's plain fallback no longer conceals its contents")
     if problems:
         raise Fail(" | ".join(problems))

@@ -24,7 +24,7 @@ nonisolated package enum NewestOwnMessage {
             else {
                 continue
             }
-            return .message(EditableMessage(event: message.header.event, document: message.document, mentions: message.mentions))
+            return .message(EditableMessage(message))
         }
         return .none
     }

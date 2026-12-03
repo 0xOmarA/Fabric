@@ -57,6 +57,8 @@ package final class ComposerModel: Observable {
     private let registrar = ObservationRegistrar()
     /// The mode.
     private var storedMode: ComposerMode
+    /// Content of the shown revision that is independent of the editable text attributes.
+    private var originalEdit: ComposerEditOriginal?
     /// The submission state.
     private var storedPhase = ComposerPhase.editing
 
@@ -133,7 +135,8 @@ package final class ComposerModel: Observable {
     }
 
     /// Switches to replying, editing or a thread.
-    package func setMode(_ mode: ComposerMode) {
+    package func setMode(_ mode: ComposerMode, original: ComposerEditOriginal? = nil) {
+        originalEdit = original
         registrar.withMutation(of: self, keyPath: \.mode) {
             storedMode = mode
         }
@@ -198,6 +201,9 @@ package final class ComposerModel: Observable {
         let sending = mode ?? storedMode
         let editing: Bool
         if case .edit = sending { editing = true } else { editing = false }
+        if editing, let originalEdit, originalEdit.keepsMessageKind(for: draft) {
+            return await submit(draft, as: originalEdit.kind, restoring: draft, in: sending, activityOccurrences: activityOccurrences)
+        }
         return switch SlashCommandParser.intent(of: draft) {
         case .message(let msgtype, let document):
             await submit(document, as: msgtype, restoring: draft, in: sending, activityOccurrences: activityOccurrences)
@@ -265,8 +271,8 @@ package final class ComposerModel: Observable {
             }
         let send: SendRoomEventCommand
         do throws(CommandSubmitFailure) {
-            send = try ComposerContent.command(
-                room: room, own: own, document: document, msgtype: msgtype, mode: mode, fallback: target, names: names)
+            send = try await ComposerContent.prepare(
+                room: room, own: own, document: document, msgtype: msgtype, mode: mode, fallback: target, names: names, editingBody: originalEdit?.body)
         } catch {
             setPhase(.editing)
             return .restored(draft, error)
@@ -387,10 +393,19 @@ package enum ComposerPhase: Equatable {
 /// The composer's entry point to the send builder (ES 1.8.6, 1.7.6), which lives in FabricSync's `ComposerContent` so
 /// agent access builds its sends with the same code (agent access 6.5); this forwarder only maps the composer's mode.
 nonisolated package enum ComposerContent {
+    /// Building HTML and validating imported Markdown can require parsing the entire message. Keep
+    /// that work off the UI executor after Return has handed off the draft.
+    @concurrent static func prepare(
+        room: RoomId, own: UserId, document: RichDocument, msgtype: TextMsgtype, mode: ComposerMode,
+        fallback: ThreadFallbackTarget, names: some MentionNameLookup, editingBody: UserText?
+    ) async throws(CommandSubmitFailure) -> SendRoomEventCommand {
+        try command(room: room, own: own, document: document, msgtype: msgtype, mode: mode, fallback: fallback, names: names, editingBody: editingBody)
+    }
+
     /// The send command of `document` as `msgtype` in `mode`, sent by `own`, as FabricSync's `ComposerContent` builds it.
     package static func command(
         room: RoomId, own: UserId, document: RichDocument, msgtype: TextMsgtype, mode: ComposerMode, fallback: ThreadFallbackTarget,
-        names: some MentionNameLookup
+        names: some MentionNameLookup, editingBody: UserText? = nil
     ) throws(CommandSubmitFailure) -> SendRoomEventCommand {
         let moved: FabricSync.ComposerContent.Mode =
             switch mode {
@@ -400,7 +415,7 @@ nonisolated package enum ComposerContent {
             case .edit(let target, let mentions): .edit(target, mentions: mentions)
             }
         return try FabricSync.ComposerContent.command(
-            room: room, own: own, document: document, msgtype: msgtype, mode: moved, fallback: fallback, names: names)
+            room: room, own: own, document: document, msgtype: msgtype, mode: moved, fallback: fallback, names: names, editingBody: editingBody)
     }
 }
 

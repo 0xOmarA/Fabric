@@ -7,6 +7,25 @@ import Testing
 
 /// Outgoing `body`, formatted body and `m.mentions` (ES 1.7.6, C98).
 struct OutgoingTextTests {
+    /// Plain Markdown from another client is reused only when it reconstructs the entire edited message.
+    @Test func preservingMarkdownRequiresTheSameRichContent() {
+        // Arrange
+        let source = "**Route old** with [details](https://example.org/a)"
+        let updated = source.replacing("old", with: "new")
+        let settings = ShortcutSettings(formatAsYouType: .enabled, headings: .enabled)
+        let draft = MarkdownShortcuts.document(typing: updated, settings: settings)
+        let sent = OutgoingText(draft: draft, names: NoMentionNames())
+
+        // Act
+        let preserved = sent.preservingMarkdown(from: UserText(source), names: NoMentionNames())
+        let unrelated = sent.preservingMarkdown(from: UserText(source.replacing("https://example.org/a", with: "https://example.org/b")), names: NoMentionNames())
+
+        // Assert
+        #expect(preserved.body == updated)
+        #expect(preserved.format == sent.format)
+        #expect(unrelated == sent)
+    }
+
     /// The adversarial composer corpus of C98: text that template engines and Markdown converters have
     /// re-interpreted in other clients.
     static let adversarialCorpus = ["%(message)s", "[a]:[b]", "<client>", "$5 and $10", "$$x$$", String(repeating: "(", count: 100_000)]
@@ -66,7 +85,7 @@ struct OutgoingTextTests {
         let outgoing = OutgoingText(draft: draft, names: NoMentionNames())
 
         // Assert
-        #expect(outgoing.body == "> wise words\n\n- one\n- two")
+        #expect(outgoing.body == "> wise words\n- one\n- two")
         #expect(outgoing.format == .html(FormattedBody(format: .customHTML, body: "<blockquote>wise words</blockquote><ul><li>one</li><li>two</li></ul>")))
     }
 

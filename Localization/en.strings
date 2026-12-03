@@ -2799,6 +2799,9 @@
 /* Notice above the composer when a send could not be recorded because of another storage failure. */
 "composerSendFailedStorage" = "Your message wasn't sent because of a storage problem. It's back in the composer.";
 
+/* Inline edit warning when a change crosses rich formatting imported from another client. */
+"composerEditFormattingUnavailable" = "This edit would remove formatting from the original message. Your changes are still here. Try changing the text within one formatted section at a time.";
+
 /* Notice above the composer of the card a message was forwarded from, when the copy could not be recorded because the disk is full. */
 "composerForwardFailedDiskFull" = "The message wasn't forwarded because the disk is full.";
 

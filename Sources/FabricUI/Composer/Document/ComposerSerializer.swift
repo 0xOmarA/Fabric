@@ -118,10 +118,10 @@ nonisolated struct ComposerLine: Equatable {
 nonisolated enum ComposerLineGrouping {
     /// The blocks of `lines`, without the empty plain lines at either end. A run of list lines becomes one or more
     /// lists, nested by the lines' depths (`lists(of:)`).
-    static func blocks(of lines: [ComposerLine]) -> [RichBlock] {
+    static func blocks(of lines: [ComposerLine], trimmingEnds: Bool = true) -> [RichBlock] {
         let isBlank = { (line: ComposerLine) in line.kind == .plain && line.isEmpty }
-        let start = lines.firstIndex { !isBlank($0) } ?? lines.endIndex
-        let end = lines.lastIndex { !isBlank($0) }.map { $0 + 1 } ?? start
+        let start = trimmingEnds ? (lines.firstIndex { !isBlank($0) } ?? lines.endIndex) : lines.startIndex
+        let end = trimmingEnds ? (lines.lastIndex { !isBlank($0) }.map { $0 + 1 } ?? start) : lines.endIndex
         var blocks: [RichBlock] = []
         var group: [ComposerLine] = []
         var listRun: [ComposerLine] = []
@@ -196,14 +196,14 @@ nonisolated enum ComposerLineGrouping {
         }
     }
 
-    /// The block of a group of lines of one kind; a group of empty plain lines is no block.
+    /// The block of a group of lines of one kind; empty plain lines between blocks retain their place.
     private static func block(of group: [ComposerLine]) -> RichBlock? {
         guard let first = group.first else {
             return nil
         }
         let joined = group.enumerated().flatMap { index, line in (index == 0 ? [] : [RichInline.lineBreak]) + line.inlines }
         switch first.kind {
-        case .plain: return joined.isEmpty ? nil : .paragraph(joined)
+        case .plain: return .paragraph(joined)
         case .bulletedItem, .numberedItem: return lists(of: group).first
         case .quote:
             var index = 0

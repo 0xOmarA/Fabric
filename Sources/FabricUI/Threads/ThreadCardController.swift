@@ -517,7 +517,7 @@ package final class ThreadCardController: NSViewController {
             guard case .message(let message) = item.content, message.header.authorship == .own else {
                 return
             }
-            editInPlace(EditableMessage(event: event, document: message.document, mentions: message.mentions))
+            editInPlace(EditableMessage(message))
         case .react, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .chooseSmallerFile, .learnMore, .contactAdministrator, .contactServerSupport,
             .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
             .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll,

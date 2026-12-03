@@ -51,8 +51,8 @@ private struct HTMLWriter {
     /// Writes a list of blocks; a lone paragraph is written without `p`.
     mutating func writeContainer(_ blocks: [RichBlock]) {
         position = .lineStart
-        if blocks.count == 1, case .paragraph(let content) = blocks.first {
-            writeInlines(content, lineEnd: .ends)
+        if blocks.count == 1, case .paragraph(let content) = blocks.first, !content.isEmpty {
+            writeParagraph(content)
             return
         }
         for block in blocks {
@@ -66,11 +66,11 @@ private struct HTMLWriter {
         switch block {
         case .paragraph(let content):
             output += "<p>"
-            writeInlines(content, lineEnd: .ends)
+            writeParagraph(content)
             output += "</p>"
         case .heading(let level, let content):
             output += "<\(level.tagName)>"
-            writeInlines(content, lineEnd: .ends)
+            writeParagraph(content)
             output += "</\(level.tagName)>"
         case .quote(let blocks):
             output += "<blockquote>"
@@ -98,7 +98,7 @@ private struct HTMLWriter {
             writeTable(table)
         case .details(let summary, let body):
             output += "<details><summary>"
-            writeInlines(summary, lineEnd: .ends)
+            writeParagraph(summary)
             output += "</summary>"
             writeContainer(body)
             output += "</details>"
@@ -135,7 +135,7 @@ private struct HTMLWriter {
         if case .present(let caption) = table.caption {
             output += "<caption>"
             position = .lineStart
-            writeInlines(caption, lineEnd: .ends)
+            writeParagraph(caption)
             output += "</caption>"
         }
         for (tag, rows) in [("thead", table.header), ("tbody", table.body)] where !rows.isEmpty {
@@ -153,6 +153,15 @@ private struct HTMLWriter {
             output += "</\(tag)>"
         }
         output += "</table>"
+    }
+
+    /// A browser needs a terminal br to paint an empty last line. It carries no extra
+    /// newline in the document. A paragraph containing just that br is an explicit empty line.
+    private mutating func writeParagraph(_ inlines: [RichInline]) {
+        writeInlines(inlines, lineEnd: .ends)
+        if inlines.isEmpty || inlines.last?.endsInLineBreak == true {
+            output += "<br>"
+        }
     }
 
     /// Writes inline content; `lineEnd` says whether the content's end is the end of a line.

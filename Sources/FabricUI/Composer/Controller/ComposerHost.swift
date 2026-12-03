@@ -55,11 +55,25 @@ nonisolated package struct EditableMessage: Sendable, Equatable {
     /// The mentions its shown revision makes, so the edit's outer `m.mentions` pings only the users it adds.
     package let mentions: DocumentMentions
 
+    /// The shown revision's wire type and optional editable Markdown.
+    package let original: ComposerEditOriginal
+
+    /// An edit from a timeline row, shared by the room, thread and keyboard entry points.
+    package init(_ message: MessageItem) {
+        let kind: TextMsgtype = switch message.style {
+        case .emote: .emote
+        case .notice: .notice
+        case .text, .serverNotice: .text
+        }
+        self.init(event: message.header.event, document: message.editingDocument, mentions: message.mentions, body: message.editingBody, kind: kind)
+    }
+
     /// A message from its parts.
-    package init(event: EventId, document: RichDocument, mentions: DocumentMentions) {
+    package init(event: EventId, document: RichDocument, mentions: DocumentMentions, body: UserText? = nil, kind: TextMsgtype = .text) {
         self.event = event
         self.document = document
         self.mentions = mentions
+        original = ComposerEditOriginal(kind: kind, body: body, document: document)
     }
 }
 

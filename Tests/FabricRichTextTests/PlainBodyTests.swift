@@ -15,7 +15,7 @@ struct PlainBodyTests {
     @Test(arguments: [
         ["a\nb", #"p("a" br "b")"#],
         ["a\n\nb", #"p("a") p("b")"#],
-        ["a\n\n\n\nb", #"p("a") p("b")"#],
+        ["a\n\n\n\nb", #"p("a") p() p() p("b")"#],
         ["\n\na\n\n", #"p("a")"#],
         ["  two  spaces", #"p("  two  spaces")"#],
         ["a\r\nb\rc", #"p("a" br "b" br "c")"#],

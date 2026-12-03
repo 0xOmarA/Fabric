@@ -18,11 +18,17 @@ enum ComposerLineReader {
         while index <= string.length {
             if index == string.length || isLineSeparator(string.character(at: index)) {
                 lines.append(line(of: text, in: NSRange(location: start, length: index - start), separatorAt: index))
+                if index < string.length { index += separatorLength(in: string, at: index) - 1 }
                 start = index + 1
             }
             index += 1
         }
         return lines
+    }
+
+    /// A pasted CRLF is one ending even though it occupies two UTF-16 positions.
+    static func separatorLength(in text: NSString, at index: Int) -> Int {
+        text.character(at: index) == 0x0D && index + 1 < text.length && text.character(at: index + 1) == 0x0A ? 2 : 1
     }
 
     /// Whether a UTF-16 unit ends a line.

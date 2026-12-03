@@ -24,6 +24,11 @@ struct ComposerDocumentWriter {
         return output
     }
 
+    /// How many editor lines this source block owns, including blank lines. A rule owns none.
+    func lineCount(of block: RichBlock) -> Int {
+        lines(of: block).count
+    }
+
     /// The lines of one block; a list's items are at `depth`, the lists nested in them one deeper.
     private func lines(of block: RichBlock, depth: Int = 0) -> [WrittenLine] {
         switch block {

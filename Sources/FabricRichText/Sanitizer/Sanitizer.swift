@@ -48,7 +48,11 @@ enum Sanitizer {
             return span(element, children: children())
         case .image:
             return image(element)
-        case .paragraph, .listItem, .tableSection, .tableRow, .tableCell, .caption, .summary:
+        case .paragraph:
+            let content = children()
+            if content == [.inline(.lineBreak)] { return [.block(.paragraph([]))] }
+            return Flow.blocks(content).map(FlowItem.block)
+        case .listItem, .tableSection, .tableRow, .tableCell, .caption, .summary:
             return Flow.blocks(children()).map(FlowItem.block)
         case .heading(let level):
             return [.block(.heading(level, Flow.inlines(children())))]

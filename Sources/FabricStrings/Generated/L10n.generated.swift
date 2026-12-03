@@ -2650,6 +2650,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Notice above the composer when a send could not be recorded because of another storage failure.
     case composerSendFailedStorage
 
+    /// Inline edit warning when a change crosses rich formatting imported from another client.
+    case composerEditFormattingUnavailable
+
     /// Notice above the composer of the card a message was forwarded from, when the copy could not be recorded because the disk is full.
     case composerForwardFailedDiskFull
 
@@ -12478,6 +12481,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerSendFailedStorage:
             return L10nTemplate(segments: [
                 .literal("Your message wasn't sent because of a storage problem. It's back in the composer."),
+            ])
+        case .composerEditFormattingUnavailable:
+            return L10nTemplate(segments: [
+                .literal("This edit would remove formatting from the original message. Your changes are still here. Try changing the text within one formatted section at a time."),
             ])
         case .composerForwardFailedDiskFull:
             return L10nTemplate(segments: [
@@ -29022,6 +29029,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerSendFailedStorage(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerSendFailedStorage, arguments: [])
+    }
+
+    /// Inline edit warning when a change crosses rich formatting imported from another client.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerEditFormattingUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerEditFormattingUnavailable, arguments: [])
     }
 
     /// Notice above the composer of the card a message was forwarded from, when the copy could not be recorded because the disk is full.

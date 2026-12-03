@@ -221,7 +221,7 @@ final class RecordingComposerActions: ComposerTextViewActions {
     }
 
     /// Records the HTML.
-    func composer(_ view: ComposerTextView, needsParsing html: String) {
+    func composer(_ view: ComposerTextView, needsParsing html: String, spacing: PastedLineSpacing) {
         htmlToParse.append(html)
     }
 

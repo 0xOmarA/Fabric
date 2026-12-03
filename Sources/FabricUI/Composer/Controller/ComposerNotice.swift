@@ -8,6 +8,8 @@ internal import FabricStrings
 nonisolated package enum ComposerNotice: Sendable, Equatable {
     /// The inbox could not record the send; the document was restored.
     case sendFailed(CommandSubmitFailure)
+    /// This edit crosses imported formatting the editor cannot reproduce. The original and draft are retained.
+    case editFormattingUnavailable
     /// A slash command's argument was missing or invalid; the text was restored.
     case invalidCommand(String)
     /// A room command the room's rules refuse; the text was restored and nothing was sent (ES 1.8.6 rule 10).
@@ -42,6 +44,7 @@ nonisolated package enum ComposerNotice: Sendable, Equatable {
         case .sendFailed(.diskFull): L10n.composerSendFailedDiskFull()
         case .sendFailed(.sealingKeyUnavailable): L10n.composerSendFailedKeyUnavailable()
         case .sendFailed(.storage): L10n.composerSendFailedStorage()
+        case .editFormattingUnavailable: L10n.composerEditFormattingUnavailable()
         case .invalidCommand(let name): L10n.composerInvalidCommand(command: name)
         case .commandRefused(let refusal): refusal.sentence
         case .forwardFailed(.diskFull): L10n.composerForwardFailedDiskFull()

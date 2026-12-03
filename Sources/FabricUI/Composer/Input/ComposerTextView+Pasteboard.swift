@@ -24,7 +24,9 @@ extension ComposerTextView {
         let selected = attributedString().attributedSubstring(from: selectedRange())
         switch type {
         case .composerDocument, .html:
-            return pboard.setString(HTMLSerializer.html(ComposerSerializer.document(from: selected)), forType: type)
+            let draft = ComposerSerializer.document(from: selected)
+            let document = type == .html ? MessageParagraphs.forDisplay(draft) : draft
+            return pboard.setString(HTMLSerializer.html(document), forType: type)
         case .string:
             return pboard.setString(Self.plainText(of: selected), forType: .string)
         default:
@@ -82,8 +84,8 @@ extension ComposerTextView {
         switch content {
         case .attachments(let attachments):
             actions?.composer(self, didPasteAttachments: attachments, changeCount: changeCount)
-        case .html(let html):
-            actions?.composer(self, needsParsing: html)
+        case .html(let html, let spacing):
+            actions?.composer(self, needsParsing: html, spacing: spacing)
         case .rtf(let rtf):
             insert(ComposerSerializer.document(from: Self.attributedText(rtf: rtf)))
         case .plain(let text):
@@ -140,13 +142,22 @@ nonisolated package enum PasteContent: Equatable {
     /// Files or images, which become attachment chips.
     case attachments([ComposerAttachment])
     /// HTML (Fabric's own copy or another application's), sanitised before insertion.
-    case html(String)
+    case html(String, spacing: PastedLineSpacing = .paragraphs(plain: nil))
     /// RTF, mapped onto the composer's subset.
     case rtf(Data)
     /// Plain text, pasted literally.
     case plain(String)
     /// Nothing the composer reads.
     case nothing
+}
+
+/// Fabric's private clipboard format stores editor lines directly. Other HTML uses paragraph
+/// boundaries and may also supply the original plain text.
+nonisolated package enum PastedLineSpacing: Sendable, Equatable {
+    /// Fabric's private pasteboard payload already includes every editor line.
+    case composer
+    /// External paragraph markup, optionally accompanied by a plain-text representation.
+    case paragraphs(plain: String?)
 }
 
 /// Reading a pasteboard's richest supported content.
@@ -168,8 +179,11 @@ package enum ComposerPasteboard {
             let plain = pasteboard.string(forType: .string)
             if plain == nil || plain == url { return .plain(url) }
         }
-        if let html = pasteboard.string(forType: .composerDocument) ?? pasteboard.string(forType: .html) {
-            return .html(html)
+        if let html = pasteboard.string(forType: .composerDocument) {
+            return .html(html, spacing: .composer)
+        }
+        if let html = pasteboard.string(forType: .html) {
+            return .html(html, spacing: .paragraphs(plain: pasteboard.string(forType: .string)))
         }
         if let rtf = pasteboard.data(forType: .rtf) {
             return .rtf(rtf)

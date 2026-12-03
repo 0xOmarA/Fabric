@@ -34,7 +34,7 @@ package protocol ComposerTextViewActions: AnyObject {
     /// Plain text above 64 KiB was pasted: offer to send it as a file instead of inserting it (DESKTOP-07).
     func composer(_ view: ComposerTextView, offersToSendAsFile text: String)
     /// HTML was pasted; the controller parses it off the main actor and inserts the result with `insert(_:)`.
-    func composer(_ view: ComposerTextView, needsParsing html: String)
+    func composer(_ view: ComposerTextView, needsParsing html: String, spacing: PastedLineSpacing)
     /// The Format menu asked for a link on `range`.
     func composer(_ view: ComposerTextView, requestsLinkFor range: NSRange)
 }

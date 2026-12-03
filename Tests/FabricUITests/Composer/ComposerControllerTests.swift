@@ -75,6 +75,88 @@ struct ComposerControllerTests {
         #expect(fixture.sender.sent.isEmpty)
     }
 
+    /// A one-word edit targets the correct occurrence inside an imported structure, even when the same
+    /// words occur elsewhere. Its spoiler remains concealed in the fallback sent to other clients.
+    @Test(arguments: ["spoiler", "table", "quote", "details"])
+    func changingImportedTextRetainsItsSourceMarkup(_ target: String) async throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let source = "<p>public old; <span data-mx-spoiler=\"reason\">spoiler old</span></p>"
+            + "<table><thead><tr><th>label</th></tr></thead><tbody><tr><td>table old</td></tr></tbody></table>"
+            + "<blockquote><ol><li>quote old</li></ol></blockquote>"
+            + "<details><summary>summary</summary><p>details old</p></details>"
+        let original = RichContent.document(html: source)
+        let loaded = EditableMessage(event: try EventId("$own"), document: original, mentions: MentionExtractor.mentions(in: original))
+        fixture.controller.beginEdit(of: loaded)
+        let field = fixture.controller.textView
+        let range = (field.string as NSString).range(of: target + " old")
+        try #require(range.location != NSNotFound)
+
+        // Act
+        field.insertText("new", replacementRange: NSRange(location: NSMaxRange(range) - 3, length: 3))
+        fixture.pressReturn()
+        await fixture.controller.sendsSettled()
+        let sent = try #require(fixture.sender.sent.first)
+        guard case .object(let revision) = sent.content["m.new_content"],
+            case .string(let html) = revision["formatted_body"], case .string(let fallback) = revision["body"] else {
+            Issue.record("Expected a formatted replacement")
+            return
+        }
+
+        // Assert
+        #expect(RichContent.document(html: html) == RichContent.document(html: source.replacingOccurrences(of: target + " old", with: target + " new")))
+        #expect(!fallback.contains("spoiler old") && !fallback.contains("spoiler new"))
+        #expect(fallback.contains("[Spoiler for reason]"))
+    }
+
+    /// When a requested format change would reveal the concealed parts of an imported paragraph,
+    /// Save leaves the editor open with the requested change and never submits a degraded replacement.
+    @Test func conflictingImportedFormatChangeKeepsTheDraft() async throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let original = RichContent.document(html: "<p>public <span data-mx-spoiler>private</span></p>")
+        let loaded = EditableMessage(event: try EventId("$own"), document: original, mentions: MentionExtractor.mentions(in: original))
+        fixture.controller.beginEdit(of: loaded)
+        let desired = RichDocument(blocks: [.paragraph([.styled(.bold, [.text("public private")])])])
+        fixture.controller.textView.setDocument(desired)
+
+        // Act
+        fixture.pressReturn()
+        await fixture.controller.sendsSettled()
+
+        // Assert
+        #expect(fixture.sender.sent.isEmpty)
+        #expect(fixture.controller.textView.document == desired)
+        #expect(fixture.controller.notice == .editFormattingUnavailable)
+    }
+
+    /// A normal word correction preserves the wire type of an action or notice. A literal command
+    /// someone already sent remains part of the message.
+    @Test(arguments: [TextMsgtype.emote, .notice, .text])
+    func editingOneWordPreservesTheReceivedKindAndLiteralSlash(_ kind: TextMsgtype) async throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let original = RichContent.document(html: "/plain keeps <strong>formatting</strong>")
+        let edited = RichContent.document(html: "/plain retains <strong>formatting</strong>")
+        fixture.controller.beginEdit(of: EditableMessage(event: try EventId("$own"), document: original,
+            mentions: MentionExtractor.mentions(in: original), kind: kind))
+        fixture.controller.textView.setDocument(edited)
+
+        // Act
+        fixture.pressReturn()
+        await fixture.controller.sendsSettled()
+        let sent = try #require(fixture.sender.sent.first)
+        guard case .object(let revision) = sent.content["m.new_content"] else {
+            Issue.record("Expected a replacement")
+            return
+        }
+
+        // Assert
+        let wireType: String = switch kind { case .text: "m.text"; case .notice: "m.notice"; case .emote: "m.emote" }
+        #expect(revision["msgtype"] == .string(wireType))
+        #expect(revision["formatted_body"] == .string("/plain retains <strong>formatting</strong>"))
+    }
+
     /// Editing a message that mentions Alice to also mention Bob sends an edit whose outer `m.mentions` is Bob alone:
     /// the mentions of the loaded message reach the edit, so Alice is not pinged again and Bob is.
     @Test func editOfLoadedMessagePingsOnlyTheUserItAdds() async throws {

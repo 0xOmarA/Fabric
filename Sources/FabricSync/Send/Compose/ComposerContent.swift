@@ -30,18 +30,19 @@ nonisolated package enum ComposerContent {
     /// (`mentions.md` 34 to 36). A thread message falls back to `fallback`, the latest event of its thread.
     package static func command(
         room: RoomId, own: UserId, document: RichDocument, msgtype: TextMsgtype, mode: Mode, fallback: ThreadFallbackTarget,
-        names: some MentionNameLookup
+        names: some MentionNameLookup, editingBody: UserText? = nil
     ) throws(CommandSubmitFailure) -> SendRoomEventCommand {
-        let message = content(of: document, msgtype: msgtype, own: own, names: names)
         let transaction = TransactionId.generate()
         let eventType = try messageType()
         switch mode {
         case .edit(let target, let previous):
+            let message = content(of: document, msgtype: msgtype, own: own, names: names, editingBody: editingBody)
             let outer = revisionMentions(message.mentions, beyond: previous)
             return SendRoomEventCommand(
                 room: room, transaction: transaction, eventType: eventType, content: edit(of: target, replacing: message.content, mentioning: outer),
                 kind: .edit, target: .event(target))
         case .placed(let placement):
+            let message = content(of: document, msgtype: msgtype, own: own, names: names)
             let relation = placement.relation(fallback: fallback)
             return SendRoomEventCommand(
                 room: room, transaction: transaction, eventType: eventType, content: relation.applied(to: object(message.content)),
@@ -68,10 +69,11 @@ nonisolated package enum ComposerContent {
     }
 
     /// The message content of `document` and the mentions it makes, without `own`.
-    private static func content(of document: RichDocument, msgtype: TextMsgtype, own: UserId, names: some MentionNameLookup) -> (
+    private static func content(of document: RichDocument, msgtype: TextMsgtype, own: UserId, names: some MentionNameLookup, editingBody: UserText? = nil) -> (
         content: JSONValue, mentions: MentionsContent
     ) {
-        let text = OutgoingText(draft: document, names: names).sent(by: own)
+        let outgoing = OutgoingText(draft: document, names: names)
+        let text = outgoing.preservingMarkdown(from: editingBody, names: names).sent(by: own)
         return (text.messageContent(msgtype).jsonValue(), text.mentions)
     }
 

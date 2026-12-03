@@ -653,7 +653,7 @@ extension RoomPaneController: TimelineActionHandling {
                 Log.ui.notice("Edit opened nothing: the row is not an own message")
                 return
             }
-            editInPlace(EditableMessage(event: event, document: message.document, mentions: message.mentions))
+            editInPlace(EditableMessage(message))
         case .copyLink:
             copyLink(to: event, in: timeline.room)
         case .react:
