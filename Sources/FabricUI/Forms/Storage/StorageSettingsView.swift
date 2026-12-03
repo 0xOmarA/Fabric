@@ -165,24 +165,6 @@ struct StoragePane: View {
     var confirm: PresentSettingsConfirmation = { _, answer in answer(false) }
     /// The photo address and media source, scoped to each account.
     var picture: (AccountKey) -> (MxcUri?, (any RoomAvatarImages)?) = { _ in (nil, nil) }
-    /// The damaged-file button taking the keyboard, if any.
-    @FocusState private var focusedButton: FileButton?
-
-    /// The two controls on a damaged file's row.
-    private enum FileButton: Hashable {
-        /// The file whose drafts can be recovered.
-        case recover(String)
-        /// The file whose removal can be proposed.
-        case remove(String)
-
-        /// The file's displayed name.
-        var file: String {
-            switch self {
-            case .recover(let name), .remove(let name): return name
-            }
-        }
-    }
-
     /// The pane.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -193,29 +175,30 @@ struct StoragePane: View {
                 PrefsBannerRow(kind: warning.kind, text: BannerText(title: warning.title, body: warning.body), action: action)
                     .id(warning.title + warning.body)
             }
-            PrefsSection(StorageCopy.onThisMac) {
-                if accounts.isEmpty {
+            let stores = accounts.map { figures in
+                let (photo, avatars) = picture(figures.account.key)
+                return PrefsListItem(.account(figures, photo: photo, avatars: avatars, remeasure: { remeasure(figures.account.key) }))
+            }
+            PrefsListSection(StorageCopy.onThisMac, list: stores.isEmpty ? nil : PrefsList(items: stores, empty: SettingsCopy.signInFirst)) {
+                if stores.isEmpty {
                     PrefsText(SettingsCopy.signInFirst, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-                } else {
-                    PrefsListCard(rows: accounts.map(\.account.key.rawValue), empty: SettingsCopy.signInFirst) { key in
-                        if let figures = accounts.first(where: { $0.account.key.rawValue == key }) {
-                            let (photo, source) = picture(figures.account.key)
-                            StorageAccountRow(
-                                figures: figures, remeasure: { remeasure(figures.account.key) },
-                                photo: photo, avatars: source)
-                        }
-                    }
                 }
             }
             if showsDamaged {
                 PrefsSectionDivider()
-                PrefsSection(StorageCopy.damagedTitle, description: StorageCopy.damagedExplanation) {
-                    damaged
+                PrefsListSection(StorageCopy.damagedTitle, description: StorageCopy.damagedExplanation, list: damagedFiles) {
+                    if model.state.activity == .loading {
+                        PrefsStatusLine(StorageCopy.loading)
+                    } else if let notice = model.state.notice {
+                        if model.state.listingFailed {
+                            PrefsStatusLine(StorageCopy.notice(notice), button: PrefsButton(StorageCopy.tryAgain) { model.load() })
+                        } else {
+                            PrefsText(StorageCopy.notice(notice), role: .prefsHelp, colour: .fixed(.metaText))
+                        }
+                    }
                 }
             }
         }
-        .onChange(of: focusedButton) { _, button in model.focusedFile.value = button?.file }
-        .onDisappear { model.focusedFile.value = nil }
     }
 
     /// Whether the damaged section is drawn: while a file is kept, the list is being read, or an outcome is shown.
@@ -223,47 +206,15 @@ struct StoragePane: View {
         !model.state.files.isEmpty || model.state.notice != nil || model.state.activity != .idle
     }
 
-    /// The damaged files' card, its confirmation and its outcome.
-    @ViewBuilder private var damaged: some View {
-        switch model.state.activity {
-        case .loading:
-            PrefsStatusLine(StorageCopy.loading)
-        case .recovering, .removing:
-            // The list stays; the file being worked on shows its progress in its own row (C-271).
-            damagedFiles.disabled(true)
-        case .confirmingRemoval, .idle:
-            if let notice = model.state.notice, model.state.listingFailed {
-                // A failed list says so with a local Try Again, never "nothing kept" above it (C-272).
-                PrefsStatusLine(StorageCopy.notice(notice), button: PrefsButton(StorageCopy.tryAgain) { model.load() })
-            } else {
-                damagedFiles.disabled(model.state.activity != .idle)
-            }
+    /// The list remains mounted during recovery and the removal question. Its renderer keeps focus by filename.
+    private var damagedFiles: PrefsList? {
+        guard model.state.activity != .loading, !model.state.listingFailed else { return nil }
+        let items = model.state.files.map { file in
+            PrefsListItem(.file(file, progress: Self.progress(of: model.state.activity, on: file),
+                                recover: { model.recoverDrafts(from: file) }, remove: { model.askToRemove(file, confirm: confirm) }))
         }
-        if let notice = model.state.notice, !model.state.listingFailed {
-            PrefsText(StorageCopy.notice(notice), role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 8)
-        }
-    }
-
-    /// The same damaged-file list remains behind the removal sheet.
-    private var damagedFiles: some View {
-        PrefsListCard(rows: model.state.files.map(\.name), empty: StorageCopy.nothingKept) { name in
-            if let file = model.state.files.first(where: { $0.name == name }) {
-                HStack(spacing: 8) {
-                    PrefsText(file.name, role: .prefsBody, colour: .fixed(.bodyText))
-                    PrefsText(StorageCopy.size(file), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-                    Spacer(minLength: 8)
-                    if let working = Self.progress(of: model.state.activity, on: file) {
-                        SlackSpinner()
-                        PrefsText(working, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-                    } else {
-                        Button(StorageCopy.recover) { model.recoverDrafts(from: file) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.recover)
-                            .focused($focusedButton, equals: .recover(file.name))
-                        Button(StorageCopy.remove) { model.askToRemove(file, confirm: confirm) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(StorageCopy.remove)
-                            .focused($focusedButton, equals: .remove(file.name))
-                    }
-                }
-            }
-        }
+        return PrefsList(items: items, empty: StorageCopy.nothingKept, enabled: model.state.activity == .idle,
+                         focusedFileChanged: { model.focusedFile.value = $0 })
     }
 
     /// The progress words of `file`'s row while an operation runs on it; nil for every other row and while nothing runs.
@@ -289,7 +240,7 @@ extension StorageSettingsModel {
 
 /// One account's block: the 28 pt monogram, the name over the user ID, and the space used trailing; under them, once
 /// the store was read, the encrypted share.
-private struct StorageAccountRow: View {
+struct StorageAccountRow: View {
     /// The figures.
     let figures: StorageAccountFigures
     /// Measures the store again.

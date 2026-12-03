@@ -18,12 +18,87 @@ def settings(t, section, blocked=(), env=None, arguments=None):
     if blocked:
         alice.call("PUT", f"/_matrix/client/v3/user/{matrix.quote(alice.user_id)}/account_data/m.ignored_user_list",
                    {"ignored_users": {user: {} for user in blocked}})
+    return sign_in_to_settings(t, server, alice, section, "Garden", env, arguments)
+
+
+def sign_in_to_settings(t, server, alice, section, room, env=None, arguments=None):
     app = t.launch(agent=False, attention="attended", extra_env=env, arguments=arguments)
     steps.sign_in(t, app, server, alice)
-    steps.wait_listed(t, app, "Garden")
+    steps.wait_listed(t, app, room)
     app.menu("Fabric/Settings…")
     steps.select_settings_row(t, app, section)
     return app
+
+
+def visible_control(t, app, role, label):
+    """Reveal a control through the native pane before capturing or operating it."""
+    return visible_group(t, app, [(role, label)])[0]
+
+
+def visible_group(t, app, fields):
+    """Keep a set of labels and controls entirely inside the same visible viewport."""
+    def reveal():
+        nodes = app.tree(32)
+        targets = [next((n for n in nodes if n["role"] == role and
+                         value in (kit.name_of(n), n.get("value"))), None) for role, value in fields]
+        if not all(targets):
+            return None
+        area = next((n for n in reversed(nodes) if n["role"] == "AXScrollArea"
+                     and all(target["path"].startswith(n["path"] + "/") for target in targets)), None)
+        if not area:
+            return None
+        _, top, _, height = area["frame"]
+        start = min(n["frame"][1] for n in targets)
+        end = max(n["frame"][1] + n["frame"][3] for n in targets)
+        if top <= start and end <= top + height:
+            return targets
+        app.scroll(f"path={area['path']}", by=round((start + end - height) / 2 - top))
+        return None
+    return t.wait("the complete controls are visible in their pane", reveal, 20, interval=0.3)
+
+
+@kit.row("UIR2", "Removing a notification exception restores only its conversation on the server", unlocked=True)
+def notification_exception_rows(t):
+    names = ["Garden planning and social events for the eastern district",
+             "Garden planning and social events for the western district"]
+    rooms = {}
+
+    server = t.server()
+    alice = server.register("alice")
+    for name in names:
+        room = alice.create_room(name)
+        alice.call("PUT", f"/_matrix/client/v3/pushrules/global/override/{matrix.quote(room)}",
+                   {"conditions": [{"kind": "event_match", "key": "room_id", "pattern": room}], "actions": []})
+        rooms[name] = room
+    app = sign_in_to_settings(t, server, alice, "Notifications", names[0], arguments=["-AppleInterfaceStyle", "Dark"])
+    actions = ["Use Account Default for " + name for name in names]
+    fields = [(role, name) for name in names for role in ("AXStaticText", "AXPopUpButton")]
+    for theme in ("dark", "light"):
+        if theme == "light":
+            app.quit()
+            app = t.launch(agent=False, attention="attended", arguments=["-NSRequiresAquaSystemAppearance", "YES"])
+            steps.wait_listed(t, app, names[0])
+            app.menu("Fabric/Settings…")
+            steps.select_settings_row(t, app, "Notifications")
+        for width in (472, 1050):
+            app.resize(width, 650)
+            targets = visible_group(t, app, fields)
+            for label, menu in zip(targets[::2], targets[1::2]):
+                _, y, label_width, h = label["frame"]
+                t.check(label_width > 200 and menu["frame"][1] >= y + h,
+                        f"{theme}, {width} pt: {label['value']} has its full label above its setting")
+            capture(app, f"notification-exceptions-{theme}-{width}")
+    app.press(f"role=AXButton;exact={actions[0]}")
+
+    def default_restored():
+        overrides = alice.call("GET", "/_matrix/client/v3/pushrules/")["global"]["override"]
+        ids = {rule["rule_id"] for rule in overrides}
+        return rooms[names[0]] not in ids and rooms[names[1]] in ids
+
+    t.wait("the other room stays muted when this room returns to the account default", default_restored, 20)
+    visible_control(t, app, "AXButton", actions[1])
+    t.wait("the removed exception leaves the list", lambda: not app.find(role="AXButton", exact=actions[0]), 12)
+    capture(app, "notification-exception-remaining")
 
 
 @kit.row("UX43", "Current and factory mouse gestures both find their command; unbound commands have one label", unlocked=True)

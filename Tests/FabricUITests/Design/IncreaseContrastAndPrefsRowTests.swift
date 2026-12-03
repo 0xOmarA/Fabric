@@ -2,7 +2,7 @@ import AppKit
 import FabricComponents
 import FabricE2EE
 import FabricPresentation
-import FabricUI
+@testable import FabricUI
 import Foundation
 import SwiftUI
 import Testing
@@ -442,7 +442,7 @@ enum PrefsEdge: CaseIterable, CustomTestStringConvertible {
         let card = Color(nsColor: FabricColor.resolved(.cardBackground, in: appearance).color)
         let hosted: HostedRow
         switch self {
-        case .listCard: hosted = IncreaseContrastAndPrefsRowTests.host(PrefsListCard(rows: ["Ben Ortiz"], empty: "") { Text($0) }.frame(width: 300).padding(4).background(card), in: appearance)
+        case .listCard: hosted = IncreaseContrastAndPrefsRowTests.host(PrefsListSection("Blocked people", list: PrefsList(items: [PrefsListItem(.text("Ben Ortiz"))], empty: "")) {}.frame(width: 300).padding(4).background(card), in: appearance)
         case .keyCap: hosted = IncreaseContrastAndPrefsRowTests.host(PrefsKeyCap("⌘K").padding(4).background(card), in: appearance)
         case .exampleCard: hosted = IncreaseContrastAndPrefsRowTests.host(PrefsExampleCard("Here's an example:") { Color.clear.frame(width: 260, height: 40) }.padding(4).background(card), in: appearance)
         case .sectionDivider: hosted = IncreaseContrastAndPrefsRowTests.host(PrefsSectionDivider().frame(width: 300).padding(4).background(card), in: appearance)
@@ -451,7 +451,8 @@ enum PrefsEdge: CaseIterable, CustomTestStringConvertible {
         let grid = try PixelGrid(GalleryRenderer.bitmap(of: hosted.view))
         let size = hosted.view.bounds.size
         switch self {
-        case .listCard, .keyCap: return grid.colour(atPoint: CGPoint(x: 4.25, y: size.height / 2))
+        case .listCard: return grid.colour(atPoint: CGPoint(x: size.width / 2, y: size.height - 4 - 0.25))
+        case .keyCap: return grid.colour(atPoint: CGPoint(x: 4.25, y: size.height / 2))
         case .exampleCard: return grid.colour(atPoint: CGPoint(x: 4.25, y: size.height - 4 - 10 - 20))
         case .sectionDivider: return grid.colour(atPoint: CGPoint(x: size.width / 2, y: 4 + PrefsSectionDivider.spacing + 0.25))
         }

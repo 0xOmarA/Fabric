@@ -963,8 +963,6 @@ struct AccountInformationTab: View {
     let model: AccountFormModel
     /// The window's navigation, whose focus request the Status field takes.
     let settings: SettingsModel?
-    /// The display options' contrast, for the placeholder rows.
-    @Environment(\.fabricContrast) private var contrast
 
     /// The rows standing in for addresses while the list is read (C-282).
     static let placeholderRows = ["placeholder-1", "placeholder-2"]
@@ -1024,27 +1022,12 @@ struct AccountInformationTab: View {
             }
             if let contacts = facts.contacts {
                 PrefsSectionDivider()
-                PrefsSection(AccountFormCopy.emailAndPhone) {
+                let list = contactList(contacts, facts: facts)
+                PrefsListSection(AccountFormCopy.emailAndPhone, list: list) {
                     if contacts == .loading {
-                        // Two address-shaped rows in the card's outline while the list is read, then the words, so a
-                        // load never looks like an empty list (C-282).
-                        PrefsListCard(rows: Self.placeholderRows, empty: "") { _ in
-                            FormRowPlaceholder(ink: Color(nsColor: FabricColor.color(.fixed(.skeleton), contrast: contrast)))
-                        }
-                        .accessibilityHidden(true)
-                        PrefsStatusLine(AccountFormCopy.contactsLoading).padding(.bottom, 10)
-                    } else {
-                    PrefsListCard(
-                        rows: contacts.addresses, empty: contacts.line,
-                        removal: facts.removesContacts
-                            ? PrefsRowRemoval(label: { L10n.contactRemoveLabel(address: $0) }, action: { model.perform(.removeContact($0)) }) : nil
-                    ) { address in
-                        FindMeAddressRow(model: model, address: address, kind: contacts.kind(of: address), findMe: facts.findMe)
-                    }
-                    .padding(.bottom, contacts == .failed ? 8 : 10)
-                    if contacts == .failed {
-                        PrefsButtonRow([PrefsButton(AccountFormCopy.tryAgain) { model.perform(.readContacts) }]).padding(.bottom, 10)
-                    }
+                        PrefsStatusLine(AccountFormCopy.contactsLoading)
+                    } else if contacts == .failed {
+                        PrefsButtonRow([PrefsButton(AccountFormCopy.tryAgain) { model.perform(.readContacts) }])
                     }
                     failureLine(facts, .contacts)
                     switch facts.contactChanges {
@@ -1095,6 +1078,20 @@ struct AccountInformationTab: View {
                     terms: terms, agree: { model.perform(.identityServer(.agreeTerms)) }, decline: { model.perform(.identityServer(.declineTerms)) })
             }
         }
+    }
+
+    /// Builds each contact's controls from that address and the current account permissions.
+    private func contactList(_ contacts: ContactsCard, facts: AccountFormFacts) -> PrefsList {
+        if contacts == .loading {
+            return PrefsList(items: Self.placeholderRows.map { PrefsListItem(.placeholder($0)) }, empty: "")
+        }
+        let items = contacts.addresses.map { address in
+            let remove: PrefsListItem.Removal? = facts.removesContacts ? .init(label: L10n.contactRemoveLabel(address: address)) {
+                model.perform(.removeContact(address))
+            } : nil
+            return PrefsListItem(.contact(address, kind: contacts.kind(of: address), findMe: facts.findMe, model: model), removal: remove)
+        }
+        return PrefsList(items: items, empty: contacts.line)
     }
 
     /// The inline error line under `row` when its last write failed, with Try Again where asking again can help.

@@ -73,6 +73,7 @@ import rows_a10_b20 as b20
 import rows_a4_a5 as a5
 import rows_a16 as a16
 import rows_b12 as b12
+from rows_d5 import press_path
 import steps
 from kit import Fail, Row, row
 
@@ -521,6 +522,9 @@ def remove(t: Row, app: kit.App, user: matrix.User, medium: str, address: str, s
     button = t.wait(f"Remove on the card's row of {shown}", lambda: next(
         (n for n in app.tree() if n["role"] == "AXButton" and (n.get("description") or n.get("title") or "").startswith("Remove ")
          and shown in (n.get("description") or n.get("title") or "")), None), 20)
+    from rows_polish_preferences import capture, visible_control
+    button = visible_control(t, app, "AXButton", kit.name_of(button))
+    capture(app, f"contact-{medium}-before-removal")
     app.press(f"path={button['path']}")
     # A SwiftUI button's name is its description, its title empty; an AppKit button's is its title.
     confirm = next((n for n in app.tree() if n["role"] == "AXButton" and "Remove" in (n.get("title"), n.get("description"))
@@ -725,7 +729,10 @@ def find_me(t: Row, app: kit.App, user: matrix.User, identity: IdentityServer, a
     label = f"Let people find me by {address}"
     box = t.wait(f"the box “{label}”", lambda: find_me_box(app, label), 30)
     t.note(f"the box “{label}” reads {box.get('value')!r} before it is pressed")
-    app.press(f"path={box['path']}")
+    from rows_polish_preferences import capture, visible_control
+    box = visible_control(t, app, "AXCheckBox", kit.name_of(box))
+    capture(app, "contact-discovery-before-binding")
+    press_path(t, app, box["path"], label)
     session = t.wait("the app to ask the identity server to validate the address",
                      lambda: next((v for v in identity.sessions.values() if v["address"] == address.lower()), None), 30)
     # The sheet's name is its title, which a label query (the description) does not read.
@@ -741,7 +748,8 @@ def find_me(t: Row, app: kit.App, user: matrix.User, identity: IdentityServer, a
     t.note(f"{label}: the identity server's code validated the address, Synapse bound it there for {user.user_id} "
            f"(/3pid/bind from Synapse: {[x for x in identity.seen if '/3pid/bind' in x]}), and the box reads "
            f"{checked.get('value')!r}")
-    app.press(f"path={checked['path']}")
+    capture(app, "contact-discovery-bound")
+    press_path(t, app, checked["path"], label)
     t.wait("Synapse to unbind the address at the identity server",
            lambda: (address.lower(), "email") not in identity.bound, 45)
     unchecked = t.wait(f"the box “{label}” to read unchecked", lambda: (

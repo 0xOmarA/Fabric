@@ -31,22 +31,6 @@ nonisolated package struct FindMeFacts: Sendable, Equatable {
     }
 }
 
-/// A Find Me box's spoken value while Fabric has not asked the identity server: "not checked yet". A known box keeps
-/// the checkbox's own value (checked or not); an empty value given to it reached VoiceOver as no state at all (B21).
-private struct NotCheckedYet: ViewModifier {
-    /// Whether the box's state is not known.
-    let unknown: Bool
-
-    /// The content, with the spoken value only while the state is not known.
-    func body(content: Content) -> some View {
-        if unknown {
-            content.accessibilityValue(L10n.findMeNotChecked())
-        } else {
-            content
-        }
-    }
-}
-
 /// The country a listed phone number is read from when it is bound: the Mac's region (DESIGN 3.24.2).
 package enum FindMeCountry {
     /// The Mac's region's ISO 3166 code, "US" when it names none.
@@ -93,11 +77,10 @@ struct FindMeAddressRow: View {
             let box = findMe.boxes[address] ?? .unknown
             PrefsChoiceLine(
                 kind: .checkbox, title: shown, help: nil, isOn: box == .checked, isMixed: box == .unknown, titleSymbol: symbol,
-                titleColour: .fixed(.bodyText), helpColour: .fixed(.metaText)
+                titleColour: .fixed(.bodyText), helpColour: .fixed(.metaText),
+                spokenTitle: spoken(L10n.findMeBoxLabel(address: shown)), valueDescription: box == .unknown ? L10n.findMeNotChecked() : nil
             ) { model.perform(.findMe(address, box != .checked)) }
             .disabled(findMe.busy)
-            .accessibilityLabel(spoken(L10n.findMeBoxLabel(address: shown)))
-            .modifier(NotCheckedYet(unknown: box == .unknown))
         } else {
             HStack(spacing: SettingsRowGlyphMetrics.gap) {
                 if let symbol {

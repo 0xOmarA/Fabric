@@ -268,7 +268,7 @@ struct SessionsView: View {
             }
         case (.confirmingSignOut, .listed(let sessions)):
             card(sessions.filter { !$0.isOldSessionOfThisMac }, among: sessions).disabled(true)
-            buttons(sessions, old: false).padding(.top, PrefsListCard<EmptyView>.addGap).disabled(true)
+            buttons(sessions, old: false).padding(.top, SettingsListCardMetrics.addGap).disabled(true)
         case (.signingOut, .listed(let sessions)) where model.state.notice == .signOutStillWaiting:
             card(sessions.filter { !$0.isOldSessionOfThisMac }, among: sessions).disabled(true)
             PrefsStatusLine(SessionsCopy.signOutStillWaiting, button: PrefsButton(SessionsCopy.stopSignOut) { model.stopSignOut() }).padding(.top, 8)
@@ -277,14 +277,14 @@ struct SessionsView: View {
             PrefsStatusLine(SessionsCopy.working).padding(.top, 8)
         case (.idle, .listed(let sessions)):
             card(sessions.filter { !$0.isOldSessionOfThisMac }, among: sessions)
-            buttons(sessions, old: false).padding(.top, PrefsListCard<EmptyView>.addGap)
+            buttons(sessions, old: false).padding(.top, SettingsListCardMetrics.addGap)
             if signInCode?.model.offered == true {
                 SettingsActionGroup {
                     Button(SignInCodeWords.open, action: requestCode).buttonStyle(PrefsButtonStyle()).fixedSize()
                         .accessibilityLabel(SignInCodeWords.open)
                 }
                 .disabled(codeActivity == .authenticating)
-                .padding(.top, PrefsListCard<EmptyView>.addGap)
+                .padding(.top, SettingsListCardMetrics.addGap)
             }
         }
     }
@@ -305,7 +305,7 @@ struct SessionsView: View {
             if let empty = Self.emptyCard(for: all) {
                 // A finished read with no session says so and offers to read again; loading has its own look (C-332).
                 PrefsEmptyWell(empty.sentence)
-                PrefsButtonRow([PrefsButton(empty.action) { model.load() }]).padding(.top, PrefsListCard<EmptyView>.addGap)
+                PrefsButtonRow([PrefsButton(empty.action) { model.load() }]).padding(.top, SettingsListCardMetrics.addGap)
             } else {
                 devicesFrame {
                     ForEach(sessions.indices, id: \.self) { index in
@@ -436,7 +436,7 @@ struct SessionsView: View {
             PrefsSection(SessionsCopy.oldSessionsTitle, description: SessionsCopy.oldSessionsDescription) {
                 card(sessions.filter(\.isOldSessionOfThisMac), among: sessions)
                 if model.state.activity == .idle {
-                    buttons(sessions, old: true).padding(.top, PrefsListCard<EmptyView>.addGap)
+                    buttons(sessions, old: true).padding(.top, SettingsListCardMetrics.addGap)
                 }
             }
             .disabled(model.state.activity != .idle)

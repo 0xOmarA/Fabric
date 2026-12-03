@@ -805,9 +805,7 @@ struct AgentsPane: View {
                         .padding(.top, 4).padding(.bottom, 10)
                 }
                 PrefsSectionDivider()
-                PrefsSection(AgentsCopy.apps) {
-                    apps(facts)
-                }
+                apps(facts)
                 if let chosen = facts.chosenApp {
                     PrefsSectionDivider()
                     AgentAppSection(app: chosen.row, detail: chosen.detail, failed: facts.changeFailed, perform: model.perform)
@@ -853,39 +851,45 @@ struct AgentsPane: View {
     @ViewBuilder private func apps(_ facts: AgentsFacts) -> some View {
         switch facts.apps {
         case .reading:
-            PrefsStatusLine(AgentsCopy.appsReading).padding(.bottom, 10)
+            PrefsSection(AgentsCopy.apps) { PrefsStatusLine(AgentsCopy.appsReading) }
         case .unreadable:
-            PrefsStatusLine(AgentsCopy.appsUnreadable, button: PrefsButton(AgentsCopy.tryAgain) { model.perform(.reread) }).padding(.bottom, 10)
-        case .listed(let rows):
-            PrefsListCard(rows: rows.map(\.id), empty: AgentsCopy.noApps) { id in
-                if let app = rows.first(where: { $0.id == id }) {
-                    row(app, chosen: app.id == facts.selectedRequest)
-                }
+            PrefsSection(AgentsCopy.apps) {
+                PrefsStatusLine(AgentsCopy.appsUnreadable, button: PrefsButton(AgentsCopy.tryAgain) { model.perform(.reread) })
             }
-            .padding(.bottom, 10)
-            if let chosen = facts.selectedRequest {
-                if let review = rows.first(where: { $0.id == chosen })?.review {
-                    Button(AgentsCopy.review) { model.perform(review) }.buttonStyle(PrefsButtonStyle()).fixedSize()
-                        .accessibilityLabel(AgentsCopy.review).padding(.bottom, 10)
-                    if facts.agentNotStarted {
-                        PrefsText(AgentsCopy.agentNotStarted, role: .prefsHelp, colour: .fixed(.metaText)).padding(.bottom, 10)
+        case .listed(let rows):
+            let items = rows.map { app in
+                PrefsListItem(.application(app, selected: app.id == facts.selectedRequest, choose: { model.perform(.choose(app.id)) }))
+            }
+            PrefsListSection(AgentsCopy.apps, list: PrefsList(items: items, empty: AgentsCopy.noApps)) {
+                if let chosen = facts.selectedRequest {
+                    if let review = rows.first(where: { $0.id == chosen })?.review {
+                        Button(AgentsCopy.review) { model.perform(review) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+                            .accessibilityLabel(AgentsCopy.review).padding(.bottom, 10)
+                        if facts.agentNotStarted {
+                            PrefsText(AgentsCopy.agentNotStarted, role: .prefsHelp, colour: .fixed(.metaText)).padding(.bottom, 10)
+                        }
+                    } else if !rows.contains(where: { $0.id == chosen }) {
+                        PrefsText(AgentsCopy.requestGone, role: .prefsHelp, colour: .fixed(.metaText)).padding(.bottom, 10)
                     }
-                } else if !rows.contains(where: { $0.id == chosen }) {
-                    PrefsText(AgentsCopy.requestGone, role: .prefsHelp, colour: .fixed(.metaText)).padding(.bottom, 10)
                 }
             }
         }
     }
 
-    /// One app: its name over its status, the chosen row tinted, the row under the pointer in `rowHover` with the
-    /// pointing hand (`PrefsCardRow`). The row is a button whose one action chooses it, so a
-    /// click, VoiceOver's press and Full Keyboard Access's Space all choose it the same way, and the pane works without
-    /// the notice that names a request (AA 4.4 step 7). VoiceOver reads it as the app's name and status, selected when
-    /// it is the chosen row.
-    private func row(_ app: AgentAppRow, chosen: Bool) -> some View {
-        Button {
-            model.perform(.choose(app.id))
-        } label: {
+}
+
+/// One application request with a single selection action shared by its text and background.
+struct AuthorizedAppSettingsRow: View {
+    /// Facts for the same request that its action selects.
+    let app: AgentAppRow
+    /// Whether this account's request is selected.
+    let chosen: Bool
+    /// Opens the request details.
+    let choose: () -> Void
+
+    /// Keeps the selection tint and spoken status together.
+    var body: some View {
+        Button(action: choose) {
             VStack(alignment: .leading, spacing: 0) {
                 PrefsText(app.name, role: .prefsLabel, colour: .fixed(.bodyText))
                 if let origin = app.origin {

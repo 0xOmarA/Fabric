@@ -95,6 +95,13 @@ Identify native system-owned regions separately. Fabric owns the layout around t
 Close a migration when its production callers, code guard and reviewed images are linked and its discrepancies are resolved.
 The app-wide migration is complete when every Fabric-owned path has that record, including loading, empty, failure and editing states where present, and a new feature must use the same boundary.
 
+For example, in Blocked People, use two addresses with the same local part and different servers.
+At minimum width, inspect the four vertical clearances: the top border to the first address, that
+address to the divider, the divider to the second address, and that address to the bottom border.
+Record each measurement against the list-entry inset. A single total between the two addresses
+could hide a missing inset on one side. Both server names and both Unblock actions must be visible.
+Remove one identity and confirm that the surviving address keeps its own action.
+
 For a row, subtract the actual accessory widths, gaps and side insets before measuring text.
 Its fitted height must accommodate the top inset, the tallest child at that width and the bottom inset.
 The minimum target height still applies to short content. A divider contributes its thickness once between fitted rows.
@@ -143,8 +150,11 @@ Settings uses the silent notice placement and clears it when the main window's s
 
 ## Settings list cards
 
-`SettingsListCard` fits the rows, inset dividers, and available removal actions. An empty list fits the empty well
-without a frame. An available add action follows the card. Devices use `DeviceListFrame` and `SecurityDeviceLabel`
+`PrefsListSection` takes ordered items with their subject and available commands. The renderer derives
+each item's identity from its subject, measures its content and places any separate removal control.
+The raw `SettingsListCard` factory is reserved for the renderer. When a room name and notification
+menu cannot fit side by side, the menu moves below the full name. An empty list fits the empty well.
+An available add action follows the card. Devices use `DeviceListFrame` and `SecurityDeviceLabel`
 for the device tile, name, last-seen line and verification seal.
 Device selection, keyboard navigation and server capability checks stay with the live Devices pane.
 

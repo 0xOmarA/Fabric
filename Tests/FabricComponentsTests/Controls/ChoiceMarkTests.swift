@@ -108,6 +108,23 @@ struct ChoiceMarkTests {
         #expect(!button.isEnabled)
     }
 
+    /// An unread choice stays mixed until the same control receives the actual setting.
+    @Test
+    func mixedChoiceExposesTheNativeCheckboxState() {
+        // Arrange
+        let palette = ComponentGalleryAppearance.light.choicePalette
+        let mark = ChoiceMarkView(variant: .preferences(.checkbox), isOn: false, label: "Discoverable", palette: palette)
+
+        // Act
+        mark.showMixed(label: "Discoverable", palette: palette)
+        let mixed = mark.accessibilityValue() as? Int
+        mark.show(isOn: false, label: "Discoverable", palette: palette)
+
+        // Assert
+        #expect(mixed == 2)
+        #expect(mark.accessibilityValue() as? Int == 0)
+    }
+
     /// The Details heading and sentence keep their measured alignment with the 14 pt checkbox.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func detailsLabelsKeepTheirOffsetFromTheCheckbox(appearance: ComponentGalleryAppearance) throws {

@@ -106,12 +106,7 @@ struct NotificationSettingsView: View {
     /// Shows the write's status or refusal under the row concerned by that write.
     @ViewBuilder
     private func errorLine(at place: NotificationNoticePlace, top: CGFloat = 0) -> some View {
-        if model.state.saving(place) {
-            NotificationProgressLine(text: NotificationCopy.saving)
-                .padding(.top, top).padding(.bottom, 10)
-        } else if let notice = model.state.notice, notice.place == place {
-            errorLine(notice).padding(.top, top).padding(.bottom, 10)
-        }
+        NotificationSettingFeedback(model: model, place: place, top: top)
     }
 
     /// `notice` as the inline error line, with Try Again where the change can be applied again.
@@ -213,26 +208,14 @@ struct NotificationSettingsView: View {
     /// Conversations with their own setting: a list card, each row's pop-up and its remove button (Use Account
     /// Default).
     private func exceptions(_ rules: [RoomRuleEntry]) -> some View {
-        PrefsSection(NotificationCopy.rooms) {
-            PrefsListCard(
-                rows: rules.map(\.room.rawValue), empty: NotificationCopy.noRooms,
-                removal: writing ? nil : PrefsRowRemoval(
-                    label: { _ in NotificationCopy.useAccountDefault },
-                    action: { id in
-                        if let entry = rules.first(where: { $0.room.rawValue == id }) {
-                            model.apply(.rule(.room(entry.room, .defaultSetting)))
-                        }
-                    })
-            ) { id in
-                if let entry = rules.first(where: { $0.room.rawValue == id }) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ExceptionRow(entry: entry) { model.apply(.rule(.room(entry.room, $0))) }.disabled(writing)
-                        errorLine(at: .room(entry.room))
-                    }
-                }
+        let items = rules.map { entry in
+            let name = entry.name?.revealForDisplay() ?? entry.room.rawValue
+            let remove: PrefsListItem.Removal? = writing ? nil : .init(label: NotificationCopy.useAccountDefault(for: name)) {
+                model.apply(.rule(.room(entry.room, .defaultSetting)))
             }
-            .padding(.bottom, 10)
+            return PrefsListItem(.notification(entry, model: model), removal: remove)
         }
+        return PrefsListSection(NotificationCopy.rooms, list: PrefsList(items: items, empty: NotificationCopy.noRooms)) {}
     }
 
     /// A checkbox bound to a push rule's switch, showing the value asked for while its change is in flight or waiting.
@@ -333,8 +316,29 @@ struct NotificationProgressLine: View {
     }
 }
 
+/// An operation's local saving state or retry, shown only for the affected notification setting.
+struct NotificationSettingFeedback: View {
+    /// The account's notifications and writes.
+    let model: NotificationSettingsModel
+    /// The setting these controls affect.
+    let place: NotificationNoticePlace
+    /// Additional clearance for a status below a standalone field.
+    var top: CGFloat = 0
+
+    /// Keeps correction and retry with the setting that failed.
+    var body: some View {
+        if model.state.saving(place) {
+            FormSectionBody(.settingsNotes) { NotificationProgressLine(text: NotificationCopy.saving) }.padding(.top, top)
+        } else if let notice = model.state.notice, notice.place == place {
+            FormSectionBody(.settingsNotes) {
+                PrefsErrorLine(NotificationCopy.notice(notice), retry: notice.retried == nil ? nil : { model.tryAgain() })
+            }.padding(.top, top)
+        }
+    }
+}
+
 /// One conversation of the exceptions card: its glyph, its name and the pop-up of its level.
-private struct ExceptionRow: View {
+struct ExceptionRow: View {
     /// The conversation's rule.
     let entry: RoomRuleEntry
     /// Chooses a level.

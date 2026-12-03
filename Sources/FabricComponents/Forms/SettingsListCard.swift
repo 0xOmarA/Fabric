@@ -1,5 +1,4 @@
-package import AppKit
-package import SwiftUI
+public import SwiftUI
 
 /// The C69 list and empty card use the same measured column.
 nonisolated package enum SettingsListCardMetrics {
@@ -11,8 +10,8 @@ nonisolated package enum SettingsListCardMetrics {
     package static let removeGlyph: CGFloat = 13
     /// The gap below the list before an add action.
     package static let addGap: CGFloat = 8
-    /// The gap between the row and its actions.
-    static let rowGap: CGFloat = 8
+    /// Separation between adjacent content, measurements and controls within a list entry.
+    package static let inlineGap: CGFloat = 8
     /// The empty well's minimum height.
     package static var emptyHeight: CGFloat { SurfaceInterior.emptyNotice.minimumHeight }
     /// The empty well's corners.
@@ -24,27 +23,29 @@ nonisolated package enum SettingsListCardMetrics {
 }
 
 /// One list card with the host's content and available independent remove actions.
-package struct SettingsListCard<Row: View, Remove: View, Placeholder: View>: View {
+@_spi(FabricRenderer) public struct SettingsListCard<Item, ID: Hashable, Row: View, Remove: View, Placeholder: View>: View {
     /// The current row titles in reading order.
-    private let rows: [String]
-    /// The populated card's radius.
-    private let radius: CGFloat
+    private let rows: [Item]
+    /// Stable identity used for refresh, reordering and separators.
+    private let id: KeyPath<Item, ID>
+    /// Corner radius of the populated Settings surface (C69).
+    private var radius: CGFloat { 12 }
     /// The current surface and separator roles.
     private let colours: (fill: Color, edge: Color)
     /// Renders each existing row.
-    private let row: (String) -> Row
+    private let row: (Item) -> Row
     /// The optional available action for a row.
-    private let remove: ((String) -> Remove)?
+    private let remove: (Item) -> Remove?
     /// Content shown with an empty list.
     private let placeholder: Placeholder
 
     /// The caller owns row identity and action availability. The card sets the geometry.
-    package init(
-        rows: [String], radius: CGFloat, colours: (fill: Color, edge: Color),
-        placeholder: Placeholder, row: @escaping (String) -> Row, remove: ((String) -> Remove)? = nil
+    public init(
+        rows: [Item], id: KeyPath<Item, ID>, colours: (fill: Color, edge: Color),
+        placeholder: Placeholder, row: @escaping (Item) -> Row, remove: @escaping (Item) -> Remove?
     ) {
         self.rows = rows
-        self.radius = radius
+        self.id = id
         self.colours = colours
         self.placeholder = placeholder
         self.row = row
@@ -52,22 +53,21 @@ package struct SettingsListCard<Row: View, Remove: View, Placeholder: View>: Vie
     }
 
     /// Empty and populated states share the same maximum width.
-    package var body: some View {
+    public var body: some View {
         VStack(spacing: 0) {
             if rows.isEmpty {
                 placeholder
             } else {
-                let interior = SurfaceInterior.listEntry(trailingAction: remove != nil)
-                ForEach(rows, id: \.self) { identity in
+                ForEach(rows, id: id) { item in
+                    let action = remove(item)
+                    let interior = SurfaceInterior.listEntry(trailingAction: action != nil)
                     interior.fitting {
-                        HStack(spacing: SettingsListCardMetrics.rowGap) {
-                            row(identity).frame(maxWidth: .infinity, alignment: .leading)
-                            if let remove {
-                                remove(identity)
-                            }
+                        HStack(spacing: SettingsListCardMetrics.inlineGap) {
+                            row(item).frame(maxWidth: .infinity, alignment: .leading)
+                            action
                         }
                     }
-                    if identity != rows.last {
+                    if item[keyPath: id] != rows.last?[keyPath: id] {
                         Rectangle().fill(colours.edge).frame(height: FormSectionMetrics.ruleHeight)
                             .padding(.leading, interior.leading)
                     }

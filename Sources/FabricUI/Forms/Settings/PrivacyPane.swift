@@ -457,26 +457,23 @@ struct PrivacyPane: View {
             }
             if let card = facts.blocked {
                 let blocked = card.people
-                PrefsSection(PrivacyCopy.blocked, description: PrivacyCopy.blockedDescription) {
-                    PrefsListCard(
-                        rows: blocked.map(\.userId), empty: card.line,
-                        removal: PrefsRowRemoval(
-                            title: "Unblock", label: { id in PrivacyCopy.unblock(id) }, action: { model.perform(.unblock($0)) }),
-                        add: card == .loading ? nil : PrefsButton(PrivacyCopy.blockSomeone) { model.showSheet(.block("")) }
-                    ) { id in
-                        BlockedRow(person: blocked.first { $0.userId == id } ?? BlockedPerson(userId: id, name: nil), avatars: avatars)
-                    }
-                    .padding(.bottom, 8)
+                let items = blocked.map { person in
+                    PrefsListItem(.person(person, avatars: avatars), removal: .init(label: PrivacyCopy.unblock(person.userId), title: "Unblock") {
+                        model.perform(.unblock(person.userId))
+                    })
+                }
+                let add = card == .loading ? nil : PrefsButton(PrivacyCopy.blockSomeone) { model.showSheet(.block("")) }
+                PrefsListSection(PrivacyCopy.blocked, description: PrivacyCopy.blockedDescription,
+                                 list: PrefsList(items: items, empty: card.line, add: add)) {
                     if card == .failed {
                         // The card already says the list could not be read; under it only Try Again, as the email and
                         // phone card does, so the sentence is never printed twice (C-77).
-                        PrefsButtonRow([PrefsButton(AccountFormCopy.tryAgain) { model.perform(.readBlocked) }]).padding(.bottom, 8)
+                        PrefsButtonRow([PrefsButton(AccountFormCopy.tryAgain) { model.perform(.readBlocked) }])
                     }
                     if let failure = facts.blockFailure {
-                        PrefsErrorLine(failure.sentence, retry: failure.retry.map { action in { model.perform(action) } }).padding(.bottom, 8)
+                        PrefsErrorLine(failure.sentence, retry: failure.retry.map { action in { model.perform(action) } })
                     }
                 }
-                .padding(.bottom, 2)
                 PrefsSectionDivider()
             }
             if guest {
@@ -625,7 +622,7 @@ struct PrivacyPane: View {
 }
 
 /// A blocked person's row: the 28 pt monogram, the name and the user ID.
-private struct BlockedRow: View {
+struct BlockedRow: View {
     /// The person.
     let person: BlockedPerson
     /// Source for the blocked person's photo.

@@ -404,13 +404,13 @@ package enum GallerySamples {
                         action: StateAction(title: "Sign In Again") {})
                     PrefsValueRow("Account", value: "@noor:example.org")
                 }),
-            hosted("list-card-empty", PrefsListCard(rows: [], empty: "You haven't blocked anyone.") { Text($0) }),
+            hosted("list-card-empty", PrefsListSection("Blocked people", list: PrefsList(items: [], empty: "You haven't blocked anyone.")) {}),
             hosted(
                 "list-card",
-                PrefsListCard(
-                    rows: ["Ben Ortiz", "Sam Taylor"], empty: "", removal: PrefsRowRemoval(label: { "Unblock \($0)" }, action: { _ in }),
-                    add: PrefsButton("Block Someone…") {}
-                ) { PrefsText($0, role: .prefsBody, colour: .fixed(.bodyText)) }),
+                PrefsListSection("Blocked people", list: PrefsList(
+                    items: ["Ben Ortiz", "Sam Taylor"].map { name in
+                        PrefsListItem(.text(name), removal: .init(label: "Unblock \(name)", title: "Unblock", perform: {}))
+                    }, empty: "", add: PrefsButton("Block Someone…") {})) {}),
             hosted("quiet-link", PrefsQuietLink("Edit") {}),
             hosted("key-cap", HStack { PrefsText("Press", role: .prefsHelp, colour: .fixed(.metaText)); PrefsKeyCap("⌘K") }),
         ]

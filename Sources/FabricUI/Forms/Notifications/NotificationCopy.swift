@@ -59,7 +59,7 @@ nonisolated package enum NotificationCopy {
     /// The exceptions card's empty line.
     package static let noRooms = "No conversation has its own setting."
     /// An exception row's remove button.
-    package static let useAccountDefault = "Use Account Default"
+    package static func useAccountDefault(for room: String) -> String { "Use Account Default for \(room)" }
     /// Label of the status line.
     package static let helper = "Background helper"
     /// The sounds and banners line.

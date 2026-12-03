@@ -258,9 +258,9 @@ open class ChoiceMarkView: NSButton {
         choiceLabel
     }
 
-    /// The native choice value, also exposed directly on the AppKit view.
+    /// The button cell supplies AppKit's unchecked, checked or mixed accessibility value.
     override public func accessibilityValue() -> Any? {
-        isChecked ? 1 : 0
+        cell?.accessibilityValue()
     }
 
     /// The same mark as a native button image. FormKit currently uses this for its radio button.

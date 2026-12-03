@@ -33,6 +33,8 @@ struct PrefsChoiceButton: NSViewRepresentable {
     let isOn: Bool
     /// Whether the value is not known, so the checkbox shows the mixed state over `isOn`.
     var isMixed = false
+    /// An explanation for a value that has not been read yet.
+    var valueDescription: String?
     /// The person pressed the mark.
     let press: () -> Void
 
@@ -52,6 +54,7 @@ struct PrefsChoiceButton: NSViewRepresentable {
             button.show(isOn: isOn, label: title, contrast: context.environment.fabricContrast)
         }
         button.isEnabled = context.environment.isEnabled
+        button.setAccessibilityValueDescription(valueDescription)
         context.coordinator.press = press
     }
 

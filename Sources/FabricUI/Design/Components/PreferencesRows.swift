@@ -65,11 +65,16 @@ struct PrefsChoiceLine: View {
     private let placement: PrefsCheckboxPlacement
     /// The action shared by the mark and title.
     private let press: () -> Void
+    /// The complete identity spoken by the native choice when the printed label is shorter.
+    private let spokenTitle: String
+    /// A description of an indeterminate value, cleared when the value becomes known.
+    private let valueDescription: String?
 
     /// A choice rendered with the app's mark and typography.
     init(
         kind: PrefsChoiceKind, title: String, help: String?, isOn: Bool, isMixed: Bool = false, titleSymbol: SymbolName? = nil,
-        titleColour: PaintRole, helpColour: PaintRole, placement: PrefsCheckboxPlacement = .inline, press: @escaping () -> Void
+        titleColour: PaintRole, helpColour: PaintRole, placement: PrefsCheckboxPlacement = .inline,
+        spokenTitle: String? = nil, valueDescription: String? = nil, press: @escaping () -> Void
     ) {
         self.titleSymbol = titleSymbol
         self.kind = kind
@@ -81,6 +86,8 @@ struct PrefsChoiceLine: View {
         self.helpColour = helpColour
         self.placement = placement
         self.press = press
+        self.spokenTitle = spokenTitle ?? title
+        self.valueDescription = valueDescription
     }
 
     /// The native mark, active label and optional help.
@@ -89,7 +96,7 @@ struct PrefsChoiceLine: View {
             markSide: PrefsChoiceMark.side, markGap: PrefsChoiceMark.gap, markTop: PrefsChoiceMark.top, placement: placement,
             help: help.map { PrefsText($0, role: .prefsDescription, colour: helpColour) }
         ) {
-            PrefsChoiceButton(kind: kind, title: title, isOn: isOn, isMixed: isMixed, press: press)
+            PrefsChoiceButton(kind: kind, title: spokenTitle, isOn: isOn, isMixed: isMixed, valueDescription: valueDescription, press: press)
         } label: {
             PrefsChoiceTitle(title: title, colour: titleColour, symbol: titleSymbol.map { ($0, helpColour) }, press: press)
         }
@@ -283,103 +290,6 @@ package struct PrefsButton {
         self.title = title
         self.reach = reach
         self.action = action
-    }
-}
-
-/// A list card's remove buttons (C69): each row ends with an always-visible `xmark` at 13 pt in `metaText` on a 24 pt
-/// target, its tooltip and label naming the action for that row ("Unblock Ben Ortiz").
-package struct PrefsRowRemoval {
-    /// A visible action title where a generic remove mark would be ambiguous.
-    let title: String?
-    /// The tooltip and accessibility label for a row's remove button.
-    let label: (String) -> String
-    /// Removes the row.
-    let action: (String) -> Void
-
-    /// Remove buttons labelled by `label`, doing `action`.
-    package init(title: String? = nil, label: @escaping (String) -> String, action: @escaping (String) -> Void) {
-        self.title = title
-        self.label = label
-        self.action = action
-    }
-}
-
-/// A list card (C69): a bordered list as wide as the measure on `cardBackground`, a 1 pt `hairline` edge, radius 12,
-/// rows separated by hairlines; a row may end with an always-visible remove button, and the add button sits 8 pt
-/// under the card at the leading edge; empty, Slack's empty-state well instead (`PrefsEmptyWell`, `preferences/057`).
-package struct PrefsListCard<Row: View>: View {
-    /// The rows' titles, in order.
-    let rows: [String]
-    /// The empty line.
-    let empty: String
-    /// The rows' remove buttons, when rows can be removed.
-    let removal: PrefsRowRemoval?
-    /// The add button under the card, when rows can be added.
-    let add: PrefsButton?
-    /// One row's view.
-    let row: (String) -> Row
-    /// The display options' contrast.
-    @Environment(\.fabricContrast) private var contrast
-
-    /// Supplies row identities, their content and their actions.
-    package init(
-        rows: [String], empty: String, removal: PrefsRowRemoval? = nil, add: PrefsButton? = nil,
-        @ViewBuilder row: @escaping (String) -> Row
-    ) {
-        self.rows = rows
-        self.empty = empty
-        self.removal = removal
-        self.add = add
-        self.row = row
-    }
-
-    /// The remove button's target side (C69).
-    package static var removeTarget: CGFloat { SettingsListCardMetrics.removeTarget }
-
-    /// The gap between the card and the add button (C69).
-    package static var addGap: CGFloat { SettingsListCardMetrics.addGap }
-
-    /// The remove glyph (C69: `xmark` at 13 pt).
-    package static var removeSymbol: SymbolUse {
-        SymbolUse(.xmark, SettingsListCardMetrics.removeGlyph)
-    }
-
-    /// The card, then the add button.
-    package var body: some View {
-        VStack(alignment: .leading, spacing: Self.addGap) {
-            card
-            if let add {
-                Button(add.title, action: add.action).buttonStyle(PrefsButtonStyle()).firstClick(add.reach).accessibilityLabel(add.title)
-            }
-        }
-        .frame(maxWidth: PreferencesRows.measure, alignment: .leading)
-    }
-
-    /// The bordered list.
-    private var card: some View {
-        SettingsListCard(
-            rows: rows, radius: FabricMetric[.bannerRadius],
-            colours: (colour(.cardBackground), colour(.hairline)), placeholder: PrefsEmptyWell(empty),
-            row: row, remove: removal.map { removal in { title in removeButton(for: title, removal: removal) } })
-    }
-
-    /// `role` in the display options' contrast.
-    private func colour(_ role: ColourRole) -> Color {
-        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
-    }
-
-    /// A row's remove button: the glyph centred on its 24 pt target, always visible, on a plate while the pointer is over
-    /// it (`PrefsPlainButtonStyle`).
-    private func removeButton(for title: String, removal: PrefsRowRemoval) -> some View {
-        let label = removal.label(title)
-        return Button { removal.action(title) } label: {
-            if let title = removal.title {
-                PrefsText(title, role: .prefsBody, colour: .fixed(.bodyText)).fixedSize()
-            } else {
-                SettingsListRemoveMark(image: FabricSymbol.image(Self.removeSymbol), ink: colour(.metaText))
-            }
-        }
-        .buttonStyle(PrefsPlainButtonStyle()).help(label).accessibilityLabel(label)
     }
 }
 

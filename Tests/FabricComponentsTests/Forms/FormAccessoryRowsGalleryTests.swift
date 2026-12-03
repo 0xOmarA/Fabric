@@ -77,7 +77,7 @@ struct FormAccessoryRowsGalleryTests {
 
     /// The same row fits long and short names while respecting the control's intrinsic size.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
-    func exceptionNamesYieldToTheirLevel(appearance: ComponentGalleryAppearance, long: Bool) throws {
+    func exceptionNamesKeepTheirControlWhenTheyWrap(appearance: ComponentGalleryAppearance, long: Bool) throws {
         // Arrange
         _ = NSApplication.shared
         let name = long ? "Planning and support conversations for the community workspace" : "Planning"
@@ -109,8 +109,12 @@ struct FormAccessoryRowsGalleryTests {
         let face = selection.alignmentRect(forFrame: selection.bounds)
         let menu = root.convert(face, from: selection)
         #expect(menu.width == 240 && menu.height == 36)
-        #expect(menu.maxX <= size.width && menu.minX > 210)
-        #expect(size.width == 480 && size.height == 56)
+        #expect(size.width == 480 && menu.maxX <= size.width)
+        if long {
+            #expect(menu.minX == 10 && size.height >= 88)
+        } else {
+            #expect(menu.minX > 210 && size.height == 56)
+        }
     }
 
     /// The window frame and the pinned header agree at both heights without exposing native titlebar buttons.

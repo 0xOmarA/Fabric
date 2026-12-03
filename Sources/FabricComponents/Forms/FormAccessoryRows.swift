@@ -74,14 +74,14 @@ package struct FormLabelAccessoryRow<Label: View, Accessory: View>: View {
         self.accessory = accessory()
     }
 
-    /// A long label yields space to the trailing control.
+    /// The control moves below its label when the two cannot share a line at their natural widths.
     package var body: some View {
-        HStack(spacing: 8) {
-            Image(nsImage: symbol ?? NSImage()).renderingMode(.template)
-                .foregroundStyle(ink).frame(width: 20, height: 20).accessibilityHidden(true)
-            label.lineLimit(1)
-            Spacer(minLength: 8)
-            accessory.fixedSize()
+        FormStatusAction(placement: .trailingWhenFits, action: accessory) {
+            HStack(alignment: .top, spacing: SettingsListCardMetrics.inlineGap) {
+                Image(nsImage: symbol ?? NSImage()).renderingMode(.template)
+                    .foregroundStyle(ink).frame(width: 20, height: 20).accessibilityHidden(true)
+                label.fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }

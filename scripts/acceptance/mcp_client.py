@@ -593,6 +593,10 @@ def review(t: kit.Row, app: kit.App, code: str, timeout: float = 60) -> Dict[str
     button = t.wait("the Review… button under the chosen row",
                     lambda: next((n for n in app.tree() if n["role"] == "AXButton" and _label(n) == "Review…"), None),
                     30, interval=0.5)
+    from rows_polish_preferences import capture, visible_control
+    visible_control(t, app, "AXButton", _label(row_node))
+    capture(app, "applications-selected-request")
+    button = visible_control(t, app, "AXButton", "Review…")
     app.press(f"path={button['path']}")
 
     def opened() -> Optional[Dict[str, Any]]:
