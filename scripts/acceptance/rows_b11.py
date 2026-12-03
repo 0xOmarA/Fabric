@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import secrets
 import struct
 import urllib.request
@@ -32,6 +33,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
 import matrix
+import backends
 import steps
 from kit import App, Fail, Row, row
 
@@ -481,9 +483,20 @@ def run_b11(t: Row) -> None:
         current = levels_of(bob, room).get("invite", 0)
         target, words = (50, "Moderators and admins") if current != 50 else (100, "Admins only")
         edit = app.wait_for("Edit Permissions in the room settings", 20, role="AXButton", exact="Edit Permissions…")
-        from rows_activity_inbox import capture
-        app.ax("focus", f"path={edit['path']}")
-        capture(app, "room-settings-permissions")
+        if os.getenv("FABRIC_ACTIVITY_E2E_DIR") and t.driver == backends.OUTSIDE:
+            from rows_activity_inbox import capture
+            def permission_visible():
+                nodes = app.tree(32)
+                button = next(n for n in nodes if n["path"] == edit["path"])
+                area = next(n for n in reversed(nodes) if n["role"] == "AXScrollArea" and button["path"].startswith(n["path"] + "/"))
+                _, start, _, height = area["frame"]
+                _, y, _, h = button["frame"]
+                if start <= y and y + h <= start + height:
+                    return True
+                app.scroll(f"path={area['path']}", by=round(y - start - height * 0.7))
+                return False
+            t.wait("the Permissions overview and its Edit action scroll into view", permission_visible, 10, interval=0.3)
+            capture(app, "room-settings-permissions")
         t.note(f"the Permissions card reads “{setting_value(app, label)}” for {label} (the server's invite level is "
                f"{current})")
         app.press(f"path={edit['path']}")

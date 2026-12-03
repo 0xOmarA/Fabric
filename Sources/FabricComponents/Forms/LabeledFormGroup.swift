@@ -47,7 +47,7 @@ package struct FormGroupList<Content: View>: View {
         VStack(alignment: .leading, spacing: LabeledFormGroupMetrics.groupGap) {
             content
         }
-        .frame(width: FormSectionMetrics.measure, alignment: .leading)
+        .frame(maxWidth: FormSectionMetrics.measure, alignment: .leading)
         .padding(.bottom, LabeledFormGroupMetrics.bottomInset)
     }
 }

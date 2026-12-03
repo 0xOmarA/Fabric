@@ -82,6 +82,11 @@ def blocked(t):
             top, bottom = sorted(identities, key=lambda frame: frame[1])
             gap = bottom[1] - top[1] - top[3]
             t.check(gap >= 9, f"{theme} {layout}: {gap:g} pt between identities fits both insets and the divider")
+            sentence = next(n for n in nodes if "Recovery is not set up." in n.get("value", ""))
+            pane = next(n for n in nodes if n["role"] == "AXScrollArea" and sentence["path"].startswith(n["path"] + "/"))
+            x, _, text_width, _ = sentence["frame"]
+            px, _, pw, _ = pane["frame"]
+            t.check(px <= x and x + text_width <= px + pw, f"{theme} {layout}: the entire recovery explanation fits its pane")
             name = "blocked-addresses-narrow" if (theme, layout) == ("dark", "narrow") else f"blocked-{theme}-{layout}"
             window = next(n["frame"] for n in nodes if n["role"] == "AXWindow")
             picture = Picture(capture(app, name, measure=True), window)

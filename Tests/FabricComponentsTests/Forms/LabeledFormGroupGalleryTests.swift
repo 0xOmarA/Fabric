@@ -7,7 +7,7 @@ import Testing
 @MainActor
 struct LabeledFormGroupGalleryTests {
     /// A guest can see Message keys alone, and a status plus link keeps both gaps below the Recovery title.
-    @Test(arguments: ComponentGalleryAppearance.allCases, [496.0, 559.0])
+    @Test(arguments: ComponentGalleryAppearance.allCases, [320.0, 496.0, 559.0])
     func groupsKeepTheirMeasureWithOptionalActionsAndHeadings(appearance: ComponentGalleryAppearance, available: Double) throws {
         // Arrange
         let native = try #require(NSAppearance(named: appearance.appearance))
@@ -34,9 +34,10 @@ struct LabeledFormGroupGalleryTests {
         let guest = Self.measure(FormGroupList { transfer }, width: available, appearance: native)
 
         // Assert
-        #expect(firstRead == CGSize(width: 496, height: 132))
-        #expect(full == CGSize(width: 496, height: 158))
-        #expect(guest == CGSize(width: 496, height: 64))
+        let width = min(available, 496)
+        #expect(firstRead == CGSize(width: width, height: 132))
+        #expect(full == CGSize(width: width, height: 158))
+        #expect(guest == CGSize(width: width, height: 64))
     }
 
     /// Measures the same view Settings embeds with concrete content heights.
