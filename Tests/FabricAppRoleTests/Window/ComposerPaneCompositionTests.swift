@@ -198,11 +198,9 @@ struct ComposerPaneCompositionTests {
         #expect(uploading.thread == nil)
     }
 
-    /// Send as File on a message the conversation's box sent into a thread (Reply in Thread) that the server refused is
-    /// chosen on its row in the thread card, the only place it shows: the file uploads in the thread card's pill, where
-    /// the user acted, and never in the conversation's, and the pill goes once the upload is over. Every send into the
-    /// room is refused, so the file's own message fails after its upload.
-    @Test func sendAsFileOnAThreadMessageUploadsInTheThreadCardsPill() async throws {
+    /// Sending a rejected thread message as a file shows progress on that visible thread row. Neither
+    /// composer duplicates it, and the progress disappears when the upload finishes.
+    @Test func sendAsFileOnAThreadMessageShowsProgressInItsVisibleFileRow() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, _ in Self.scriptRefusingServer(scene.transport) }
         let room = open.rooms[0]
@@ -227,15 +225,19 @@ struct ComposerPaneCompositionTests {
         // Act
         open.window.pane.perform(.sendAsFile, on: try #require(refused), in: threadKey)
         _ = await open.scene.transport.firstWrite(under: UploadProgressCompositionTests.uploadPrefix)
-        await open.scene.settle { card.composerSurface.uploads != nil }
-        let uploading = (thread: card.composerSurface.uploads, conversation: open.window.pane.composerSurface.uploads)
+        await open.scene.settle { ComposerUploads(items: card.timeline.displayed) != nil }
+        _ = await open.scene.rest()
+        let uploading = ComposerUploads(items: card.timeline.displayed)
+        let threadPill = card.composerSurface.uploads
+        let conversationPill = open.window.pane.composerSurface.uploads
         open.scene.transport.answer(.put, pathPrefix: UploadProgressCompositionTests.uploadPrefix, status: 200, body: "{}")
-        await open.scene.settle { card.composerSurface.uploads == nil }
+        await open.scene.settle { ComposerUploads(items: card.timeline.displayed) == nil }
         await open.close()
 
         // Assert
-        #expect(uploading.thread?.label.contains(MediaSends.pastedTextName) == true)
-        #expect(uploading.conversation == nil)
+        #expect(uploading?.label.contains(MediaSends.pastedTextName) == true)
+        #expect(threadPill == nil)
+        #expect(conversationPill == nil)
     }
 
     /// A file the conversation's box sends that is never recorded (it cannot be read, so it is never staged) leaves no

@@ -109,6 +109,7 @@ struct AccountLeavingCompositionTests {
     @Test func everyComposersSuggestionsGoWhenTheAccountLeaves() async throws {
         // Arrange
         let open = try await Self.launchWithThread()
+        open.scene.transport.answer(.post, "/_matrix/client/v3/user_directory/search", status: 200, body: #"{"limited":false,"results":[]}"#)
         let window = open.window
         let room = open.rooms[0]
         try await open.showRoomWithRows(room)
