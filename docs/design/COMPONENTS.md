@@ -93,6 +93,17 @@ Identify native system-owned regions separately. Fabric owns the layout around t
 Close a migration when its production callers, code guard and reviewed images are linked and its discrepancies are resolved.
 The app-wide migration is complete when every Fabric-owned path has that record, including loading, empty, failure and editing states where present, and a new feature must use the same boundary.
 
+For a row, subtract the actual accessory widths, gaps and side insets before measuring text.
+Its fitted height must accommodate the top inset, the tallest child at that width and the bottom inset.
+The minimum target height still applies to short content. A divider contributes its thickness once between fitted rows.
+Check the containing viewport at the same time. It must fit that result or expose the component's declared overflow.
+
+Keep the full window with each detail crop. Record the design spacing before measuring the picture.
+Use native line or control bounds for layout and inspect the painted text and edges in the PNG.
+Allow one backing pixel for rounding at a straight painted edge. For a bug with a baseline, keep a matched
+before and after at the same window size, backing scale, content and text size. Record action outcomes or a
+sequence of frames when a static image cannot show what happened.
+
 ## Grouped Settings controls
 
 `FormGroupList` fits the Privacy & Security groups at the Settings measure. Groups start 20 pt after the
