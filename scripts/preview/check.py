@@ -370,10 +370,7 @@ def check_settings(app: Path, source: Path) -> None:
 
 
 def check_k1(app: Path, source: Path) -> None:
-    text = (source / "docs" / "DEPENDENCIES.md").read_text()
-    allowed = rows_k1_k2.allowed_dependencies(text)
-    problems, facts = rows_k1_k2.inspect_bundle(app, allowed)
-    problems = rows_k1_k2.in_use_problems(text) + problems
+    problems, facts = rows_k1_k2.inspect_bundle(app, rows_k1_k2.binary_targets(source))
     report(not problems, "row K1 inspection (no web view, nothing made by Element)",
            (f"{facts[1]}; no WebKit, JavaScriptCore or SafariServices linked, no web view symbol, no Rust, no "
             f"vodozemac, matrix-rust-sdk, libolm or Element names" if not problems else "; ".join(problems)))

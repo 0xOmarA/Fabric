@@ -1,3 +1,0 @@
-# Allowlist of the fixture: two approvals, one listed with another date and one not listed at all.
-Sources/FabricTestDriver/Capture/ScreenRecordingCheck.swift:requestListing  # approved: product owner 2026-11-09, the owner's one-time grant
-Sources/FabricTestDriver/Capture/WindowCapture.swift:capture  # approved: product owner 2026-11-09, the probe shell's window

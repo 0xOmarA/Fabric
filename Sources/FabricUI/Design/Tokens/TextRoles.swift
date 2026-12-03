@@ -1,10 +1,6 @@
 internal import QuartzCore
 
-// Generated from DESIGN.md 2.2 by the W14.16 token generator, then reviewed; `designTokensMatchTheSpecTables` reads
-// the table again and fails on any difference, so edit the spec and this file together.
-
-/// The text roles of DESIGN.md 2.2 (revision 3). The raw value is the role's name in the table, so the token test
-/// finds each row by it.
+/// Named typography roles for UI text.
 nonisolated package enum TextRole: String, CaseIterable, Sendable {
     /// senderName: 15 black, one line, line height 22 ([C40]; [SM29]).
     case senderName

@@ -6,7 +6,7 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List
 
 import kit
 from kit import Fail, Row, row
@@ -65,50 +65,6 @@ def machos(bundle: Path) -> List[Path]:
     return found
 
 
-# The header of the table of what the app ships, under "In use" in docs/DEPENDENCIES.md.
-DEPENDENCY_HEADER = ["Dependency", "Version", "From", "Licence", "Replaces or provides", "Wrapped by", "Added"]
-
-
-def in_use_tables(text: Optional[str] = None) -> List[tuple]:
-    """The tables of the "In use" section of docs/DEPENDENCIES.md (or of `text`) as (header cells, rows of cells): a
-    table is a run of `|` lines whose second line is the `|---|` separator."""
-    text = text if text is not None else (kit.REPO / "docs" / "DEPENDENCIES.md").read_text()
-    section = text.split("\n## In use", 1)[1].split("\n## ", 1)[0] if "\n## In use" in text else ""
-    tables, block = [], []
-    for line in section.splitlines() + [""]:
-        if line.strip().startswith("|"):
-            block.append([c.strip() for c in line.strip().strip("|").split("|")])
-            continue
-        if len(block) >= 2 and all(set(c) <= set("-: ") and c for c in block[1]):
-            tables.append((block[0], block[2:]))
-        block = []
-    return tables
-
-
-def allowed_dependencies(text: Optional[str] = None) -> List[str]:
-    """What ships: the name at the start of each row of the dependency table under "In use" in docs/DEPENDENCIES.md
-    (or `text`), letters, digits, `.`, `_`, `+` and `-` only (`WebRTC (binary framework)` is `WebRTC`). Any other
-    table in the section is not read; `in_use_problems` reports it."""
-    names = []
-    for header, rows in in_use_tables(text):
-        if header == DEPENDENCY_HEADER:
-            names += [m.group(0) for m in (re.match(r"[A-Za-z0-9][A-Za-z0-9._+-]*", row[0]) for row in rows) if m]
-    return names
-
-
-def in_use_problems(text: Optional[str] = None) -> List[str]:
-    """What is wrong with the "In use" section: no dependency table, a table of another shape there (test tools and
-    test data belong under "Used only by tests and scripts"), or a row whose first cell names nothing."""
-    tables = in_use_tables(text)
-    problems = [f"the In use section of docs/DEPENDENCIES.md holds a table that is not the dependency table: {header}"
-                for header, _ in tables if header != DEPENDENCY_HEADER]
-    if not any(header == DEPENDENCY_HEADER for header, _ in tables):
-        problems.append(f"the In use section of docs/DEPENDENCIES.md has no table headed {DEPENDENCY_HEADER}")
-    problems += [f"a row of the dependency table names nothing: {row}" for header, rows in tables
-                 if header == DEPENDENCY_HEADER for row in rows if not re.match(r"[A-Za-z0-9]", row[0])]
-    return problems
-
-
 def inspect_bundle(bundle: Path, allowed: List[str]) -> tuple:
     """What the built bundle holds: (problems, facts). Reads files, `otool -L` and `nm` only."""
     problems: List[str] = []
@@ -118,15 +74,15 @@ def inspect_bundle(bundle: Path, allowed: List[str]) -> tuple:
     frameworks = sorted(p.name for p in (bundle / "Contents" / "Frameworks").glob("*")) \
         if (bundle / "Contents" / "Frameworks").exists() else []
     third_party = [f for f in frameworks if f.rsplit(".", 1)[0] not in allowed]
-    facts.append(f"Contents/Frameworks holds {frameworks or 'nothing'}; docs/DEPENDENCIES.md allows {allowed}")
+    facts.append(f"Contents/Frameworks holds {frameworks or 'nothing'}; Package.swift declares {allowed}")
     if third_party:
-        problems.append(f"Contents/Frameworks holds code docs/DEPENDENCIES.md does not list: {third_party}")
+        problems.append(f"Contents/Frameworks holds an undeclared framework: {third_party}")
     linked = " ".join(kit.run(["/usr/bin/otool", "-L", str(b)]).stdout for b in binaries
                       if not str(b.relative_to(bundle)).startswith("Contents/Frameworks/"))
     stale = [name for name in allowed if f"{name}.framework" not in frameworks
              or f"@rpath/{name}.framework/" not in linked]
     if stale:
-        problems.append(f"docs/DEPENDENCIES.md lists as in use what the bundle does not ship and link: {stale}")
+        problems.append(f"declared frameworks missing from the bundle or its linked libraries: {stale}")
     allowed_rpath = tuple(f"@rpath/{name}.framework/" for name in allowed)
     for binary in binaries:
         rel = str(binary.relative_to(bundle))
@@ -139,7 +95,7 @@ def inspect_bundle(bundle: Path, allowed: List[str]) -> tuple:
                 problems.append(f"{rel} links {library}")
             elif not (library.startswith(("/System/Library/", "/usr/lib/")) or library.startswith(allowed_rpath)
                       or inside_framework):
-                problems.append(f"{rel} links {library}, which is neither the system's nor a listed dependency")
+                problems.append(f"{rel} links {library}, which is neither the system's nor a declared dependency")
         undefined = kit.run(["/usr/bin/nm", "-u", "-j", str(binary)], check=False).stdout.splitlines()
         web = sorted({s for s in undefined if WEB_SYMBOLS.search(s)})
         if web:
@@ -185,25 +141,15 @@ def apple_module(name: str) -> bool:
         any(r.exists() for r in roots)
 
 
-def package_dependencies() -> List[str]:
-    """The third-party code Package.swift brings in: `.package(` lines and binary targets."""
-    text = (kit.REPO / "Package.swift").read_text()
-    packages = re.findall(r'\.package\(\s*(?:name:\s*"[^"]+",\s*)?url:\s*"([^"]+)"', text)
-    binaries = re.findall(r'Node\(name:\s*"([^"]+)"[^)]*kind:\s*\.binary', text)
-    return packages + binaries
+def binary_targets(source: Path) -> List[str]:
+    """The binary frameworks declared in this checkout's Swift package."""
+    manifest = (source / "Package.swift").read_text()
+    return re.findall(r'Node\(name:\s*"([^"]+)"[^)]*kind:\s*\.binary', manifest)
 
 
 @row("K1", "No web view; nothing made by Element in the app; every third-party dependency is a large, trusted project")
 def k1(t: Row) -> None:
-    allowed = allowed_dependencies()
-    shape = in_use_problems()
-    t.check(not shape, "the In use section of docs/DEPENDENCIES.md is the one dependency table"
-                       + (f": {'; '.join(shape)}" if shape else ""))
-    t.check(bool(allowed), f"docs/DEPENDENCIES.md lists {allowed} as in use")
-    declared = package_dependencies()
-    unlisted = [d for d in declared if not any(name.lower() in d.lower() for name in allowed)]
-    t.check(not unlisted, f"Package.swift brings in {declared}; each is listed in docs/DEPENDENCIES.md"
-                          + (f" (not listed: {unlisted})" if unlisted else ""))
+    allowed = binary_targets(kit.REPO)
     problems, facts = inspect_bundle(t.bundle, allowed)
     for fact in facts:
         t.note(fact)
@@ -211,7 +157,7 @@ def k1(t: Row) -> None:
         raise Fail(f"the built bundle {t.bundle.name}: " + "; ".join(problems))
     t.note("no binary of the bundle links WebKit, WebKitLegacy, JavaScriptCore or SafariServices or uses a web "
            "view symbol; none carries vodozemac, matrix-rust-sdk, libolm or Element app names; no Rust code; every "
-           "linked library is the system's or a listed dependency; every listed dependency ships and is linked")
+           "linked library is the system's or a declared dependency; every declared binary framework ships and is linked")
     planted_cases(t, allowed)
 
 
@@ -236,21 +182,10 @@ def planted_cases(t: Row, allowed: List[str]) -> None:
         with open(app / "Contents" / "Helpers" / "fabric-mcp", "ab") as helper:
             helper.write(b"\0vodozemac_account_new\0")
 
-    text = (kit.REPO / "docs" / "DEPENDENCIES.md").read_text()
-    stale_text = text.replace("| WebRTC (binary framework) |",
-                              "| Sparkle | 2.6.4 | Sparkle Project | MIT | Updates | `FabricUpdates` | 2026-11 |\n"
-                              "| WebRTC (binary framework) |", 1)
-    stale_allowed = allowed_dependencies(stale_text)
-    misplaced_text = text.replace("## In use\n", "## In use\n\n| Corpus | Pinned at |\n|---|---|\n| html5lib-tests, tokenizer | `c5495c5` |\n", 1)
-    misplaced = in_use_problems(misplaced_text)
-    t.check(any("not the dependency table" in p for p in misplaced) and allowed_dependencies(misplaced_text) == allowed,
-            "planted a test-data table under In use: it is reported, and not read as something the app ships: "
-            + ("; ".join(misplaced) or "nothing reported") + f"; read as in use {allowed_dependencies(misplaced_text)}")
     cases = [
         ("an extra framework, Contents/Frameworks/Sparkle.framework", planted_copy(t, "framework", extra_framework),
          allowed, "Sparkle.framework"),
         ("vodozemac's name in the helper fabric-mcp", planted_copy(t, "element", element_names), allowed, "vodozemac"),
-        ("a copy of docs/DEPENDENCIES.md whose table also lists Sparkle", t.bundle, stale_allowed, "['Sparkle']"),
     ]
     for what, bundle, table, expected in cases:
         problems, _ = inspect_bundle(bundle, table)

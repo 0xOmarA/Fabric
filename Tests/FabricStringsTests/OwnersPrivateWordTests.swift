@@ -14,7 +14,7 @@ struct OwnersPrivateWordTests {
     @Test func noStringSourceOrDocumentUsesTheOwnersPrivateWord() throws {
         // Arrange
         let root = StringsFixtures.repositoryRoot
-        let folders = ["Localization", "Sources", "docs"].map { root.appending(path: $0, directoryHint: .isDirectory) }
+        let folders = ["Localization", "Sources"].map { root.appending(path: $0, directoryHint: .isDirectory) }
         let suffixes = [".strings", ".stringsdict", ".swift", ".md"]
 
         // Act

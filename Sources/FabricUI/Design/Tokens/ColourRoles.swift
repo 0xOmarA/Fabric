@@ -1,11 +1,6 @@
 internal import QuartzCore
 
-// The values of DESIGN.md 2.6.6 to 2.6.10 (the roles that are not the theme's), generated from the tables by the
-// W14.16 token generator and reviewed; `designTokensMatchTheSpecTables` reads the tables again and fails on any
-// difference.
-
-/// The colour roles of DESIGN.md 2.6 that are the same under every theme: the cards, their text and marks, actions,
-/// status, banners, glass and calls. The raw value is the role's name in the tables.
+/// Colours shared by all themes.
 nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     /// 2.6.6; used by C30; every card: C35, C42, C44, C45, C47, C53, C56, C64, C67, C69
     case cardBackground

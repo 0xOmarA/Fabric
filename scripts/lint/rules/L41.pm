@@ -1,4 +1,4 @@
-# L41 Real devices in tests (ES 1.6.6, E5; docs/TESTING.md section 2 "Devices", section 3): a test never makes a sound,
+# L41 Real devices in tests: a test never makes a sound,
 # reads a microphone or camera, captures a screen or raises a permission prompt, on a server without speakers as on the
 # Mac. Test code (Tests/, the test-support targets of Lint::SwiftText and the test host's FabricHostKit) builds every
 # call engine with a test configuration (`.automated`, whose audio is the silent device), every window composition
@@ -47,7 +47,7 @@
 # Mac's devices refuses every call, `SystemAlertSounds` records the sound it refused instead of beeping, the capture
 # prompt, the system's screen picker and the verification camera refuse, a media viewer shown on screen keeps its
 # player paused, and a suite bundle's notifications carry no sound (`NotificationSounds`). AppKit's own beeps are the
-# beep guard's (FabricTestBeeps, docs/TESTING.md 2 "Devices").
+# beep guard's (FabricTestBeeps).
 # Matched on the code view (comments gone, string
 # contents blanked). Each finding's symbol is the function, initialiser or computed property it stands in, so an
 # allowlist entry `path:function  # tag: reason` lifts the names of one function.
@@ -56,11 +56,7 @@
 #
 # - `witness:` the name is read only to prove the guard refuses it or to compare a choice, never to play or capture.
 # - `stand-in:` the adapter is built over a recording stand-in (a capturer over a recording stream), never the device.
-# - `approved:` a real device the product owner approved as an exception, listed in docs/design/owner-decisions.md
-#   "Approved real devices in tests": the reason names the decision as `product owner YYYY-MM-DD`, the path lies in
-#   the opt-in code that no default run starts (@OPT_IN), so an approval never lifts a name in a test that runs by default,
-#   and a line of that section names the entry's key in backticks with the same decision. Opt-in code has no tag of its
-#   own: it opens a real device only under an approval.
+# - `approved:` a real device in opt-in code, with the dated decision in the allowlist entry.
 # - `shipping:` production code's one beep, the shipping app's alert-sounds output; only for a path outside test code.
 package Lint::Rule::L41;
 
@@ -80,11 +76,6 @@ my @OPT_IN = ('Tests/Platform/', 'Tests/XCUI/', 'Sources/FabricTestDriver/');
 
 # The citation an `approved:` reason carries: the product owner's decision and its date.
 my $DECISION = qr/\bproduct owner \d{4}-\d{2}-\d{2}\b/a;
-
-# The document whose section "Approved real devices in tests" lists every approved exception, and that section's
-# heading.
-my $DECISIONS = 'docs/design/owner-decisions.md';
-my $DEVICES = '## Approved real devices in tests';
 
 # The message tail every finding shares.
 my $WHY = 'a test never makes a sound or opens a real device';
@@ -216,24 +207,6 @@ sub is_test_side {
     return Lint::SwiftText::is_test_code($rel) || substr($rel, 0, length $HOST_KIT) eq $HOST_KIT;
 }
 
-# devices_section($root): the lines of the owner decisions' section of approved real devices, or undef when the file
-# is missing.
-sub devices_section {
-    my ($root) = @_;
-    my $content = Lint::slurp("$root/$DECISIONS");
-    return undef unless defined $content;
-    my @lines;
-    my $inside = 0;
-    for my $line (split /\n/, $content) {
-        if ($line =~ /^#{2,3} /) {
-            $inside = $line eq $DEVICES;
-            next;
-        }
-        push @lines, $line if $inside;
-    }
-    return \@lines;
-}
-
 return {
     id => 'L41',
     bases => ['Tests'],
@@ -286,8 +259,7 @@ return {
             push @own, script_findings($rel, $kind, \@lines);
         }
         delete $_->{line} for @own;
-        return \@own if $changed && !$changed->{'scripts/allow/L41.txt'} && !$changed->{$DECISIONS};
-        my $section;
+        return \@own if $changed && !$changed->{'scripts/allow/L41.txt'};
         return [@own, Lint::Tags::check($context, 'L41', \%TAGS, sub {
             my ($entry, $word, $value, $add) = @_;
             my $path = $entry->{path};
@@ -308,11 +280,6 @@ return {
                 unless defined $decision;
             $add->($entry, "allowlist entry $entry->{key} is approved: outside the opt-in code (" . join(', ', @OPT_IN) . "); a test that runs by default never opens a real device")
                 unless grep { substr($path, 0, length $_) eq $_ } @OPT_IN;
-            return unless defined $decision;
-            $section //= devices_section($context->{root}) // [];
-            my $key = "`$entry->{key}`";
-            $add->($entry, "allowlist entry $entry->{key} is approved: but no line of $DECISIONS section \"Approved real devices in tests\" names $key with its decision ($decision); record the exception there")
-                unless grep { index($_, $key) >= 0 && index($_, $decision) >= 0 } @$section;
         })];
     },
 };

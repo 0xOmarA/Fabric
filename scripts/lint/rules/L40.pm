@@ -45,7 +45,7 @@ my $SCANNED = qr{^Sources/(?:FabricAppRole|FabricUI)/};
 
 # The message tail every finding shares.
 my $WHY = 'show what belongs to an account through its AccountUIScope, which closes it when the account leaves, or list the '
-    . 'function in scripts/allow/L40.txt with why it needs no scope (DESIGN.md 3.19)';
+    . 'function in scripts/allow/L40.txt with why it needs no scope';
 
 # The calls: pattern (its first group locates the finding and names it), and what the call does.
 my @CHECKS = (

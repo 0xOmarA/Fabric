@@ -80,8 +80,7 @@ my $CELL_WHY = 'an outside client (VoiceOver) reaches a control\'s cell, not the
     . '(cellClass) whose cell answers the actions';
 
 # The message tail every finding shares.
-my $WHY = 'a control\'s cell is the element VoiceOver reads, so what is set on the control alone never reaches it '
-    . '(DESIGN.md 3.32.8)';
+my $WHY = 'a control\'s cell is the element VoiceOver reads, so what is set on the control alone never reaches it';
 
 return {
     id => 'L44',

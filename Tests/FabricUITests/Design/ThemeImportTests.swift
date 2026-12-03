@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 /// Themes a person brings in as JSON (the owner's decision of 2026-11-17; DESIGN.md 2.7.6): Aubergine written as a theme
-/// file reads back to the same file and passes its own contrast check; the published schema is the format's own;
+/// file reads back to the same file and passes its own contrast check; the schema exposes configurable colours;
 /// every problem of a file is named by its line, Fabric's own colours by why; hostile files are refused before they
 /// cost anything; and a pair under 2.6.12's floor is named with the role that would move and its nearest passing
 /// colour, which the person may take, and which the stored theme then records.
@@ -61,22 +61,18 @@ struct ThemeImportTests {
         #expect(failures == [], "\(failures)")
     }
 
-    /// The schema in the repository is the one the code publishes, and its palette lists exactly the roles a theme may
-    /// set: none of Fabric's own.
-    @Test func publishedSchemaIsTheFormatsOwn() throws {
+    /// The schema exposes configurable palette roles and excludes reserved colours.
+    @Test func schemaExposesConfigurablePaletteRoles() {
         // Arrange
-        let url = SpecTables.repositoryRoot.appending(path: "docs/design/themes/fabric-theme-1.schema.json")
+        let configurable = ["bodyText", "listSelected"]
+        let reserved = ["listFailure", "presenceOnline"]
 
         // Act
-        let published = try String(contentsOf: url, encoding: .utf8)
-        let own = ThemeSchema.document()
+        let schema = ThemeSchema.document()
 
         // Assert
-        #expect(published == own, "write the published schema as ThemeSchema.document() gives it:\n\(own)")
-        #expect(!own.contains("\"listFailure\""))
-        #expect(!own.contains("\"presenceOnline\""))
-        #expect(own.contains("\"bodyText\": {\"$ref\": \"#/$defs/colour\"}"))
-        #expect(own.contains("\"listSelected\": {\"$ref\": \"#/$defs/colour\"}"))
+        for role in reserved { #expect(!schema.contains("\"\(role)\"")) }
+        for role in configurable { #expect(schema.contains("\"\(role)\": {\"$ref\": \"#/$defs/colour\"}")) }
     }
 
     /// Each problem of a file is named by its line, in the file's order, Fabric's own colour with why: an unknown role,

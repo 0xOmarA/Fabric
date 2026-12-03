@@ -1,4 +1,4 @@
-"""The acceptance runner: runs rows of docs/ACCEPTANCE.md against the real bundle built from this folder.
+"""The acceptance runner: runs the registered checks against the real bundle built from this folder.
 
 Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep] [--hidden] [--when-locked]
                              [--driver auto|outside|in-app] [--compare] [--when-unlocked]
@@ -101,7 +101,6 @@ import expected
 import rowcheck
 
 HERE = Path(__file__).resolve().parent
-TABLE = kit.REPO / "docs" / "ACCEPTANCE.md"
 COMPARE = kit.WORK / "compare"
 # The backend each row of this run used, so only outside runs become the record.
 BACKEND_OF: Dict[str, str] = {}
@@ -148,7 +147,7 @@ def record(results: Dict[str, str]) -> None:
     """Write the outside driver's results beside the other local run artifacts."""
     import json
     import tempfile
-    folder = TABLE.parent.parent / ".build" / "acceptance" / "records"
+    folder = kit.REPO / ".build" / "acceptance" / "records"
     folder.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w", dir=folder, suffix=".json", delete=False) as out:
         json.dump({"date": date.today().isoformat(), "results": results}, out, indent=2)

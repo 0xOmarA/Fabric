@@ -1,18 +1,15 @@
-# Allowlist of lint L41 (real devices in tests; docs/TESTING.md section 2 "Devices" and section 3). One entry per line,
-# `path[:function]  # tag: reason`. The tag is `witness:` for a name read only to prove the guard refuses it,
-# `stand-in:` for an adapter built over a recording stand-in, `approved:` for a real device the product owner
-# approved as an exception, in opt-in code only, naming the decision (`product owner YYYY-MM-DD`) and listed with that
-# decision in docs/TESTING.md section 2 "Devices", `shipping:` for production code's one beep, or `preflighted:` for a
-# script's capture that runs only after CGPreflightScreenCaptureAccess said yes, which never prompts. Every other test is
-# silent.
+# Real-device exceptions use path[:function] and one tagged reason.
+# witness: observes the guard; stand-in: uses a fake; approved: names a dated
+# product-owner decision in opt-in code; shipping: emits the application's alert;
+# preflighted: checks the screen-capture grant before capturing.
 Sources/FabricAppRole/Window/AlertSounds.swift:init  # shipping: SystemAlertSounds' output, the alert-sounds part of the shipping app, behind SystemDeviceGate
-Sources/FabricTestDriver/Accessibility/AccessibilityTrustCheck.swift:requestListing  # approved: product owner 2026-11-09 (with DESIGN.md 4.4's grants of 2026-10-28): the driver asks macOS for Accessibility only when the owner runs its one-time setup command; no script or test starts it
-Sources/FabricTestDriver/Capture/ScreenRecordingCheck.swift:requestListing  # approved: product owner 2026-11-09 (with DESIGN.md 4.4's grant of 2026-10-28): the driver asks macOS for Screen Recording only when the owner runs its one-time setup command, `open ... --args --request-screen-recording`; no script or test starts it
-Sources/FabricTestDriver/Capture/WindowCapture.swift:capturable  # approved: product owner 2026-11-09 (with DESIGN.md 4.4's grant of 2026-10-28): GlassScreenCheck captures the probe shell's window alone, a window of the scratch bundle app.fabric.mac.platformtest and never the screen or another application, only in `scripts/test.sh platform --opt-in`
-Sources/FabricTestDriver/Capture/WindowCapture.swift:capture  # approved: product owner 2026-11-09 (with DESIGN.md 4.4's grant of 2026-10-28): GlassScreenCheck's capture through ScreenCaptureKit, only in `scripts/test.sh platform --opt-in`, refused before anything is listed without the grant
-Sources/FabricTestDriver/Capture/WindowCapture.swift:listWindows  # approved: product owner 2026-11-09 (with DESIGN.md 4.4's grant of 2026-10-28): GlassScreenCheck lists windows to find the probe shell's, only in `scripts/test.sh platform --opt-in`, and only with the grant
-Sources/FabricTestDriver/Commands/CommandExecutor.swift:perform  # approved: product owner 2026-11-09 (with DESIGN.md 4.4's grant of 2026-10-28): the driver's capture command, which only GlassScreenCheck sends, in `scripts/test.sh platform --opt-in`
-Sources/FabricTestDriver/Launch/DriverProcess.swift:run  # approved: product owner 2026-11-09 (with DESIGN.md 4.4's grants of 2026-10-28): the driver's two one-time requests start only from the owner's setup commands, whose options no script or test passes (PermissionRequestOptionTests)
+Sources/FabricTestDriver/Accessibility/AccessibilityTrustCheck.swift:requestListing  # approved: product owner 2026-11-09: the driver asks macOS for Accessibility only when the owner runs its one-time setup command; no script or test starts it
+Sources/FabricTestDriver/Capture/ScreenRecordingCheck.swift:requestListing  # approved: product owner 2026-11-09: the driver asks macOS for Screen Recording only when the owner runs its one-time setup command, `open ... --args --request-screen-recording`; no script or test starts it
+Sources/FabricTestDriver/Capture/WindowCapture.swift:capturable  # approved: product owner 2026-11-09: GlassScreenCheck captures the probe shell's window alone, a window of the scratch bundle app.fabric.mac.platformtest and never the screen or another application, only in `scripts/test.sh platform --opt-in`
+Sources/FabricTestDriver/Capture/WindowCapture.swift:capture  # approved: product owner 2026-11-09: GlassScreenCheck's capture through ScreenCaptureKit, only in `scripts/test.sh platform --opt-in`, refused before anything is listed without the grant
+Sources/FabricTestDriver/Capture/WindowCapture.swift:listWindows  # approved: product owner 2026-11-09: GlassScreenCheck lists windows to find the probe shell's, only in `scripts/test.sh platform --opt-in`, and only with the grant
+Sources/FabricTestDriver/Commands/CommandExecutor.swift:perform  # approved: product owner 2026-11-09: the driver's capture command, which only GlassScreenCheck sends, in `scripts/test.sh platform --opt-in`
+Sources/FabricTestDriver/Launch/DriverProcess.swift:run  # approved: product owner 2026-11-09: the driver's two one-time requests start only from the owner's setup commands, whose options no script or test passes (PermissionRequestOptionTests)
 Tests/FabricAppRoleTests/Launch/AppLaunchOptionsTests.swift:suiteBundleUsesSilentDevicesAndTheShippingAppTheMacs  # witness: compares the production options' devices with what a bundle without the suite key reads; nothing plays
 Tests/FabricAppRoleTests/Window/AlertSoundsTests.swift:productionCompositionTakesTheRealSoundsAndCaptureParts  # witness: builds the production parts for the shipping app's devices to prove they take the real sounds and capture parts, which stand refused in a test process; nothing plays or opens
 Tests/FabricAppRoleTests/Window/AlertSoundsTests.swift:productionDevicesGiveGatedAlertSoundsInATestProcess  # witness: reads the production options' alert sounds to prove they stand refused in a test process; nothing plays

@@ -15,7 +15,7 @@ struct CriticPacketTests {
     /// A packet for the window surface lists its renders and the mapped captures in the mapping's order (light first,
     /// then dark, then structure only), each with its mode, and the never-imitated ones, by their paths in the library;
     /// no file the packet builder wrote, and no file anywhere in the render run, holds a capture's bytes; a library inside
-    /// the tracked tree (`docs/`) and one inside the render run are refused before anything is written.
+    /// the tracked tree (`Sources/`) and one inside the render run are refused before anything is written.
     @Test func criticPacketNeverIncludesReferencesInTheRepository() throws {
         // Arrange
         let library = try TestScratch.newFolder(named: "design-refs-slack")
@@ -28,7 +28,7 @@ struct CriticPacketTests {
         let request = CriticPacketRequest(
             surface: "s3", subjects: ["s3"], specSections: ["DESIGN.md 3.3"], run: run, references: ReferenceLibrary.open(library), repository: repository,
             findings: [])
-        let tracked = repository.appending(path: "docs/design", directoryHint: .isDirectory)
+        let tracked = repository.appending(path: "Sources", directoryHint: .isDirectory)
         let inside = CriticPacketRequest(
             surface: "s3", subjects: ["s3"], specSections: [], run: run, references: ReferenceLibrary.open(tracked), repository: repository, findings: [])
         let inRun = CriticPacketRequest(

@@ -45,9 +45,9 @@ struct LintReferenceLeakRuleTests {
         // Assert
         #expect(
             result.standardOutput == """
-                L39 .build/design-refs/slack/note.txt:1: a tracked file under .build/design-refs/; reference captures stay outside git (DESIGN.md principle 19)
-                L39 docs/screens/002-named.png:1: carries the file name of a reference capture listed in a .build/design-refs index.json (DESIGN.md principle 19)
-                L39 docs/screens/renamed.png:1: a copy of a reference capture in .build/design-refs/; never track one (DESIGN.md principle 19)
+                L39 .build/design-refs/slack/note.txt:1: a tracked file under .build/design-refs/; reference captures stay outside git
+                L39 docs/screens/002-named.png:1: carries the file name of a reference capture listed in a .build/design-refs index.json
+                L39 docs/screens/renamed.png:1: a copy of a reference capture in .build/design-refs/; never track one
 
                 """)
         #expect(result.status == 1)

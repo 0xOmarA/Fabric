@@ -134,11 +134,11 @@ return {
             (my $name = $path) =~ s{.*/}{};
             my $why;
             if (index($path, "$REFERENCES/") == 0) {
-                $why = "a tracked file under $REFERENCES/; reference captures stay outside git (DESIGN.md principle 19)";
+                $why = "a tracked file under $REFERENCES/; reference captures stay outside git";
             } elsif ($job->{hashes}{ $file->{hash} }) {
-                $why = "a copy of a reference capture in $REFERENCES/; never track one (DESIGN.md principle 19)";
+                $why = "a copy of a reference capture in $REFERENCES/; never track one";
             } elsif ($job->{names}{$name}) {
-                $why = "carries the file name of a reference capture listed in a $REFERENCES index.json (DESIGN.md principle 19)";
+                $why = "carries the file name of a reference capture listed in a $REFERENCES index.json";
             }
             push @findings, { text => Lint::finding('L39', $path, 1, $why) } if defined $why;
         }

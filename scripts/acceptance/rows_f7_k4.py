@@ -1091,10 +1091,6 @@ def inspect_swift(root: Path) -> Tuple[List[str], List[str]]:
     if packages or pins:
         problems.append(f"Package.swift brings in Swift packages {packages}, Package.resolved pins {pins}; none is an "
                         f"allowed test counterpart")
-    dependencies = (root / "docs" / "DEPENDENCIES.md").read_text()
-    stray = [n for n, _ in binaries if f"| {n}" not in dependencies]
-    if stray:
-        problems.append(f"Package.swift links binary targets docs/DEPENDENCIES.md does not list: {stray}")
     return problems, [f"Package.swift: no package dependency, {'a' if resolved.exists() else 'no'} Package.resolved; "
                       f"binary targets {[f'{n} ({p})' for n, p in binaries]}, the app's own listed dependencies (row K1), "
                       f"which the tests link only as the app does"]

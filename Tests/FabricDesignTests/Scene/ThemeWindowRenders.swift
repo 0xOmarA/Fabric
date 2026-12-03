@@ -29,8 +29,8 @@ struct ThemeWindowRenders {
 }
 
 /// A theme brought in through Settings › Appearance in the composed app (DESIGN.md 2.7.6): the main window with Design
-/// Review open, rendered under Aubergine and under the made-up example theme Harbour (`docs/design/themes/
-/// harbour.example.json`) in light and dark, and under Increase Contrast. The suite opts in to the process-wide
+/// Review open, rendered under Aubergine and under the made-up example theme Harbour (`Tests/FabricDesignTests/Fixtures/
+/// harbour.json`) in light and dark, and under Increase Contrast. The suite opts in to the process-wide
 /// running theme so it exercises live redraw, so it runs only in the child `ThemeWindowRenders` starts and does
 /// nothing in an ordinary run. Ordinary design scenes keep their own theme store when they launch.
 @MainActor
@@ -43,10 +43,10 @@ struct ThemeWindowRendersChild {
         }
     }
 
-    /// The bytes of the made-up example theme `name` (`docs/design/themes/<name>.example.json`).
+    /// The bytes of the made-up example theme `name` (`Tests/FabricDesignTests/Fixtures/<name>.json`).
     static func example(_ name: String) throws -> [UInt8] {
         let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return [UInt8](try Data(contentsOf: root.appending(path: "docs/design/themes/\(name).example.json")))
+        return [UInt8](try Data(contentsOf: root.appending(path: "Tests/FabricDesignTests/Fixtures/\(name).json")))
     }
 
     /// The whole main window with Design Review open under two made-up themes, Harbour (the frame and the list) and
@@ -73,7 +73,7 @@ struct ThemeWindowRendersChild {
             for (name, file) in files {
                 before[name] = try await Self.render("whole-before-\(name)", .light, in: scene, into: folder)
                 await scene.operate("scene.importTheme") {
-                    controller.themes.model.review(file, file: "\(name).example.json")
+                    controller.themes.model.review(file, file: "\(name).json")
                 }
                 await scene.rest()
                 try #require(controller.themes.model.chosenListing?.theme.name.lowercased() == name, "\(name) was not kept and chosen")
@@ -147,7 +147,7 @@ struct ThemeWindowRendersChild {
             let aubergine = try await Self.renderStates("aubergine", in: scene, into: folder)
             let before = Self.state(of: [main, settings], in: scene)
             await scene.operate("scene.importTheme") {
-                controller.themes.model.review(file, file: "harbour.example.json")
+                controller.themes.model.review(file, file: "harbour.json")
             }
             await scene.rest()
             let chosen = controller.themes.model.chosenListing?.theme.name

@@ -13,7 +13,7 @@ struct ReferenceMeasurementTests {
     /// checked against the Fabric column alone. Each CR row the drift limits cover lies inside them.
     @Test @MainActor func tokensMatchReferenceMeasurements() throws {
         // Arrange
-        let data = try Data(contentsOf: SpecTables.repositoryRoot.appending(path: "Tests/FabricDesignTests/Fixtures/ReferenceMeasurements.json"))
+        let data = try Data(contentsOf: UITestRepository.root.appending(path: "Tests/FabricDesignTests/Fixtures/ReferenceMeasurements.json"))
         let table = try ReferenceMeasurements.decode(from: data)
         let limits = FabricTheme.aubergine.driftLimits
 

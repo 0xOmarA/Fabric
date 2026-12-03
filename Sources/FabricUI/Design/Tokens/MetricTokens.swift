@@ -1,12 +1,7 @@
 internal import FabricComponents
 package import QuartzCore
 
-// The tokens of DESIGN.md 2.3 to 2.5, generated from the tables by the W14.16 token generator and reviewed;
-// `designTokensMatchTheSpecTables` reads the tables again and fails on any difference.
-
-/// The spacing, radius and size tokens of DESIGN.md 2.3 to 2.5. The raw value is the token's name in the tables (a
-/// row such as `runTop` / `runBottom` is two tokens). `numbers` holds the values in the order the table writes them,
-/// so the token test compares them with the cell; `FabricMetric` gives each use its typed value from them.
+/// Spacing, radii and sizes used by FabricMetric.
 nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     /// 2.3: general spacing on the 4 pt grid
     case space2

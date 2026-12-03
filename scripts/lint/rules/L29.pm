@@ -38,16 +38,16 @@ return {
         my $phase = $rel =~ m{^Sources/FabricUI/} ? 0 : 1;
         my @findings;
         push @findings, map { { phase => $phase, text => Lint::finding('L29', $rel, $_,
-            'literal colour outside Sources/FabricUI/Design/; use a FabricColor role (DESIGN.md 2.6)') } } Lint::hits($file->nostr, $COLOUR);
+            'literal colour outside Sources/FabricUI/Design/; use a FabricColor role') } } Lint::hits($file->nostr, $COLOUR);
         push @findings, map { { phase => $phase, text => Lint::finding('L29', $rel, $_,
-            'literal font size outside Sources/FabricUI/Design/; use a FabricFont role (DESIGN.md 2.2)') } } Lint::hits($file->nostr, $FONT);
+            'literal font size outside Sources/FabricUI/Design/; use a FabricFont role') } } Lint::hits($file->nostr, $FONT);
         push @findings, map { { phase => $phase, text => Lint::finding('L29', $rel, $_,
-            'literal SF Symbol name outside Sources/FabricUI/Design/; use a FabricSymbol role (DESIGN.md 2.8)') } } Lint::hits($file->code, $SYMBOL);
+            'literal SF Symbol name outside Sources/FabricUI/Design/; use a FabricSymbol role') } } Lint::hits($file->code, $SYMBOL);
         push @findings, map { { phase => $phase, text => Lint::finding('L29', $rel, $_,
-            'NSVisualEffectView or SwiftUI Material outside Sources/FabricUI/Design/; the frost is drawn by ListWashView and glass is NSGlassEffectView (DESIGN.md 2.9.5)') } } Lint::hits($file->nostr, $MATERIAL);
+            'NSVisualEffectView or SwiftUI Material outside Sources/FabricUI/Design/; the frost is drawn by ListWashView and glass is NSGlassEffectView') } } Lint::hits($file->nostr, $MATERIAL);
         if (Lint::hits($file->nostr, $GLASS)) {
             push @findings, map { { phase => $phase, text => Lint::finding('L29', $rel, $_,
-                'a tint set on glass; tint comes only from tintProminence and bezelColor on 2.9.2\'s controls (DESIGN.md 2.9.7 rule 5)') } } Lint::hits($file->nostr, $TINT);
+                'a tint set on glass; tint comes only from tintProminence and bezelColor on supported controls') } } Lint::hits($file->nostr, $TINT);
         }
         return (\@findings);
     },

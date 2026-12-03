@@ -1,7 +1,7 @@
 """R11T: a theme brought in as a file (DESIGN.md 2.7.6, 3.24.9), in the real window.
 
 With a conversation open, Settings › Appearance › Import Theme… brings in the made-up example theme Harbour
-(`docs/design/themes/harbour.example.json`, answered by the row's chooser folder, so no panel shows). Then, without a
+(`Tests/FabricDesignTests/Fixtures/harbour.json`, answered by the row's chooser folder, so no panel shows). Then, without a
 relaunch: Appearance's Theme pop-up reads Harbour; the main window is the same window at the same frame, still showing
 the conversation; and the rail's chosen tab tile draws Harbour's `railTileSelected` (read in the app from its layer,
 never from the screen), where it drew Aubergine's white before. After a quit and a relaunch, before anything is
@@ -24,7 +24,7 @@ import rows_owner_1116 as owner
 import steps
 from kit import Fail, Row, row
 
-HARBOUR = Path(__file__).resolve().parents[2] / "docs/design/themes/harbour.example.json"
+HARBOUR = Path(__file__).resolve().parents[2] / "Tests/FabricDesignTests/Fixtures/harbour.json"
 # Harbour's `railTileSelected`: #9ECBEA at 30 % in light and 25 % in dark.
 HARBOUR_FILL = (0x9E / 255, 0xCB / 255, 0xEA / 255)
 HARBOUR_ALPHAS = (0x4D / 255, 0x40 / 255)

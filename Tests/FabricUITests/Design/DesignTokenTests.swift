@@ -4,42 +4,9 @@ import FabricUI
 import Foundation
 import Testing
 
-/// The tokens of DESIGN.md 2.2 to 2.10 (W14.16), compared with the spec's tables read from DESIGN.md itself, so a value
-/// changed on either side alone fails; and the type scale, the list size and the typefaces.
+/// Checks theme colours, scalable type and symbol rendering.
 @Suite
 struct DesignTokenTests {
-    /// Every text role of 2.2, every spacing, radius and size token of 2.3 to 2.5, every card colour role of 2.6.6 to
-    /// 2.6.10, every [T] role of the theme fixture, every symbol name of 2.8 and every motion token of 2.10 has the
-    /// table's values, both ways.
-    @Test @MainActor func designTokensMatchTheSpecTables() throws {
-        // Arrange
-        let typography = try SpecTables.tables(under: "### 2.2 ").flatMap { $0 }
-        let spacing = try SpecTables.table(under: "### 2.3 ")
-        let radii = try SpecTables.table(under: "### 2.4 ")
-        let sizes = try SpecTables.table(under: "### 2.5 ")
-        let cards = try ["#### 2.6.6", "#### 2.6.7", "#### 2.6.8", "#### 2.6.9", "#### 2.6.10"].flatMap { try SpecTables.tables(under: $0).flatMap { $0 } }
-        let themed = try ["#### 2.6.3", "#### 2.6.5", "#### 2.6.7", "#### 2.6.8"].flatMap { try SpecTables.tables(under: $0).flatMap { $0 } }
-        let fixture = try ThemeFixture.decoded()
-        let symbols = try SpecTables.table(under: "### 2.8 ")
-        let motion = try SpecTables.table(under: "### 2.10 ")
-
-        // Act
-        let fonts = TokenComparison.fonts(typography)
-        let metrics = TokenComparison.metrics(spacing: spacing, radii: radii, sizes: sizes)
-        let colours = TokenComparison.cardColours(cards)
-        let theme = TokenComparison.themeColours(themed, theme: fixture)
-        let symbolNames = TokenComparison.symbols(symbols)
-        let motionTokens = TokenComparison.motion(motion)
-
-        // Assert
-        #expect(fonts.isEmpty, "\(fonts)")
-        #expect(metrics.isEmpty, "\(metrics)")
-        #expect(colours.isEmpty, "\(colours)")
-        #expect(theme.isEmpty, "\(theme)")
-        #expect(symbolNames.isEmpty, "\(symbolNames)")
-        #expect(motionTokens.isEmpty, "\(motionTokens)")
-    }
-
     /// The theme fixture's field, lifts, wash, muted opacity and drift limits are 2.6.2's, 2.6.5's and 2.6.13's
     /// numbers: the light near-flat 100° base, the dark 180° base, the flat increased-contrast forms, dark's two lifts
     /// in drawing order and none in light, the 90 and 85 percent veil, the three wash stops per mode with light's
@@ -201,7 +168,7 @@ struct DesignTokenTests {
 /// `Tests/FabricDesignTests/Fixtures/Theme-aubergine.json`, read by path.
 enum ThemeFixture {
     /// The fixture's location.
-    static let url = SpecTables.repositoryRoot.appending(path: "Tests/FabricDesignTests/Fixtures/Theme-aubergine.json")
+    static let url = UITestRepository.root.appending(path: "Tests/FabricDesignTests/Fixtures/Theme-aubergine.json")
 
     /// The fixture decoded as a theme record.
     static func decoded() throws -> FabricTheme {

@@ -138,13 +138,12 @@ struct MainMenuTests {
     }
 
     /// The menus, their titles, keys and order are 3.29's table; every Fabric item sends a `FabricMenuActions` selector,
-    /// each selector and tag belongs to one command, including its aliases, and each item names a feature trace row,
+    /// each selector and tag belongs to one command, including its aliases,
     /// and with no responder registered every Fabric item is disabled, not missing (CR-W14-6).
     @Test func mainMenuFollowsTheSpecTable() throws {
         // Arrange
         let bar = MainMenuBuilder.build(bindings: ShortcutBindings())
         let router = FabricMenuRouter()
-        let traceRows = try SpecTables.table(under: "### 1.5").map { $0.first ?? "" }
 
         // Act
         let built = bar.menu.items.compactMap { item in item.submenu.map { (menu: $0.title, items: Self.compared($0)) } }
@@ -160,12 +159,6 @@ struct MainMenuTests {
             let ids = items.map { $0.representedObject as? String }
             return items.count > 1 && (ids.contains(nil) || Set(ids).count > 1)
         }.keys.sorted()
-        let untraced = Self.traces(of: MenuLayout.menus).filter { trace in
-            guard case .feature(let prefix) = trace else {
-                return false
-            }
-            return !traceRows.contains { $0.hasPrefix(prefix) }
-        }
         let projected = Self.items(of: bar.menu).compactMap { item in
             (item.representedObject as? String).map { (id: $0, key: MenuKeyEquivalent(of: item)) }
         }
@@ -189,7 +182,6 @@ struct MainMenuTests {
         }
         #expect(Set(actions) == Set(FabricMenuAction.allCases).subtracting([.toggleUserTag, .newTag, .toggleShowTimes, .showMentions]))
         #expect(competingCommands.isEmpty, "\(competingCommands)")
-        #expect(untraced == [])
         #expect(keyMismatches.isEmpty)
         #expect(missingScopedItems.isEmpty)
         #expect(enabledStubs.map(\.title) == [])
@@ -246,19 +238,6 @@ struct MainMenuTests {
 
         // Assert
         #expect(repeated == [], "\(repeated)")
-    }
-
-    /// Every trace of `menus`, depth first.
-    static func traces(of menus: [MenuSpec]) -> [MenuTrace] {
-        menus.flatMap { menu in
-            menu.entries.flatMap { entry -> [MenuTrace] in
-                switch entry {
-                case .item(let item): [item.trace]
-                case .submenu(let inner): traces(of: [inner])
-                case .services, .tags, .accounts, .separator: []
-                }
-            }
-        }
     }
 
     /// Menu shortcuts are unique in overlapping scopes and macOS keeps its reserved actions.

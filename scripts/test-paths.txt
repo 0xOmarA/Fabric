@@ -9,7 +9,6 @@ scripts/test-paths.txt everything
 Sources/*/Generated/L10n.generated.swift targets FabricStringsTests
 Localization/** targets FabricStringsTests
 scripts/gen-strings.rb targets FabricStringsTests
-docs/** inventory
 scripts/allow/** inventory
 scripts/*.txt inventory
 scripts/suite-launch-arguments inventory

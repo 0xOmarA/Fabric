@@ -1,7 +1,3 @@
-// The Aubergine theme, written from DESIGN.md 2.6's [T] values, 2.6.2's field and 2.6.13's limits (owner decision 22).
-// `designTokensMatchTheSpecTables` checks the fixture against the tables and `themeRecordMatchesItsFixture` checks
-// this constant against the fixture, so a value changed here alone fails.
-
 /// Shortens the four-value rows below.
 private typealias Four = AppearanceValues<ThemeColour?>
 

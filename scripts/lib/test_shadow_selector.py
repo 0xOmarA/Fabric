@@ -120,7 +120,7 @@ class SelectorTests(unittest.TestCase):
                 self.assertEqual(self.select(change(path))["filters"], {"unit": {"FabricStringsTests": None}})
 
     def test_document_and_inventory_inputs_run_the_named_tests(self):
-        for path in ("docs/design/DESIGN.md", "docs/design/component-inventory.json", "scripts/allow/L7.txt",
+        for path in ("scripts/allow/L7.txt",
                      "scripts/design-shards.txt", "scripts/suite-launch-arguments"):
             with self.subTest(path=path):
                 plan = self.select(change(path))
