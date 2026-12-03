@@ -1,6 +1,6 @@
 package import SwiftUI
 
-/// An inline Settings identity keeps its avatar, name and optional Matrix ID on one reading line.
+/// An inline Settings identity keeps the portrait beside the name and canonical address.
 package struct SettingsInlineIdentity<Portrait: View, Name: View, ID: View>: View {
     /// The decorative person picture.
     private let portrait: Portrait
@@ -21,10 +21,13 @@ package struct SettingsInlineIdentity<Portrait: View, Name: View, ID: View>: Vie
 
     /// VoiceOver reads the visible identity once.
     package var body: some View {
-        HStack(spacing: Self.gap) {
+        HStack(alignment: .top, spacing: Self.gap) {
             portrait.accessibilityHidden(true)
-            name
-            id
+            VStack(alignment: .leading, spacing: ProfileIdentityLines.compactLabelGap) {
+                name
+                id.textSelection(.enabled)
+            }
+            .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
     }

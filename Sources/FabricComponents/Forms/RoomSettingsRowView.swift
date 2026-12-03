@@ -75,7 +75,7 @@ package final class RoomSettingsRowView: NSView {
             setAccessibilityRole(.group)
             setAccessibilityLabel(summary)
         case .pair(let title, let value, let summary, let help):
-            AppKitSettingsValueLayout.install(in: self, title: title, trailing: value, inset: metrics.inset)
+            AppKitSettingsValueLayout.install(in: self, title: title, trailing: value)
             Self.hideDuplicatedText(title)
             Self.hideDuplicatedText(value)
             setAccessibilityElement(true)
@@ -83,7 +83,7 @@ package final class RoomSettingsRowView: NSView {
             setAccessibilityLabel(summary)
             toolTip = help
         case .heading(let title, let action):
-            AppKitSettingsValueLayout.install(in: self, title: title, trailing: action, inset: metrics.inset)
+            AppKitSettingsValueLayout.install(in: self, title: title, trailing: action)
         case .toggle(let title, let sentence, let checkbox, let markInset, let sentenceIndent, let capCentre):
             installToggle(title: title, sentence: sentence, checkbox: checkbox, markInset: markInset, sentenceIndent: sentenceIndent, capCentre: capCentre)
         case .action(let button, let glyph):

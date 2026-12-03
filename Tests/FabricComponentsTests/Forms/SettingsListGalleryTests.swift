@@ -18,7 +18,7 @@ struct SettingsListGalleryTests {
             FormReadingText("There are no saved entries.", font: font, lineHeight: 22, ink: ink)
         }
         let card = SettingsListCard(
-            rows: empty ? [] : ["First entry", "Second entry"], dividerInset: 12, radius: 12,
+            rows: empty ? [] : ["First entry", "Second entry"], radius: 12,
             colours: (fill, edge), placeholder: placeholder
         ) { title in
             FormReadingText(title, font: font, lineHeight: 22, ink: ink)

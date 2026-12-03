@@ -318,27 +318,20 @@ package struct PrefsListCard<Row: View>: View {
     let add: PrefsButton?
     /// One row's view.
     let row: (String) -> Row
-    /// Where the hairline between rows starts, from the card's leading edge: at the rows' text.
-    let dividerInset: CGFloat
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
-    /// A list card; `dividerInset` puts the hairline between rows under the rows' text when they lead with a tile
-    /// (the Devices card's 28 pt tile and 10 pt gap: 50 pt), as Slack's lists start it at the text.
+    /// Supplies row identities, their content and their actions.
     package init(
-        rows: [String], empty: String, removal: PrefsRowRemoval? = nil, add: PrefsButton? = nil, dividerInset: CGFloat = Self.rowInset,
+        rows: [String], empty: String, removal: PrefsRowRemoval? = nil, add: PrefsButton? = nil,
         @ViewBuilder row: @escaping (String) -> Row
     ) {
         self.rows = rows
         self.empty = empty
         self.removal = removal
         self.add = add
-        self.dividerInset = dividerInset
         self.row = row
     }
-
-    /// The rows' leading inset in the card.
-    package static var rowInset: CGFloat { SettingsListCardMetrics.rowInset }
 
     /// The remove button's target side (C69).
     package static var removeTarget: CGFloat { SettingsListCardMetrics.removeTarget }
@@ -365,7 +358,7 @@ package struct PrefsListCard<Row: View>: View {
     /// The bordered list.
     private var card: some View {
         SettingsListCard(
-            rows: rows, dividerInset: dividerInset, radius: FabricMetric[.bannerRadius],
+            rows: rows, radius: FabricMetric[.bannerRadius],
             colours: (colour(.cardBackground), colour(.hairline)), placeholder: PrefsEmptyWell(empty),
             row: row, remove: removal.map { removal in { title in removeButton(for: title, removal: removal) } })
     }

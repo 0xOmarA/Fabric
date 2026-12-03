@@ -1,22 +1,24 @@
 """Check what the actual account's Preferences shows and accepts through its native controls."""
 import json
+from collections import Counter
 
 import backends
 import kit
 import matrix
 import steps
 from rows_activity_inbox import capture
+from rows_k7 import Picture
 from rows_k19_shortcut_settings import RECORDING, SEARCH
 
 
-def settings(t, section, blocked=(), env=None):
+def settings(t, section, blocked=(), env=None, arguments=None):
     server = t.server()
     alice = server.register("alice")
     alice.create_room("Garden")
     if blocked:
         alice.call("PUT", f"/_matrix/client/v3/user/{matrix.quote(alice.user_id)}/account_data/m.ignored_user_list",
                    {"ignored_users": {user: {} for user in blocked}})
-    app = t.launch(agent=False, attention="attended", extra_env=env)
+    app = t.launch(agent=False, attention="attended", extra_env=env, arguments=arguments)
     steps.sign_in(t, app, server, alice)
     steps.wait_listed(t, app, "Garden")
     app.menu("Fabric/Settings…")
@@ -61,12 +63,54 @@ def previews(t):
 @kit.row("UX66", "The narrow privacy pane preserves both full blocked addresses", unlocked=True)
 def blocked(t):
     users = [f"@a.very.long.similar.address.with.a.shared.local.part:{side}.example" for side in ("east", "west")]
-    app = settings(t, "Privacy & security", users)
-    app.resize(500, 650)
-    for user in users:
-        control = app.wait_for(f"unblock targets {user}", 12, role="AXButton", label=user)
-        app.ax("focus", f"path={control['path']}")
-    capture(app, "blocked-addresses-narrow")
+    app = settings(t, "Privacy & security", users, arguments=["-AppleInterfaceStyle", "Dark"])
+    for theme in ("dark", "light"):
+        if theme == "light":
+            app.quit()
+            app = t.launch(agent=False, attention="attended", arguments=["-NSRequiresAquaSystemAppearance", "YES"])
+            steps.wait_listed(t, app, "Garden")
+            app.menu("Fabric/Settings…")
+            steps.select_settings_row(t, app, "Privacy & security")
+        for layout, width in (("narrow", 500), ("minimum", 472), ("wide", 1050)):
+            app.resize(width, 650)
+            for user in users:
+                control = app.wait_for(f"unblock targets {user}", 12, role="AXButton", label=user)
+                app.ax("focus", f"path={control['path']}")
+            nodes = app.tree(32)
+            identities = [n["frame"] for n in nodes if kit.name_of(n) in users]
+            t.check(len(identities) == 2, f"{theme} {layout}: each address is fully exposed")
+            top, bottom = sorted(identities, key=lambda frame: frame[1])
+            gap = bottom[1] - top[1] - top[3]
+            t.check(gap >= 9, f"{theme} {layout}: {gap:g} pt between identities fits both insets and the divider")
+            name = "blocked-addresses-narrow" if (theme, layout) == ("dark", "narrow") else f"blocked-{theme}-{layout}"
+            window = next(n["frame"] for n in nodes if n["role"] == "AXWindow")
+            picture = Picture(capture(app, name, measure=True), window)
+            check_blocked_edges(t, picture, window, top, bottom)
+    first, second = users
+    control = app.wait_for("first identity's action", 12, role="AXButton", label=first)
+    app.press(f"path={control['path']}")
+    t.wait("only the first blocked person disappears",
+           lambda: not app.find(role="AXButton", label=first, quick=True) and app.find(role="AXButton", label=second, quick=True), 12)
+    capture(app, "blocked-one-remaining")
+    control = app.wait_for("remaining identity's action", 12, role="AXButton", label=second)
+    app.press(f"path={control['path']}")
+    app.wait_for("the blocked list switches to its empty content", 12, label="You haven't blocked anyone yet.")
+    capture(app, "blocked-list-empty")
+
+
+def check_blocked_edges(t, picture, window, top, bottom):
+    """Read the four clearances independently from the painted card and its two accessible identities."""
+    x = round((top[0] + top[2] / 2 - window[0]) * picture.scale)
+    for frame, label in ((top, "first"), (bottom, "second")):
+        for coordinate, direction, side in ((frame[1], -1, "above"), (frame[1] + frame[3], 1, "below")):
+            edge = round((coordinate - window[1]) * picture.scale)
+            first = edge - 1 if direction == -1 else edge
+            strip = [picture.pixel(x, first + direction * distance) for distance in range(round(9 * picture.scale))]
+            fill = Counter(strip).most_common(1)[0][0]
+            pixels = next((i for i, colour in enumerate(strip) if colour != fill), None)
+            t.check(pixels is not None, f"the card paints an edge {side} the {label} identity")
+            clearance = pixels / picture.scale
+            t.check(abs(clearance - 4) <= 1 / picture.scale, f"{clearance:g} pt of clear surface {side} the {label} identity")
 
 
 def update_preferences(t, mode):
