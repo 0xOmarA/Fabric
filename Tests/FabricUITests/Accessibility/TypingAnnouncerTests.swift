@@ -17,13 +17,16 @@ struct TypingAnnouncerTests {
     static let both = "Ava and Ben are typing…"
 
     @Test func aNewSessionAfterSilenceAnnouncesTheSamePersonOnce() async {
+        // Arrange
         let fixture = TypingFixture()
+        // Act
         fixture.announcer.typingChanged(Self.ava, from: fixture.source)
         fixture.announcer.typingChanged(nil, from: fixture.source)
         await fixture.time.advance(by: .seconds(60))
         fixture.announcer.typingChanged(nil, from: fixture.source)
         fixture.announcer.typingChanged(Self.ava, from: fixture.source)
         fixture.announcer.typingChanged(Self.ava, from: fixture.source)
+        // Assert
         #expect(fixture.poster.announcements == [Self.ava, Self.ava])
     }
 

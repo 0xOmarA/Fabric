@@ -21,16 +21,19 @@ struct TypingLineTests {
     }
 
     @Test func fitsSimilarNamesOnBothSidesOfTheirMeasuredBreakpoint() throws {
+        // Arrange
         let line = TypingLineView(frame: NSRect(x: 0, y: 0, width: 400, height: 16))
         let names = try ["Alexandros", "Alexandra"].enumerated().map { index, name in
             TypingMember(user: try UserId("@a\(index):fabric.test"), name: .named(UserText(name)))
         }
+        // Act
         line.show(names)
         let required = ceil(line.preferredWidth)
         for width in [required, required - 1, required - 30] {
             line.setFrameSize(NSSize(width: width, height: 16))
             line.layoutSubtreeIfNeeded()
             let text = Self.withoutIsolates(line.words.stringValue)
+            // Assert
             #expect(text.contains("are typing"))
             if width == required {
                 #expect(text.contains("Alexandros and Alexandra"))

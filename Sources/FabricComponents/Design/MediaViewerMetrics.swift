@@ -2,6 +2,12 @@ package import AppKit
 
 /// C71's measured viewer geometry, type sizes and loading motion.
 nonisolated package enum MediaViewerMetrics {
+    /// Space occupied by the controls in the video transport.
+    package static let playbackButtonWidth: CGFloat = 32
+    package static let volumeGlyphWidth: CGFloat = 20
+    package static let scrubberGap: CGFloat = 6
+    package static let sliderCornerRadius: CGFloat = 5
+
     /// Header height below the toolbar band.
     package static let headerHeight: CGFloat = 56
     /// Header, arrows and zoom capsule inset from the viewport edge.

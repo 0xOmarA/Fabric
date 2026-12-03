@@ -27,7 +27,7 @@ struct FullAccountGate: ViewModifier {
         case .offered: content
         case .needsFullAccount:
             let reason = GuestCopy.needsFullAccount(action)
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: FormSectionMetrics.descriptionGap) {
                 content.disabled(true)
                 PrefsText(reason, role: .prefsHelp, colour: .fixed(.metaText))
             }

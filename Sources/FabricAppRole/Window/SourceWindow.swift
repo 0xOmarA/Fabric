@@ -36,7 +36,7 @@ package final class SourceWindowController: NSWindowController, NSWindowDelegate
     private let time: TimeSource
 
     /// A window for `event` of `account`, while the local source is read.
-    package init(event: String, account: AccountKey, board: NSPasteboard = .general, time: TimeSource = .system) {
+    package init(event: String, account: AccountKey, board: NSPasteboard = .general, time: TimeSource) {
         self.board = board
         self.time = time
         self.event = event
@@ -158,8 +158,7 @@ private final class SourceDocumentView: NSView {
     required init?(coder: NSCoder) { nil }
 
     private func showText(_ text: String, mode: String) {
-        // The attached window owns this view throughout the synchronous mode change.
-        let host = unsafe window
+        let host = FormKit.window(of: self)
         let reading = (host?.firstResponder as? NSView).flatMap { responder in
             visibleDocument.map { responder.isDescendant(of: $0) }
         } == true

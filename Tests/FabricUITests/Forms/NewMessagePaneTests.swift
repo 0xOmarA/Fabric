@@ -352,6 +352,7 @@ struct NewMessagePaneTests {
     }
 
     @Test func arrowKeysKeepEightRowsAndTheirPictureSubscriptions() throws {
+        // Arrange
         let photos = DeliveringPhotos(image: try DeliveringPhotos.plainImage(), delayed: true)
         let panel = PeopleSuggestionsView()
         panel.photos = photos
@@ -359,6 +360,7 @@ struct NewMessagePaneTests {
             PersonSuggestion(user: try UserId("@sam\($0):example.org"), name: "Sam", showsUserID: true)
         }
 
+        // Act
         for count in [7, 8, 12] {
             panel.show(Array(people.prefix(count)))
             #expect((panel.notice != nil) == (count > 8))
@@ -369,6 +371,7 @@ struct NewMessagePaneTests {
             #expect(panel.moveHighlight(1))
             #expect(panel.current?.user == people[index % 8].user)
         }
+        // Assert
         #expect(panel.rows.map(ObjectIdentifier.init) == original)
         #expect(photos.asked == subscriptions)
         #expect(photos.deliverPending() == 8)

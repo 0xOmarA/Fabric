@@ -127,7 +127,7 @@ struct SoftwareUpdatesPane: View {
             Button {
                 change(!value)
             } label: {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: FormSectionMetrics.switchHelpGap) {
                     PrefsText(title, role: .prefsSectionTitle, colour: .fixed(.bodyText))
                     detail(help)
                 }
@@ -166,7 +166,8 @@ struct SoftwareUpdatesPane: View {
             Button(L10n.updatesDownloadAndInstall()) { confirmInstall = true }.buttonStyle(PrefsButtonStyle(.primary))
             notesButton(offer)
         case .available(let offer):
-            Button(L10n.updatesDownloadFromGitHub()) { open(offer.notesURL) }.buttonStyle(PrefsButtonStyle())
+            Button { open(offer.notesURL) } label: { Text(verbatim: L10n.updatesDownloadFromGitHub()) }
+                .buttonStyle(PrefsButtonStyle())
             notesButton(offer)
         case .waiting(let offer, .network):
             Button(L10n.updatesDownloadNow()) { confirmInstall = true }.buttonStyle(PrefsButtonStyle(.primary))

@@ -373,13 +373,16 @@ struct SearchPageViewTests {
     /// Coverage summaries and the room breakdown format large counts using the same locale as result totals.
     @Test(arguments: ["en_US", "de_DE"])
     func coverageAndRoomLimitsGroupMessageCounts(_ identifier: String) {
+        // Arrange
         let locale = Locale(identifier: identifier)
         for count in [999, 1_000, 10_000] {
             let facts = SearchCoverageFacts(waitingForKeys: SearchUnreadMessages(messages: count, conversations: count))
             let now = Date(timeIntervalSince1970: 0)
+            // Act
             let detail = SearchPageWords.coverage(facts, now: now, calendar: Self.calendar, locale: locale)
             let room = SearchPageWords.limit(.waitingForKeys(messages: count), now: now, calendar: Self.calendar, locale: locale)
             let digits = SearchPageWords.categoryCount(.exact(count), locale: locale)
+            // Assert
             #expect(detail.first.map { Self.plain($0.text).contains("\(digits) messages in \(digits) conversations") } == true)
             #expect(Self.plain(room).hasPrefix("\(digits) messages"))
         }

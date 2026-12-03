@@ -67,3 +67,12 @@ nonisolated private struct PixelBox {
     /// The lowest covered row.
     let maxY: Int
 }
+
+/// Native transport glyphs keep their system size beside the playback sliders.
+@MainActor
+enum VideoTransportSymbol {
+    static var volume: NSImage? { NSImage(systemSymbolName: "speaker.wave.2", accessibilityDescription: nil) }
+    static func playback(playing: Bool) -> NSImage? {
+        NSImage(systemSymbolName: playing ? "pause.fill" : "play.fill", accessibilityDescription: nil)
+    }
+}

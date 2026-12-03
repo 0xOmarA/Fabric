@@ -1,6 +1,7 @@
 import AppKit
 import FabricAppRole
 import FabricCore
+import FabricTestTime
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI
@@ -31,7 +32,7 @@ struct SourceWindowRenders {
             var outputs: [RenderOutput] = []
             var texts: [String] = []
             for (state, reading) in [("source", EventSourceReading.source(Self.source)), ("unreadable", .unreadable)] {
-                let controller = SourceWindowController(event: "$source1:fabric.test", account: account)
+                let controller = SourceWindowController(event: "$source1:fabric.test", account: account, time: ManualTimeSource().timeSource)
                 let window = try #require(controller.window)
                 controller.show(reading)
                 texts.append(controller.text)

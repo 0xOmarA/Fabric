@@ -15,6 +15,7 @@ final class ActivityInboxController: NSViewController {
     private weak var session: AccountSession?
     private let inbox: ActivityInbox
     private let feed = ActivityFeedPane(labels: .localized)
+    private let timeSource: TimeSource
     private let tasks: ModelTasks
     private var selected = "all"
     /// The old Mentions route must survive the first asynchronous read of the preset's visibility.
@@ -67,6 +68,7 @@ final class ActivityInboxController: NSViewController {
 
     init(session: AccountSession) {
         self.session = session
+        timeSource = session.surface.time
         tasks = ModelTasks(census: session.surface.feed.census)
         inbox = ActivityInbox(account: session.surface.key, user: session.surface.account.userId,
                               plaintext: DecryptedRelationPlaintext(), vocabulary: AppProcess.vocabulary)
@@ -220,6 +222,7 @@ final class ActivityInboxController: NSViewController {
         let matching = ActivityFeedCopy.search(search, locale: .current)
         let builtIn = Set(ActivityInboxMetrics.builtInViews)
         #if DEBUG
+        let searchClock = OpenedClock.continuous(of: timeSource)
         let delayedSearch = matching != nil && SuiteMark(bundle: .main) == .suite("gui") &&
             ProcessInfo.processInfo.environment["FABRIC_SUITE_DELAY_ACTIVITY_SEARCH"] == "1"
         #endif
@@ -227,7 +230,7 @@ final class ActivityInboxController: NSViewController {
         reading = tasks.spawnCancellable { [weak self, weak session] in
             do {
                 #if DEBUG
-                if delayedSearch { try await Task.sleep(for: .seconds(2)) }
+                if delayedSearch { try await searchClock.sleep(for: .seconds(2)) }
                 #endif
                 let (page, saved, badges, importing) = try await reader.read { snapshot throws(StoreFailure) in
                     let saved = try ActivitySavedView.read(in: snapshot)
@@ -675,10 +678,11 @@ final class ActivityInboxController: NSViewController {
         case .declined: L10n.designToastInvitationDeclined()
         }
         let dayStyle = Date.FormatStyle.dateTime.month(.abbreviated).day()
-        let day = Calendar.current.isDate(time, equalTo: Date(), toGranularity: .year) ? dayStyle : dayStyle.year()
+        let now = TimeFormatter.date(of: timeSource.mac.now())
+        let day = Calendar.current.isDate(time, equalTo: now, toGranularity: .year) ? dayStyle : dayStyle.year()
         return ActivityFeedRow(
             id: group.id, sender: sender, context: context, preview: text,
-            time: Calendar.current.isDateInToday(time) ? time.formatted(date: .omitted, time: .shortened) : time.formatted(day),
+            time: Calendar.current.isDate(time, inSameDayAs: now) ? time.formatted(date: .omitted, time: .shortened) : time.formatted(day),
             unread: group.unread, total: group.members.count, opened: opened == group.id,
             checked: checked[group.id] != nil,
             avatar: portrait(for: preview), reason: ActivityFeedCopy.glyph(reason, label: context),

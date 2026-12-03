@@ -636,7 +636,7 @@ private struct BlockedRow: View {
         HStack(alignment: .top, spacing: FormSectionMetrics.breakGap) {
             SettingsPersonAvatar(user: try? UserId(person.userId), photo: nil, avatars: avatars)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: ProfileIdentityLines.compactLabelGap) {
                 if let name = person.name {
                     PrefsText(name, role: .prefsBody, colour: .fixed(.bodyText))
                 }

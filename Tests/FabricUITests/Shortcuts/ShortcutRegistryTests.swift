@@ -145,6 +145,7 @@ struct ShortcutRegistryTests {
     /// A saved keyboard assignment survives the first mouse customization and its later reset.
     @Test(.scratchDirectory)
     func modifiedClickRoundTripsAlongsideExistingKeys() throws {
+        // Arrange
         let suite = try TestScratch.newDefaultsDomain(named: "shortcut-clicks")
         let defaults = try #require(UserDefaults(suiteName: suite))
         let pointer = NavigationShortcuts.allSections
@@ -154,9 +155,11 @@ struct ShortcutRegistryTests {
             ShortcutBindings(defaults: defaults, commands: [pointer, copy])
         }
 
+        // Act
         reopen().set([key], for: copy)
         reopen().setClick([.command, .shift], for: pointer)
         let customized = reopen()
+        // Assert
         #expect(customized.pointerGesture(for: pointer) == .click([.command, .shift]))
         #expect(customized.keys(for: copy) == [key])
         customized.clear(pointer)

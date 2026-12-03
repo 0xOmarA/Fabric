@@ -2,6 +2,8 @@ package import AppKit
 
 /// Places the identity details on the profile panel and the pushed person page (DESIGN §3.13.3).
 package enum ProfileIdentityLines {
+    /// The gap between a compact Settings row’s display name and canonical ID.
+    package static let compactLabelGap: CGFloat = 2
     /// The gap before each visible identity line.
     private static let gap: CGFloat = 4
     /// The height of a single identity line.

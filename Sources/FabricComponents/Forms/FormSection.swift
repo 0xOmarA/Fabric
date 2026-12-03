@@ -5,7 +5,9 @@ nonisolated package enum FormSectionMetrics {
     /// Maximum width of a Settings column.
     package static let measure: CGFloat = 496
     /// From the section heading to its optional description.
-    fileprivate static let descriptionGap: CGFloat = 4
+    package static let descriptionGap: CGFloat = 4
+    /// Space between a switch title and its explanation.
+    package static let switchHelpGap: CGFloat = 3
     /// From the heading or description to the first row.
     fileprivate static let rowGap: CGFloat = 12
     /// Space before and after a divider, or between undivided groups.

@@ -1,6 +1,5 @@
 internal import AppKit
-internal import AVFoundation
-internal import CoreMedia
+internal import AVKit
 internal import FabricComponents
 internal import FabricStrings
 
@@ -23,18 +22,18 @@ final class VideoPlaybackBar: NSView {
         playback.target = self
         playback.action = #selector(toggle)
         position.identifier = NSUserInterfaceItemIdentifier("fabric.video.playback-position")
-        position.setAccessibilityLabel(L10n.mediaViewerPlaybackPosition())
+        position.setVoiceOverLabel(L10n.mediaViewerPlaybackPosition())
         position.toolTip = L10n.mediaViewerPlaybackPosition()
         position.target = self
         position.action = #selector(seek)
         volume.minValue = 0
         volume.maxValue = 1
-        volume.setAccessibilityLabel(L10n.mediaViewerVolume())
+        volume.setVoiceOverLabel(L10n.mediaViewerVolume())
         volume.toolTip = L10n.mediaViewerVolume()
         volume.target = self
         volume.action = #selector(changeVolume)
-        speaker.image = NSImage(systemSymbolName: "speaker.wave.2", accessibilityDescription: nil)
-        speaker.setAccessibilityElement(false)
+        speaker.image = VideoTransportSymbol.volume
+        speaker.hideFromVoiceOver()
         elapsed.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         elapsed.alignment = .center
         for control in [playback, position, elapsed, speaker, volume] { addSubview(control) }
@@ -54,12 +53,13 @@ final class VideoPlaybackBar: NSView {
         super.layout()
         let volumeWidth = min(72, bounds.width * 0.14)
         let timeWidth = max(40, elapsed.intrinsicContentSize.width + 6)
-        playback.frame = NSRect(x: 0, y: 0, width: 32, height: bounds.height)
+        playback.frame = NSRect(x: 0, y: 0, width: MediaViewerMetrics.playbackButtonWidth, height: bounds.height)
         volume.frame = NSRect(x: bounds.width - volumeWidth, y: 0, width: volumeWidth, height: bounds.height)
-        speaker.frame = NSRect(x: volume.frame.minX - 25, y: 0, width: 20, height: bounds.height)
+        speaker.frame = NSRect(x: volume.frame.minX - 25, y: 0, width: MediaViewerMetrics.volumeGlyphWidth, height: bounds.height)
         elapsed.frame = NSRect(x: speaker.frame.minX - timeWidth - 4, y: (bounds.height - elapsed.intrinsicContentSize.height) / 2,
                                width: timeWidth, height: elapsed.intrinsicContentSize.height)
-        position.frame = NSRect(x: 38, y: 0, width: max(0, elapsed.frame.minX - 43), height: bounds.height)
+        let start = playback.frame.maxX + MediaViewerMetrics.scrubberGap
+        position.frame = NSRect(x: start, y: 0, width: max(0, elapsed.frame.minX - 5 - start), height: bounds.height)
     }
 
     private func update() {
@@ -79,8 +79,8 @@ final class VideoPlaybackBar: NSView {
         let title = playing ? L10n.mediaViewerPause() : L10n.mediaViewerPlay()
         if playback.toolTip != title {
             playback.toolTip = title
-            playback.setAccessibilityLabel(title)
-            playback.image = NSImage(systemSymbolName: playing ? "pause.fill" : "play.fill", accessibilityDescription: title)
+            playback.setVoiceOverLabel(title)
+            playback.image = VideoTransportSymbol.playback(playing: playing)
         }
     }
 
@@ -102,7 +102,7 @@ final class VideoPlaybackBar: NSView {
 /// Gives keyboard and accessibility adjustments the same time or volume step.
 private final class PlaybackSlider: NSSlider {
     private let step: Double
-    private let outline = FormFocusOutlineView(radius: 5) { FabricColor.resolved(.focusRing, in: DesignAppearance($0)).color }
+    private let outline = FormFocusOutlineView(radius: MediaViewerMetrics.sliderCornerRadius) { FabricColor.resolved(.focusRing, in: DesignAppearance($0)).color }
 
     init(step: Double) {
         self.step = step
