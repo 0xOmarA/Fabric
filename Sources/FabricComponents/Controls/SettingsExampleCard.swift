@@ -14,6 +14,37 @@ nonisolated package enum SettingsExampleCardMetrics {
     package static let outline: CGFloat = 1
 }
 
+/// The surface shared by Settings cards. The shape encloses the content at its measured height.
+package struct SettingsCardSurface<Content: View>: View {
+    /// Width offered by the containing Settings column.
+    let maximumWidth: CGFloat
+    /// Appearance-aware surface and border colours.
+    let fill: Color
+    /// Colour of the inside edge.
+    let border: Color
+    /// The card's content before the shared insets are applied.
+    private let content: Content
+
+    /// Encloses the content in the standard Settings card.
+    package init(maximumWidth: CGFloat, fill: Color, border: Color, @ViewBuilder content: () -> Content) {
+        self.maximumWidth = maximumWidth
+        self.fill = fill
+        self.border = border
+        self.content = content()
+    }
+
+    /// Applies the same insets and outline to every card.
+    package var body: some View {
+        let corner = RoundedRectangle(cornerRadius: SettingsExampleCardMetrics.radius, style: .continuous)
+        content
+            .padding(SettingsExampleCardMetrics.padding)
+            .frame(maxWidth: maximumWidth, alignment: .leading)
+            .background(fill, in: corner)
+            .clipShape(corner)
+            .overlay(corner.strokeBorder(border, lineWidth: SettingsExampleCardMetrics.outline).allowsHitTesting(false))
+    }
+}
+
 /// A captioned preview whose content uses the actual control at its current Settings value.
 package struct SettingsExampleCard<Caption: View, Content: View>: View {
     /// The caption supplied by the Settings row.
@@ -38,14 +69,9 @@ package struct SettingsExampleCard<Caption: View, Content: View>: View {
 
     /// Gives both the fill and the edge the same measured outline.
     package var body: some View {
-        let corner = RoundedRectangle(cornerRadius: SettingsExampleCardMetrics.radius, style: .continuous)
         VStack(alignment: .leading, spacing: SettingsExampleCardMetrics.captionGap) {
             caption
-            content.padding(SettingsExampleCardMetrics.padding)
-                .frame(maxWidth: maximumWidth, alignment: .leading)
-                .background(fill)
-                .clipShape(corner)
-                .overlay(corner.strokeBorder(border, lineWidth: SettingsExampleCardMetrics.outline).allowsHitTesting(false))
+            SettingsCardSurface(maximumWidth: maximumWidth, fill: fill, border: border) { content }
         }
         .frame(maxWidth: maximumWidth, alignment: .leading)
         .padding(.bottom, SettingsExampleCardMetrics.bottom)

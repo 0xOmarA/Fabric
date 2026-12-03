@@ -6,6 +6,8 @@ nonisolated package enum FormSectionMetrics {
     package static let measure: CGFloat = 496
     /// From the section heading to its optional description.
     package static let descriptionGap: CGFloat = 4
+    /// Space between a trailing form switch and the text it controls in AppKit and SwiftUI.
+    package static let switchGap: CGFloat = 12
     /// Space between a switch title and its explanation.
     package static let switchHelpGap: CGFloat = 3
     /// From the heading or description to the first row.

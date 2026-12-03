@@ -12,7 +12,7 @@ struct SetupDecorativeRowGalleryTests {
         let image = NSImage(systemSymbolName: "person.crop.circle", accessibilityDescription: nil)
         let headerImage = SetupDecorativeRows.headingImage(image)
         let word = SetupFormLabel(text: NSAttributedString(string: "OR"))
-        let header = SetupDecorativeRows.header(headerImage, side: SetupDecorativeRows.appIconSide)
+        let header = SetupDecorativeRows.header(headerImage, side: ApplicationIdentityMetrics.iconSide)
         let divider = SetupDecorativeRows.divider(word, in: 400) { _ in .gray }
         let host = SetupPageLayoutView(frame: .zero, arrangement: .centred)
         let dark = appearance == .dark || appearance == .increasedDark

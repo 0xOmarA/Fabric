@@ -180,7 +180,7 @@ struct SetupRowBuilder {
         switch page.header {
         case .appIcon:
             view = SetupDecorativeRows.headingImage(appIcon, scales: true)
-            side = SetupDecorativeRows.appIconSide
+            side = ApplicationIdentityMetrics.iconSide
         case .serverTile(let server):
             view = SetupTileView(server: server, side: SetupTileView.headerSide)
             side = SetupTileView.headerSide

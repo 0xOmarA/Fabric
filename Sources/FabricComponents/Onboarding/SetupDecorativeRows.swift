@@ -1,5 +1,11 @@
 package import AppKit
 
+/// Size of the application mark beside its name in compact identity headers.
+nonisolated package enum ApplicationIdentityMetrics {
+    /// The square occupied by the application icon.
+    package static let iconSide: CGFloat = 36
+}
+
 /// A native action and the space the page gives its title or full face.
 @MainActor
 package struct SetupActionSlot {
@@ -24,8 +30,6 @@ package struct SetupActionSlot {
 /// Measured header, divider and step actions on the centred sign-in and leading onboarding pages.
 @MainActor
 package enum SetupDecorativeRows {
-    /// The app icon slot, including the icon's own transparent margin.
-    package static let appIconSide: CGFloat = 36
     /// The success symbol and its slot.
     package static let successPointSize: CGFloat = 28
     /// The success symbol's layout height.

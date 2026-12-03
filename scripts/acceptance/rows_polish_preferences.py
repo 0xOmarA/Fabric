@@ -273,6 +273,12 @@ def update_preferences(t, mode):
     capture(app, f"updates-{mode}-offer")
     if mode == "discovery":
         t.check(switch(installs).get("enabled") is False, "a discovery-only build cannot promise installation")
+        app.resize(600, 730)
+        for appearance in ("light", "dark"):
+            app.ax("test-appearance", appearance, backend=backends.IN_APP)
+            app.wait_for("the offer in compact Preferences", 10, role="AXButton", exact=action)
+            t.check(switch(checks).get("enabled") is True and switch(installs).get("enabled") is False,
+                    f"compact {appearance} Preferences exposes only the available update switch as enabled")
         return
     click_label(checks)
     t.wait("clicking the caption disabled checks", lambda: not switch_value(checks), 5)

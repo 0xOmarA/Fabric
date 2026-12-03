@@ -28,8 +28,11 @@ package struct SettingsActionGroup<Actions: View>: View {
 
     /// The buttons retain their natural widths.
     package var body: some View {
-        HStack(spacing: SettingsControlRowMetrics.actionGap) { actions }
-            .padding(.bottom, standalone ? SettingsControlRowMetrics.rowGap : 0)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: SettingsControlRowMetrics.actionGap) { actions }
+            VStack(alignment: .leading, spacing: SettingsControlRowMetrics.actionGap) { actions }
+        }
+        .padding(.bottom, standalone ? SettingsControlRowMetrics.rowGap : 0)
     }
 }
 

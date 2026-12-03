@@ -15,8 +15,6 @@ package enum AppKitChoiceRows {
     private static let symbolWidth: CGFloat = 18
     /// The space from a switch row's symbol to the title.
     private static let symbolGap: CGFloat = 8
-    /// The clear space between a switch's labels and the control.
-    private static let switchGap: CGFloat = 12
 
     /// The space between New Group or Room's join rules.
     package static let joinRuleGap: CGFloat = 8
@@ -139,7 +137,7 @@ package enum AppKitChoiceRows {
             text.leadingAnchor.constraint(equalTo: leading, constant: symbol == nil ? 0 : symbolGap),
             text.topAnchor.constraint(equalTo: row.topAnchor),
             text.bottomAnchor.constraint(equalTo: row.bottomAnchor),
-            text.trailingAnchor.constraint(equalTo: toggle.leadingAnchor, constant: -switchGap),
+            text.trailingAnchor.constraint(equalTo: toggle.leadingAnchor, constant: -FormSectionMetrics.switchGap),
             toggle.trailingAnchor.constraint(equalTo: row.trailingAnchor),
             toggle.centerYAnchor.constraint(equalTo: row.centerYAnchor),
             toggle.widthAnchor.constraint(equalToConstant: FormSwitchControl.size.width),

@@ -19,16 +19,16 @@ struct SoftwareUpdatesPane: View {
     var body: some View {
         let mayCheck = snapshot.canCheck && !snapshot.managed
         let mayInstall = mayCheck && snapshot.canInstall && snapshot.preferences.checks
-        VStack(alignment: .leading, spacing: 16) {
+        PrefsSectionStack {
             card {
-                HStack(spacing: 12) {
+                SettingsInlineIdentity {
                     Image(nsImage: NSApp.applicationIconImage)
-                        .resizable().frame(width: 42, height: 42)
+                        .resizable().frame(width: ApplicationIdentityMetrics.iconSide, height: ApplicationIdentityMetrics.iconSide)
                         .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        PrefsText(identity.name, role: .prefsSectionTitle, colour: .fixed(.bodyText))
-                        detail(identity.version).textSelection(.enabled)
-                    }
+                } name: {
+                    PrefsText(identity.name, role: .prefsSectionTitle, colour: .fixed(.bodyText))
+                } id: {
+                    detail(identity.version)
                 }
                 status
                 if let last = snapshot.lastSuccess {
@@ -37,10 +37,7 @@ struct SoftwareUpdatesPane: View {
                     detail(L10n.updatesNeverChecked())
                 }
                 if let actionProblem { detail(problemText(actionProblem)) }
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { actions }
-                    VStack(alignment: .leading, spacing: 8) { actions }
-                }
+                SettingsActionGroup { actions }
                 if notesVisible, let offer = snapshot.offer {
                     detail(offer.notes).textSelection(.enabled)
                 }
@@ -95,12 +92,13 @@ struct SoftwareUpdatesPane: View {
     private func date(_ date: Date) -> String { date.formatted(date: .abbreviated, time: .shortened) }
 
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 9)
-        return VStack(alignment: .leading, spacing: 7, content: content)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .background(Color(nsColor: FabricColor.color(.fixed(.cardBackground), contrast: contrast)), in: shape)
-            .overlay(shape.strokeBorder(Color(nsColor: FabricColor.color(.fixed(.hairline), contrast: contrast))))
+        SettingsCardSurface(
+            maximumWidth: PreferencesRows.measure,
+            fill: Color(nsColor: FabricColor.color(.fixed(.cardBackground), contrast: contrast)),
+            border: Color(nsColor: FabricColor.color(.fixed(.hairline), contrast: contrast))
+        ) {
+            FormSectionBody(.fieldNotes, content: content)
+        }
     }
 
     private func detail(_ words: String) -> some View {
@@ -117,7 +115,7 @@ struct SoftwareUpdatesPane: View {
     }
 
     private func switchRow(_ title: String, help: String, value: Bool, disabled: Bool, change: @escaping (Bool) -> Void) -> some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: FormSectionMetrics.switchGap) {
             Button {
                 change(!value)
             } label: {
@@ -132,11 +130,11 @@ struct SoftwareUpdatesPane: View {
             .disabled(disabled)
             .focusable(false)
             .accessibilityHidden(true)
-            SoftwareUpdateSwitch(title: title, help: help, value: value, enabled: !disabled, change: change)
+            SoftwareUpdateSwitch(title: title, help: help, value: value, change: change)
+                .disabled(disabled)
                 .fixedSize()
                 .opacity(disabled ? 0.5 : 1)
         }
-        .padding(.vertical, 4)
     }
 
     @ViewBuilder private var status: some View {
@@ -268,8 +266,8 @@ private struct SoftwareUpdateSwitch: NSViewRepresentable {
     let title: String
     let help: String
     let value: Bool
-    let enabled: Bool
     let change: (Bool) -> Void
+    @Environment(\.isEnabled) private var enabled
 
     func makeCoordinator() -> Action { Action(change: change) }
 

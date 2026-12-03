@@ -6,6 +6,24 @@ import Testing
 /// Measured Settings layouts show the real controls when the surrounding row changes.
 @MainActor
 struct SettingsControlRowsTests {
+    /// A group uses a second line as soon as its actions no longer fit together.
+    @Test func actionsReflowAtTheirCombinedWidth() {
+        // Arrange
+        let actions = SettingsActionGroup {
+            Color.red.frame(width: 60, height: 20)
+            Color.blue.frame(width: 50, height: 20)
+        }
+        let inlineWidth = 110 + SettingsControlRowMetrics.actionGap
+
+        // Act
+        let wide = NSHostingView(rootView: actions.frame(width: inlineWidth)).fittingSize
+        let narrow = NSHostingView(rootView: actions.frame(width: inlineWidth - 1)).fittingSize
+
+        // Assert
+        #expect(wide.height == 20)
+        #expect(narrow.height == 40 + SettingsControlRowMetrics.actionGap)
+    }
+
     /// Buttons fit in their 8 pt group and standalone actions and banners take their own row spacing.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func actionAndBannerRowsHaveTheirMeasuredSpacing(appearance: ComponentGalleryAppearance) throws {
