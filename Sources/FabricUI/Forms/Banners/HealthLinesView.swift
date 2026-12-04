@@ -339,8 +339,7 @@ package final class HealthLineRowView: StatusLineView, PointerHoverable {
     /// The line's ✕: an icon button on the surface's own hover, its glyph in the surface's secondary ink.
     private static func dismissButton(on palette: HealthLinePalette) -> IconButton {
         let close = IconButton(
-            symbol: SymbolUse(.xmark, StatusLineView.dismissMarkSize), label: "", shape: IconButtonShape(side: StatusLineView.dismissSide, radius: 4),
-            hover: .pointer(.activeInActiveApp))
+            symbol: SymbolUse(.xmark, StatusLineView.dismissMarkSize), label: "", shape: StatusLineView.dismissShape, hover: .pointer(.activeInActiveApp))
         close.reach = .local
         let hover: @Sendable (NSAppearance) -> NSColor = { HealthPlateButton.hoverInk(on: palette, in: DesignAppearance($0)) }
         close.colours = IconButtonColours(

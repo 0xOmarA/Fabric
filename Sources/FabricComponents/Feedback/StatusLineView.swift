@@ -54,6 +54,8 @@ open class StatusLineView: NSView {
     package static let dismissSide = HealthLineMetrics.dismissSide
     /// The dismiss ✕ inside its hit target.
     package static let dismissMarkSize: CGFloat = 10
+    /// The dismiss button: its hit target with C36's 4 pt plate corners.
+    package static let dismissShape = IconButtonShape(side: dismissSide, radius: 4)
     /// The gap from a dismiss button to its line action.
     package static let dismissGap = HealthLineMetrics.dismissGap
     /// The accessibility action shared by dismissible lines.
