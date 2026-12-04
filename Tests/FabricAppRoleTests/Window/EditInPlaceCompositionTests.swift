@@ -4,9 +4,11 @@ import FabricComponents
 import FabricCore
 import FabricJSON
 import FabricPresentation
+import FabricRichText
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import FabricWork
 import Testing
@@ -21,8 +23,10 @@ struct EditInPlaceCompositionTests {
     /// With "half a thought" typed in the conversation's box, Edit Message on an own message shows the editor in the
     /// message's row: its box's edge on the text column, its top level with the avatar's, the row as tall as the box
     /// with 8 pt under it; focus in the editor; the box keeps its draft, writes a new message and tints Send.
-    /// Save records exactly one replacement of the message, the editor goes, the row takes its own height back,
-    /// focus returns to the box, and the draft is still there.
+    /// Save records exactly one replacement of the message and focus returns to the box, whose draft is still there; the
+    /// editor stays over the row with the saved text, read-only, waiting for the row to show the save. No server echoes
+    /// the edit here, so after `inlineSaveWait` the editor goes and the row takes its message back as it is, at its own
+    /// height.
     @Test func editInPlaceKeepsTheDraftAndRecordsOneReplacement() async throws {
         // Arrange
         let bench = try await WindowBench.launch(rooms: 1, extra: [TimelineActionsTests.own("$own:fabric.test", body: "see you at nine")])
@@ -54,9 +58,18 @@ struct EditInPlaceCompositionTests {
         let retained = pane.inlineEditor === editor && editor.composer.textView.selectedRange() == selection
         editorView.saveButton.performClick(nil)
         await bench.scene.settled { await editor.composer.sendsSettled() }
+        let savedAt = bench.scene.time.continuous.now
+        let saved = (
+            editor: pane.inlineEditor, drawn: window.timeline.inlineEditor === editorView, text: editor.composer.textView.string,
+            typing: editor.composer.textView.isEditable, focusedBack: window.window?.firstResponder === composer.textView
+        )
+        await bench.scene.settle { window.timeline.inlineEditor == nil }
         table.layoutSubtreeIfNeeded()
-        let after = (editor: pane.inlineEditor, drawn: window.timeline.inlineEditor, row: table.rect(ofRow: index).height, draft: composer.textView.string)
-        let focusedBack = window.window?.firstResponder === composer.textView
+        let shown = window.timeline.displayed.first { $0.id == row.id }
+        let after = (
+            drawn: window.timeline.inlineEditor, row: table.rect(ofRow: index).height, shown: shown.flatMap(Self.document(of:)),
+            waited: savedAt.duration(to: bench.scene.time.continuous.now), draft: composer.textView.string
+        )
         let rest = await bench.scene.rest()
         let kinds = try await bench.commandKinds().filter { $0 != SetTypingCommand.kind.rawValue }
         let sends = try await bench.commands(of: SendRoomEventCommand.self)
@@ -69,8 +82,10 @@ struct EditInPlaceCompositionTests {
         #expect(editing.editor.minX == TimelineRowMetrics.textLeading && editing.editor.minY == editing.row.minY + TimelineRowMetrics.runTop)
         #expect(editing.row.height == TimelineRowMetrics.runTop + editing.height + 8)
         #expect(editing.draft == "half a thought" && editing.mode == .new && editing.tinted)
-        #expect(after.editor == nil && after.drawn == nil && after.row == restingHeight)
-        #expect(after.draft == "half a thought" && focusedBack)
+        #expect(saved.editor == nil && saved.drawn && saved.text == "see you at nine sharp" && !saved.typing && saved.focusedBack)
+        #expect(after.drawn == nil && after.row == restingHeight && after.waited >= TimelineViewController.inlineSaveWait)
+        #expect(after.shown == RichDocument(blocks: [.paragraph([.text("see you at nine")])]))
+        #expect(after.draft == "half a thought")
         #expect(rest == .resting)
         #expect(kinds == before + [SendRoomEventCommand.kind.rawValue])
         #expect(sends.count == 1)
@@ -206,5 +221,13 @@ struct EditInPlaceCompositionTests {
         // Assert
         #expect(opened)
         #expect(after.shown && after.focused && after.drawn, "\(after)")
+    }
+
+    /// The text a message row shows; nil for any other row.
+    static func document(of item: TimelineItem) -> RichDocument? {
+        guard case .message(let message) = item.content else {
+            return nil
+        }
+        return message.document
     }
 }

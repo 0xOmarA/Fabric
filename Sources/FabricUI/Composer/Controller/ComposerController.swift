@@ -134,6 +134,14 @@ package final class ComposerController: NSObject {
     private let editors = NSHashTable<ComposerController>.weakObjects()
     /// Sends whose inbox write has not returned yet.
     var sendsInFlight = 0
+    /// Whether the box took typing before an edit's save began, while the save holds the box's text (`holdForSave()`);
+    /// `nil` otherwise.
+    var editableBeforeSave: Bool?
+    /// Whether an edit's save holds the box's text, read-only: while it is recorded, and once it was, until the editor
+    /// goes. A save that was not recorded lets the text go back to typing.
+    var holdsSave: Bool {
+        editableBeforeSave != nil
+    }
     /// Sends the person pressed while an earlier send of this composer was still being prepared or recorded, oldest
     /// first: each holds what the box held at its press and goes once the one before it is recorded.
     var queuedSends: [QueuedComposerSend] = []

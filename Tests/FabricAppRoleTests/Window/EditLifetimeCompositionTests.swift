@@ -3,10 +3,12 @@ import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricRichText
 import FabricStore
 import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import FabricWork
 import Foundation
@@ -180,6 +182,56 @@ struct EditLifetimeCompositionTests {
         // Assert
         #expect(removed)
         #expect(after.editor == nil && after.drawn == nil)
+    }
+
+    /// A saved edit's editor stays over its row as it was saved until the row shows the save, and goes in the update that
+    /// brings it, before `inlineSaveWait` passes: the row goes from the editor to the saved text, never back to the old
+    /// text first (Slack's edit closes onto the saved message). The wire holds the poll from s1 until the edit is there to
+    /// answer it, as a server's long poll waits for news, so the edit arrives without sync's spacing of empty polls.
+    @Test func savedEditorGoesInTheUpdateThatBringsTheSave() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, extra: [TimelineActionsTests.own(Self.own.rawValue, body: "see you at nine")]) { scene, _ in
+            scene.transport.answerOnce(.get, TimelineActionsTests.syncPath, status: 200, body: #"{"next_batch":"s1"}"#)
+            scene.transport.hold(.get, TimelineActionsTests.syncPath)
+        }
+        try await open.showRoomWithRows(open.rooms[0])
+        await open.scene.settle { open.scene.transport.requests(.get, TimelineActionsTests.syncPath).contains { $0.query("since") == "s1" } }
+        let pane = open.window.pane
+        let row = try #require(open.window.timeline.displayed.first { $0.id == .item(.event(Self.own)) })
+        pane.perform(.edit, on: row, in: open.timelineKey)
+        let editor = try #require(pane.inlineEditor)
+        let text = editor.composer.textView
+        text.insertText(" sharp", replacementRange: NSRange(location: text.string.utf16.count, length: 0))
+
+        // Act
+        editor.view.saveButton.performClick(nil)
+        await open.scene.settled { await editor.composer.sendsSettled() }
+        let savedAt = open.scene.time.continuous.now
+        let held = (drawn: open.window.timeline.inlineEditor === editor.view, shown: Self.shown(Self.own, in: open))
+        open.scene.transport.answerOnce(.get, TimelineActionsTests.syncPath, status: 200, body: Self.editResponse(of: Self.own, in: open.rooms[0], body: "see you at nine sharp"))
+        await open.scene.settle { open.window.timeline.inlineEditor == nil }
+        let after = (shown: Self.shown(Self.own, in: open), waited: savedAt.duration(to: open.scene.time.continuous.now))
+        await open.close()
+
+        // Assert
+        #expect(held.drawn && held.shown == RichDocument(blocks: [.paragraph([.text("see you at nine")])]))
+        #expect(after.shown == RichDocument(blocks: [.paragraph([.text("see you at nine sharp")])]))
+        #expect(after.waited < TimelineViewController.inlineSaveWait)
+    }
+
+    /// The text the row of `event` shows; nil while it shows no message.
+    static func shown(_ event: EventId, in open: OpenWindow) -> RichDocument? {
+        guard let item = open.window.timeline.displayed.first(where: { $0.id == .item(.event(event)) }), case .message(let message) = item.content else {
+            return nil
+        }
+        return message.document
+    }
+
+    /// A sync answer that brings the account's edit of `event` in `room`: an `m.replace` whose new text is `body`.
+    static func editResponse(of event: EventId, in room: RoomId, body: String) -> String {
+        let edit =
+            #"{"event_id":"$edit:fabric.test","type":"m.room.message","sender":"\#(AppScene.me.rawValue)","origin_server_ts":1700000500000,"content":{"msgtype":"m.text","body":"* \#(body)","m.new_content":{"msgtype":"m.text","body":"\#(body)"},"m.relates_to":{"rel_type":"m.replace","event_id":"\#(event.rawValue)"}}}"#
+        return #"{"next_batch":"s2","rooms":{"join":{"\#(room.rawValue)":{"timeline":{"events":[\#(edit)],"limited":false}}}}}"#
     }
 
     /// Whether the row of `event` among `displayed` shows a removed message.

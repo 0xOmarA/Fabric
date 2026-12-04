@@ -426,14 +426,19 @@ package final class ThreadCardController: NSViewController {
         return true
     }
 
-    /// Takes the edit in place away, if one is open, with its suggestions panel.
+    /// Takes the edit in place away, if one is open, with its suggestions panel; a saved edit's editor stays over its row
+    /// until the row shows the save.
     private func endInlineEdit() {
         guard let editor = inlineEditor else {
             return
         }
         inlineEditor = nil
         editor.close()
-        timeline.hideInlineEditor()
+        if editor.saved {
+            timeline.hideInlineEditorOnceSaved()
+        } else {
+            timeline.hideInlineEditor()
+        }
     }
 
     /// The edit leaves with its thread: kept when it holds typed changes, ended otherwise.

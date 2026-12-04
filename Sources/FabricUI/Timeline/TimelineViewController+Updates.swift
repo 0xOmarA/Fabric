@@ -60,6 +60,9 @@ extension TimelineViewController {
     func apply(_ target: [TimelineItem], context: TimelineRowContext, width: LayoutWidth, model: TimelineModel) {
         let landsAtUnread = model.needsOpeningUnreadPlacement && target.contains { $0.content == .readMarker }
         let before = captureAnchor(model: model, landingAtUnread: landsAtUnread)
+        // A saved edit's editor whose row now shows the save goes before the rows are measured: the row takes its new
+        // text and its height in this update, the frame the editor leaves.
+        releaseSavedInlineEdit(arriving: target)
         let renamed = renamedPending
         renamedPending = []
         applyingUpdate = true

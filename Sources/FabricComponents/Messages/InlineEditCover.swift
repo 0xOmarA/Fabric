@@ -14,6 +14,9 @@ package final class InlineEditCover<Editor: NSView>: NSView {
     private let highlight: NSColor
     /// The adjacent unread marker can draw across the row boundary underneath this cover.
     package var unreadLabel: CGRect = .null
+    /// Whether the editor takes clicks. A saved edit's editor, left over its row until the row shows the save, takes
+    /// none; the cover swallows them.
+    package var takesInput = true
 
     /// A cover with the supplied editor and transcript palette.
     package init(editor: Editor, textColumn: CGFloat, background: NSColor, highlight: NSColor) {
@@ -53,12 +56,15 @@ package final class InlineEditCover<Editor: NSView>: NSView {
         bounds.fill(using: .sourceOver)
     }
 
-    /// The editor, and nothing behind it takes clicks over the cover.
+    /// The editor, while it takes input, and nothing behind it takes clicks over the cover.
     override package func hitTest(_ point: NSPoint) -> NSView? {
         // `point` is in the clip view's coordinates, which share the cover's orientation.
         let local = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
         guard bounds.contains(local) else {
             return nil
+        }
+        guard takesInput else {
+            return self
         }
         return editor.hitTest(local) ?? self
     }

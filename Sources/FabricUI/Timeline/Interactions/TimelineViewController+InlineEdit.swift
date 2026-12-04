@@ -11,12 +11,17 @@ internal import FabricSync
 /// coordinates, so it scrolls with its row and no row view is ever drawn over it, and it is placed again each time the
 /// table tiles its rows; VoiceOver finds the editor as the last part of the edited message. As Slack does,
 /// the list scrolls the edited row into view when the editor opens and each time it grows, so typing never goes into a
-/// box out of sight; a list following the newest message keeps following it while the row grows or shrinks.
+/// box out of sight; a list following the newest message keeps following it while the row grows or shrinks. A saved
+/// edit's editor stays over its row until the row shows the save, and the two change places in one frame.
 extension TimelineViewController {
     /// The box's top above the avatar's top: none, the two level as Slack's are (`message-actions/033`).
     static let inlineEditRaise: CGFloat = 0
     /// The space under the box to the row's bottom.
     static let inlineEditBottom: CGFloat = 8
+    /// The longest a saved edit's editor waits for its row to show the save. The rows show an edit once the server's echo
+    /// of it arrives, a fraction of a second after the save on a server that answers at once; past the wait the row shows
+    /// its message as it was until the echo comes.
+    package static let inlineSaveWait = Duration.seconds(1)
 
     /// Shows `editor` in the row of `event`, replacing an editor shown before, and scrolls the row into view; whether the
     /// row is shown.
@@ -31,8 +36,10 @@ extension TimelineViewController {
             background: FabricColor.color(.cardBackground), highlight: FabricColor.color(.composerEditRow))
         let item = displayed[index].id
         let previous = inlineEdit?.item
+        inlineSaveDeadline?.cancel()
+        inlineSaveDeadline = nil
         inlineEdit?.cover.removeFromSuperview()
-        inlineEdit = InlineEditPlacement(item: item, cover: cover)
+        inlineEdit = InlineEditPlacement(item: item, cover: cover, opened: displayed[index].content)
         scrollView.contentView.addSubview(cover, positioned: .above, relativeTo: table)
         listEditorInItsRow()
         table.onTile = { [weak self] in
@@ -53,14 +60,85 @@ extension TimelineViewController {
             return
         }
         let pinned = isPinnedToLiveEdge
-        self.inlineEdit = nil
-        inlineEdit.cover.removeFromSuperview()
-        table.onTile = {}
-        listEditorInItsRow()
+        removeInlineEditor()
         remeasure(inlineEdit.item, pinned: pinned)
         if pinned {
             scrollToLiveEdge()
         }
+    }
+
+    /// Takes a saved edit's editor away once its row shows the save just recorded: until the server's echo of the edit
+    /// reaches the rows, the editor stays over the row exactly as it was, its text as saved, and takes no clicks; the
+    /// update that brings the saved message takes it away (`releaseSavedInlineEdit(arriving:)`), so the row goes from
+    /// the editor to the saved text in one frame, as Slack's edit closes, never back to the old text first. A row that
+    /// already shows a change, or shows none within `inlineSaveWait`, gets its message back at once, as it is.
+    package func hideInlineEditorOnceSaved() {
+        guard var placement = inlineEdit, !placement.awaitsSave,
+            let row = displayed.first(where: { $0.id == placement.item }), Self.showsSameEdit(row.content, as: placement.opened)
+        else {
+            hideInlineEditor()
+            return
+        }
+        placement.awaitsSave = true
+        placement.cover.takesInput = false
+        inlineEdit = placement
+        let clock = environment.clock
+        let deadline = clock.now().advanced(by: Self.inlineSaveWait)
+        inlineSaveDeadline = tasks.spawnCancellable { [weak self] in
+            do {
+                try await clock.sleep(until: deadline)
+            } catch {
+                return
+            }
+            guard let self, !Task.isCancelled else {
+                return
+            }
+            self.inlineSaveDeadline = nil
+            if self.inlineEdit?.awaitsSave == true {
+                self.hideInlineEditor()
+            }
+        }
+    }
+
+    /// Called by `apply` with the rows it is about to show, before it measures them: a saved edit's editor whose row now
+    /// shows the save, or is no longer among them, goes, so the row takes its new text and height in that same update.
+    func releaseSavedInlineEdit(arriving target: [TimelineItem]) {
+        guard let placement = inlineEdit, placement.awaitsSave else {
+            return
+        }
+        if let row = target.first(where: { $0.id == placement.item }), Self.showsSameEdit(row.content, as: placement.opened) {
+            return
+        }
+        removeInlineEditor()
+    }
+
+    /// Takes away a saved edit's editor still waiting for its row: the rows it waited on go (another timeline, or none).
+    func dropSavedInlineEdit() {
+        if inlineEdit?.awaitsSave == true {
+            removeInlineEditor()
+        }
+    }
+
+    /// Takes the editor and its cover away, leaving the row's height to the caller.
+    private func removeInlineEditor() {
+        guard let inlineEdit else {
+            return
+        }
+        inlineSaveDeadline?.cancel()
+        inlineSaveDeadline = nil
+        self.inlineEdit = nil
+        inlineEdit.cover.removeFromSuperview()
+        table.onTile = {}
+        listEditorInItsRow()
+    }
+
+    /// Whether `content` shows what `opened` showed, as far as an edit's save changes a row: a message's text, its author's
+    /// paragraph breaks kept for editing and its edit mark; any other row's whole content.
+    static func showsSameEdit(_ content: TimelineItemContent, as opened: TimelineItemContent) -> Bool {
+        guard case .message(let now) = content, case .message(let then) = opened else {
+            return content == opened
+        }
+        return now.document == then.document && now.editingBody == then.editingBody && now.header.edit == then.header.edit
     }
 
     /// Gives each loaded row view the editor when it is the edited row, so the message's element lists the editor
@@ -235,4 +313,8 @@ struct InlineEditPlacement {
     let item: TimelineRowID
     /// The view over it.
     let cover: InlineEditCover<InlineEditorView>
+    /// What the row showed when the editor opened over it, which a saved edit's row changes.
+    let opened: TimelineItemContent
+    /// Whether the edit was saved and its editor waits for the row to show the save.
+    var awaitsSave = false
 }

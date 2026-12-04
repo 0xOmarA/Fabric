@@ -103,6 +103,9 @@ package final class InlineEditorView: ComposerFlippedView {
     private var cardHeight = ComposerFieldMetrics.defaultCardHeight
     /// Whether the field has the keyboard focus.
     package private(set) var textFocused = false
+    /// Whether the view keeps its look whatever changes (the focus leaving, the composer back at rest): a saved edit's
+    /// editor stays over its row exactly as it was until the row shows the save.
+    package var holdsLook = false
 
     /// A view drawing `composer`, following `formatting`.
     package init(composer: ComposerController, formatting: ComposerFormattingPreference = ComposerFormattingPreference()) {
@@ -249,8 +252,11 @@ package final class InlineEditorView: ComposerFlippedView {
     }
 
     /// Redraws the bar for the focus and the selection, the edge for the focus, Aa's underline, Save's state and a failed
-    /// save's reason.
+    /// save's reason; nothing while the view holds its look.
     package func refresh() {
+        guard !holdsLook else {
+            return
+        }
         edge.focus = textFocused ? .editing : .resting
         let reason = composer.notice?.text ?? ""
         if notice.stringValue != reason {

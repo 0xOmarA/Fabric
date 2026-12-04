@@ -9,14 +9,16 @@ internal import FabricSync
 ///
 /// Return or Save sends the one `m.replace` (an unchanged text sends nothing; the text is never read as a slash
 /// command); Escape or Cancel leaves the message as it was. Either way `onEnd` is called once, when the edit composer is
-/// back at rest: after the edit was recorded, or at once for a cancel. A send that fails keeps the editor open with the
-/// text back in it and the reason under the box. Return on an emptied edit asks the host to delete the message
-/// (`onDeleteRequested`), as Slack does. A host that takes the editor away for any other reason calls `close()`, which
-/// takes the suggestions panel with it.
+/// back at rest: after the edit was recorded, or at once for a cancel. While the save is recorded the text stays in the
+/// box, read-only; a save that fails leaves it there, taking typing again, with the reason under the box. A recorded
+/// save ends with `saved` set and the view holding its look, so the host can leave it over the row until the row shows
+/// the save (`TimelineViewController.hideInlineEditorOnceSaved()`). Return on an emptied edit asks the host to delete
+/// the message (`onDeleteRequested`), as Slack does. A host that takes the editor away for any other reason calls
+/// `close()`, which takes the suggestions panel with it.
 ///
 /// ```swift
 /// let editor = InlineEditor(message: message, from: composer, formatting: formatting, in: timeline.key)
-/// editor.onEnd = { timeline.hideInlineEditor(); focusComposer() }
+/// editor.onEnd = { editor.saved ? timeline.hideInlineEditorOnceSaved() : timeline.hideInlineEditor(); focusComposer() }
 /// timeline.showInlineEditor(editor.view, for: message.event)
 /// ```
 package final class InlineEditor {
@@ -39,6 +41,9 @@ package final class InlineEditor {
     private weak var origin: ComposerController?
     /// Whether `onEnd` was called.
     private var ended = false
+    /// Whether the edit ended with its save recorded: the box still shows the saved text, which its row shows a moment
+    /// later.
+    package private(set) var saved = false
     /// The relay the edit composer reports to.
     private let relay = InlineEditorRelay()
 
@@ -70,7 +75,7 @@ package final class InlineEditor {
     }
 
     /// Whether the text differs from the message as it was loaded, so taking the editor away would lose what was typed. A
-    /// save still being recorded counts (its text is out of the box until it is recorded, and a failure puts it back), so
+    /// save still being recorded counts (its text stays in the box, and a failure leaves it there to type in again), so
     /// the editor is kept until it is known whether the save landed.
     package var hasChanges: Bool {
         isEditing && composer.textView.document != composer.loadedEdit
@@ -111,7 +116,8 @@ package final class InlineEditor {
     }
 
     /// The edit composer changed: the view redraws, and once the composer is back at rest (the edit recorded, an
-    /// unchanged text, or a cancel) the edit ends.
+    /// unchanged text, or a cancel) the edit ends. A recorded save keeps the view exactly as it is from then on (the
+    /// focus moving on dims nothing), since it stays over its row until the row shows the save.
     fileprivate func composerChanged() {
         view.refresh()
         guard !ended, case .editing = composer.model.phase else {
@@ -121,6 +127,8 @@ package final class InlineEditor {
             return
         }
         ended = true
+        saved = composer.holdsSave
+        view.holdsLook = saved
         onEnd()
     }
 

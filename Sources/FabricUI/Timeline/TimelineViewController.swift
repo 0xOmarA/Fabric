@@ -275,6 +275,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package var fitViewportToRows: @MainActor () -> Void = {}
     /// The message edited in place over its row, if any (DESIGN.md C61).
     var inlineEdit: InlineEditPlacement?
+    /// The end of a saved edit's wait for its row to show the save (`hideInlineEditorOnceSaved()`).
+    var inlineSaveDeadline: ModelTask?
     /// The table height and footer geometry of each shown row.
     var rowMeasurements: [TimelineRowID: TimelineRowMeasurement] = [:]
     /// The people whose name the pills learned since the rows were last applied: the rows naming them read anew.
@@ -708,9 +710,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
         self.history = history
         if replaced {
             resetStickyDate()
-            // A loading line waiting to show belongs to the timeline replaced.
+            // A loading line waiting to show belongs to the timeline replaced, and so does a saved edit's editor waiting
+            // for its row.
             jumpLoadingReveal?.cancel()
             jumpLoadingReveal = nil
+            dropSavedInlineEdit()
             reportedMessageRows = nil
             showsFirstRows = false
             environment.media?.releaseAll()
@@ -788,6 +792,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         resetStickyDate()
         jumpLoadingReveal?.cancel()
         jumpLoadingReveal = nil
+        dropSavedInlineEdit()
         model = nil
         displayed = []
         rowMeasurements = [:]
