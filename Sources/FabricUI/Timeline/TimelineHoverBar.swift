@@ -9,8 +9,7 @@ extension TimelineHoverBar {
     package convenience init() {
         self.init(
             // The bar is named for what it is; its ⋯ is the cell named More Actions.
-            title: L10n.shortcutMessageMore(), ink: FabricColor.color(.glassLabel), hoverInk: FabricColor.color(.rowHover),
-            edgeInk: FabricColor.color(.hairline), surface: FabricColor.color(.cardBackground), emojiFont: FabricFont.font(size: HoverBarMetrics.emoji, weight: .regular, design: .standard),
+            title: L10n.shortcutMessageMore(), cellColours: Self.cellColours, edgeInk: FabricColor.color(.hairline), surface: FabricColor.color(.cardBackground), emojiFont: FabricFont.font(size: HoverBarMetrics.emoji, weight: .regular, design: .standard),
             cellContent: Self.content(for:))
         installOnButton = { button in
             (button as? ActionButtonView)?.keyboardNavigation = { [weak button] in
@@ -29,6 +28,11 @@ extension TimelineHoverBar {
             return nil
         }
         onLookChange = { HoverWork.lookChanges += 1 }
+    }
+
+    /// Slack's message action: #ABABAD in dark, #F8F8F8 while hovered on #E8E8E8 at 4%; pressed and on in `hairline`.
+    private static var cellColours: IconButtonColours {
+        IconButton.colours(tint: .messageActionGlyph, hover: .messageActionHover, pressed: .hairline, contrast: .standard)
     }
 
     /// Prepares each message action's text and symbol.

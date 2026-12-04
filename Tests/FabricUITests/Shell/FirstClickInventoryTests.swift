@@ -83,7 +83,6 @@ struct FirstClickInventoryTests {
         "ReactionEmojiGrid": "the reaction picker's available emoji",
         "EmojiPickerView": "the emoji picker",
         "ReactionSearchField": "the emoji picker's search field",
-        "FilesBarButton": "the Files tab's item bar: Save… asks where first, Forward… asks for a conversation, Show in Conversation and ⋯ only show",
         "FilesCollectionView": "the Files tab's grid, selecting a file",
         "FilesSegmentedControl": "the Files tab's switch between Photos & Videos and Documents",
         "FragmentLinkControl": "opens the measured fragments of a native link",
@@ -111,9 +110,6 @@ struct FirstClickInventoryTests {
         "HidePreviewButton": "a link preview's Hide Preview, which hides it for this person only",
         "IconButton": "decides by the action's reach, as its kit view does: the composer's tools, the headers' and panes' icon buttons",
         "IconButtonView": "decides by the action's reach: local icon actions may take it and actions others see refuse",
-        "IconButton": "decides by the action's reach, as its kit view does: the composer's tools, the headers' and panes' icon buttons",
-        "IconButtonView": "decides by the action's reach: local icon actions may take it and actions others see refuse",
-        "HoverCellButton": "decides: a quick reaction refuses; Add Reaction, Reply, Reply in Thread, Forward and More only open something and take it",
         "InlineEditorButton": "decides: an edit's Save refuses, its Cancel takes it",
         "IntroProfileButtonView": "a conversation intro's profile button",
         "KeyStopButton": "a window button that opens, closes, shows or loads something here: the side card's and the search card's close, the search tabs, the unread mentions capsule, a gap row's load, a window end's Show Older Messages and Show Newer Messages, an unsent message's Delete and fix menu, a notice's Show Message and Encryption Settings…, the Files tab's filter",
@@ -269,7 +265,7 @@ struct FirstClickInventoryTests {
         #expect(answers.count > 150, "the scan found \(answers.count) view types")
         #expect(answers["KeyStopButton"] == .decides && answers["ReactionPill"] == .refuses && answers["FormButton"] == .decides)
         #expect(answers["ComposerSendButton"] == .refuses && answers["InlineEditorButton"] == .decides && answers["RoomListRowView"] == .takes)
-        #expect(answers["CallFlatButton"] == .decides && answers["DetailsCheckbox"] == .refuses && answers["RowFixButton"] == .decides && answers["SlackModalButton"] == .decides && answers["HoverCellButton"] == .decides && answers["DetailsRowView"] == .decides)
+        #expect(answers["CallFlatButton"] == .decides && answers["DetailsCheckbox"] == .refuses && answers["RowFixButton"] == .decides && answers["SlackModalButton"] == .decides && answers["DetailsRowView"] == .decides)
         #expect(unlisted.isEmpty, "view types that take the first click and are not on the list: \(unlisted)")
     }
 

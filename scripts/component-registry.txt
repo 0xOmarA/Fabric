@@ -11,7 +11,7 @@
 # component, a part, or a surface, never legacy. The cleanup classifies the legacy types, merges the duplicates into
 # kit types, and lowers the cap below as it goes. The cap never goes up.
 #
-# legacy-cap: 822
+# legacy-cap: 820
 
 # Sources/FabricAppRole/Window
 ActivityFiltersController legacy
@@ -122,7 +122,6 @@ DotBadgeView legacy
 EditorLineFieldCell legacy
 FocusedTextInput legacy
 FragmentLinkControl legacy
-IconButtonView kit:icon-button
 IconButtonView kit:icon-button
 InteractionTreatmentLayer legacy
 KeyboardFocusScopeView legacy
@@ -314,7 +313,6 @@ DatePillMenuButton legacy
 DatePillMenuCell legacy
 DatePillView legacy
 HoverBarContent legacy
-HoverCellButton legacy
 InlineEditCover legacy
 MessageAccessibilityCell legacy
 MessageCellView legacy
@@ -550,7 +548,6 @@ FloatingCardView legacy
 FocusHaloLayer legacy
 FormSheet legacy
 FullPageStateView legacy
-IconButton part:IconButtonView
 IconButton part:IconButtonView
 InsideEdgeLayer legacy
 LabeledSheetField legacy
@@ -806,7 +803,6 @@ StorageAccountRow legacy
 NoticeRow legacy
 
 # Sources/FabricUI/Media/FilesTab
-FilesBarButton legacy
 FilesDocumentItem legacy
 FilesItemBar legacy
 FilesTabViewController legacy

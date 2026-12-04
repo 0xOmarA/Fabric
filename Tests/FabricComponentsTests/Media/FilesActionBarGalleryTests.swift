@@ -13,13 +13,11 @@ struct FilesActionBarGalleryTests {
             + (offersForward ? [("Forward", "arrowshape.turn.up.right")] : [])
             + [("Show in Conversation", "text.bubble"), ("More", "ellipsis")]
         let bar = FilesActionBar(label: "File actions") { _ in .separatorColor }
+        let colours = IconButtonColours(ink: .labelColor, hover: NSColor.labelColor.withAlphaComponent(0.12))
         let buttons = commands.map { command in
-            let button = ActionButtonView()
-            button.image = NSImage(systemSymbolName: command.1, accessibilityDescription: command.0)
-            button.isBordered = false
-            button.contentTintColor = .labelColor
-            button.setAccessibilityLabel(command.0)
-            return button
+            IconButtonView(
+                image: NSImage(systemSymbolName: command.1, accessibilityDescription: command.0), label: command.0, shape: .messageAction,
+                colours: colours)
         }
         bar.showControls(buttons)
         let host = NSView(frame: CGRect(x: 0, y: 0, width: 168, height: 72))
@@ -30,35 +28,32 @@ struct FilesActionBarGalleryTests {
         host.addSubview(bar)
 
         let first = try #require(buttons.first)
-        first.wantsLayer = true
-        let face = InteractionTreatmentLayer()
-        first.layer?.insertSublayer(face, at: 0)
         let states = [
-            ("rest", InteractionState()),
-            ("hovered", InteractionState(isHovered: true)),
-            ("pressed", InteractionState(isHovered: true, isPressed: true)),
-            ("disabled", InteractionState(isEnabled: false)),
+            ("rest", false, false, true),
+            ("hovered", true, false, true),
+            ("pressed", true, true, true),
+            ("disabled", false, false, false),
         ]
 
         // Act
         var plateSizes: [CGSize] = []
-        for (name, state) in states {
+        for (name, hovered, pressed, enabled) in states {
             host.layoutSubtreeIfNeeded()
-            first.isEnabled = state.isEnabled
-            let hover = (dark ? NSColor.white : .black).withAlphaComponent(0.12)
-            FileActionTreatment.show(face, in: first.bounds, state: state, hover: hover)
+            first.isEnabled = enabled
+            first.setHovered(hovered, animated: false)
+            first.isHighlighted = pressed
             let bitmap = try #require(ComponentGallery.bitmap(size: host.bounds.size, appearance: appearance) { _ in host })
             if let directory = ProcessInfo.processInfo.environment["FABRIC_CALLS_GALLERY"] {
                 let png = try #require(bitmap.representation(using: .png, properties: [:]))
                 let file = "files-actions-\(commands.count)-\(name)-\(appearance.appearance.rawValue).png"
                 try png.write(to: URL(filePath: directory, directoryHint: .isDirectory).appending(path: file))
             }
-            plateSizes.append(face.frame.size)
+            plateSizes.append(try #require(first.layer).bounds.size)
         }
 
         // Assert
         #expect(bar.frame.size == CGSize(width: offersForward ? 136 : 104, height: 40))
-        #expect(plateSizes.allSatisfy { $0 == CGSize(width: 28, height: 28) })
+        #expect(plateSizes.allSatisfy { $0 == CGSize(width: 32, height: 32) })
         #expect(buttons.allSatisfy { $0.frame.size == CGSize(width: 32, height: 32) })
         #expect((bar.accessibilityChildren() as? [NSButton]) == buttons)
         #expect(buttons.map { $0.accessibilityLabel() } == commands.map(\.0))

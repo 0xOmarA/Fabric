@@ -37,8 +37,8 @@ struct FilesTabActionsTests {
     }
 
     /// Every bar button under `view`.
-    static func barButtons(in view: NSView) -> [FilesBarButton] {
-        ((view as? FilesBarButton).map { [$0] } ?? []) + view.subviews.flatMap { barButtons(in: $0) }
+    static func barButtons(in view: NSView) -> [(button: IconButton, action: FilesItemAction)] {
+        ((view as? FilesItemBar).map { Array(zip($0.buttons, $0.actions)) } ?? []) + view.subviews.flatMap { barButtons(in: $0) }
     }
 
     /// Shows the Files tab of the window's first room and waits until it lists `count` items.
@@ -211,17 +211,19 @@ struct FilesTabActionsTests {
         await open.scene.settle { tab.litItems == [ids[1]] }
         let afterArrow = (tab.grid.selectionIndexPaths.first?.item, tab.litItems)
         await open.scene.settle {
-            let shown = Self.barButtons(in: tab.view).filter { $0.barAction == .save && !$0.isHiddenOrHasHiddenAncestor }
-            return !shown.isEmpty && shown.allSatisfy(\.isEnabled)
+            let shown = Self.barButtons(in: tab.view).filter { $0.action == .save && !$0.button.isHiddenOrHasHiddenAncestor }
+            return !shown.isEmpty && shown.allSatisfy(\.button.isEnabled)
         }
-        let barStates = Self.barButtons(in: tab.view).map { "\(String(describing: $0.barAction)) \($0.isEnabled) \($0.isHidden) \($0.toolTip ?? "")" }
+        let barStates = Self.barButtons(in: tab.view).map {
+            "\(String(describing: $0.action)) \($0.button.isEnabled) \($0.button.isHidden) \($0.button.toolTip ?? "")"
+        }
         var walked: [FilesItemAction?] = []
         var shownWhileWalking: [[EventId]] = []
         var responders: [String] = []
         for _ in 0..<4 {
             window.sendEvent(tabKey)
             await open.scene.settle { tab.litItems == [ids[1]] }
-            walked.append((window.firstResponder as? FilesBarButton)?.barAction)
+            walked.append(Self.barButtons(in: tab.view).first { $0.button === window.firstResponder }?.action)
             responders.append(window.firstResponder.map { "\(type(of: $0))" } ?? "nil")
             shownWhileWalking.append(tab.litItems)
         }
@@ -238,7 +240,7 @@ struct FilesTabActionsTests {
         #expect(walked == [.save, .forward, .showInConversation, .more], "\(responders) \(barStates)")
         #expect(shownWhileWalking == Array(repeating: [ids[1]], count: 4))
         #expect(afterLeaving.isEmpty, "focus went to \(leftFor ?? "nothing")")
-        #expect(!(window.firstResponder is FilesBarButton))
+        #expect(!Self.barButtons(in: tab.view).contains { $0.button === window.firstResponder })
     }
 
     /// With Files chosen, the header's four tabs are still one stop: Tab from the chosen Files tab goes next to the

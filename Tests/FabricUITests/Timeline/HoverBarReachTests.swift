@@ -75,11 +75,11 @@ struct HoverBarReachTests {
         var missed: [String] = []
         for cell in scene.window.timeline.hoverBar.cells {
             let frame = try scene.cellFrame(cell)
-            for y in [frame.minY + 1, frame.maxY - 1] where scene.hitCell(at: CGPoint(x: frame.midX, y: y))?.barCell != cell {
+            for y in [frame.minY + 1, frame.maxY - 1] where scene.hitCell(at: CGPoint(x: frame.midX, y: y)) != cell {
                 missed.append("\(cell) at \(y)")
             }
         }
-        let target = try #require(pointer.press(at: CGPoint(x: x, y: cell.maxY - 1)) as? HoverCellButton, "\(seen)")
+        let target = try #require(pointer.press(at: CGPoint(x: x, y: cell.maxY - 1)) as? IconButtonView, "\(seen)")
         let barAfter = scene.barFrame()
         let performed = scene.window.actions.performed
         await scene.close()
@@ -90,7 +90,7 @@ struct HoverBarReachTests {
         #expect(barAfter == bar, "bar moved from \(bar) to \(barAfter)")
         #expect(cell.maxY > line + 8, "the cell reaches over the row above: \(cell), line \(line)")
         #expect(missed.isEmpty, "\(missed)")
-        #expect(target.barCell == .reply)
+        #expect(scene.window.timeline.hoverBar.cell(of: target) == .reply)
         #expect(target.isEnabled, "Reply is disabled: the room's power rules were not read when the walk began")
         #expect(performed.last == PerformedAction(action: .reply, row: scene.lower.id), "\(performed)")
     }
@@ -302,8 +302,8 @@ struct HoverScene {
 
     /// The emoji cells the bar draws pressed, in its order.
     func pressedEmoji() -> [String] {
-        window.timeline.hoverBar.cellButtons.compactMap { $0 as? HoverCellButton }.compactMap { button in
-            if case .emoji(let key) = button.barCell, button.isPressedLook { key } else { nil }
+        window.timeline.hoverBar.cells.compactMap { cell in
+            if case .emoji(let key) = cell, window.timeline.hoverBar.button(for: cell)?.isOn == true { key } else { nil }
         }
     }
 
@@ -345,16 +345,16 @@ struct HoverScene {
 
     /// The frame of `cell`'s button in window coordinates.
     func cellFrame(_ cell: TimelineHoverBar.Cell) throws -> CGRect {
-        let button = try #require(window.timeline.hoverBar.cellButtons.compactMap { $0 as? HoverCellButton }.first { $0.barCell == cell }, "no \(cell)")
+        let button = try #require(window.timeline.hoverBar.button(for: cell), "no \(cell)")
         return button.convert(button.bounds, to: nil)
     }
 
     /// The bar cell the window's views hit at `point`, as a press there reaches it.
-    func hitCell(at point: CGPoint) -> HoverCellButton? {
+    func hitCell(at point: CGPoint) -> TimelineHoverBar.Cell? {
         guard let hit = PointerPath(window: window.window).view(at: point) else {
             return nil
         }
-        return window.timeline.hoverBar.cellButtons.compactMap { $0 as? HoverCellButton }.first { hit === $0 || hit.isDescendant(of: $0) }
+        return window.timeline.hoverBar.cell(of: hit)
     }
 
     /// Which row the timeline hovers, which rows show their hover look and where the bar is, in words.

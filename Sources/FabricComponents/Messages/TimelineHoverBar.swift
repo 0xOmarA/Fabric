@@ -88,12 +88,8 @@ package final class TimelineHoverBar: NSView {
     private let content: HoverBarContent
     /// Builds the host-specific labels and symbols.
     private let cellContent: (Cell) -> CellContent
-    /// The colour for a cell's hovered face.
-    private let hoverInk: NSColor
-    /// The colour for a cell's pressed face and the bar outline.
-    private let edgeInk: NSColor
-    /// The ink and font for cell labels.
-    private let labelInk: NSColor
+    /// The cells' glyph and plate colours: Slack's message action button.
+    private let cellColours: IconButtonColours
     /// The emoji font applied to the recent reactions.
     private let emojiFont: NSFont
     /// Sets up the host's pointer and keyboard behavior.
@@ -109,19 +105,17 @@ package final class TimelineHoverBar: NSView {
     package private(set) var cells: [Cell] = []
     /// The cells that are disabled.
     package private(set) var disabled: Set<Cell> = []
-    /// The cell buttons.
-    private var buttons: [HoverCellButton] = []
+    /// The cell buttons, one for each of `cells`, in order.
+    private var buttons: [IconButtonView] = []
     /// Where the separators sit.
     private var separators: [CGFloat] = []
 
     /// An empty bar.
     package init(
-        title: String, ink: NSColor, hoverInk: NSColor, edgeInk: NSColor, surface: NSColor, emojiFont: NSFont,
+        title: String, cellColours: IconButtonColours, edgeInk: NSColor, surface: NSColor, emojiFont: NSFont,
         cellContent: @escaping (Cell) -> CellContent
     ) {
-        labelInk = ink
-        self.hoverInk = hoverInk
-        self.edgeInk = edgeInk
+        self.cellColours = cellColours
         self.emojiFont = emojiFont
         self.cellContent = cellContent
         content = HoverBarContent(edgeInk: edgeInk, surface: surface)
@@ -177,10 +171,8 @@ package final class TimelineHoverBar: NSView {
             self.disabled = disabled
             buttons.forEach { $0.removeFromSuperview() }
             buttons = cells.map { cell in
-                let button = HoverCellButton(
-                    cell: cell, content: cellContent(cell), ink: labelInk, hoverInk: hoverInk, edgeInk: edgeInk, emojiFont: emojiFont)
+                let button = makeButton(cell)
                 button.hostInstallation = installOnButton(button)
-                button.onLookChange = onLookChange
                 button.target = self
                 button.action = #selector(pressed(_:))
                 button.isEnabled = !disabled.contains(cell)
@@ -189,11 +181,39 @@ package final class TimelineHoverBar: NSView {
             }
             needsLayout = true
         }
-        for button in buttons {
-            if case .emoji(let key) = button.barCell {
-                button.isPressedLook = selected.contains(key)
+        for (cell, button) in zip(self.cells, buttons) {
+            if case .emoji(let key) = cell {
+                button.isOn = selected.contains(key)
             }
         }
+    }
+
+    /// One cell: Slack's 32 pt message action (`c-message_actions__button`), a 15 pt symbol or an emoji on a plate with
+    /// 8 pt corners, hovered where a click would reach it and drawn pressed while it is on (an emoji the account gave,
+    /// More while its menu shows). A quick reaction sends what everyone in the room sees, so its first click only brings
+    /// the window forward, as a reaction pill's does; the other cells only open something and take it.
+    private func makeButton(_ cell: Cell) -> IconButtonView {
+        let content = cellContent(cell)
+        let button = IconButtonView(image: content.image, label: content.name, tooltip: content.hint, shape: .messageAction, colours: cellColours)
+        button.identifier = NSUserInterfaceItemIdentifier("fabric.part.hover-cell")
+        if case .emoji(let key) = cell {
+            button.attributedTitle = NSAttributedString(string: key, attributes: [.font: emojiFont])
+            button.imagePosition = .noImage
+            button.reach = .shared
+        } else {
+            button.reach = .local
+        }
+        return button
+    }
+
+    /// The cell button of `cell`, if the bar shows it.
+    package func button(for cell: Cell) -> IconButtonView? {
+        cells.firstIndex(of: cell).map { buttons[$0] }
+    }
+
+    /// The cell whose button is `view` or holds it.
+    package func cell(of view: NSView) -> Cell? {
+        zip(cells, buttons).first { view === $0.1 || view.isDescendant(of: $0.1) }?.0
     }
 
     /// Lays the cells and separators out in the capsule.
@@ -226,8 +246,8 @@ package final class TimelineHoverBar: NSView {
         }
         let inside = pointerInWindow().map { bounds.contains(convert($0, from: nil)) } ?? false
         let options: NSTrackingArea.Options = inside
-            ? [.mouseEnteredAndExited, .activeAlways, .inVisibleRect, .assumeInside]
-            : [.mouseEnteredAndExited, .activeAlways, .inVisibleRect]
+            ? [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect, .assumeInside]
+            : [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect]
         let area = NSTrackingArea(rect: bounds, options: options, owner: self)
         addTrackingArea(area)
         tracking = area
@@ -240,7 +260,11 @@ package final class TimelineHoverBar: NSView {
     package func pointerIsAt(_ point: CGPoint?) {
         let hit = point.flatMap(hitAt)
         for button in buttons {
-            button.setPointerOver(hit.map { $0.isDescendant(of: button) } ?? false)
+            let over = hit.map { $0.isDescendant(of: button) } ?? false
+            if over != button.isHovered {
+                onLookChange()
+                button.setHovered(over)
+            }
         }
     }
 
@@ -260,27 +284,36 @@ package final class TimelineHoverBar: NSView {
 
     /// Draws More pressed while its message menu shows, as Slack keeps its ⋮ pressed (`message-actions/015`).
     package func pressMore(_ pressed: Bool) {
-        buttons.first { $0.barCell == .more }?.isPressedLook = pressed
+        button(for: .more)?.isOn = pressed
     }
 
     /// Whether More draws pressed.
     package var isMorePressed: Bool {
-        buttons.first { $0.barCell == .more }?.isPressedLook == true
+        button(for: .more)?.isOn == true
     }
 
-    /// The pointer entered the bar.
+    /// The pointer entered the bar: the cell under it shows its hover where a click would reach it.
     override package func mouseEntered(with event: NSEvent) {
         onPointer(.entered, event.locationInWindow)
+        pointerIsAt(event.locationInWindow)
     }
 
-    /// The pointer left the bar.
+    /// The pointer moved over the bar: the hover follows it from cell to cell.
+    override package func mouseMoved(with event: NSEvent) {
+        pointerIsAt(event.locationInWindow)
+    }
+
+    /// The pointer left the bar: no cell is hovered.
     override package func mouseExited(with event: NSEvent) {
         onPointer(.left, event.locationInWindow)
+        pointerIsAt(nil)
     }
 
     /// A cell was pressed.
-    @objc private func pressed(_ sender: HoverCellButton) {
-        onCell(sender.barCell, sender)
+    @objc private func pressed(_ sender: IconButtonView) {
+        if let cell = cell(of: sender) {
+            onCell(cell, sender)
+        }
     }
 }
 
@@ -323,110 +356,5 @@ final class HoverBarContent: NSView {
         edge.lineWidth = HoverBarMetrics.stroke
         edgeInk.setStroke()
         edge.stroke()
-    }
-}
-
-/// One cell: a borderless 32 pt button with a 15 pt symbol in `labelColor`, or an emoji, with Slack's rounded-square
-/// hover and pressed fill, 2 pt inside the cell with 6 pt corners (`message-actions/007`).
-package final class HoverCellButton: ActionButtonView {
-    /// The cell.
-    package let barCell: TimelineHoverBar.Cell
-    /// Whether the cell draws the pressed fill at rest (an emoji the account already gave).
-    package fileprivate(set) var isPressedLook = false {
-        didSet { needsDisplay = true }
-    }
-    /// Whether the pointer is over the cell.
-    package private(set) var hovering = false
-    /// The hover tracking area.
-    private var tracking: NSTrackingArea?
-
-    /// The attached keyboard and pointer policy, retained while the button is present.
-    var hostInstallation: AnyObject?
-    /// The host's redraw counter follows changes in the cell's hover state.
-    var onLookChange: () -> Void = {}
-    /// The ink for the hover fill.
-    private let hoverInk: NSColor
-    /// The ink for the pressed fill.
-    private let edgeInk: NSColor
-
-    /// A cell with the prepared title, image and appearance.
-    init(cell: TimelineHoverBar.Cell, content: TimelineHoverBar.CellContent, ink: NSColor, hoverInk: NSColor, edgeInk: NSColor, emojiFont: NSFont) {
-        barCell = cell
-        self.hoverInk = hoverInk
-        self.edgeInk = edgeInk
-        super.init(frame: .zero)
-        identifier = NSUserInterfaceItemIdentifier("fabric.part.hover-cell")
-        isBordered = false
-        title = ""
-        if case .emoji(let key) = cell {
-            attributedTitle = NSAttributedString(string: key, attributes: [.font: emojiFont])
-            imagePosition = .noImage
-        } else {
-            image = content.image
-            imagePosition = .imageOnly
-        }
-        toolTip = content.hint ?? content.name
-        contentTintColor = ink
-        setAccessibilityLabel(content.name)
-        self.cell?.setAccessibilityLabel(content.name)
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// A quick reaction on the bar over a message sends the reaction, which everyone in the room sees: its first click
-    /// only brings the window forward, as a reaction pill's does. The bar's other cells only open something (the emoji
-    /// picker, the reply, the thread, Forward's chooser, the message menu) and take it.
-    package override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        if case .emoji = barCell {
-            return false
-        }
-        return true
-    }
-
-    /// The hover or pressed fill under the symbol.
-    package override func draw(_ dirtyRect: NSRect) {
-        if hovering || isPressedLook || isHighlighted {
-            let radius = HoverBarMetrics.radius
-            let fill = bounds.insetBy(dx: HoverBarMetrics.hoverInset, dy: HoverBarMetrics.hoverInset)
-            (isHighlighted || isPressedLook ? edgeInk : hoverInk).setFill()
-            NSBezierPath(roundedRect: fill, xRadius: radius, yRadius: radius).fill()
-        }
-        super.draw(dirtyRect)
-    }
-
-    /// Tracks the pointer for the hover fill.
-    package override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let tracking {
-            removeTrackingArea(tracking)
-        }
-        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
-        addTrackingArea(area)
-        tracking = area
-    }
-
-    /// Draws the hover fill or not, as the pointer is over the cell or not; nothing redraws when that did not change.
-    func setPointerOver(_ over: Bool) {
-        guard over != hovering else {
-            return
-        }
-        hovering = over
-        onLookChange()
-        needsDisplay = true
-    }
-
-    /// The pointer entered.
-    package override func mouseEntered(with event: NSEvent) {
-        hovering = true
-        needsDisplay = true
-    }
-
-    /// The pointer left.
-    package override func mouseExited(with event: NSEvent) {
-        hovering = false
-        needsDisplay = true
     }
 }

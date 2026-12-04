@@ -16,8 +16,6 @@ nonisolated package enum HoverBarMetrics {
     static let separatorSpace: CGFloat = 4
     /// The edge and separator stroke.
     static let stroke: CGFloat = 1
-    /// The glass and hover face corner radius.
+    /// The glass corner radius. The cells are icon buttons (`IconButtonShape.messageAction`).
     static let radius: CGFloat = 6
-    /// The hover face is inset inside the action target.
-    static let hoverInset: CGFloat = 2
 }

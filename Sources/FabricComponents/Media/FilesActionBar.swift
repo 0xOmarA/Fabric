@@ -93,16 +93,3 @@ private final class FilesActionBarContents: NSView {
         outline.stroke()
     }
 }
-
-/// Displays the measured inset C51 face behind a native Files action.
-package enum FileActionTreatment {
-    /// Applies native held and grid-hover input to the shared interaction plate.
-    package static func show(_ layer: InteractionTreatmentLayer, in bounds: CGRect, state: InteractionState,
-                             hover: NSColor) {
-        let inset = FileActionBarMetrics.cellInset
-        layer.show(in: bounds.insetBy(dx: inset, dy: inset), geometry: InteractionGeometry(radius: FileActionBarMetrics.cellRadius, continuous: false),
-                   state: state) { plate in
-            InteractionColours(fill: plate.quietOverlayAlpha(hover.alphaComponent).map { hover.withAlphaComponent($0) })
-        }
-    }
-}

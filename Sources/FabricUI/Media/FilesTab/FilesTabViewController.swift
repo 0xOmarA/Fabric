@@ -339,7 +339,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     /// taking focus inside `becomeFirstResponder`, before the window points its `firstResponder` at the grid.
     private func barTarget() -> FilesHoverTarget? {
         let responder = FormKit.window(of: view)?.firstResponder as? NSView
-        if let button = responder as? FilesBarButton,
+        if let button = responder as? IconButton,
             let held = grid.visibleItems().compactMap({ $0 as? FilesThumbnailItem }).first(where: { button.isDescendant(of: $0.bar) })?.entry?.id
         {
             return hover.current?.event == held ? hover.current : .item(held)
@@ -486,7 +486,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
 
     /// The action whose plate is drawn in the bar of `id` (tests).
     package func litAction(on id: EventId) -> FilesItemAction? {
-        loaded(id)?.bar.buttons.first { $0.lit }?.barAction
+        loaded(id).flatMap { item in item.bar.buttons.first { $0.isHovered }.flatMap { item.bar.action(of: $0) } }
     }
 
     /// The actions the bar of `id` shows (tests).
@@ -501,12 +501,12 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
 
     /// The frame of the bar button of `action` on `id`, in window coordinates (tests).
     package func windowFrame(of action: FilesItemAction, on id: EventId) -> CGRect? {
-        loaded(id)?.bar.buttons.first { $0.barAction == action }.map { $0.convert($0.bounds, to: nil) }
+        loaded(id)?.bar.button(for: action).map { $0.convert($0.bounds, to: nil) }
     }
 
     /// The bar button of `action` on `id` (tests press it).
     package func barButton(_ action: FilesItemAction, on id: EventId) -> NSButton? {
-        loaded(id)?.bar.buttons.first { $0.barAction == action }
+        loaded(id)?.bar.button(for: action)
     }
 
     /// Whether the loaded item of `id` draws a thumbnail it was given rather than its symbol or the document glyph (tests

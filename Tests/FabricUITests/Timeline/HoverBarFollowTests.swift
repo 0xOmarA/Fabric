@@ -26,14 +26,14 @@ struct HoverBarFollowTests {
         let replyFrame = try scene.cellFrame(.reply)
         let onReply = CGPoint(x: replyFrame.midX, y: replyFrame.minY + 4)
         pointer.move(through: [CGPoint(x: replyFrame.midX, y: replyFrame.minY - 2), onReply])
-        let reply = try #require(timeline.hoverBar.cellButtons.compactMap { $0 as? HoverCellButton }.first { $0.barCell == .reply })
-        let filledBefore = reply.hovering
+        let reply = try #require(timeline.hoverBar.button(for: .reply))
+        let filledBefore = reply.isHovered
         let upperRow = try #require(scene.row(scene.upper))
 
         // Act
         timeline.hoverChanged(upperRow, hovering: true)
         scene.window.layout()
-        let moved = (bar: timeline.hoveredItem, frame: reply.convert(reply.bounds, to: nil), filled: reply.hovering)
+        let moved = (bar: timeline.hoveredItem, frame: reply.convert(reply.bounds, to: nil), filled: reply.isHovered)
         await scene.close()
 
         // Assert

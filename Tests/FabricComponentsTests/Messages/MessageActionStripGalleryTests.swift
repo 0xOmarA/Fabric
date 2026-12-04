@@ -11,7 +11,8 @@ struct MessageActionStripGalleryTests {
     func theStripShowsItsWholeSet(_ appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let bar = TimelineHoverBar(
-            title: "Message actions", ink: .labelColor, hoverInk: .selectedContentBackgroundColor, edgeInk: .separatorColor, surface: .textBackgroundColor,
+            title: "Message actions", cellColours: IconButtonColours(ink: .labelColor, hover: .selectedContentBackgroundColor, pressed: .separatorColor),
+            edgeInk: .separatorColor, surface: .textBackgroundColor,
             emojiFont: .systemFont(ofSize: 16)
         ) { cell in
             switch cell {
@@ -44,7 +45,8 @@ struct MessageActionStripGalleryTests {
     func nothingUnderTheBarShowsThrough(_ appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let bar = TimelineHoverBar(
-            title: "Message actions", ink: .labelColor, hoverInk: .selectedContentBackgroundColor, edgeInk: .separatorColor, surface: .textBackgroundColor,
+            title: "Message actions", cellColours: IconButtonColours(ink: .labelColor, hover: .selectedContentBackgroundColor, pressed: .separatorColor),
+            edgeInk: .separatorColor, surface: .textBackgroundColor,
             emojiFont: .systemFont(ofSize: 16)
         ) { cell in
             switch cell {

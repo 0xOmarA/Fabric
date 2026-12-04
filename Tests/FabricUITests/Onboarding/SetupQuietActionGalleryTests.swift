@@ -49,7 +49,8 @@ struct SetupQuietActionGalleryTests {
         let root = NSView(frame: CGRect(x: 0, y: 0, width: 280, height: 72))
         root.wantsLayer = true
         let setup = SetupQuietButton(title: "Back", contrast: appearance.increasedContrast ? .increased : .standard)
-        let save = FilesBarButton(action: .save)
+        let save = IconButton(
+            symbol: SymbolUse(.squareAndArrowDown, 15), tint: .messageActionGlyph, label: "Save", shape: .messageAction, hover: .host)
         root.addSubview(setup)
         root.addSubview(save)
         setup.place(titleFrame: CGRect(origin: CGPoint(x: 64, y: 24), size: setup.titleSize))
@@ -69,7 +70,7 @@ struct SetupQuietActionGalleryTests {
             setup.isEnabled = enabled
             save.isEnabled = enabled
             setup.pointerHoverChanged(hover)
-            save.lit = hover
+            save.setHovered(hover, animated: false)
             setup.highlight(press)
             save.highlight(press)
             save.needsLayout = true
