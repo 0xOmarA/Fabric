@@ -23,7 +23,8 @@ struct TimelineJumpUITests {
     static let context = RequestPattern(.get, pathPrefix: "/_matrix/client/v3/rooms/")
 
     /// The I2 shape: a room of 300 messages of which the store holds the 20 newest, opened at its first message. While
-    /// its context is on its way the transcript says "Loading the linked message…"; then the message is on screen, and
+    /// its context is on its way the transcript says "Loading the linked message…", once the fetch has run the grace a
+    /// cold read gives (`jumpLoadingGrace`; a message that lands sooner shows no line); then the message is on screen, and
     /// it stays where it landed while the history after it fills below (a window around an old message is not followed
     /// to its last row, even when it is shorter than the screen); within a point, since the measured height of a row above
     /// the message may settle by a fraction after it lands.
@@ -39,6 +40,9 @@ struct TimelineJumpUITests {
 
         // Act
         await reader.harness.run { reader.harness.timeline.jumpStatus.status == .loading }
+        let hiddenWithinGrace = reader.harness.timeline.jumpStatus.isHidden
+        await reader.harness.time.advance(by: TimelineViewController.jumpLoadingGrace)
+        await reader.harness.run { !reader.harness.timeline.jumpStatus.isHidden }
         let whileFetching = reader.harness.timeline.jumpStatus.status
         let visibleWhileFetching = !reader.harness.timeline.jumpStatus.isHidden
         world.server.release(Self.context)
@@ -52,6 +56,7 @@ struct TimelineJumpUITests {
         let window = "rested \(rested), \(shown.count) rows shown, first shown \(shown.first == first), \(String(describing: shown.first)) to \(String(describing: shown.last))"
 
         // Assert
+        #expect(hiddenWithinGrace)
         #expect(whileFetching == .loading)
         #expect(visibleWhileFetching)
         #expect(landed.map { $0 >= 0 && $0 < height } == true)

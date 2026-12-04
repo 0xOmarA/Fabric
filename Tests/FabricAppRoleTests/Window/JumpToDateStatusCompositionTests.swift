@@ -10,6 +10,7 @@ import FabricStore
 import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Foundation
 import Testing
@@ -23,8 +24,9 @@ struct JumpToDateStatusCompositionTests {
     /// The prefix of the server's day look-up for the window's first room.
     static let lookUp = "/_matrix/client/v1/rooms/!room0:fabric.test/timestamp_to_event"
 
-    /// A day's look-up held by the server shows as a status in the transcript; refused, it says the jump failed with
-    /// Try Again, and Try Again asks the server for the same day once more.
+    /// A day's look-up held by the server shows as a status in the transcript once it has run the grace a cold read gives
+    /// (`jumpLoadingGrace`); refused, it says the jump failed with Try Again, and Try Again asks the server for the same
+    /// day once more.
     @Test func aDayBeingLookedUpShowsInTheTranscriptAndItsFailureOffersTryAgain() async throws {
         // Arrange
         let facts = try ReportConversationCompositionTests.facts(ReportConversationCompositionTests.tuwunel)
@@ -45,6 +47,9 @@ struct JumpToDateStatusCompositionTests {
         model.focus(at: day, direction: .forward)
         await open.scene.transport.waitForRequests(1, .get, prefix: Self.lookUp)
         await open.scene.settle { status.status == TimelineJumpStatus.loading }
+        let hiddenWithinGrace = status.isHidden
+        await open.scene.time.advance(by: TimelineViewController.jumpLoadingGrace)
+        await open.scene.settle { !status.isHidden }
         let waiting = (shown: !status.isHidden, words: status.label.stringValue, retry: !status.retry.isHidden)
         let held = try #require(open.scene.transport.paths(.get, prefix: Self.lookUp).first)
         open.scene.transport.answer(.get, pathPrefix: Self.lookUp, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"no"}"#)
@@ -58,6 +63,7 @@ struct JumpToDateStatusCompositionTests {
         await open.close()
 
         // Assert
+        #expect(hiddenWithinGrace)
         #expect(waiting.shown && !waiting.retry && !waiting.words.isEmpty, "\(waiting)")
         #expect(failed.shown && failed.retry && !failed.words.isEmpty, "\(failed)")
         #expect(asked >= 2, "\(asked)")

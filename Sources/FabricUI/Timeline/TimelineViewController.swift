@@ -445,6 +445,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package let keyboardArrivalRing = KeyFocusRingView(radius: MessageRowMark.focusRadius)
     /// What the transcript says about the linked message it was opened at while that message is not on screen.
     package let jumpStatus = TimelineJumpStatusView(retryTitle: L10n.timelineJumpTryAgain(), ink: FabricColor.color(.metaText))
+    /// The loading line waiting out `jumpLoadingGrace` before it shows, if any.
+    var jumpLoadingReveal: ModelTask?
     /// What the conversation's transcript says while it has no row to show: its messages loading, or why they could not
     /// be loaded, with Retry (`TranscriptLoadState`).
     package let loadState = TranscriptLoadStateView(
@@ -706,6 +708,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
         self.history = history
         if replaced {
             resetStickyDate()
+            // A loading line waiting to show belongs to the timeline replaced.
+            jumpLoadingReveal?.cancel()
+            jumpLoadingReveal = nil
             reportedMessageRows = nil
             showsFirstRows = false
             environment.media?.releaseAll()
@@ -781,6 +786,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Drops the shown timeline's rows, images, focus and visibility, and tells the attention publisher none is visible.
     private func clear() {
         resetStickyDate()
+        jumpLoadingReveal?.cancel()
+        jumpLoadingReveal = nil
         model = nil
         displayed = []
         rowMeasurements = [:]

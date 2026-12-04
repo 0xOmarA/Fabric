@@ -1,7 +1,9 @@
+internal import AppKit
 internal import Foundation
 internal import FabricComponents
 internal import FabricCore
 internal import FabricPresentation
+internal import FabricRuntime
 internal import FabricSync
 internal import FabricStrings
 
@@ -34,12 +36,51 @@ extension TimelineViewController {
     /// Shows what the transcript says about the linked message it was opened at (`TimelineJumpStatus`).
     func updateJumpStatus(of model: TimelineModel) {
         if let date = Self.dateJumpStatus(model.dateJump, day: model.dateJumpDay, formatter: model.formatter) {
-            jumpStatus.show(date.status, text: date.text)
+            showJumpStatus(date.status, text: date.text)
             return
         }
         let shown = Set(displayed.compactMap(\.shownEvent))
         let status = TimelineJumpStatus.of(model.focus) { shown.contains($0) }
-        jumpStatus.show(status, text: status.text)
+        showJumpStatus(status, text: status.text)
+    }
+
+    /// How long a linked message's or a day's fetch runs before the transcript shows that it is loading, the grace every
+    /// cold read gives before it reveals progress (DESIGN.md 3.31.4). One that lands sooner opens on the message with no
+    /// line shown for a frame before it (a search result showed "Loading the linked message…" for one frame).
+    package static let jumpLoadingGrace = Duration.milliseconds(150)
+
+    /// Shows `status`. A loading line takes its status and words at once, so the transcript knows a jump is under way,
+    /// but stays hidden until the fetch has run `jumpLoadingGrace`. Every other status shows at once and drops a loading
+    /// line still waiting.
+    private func showJumpStatus(_ status: TimelineJumpStatus, text: String?) {
+        guard status == .loading, jumpStatus.status != .loading || jumpLoadingReveal != nil else {
+            jumpLoadingReveal?.cancel()
+            jumpLoadingReveal = nil
+            jumpStatus.show(status, text: text)
+            return
+        }
+        // A failure shown before (Try Again was pressed) goes at once.
+        jumpStatus.show(.loading, text: text)
+        jumpStatus.isHidden = true
+        guard jumpLoadingReveal == nil else {
+            return
+        }
+        let clock = environment.clock
+        let deadline = clock.now().advanced(by: Self.jumpLoadingGrace)
+        jumpLoadingReveal = tasks.spawnCancellable { [weak self] in
+            do {
+                try await clock.sleep(until: deadline)
+            } catch {
+                return
+            }
+            guard let self, !Task.isCancelled else {
+                return
+            }
+            self.jumpLoadingReveal = nil
+            if self.jumpStatus.status == .loading {
+                self.jumpStatus.isHidden = false
+            }
+        }
     }
 
     /// What the transcript says about a jump to a date, and which status shows it (C-164): the day being looked up, a day
