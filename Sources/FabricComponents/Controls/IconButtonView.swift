@@ -173,6 +173,18 @@ open class IconButtonView: ActionButtonView {
     /// Icon buttons are composed in code.
     public required init?(coder: NSCoder) { nil }
 
+    /// An outside Accessibility client reaches the button's cell, not the button, so the cell answers VoiceOver's press.
+    override open class var cellClass: AnyClass? {
+        get { IconButtonCell.self }
+        set {}
+    }
+
+    /// What VoiceOver's press does where the host decides it, returning whether it acted; nil presses as a click does.
+    package var accessibilityPress: (() -> Bool)? {
+        get { (cell as? IconButtonCell)?.press }
+        set { (cell as? IconButtonCell)?.press = newValue }
+    }
+
     /// The glyph's current colour: on, hovered or at rest.
     package var currentInk: NSColor {
         if isOn, let selected = colours.selectedInk {
@@ -355,5 +367,16 @@ open class IconButtonView: ActionButtonView {
             return
         }
         alphaValue = isEnabled ? 1 : disabledAlpha
+    }
+}
+
+/// The icon button's cell, the element VoiceOver presses: the host's answer where it gives one, else a click.
+final class IconButtonCell: NSButtonCell {
+    /// The host's press, returning whether it acted.
+    var press: (() -> Bool)?
+
+    /// Presses as the host decides, or as a click.
+    override func accessibilityPerformPress() -> Bool {
+        press?() ?? super.accessibilityPerformPress()
     }
 }

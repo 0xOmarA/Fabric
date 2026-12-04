@@ -15,7 +15,7 @@ internal import FabricStrings
 /// application's call has answered, as the message's other parts do (`TimelineMessageElement.afterAnswering`).
 package final class LinkPreviewCardView: MessageLinkPreview, PointerFollowing {
     /// Hide Preview.
-    package let hideButton = HidePreviewButton()
+    package let hideButton = IconButton(image: nil, tint: .metaText, label: L10n.linkPreviewHide(), shape: .circle, hover: .host)
     /// The card shown.
     package private(set) var card: LinkPreviewCard?
     /// Its geometry.
@@ -39,21 +39,15 @@ package final class LinkPreviewCardView: MessageLinkPreview, PointerFollowing {
         super.init(
             frame: frameRect, radius: FabricMetric[.mediaRadius], hideControl: hideButton,
             hideSymbol: { FabricSymbol.image(SymbolUse(.xmarkCircleFill, 15)) })
-        let cell = HidePreviewCell()
-        hideButton.cell = cell
-        hideButton.isBordered = false
-        hideButton.title = ""
-        hideButton.imagePosition = .imageOnly
+        // The card's setup leaves AppKit's placeholder in an image-only button; the ✕ shows only when revealed.
         hideButton.image = nil
-        hideButton.contentTintColor = FabricColor.color(.metaText)
+        hideButton.drawsPlate = false
         hideButton.target = self
         hideButton.action = #selector(hide(_:))
-        hideButton.onFocus = { [weak self] focused in
+        hideButton.focusChanged = { [weak self] focused in
             self?.hideFocused = focused
         }
-        cell.press = { [weak self] in self?.afterAnswering { $0.onHide() } ?? false }
-        hideButton.toolTip = L10n.linkPreviewHide()
-        hideButton.setVoiceOverLabel(L10n.linkPreviewHide())
+        hideButton.accessibilityPress = { [weak self] in self?.afterAnswering { $0.onHide() } ?? false }
         setAccessibilityElement(true)
         setAccessibilityRole(.link)
         setAccessibilityRoleDescription(L10n.linkPreviewRole())
@@ -305,42 +299,5 @@ package final class LinkPreviewCardView: MessageLinkPreview, PointerFollowing {
             action(self)
         }
         return true
-    }
-}
-
-/// The hide button's cell, the element an assistive application reads for the button (`VoiceOverGroup.element(of:)`):
-/// its press does what a click does and says it went.
-private final class HidePreviewCell: NSButtonCell {
-    /// What a press does: the card's Hide Preview.
-    var press: () -> Bool = { false }
-
-    /// Hides the preview.
-    override func accessibilityPerformPress() -> Bool {
-        press()
-    }
-}
-
-/// Hide Preview: a key stop that tells its card when it gains or loses keyboard focus, so the card shows its symbol
-/// while it is focused as while the card is hovered.
-package final class HidePreviewButton: KeyStopButton {
-    /// Hears focus arriving (true) or leaving (false).
-    package var onFocus: (Bool) -> Void = { _ in }
-
-    /// Focus arrived.
-    override package func becomeFirstResponder() -> Bool {
-        let became = super.becomeFirstResponder()
-        if became {
-            onFocus(true)
-        }
-        return became
-    }
-
-    /// Focus left.
-    override package func resignFirstResponder() -> Bool {
-        let resigned = super.resignFirstResponder()
-        if resigned {
-            onFocus(false)
-        }
-        return resigned
     }
 }

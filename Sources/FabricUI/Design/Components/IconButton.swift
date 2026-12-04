@@ -46,6 +46,10 @@ package final class IconButton: IconButtonView {
     package var contrast = ContrastSetting.standard {
         didSet { if contrast != oldValue { recolour() } }
     }
+    /// Whether hover and press show a plate; a bare glyph (a link preview's Hide Preview) shows none.
+    package var drawsPlate = true {
+        didSet { if drawsPlate != oldValue { recolour() } }
+    }
     /// Whether Tab and ⇧Tab move along the window's key-view loop from this button, for a button whose host lies in the
     /// responder chain and would take them (the Files grid around its item bar).
     package var tabsAlongKeyLoop = false
@@ -131,7 +135,12 @@ package final class IconButton: IconButtonView {
 
     /// Resolves the roles into the kit's colours.
     private func recolour() {
-        colours = Self.colours(tint: tint, hover: hoverFill, pressed: pressedFill, contrast: contrast)
+        var resolved = Self.colours(tint: tint, hover: hoverFill, pressed: pressedFill, contrast: contrast)
+        if !drawsPlate {
+            resolved.hover = nil
+            resolved.pressed = nil
+        }
+        colours = resolved
     }
 
     /// The kit colours of a placement's roles: in dark the glyph brightens to Slack's hovered ink.

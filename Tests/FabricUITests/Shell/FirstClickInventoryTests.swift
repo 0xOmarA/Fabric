@@ -106,7 +106,6 @@ struct FirstClickInventoryTests {
         "HeaderTabButton": "the conversation header's tabs",
         "HeaderTitleButton": "the conversation header's title, opening the details",
         "HealthPlateButton": "opens the status details",
-        "HidePreviewButton": "a link preview's Hide Preview, which hides it for this person only",
         "IconButton": "decides by the action's reach, as its kit view does: the composer's tools, the headers' and panes' icon buttons",
         "IconButtonView": "decides by the action's reach: local icon actions may take it and actions others see refuse",
         "InlineEditorButton": "decides: an edit's Save refuses, its Cancel takes it",
