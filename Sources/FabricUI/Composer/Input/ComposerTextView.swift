@@ -53,6 +53,30 @@ package final class ComposerTextView: ComposerNativeEditorView {
     private var insertionDepth = 0
     /// Whether the caret moved since the box last scrolled it into view (`caretMoved()`).
     var caretToReveal = false
+    /// The document extent last supplied by the host. TextKit can refine its own height between host layouts.
+    var fittedDocumentSize: CGSize?
+    /// A resized viewport can rewrap the selected paragraph in AppKit's next native layout pass.
+    var revealAfterRewrap = false
+
+    /// Finish following the insertion point once the native text view has laid out its resized viewport.
+    override package func layout() {
+        super.layout()
+        guard revealAfterRewrap else { return }
+        revealAfterRewrap = false
+        guard holdsFocus else { return }
+        textLayoutManager?.textViewportLayoutController.layoutViewport()
+        caretToReveal = true
+        revealCaretIfNeeded()
+    }
+
+    /// AppKit restores its pre-resize reading position here, after the host has finished sizing the field.
+    /// Follow the editing selection after that restoration and the native paragraph layout it schedules.
+    override package func viewDidEndLiveResize() {
+        super.viewDidEndLiveResize()
+        guard holdsFocus else { return }
+        revealAfterRewrap = true
+        needsLayout = true
+    }
     /// Whether the caret moved during the key command being carried out, which may scroll after it moves the caret.
     var caretMovedInCommand = false
     /// How many key commands are being carried out inside one another (a command can send another).

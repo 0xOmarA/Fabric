@@ -231,3 +231,83 @@ def paragraph_spacing(t: Row) -> None:
         problems.append("the spoiler's plain fallback no longer conceals its contents")
     if problems:
         raise Fail(" | ".join(problems))
+
+
+@row("C16", "A long inline edit opens at the beginning and keeps its caret and footer visible through resizing", unlocked=True)
+def long_edit_viewport(t: Row) -> None:
+    import rows_b6
+    from rows_activity_inbox import capture, send
+    from rows_polish_conversation import editor, message_cell, open_garden
+
+    app, alice, room, (sam,) = open_garden(t, people=("Sam",))
+    body = "\n\n".join(f"Paragraph {i}. This message wraps across several lines when the window is narrow."
+                       for i in range(1, 25))
+    alice.send_text(room, body)
+    sam.send_text(room, "The row immediately below the editor")
+    t.wait("the next row arrived", lambda: message_cell(app, "The row immediately below the editor"), 15)
+    formats.keys(app, "up")
+    app.wait_for("the long message editor", 15, role="AXTextArea", label="Edit message")
+    first = editor(app, EDITOR, "state")
+    t.check(first["selection"] == [0, 0] and first["firstVisible"] == 0, "the caret and viewport start on the opening paragraph")
+    capture(app, "long-edit-opening")
+
+    def check_geometry(location):
+        state = editor(app, EDITOR, "state")
+        # Sample the row and its buttons on the same AppKit turn, even while resizing.
+        nodes = app.walk(30, backends.IN_APP)
+        group = next(n for n in nodes if n.get("identifier") == "fabric.part.inline-editor")
+        cell = max((n for n in nodes if n["role"] == "AXCell" and group["path"].startswith(n["path"] + "/")),
+                   key=lambda n: len(n["path"]))
+        buttons = [n["frame"] for n in nodes if n["path"].startswith(group["path"] + "/")
+                   and n.get("role") == "AXButton" and n.get("title") in ("Save", "Cancel")]
+        field = json.loads(app.ax("drawn", EDITOR, backend=backends.IN_APP).stdout)
+        caret, clip = field["insertionFrame"], field["viewportFrame"]
+        row_top, row_height = cell["frame"][1], cell["frame"][3]
+        t.check(state["focused"] and state["selection"] == [location, 0], "the field retains focus and the chosen insertion point")
+        t.check(clip[1] - 1 <= caret[1] and caret[1] + caret[3] <= clip[1] + clip[3] + 1,
+                f"the entire caret {caret} fits in the editor viewport {clip}")
+        t.check(abs(field["bounds"][0] - clip[2]) <= 1, "TextKit wraps at the actual scroll viewport width")
+        t.check(len(buttons) == 2 and all(row_top <= b[1] and b[1] + b[3] <= row_top + row_height for b in buttons),
+                f"both complete buttons {buttons} fit within the edited row {cell['frame']}")
+
+    edit_at = body.index("Paragraph 12")
+    editor(app, EDITOR, "select", str(edit_at), "0")
+    app.ax("keys", EDITOR, "text:Updated ", backend=backends.IN_APP)
+    position = edit_at + len("Updated ")
+    check_geometry(position)
+    for height in (530, 800):
+        app.resize(1020, height)
+        t.wait("the window finished resizing", lambda: any(n["role"] == "AXWindow" and n["frame"][2:] == [1020, height]
+               for n in app.tree(1)), 5)
+        t.wait("AppKit finished rewrapping the focused editor", lambda: not json.loads(
+            app.ax("drawn", EDITOR, backend=backends.IN_APP).stdout)["inLiveResize"], 5)
+        check_geometry(position)
+    sam.send_text(room, "Another message while the edit stays open")
+    t.wait("the incoming message appeared", lambda: message_cell(app, "Another message while the edit stays open"), 15)
+    check_geometry(position)
+    capture(app, "long-edit-middle")
+    end = len(body) + len("Updated ")
+    editor(app, EDITOR, "select", str(end), "0")
+    check_geometry(end)
+    capture(app, "long-edit-end")
+    app.press("role=AXButton;exact=Cancel")
+
+    root_text = "Review the draft in a thread"
+    root = sam.send_text(room, root_text)
+    reply = send(alice, room, {"msgtype": "m.text", "body": body,
+                              "m.relates_to": {"rel_type": "m.thread", "event_id": root, "m.in_reply_to": {"event_id": root}}})
+    rows_b6.reply_in_thread(t, app, root_text)
+    box = t.wait("the thread composer", lambda: rows_b6.thread_composer(app), 15)
+    query = "role=AXTextArea;exact=" + (box.get("description") or box["title"])
+    app.ax("keys", query, "up", backend=backends.IN_APP)
+    app.wait_for("the thread reply editor", 10, role="AXTextArea", label="Edit message")
+    check_geometry(0)
+    editor(app, EDITOR, "select", str(edit_at), "0")
+    app.ax("keys", EDITOR, "text:Updated ", backend=backends.IN_APP)
+    check_geometry(position)
+    capture(app, "long-thread-edit-middle")
+    app.press("role=AXButton;exact=Save")
+    expected_body = body[:edit_at] + "Updated " + body[edit_at:]
+    t.wait("the other account receives the one-word thread edit", lambda: any(
+        e["content"].get("m.relates_to", {}).get("event_id") == reply
+        and e["content"].get("m.new_content", {}).get("body") == expected_body for e in sam.messages(room)), 20)

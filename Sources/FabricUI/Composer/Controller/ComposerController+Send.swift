@@ -78,8 +78,9 @@ extension ComposerController {
             submission = document
         }
         let occurrences = activityOccurrences(mode)
+        let position = isEditing ? textView.draftEditingPosition : nil
         clearForSend()
-        submit(submission) { model in await model.send(submission, in: mode, activityOccurrences: occurrences) }
+        submit(submission, editPosition: position) { model in await model.send(submission, in: mode, activityOccurrences: occurrences) }
     }
 
     /// Takes what the box holds as a send that waits behind the one in progress, and clears the box as a send does.
@@ -301,7 +302,7 @@ extension ComposerController {
 
     /// Runs `operation` on the model as one tracked send and handles its outcome; `document` is what the user wrote.
     /// A recorded send, or a room command handed to the host, deletes the draft before the send counts as settled.
-    private func submit(_ document: RichDocument, _ operation: @escaping @MainActor (ComposerModel) async -> ComposerOutcome) {
+    private func submit(_ document: RichDocument, editPosition: DraftEditingPosition? = nil, _ operation: @escaping @MainActor (ComposerModel) async -> ComposerOutcome) {
         sendsInFlight += 1
         let model = self.model
         let key = draftKey
@@ -333,7 +334,11 @@ extension ComposerController {
             if !recorded {
                 self.queuedSends = []
             }
+            let canRestorePosition = editPosition != nil && self.textView.string.isEmpty && !self.textView.hasMarkedText()
             self.handle(outcome, written: document, waiting: waiting)
+            if canRestorePosition, let editPosition, case .restored = outcome {
+                self.textView.restoreEditingPosition(editPosition)
+            }
             self.stateChanged()
             // The next waiting send starts before this one counts as settled, so a waiter for every send never wakes
             // between the two.

@@ -268,6 +268,8 @@ struct InlineEditorTests {
         text.insertText(" sharp", replacementRange: NSRange(location: text.string.utf16.count, length: 0))
         view.frame = CGRect(x: 0, y: 0, width: 500, height: view.height(cardHeight: 700))
         view.layoutSubtreeIfNeeded()
+        let selection = NSRange(location: 4, length: 3)
+        text.setSelectedRange(selection)
         let before = (height: view.frame.height, cancel: view.cancelButton.frame.minY)
 
         // Act
@@ -277,15 +279,15 @@ struct InlineEditorTests {
         view.layoutSubtreeIfNeeded()
         let failed = (
             shown: !view.notice.isHidden && !view.noticeGlyph.isHidden, reason: view.notice.stringValue, height: view.frame.height,
-            cancel: view.cancelButton.frame.minY, top: view.notice.frame.minY, text: text.string
+            cancel: view.cancelButton.frame.minY, top: view.notice.frame.minY, boxBottom: view.box.frame.maxY, text: text.string, selection: text.selectedRange()
         )
         text.insertText("!", replacementRange: NSRange(location: text.string.utf16.count, length: 0))
         view.layoutSubtreeIfNeeded()
 
         // Assert
         #expect(failed.shown && failed.reason == L10n.composerSendFailedDiskFull())
-        #expect(failed.text == "see you at nine sharp" && ends == 0)
-        #expect(failed.top == view.box.frame.maxY + InlineEditorView.noticeGap)
+        #expect(failed.text == "see you at nine sharp" && failed.selection == selection && ends == 0)
+        #expect(failed.top == failed.boxBottom + InlineEditorView.noticeGap)
         #expect(failed.height > before.height && failed.cancel == before.cancel)
         #expect(view.notice.isHidden)
     }

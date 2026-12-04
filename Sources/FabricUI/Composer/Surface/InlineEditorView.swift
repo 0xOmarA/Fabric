@@ -168,30 +168,26 @@ package final class InlineEditorView: ComposerFlippedView {
             self?.refresh()
         }
         view.contentChanged = { [weak self] in
+            self?.measuredLines = nil
             self?.refresh()
         }
     }
 
-    /// The text's lines in a box `width` wide, at least one, as the text view lays them out at that width.
-    private func lines(width: CGFloat) -> Int {
-        guard composer.textView.string.isEmpty == false else {
-            return 1
-        }
-        let height = composer.textView.laidOutHeight(width: max(width - 2 * Self.textInset, 1) + 2 * ComposerNativeEditor.caretInset)
-        return max(Int((height / ComposerLayout.lineHeight - 0.01).rounded(.up)), 1)
+    /// Wrapping and real line heights come from the native editor, including headings, lists and enlarged text.
+    private var measuredLines: (width: CGFloat, bottoms: [CGFloat])?
+
+    /// The last pixel of each native line at the proposed box width, reused until the width or text changes.
+    private func lineBottoms(width: CGFloat) -> [CGFloat] {
+        let fieldWidth = max(1, width - 2 * Self.textInset + 2 * ComposerNativeEditor.caretInset)
+        if let measuredLines, measuredLines.width == fieldWidth { return measuredLines.bottoms }
+        let bottoms = composer.textView.lineBottoms(width: fieldWidth)
+        measuredLines = (fieldWidth, bottoms)
+        return bottoms
     }
 
     /// The space above the text: the bar and the gap under it while the bar shows, the plain top inset otherwise.
     private var textTopInBox: CGFloat {
         formatting.shown ? Self.barHeight + Self.textUnderBar : Self.textTop
-    }
-
-    /// The text lines a box `width` wide shows before its text scrolls, for a card `cardHeight` tall: every line, up to
-    /// 40 percent of the card for the whole box, never fewer than one.
-    private func visibleLines(cardHeight: CGFloat, width: CGFloat) -> Int {
-        let fixed = textTopInBox + Self.textBottom + Self.toolRowHeight
-        let fitting = Int(((cardHeight * ComposerLayout.capShare - fixed) / ComposerLayout.lineHeight).rounded(.down))
-        return min(lines(width: width), max(fitting, 1))
     }
 
     /// The box's height for a card `cardHeight` tall, at the view's width.
@@ -201,7 +197,13 @@ package final class InlineEditorView: ComposerFlippedView {
 
     /// The box's height for a card `cardHeight` tall in a view `width` wide.
     package func boxHeight(cardHeight: CGFloat, width: CGFloat) -> CGFloat {
-        textTopInBox + CGFloat(visibleLines(cardHeight: cardHeight, width: width)) * ComposerLayout.lineHeight + Self.textBottom + Self.toolRowHeight
+        let fixed = textTopInBox + Self.textBottom + Self.toolRowHeight
+        let available = cardHeight * ComposerLayout.capShare - fixed
+        let bottoms = lineBottoms(width: width)
+        let bodyLine = composer.textView.typography.lineHeight(of: nil)
+        let visible = ComposerLayout.visibleTextLines(bottoms, room: available, bodyLineHeight: bodyLine)
+        let bottom = visible == 0 ? bodyLine : bottoms[visible - 1]
+        return fixed + max(bodyLine, ceil(bottom))
     }
 
     /// The height of a failed save's reason with its gap above, in a view `width` wide; zero with none.
@@ -224,25 +226,16 @@ package final class InlineEditorView: ComposerFlippedView {
     override package func layout() {
         super.layout()
         let width = bounds.width
-        let boxHeight = boxHeight(cardHeight: cardHeight)
+        let boxHeight = max(0, bounds.height - Self.headingHeight - noticeHeight(width: width))
         heading.frame = CGRect(x: Self.textInset, y: 0, width: max(0, width - 2 * Self.textInset), height: Self.headingHeight)
         box.frame = CGRect(x: 0, y: Self.headingHeight, width: width, height: boxHeight)
         edge.frame = box.frame
         formattingRow.isHidden = !formatting.shown
         formattingRow.frame = CGRect(x: 0, y: 0, width: width, height: Self.barHeight)
         let top = textTopInBox
-        let textHeight = boxHeight - top - Self.textBottom - Self.toolRowHeight
+        let textHeight = max(0, boxHeight - top - Self.textBottom - Self.toolRowHeight)
         let textFrame = CGRect(x: Self.textInset, y: top, width: max(width - 2 * Self.textInset, 0), height: textHeight)
-        textScroll.frame = ComposerNativeEditor.viewport(for: textFrame)
-        let view = composer.textView
-        if view.frame.width != textScroll.contentSize.width {
-            view.frame.size.width = textScroll.contentSize.width
-        }
-        view.minSize = CGSize(width: 0, height: textHeight)
-        if view.frame.height < textHeight {
-            view.frame.size.height = textHeight
-        }
-        view.revealCaretIfNeeded()
+        composer.textView.placeViewport(in: textScroll, textFrame: textFrame, documentHeight: ceil(lineBottoms(width: width).last ?? 0))
         let buttonsTop = boxHeight - Self.buttonsInset - Self.buttonHeight
         let centre = buttonsTop + Self.buttonHeight / 2
         let cell = Self.cell
@@ -277,10 +270,23 @@ package final class InlineEditorView: ComposerFlippedView {
         saveButton.needsDisplay = true
         needsLayout = true
         let height = height(cardHeight: cardHeight)
-        if reportedHeight != nil, height != reportedHeight {
-            heightChanged()
-        }
+        let previous = reportedHeight
         reportedHeight = height
+        if let previous, height != previous {
+            heightChanged()
+            composer.textView.viewportHeightChanged()
+        }
+    }
+
+    /// A fresh long edit opens at the beginning. Appending to a short message still starts at its end.
+    /// Returning to an already open edit uses the native selection and never runs this positioning again.
+    package func focusNewEdit(in window: NSWindow?) {
+        guard let window else { return }
+        layoutSubtreeIfNeeded()
+        let field = composer.textView
+        let fits = field.frame.height <= textScroll.contentView.bounds.height
+        field.setSelectedRange(NSRange(location: fits ? field.string.utf16.count : 0, length: 0))
+        window.makeFirstResponder(field)
     }
 
     /// A formatting cell does what its Format menu item does.

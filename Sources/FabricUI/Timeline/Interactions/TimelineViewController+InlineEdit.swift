@@ -164,11 +164,11 @@ extension TimelineViewController {
 
     /// Gives the edited row the editor's height, keeps a list that was `pinned` to the newest message pinned, places the
     /// editor and scrolls the row into view.
-    private func applyInlineEditHeight(pinned: Bool) {
+    func applyInlineEditHeight(pinned: Bool, revealsEditor: Bool = true) {
         guard let item = inlineEdit?.item, let height = measuredInlineEditorHeight(of: item), let index = index(of: item) else {
             return
         }
-        placeInlineEditHeight(height, at: index, pinned: pinned, revealsEditor: true)
+        placeInlineEditHeight(height, at: index, pinned: pinned, revealsEditor: revealsEditor)
     }
 
     /// Advances actual table geometry, so neighboring rows and pointer targets move together.
@@ -281,10 +281,9 @@ extension TimelineViewController {
         guard inlineEdit.item == item else {
             return nil
         }
-        let rows = NSScrollView.contentSize(
-            forFrameSize: scrollView.frame.size, horizontalScrollerClass: nil, verticalScrollerClass: NSScroller.self, borderType: scrollView.borderType,
-            controlSize: .regular, scrollerStyle: scrollView.scrollerStyle
-        ).width
+        // The table already accounts for the current scrollbar and content insets. A hypothetical
+        // scroll view can differ by a scrollbar's width and would rewrap the live field during measurement.
+        let rows = table.bounds.width
         let editor = inlineEdit.cover.editor.height(cardHeight: max(scrollView.frame.height, 1), width: Self.inlineEditorFrame(inRowWidth: rows).width)
         return TimelineRowMetrics.runTop - Self.inlineEditRaise + editor + Self.inlineEditBottom
     }
@@ -328,10 +327,12 @@ extension TimelineViewController {
             }
             cover.refocus = false
         }
-        inlineEdit.cover.frame = row.offsetBy(dx: table.frame.minX, dy: table.frame.minY)
+        cover.frame = table.convert(row, to: scrollView.contentView)
+        let neighbor = [index - 1, index + 1].first { displayed.indices.contains($0) && displayed[$0].id == .readMarker }
+        cover.unreadLabel = neighbor.map { unreadLabelFrame(at: $0, in: cover) } ?? .null
         let place = Self.inlineEditorFrame(inRowWidth: row.width)
-        let height = inlineEdit.cover.editor.height(cardHeight: max(scrollView.frame.height, 1), width: place.width)
         let top = TimelineRowMetrics.runTop - Self.inlineEditRaise
+        let height = max(0, row.height - top - Self.inlineEditBottom)
         inlineEdit.cover.editor.frame = LayoutMirror(width: row.width, direction: inlineEdit.cover.userInterfaceLayoutDirection)(
             CGRect(x: place.x, y: top, width: place.width, height: height))
         inlineEdit.cover.needsDisplay = true

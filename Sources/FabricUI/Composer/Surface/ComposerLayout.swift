@@ -192,14 +192,16 @@ nonisolated package enum ComposerLayout {
         lineBottoms: [CGFloat], fillRows: [ComposerFillRow], chipRows: Int, cardHeight: CGFloat, bodyLineHeight: CGFloat = lineHeight
     ) -> ComposerHeight {
         let fixed = glassHeightWithoutText(fillRows: fillRows, chipRows: chipRows)
-        guard !lineBottoms.isEmpty else {
-            return ComposerHeight(glass: fixed + lineHeight, visibleLines: 1)
-        }
-        let room = cardHeight * capShare - fixed
-        let fitting = lineBottoms.prefix { $0 <= room }.count
+        let visible = visibleTextLines(lineBottoms, room: cardHeight * capShare - fixed, bodyLineHeight: bodyLineHeight)
+        let bottom = visible == 0 ? lineHeight : max(lineHeight, lineBottoms[visible - 1])
+        return ComposerHeight(glass: fixed + bottom, visibleLines: max(1, visible))
+    }
+
+    /// Both the draft and the inline editor show real, complete lines, including when the type size changes.
+    static func visibleTextLines(_ bottoms: [CGFloat], room: CGFloat, bodyLineHeight: CGFloat) -> Int {
+        let fitting = bottoms.prefix { $0 <= room }.count
         let floor = max(1, min(minimumVisibleLines, Int(CGFloat(minimumVisibleLines) * lineHeight / max(bodyLineHeight, lineHeight))))
-        let visible = max(fitting, min(lineBottoms.count, floor))
-        return ComposerHeight(glass: fixed + max(lineHeight, lineBottoms[visible - 1]), visibleLines: visible)
+        return max(fitting, min(bottoms.count, floor))
     }
 
     /// The space taken by the insets, bands and tools.

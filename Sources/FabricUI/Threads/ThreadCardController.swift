@@ -386,13 +386,17 @@ package final class ThreadCardController: NSViewController {
         guard let composer, let key = timeline.model?.key, key.room == composer.model.room else {
             return
         }
+        if let current = inlineEditor, current.timeline == key, current.message.event == message.event {
+            hostWindow?.makeFirstResponder(current.composer.textView)
+            return
+        }
         endInlineEdit()
         let editor = InlineEditor(message: message, from: composer, formatting: composerSurface.formatting, in: key)
         guard install(editor) else {
             editor.close()
             return
         }
-        hostWindow?.makeFirstResponder(editor.composer.textView)
+        editor.view.focusNewEdit(in: hostWindow)
     }
 
     /// Shows `editor` in its reply's row and follows it until it ends; whether the row is shown.

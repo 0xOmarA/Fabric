@@ -40,6 +40,7 @@ extension ComposerTextView {
         scroll.contentView.scroll(to: scroll.contentView.constrainBoundsRect(target).origin)
         scroll.reflectScrolledClipView(scroll.contentView)
         caretToReveal = false
+        revealAfterRewrap = false
         pendingDraftPosition = nil
     }
 
@@ -387,6 +388,32 @@ extension ComposerTextView {
         return lines
     }
 
+    /// Installs the measured document and viewport together before asking TextKit to reveal a caret.
+    /// Applying the same layout again leaves a manually scrolled editor where the reader put it.
+    func placeViewport(in scroll: NSScrollView, textFrame: CGRect, documentHeight: CGFloat) {
+        let previous = scroll.frame.size
+        let viewport = ComposerNativeEditor.viewport(for: textFrame)
+        if scroll.frame != viewport { scroll.frame = viewport }
+        let size = CGSize(width: scroll.contentSize.width, height: max(textFrame.height, documentHeight))
+        if minSize.height != textFrame.height { minSize = CGSize(width: 0, height: textFrame.height) }
+        // TextKit refines the height of offscreen paragraphs as they come into view. Applying an old
+        // estimate again would shrink the document and scroll the last line back underneath the footer.
+        if fittedDocumentSize != size || frame.width != size.width || frame.height < textFrame.height {
+            fittedDocumentSize = size
+            if frame.size != size { setFrameSize(size) }
+        }
+        let clip = scroll.contentView
+        let origin = clip.constrainBoundsRect(clip.bounds).origin
+        if clip.bounds.origin != origin { clip.scroll(to: origin) }
+        if previous != viewport.size, holdsFocus {
+            caretToReveal = true
+            revealAfterRewrap = true
+            needsLayout = true
+        }
+        restoreDraftViewportIfNeeded()
+        revealCaretIfNeeded()
+    }
+
     /// The caret or the selection's end moved, or the text changed: the box shows the caret's whole line, an empty one
     /// too, in this frame (the owner's report of 2026-11-24: after Shift-Return in a list the box scrolled only at the
     /// first letter typed). The one place the box follows its caret: every way the caret moves reaches it through
@@ -415,20 +442,39 @@ extension ComposerTextView {
         if frame.height < height - 0.25 {
             setFrameSize(NSSize(width: frame.width, height: height))
         }
-        // A selection grown by Shift and an arrow shows the end it grew at.
-        guard let caret = caretRect(at: NSMaxRange(selectedRange())) else {
-            return
+        // TextKit can revise estimated offscreen paragraph origins when it displays the destination.
+        // Read back the insertion rectangle at the new viewport before returning control to the next key.
+        for _ in 0..<2 {
+            guard let caret = insertionToReveal() else { return }
+            if frame.height < caret.maxY {
+                setFrameSize(CGSize(width: frame.width, height: ceil(caret.maxY)))
+            }
+            let visible = clip.bounds
+            let rect = clip.convert(caret, from: self)
+            var target = visible
+            if rect.minY < visible.minY {
+                target.origin.y = rect.minY
+            } else if rect.maxY > visible.maxY {
+                target.origin.y = rect.maxY - visible.height
+            }
+            let origin = clip.constrainBoundsRect(target).origin
+            guard origin != visible.origin else { break }
+            clip.scroll(to: origin)
+            textLayoutManager?.textViewportLayoutController.layoutViewport()
         }
-        let visible = clip.bounds
-        let rect = clip.convert(caret, from: self)
-        var target = visible
-        if rect.minY < visible.minY {
-            target.origin.y = rect.minY
-        } else if rect.maxY > visible.maxY {
-            target.origin.y = rect.maxY - visible.height
+    }
+
+    /// AppKit supplies the on-screen insertion indicator for a focused text view. Before attachment, and for
+    /// the moving end of a selection, ask the text layout manager for that character's line instead.
+    private func insertionToReveal() -> NSRect? {
+        let selection = selectedRange()
+        if selection.length == 0, let window = FormKit.window(of: self), window.firstResponder === self {
+            let rect = unionRectInVisibleSelectedRange
+            if rect.height > 0 {
+                return convert(window.convertFromScreen(rect), from: nil)
+            }
         }
-        let origin = clip.constrainBoundsRect(target).origin
-        if visible.origin != origin { clip.scroll(to: origin) }
+        return caretRect(at: NSMaxRange(selection))
     }
 
     /// The caret's rectangle in the view's coordinates, from TextKit 2's selection segments; `nil` before layout.
@@ -464,6 +510,9 @@ extension ComposerTextView {
         guard let layout = textLayoutManager else {
             return 0
         }
+        // Offscreen paragraphs can still have estimated origins after rewrapping. Resolve them before
+        // reading the document extent or scrolling to a selection beyond the current viewport.
+        layout.ensureLayout(for: layout.documentRange)
         var bottom: CGFloat = 0
         layout.enumerateTextLayoutFragments(from: layout.documentRange.location, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
             let top = fragment.layoutFragmentFrame.minY
@@ -485,6 +534,7 @@ extension ComposerTextView {
         guard let layout = textLayoutManager else {
             return []
         }
+        layout.ensureLayout(for: layout.documentRange)
         var bottoms: [CGFloat] = []
         layout.enumerateTextLayoutFragments(from: layout.documentRange.location, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
             let frame = fragment.layoutFragmentFrame

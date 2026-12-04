@@ -863,6 +863,10 @@ extension RoomPaneController: TimelineActionHandling {
             Log.ui.notice("Edit opened nothing: the composer belongs to another conversation than the timeline")
             return
         }
+        if let current = inlineEditor, current.timeline == key, current.message.event == message.event {
+            hostWindow?.makeFirstResponder(current.composer.textView)
+            return
+        }
         endInlineEdit()
         let editor = InlineEditor(message: message, from: composer, formatting: composerSurface.formatting, in: key)
         guard install(editor) else {
@@ -871,7 +875,7 @@ extension RoomPaneController: TimelineActionHandling {
             return
         }
         Log.ui.notice("Edit opened the message's editor in its row")
-        hostWindow?.makeFirstResponder(editor.composer.textView)
+        editor.view.focusNewEdit(in: hostWindow)
     }
 
     /// Shows `editor` in its message's row and follows it until it ends; whether the row is shown.

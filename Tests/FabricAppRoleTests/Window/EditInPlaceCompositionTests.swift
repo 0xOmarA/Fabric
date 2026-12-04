@@ -43,11 +43,15 @@ struct EditInPlaceCompositionTests {
         let editorView = try #require(window.timeline.inlineEditor)
         table.layoutSubtreeIfNeeded()
         let editing = (
-            text: editor.composer.textView.string, focused: window.window?.firstResponder === editor.composer.textView, row: table.rect(ofRow: index),
+            text: editor.composer.textView.string, selection: editor.composer.textView.selectedRange(), focused: window.window?.firstResponder === editor.composer.textView, row: table.rect(ofRow: index),
             editor: editorView.convert(editorView.bounds, to: table), height: editorView.height(cardHeight: max(table.enclosingScrollView?.frame.height ?? 1, 1)),
             draft: composer.textView.string, mode: composer.model.mode, tinted: pane.composerSurface.sendButton.isTinted
         )
         editor.composer.textView.insertText(" sharp", replacementRange: NSRange(location: editor.composer.textView.string.utf16.count, length: 0))
+        let selection = NSRange(location: 4, length: 3)
+        editor.composer.textView.setSelectedRange(selection)
+        pane.perform(.edit, on: row, in: bench.open.timelineKey)
+        let retained = pane.inlineEditor === editor && editor.composer.textView.selectedRange() == selection
         editorView.saveButton.performClick(nil)
         await bench.scene.settled { await editor.composer.sendsSettled() }
         table.layoutSubtreeIfNeeded()
@@ -60,6 +64,8 @@ struct EditInPlaceCompositionTests {
 
         // Assert
         #expect(editing.text == "see you at nine" && editing.focused)
+        #expect(editing.selection == NSRange(location: editing.text.utf16.count, length: 0))
+        #expect(retained)
         #expect(editing.editor.minX == TimelineRowMetrics.textLeading && editing.editor.minY == editing.row.minY + TimelineRowMetrics.runTop)
         #expect(editing.row.height == TimelineRowMetrics.runTop + editing.height + 8)
         #expect(editing.draft == "half a thought" && editing.mode == .new && editing.tinted)

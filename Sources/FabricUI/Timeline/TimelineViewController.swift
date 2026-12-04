@@ -672,6 +672,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
             requestFrame()
         }
         widthMayHaveChanged()
+        // The inline field caps its height against this viewport, even when only the height changed.
+        if resized, inlineEdit != nil { applyInlineEditHeight(pinned: pinned, revealsEditor: false) }
         placeHoverBar()
         if resized { fitReactionsPopover() }
         if resized, !applyingUpdate, !displayed.isEmpty {
@@ -1837,12 +1839,18 @@ package final class TimelineViewController: NSViewController, FrameClient {
         unreadInkCover.isHidden = unreadInkCover.frame.isEmpty
         // The New line's label overhangs its row upwards into the covered band: the cover leaves it unpainted.
         if let marker = index(of: .readMarker) {
-            let row = table.rect(ofRow: marker)
-            let label = TimelineRowLines.newLineLabelFrame(width: row.width).offsetBy(dx: row.minX, dy: row.minY).insetBy(dx: -1, dy: -1)
-            unreadInkCover.notch = unreadInkCover.convert(view.convert(label, from: table), from: view)
+            unreadInkCover.notch = unreadLabelFrame(at: marker, in: unreadInkCover)
         } else {
             unreadInkCover.notch = .null
         }
+    }
+
+    /// The unread label straddles its one-point rule. Overlays above either adjacent row leave its ink visible.
+    func unreadLabelFrame(at index: Int, in overlay: NSView) -> CGRect {
+        let row = table.rect(ofRow: index)
+        let mirror = LayoutMirror(width: row.width, direction: table.userInterfaceLayoutDirection)
+        let label = mirror(TimelineRowLines.newLineLabelFrame(width: row.width)).offsetBy(dx: row.minX, dy: row.minY)
+        return overlay.convert(label.insetBy(dx: -1, dy: -1), from: table)
     }
 
     /// Where no landing cover applies (the person scrolled, or the list rests elsewhere) while the bar shows, covers only

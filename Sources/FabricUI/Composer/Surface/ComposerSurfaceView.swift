@@ -210,8 +210,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package private(set) var replacement: (any ComposerReplacementBar)?
     /// The card's height the composer was last sized for, which caps its growth.
     private var cardHeight = ComposerFieldMetrics.defaultCardHeight
-    /// The scrolling text field's height at the last layout, so a box that grew or shrank shows its caret's line again.
-    private var laidOutTextHeight: CGFloat = 0
     /// The window's key notifications.
     private var keyObservers: [NotificationObservation] = []
     /// The reads of video chips' first frames.
@@ -907,30 +905,14 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let textFrame = CGRect(
             x: ComposerLayout.textInset, y: ComposerLayout.textTop(under: leadingFills), width: ComposerLayout.textWidth(glassWidth: glassWidth),
             height: measured.textHeight)
-        let viewport = ComposerNativeEditor.viewport(for: textFrame)
-        if textScroll.frame != viewport { textScroll.frame = viewport }
+        if let composer {
+            composer.textView.placeViewport(in: textScroll, textFrame: textFrame, documentHeight: measured.documentHeight)
+        } else {
+            textScroll.frame = ComposerNativeEditor.viewport(for: textFrame)
+        }
         pollRow.isHidden = choices == nil
         if let choices {
             pollRow.frame = CGRect(x: 0, y: textFrame.maxY, width: glassWidth, height: choices.height)
-        }
-        if let view = composer?.textView {
-            let width = textScroll.contentSize.width
-            let size = CGSize(width: width, height: measured.documentHeight)
-            if view.minSize.height != textFrame.height {
-                view.minSize = CGSize(width: 0, height: textFrame.height)
-            }
-            if view.frame.size != size { view.setFrameSize(size) }
-            // Deleting the last soft wrap makes the entire draft fit again, even if TextKit had scrolled to its end.
-            let clip = textScroll.contentView
-            let origin = clip.constrainBoundsRect(clip.bounds).origin
-            if clip.bounds.origin != origin { clip.scroll(to: origin) }
-            if textFrame.height < laidOutTextHeight {
-                // The box shrank: its caret's line stays in view (a box that grows only shows more).
-                view.caretToReveal = true
-            }
-            laidOutTextHeight = textFrame.height
-            view.restoreDraftViewportIfNeeded()
-            view.revealCaretIfNeeded()
         }
         layoutPlaceholder(in: textFrame)
         chipScroll.place(

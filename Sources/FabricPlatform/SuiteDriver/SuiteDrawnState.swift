@@ -26,11 +26,17 @@ package enum SuiteDrawnState {
         }
         // A background window suppresses the blinking indicator. The input method still gets its native screen rect.
         if let editor = view as? NSTextView, editor.selectedRange().length == 0,
-            windows.contains(where: { $0.firstResponder === editor })
+            let window = windows.first(where: { $0.firstResponder === editor })
         {
             let rect = editor.unionRectInVisibleSelectedRange
+            line["inLiveResize"] = editor.inLiveResize
             let top = NSScreen.screens.first?.frame.maxY ?? 0
             line["insertionFrame"] = [rect.minX, top - rect.maxY, rect.width, rect.height]
+            if let clip = editor.enclosingScrollView?.contentView {
+                // Sample both rectangles in the same layout pass, including during a live resize.
+                let viewport = window.convertToScreen(clip.convert(clip.bounds, to: nil))
+                line["viewportFrame"] = [viewport.minX, top - viewport.maxY, viewport.width, viewport.height]
+            }
         }
         line["sublayers"] = (view.layer?.sublayers ?? []).map(Self.describe)
         line["views"] = descendants(of: view).map { describeView($0, in: windows) }

@@ -12,6 +12,8 @@ package final class InlineEditCover<Editor: NSView>: NSView {
     private let background: NSColor
     /// The edit highlight over the entire row.
     private let highlight: NSColor
+    /// The adjacent unread marker can draw across the row boundary underneath this cover.
+    package var unreadLabel: CGRect = .null
 
     /// A cover with the supplied editor and transcript palette.
     package init(editor: Editor, textColumn: CGFloat, background: NSColor, highlight: NSColor) {
@@ -38,6 +40,13 @@ package final class InlineEditCover<Editor: NSView>: NSView {
 
     /// The card under the text column, then the row's yellow across the whole row.
     override package func draw(_ dirtyRect: NSRect) {
+        let overlap = bounds.intersection(unreadLabel)
+        if !overlap.isEmpty {
+            let paint = NSBezierPath(rect: bounds)
+            paint.append(NSBezierPath(rect: overlap))
+            paint.windingRule = .evenOdd
+            paint.addClip()
+        }
         background.setFill()
         CGRect(x: textColumn, y: 0, width: max(bounds.width - textColumn, 0), height: bounds.height).fill()
         highlight.setFill()
