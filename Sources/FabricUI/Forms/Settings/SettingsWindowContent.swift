@@ -266,7 +266,7 @@ struct SettingsModalHeader: View {
             }
         } close: {
             FormTitleCloseButton(SettingsCopy.close, glyph: FabricSymbol.image(Self.closeSymbol) ?? NSImage(),
-                                 ink: colour(.bodyText), style: PrefsPlainButtonStyle(), close: close)
+                                 ink: colour(.bodyIconGlyph), style: PrefsPlainButtonStyle(), close: close)
             .disabled(!closeEnabled)
         }
     }

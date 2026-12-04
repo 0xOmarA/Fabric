@@ -59,7 +59,7 @@ package struct FormSheet<Content: View, Footer: View>: View {
             PrefsText(title, role: .sheetTitle, colour: .fixed(.bodyText))
         } close: {
             FormTitleCloseButton(closeLabel, glyph: FabricSymbol.image(Self.closeSymbol) ?? NSImage(),
-                                 ink: colour(.metaText), style: PrefsPlainButtonStyle(), close: close)
+                                 ink: colour(.quietIconGlyph), style: PrefsPlainButtonStyle(), close: close)
             .firstClick(size == .verification ? .others : .onlyHere)
             .keyboardShortcut(size == .verification ? .cancelAction : nil)
             .disabled(!allowsClose)

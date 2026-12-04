@@ -173,7 +173,7 @@ private struct PrefsListCard: View {
             if let title = removal.title {
                 PrefsText(title, role: .prefsBody, colour: .fixed(.bodyText)).fixedSize()
             } else {
-                SettingsListRemoveMark(image: FabricSymbol.image(SymbolUse(.xmark, SettingsListCardMetrics.removeGlyph)), ink: colour(.metaText))
+                SettingsListRemoveMark(image: FabricSymbol.image(SymbolUse(.xmark, SettingsListCardMetrics.removeGlyph)), ink: colour(.quietIconGlyph))
             }
         }
         .buttonStyle(PrefsPlainButtonStyle()).help(removal.label).accessibilityLabel(removal.label)

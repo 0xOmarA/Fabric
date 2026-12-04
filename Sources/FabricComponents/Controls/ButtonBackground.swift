@@ -6,7 +6,7 @@ nonisolated package enum SettingsButtonGeometry {
     /// The 36 pt C69 text action, with an 8 pt circular plate and one point outline when outlined.
     package static let text = InteractionGeometry(radius: 8, continuous: false)
     /// The resting and reached faces of the C67 Settings icon action.
-    package static let icon = InteractionGeometry(radius: 6, continuous: false)
+    package static let icon = InteractionGeometry(radius: IconButtonShape.header.radius, continuous: false)
     /// The height of the C69 text action.
     package static let textHeight: CGFloat = 36
     /// The padding inside its title's native click area.

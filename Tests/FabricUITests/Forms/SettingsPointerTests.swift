@@ -106,8 +106,8 @@ struct SettingsPointerTests {
         bench.move(to: CGPoint(x: 10, y: 10))
         let after = try bench.pixel(at: plate)
         let card = FabricColor.color(.fixed(.cardBackground))
-        let rowHover = try bench.drawn([card, PrefsButtonLook.colour(of: .plain, in: .hovered, contrast: .standard)])
-        let pressed = try bench.drawn([card, PrefsButtonLook.colour(of: .plain, in: .pressed, contrast: .standard)])
+        let rowHover = try bench.drawn([card, try #require(PrefsButtonLook.iconPlate(in: .hovered, contrast: .standard))])
+        let pressed = try bench.drawn([card, try #require(PrefsButtonLook.iconPlate(in: .pressed, contrast: .standard))])
         bench.close()
 
         // Assert
@@ -280,7 +280,7 @@ struct SettingsPointerTests {
         headerBench.move(to: close)
         let overClose = headerBench.cursor.shown
         let hovered = try headerBench.pixel(at: plate)
-        let rowHover = try headerBench.drawn([FabricColor.color(.fixed(.cardBackground)), PrefsButtonLook.colour(of: .plain, in: .hovered, contrast: .standard)])
+        let rowHover = try headerBench.drawn([FabricColor.color(.fixed(.cardBackground)), try #require(PrefsButtonLook.iconPlate(in: .hovered, contrast: .standard))])
         tabBench.close()
         headerBench.close()
 

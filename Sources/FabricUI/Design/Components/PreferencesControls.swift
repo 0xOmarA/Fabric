@@ -575,9 +575,10 @@ extension EnvironmentValues {
     @Entry var prefsPointerCursor: PointerCursor? = nil
 }
 
-/// A plain icon button of Settings (the window's and a sheet's close ×, a list card's remove ×; DESIGN 2.11, C67): no
-/// fill at rest, `rowHover` on a radius-6 plate while the pointer is over it and that fill once more while it is pressed
-/// (`ContentButtonLook`'s plain button), the pointing hand over it. The label sets the plate's size.
+/// A plain icon button of Settings (the window's and a sheet's close ×, a list card's remove ×; DESIGN 2.11, C67), drawn
+/// as the icon button (`IconButtonView`): no fill at rest, the icon button's hover wash on the header's 8 pt plate while
+/// the pointer is over it and that wash once more while it is pressed, the pointing hand over it. The label sets the
+/// plate's size.
 struct PrefsPlainButtonStyle: ButtonStyle {
     /// The button: its face in the state the pointer and the mouse put it in.
     func makeBody(configuration: Configuration) -> some View {
@@ -589,7 +590,7 @@ struct PrefsPlainButtonStyle: ButtonStyle {
     /// What a plain button showing `label` draws in `state`.
     static func face<Label: View>(_ label: Label, state: ContentButtonState, contrast: ContrastSetting) -> some View {
         let geometry = SettingsButtonGeometry.icon
-        let fill = state == .rest ? nil : PrefsButtonLook.colour(of: .plain, in: state, contrast: contrast)
+        let fill = PrefsButtonLook.iconPlate(in: state, contrast: contrast)
         return label
             .background(ButtonBackground(geometry: geometry, fill: fill))
             .contentShape(geometry.hitShape)
@@ -636,6 +637,18 @@ nonisolated enum PrefsButtonLook {
     static func colour(of style: ContentButtonStyle, in state: ContentButtonState, contrast: ContrastSetting) -> NSColor {
         NSColor(name: nil) { appearance in
             ContentButtonLook.fill(of: style, in: state, appearance: DesignAppearance(appearance, contrast: contrast)) ?? .clear
+        }
+    }
+
+    /// A Settings icon button's plate in `state`, the icon button's (`iconButtonHover`): none at rest, the hover wash,
+    /// and the wash once more while pressed.
+    static func iconPlate(in state: ContentButtonState, contrast: ContrastSetting) -> NSColor? {
+        guard state != .rest else {
+            return nil
+        }
+        return NSColor(name: nil) { native in
+            let hover = FabricColor.resolved(.iconButtonHover, in: DesignAppearance(native, contrast: contrast)).color
+            return state == .pressed ? hover.withAlphaComponent(min(1, hover.alphaComponent * 2)) : hover
         }
     }
 }

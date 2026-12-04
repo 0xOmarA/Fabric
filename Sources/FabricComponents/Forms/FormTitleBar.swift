@@ -8,8 +8,8 @@ nonisolated package enum FormTitleBarStyle: Equatable, Sendable {
     /// The fixed-height title across the Settings window.
     case settings
 
-    /// The shared square close target.
-    package static let closeTarget: CGFloat = 28
+    /// The shared square close target: the icon button's header side.
+    package static let closeTarget = IconButtonShape.header.side
     /// The sheet close target inset from the outside edge.
     package static let sheetCloseInset: CGFloat = 22
     /// The Settings title's leading inset.

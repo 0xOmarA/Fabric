@@ -51,7 +51,7 @@ struct ButtonBackgroundTests {
 
         // Assert
         #expect(restInk.alphaComponent == 0 && pressInk.redComponent > 0.95 && pressInk.alphaComponent == 1)
-        #expect(view.layer?.cornerRadius == 6 && view.hitTest(CGPoint(x: 10, y: 10)) == nil)
+        #expect(view.layer?.cornerRadius == IconButtonShape.header.radius && view.hitTest(CGPoint(x: 10, y: 10)) == nil)
         #expect(!view.isAccessibilityElement())
     }
 

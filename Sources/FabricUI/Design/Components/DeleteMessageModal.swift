@@ -237,7 +237,7 @@ package final class DeleteMessageCardView: NSView {
     package let cancelButton: SlackModalButton
     /// ✕.
     package let closeButton = IconButton(
-        symbol: SymbolUse(.xmark, AppKitConfirmationLayout.closeGlyphSize), tint: .dialogCloseGlyph, label: L10n.deleteModalClose(),
+        symbol: SymbolUse(.xmark, AppKitConfirmationLayout.closeGlyphSize), tint: .quietIconGlyph, label: L10n.deleteModalClose(),
         shape: .header, hover: .pointer(.activeInActiveApp), keyLoop: .always)
     /// The sender's avatar in the preview.
     private let avatar: AvatarView
