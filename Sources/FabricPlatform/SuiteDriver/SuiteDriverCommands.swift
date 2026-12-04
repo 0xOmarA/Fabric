@@ -34,6 +34,9 @@ internal import Foundation
 /// | `windows` | the app's own windows as JSON lines (owner pid and name, layer, bounds, titles); other processes' windows are the outside backend's |
 /// | `log-marker <pid> <text>` | in-app only: logs `text` once at debug level as a private value under the platform category, the marker a leak check of the real-app rows reads back before it trusts a log read that found no secret (`scripts/acceptance/kit.py`, `LeakScan`) |
 /// | `quit-event <pid> [logout]` | in-app only: the copy sends its own process the quit Apple event (with loginwindow's log-out reason for `logout`), the event `tell application … to quit`, the Dock's Quit and a log out send, after the answer (`SuiteQuitEvent`); the sender is the app itself, so no Automation consent is involved, and the event is sent with `kAEDoNotPromptForUserConsent`, so it can never prompt |
+/// | `pointer <pid> <query\|off> [x,y]` | in-app only: a stand-in pointer moves to a point of the element (its middle, or x,y from its top left) and the window's tracking areas are entered, exited and moved over as the window server would (`SuitePointer`); the window's and `NSEvent`'s pointer location read the stand-in; `off` exits every area; the real pointer never moves |
+/// | `inventory <pid>` | in-app only: the first normal-level window drawn once while its string drawing is recorded (`SuiteInventory`): one JSON line per drawn text (text, frame in window points from the top left, each run's font, size, weight and colour) and per shown view (class, frame, layer background, corner radius, border, role, label, a text field's font and colour) |
+/// | `key-look <pid> on\|off` | in-app only: the first normal-level window reads as the key and main window of an active app, and the notifications that announce it are posted, so views draw their active look; nothing is activated and the keyboard focus stays where it is (`SuitePointer.keyLook`) |
 /// | `attention <pid> [attended\|idle]` | in-app only: switches the stand-in of a copy started with `FABRIC_SUITE_ATTENTION` to the value and prints what it does now (`SuiteAttention`); refuses (64) in a copy started without it |
 ///
 /// Exit statuses: 0 done, 2 no windows, 3 no match, 4 the action failed, 6 the element to press is not enabled (a press on
@@ -272,6 +275,22 @@ package enum SuiteDriverCommands {
             return Outcome(answer: .done("\(count)\n"), then: nil)
         case "attention":
             return Outcome(answer: switchAttention(of: attention, to: rest.first), then: nil)
+        case "pointer":
+            guard let query = rest.first else { return usage(command) }
+            return Outcome(answer: hover(query: query, arguments: Array(rest.dropFirst()), application: application), then: nil)
+        case "inventory":
+            return Outcome(answer: SuiteInventory.take(of: application), then: nil)
+        case "key-look":
+            guard rest.count == 1, ["on", "off"].contains(rest[0]) else { return usage(command) }
+            if rest[0] == "off" {
+                SuitePointer.keyLook(nil)
+                return Outcome(answer: .done("off\n"), then: nil)
+            }
+            guard let window = windowList(of: application).first(where: { $0.isVisible && $0.level == .normal }) else {
+                return Outcome(answer: .failed(2, "no window shows at the normal level"), then: nil)
+            }
+            SuitePointer.keyLook(window)
+            return Outcome(answer: .done("on \(window.windowNumber)\n"), then: nil)
         case "log-marker":
             guard let text = rest.first, !text.isEmpty else { return usage(command) }
             Log.platform.debug("suite driver log marker \(text, privacy: .private)")
@@ -920,6 +939,34 @@ package enum SuiteDriverCommands {
         }
         let lines = firstClick(at: location, in: window, appActive: application.isActive)
         return .done(lines.map { json($0) + "\n" }.joined())
+    }
+
+    /// The `pointer` command: the stand-in pointer (`SuitePointer`) moves to a point of the element `query` matches (its
+    /// middle, or x,y from its top left), or with `off` as the query leaves the window.
+    static func hover(query: String, arguments: [String], application: NSApplication) -> Answer {
+        if query == "off" {
+            return .done(json(SuitePointer.leave()) + "\n")
+        }
+        guard let node = find(Query(query), in: application) else {
+            return noMatch(query, application)
+        }
+        guard let frame = node.element.frame, !frame.isEmpty else {
+            return .failed(3, "the element \(query) matches has no frame")
+        }
+        var offset = NSPoint(x: frame.width / 2, y: frame.height / 2)
+        if let given = arguments.first {
+            let numbers = given.split(separator: ",").compactMap { Double($0) }
+            guard arguments.count == 1, numbers.count == 2 else {
+                return .failed(64, "usage: axdrive pointer <pid> <query|off> [x,y]")
+            }
+            offset = NSPoint(x: numbers[0], y: numbers[1])
+        }
+        // Accessibility frames are in screen coordinates from the bottom left; the offset is from the element's top left.
+        let point = NSPoint(x: frame.minX + offset.x, y: frame.maxY - offset.y)
+        guard let window = windowList(of: application).first(where: { $0.isVisible && $0.frame.contains(point) }) else {
+            return .failed(2, "no window of the app holds the point \(Int(point.x)),\(Int(point.y))")
+        }
+        return .done(json(SuitePointer.hover(at: window.convertPoint(fromScreen: point), in: window)) + "\n")
     }
 
     /// The `drop` command: the files after the point, each an absolute path of a regular file, dropped at the point of the
