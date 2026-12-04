@@ -56,4 +56,33 @@ struct ReachableHoverTests {
         #expect(covered.tiffRepresentation == resting.tiffRepresentation)
         #expect(!state.isHovered && layer.animation(forKey: ReachableHover.contentsAnimationKey) == nil)
     }
+
+    /// Every hover fade (the plate's colour, an ink-only control's contents, the icon button's own) draws the look it
+    /// fades from until it begins: the window server composed a frame before a fade's begin time and drew the whole
+    /// hover plate in it, then the fade from nothing (Lens rounds 3 to 5, 2026-12-05).
+    @Test func everyHoverFadeDrawsTheLookItFadesFromUntilItBegins() throws {
+        // Arrange
+        let face = NSView(frame: CGRect(x: 0, y: 0, width: 32, height: 20))
+        face.wantsLayer = true
+        let faceLayer = try #require(face.layer)
+        let ink = NSTextField(labelWithString: "Files")
+        ink.wantsLayer = true
+        let inkLayer = try #require(ink.layer)
+        let button = IconButtonView(
+            image: NSImage(systemSymbolName: "bell", accessibilityDescription: nil), label: "Notifications", shape: .header,
+            colours: IconButtonColours(ink: .labelColor, hover: .quaternaryLabelColor))
+        button.wantsLayer = true
+
+        // Act
+        ReachableHover().update(reachable: true, fade: 0.15, layer: faceLayer) { faceLayer.backgroundColor = $0 ? NSColor.blue.cgColor : nil }
+        ReachableHover().update(reachable: true, fade: 0.15, layer: inkLayer, fadeContents: true) { ink.textColor = $0 ? .blue : .gray }
+        button.setHovered(true)
+        let fades = [
+            faceLayer.animation(forKey: ReachableHover.animationKey), inkLayer.animation(forKey: ReachableHover.contentsAnimationKey),
+            button.layer?.animation(forKey: ReachableHover.contentsAnimationKey),
+        ]
+
+        // Assert
+        #expect(fades.map { $0?.fillMode } == [.backwards, .backwards, .backwards])
+    }
 }

@@ -60,6 +60,16 @@ package final class ReachableHover {
         }
         animation.duration = fade
         animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        Self.holdFirstFrame(animation)
         layer.add(animation, forKey: key)
+    }
+
+    /// Makes `animation` show its first frame from the moment its transaction commits. The window server can compose a
+    /// frame before the animation's begin time (the commit's time), and that frame showed the layer's new model value:
+    /// the whole hover plate for one frame, then the fade from nothing (Lens rounds 3 to 5: the Activity rail tile one
+    /// enter in ten, Code Block and Reply in Thread, 2026-12-05). Every fade a hover starts goes through here, and so do
+    /// the hover bar's and a new reaction pill's entrances, which set their final look the same way.
+    package static func holdFirstFrame(_ animation: CAAnimation) {
+        animation.fillMode = .backwards
     }
 }

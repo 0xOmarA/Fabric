@@ -191,6 +191,7 @@ package final class ReactionPillView: NSView {
         animation.toValue = to
         animation.duration = seconds
         animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        ReachableHover.holdFirstFrame(animation)
         layer?.add(animation, forKey: key)
     }
 

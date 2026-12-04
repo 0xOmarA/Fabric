@@ -279,6 +279,7 @@ package final class TimelineHoverBar: NSView {
         transition.toValue = 1
         transition.duration = fade
         transition.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        ReachableHover.holdFirstFrame(transition)
         layer?.add(transition, forKey: "fabric.message-actions.appear")
     }
 

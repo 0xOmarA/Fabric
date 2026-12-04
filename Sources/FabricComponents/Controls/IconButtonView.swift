@@ -240,6 +240,7 @@ open class IconButtonView: ActionButtonView {
             fade.duration = IconButtonMetrics.colourDuration
             let curve = IconButtonMetrics.colourCurve
             fade.timingFunction = CAMediaTimingFunction(controlPoints: curve.0, curve.1, curve.2, curve.3)
+            ReachableHover.holdFirstFrame(fade)
             layer.add(fade, forKey: ReachableHover.contentsAnimationKey)
         } else {
             layer?.removeAnimation(forKey: ReachableHover.contentsAnimationKey)
