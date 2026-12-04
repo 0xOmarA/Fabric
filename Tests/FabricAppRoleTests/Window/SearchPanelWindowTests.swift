@@ -589,6 +589,34 @@ extension SearchPanelWindowTests {
         #expect(query == ["R", "Ro", "Roo", "Room"].map { "Search for \u{2068}\($0)\u{2069}" })
     }
 
+    /// Lens's recording of 2026-12-04 (one frame of an empty panel after the typed text was cleared): clearing the field
+    /// shows the recent conversations in its first frame, before the empty field's answer comes, and the same rows after
+    /// it, also when the panel opened on typed text and never showed the empty field. Fails if only the empty field's
+    /// answer reads the recent conversations, so the cleared panel waits for a new read.
+    @Test func clearingTheFieldShowsTheRecentConversationsAtOnce() async throws {
+        // Arrange
+        let (open, field) = try await Self.launch(rooms: 2)
+        let panel = field.driver.panel
+        await Self.type("Room", open, field)
+        let recent = field.driver.inputs.recentConversations.map(\.room)
+
+        // Act
+        field.field.stringValue = ""
+        field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field.field))
+        let cleared = panel.headerViews.map(\.header)
+        let clearedRows = panel.rowViews.count
+        await field.driver.settled()
+        await open.scene.settled {}
+        let answered = panel.headerViews.map(\.header)
+        await open.close()
+
+        // Assert
+        #expect(!recent.isEmpty)
+        #expect(cleared.contains(.recentConversations), "the cleared panel showed \(cleared)")
+        #expect(clearedRows > 0)
+        #expect(answered == cleared)
+    }
+
     /// The visible rectangle of a row in the assembled window, including its scroll view's clipping.
     private static func visibleFrame(_ key: SearchPanelRowView.Key, in panel: SearchPanelView) -> CGRect? {
         guard let row = panel.rowViews.first(where: { SearchPanelRowView.key(of: $0.row) == key }),

@@ -304,9 +304,12 @@ package final class SearchPanelDriver {
         if remembers, let recents = feeds.recents {
             answer.recentSearches = await recents.recent()
         }
+        // Every answer reads the recent conversations, not only the empty field's, so clearing typed text shows them in
+        // its first frame instead of an empty panel until the empty field's answer comes.
+        answer.recentConversations = await directory?.conversations(of: Array(rooms.prefix(SearchPanelRules.recentConversationLimit))) ?? []
         switch reading.place {
         case .nothing:
-            answer.recentConversations = await directory?.conversations(of: Array(rooms.prefix(SearchPanelRules.recentConversationLimit))) ?? []
+            break
         case .modifierValue(let modifier, let value, _):
             let typed = value.trimmingCharacters(in: CharacterSet(charactersIn: "\"“”"))
             switch modifier.values {
