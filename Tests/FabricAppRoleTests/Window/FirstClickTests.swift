@@ -228,7 +228,9 @@ struct FirstClickTests {
         let window = try #require(open.window.window)
         window.layoutIfNeeded()
         let sends = Self.views(of: ComposerSendButton.self, in: window.contentView).filter { !$0.isHiddenOrHasHiddenAncestor }
-        let others = Self.views(of: ComposerSymbolButton.self, in: window.contentView).filter { !$0.isHiddenOrHasHiddenAncestor && $0.bounds.width > 0 }
+        let others = Self.views(of: IconButton.self, in: window.contentView).filter {
+            !$0.isHiddenOrHasHiddenAncestor && $0.bounds.width > 0 && ($0.shape == .composer || $0.shape.isCircle)
+        }
 
         // Act
         let sendAnswers = sends.enumerated().map { Self.answer("Send \($0.offset)", $0.element) }

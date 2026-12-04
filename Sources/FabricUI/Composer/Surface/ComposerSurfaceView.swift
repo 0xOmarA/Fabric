@@ -109,17 +109,17 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The + circle's disc.
     private let plusDisc = ComposerFillView(fill: .glassFill, radius: ComposerLayout.cell / 2)
     /// The + button.
-    package let plusButton = ComposerSymbolButton(symbol: SymbolUse(.plus, ComposerSurfaceView.toolSymbol), tint: .composerGlyph, label: L10n.composerAdd())
+    package let plusButton = IconButton(symbol: SymbolUse(.plus, ComposerSurfaceView.toolSymbol), tint: .iconButtonGlyph, label: L10n.composerAdd(), shape: .composer)
     /// Aa.
-    package let formattingButton = ComposerSymbolButton(
-        symbol: SymbolUse(.textformat, ComposerSurfaceView.toolSymbol), tint: .composerGlyph, label: L10n.composerFormatting(), tooltip: L10n.composerHideFormatting())
+    package let formattingButton = IconButton(
+        symbol: SymbolUse(.textformat, ComposerSurfaceView.toolSymbol), tint: .iconButtonGlyph, label: L10n.composerFormatting(), tooltip: L10n.composerHideFormatting(), shape: .composer)
     /// Emoji.
-    package let emojiButton = ComposerSymbolButton(symbol: SymbolUse(.fabricFaceSmiling, ComposerSurfaceView.toolSymbol), tint: .composerGlyph, label: L10n.composerEmoji())
+    package let emojiButton = IconButton(symbol: SymbolUse(.fabricFaceSmiling, ComposerSurfaceView.toolSymbol), tint: .iconButtonGlyph, label: L10n.composerEmoji(), shape: .composer)
     /// Mention.
-    package let mentionButton = ComposerSymbolButton(symbol: SymbolUse(.at, ComposerSurfaceView.toolSymbol), tint: .composerGlyph, label: L10n.composerMention())
+    package let mentionButton = IconButton(symbol: SymbolUse(.at, ComposerSurfaceView.toolSymbol), tint: .iconButtonGlyph, label: L10n.composerMention(), shape: .composer)
     /// More tools, where the labeled Commands action is available at any composer width.
-    package let moreToolsButton = ComposerSymbolButton(
-        symbol: SymbolUse(.ellipsis, ComposerSurfaceView.toolSymbol), tint: .composerGlyph, label: L10n.composerMoreTools())
+    package let moreToolsButton = IconButton(
+        symbol: SymbolUse(.ellipsis, ComposerSurfaceView.toolSymbol), tint: .iconButtonGlyph, label: L10n.composerMoreTools(), shape: .composer)
     /// The box's edge, over everything inside the glass.
     package var edge: ComposerFieldEdge { fieldChrome.edge }
     /// The keyboard focus ring round the box, outside the glass.
@@ -153,7 +153,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The native link whose action is selected from the current trust statement.
     package let trustReview: ContentLinkButton
     /// Dismisses the line about devices their owners have not verified.
-    package let trustClose: ComposerSymbolButton
+    package let trustClose: IconButton
     /// Review Devices… on the trust row was chosen: the host shows the first person whose identity changed.
     package var reviewDevices: (() -> Void)?
     /// The trust row's close control on the line about devices their owners have not verified, with the devices
@@ -246,7 +246,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             image: FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, ComposerNoticeBand.glyphSize)),
             font: FabricFont.font(.composerFillQuote), look: { ComposerSurfaceView.noticeLook(glyph: .warningGlyph) }, review: retry)
         let review = ContentLinkButton(title: L10n.timelineFixReviewDevices(), font: FabricFont.font(.composerFillQuote))
-        let close = ComposerSymbolButton(symbol: SymbolUse(.xmark, 12), tint: .composerGlyph, label: L10n.composerTrustClose())
+        let close = IconButton(symbol: SymbolUse(.xmark, 12), tint: .iconButtonGlyph, label: L10n.composerTrustClose(), shape: .composer)
         trustReview = review
         trustClose = close
         trustRow = ComposerNoticeBand(
@@ -285,7 +285,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         plusButton.action = #selector(openAddMenu(_:))
         carriedAddMenu.delegate = self
         plusButton.menu = carriedAddMenu
-        plusButton.pressRadius = ComposerLayout.cell / 2
+        plusButton.shape = .circle(side: ComposerLayout.cell)
         formattingButton.target = self
         formattingButton.action = #selector(toggleFormatting(_:))
         emojiButton.target = self

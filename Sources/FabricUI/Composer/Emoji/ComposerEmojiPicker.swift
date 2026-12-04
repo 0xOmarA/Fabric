@@ -200,7 +200,7 @@ package final class ComposerEmojiPickerView: ComposerFlippedView {
     package static let underline: CGFloat = FabricMetric[.tabUnderline]
 
     /// One tab per section, in order.
-    package private(set) var tabs: [ComposerSymbolButton] = []
+    package private(set) var tabs: [IconButton] = []
     /// The underline under the tab of the section shown.
     package let tabUnderline = ComposerSurfacePlate(radius: 0) { (FabricColor.color(ThemeColourRole.tabUnderline), nil) }
     /// The hairline under the strip.
@@ -278,7 +278,7 @@ package final class ComposerEmojiPickerView: ComposerFlippedView {
     /// The parts.
     private func build() {
         for section in EmojiSection.allCases {
-            let tab = ComposerSymbolButton(symbol: SymbolUse(Self.symbol(of: section), ComposerEmojiFrames.categoryGlyph), tint: .composerGlyph, label: section.title)
+            let tab = IconButton(symbol: SymbolUse(Self.symbol(of: section), ComposerEmojiFrames.categoryGlyph), tint: .iconButtonGlyph, label: section.title, shape: .composer)
             tab.tag = section.rawValue
             tab.target = self
             tab.action = #selector(tabChosen(_:))

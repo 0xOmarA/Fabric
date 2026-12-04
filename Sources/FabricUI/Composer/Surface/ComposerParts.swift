@@ -35,58 +35,6 @@ package class ComposerFillView: ComposerSurfacePlate {
     package required init?(coder: NSCoder) { nil }
 }
 
-/// Supplies theme roles, pointer reach and the shell keyboard policy to the kit's composer icon action.
-package final class ComposerSymbolButton: ComposerIconAction, PointerHoverable {
-    /// The glyph and indicator's themed ink.
-    package var tint: ColourRole {
-        didSet { setInk(FabricColor.color(tint)) }
-    }
-    /// A pressed cell's themed fill.
-    package var pressedFill: ColourRole = .glassFill {
-        didSet { needsDisplay = true }
-    }
-    /// Watches the button's actual hit target.
-    private let pointerHover = PointerHover()
-    /// The pointer's shape for this hit target.
-    package let pointerCursor = PointerCursor()
-    /// The shell's cursor route keeps its native cursor rects in sync.
-    private let pointerHand = PointerHand()
-
-    /// Installs the measured icon action with its localized label and shell key stop.
-    package init(symbol: SymbolUse, tint: ColourRole, label: String, tooltip: String? = nil) {
-        self.tint = tint
-        super.init(
-            image: FabricSymbol.image(symbol), ink: FabricColor.color(tint),
-            label: VoiceOverText.withoutKeys(label), tooltip: tooltip ?? label)
-        keyboardNavigation = { [weak self] in
-            guard let self else { return false }
-            return ShellWindow.keyboardNavigation(for: self)
-        }
-        plateColour = { [weak self] plate in
-            switch plate {
-            case .pressed, .selected, .selectedInactive: self.map { FabricColor.color($0.pressedFill) }
-            case .hovered: FabricColor.color(.rowHover)
-            case .rest, .disabled: nil
-            }
-        }
-        pointerHover.install(on: self)
-        pointerHand.install(on: self)
-    }
-
-    /// Icon actions are installed in code.
-    package required init?(coder: NSCoder) { nil }
-
-    /// Tracks the actual hit target and drops hover while the pointer is elsewhere.
-    package func pointerHoverChanged(_ hovered: Bool) {
-        setHovered(hovered)
-        if hovered {
-            pointerCursor.follow(.pointingHand)
-        } else {
-            pointerCursor.leave()
-        }
-    }
-}
-
 /// The window's Send adapter supplies theme roles, pointing-hand feedback, and the shell's key loop.
 package final class ComposerSendButton: ComposerSendAction, PointerHoverable {
     /// Supplies the hand when the pointer reaches the button, only while the draft can be sent (B-121).

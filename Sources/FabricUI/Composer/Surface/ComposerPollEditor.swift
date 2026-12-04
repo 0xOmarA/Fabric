@@ -82,13 +82,13 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
     /// The options pull-down.
     package let options = ComposerPollHeader.options(font: FabricFont.font(.composerFillQuote), spoken: L10n.pollEditorOptions())
     /// The ✕ that cancels the poll.
-    package let close = ComposerSymbolButton(symbol: SymbolUse(.xmark, ComposerPollHeader.glyphSize), tint: .composerGlyph, label: L10n.pollEditorCancel())
+    package let close = IconButton(symbol: SymbolUse(.xmark, ComposerPollHeader.glyphSize), tint: .iconButtonGlyph, label: L10n.pollEditorCancel(), shape: .composer)
     /// The choice viewport scrolls without moving the header or question.
     package let choiceList = ComposerPollChoiceList()
     /// The choice fields, in order.
     package private(set) var fields: [NSTextField] = []
     /// The remove buttons, by field.
-    package private(set) var removeButtons: [ComposerSymbolButton] = []
+    package private(set) var removeButtons: [IconButton] = []
     /// The draft shown.
     package private(set) var draft = ComposerPollDraft()
     /// Tracks the native field editor before any text has been changed.
@@ -149,8 +149,8 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
             field.delegate = self
             choiceList.choices.addSubview(field)
             fields.append(field)
-            let remove = ComposerSymbolButton(
-                symbol: SymbolUse(.xmarkCircleFill, ComposerPollHeader.glyphSize), tint: .composerGlyph, label: L10n.pollEditorRemoveChoice())
+            let remove = IconButton(
+                symbol: SymbolUse(.xmarkCircleFill, ComposerPollHeader.glyphSize), tint: .iconButtonGlyph, label: L10n.pollEditorRemoveChoice(), shape: .composer)
             remove.target = self
             remove.action = #selector(removeChoice(_:))
             choiceList.choices.addSubview(remove)

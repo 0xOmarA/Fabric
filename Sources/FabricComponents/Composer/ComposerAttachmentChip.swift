@@ -70,7 +70,7 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
     /// The file kind or the refused file's server limit.
     package let detail = NSTextField(labelWithString: "")
     /// The native Remove action stays in the key loop.
-    package let remove: ComposerIconAction
+    package let remove: IconButtonView
     /// Owns the whole hit target and tracks visibility across the chip's edges.
     private let removeControl: AttachmentRemoveControl
     /// The existing explanatory colour used when the known limit refuses this file.
@@ -80,7 +80,7 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
 
     /// Builds either the file details or the thumbnail and its fallback.
     package init(
-        name: String, detail: String, spoken: String, visual: Bool, video: Bool, image: NSImage?, remove: ComposerIconAction, style: ComposerAttachmentChipStyle
+        name: String, detail: String, spoken: String, visual: Bool, video: Bool, image: NSImage?, remove: IconButtonView, style: ComposerAttachmentChipStyle
     ) {
         self.visual = visual
         self.video = video

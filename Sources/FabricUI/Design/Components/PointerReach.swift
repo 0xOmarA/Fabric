@@ -106,9 +106,14 @@ package final class PointerHover: NSResponder {
         _ = (object as? NSWindow).map { refresh(in: $0, at: nil) }
     }
 
-    /// A hover active as `activity` says.
-    package init(activity: NSTrackingArea.Options = .activeInKeyWindow) {
+    /// Whether this adds the design's fill transition; a view that draws its own transition (the icon button's 80 ms)
+    /// takes none.
+    private let animates: Bool
+
+    /// A hover active as `activity` says, adding the fill transition unless the view draws its own (`animates`).
+    package init(activity: NSTrackingArea.Options = .activeInKeyWindow, animates: Bool = true) {
         self.activity = activity
+        self.animates = animates
         super.init()
     }
 
@@ -233,8 +238,13 @@ package final class PointerHover: NSResponder {
             return
         }
         feedback.update(
-            reachable: hovered, invalidateCoveredLook: invalidateCoveredLook, fade: MotionToken.quick.seconds, layer: view.layer,
+            reachable: hovered, invalidateCoveredLook: invalidateCoveredLook, fade: MotionToken.quick.seconds,
+            layer: animates ? view.layer : nil,
             fadeContents: true, change: view.pointerHoverChanged)
+        if !animates, invalidateCoveredLook, !hovered {
+            // Something now covers the view: its own fade ends at once too.
+            view.layer?.removeAnimation(forKey: ReachableHover.contentsAnimationKey)
+        }
     }
 }
 

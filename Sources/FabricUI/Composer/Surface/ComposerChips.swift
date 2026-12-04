@@ -138,8 +138,8 @@ package final class ComposerChipView: ComposerAttachmentChip {
     package init(content: ComposerChipContent, attachment: ComposerAttachment, image: NSImage?) {
         self.content = content
         self.attachment = attachment
-        let remove = ComposerSymbolButton(
-            symbol: SymbolUse(.xmarkCircleFill, ComposerAttachmentMetrics.removeSide), tint: .glassSecondary, label: L10n.composerRemoveAttachment())
+        let remove = IconButton(
+            symbol: SymbolUse(.xmarkCircleFill, ComposerAttachmentMetrics.removeSide), tint: .glassSecondary, label: L10n.composerRemoveAttachment(), shape: .composer)
         let style = ComposerAttachmentChipStyle(
             colours: (
                 FabricColor.color(.cardBackground), FabricColor.color(.hairline), FabricColor.color(content.isVisual ? .tileFill : content.kind.tile),

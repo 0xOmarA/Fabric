@@ -98,7 +98,7 @@ struct ComposerFieldGalleryTests {
     func addActionKeepsItsTargetWhileLocationIsReading(appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let plus = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
-        let action = ComposerIconAction(image: plus, ink: .labelColor, label: "Add", tooltip: nil)
+        let action = IconButtonView(image: plus, label: "Add", shape: .composer, colours: IconButtonColours(ink: .labelColor))
         let target = CGSize(width: 28, height: 28)
 
         // Act
@@ -248,7 +248,7 @@ struct ComposerFieldGalleryTests {
     func videoChipShowsTheDurationOnlyWithItsPoster(appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let font = NSFont.systemFont(ofSize: 13)
-        let remove = ComposerIconAction(image: nil, ink: .white, label: "Remove", tooltip: nil)
+        let remove = IconButtonView(image: nil, label: "Remove", shape: .composer, colours: IconButtonColours(ink: .white))
         let style = ComposerAttachmentChipStyle(
             colours: (.white, .black, .gray, .black), ink: (.black, .darkGray, .white), fonts: (font, font, font), glyphs: (nil, nil, nil))
         let chip = ComposerAttachmentChip(
@@ -289,7 +289,7 @@ struct ComposerFieldGalleryTests {
     func photoChipFillsItsSquareWithALandscapePicture(appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let font = NSFont.systemFont(ofSize: 13)
-        let remove = ComposerIconAction(image: nil, ink: .white, label: "Remove", tooltip: nil)
+        let remove = IconButtonView(image: nil, label: "Remove", shape: .composer, colours: IconButtonColours(ink: .white))
         let style = ComposerAttachmentChipStyle(
             colours: (.white, .black, .gray, .black), ink: (.black, .darkGray, .white), fonts: (font, font, font), glyphs: (nil, nil, nil))
         let chip = ComposerAttachmentChip(

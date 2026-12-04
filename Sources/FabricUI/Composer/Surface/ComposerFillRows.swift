@@ -8,7 +8,7 @@ internal import FabricStrings
 /// rich replies; the row takes the place and look of the context rows Slack attaches to its box.
 package final class ComposerReplyRow: ComposerBandView {
     /// The app-local cancel action registered with the window's key loop.
-    package let close = ComposerSymbolButton(symbol: SymbolUse(.xmark, 12), tint: .composerGlyph, label: L10n.composerCancelReply())
+    package let close = IconButton(symbol: SymbolUse(.xmark, 12), tint: .iconButtonGlyph, label: L10n.composerCancelReply(), shape: .composer)
     /// The shared C56 content, including the media preview.
     package let content: ComposerReplyContent
     /// The preview shown, if any.
@@ -108,7 +108,7 @@ package final class ComposerFormattingRow: ComposerBandView {
     /// The row's style.
     package let style: Style
     /// The cells, in order.
-    package private(set) var cells: [ComposerSymbolButton] = []
+    package private(set) var cells: [IconButton] = []
     /// The formats shown pressed.
     package private(set) var active: Set<ComposerFormat> = []
     /// Whether the text field has the keyboard focus.
@@ -119,7 +119,7 @@ package final class ComposerFormattingRow: ComposerBandView {
     /// (`B I U S | link ol ul | ⋯`).
     package let moreRule = ComposerFillView(fill: .composerEdge, radius: 0)
     /// The cell holding the items that don't fit.
-    package let more: ComposerSymbolButton
+    package let more: IconButton
     /// The cells' action and target, which the overflow menu's items share.
     private weak var target: AnyObject?
     /// The cells' action.
@@ -142,7 +142,7 @@ package final class ComposerFormattingRow: ComposerBandView {
         self.action = action
         self.style = style
         shownCount = style.formats.count
-        more = ComposerSymbolButton(symbol: SymbolUse(.ellipsis, (15 * style.glyphScale).rounded()), tint: .composerFormatGlyph, label: L10n.composerMoreFormatting())
+        more = IconButton(symbol: SymbolUse(.ellipsis, (15 * style.glyphScale).rounded()), tint: .composerFormatGlyph, label: L10n.composerMoreFormatting(), shape: .composer)
         super.init(ruled: false)
         fill = style.band
         for (index, item) in style.formats.enumerated() {
@@ -152,7 +152,7 @@ package final class ComposerFormattingRow: ComposerBandView {
                 addSubview(line)
             }
             let symbol = SymbolUse(item.symbol, (item.cellSize * style.glyphScale).rounded())
-            let cell = ComposerSymbolButton(symbol: symbol, tint: .composerFormatGlyph, label: item.label)
+            let cell = IconButton(symbol: symbol, tint: .composerFormatGlyph, label: item.label, shape: .composer)
             if let drawn = item.templateGlyph {
                 if style.glyphScale != 1, let scaled = drawn.copy() as? NSImage {
                     scaled.size = CGSize(width: drawn.size.width * style.glyphScale, height: drawn.size.height * style.glyphScale)

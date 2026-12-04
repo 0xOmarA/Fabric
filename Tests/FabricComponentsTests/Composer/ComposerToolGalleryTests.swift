@@ -14,17 +14,17 @@ struct ComposerToolGalleryTests {
         band.frame = CGRect(origin: .zero, size: CGSize(width: 160, height: ComposerToolbarMetrics.height))
         host.addSubview(band)
         let symbol = NSImage(systemSymbolName: "bold", accessibilityDescription: nil)
-        let selected = ComposerIconAction(image: symbol, ink: .labelColor, label: "Bold", tooltip: nil)
-        let hovered = ComposerIconAction(image: symbol, ink: .labelColor, label: "Bold", tooltip: nil)
+        let colours = IconButtonColours(ink: .labelColor, hover: .quaternaryLabelColor, selected: .selectedContentBackgroundColor)
+        let selected = IconButtonView(image: symbol, label: "Bold", shape: .composer, colours: colours)
+        let hovered = IconButtonView(image: symbol, label: "Bold", shape: .composer, colours: colours)
         let cell = ComposerToolbarMetrics.cell
         for (index, icon) in [selected, hovered].enumerated() {
             icon.frame = CGRect(x: 8 + CGFloat(index) * (cell + 4), y: 6, width: cell, height: cell)
-            icon.plateColour = { $0 == .selected ? .selectedContentBackgroundColor : .quaternaryLabelColor }
             band.addSubview(icon)
         }
         selected.isOn = true
         selected.isUnderlined = true
-        hovered.setHovered(true)
+        hovered.setHovered(true, animated: false)
         let plane = NSImage(systemSymbolName: "paperplane.fill", accessibilityDescription: nil).map { ComposerSendAction.rightPointingPlane($0) }
         let idle = ComposerSendAction(image: plane, label: "Send") { _, _, _ in ContentButtonColours(fill: nil, ink: .secondaryLabelColor) }
         let ready = ComposerSendAction(image: plane, label: "Send") { _, ready, _ in

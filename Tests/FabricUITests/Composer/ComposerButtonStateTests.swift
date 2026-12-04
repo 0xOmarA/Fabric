@@ -4,17 +4,17 @@ import FabricStrings
 import FabricUI
 import Testing
 
-/// The message box's icon buttons (every tool, formatting cell, ⋯ and ✕ is a `ComposerSymbolButton`) show Slack's hover
+/// The message box's icon buttons (every tool, formatting cell, ⋯ and ✕ is an `IconButton`) show Slack's hover
 /// and pressed looks and the pointing hand (`composer/016`, `001`, `003`; the lead's pointer rule), read off the button's
 /// rendered layer; and an attachment chip's ✕ stays in the key-view loop, shows while it has the keyboard, and takes no
 /// click while invisible (DESIGN.md C56).
 @MainActor
 struct ComposerButtonStateTests {
     /// A 28 pt cell in a window that is never ordered on screen, its pointer shapes recorded instead of set.
-    static func cell() -> (button: ComposerSymbolButton, window: NSWindow, shapes: ComposerShapeRecord) {
+    static func cell() -> (button: IconButton, window: NSWindow, shapes: ComposerShapeRecord) {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 100, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        let button = ComposerSymbolButton(symbol: SymbolUse(.bold, 16), tint: .composerGlyph, label: "Bold")
+        let button = IconButton(symbol: SymbolUse(.bold, 16), label: "Bold", shape: .composer)
         button.frame = CGRect(x: 20, y: 20, width: 28, height: 28)
         window.contentView?.addSubview(button)
         let shapes = ComposerShapeRecord()
@@ -54,7 +54,7 @@ struct ComposerButtonStateTests {
             && abs(colour.blueComponent * colour.alphaComponent - expected.blueComponent * alpha) <= 2 / 255
     }
 
-    /// Idle the cell renders no fill; hovered, the grey square (`rowHover`) and the pointing hand; held down, the pressed
+    /// Idle the cell renders no fill; hovered, the grey square (`iconButtonHover`) and the pointing hand; held down, the pressed
     /// fill; the pointer leaving takes the square and the hand away.
     @Test func cellRendersHoverAndPressedAndShowsTheHand() throws {
         // Arrange
@@ -73,7 +73,7 @@ struct ComposerButtonStateTests {
 
         // Assert
         #expect(idle == nil)
-        #expect(Self.matches(hovered, .rowHover, in: button))
+        #expect(Self.matches(hovered, button.hoverFill, in: button))
         #expect(Self.matches(pressed, button.pressedFill, in: button))
         #expect(left == nil)
         #expect(shapes.shown == [.pointingHand, .arrow])
