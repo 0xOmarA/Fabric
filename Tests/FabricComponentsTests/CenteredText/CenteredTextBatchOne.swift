@@ -81,7 +81,7 @@ extension Specimen {
     /// A status footer's plate button ("3 more…").
     static var statusPlate: Specimen {
         Specimen(name: "status-plate-button", size: CGSize(width: 80, height: 24)) {
-            let button = StatusPlateButton(icon: nil, hover: { _ in .systemGray })
+            let button = StatusPlateButton(hover: { _ in .systemGray })
             button.attributedTitle = NSAttributedString(string: CenteredTextProbe.sample, attributes: [.font: CenteredTextProbe.lato(13)])
             return button
         }

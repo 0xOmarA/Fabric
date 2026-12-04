@@ -239,6 +239,12 @@ open class IconButtonView: ActionButtonView {
         didSet { placePlate() }
     }
 
+    /// A press shows its plate as AppKit's tracking highlights the button.
+    override public func highlight(_ flag: Bool) {
+        super.highlight(flag)
+        placePlate()
+    }
+
     /// Disabled actions lose their transient visual feedback.
     override public var isEnabled: Bool {
         didSet {

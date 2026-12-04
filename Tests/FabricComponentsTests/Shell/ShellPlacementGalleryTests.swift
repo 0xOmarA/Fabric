@@ -54,8 +54,9 @@ struct ShellPlacementGalleryTests {
         let footer = StatusLineStackView()
         let symbol = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil) ?? NSImage()
         let link = StatusPlateButton(hover: { _ in .controlAccentColor })
-        let close = StatusPlateButton(icon: NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close"), hover: { _ in .separatorColor },
-                                      iconInk: { _ in .labelColor })
+        let close = IconButtonView(
+            image: NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close"), label: "Close", shape: IconButtonShape(side: 16, radius: 4),
+            colours: IconButtonColours(ink: .labelColor, hover: .separatorColor))
         let ink: NSColor = appearance == .dark || appearance == .increasedDark ? .white : .black
         let font = NSFont.systemFont(ofSize: 12.5)
         var opened = 0

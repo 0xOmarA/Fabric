@@ -113,9 +113,10 @@ struct StatusFooterGalleryTests {
         let link = LinkButtonPresentation(font: actionFont, showsUnderlineAtRest: true, role: .status, ink: { .linkColor })
         let retry = recoverable ? NSButton() : nil
         if let retry { link.install(on: retry, title: "Try Again") }
-        let close = StatusPlateButton(
-            icon: NSImage(systemSymbolName: "xmark", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 10, weight: .regular)),
-            hover: { _ in .unemphasizedSelectedContentBackgroundColor }, iconInk: { _ in .secondaryLabelColor })
+        let close = IconButtonView(
+            image: NSImage(systemSymbolName: "xmark", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 10, weight: .regular)),
+            label: "", shape: IconButtonShape(side: 16, radius: 4),
+            colours: IconButtonColours(ink: .secondaryLabelColor, hover: .unemphasizedSelectedContentBackgroundColor))
         let glyph = try #require(NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil))
         let footer = StatusLineStackView()
         var presses: [String] = []

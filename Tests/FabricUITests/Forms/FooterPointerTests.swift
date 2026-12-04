@@ -390,6 +390,7 @@ final class FooterBench {
         let point = point(in: control)
         switch control {
         case let button as HealthPlateButton: return button.pointerHand.shape(at: point)
+        case let button as IconButton: return button.pointerHand.shape(at: point)
         case let button as KeyStopButton: return button.pointerHand.shape(at: point)
         case let button as ContentButton: return button.pointerHand.shape(at: point)
         default: return nil

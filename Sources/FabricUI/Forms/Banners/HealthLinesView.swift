@@ -289,7 +289,7 @@ package final class HealthLineRowView: StatusLineView, PointerHoverable {
     /// The line's account fact, absent on the overflow disclosure.
     package private(set) var line: HealthLine?
     /// The host's close control, which supplies the pointer and key stop.
-    package let dismissButton: HealthPlateButton?
+    package let dismissButton: IconButton?
     /// Reports pointer changes from the host window.
     private let pointerHover: PointerHover?
     /// Where Details… opens the complete sentence.
@@ -306,7 +306,7 @@ package final class HealthLineRowView: StatusLineView, PointerHoverable {
         let button = line.button.map { ContentLinkButton(title: $0.title, font: Self.actionFont, ink: palette.link, underline: .always, role: .status) }
         button?.toolTip = line.help
         button?.setAccessibilityHelp(line.help)
-        let close = line.dismissal != nil && dismiss != nil ? HealthPlateButton(palette: palette, dismiss: true) : nil
+        let close = line.dismissal != nil && dismiss != nil ? Self.dismissButton(on: palette) : nil
         dismissButton = close
         pointerHover = close == nil ? nil : PointerHover(activity: .activeInActiveApp)
         let applyDismiss: () -> Void = {
@@ -334,6 +334,19 @@ package final class HealthLineRowView: StatusLineView, PointerHoverable {
         anchor.row = self
         close?.focusChanged = { [weak self] focused in self?.setDismissFocused(focused) }
         pointerHover?.install(on: self)
+    }
+
+    /// The line's ✕: an icon button on the surface's own hover, its glyph in the surface's secondary ink.
+    private static func dismissButton(on palette: HealthLinePalette) -> IconButton {
+        let close = IconButton(
+            symbol: SymbolUse(.xmark, StatusLineView.dismissMarkSize), label: "", shape: IconButtonShape(side: StatusLineView.dismissSide, radius: 4),
+            hover: .pointer(.activeInActiveApp))
+        close.reach = .local
+        let hover: @Sendable (NSAppearance) -> NSColor = { HealthPlateButton.hoverInk(on: palette, in: DesignAppearance($0)) }
+        close.colours = IconButtonColours(
+            ink: FabricColor.color(palette.meta), hover: NSColor(name: nil, dynamicProvider: hover),
+            pressed: NSColor(name: nil) { StatusPlateButton.plate(for: .pressed, hover: hover($0)) })
+        return close
     }
 
     /// A status remedy uses the line font in bold.
@@ -508,19 +521,16 @@ package final class HealthLinesPopoverController: NSViewController {
     }
 }
 
-/// Supplies the sidebar's hit testing, key navigation and colour roles to the C36 action.
+/// Supplies the sidebar's hit testing, key navigation and colour roles to the C36 overflow disclosure.
 package final class HealthPlateButton: StatusPlateButton, PointerHoverable {
     /// The hover follows the window's active-app hit test.
     private let pointerHover = PointerHover(activity: .activeInActiveApp)
     /// The window's pointing hand for enabled actions.
     package let pointerHand = PointerHand()
 
-    /// A disclosure or an icon-only dismissal on the given surface.
-    package init(palette: HealthLinePalette, dismiss: Bool = false) {
-        super.init(
-            icon: dismiss ? FabricSymbol.image(SymbolUse(.xmark, StatusPlateButton.dismissMarkSize)) : nil,
-            hover: { Self.hoverInk(on: palette, in: DesignAppearance($0)) },
-            iconInk: dismiss ? { _ in FabricColor.color(palette.meta) } : nil)
+    /// The overflow disclosure on the given surface.
+    package init(palette: HealthLinePalette) {
+        super.init(hover: { Self.hoverInk(on: palette, in: DesignAppearance($0)) })
         keyboardNavigation = { [weak self] in
             guard let self else {
                 return false

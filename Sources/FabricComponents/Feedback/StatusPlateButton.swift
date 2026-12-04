@@ -1,14 +1,10 @@
 public import AppKit
 
-/// A C36 native overflow or dismiss button with a quiet rest face and a pointer plate.
+/// The C36 overflow disclosure ("3 more…"): a native text button with a quiet rest face and a pointer plate. A line's
+/// dismiss ✕ is an icon button (`IconButtonView`).
 open class StatusPlateButton: ActionButtonView {
-    /// The C36 dismissal mark inside its fixed hit target.
-    package static let dismissMarkSize: CGFloat = 10
-
     /// A resolved hover fill from the sidebar or detail card.
     private let hoverInk: (NSAppearance) -> NSColor
-    /// The optional dismiss mark's dynamic tint.
-    private let iconInk: ((NSAppearance) -> NSColor)?
     /// Whether a pointer can currently activate this control.
     private var isHovered = false {
         didSet { paint() }
@@ -17,13 +13,10 @@ open class StatusPlateButton: ActionButtonView {
     private var isPressed = false {
         didSet { paint() }
     }
-    /// Reports when the control becomes or stops being first responder.
-    package var focusChanged: (Bool) -> Void = { _ in }
 
-    /// The text control uses its native title. An icon control receives its resolved actual mark.
-    package init(icon: NSImage? = nil, hover: @escaping (NSAppearance) -> NSColor, iconInk: ((NSAppearance) -> NSColor)? = nil) {
+    /// A text button whose plate is `hover` under the pointer; the host sets its native title.
+    package init(hover: @escaping (NSAppearance) -> NSColor) {
         hoverInk = hover
-        self.iconInk = iconInk
         super.init(frame: .zero)
         reach = .local
         isBordered = false
@@ -31,10 +24,6 @@ open class StatusPlateButton: ActionButtonView {
         wantsLayer = true
         layer?.cornerRadius = 4
         layer?.cornerCurve = .continuous
-        if iconInk != nil {
-            image = icon
-            imagePosition = .imageOnly
-        }
         paint()
     }
 
@@ -67,30 +56,9 @@ open class StatusPlateButton: ActionButtonView {
         paint()
     }
 
-    /// Keeps a dismiss mark visible when keyboard focus is on its target.
-    override public func becomeFirstResponder() -> Bool {
-        let became = super.becomeFirstResponder()
-        if became {
-            focusChanged(true)
-        }
-        return became
-    }
-
-    /// Returns a dismiss mark to its pointer-dependent state.
-    override public func resignFirstResponder() -> Bool {
-        let resigned = super.resignFirstResponder()
-        if resigned {
-            focusChanged(false)
-        }
-        return resigned
-    }
-
-    /// Draws the single measured plate for both button labels.
+    /// Draws the measured plate.
     private func paint() {
         let state: ButtonFaceState = isPressed ? .pressed : isHovered ? .hovered : .rest
         layer?.backgroundColor = Self.plate(for: state, hover: hoverInk(effectiveAppearance)).cgColor
-        if let iconInk {
-            contentTintColor = iconInk(effectiveAppearance)
-        }
     }
 }
