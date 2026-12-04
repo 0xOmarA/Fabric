@@ -401,7 +401,7 @@ package final class ThreadCardController: NSViewController {
 
     /// Shows `editor` in its reply's row and follows it until it ends; whether the row is shown.
     private func install(_ editor: InlineEditor) -> Bool {
-        guard timeline.showInlineEditor(editor.view, for: editor.message.event, from: composerSurface) else {
+        guard timeline.showInlineEditor(editor.view, for: editor.message.event) else {
             return false
         }
         inlineEditor = editor
@@ -433,7 +433,7 @@ package final class ThreadCardController: NSViewController {
         }
         inlineEditor = nil
         editor.close()
-        timeline.hideInlineEditor(toward: composerSurface)
+        timeline.hideInlineEditor()
     }
 
     /// The edit leaves with its thread: kept when it holds typed changes, ended otherwise.
