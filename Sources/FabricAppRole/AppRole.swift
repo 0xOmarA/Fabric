@@ -54,6 +54,7 @@ package enum AppRole {
             SuiteIsolation.refuse(error)
         }
         options.autoFill.apply(to: .standard)
+        TextSmoothing.apply(to: .standard)
         let recording = recording(of: options)
         if let selfTest = SelfTest(options.selfTest) {
             _ = FabricApplication.shared.setActivationPolicy(.accessory)
