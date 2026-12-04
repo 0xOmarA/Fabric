@@ -114,7 +114,7 @@ open class IconButtonView: ActionButtonView {
     package var shape: IconButtonShape {
         didSet {
             noteFocusRingMaskChanged()
-            needsDisplay = true
+            placePlate()
         }
     }
     /// The glyph and plate colours.
@@ -236,7 +236,7 @@ open class IconButtonView: ActionButtonView {
 
     /// Selection and press use the same plate. Disabled actions show neither press nor hover.
     override public var isHighlighted: Bool {
-        didSet { needsDisplay = true }
+        didSet { placePlate() }
     }
 
     /// Disabled actions lose their transient visual feedback.
@@ -292,15 +292,16 @@ open class IconButtonView: ActionButtonView {
     /// The layer draws the current plate.
     override public var wantsUpdateLayer: Bool { true }
 
-    /// Applies the common interaction precedence, keeping an applied format's plate when disabled.
+    /// Places the current plate, for a new appearance or size.
     override public func updateLayer() {
-        let state = InteractionState(isEnabled: isEnabled, isHovered: isHovered, isPressed: isHighlighted, selection: isOn ? .key : .unselected)
-        let plate = isOn ? InteractionPlate.selected : state.plate
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            InteractionTreatmentLayer.placeFace(
-                on: layer, geometry: InteractionGeometry(radius: shape.radius(in: bounds), continuous: false), fill: colours.plate(plate))
-            indicator.layer?.backgroundColor = currentInk.cgColor
-        }
+        placePlate()
+    }
+
+    /// A circle's corners follow its side: a new size places the plate again at once.
+    override public func setFrameSize(_ newSize: NSSize) {
+        let changed = newSize != frame.size
+        super.setFrameSize(newSize)
+        if changed { placePlate() }
     }
 
     /// Aligns the underline to the glyph and keeps its gap fixed at any size.
@@ -324,7 +325,22 @@ open class IconButtonView: ActionButtonView {
         if contentTintColor != ink {
             contentTintColor = ink
         }
-        needsDisplay = true
+        placePlate()
+    }
+
+    /// Places the plate for the current state at once, so no frame shows the previous one: the common interaction
+    /// precedence, keeping an applied format's plate when disabled.
+    private func placePlate() {
+        guard let layer else {
+            return
+        }
+        let state = InteractionState(isEnabled: isEnabled, isHovered: isHovered, isPressed: isHighlighted, selection: isOn ? .key : .unselected)
+        let plate = isOn ? InteractionPlate.selected : state.plate
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            InteractionTreatmentLayer.placeFace(
+                on: layer, geometry: InteractionGeometry(radius: shape.radius(in: bounds), continuous: false), fill: colours.plate(plate))
+            indicator.layer?.backgroundColor = currentInk.cgColor
+        }
     }
 
     /// Dims the whole button while it is unavailable, where the host asks for it.
