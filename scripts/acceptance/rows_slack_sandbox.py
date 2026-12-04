@@ -251,7 +251,8 @@ def slack_sandbox(t):
     reaction_target = seed_event(owner, dm, {'msgtype': 'm.text', 'body': 'Reference interaction target for this capture. Revised.'}, 18, 56)
     for key in ('👍', '🎉', '❤️'):
         perform({'op': 'reaction', 'room': 'Alex Rivera', 'event_id': reaction_target, 'key': key}, None, users, rooms)
-    app = t.launch(agent=False, attention='attended', arguments=['-AppleInterfaceStyle', 'Dark'])
+    extra = os.environ.get('SLACK_SANDBOX_APP_ARGS', '').split()
+    app = t.launch(agent=False, attention='attended', arguments=['-AppleInterfaceStyle', 'Dark'] + extra)
     recovery = sign_in_with_recovery(t, app, server, owner)
     app.wait_for('the workspace space', 60, role='AXButton', exact="Omar's Workspace")
     app.press("role=AXButton;exact=Omar's Workspace")
