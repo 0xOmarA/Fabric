@@ -13,12 +13,26 @@ internal import ObjectiveC
 @MainActor
 package enum SuiteInventory {
     /// Draws the first normal-level window and answers its texts and views, one JSON line each.
+    /// The window's frame view while an inventory is being taken.
+    private static weak var rootView: NSView?
+
+    /// `rect`, in the coordinates of the view drawing now, as a window frame from the top left in points; nil when no
+    /// view is drawing or no inventory is being taken.
+    static func windowFrame(of rect: CGRect) -> [Double]? {
+        guard let root = rootView, let view = NSView.focusView, unsafe view.window === root.window else { return nil }
+        let box = view.convert(rect, to: root)
+        let top = root.isFlipped ? box.minY : root.bounds.height - box.maxY
+        return [Double(box.minX), Double(top), Double(box.width), Double(box.height)]
+    }
+
     static func take(of application: NSApplication) -> SuiteDriverCommands.Answer {
         guard let window = application.orderedWindows.first(where: { $0.isVisible && $0.level == .normal }),
               let root = SuitePicture.frameView(of: window) else {
             return .failed(2, "no windows")
         }
         installReplacements()
+        rootView = root
+        defer { rootView = nil }
         SuiteTextRecording.start(deviceHeight: root.bounds.height * window.backingScaleFactor, scale: window.backingScaleFactor)
         root.needsDisplay = true
         for view in shownViews(under: root) { view.needsDisplay = true }

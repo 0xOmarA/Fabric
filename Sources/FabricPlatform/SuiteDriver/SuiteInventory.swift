@@ -88,9 +88,12 @@ nonisolated enum SuiteTextRecording {
     private static func line(for text: NSAttributedString, in rect: CGRect, call: String) -> String? {
         guard text.length > 0, let graphics = NSGraphicsContext.current else { return nil }
         let (height, scale) = state.withLock { ($0.deviceHeight, $0.scale) }
+        // The view drawing now places the rect in the window; a layer-backed view draws into its own layer, where the
+        // context's transform only knows the layer. Without a focus view, the transform is all there is.
+        let placed = MainActor.assumeIsolated { SuiteInventory.windowFrame(of: rect) }
         let device = rect.applying(graphics.cgContext.ctm)
-        let frame = [Double(device.minX) / scale, (height - Double(device.maxY)) / scale, Double(device.width) / scale,
-                     Double(device.height) / scale].map(rounded)
+        let frame = (placed ?? [Double(device.minX) / scale, (height - Double(device.maxY)) / scale, Double(device.width) / scale,
+                                Double(device.height) / scale]).map(rounded)
         let size = text.size()
         var runs: [[String: Any]] = []
         var index = 0
