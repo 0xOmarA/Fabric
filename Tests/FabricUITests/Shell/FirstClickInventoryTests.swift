@@ -48,7 +48,6 @@ struct FirstClickInventoryTests {
         "AppKitConfirmationButton": "the confirmation supplies the action’s first-click policy",
         "ActionButtonView": "decides by the action's reach: local actions may take it and actions others see refuse",
         "AddReactionPill": "opens the emoji picker",
-        "BandGlyphButton": "the toolbar band's back, forward and history",
         "BandSearchField": "the toolbar's token search field puts the caret in the query",
         "ToolbarSearchField": "places the caret in the native token field",
         "CallControlButton": "decides by its control: the lead's exception, a live call's Mute, Camera, Share Screen, More and Leave, the incoming call's Join and Not Now and the ended window's Close take it; Call Back and any control not yet decided refuse",

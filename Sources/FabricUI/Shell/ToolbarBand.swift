@@ -27,19 +27,19 @@ package final class ToolbarBandView: ToolbarBand {
         searchBeforeHelp: searchBeforeHelp, defaultLeading: FabricMetric[.railWidth] + MainSplitViewController.listWidth)
 
     /// The native Back action.
-    package let back: BandGlyphButton
+    package let back: IconButtonView
     /// The native Forward action.
-    package let forward: BandGlyphButton
+    package let forward: IconButtonView
     /// Opens Fabric Help through the same action as its menu item.
-    package let help: BandGlyphButton
+    package let help: IconButtonView
     /// The native search field, which owns query tokens and the active editor.
     package let searchField: BandSearchField
 
     /// Connects the band's four mounted controls to the existing responder chain.
     package init(searchField: BandSearchField = BandSearchField()) {
-        let back = BandGlyphButton(glyph: nil, label: L10n.toolbarBack())
-        let forward = BandGlyphButton(glyph: nil, label: L10n.toolbarForward())
-        let help = BandGlyphButton(glyph: FabricSymbol.image(Self.helpGlyph), label: L10n.menuFabricHelp())
+        let back = Self.glyphButton(nil, label: L10n.toolbarBack())
+        let forward = Self.glyphButton(nil, label: L10n.toolbarForward())
+        let help = Self.glyphButton(FabricSymbol.image(Self.helpGlyph), label: L10n.menuFabricHelp())
         self.back = back
         self.forward = forward
         self.help = help
@@ -56,6 +56,21 @@ package final class ToolbarBandView: ToolbarBand {
 
     /// Bands are composed with the window's actions.
     package required init?(coder: NSCoder) { nil }
+
+    /// A plain glyph button of the band (Slack's title-bar arrows and Help): the icon button with no plate and no
+    /// hover, its glyph in `railGlyph`, fainter while pressed and the whole button at 42 percent while disabled, with the
+    /// window's keyboard policy and pointing hand.
+    package static func glyphButton(_ glyph: NSImage?, label: String) -> IconButtonView {
+        let ink = FabricColor.color(.railGlyph)
+        let button = IconButtonView(
+            image: glyph, label: VoiceOverText.withoutKeys(label), tooltip: label, shape: .header,
+            colours: IconButtonColours(ink: ink, pressedInk: ink.withAlphaComponent(ToolbarBandMetrics.pressedGlyphOpacity)))
+        button.disabledAlpha = ToolbarBandMetrics.disabledOpacity
+        let hand = PointerHand()
+        KeyStopButton.installShellInput(on: button, pointerHand: hand)
+        button.hostInstallation = hand
+        return button
+    }
 
     /// The measured arrow, with 14 pt of regular-weight ink on the native face.
     package static func arrow(_ name: SymbolName) -> SymbolUse { SymbolUse(name, 15.5) }
@@ -74,47 +89,4 @@ package final class ToolbarBandView: ToolbarBand {
 
     /// The resting width before the band trims the field at Help.
     package static func searchWidth(leading: CGFloat, windowWidth: CGFloat) -> CGFloat { bandMetrics.searchWidth(leading: leading, windowWidth: windowWidth) }
-}
-
-/// A plain glyph button of the band (Slack's title-bar arrows and Help): no bezel and no glass, the glyph in
-/// `railGlyph` centred in a 28 pt square at the size it was made, drawn at 42 percent while disabled.
-package final class BandGlyphButton: KeyStopButton {
-    /// A button showing the template image `glyph`, labelled `label`.
-    package init(glyph: NSImage?, label: String) {
-        super.init(frame: CGRect(x: 0, y: 0, width: 28, height: 28))
-        isBordered = false
-        title = ""
-        imagePosition = .imageOnly
-        image = glyph
-        toolTip = label
-        setVoiceOverLabel(label)
-        setButtonType(.momentaryChange)
-    }
-
-    /// Buttons are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Drawn at 42 percent while there is nowhere to go.
-    override package var isEnabled: Bool {
-        didSet {
-            alphaValue = isEnabled ? 1 : 0.42
-        }
-    }
-
-    /// The glyph in `railGlyph`, centred: drawn here rather than by the cell, so it shows in an offscreen render as on
-    /// screen.
-    override package func draw(_ dirtyRect: NSRect) {
-        guard let image else {
-            return
-        }
-        var tinted = image
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            tinted = BandSearchField.tinted(image, FabricColor.color(.railGlyph))
-        }
-        let size = tinted.size
-        let rect = CGRect(x: ((bounds.width - size.width) / 2).rounded(), y: ((bounds.height - size.height) / 2).rounded(), width: size.width, height: size.height)
-        tinted.draw(in: rect, from: .zero, operation: .sourceOver, fraction: isHighlighted ? 0.7 : 1, respectFlipped: true, hints: nil)
-    }
 }

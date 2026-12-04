@@ -11,7 +11,7 @@
 # component, a part, or a surface, never legacy. The cleanup classifies the legacy types, merges the duplicates into
 # kit types, and lowers the cap below as it goes. The cap never goes up.
 #
-# legacy-cap: 815
+# legacy-cap: 814
 
 # Sources/FabricAppRole/Window
 ActivityFiltersController legacy
@@ -874,7 +874,6 @@ SearchPageLink legacy
 SearchResultsPageController legacy
 
 # Sources/FabricUI/Shell
-BandGlyphButton legacy
 CardHostController legacy
 ConversationCardController legacy
 ConversationHeaderView legacy

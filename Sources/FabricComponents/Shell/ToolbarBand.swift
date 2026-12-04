@@ -20,6 +20,10 @@ nonisolated package struct ToolbarBandMetrics: Sendable {
     package let defaultLeading: CGFloat
     /// The band's provisional width before the native toolbar measures it.
     static let provisionalWidth: CGFloat = 800
+    /// A band glyph's opacity while pressed.
+    package static let pressedGlyphOpacity: CGFloat = 0.7
+    /// A band button's opacity while there is nowhere to go.
+    package static let disabledOpacity: CGFloat = 0.42
 
     /// Uses the design table's values for both the view and its host's coordinate queries.
     package init(

@@ -279,7 +279,7 @@ struct ToolbarBandTests {
     static func arrowheadSide(of button: NSButton) throws -> Side {
         let host = SurfaceHost(colour: SRGBValue(hex: 0x4A154B), size: CGSize(width: 28, height: 28))
         host.appearance = NSAppearance(named: .aqua)
-        let copy = BandGlyphButton(glyph: button.image, label: "")
+        let copy = ToolbarBandView.glyphButton(button.image, label: "")
         copy.frame = host.bounds
         host.addSubview(copy)
         let grid = try PixelGrid(GalleryRenderer.bitmap(of: host))

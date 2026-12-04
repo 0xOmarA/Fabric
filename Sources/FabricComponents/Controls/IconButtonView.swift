@@ -71,11 +71,13 @@ package struct IconButtonColours {
     package var selected: NSColor?
     /// The glyph while the button is on; nil keeps the resting or hovered ink.
     package var selectedInk: NSColor?
+    /// The glyph while pressed; nil keeps the resting or hovered ink.
+    package var pressedInk: NSColor?
 
     /// A palette with the given roles.
     package init(
         ink: NSColor, hoverInk: NSColor? = nil, hover: NSColor? = nil, pressed: NSColor? = nil, selected: NSColor? = nil,
-        selectedInk: NSColor? = nil
+        selectedInk: NSColor? = nil, pressedInk: NSColor? = nil
     ) {
         self.ink = ink
         self.hoverInk = hoverInk
@@ -83,6 +85,7 @@ package struct IconButtonColours {
         self.pressed = pressed
         self.selected = selected
         self.selectedInk = selectedInk
+        self.pressedInk = pressedInk
     }
 
     /// The plate for one interaction state.
@@ -190,6 +193,9 @@ open class IconButtonView: ActionButtonView {
         if isOn, let selected = colours.selectedInk {
             return selected
         }
+        if isHighlighted && isEnabled, let pressed = colours.pressedInk {
+            return pressed
+        }
         if isHovered && isEnabled, let hover = colours.hoverInk {
             return hover
         }
@@ -248,13 +254,13 @@ open class IconButtonView: ActionButtonView {
 
     /// Selection and press use the same plate. Disabled actions show neither press nor hover.
     override public var isHighlighted: Bool {
-        didSet { placePlate() }
+        didSet { refreshLook() }
     }
 
-    /// A press shows its plate as AppKit's tracking highlights the button.
+    /// A press shows its plate and glyph as AppKit's tracking highlights the button.
     override public func highlight(_ flag: Bool) {
         super.highlight(flag)
-        placePlate()
+        refreshLook()
     }
 
     /// Disabled actions lose their transient visual feedback.
