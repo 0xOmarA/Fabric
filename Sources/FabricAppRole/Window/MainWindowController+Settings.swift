@@ -49,6 +49,16 @@ extension MainWindowController {
         controller.showAccounts()
         controller.opened(pane)
         controller.columns.showSelectedPane()
+        // The first open waits, briefly, for its pane's first reading, so it never opens on a loading line about to go.
+        controller.panes.whenReady(pane) { [weak self, weak controller] in
+            guard let self, let controller, self.settings === controller else { return }
+            controller.columns.showSelectedPane()
+            self.presentSettings(controller)
+        }
+    }
+
+    /// Shows the built Preferences dialog.
+    private func presentSettings(_ controller: SettingsWindowController) {
         guard let dialog = controller.window as? SheetWindow,
               showUtility(dialog, as: .settings, onEnd: { [weak controller] in controller?.dismissed() }) else {
             controller.dismissed()

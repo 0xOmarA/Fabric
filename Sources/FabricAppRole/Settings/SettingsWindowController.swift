@@ -330,6 +330,63 @@ package final class SettingsPanes {
         tasks.spawn { work() }
     }
 
+    /// The longest Preferences waits to open for the chosen account's first reading of its notification settings.
+    static let firstReadWait = Duration.milliseconds(150)
+    /// The open waiting for its pane's first reading, if any; a newer open replaces it.
+    private var waitingOpen: (@MainActor () -> Void)?
+
+    /// Calls `show` once `pane` has what its first frame needs: at once for every pane but Notifications, which waits
+    /// for the chosen account's first reading of its settings, at most `firstReadWait`, so Preferences never opens on the
+    /// reading line for a read about to land. Storage's figures start reading here too, for the accounts already open,
+    /// so that pane shows them when it is first chosen. A newer call replaces one still waiting.
+    package func whenReady(_ pane: SettingsPane, _ show: @escaping @MainActor () -> Void) {
+        for session in openSessions() { _ = figure(of: session.surface.key) }
+        waitingOpen = nil
+        guard case .notifications = pane, let account = settings.chosenAccount, case .ready(let models) = paneState(of: account.key),
+            Self.isReading(models.notificationState)
+        else {
+            show()
+            return
+        }
+        waitingOpen = show
+        followFirstRead(of: models)
+        let clock = OpenedClock.continuous(of: window.time)
+        tasks.spawn { [weak self] in
+            try? await clock.sleep(for: Self.firstReadWait)
+            self?.openWaiting()
+        }
+    }
+
+    /// Opens the waiting Preferences once `models`' notification settings were read (or could not be).
+    private func followFirstRead(of models: SettingsAccountModels) {
+        let state = withObservationTracking {
+            models.notificationState
+        } onChange: { [weak self, weak models] in
+            MainActor.assumeIsolated {
+                self?.later {
+                    guard let self, let models, self.waitingOpen != nil else { return }
+                    self.followFirstRead(of: models)
+                }
+            }
+        }
+        if !Self.isReading(state) { openWaiting() }
+    }
+
+    /// Opens the Preferences waiting, once.
+    private func openWaiting() {
+        let open = waitingOpen
+        waitingOpen = nil
+        open?()
+    }
+
+    /// Whether the notification settings are still being read for the first time.
+    private static func isReading(_ state: NotificationsPane) -> Bool {
+        switch state {
+        case .notStarted, .loading: true
+        case .ready, .unreadable: false
+        }
+    }
+
     /// The window's values changed elsewhere (View › Bigger, a relaunch's stored values): the app-wide rows show them
     /// without writing.
     package func preferencesChanged() {
