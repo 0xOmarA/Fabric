@@ -129,8 +129,24 @@ def record(name, seconds, pid):
 
 
 def flicker(folder):
-    import numpy as np
-    from PIL import Image
+    try:
+        import numpy as np
+        from PIL import Image
+    except ImportError:
+        # A checkout may select a Python without the image packages while another installed Python has them.
+        import sys
+        candidates = sorted((Path.home() / '.pyenv' / 'versions').glob('*/bin/python3'), reverse=True)
+        for candidate in candidates:
+            if str(candidate) == sys.executable:
+                continue
+            check = subprocess.run([str(candidate), '-c', 'import numpy, PIL'], capture_output=True)
+            if check.returncode == 0:
+                code = 'import sys; sys.path.insert(0, sys.argv[1]); import slack_sandbox_record as r; r.flicker(sys.argv[2])'
+                result = subprocess.run([str(candidate), '-c', code, str(Path(__file__).resolve().parent), str(folder)])
+                if result.returncode:
+                    raise RuntimeError('the frame checker failed')
+                return
+        raise RuntimeError('the frame checker requires a Python with numpy and Pillow')
     folder = Path(folder).resolve()
     files = sorted(folder.glob('frame-*.png'))
     if len(files) < 3:

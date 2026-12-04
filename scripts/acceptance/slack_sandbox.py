@@ -6,7 +6,7 @@ user, room, mentions, thread, reply_to and formatted_body), edit (body,
 event_id), reaction (event_id, key), typing (typing boolean, optional
 timeout_ms), presence (presence, optional status), mark_read (event_id),
 open_room (room), and driver (command and args). Users are omar, alex, sam
-and jordan. Rooms are all-omars-workspace, design-reference and Alex Morgan.
+and jordan. Rooms are all-omars-workspace, design-reference and Alex Rivera.
 For example: request '{"op":"typing","user":"alex","typing":true}'
 """
 import argparse
@@ -84,6 +84,7 @@ def main():
     start = sub.add_parser('start')
     start.add_argument('--instance', type=int, default=147)
     start.add_argument('--no-build', action='store_true')
+    start.add_argument('--may-come-forward', action='store_true', help='allow the kit to foreground the test copy while the lead-owned away marker exists')
     sub.add_parser('stop')
     sub.add_parser('status')
     req = sub.add_parser('request')
@@ -91,6 +92,7 @@ def main():
     pic = sub.add_parser('picture')
     pic.add_argument('name')
     pic.add_argument('--set', default='baseline')
+    pic.add_argument('--inactive', action='store_true')
     recording = sub.add_parser('record')
     recording.add_argument('name')
     recording.add_argument('seconds', type=float)
@@ -112,6 +114,8 @@ def main():
         command = [str(REPO / 'scripts/acceptance.sh'), '--only', 'SLACK1', '--instance', str(args.instance), '--driver', 'outside']
         if args.no_build:
             command.append('--no-build')
+        if args.may_come_forward:
+            command.append('--may-come-forward')
         with (SANDBOX / 'runner.log').open('ab') as log:
             process = subprocess.Popen(command, cwd=REPO, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         (SANDBOX / 'runner.pid').write_text(str(process.pid))
@@ -140,7 +144,8 @@ def main():
         value = Path(args.json[1:]).read_text() if args.json.startswith('@') else args.json
         print(json.dumps(request(json.loads(value)), ensure_ascii=False, indent=2))
     elif args.command == 'picture':
-        print(json.dumps(request({'op': 'picture', 'name': args.name, 'set': args.set}), ensure_ascii=False, indent=2))
+        print(json.dumps(request({'op': 'picture', 'name': args.name, 'set': args.set,
+                                  'inactive': args.inactive}), ensure_ascii=False, indent=2))
     else:
         result = request({'op': 'driver', 'command': args.command, 'args': args.args})
         print(result['stdout'], end='')
