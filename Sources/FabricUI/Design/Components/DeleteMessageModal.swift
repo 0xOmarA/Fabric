@@ -236,7 +236,9 @@ package final class DeleteMessageCardView: NSView {
     /// Cancel.
     package let cancelButton: SlackModalButton
     /// ✕.
-    package let closeButton = ModalCloseButton()
+    package let closeButton = IconButton(
+        symbol: SymbolUse(.xmark, AppKitConfirmationLayout.closeGlyphSize), tint: .dialogCloseGlyph, label: L10n.deleteModalClose(),
+        shape: .header, hover: .pointer(.activeInActiveApp), keyLoop: .always)
     /// The sender's avatar in the preview.
     private let avatar: AvatarView
     /// The preview draws and speaks the message's visible content.
@@ -418,43 +420,6 @@ private nonisolated final class CardTextElement: NSAccessibilityElement {
     override func isAccessibilityEnabled() -> Bool {
         true
     }
-}
-
-/// The modal's Close action uses the shared plain button and the dialog's native focus policy.
-package final class ModalCloseButton: ContentButtonView, PointerHoverable {
-    /// Tracks the pointer only where it can reach the control.
-    private let pointerHover = PointerHover(activity: .activeInActiveApp)
-    /// Supplies the pointing hand for a reachable close target.
-    package let pointerHand = PointerHand()
-
-    /// Builds the dialog's localized Close action.
-    package init() {
-        let side = AppKitFormLayout.closeTarget
-        super.init(
-            .icon(FabricSymbol.image(SymbolUse(.xmark, AppKitConfirmationLayout.closeGlyphSize)), L10n.deleteModalClose()),
-            metrics: ContentButtonMetrics(height: side, radius: AppKitConfirmationLayout.closeRadius, padding: 0, outlineWidth: 0),
-            palette: ContentButtonPalette { native, state, _ in
-                let appearance = DesignAppearance(native)
-                return ContentButtonColours(
-                    fill: ContentButtonLook.fill(of: .plain, in: ContentButtonState(state), appearance: appearance),
-                    ink: FabricColor.resolved(.metaText, in: appearance).color)
-            }
-        )
-        pointerHover.install(on: self)
-        pointerHand.install(on: self)
-    }
-
-    /// The close action belongs to a live dialog.
-    package required init?(coder: NSCoder) { nil }
-
-    /// The modal's focus cycle includes Close regardless of Keyboard Navigation.
-    override package var acceptsFirstResponder: Bool { isEnabled }
-
-    /// Whether the pointer can reach the button.
-    package var isHovered: Bool { isHovering }
-
-    /// Shares the native button's hover state.
-    package func pointerHoverChanged(_ hovered: Bool) { setHovered(hovered) }
 }
 
 /// The C68 confirmation actions use the shared native title face.

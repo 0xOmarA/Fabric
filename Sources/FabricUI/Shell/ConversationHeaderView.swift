@@ -309,7 +309,7 @@ package final class ConversationHeaderView: NSView {
     /// The title and tab rows' parts, mirrored in a right-to-left language.
     private var mirrored = MirroredParts()
     /// Closes a conversation opened from Activity or Search.
-    package let closeControl = IconButton(image: nil, label: "")
+    package let closeControl = IconButton(image: nil, tint: .headerIconGlyph, label: "")
     /// Returns from the conversation to the feed that opened it.
     package var onClose: () -> Void = {}
     /// Whether this conversation can be dismissed back to its owning feed.
@@ -427,11 +427,11 @@ package final class ConversationHeaderView: NSView {
     /// The chevron segment, which opens the call menu.
     package let callChevron = HeaderShapedButton()
     /// The notification level's button: a bare glyph, as Slack's.
-    package let bell = IconButton(image: nil, label: "")
+    package let bell = IconButton(image: nil, tint: .headerIconGlyph, label: "")
     /// Find in Conversation: a bare glyph, as Slack's.
-    package let find = IconButton(image: nil, label: "")
+    package let find = IconButton(image: nil, tint: .headerIconGlyph, label: "")
     /// The header menu: a bare vertical ellipsis.
-    package let more = IconButton(image: nil, label: "")
+    package let more = IconButton(image: nil, tint: .headerIconGlyph, label: "")
     /// The tab buttons, in `HeaderTab`'s order.
     package let tabs: [NSButton] = HeaderTab.allCases.map { _ in HeaderTabButton() }
     /// The selected tab's underline: a view, so it draws over the hairline in every rendering, offscreen included.
@@ -1284,7 +1284,7 @@ package final class ConversationHeaderView: NSView {
             kindMark.textColor = roleColour(.nameText)
             kindGlyph.contentTintColor = roleColour(.nameText)
             chevron.contentTintColor = roleColour(.nameText)
-            star.tint = content?.star == .on ? .favouriteStar : .bodyText
+            star.tint = content?.star == .on ? .favouriteStar : .bodyIconGlyph
             memberCount.textColor = roleColour(.headerGlyph)
             callChevron.contentTintColor = roleColour(.headerGlyph)
             callDivider.show(roleColour(.headerButtonEdge))

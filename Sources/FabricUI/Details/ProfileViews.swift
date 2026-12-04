@@ -247,9 +247,9 @@ package final class ProfilePanelHeaderView: ProfilePaneHeading {
     /// The native title exposed to the pane's controller.
     package let titleLabel: NSTextField
     /// Back is available while a page is pushed.
-    package let back: DetailsHeaderIconButton
+    package let back: IconButton
     /// Close dismisses the panel.
-    package let close: DetailsHeaderIconButton
+    package let close: IconButton
     /// The conversation link, when a composer is available.
     package let conversationLink: ContentLinkButton
     /// The room name when the conversation has no composer.
@@ -266,10 +266,12 @@ package final class ProfilePanelHeaderView: ProfilePaneHeading {
     /// Installs the native actions in the measured pane heading.
     init() {
         let title = detailsLabel(L10n.detailsProfile(), font: DetailsType.panelTitle)
-        let back = DetailsHeaderIconButton(symbol: SymbolUse(.chevronLeft, DetailsHeaderTokens.backGlyph, .semibold),
-                                           label: L10n.detailsBack(), radius: DetailsHeaderTokens.profileBackRadius)
-        let close = DetailsHeaderIconButton(symbol: SymbolUse(.xmark, DetailsHeaderTokens.profileCloseGlyph, .semibold),
-                                            label: L10n.detailsClose(), radius: DetailsMetrics.closeSide / 2)
+        let back = IconButton(
+            symbol: SymbolUse(.chevronLeft, DetailsHeaderTokens.backGlyph, .semibold), tint: .bodyIconGlyph, label: L10n.detailsBack(),
+            shape: .header, hover: .pointer(.activeInActiveApp))
+        let close = IconButton(
+            symbol: SymbolUse(.xmark, DetailsHeaderTokens.profileCloseGlyph, .semibold), tint: .bodyIconGlyph, label: L10n.detailsClose(),
+            shape: .circle(side: DetailsMetrics.closeSide), hover: .pointer(.activeInActiveApp))
         let link = ContentLinkButton(title: "", font: DetailsType.panelContext, ink: .fixed(.metaText))
         let label = detailsLabel("", font: DetailsType.panelContext)
         let kind = DetailsGlyphs.decorativeView(nil)
@@ -513,42 +515,6 @@ package final class ProfilePanelController: NSViewController {
     override package func cancelOperation(_ sender: Any?) {
         command(.close)
     }
-}
-
-/// Gives the shared C67 control the profile window's pointer and keyboard policy.
-package final class DetailsHeaderIconButton: ContentButtonView, PointerHoverable {
-    /// Checks that the pointer reaches the control.
-    private let pointerHover = PointerHover(activity: .activeInActiveApp)
-    /// Shows the hand at its actual reach.
-    package let pointerHand = PointerHand()
-
-    /// Uses either the rounded Back slot or the glass Close circle.
-    init(symbol: SymbolUse, label: String, radius: CGFloat) {
-        let geometry = ContentButtonMetrics(height: DetailsMetrics.closeSide, radius: radius, padding: 0, outlineWidth: 0, followsFaceFocusShape: true)
-        super.init(.icon(FabricSymbol.image(symbol), label), metrics: geometry, palette: ContentButtonPalette { native, state, _ in
-            let appearance = DesignAppearance(native)
-            return ContentButtonColours(
-                fill: ContentButtonLook.fill(of: .plain, in: ContentButtonState(state), appearance: appearance),
-                ink: FabricColor.resolved(.bodyText, in: appearance).color)
-        })
-        keyboardNavigation = { [weak self] in
-            guard let self else {
-                return false
-            }
-            return ShellWindow.keyboardNavigation(for: self)
-        }
-        pointerHover.install(on: self)
-        pointerHand.install(on: self)
-    }
-
-    /// The pane installs its controls in code.
-    package required init?(coder: NSCoder) { nil }
-
-    /// Feeds pointer reach to the shared C67 face.
-    package func pointerHoverChanged(_ hovered: Bool) {
-        setHovered(hovered)
-    }
-
 }
 
 /// What the in-app driver reads of the profile's photo as drawn (`SuitePictures`): whose picture it is and what it

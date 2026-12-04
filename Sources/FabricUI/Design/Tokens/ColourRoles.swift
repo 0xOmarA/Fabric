@@ -266,6 +266,14 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case iconButtonGlyphHover
     /// The icon button's plate while hovered (Slack's #E8E8E8 at 6% in dark).
     case iconButtonHover
+    /// The conversation header's icon buttons' glyph: Slack's icon button glyph in dark, the header's grey in light
+    /// and with increased contrast.
+    case headerIconGlyph
+    /// An icon button drawn in body text in light and with increased contrast, Slack's icon button glyph in dark: the
+    /// profile card's Back and Close, the conversation header's star while it is off.
+    case bodyIconGlyph
+    /// A dialog's close glyph: Slack's icon button glyph in dark, secondary text in light and with increased contrast.
+    case dialogCloseGlyph
     /// A message action's glyph on the hover bar (Slack's `c-message_actions__button`, #ABABAD in dark).
     case messageActionGlyph
     /// A message action's plate while hovered (Slack's #E8E8E8 at 4% in dark).
@@ -528,6 +536,9 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .iconButtonGlyph: ColourDefinition(.hex(0x454447), .hex(0xB9BABD), .hex(0x2C2B2D), .hex(0xD1D2D3))
         case .iconButtonGlyphHover: ColourDefinition(.role(.iconButtonGlyph), .hex(0xF8F8F8), .role(.iconButtonGlyph), .hex(0xF8F8F8))
         case .iconButtonHover: ColourDefinition(.hex(0x1D1C1D, alpha: 0.03), .hex(0xE8E8E8, alpha: 0.06), .hex(0x1D1C1D, alpha: 0.06), .white(0.06))
+        case .headerIconGlyph: ColourDefinition(.role(.headerGlyph), .role(.iconButtonGlyph), .role(.headerGlyph), .role(.headerGlyph))
+        case .bodyIconGlyph: ColourDefinition(.role(.bodyText), .role(.iconButtonGlyph), .role(.bodyText), .role(.bodyText))
+        case .dialogCloseGlyph: ColourDefinition(.role(.metaText), .role(.iconButtonGlyph), .role(.metaText), .role(.metaText))
         case .messageActionGlyph: ColourDefinition(.system(.label), .hex(0xABABAD), .system(.label), .system(.label))
         case .messageActionHover: ColourDefinition(.hex(0x1D1C1D, alpha: 0.03), .hex(0xE8E8E8, alpha: 0.04), .hex(0x1D1C1D, alpha: 0.06), .white(0.06))
         case .composerPlaceholder: ColourDefinition(.hex(0x616061), .hex(0x8C8D90), .hex(0x454447), .hex(0xABABAD))

@@ -72,8 +72,6 @@ extension AppKitConfirmationLayout {
     package static let minimumActionWidth: CGFloat = 80
     /// The action's rounded corners.
     package static let actionRadius: CGFloat = 4
-    /// The close button's hover plate corners.
-    package static let closeRadius: CGFloat = 6
 
     /// The close mark's measured size.
     package static let closeGlyphSize: CGFloat = 17

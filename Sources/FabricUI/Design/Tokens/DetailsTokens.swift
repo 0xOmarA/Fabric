@@ -159,8 +159,6 @@ nonisolated enum DetailsHeaderTokens {
     static let pillGlyph: CGFloat = 14
     /// The close glyph of the profile pane inside its glass circle.
     static let profileCloseGlyph: CGFloat = 12.5
-    /// The quiet Back button's face radius.
-    static let profileBackRadius: CGFloat = 6
     /// The verification seal beside a 22 pt profile name.
     static let profileSealGlyph: CGFloat = 15
     /// The inline box that contains the verified seal.
