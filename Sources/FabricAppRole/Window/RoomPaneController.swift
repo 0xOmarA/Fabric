@@ -884,7 +884,6 @@ extension RoomPaneController: TimelineActionHandling {
             return false
         }
         inlineEditor = editor
-        composerSurface.hasInlineEdit = true
         editor.composer.window = hostWindow
         editor.onEnd = { [weak self, weak editor] in
             guard let self, let editor, self.inlineEditor === editor else {
@@ -912,7 +911,6 @@ extension RoomPaneController: TimelineActionHandling {
             return
         }
         inlineEditor = nil
-        composerSurface.hasInlineEdit = false
         editor.close()
         if editor.saved {
             timeline.hideInlineEditorOnceSaved()
@@ -928,7 +926,6 @@ extension RoomPaneController: TimelineActionHandling {
             return
         }
         inlineEditor = nil
-        composerSurface.hasInlineEdit = false
         timeline.hideInlineEditor()
         parkedEdits.park(editor)
     }

@@ -40,15 +40,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// Large drafts keep the transcript visible by putting the format choices in a native menu.
     private var usesLargeText: Bool { (composer?.textView.typography.pointSize ?? 0) >= 28 }
     private var usesLabeledSend: Bool { isFirstMessage || usesLargeText }
-    /// Whether the formatting bar shows (Aa on).
+    /// Whether the formatting bar shows (Aa on). An edit in place leaves it as it is, greyed while this field lacks the
+    /// focus, as Slack's message box stays beside an open edit: the box keeps its height as an edit opens and saves.
     package var formattingShown: Bool {
-        formatting.shown && !usesLargeText && (!hasInlineEdit || textFocused)
-    }
-    /// An active inline edit keeps this composer quiet until this text field is focused.
-    package var hasInlineEdit = false {
-        didSet {
-            if oldValue != hasInlineEdit { refresh() }
-        }
+        formatting.shown && !usesLargeText
     }
     /// The placeholder as drawn, cut to its width.
     package private(set) var placeholder = ComposerPlaceholder(lead: "", glyph: nil, name: nil, suffix: nil)
