@@ -6,6 +6,11 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     package var onAction: (ActivityFeedAction) -> Void = { _ in }
     package var keyboardTarget: NSView { table }
     package var filterAnchor: NSView { filters.isHidden ? overflow : filters }
+    /// Reflects the filter panel’s actual lifetime in the toolbar chevron.
+    package var filtersPresented: Bool {
+        get { filters.expanded }
+        set { filters.expanded = newValue }
+    }
     package var addViewAnchor: NSView { addView }
     package var settingsAnchor: NSView { settings }
     package var sortAnchor: NSView { sort.isHidden ? overflow : sort }
@@ -19,7 +24,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     private let rule = NSBox()
     private let pageCheck = NSButton(title: "Select page", target: nil, action: nil)
     private let unread = NSButton(checkboxWithTitle: "Unreads", target: nil, action: nil)
-    private let filters = NSButton(title: "Filters", target: nil, action: nil)
+    private let filters = ActivityFilterTrigger(frame: .zero)
     private let search = NSButton(title: "", target: nil, action: nil)
     private let reset = NSButton(title: "Reset", target: nil, action: nil)
     private let density = SegmentedControlView()
@@ -171,7 +176,11 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         self.state = state
         updateTabs()
         updateToolbar()
-        updateList(previous: previous, sameView: sameView, resetOffset: !sameView || atTop, anchor: anchor, selection: selection)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0
+            context.allowsImplicitAnimation = false
+            updateList(previous: previous, sameView: sameView, resetOffset: !sameView || atTop, anchor: anchor, selection: selection)
+        }
         updateSelectionTitle()
         needsLayout = true
     }
@@ -286,7 +295,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         pageCheck.isEnabled = !state.rows.isEmpty
         unread.state = state.unreadOnly ? .on : .off
         unread.isEnabled = !state.cleared
-        filters.setAccessibilityLabel(filterTitle)
+        filters.show(count: state.activeFilterCount, label: filterTitle, style: style)
         sort.toolTip = sortTitle
         sort.setAccessibilityLabel(sortTitle)
         scope.stringValue = state.scope ?? ""
@@ -558,11 +567,6 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         let inset: CGFloat = 16
         let available = max(0, bounds.width - 2 * inset)
         let buttonHeight = max(28, ceil(unread.intrinsicContentSize.height))
-        let filterIcon = NSImage(systemSymbolName: "line.3.horizontal.decrease", accessibilityDescription: nil)
-        // Measure the complete captions before moving secondary controls into the menu.
-        filters.image = nil
-        filters.imagePosition = .noImage
-        filters.title = filterTitle
         func width(_ control: NSControl) -> CGFloat { max(28, ceil(control.intrinsicContentSize.width)) }
         let leading: [NSControl] = [pageCheck, unread, filters, search]
         let trailing: [NSControl] = (state.canReset ? [reset] : []) + [sort, density]
@@ -578,11 +582,6 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
             limit -= size
             place(control, x: limit, y: y, w: size, h: buttonHeight)
             limit -= gap
-        }
-        if compact && leading.reduce(inset, { $0 + width($1) + gap }) - gap > limit {
-            filters.title = state.activeFilterCount == 0 ? "" : state.activeFilterCount.formatted()
-            filters.image = filterIcon
-            filters.imagePosition = state.activeFilterCount == 0 ? .imageOnly : .imageLeading
         }
         var x = inset
         for control in leading {

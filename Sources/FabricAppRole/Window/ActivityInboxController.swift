@@ -43,6 +43,8 @@ final class ActivityInboxController: NSViewController {
     private var actionFailure: (message: String, retry: () -> Void)?
     private var unreadInFrozenSelection: Set<String> = []
     private var pendingNextUnreadOnly: Bool?
+    /// Keeps the previous snapshot visible while a new filter read is pending.
+    private var replacingFilterResults = false
     private var loadingMore = false
     private var popover: CardPopover?
     private var rowMenu: MenuCard?
@@ -143,6 +145,7 @@ final class ActivityInboxController: NSViewController {
         olderAwaitingRows = nil
         olderMentions = .notAsked
         importingHistory = false
+        replacingFilterResults = false
         page = nil
         groups = []
         opened = nil
@@ -218,13 +221,15 @@ final class ActivityInboxController: NSViewController {
         var query = effectiveQuery
         if more { query.after = page?.more }
         let request = query
-        let keep = more ? 0 : groups.count
+        let keep = more || replacingFilterResults ? 0 : groups.count
         let matching = ActivityFeedCopy.search(search, locale: .current)
         let builtIn = Set(ActivityInboxMetrics.builtInViews)
         #if DEBUG
         let searchClock = OpenedClock.continuous(of: timeSource)
-        let delayedSearch = matching != nil && SuiteMark(bundle: .main) == .suite("gui") &&
-            ProcessInfo.processInfo.environment["FABRIC_SUITE_DELAY_ACTIVITY_SEARCH"] == "1"
+        let timing = ProcessInfo.processInfo.environment
+        let delayedSearch = SuiteMark(bundle: .main) == .suite("gui") &&
+            ((matching != nil && timing["FABRIC_SUITE_DELAY_ACTIVITY_SEARCH"] == "1") ||
+             (replacingFilterResults && timing["FABRIC_SUITE_DELAY_ACTIVITY_FILTERS"] == "1"))
         #endif
         reading?.cancel()
         reading = tasks.spawnCancellable { [weak self, weak session] in
@@ -244,6 +249,7 @@ final class ActivityInboxController: NSViewController {
                 guard let self, let session, session.ui.isLive, !Task.isCancelled, read == self.revision else { return }
                 self.applySavedViews(saved)
                 guard read == self.revision else { return }
+                self.replacingFilterResults = false
                 self.page = page
                 self.importingHistory = importing
                 if let waiting = self.olderAwaitingRows, let version = waiting.shownAt, version.commitSeq <= page.commit {
@@ -268,6 +274,11 @@ final class ActivityInboxController: NSViewController {
                 }
             } catch {
                 guard let self, !Task.isCancelled, read == self.revision else { return }
+                if self.replacingFilterResults {
+                    self.groups = []
+                    self.page = nil
+                    self.replacingFilterResults = false
+                }
                 self.failedPageRequest = more
                 self.pendingNextUnreadOnly = nil
                 self.loadingMore = false
@@ -341,17 +352,19 @@ final class ActivityInboxController: NSViewController {
         return initial
     }
 
-    private func select(_ tab: String) {
+    /// Restores the selected view’s saved defaults; resetting may retain its current page during the read.
+    private func select(_ tab: String, keepingPage: Bool = false) {
         selected = tab
         arrivedFromLegacyMentions = false
         query = baseline(of: tab)
         density = views[tab]?.dense == true ? .dense : .detailed
         if ActivityInboxMetrics.builtInViews.contains(tab) { query.types = [] }
         search = ""
-        changedQuery()
+        changedQuery(keepingPage: keepingPage)
     }
 
-    private func changedQuery(keepingMatches: Bool = false) {
+    /// Invalidates pending selections and reads when the query changes.
+    private func changedQuery(keepingMatches: Bool = false, keepingPage: Bool = false) {
         dismissRowMenu()
         selectionRevision += 1
         checked = [:]
@@ -362,6 +375,11 @@ final class ActivityInboxController: NSViewController {
         pendingNextUnreadOnly = nil
         failedPageRequest = nil
         actionFailure = nil
+        replacingFilterResults = keepingPage && page != nil
+        if replacingFilterResults {
+            refresh()
+            return
+        }
         if keepingMatches {
             if let match = ActivityFeedCopy.search(search, locale: .current) { groups.removeAll { !match($0.preview) } }
         } else {
@@ -373,23 +391,33 @@ final class ActivityInboxController: NSViewController {
     }
 
     private func perform(_ action: ActivityFeedAction) {
+        // The outgoing page is still painted while the store resolves new filters. Never apply a new predicate's
+        // bulk or row operation to those outgoing IDs.
+        if replacingFilterResults {
+            switch action {
+            case .check, .mark, .clear, .more, .checkPage, .selectAll, .markCheckedRead, .clearChecked, .nextPage: return
+            default: break
+            }
+        }
         switch action {
         case .selectTab(let tab):
             if tab != selected { select(tab) }
         case .addView: showViewChoices()
         case .settings: showSettings()
-        case .filters: showFilters()
+        case .filters:
+            if let popover, popover.content is ActivityFiltersController { popover.close() }
+            else { showFilters() }
         case .toggleUnreads:
             query.unreadOnly.toggle()
             if query.unreadOnly { query.cleared = false }
-            changedQuery()
+            changedQuery(keepingPage: true)
         case .search(let text):
             guard search != text else { return }
             search = text
             changedQuery(keepingMatches: true)
         case .setDensity(let density): setDensity(density)
         case .sort: showSort()
-        case .reset: select(selected)
+        case .reset: select(selected, keepingPage: true)
         case .retry:
             let retry = actionFailure?.retry
             actionFailure = nil
@@ -609,7 +637,9 @@ final class ActivityInboxController: NSViewController {
         let currentPage = currentSelectionPage
         let selection: NSControl.StateValue = count == 0 ? .off : (currentPage.allSatisfy { checked[$0.id] != nil } ? .on : .mixed)
         let refined = effectiveQuery != baseline(of: selected) || !search.isEmpty
-        let filterCount = query.types.rawValue.nonzeroBitCount + query.scopes.count + (query.cleared ? 1 : 0)
+        let typeCount = query.types.contains(.mentions) ? query.types.subtracting(.mentions).rawValue.nonzeroBitCount + 1 : query.types.rawValue.nonzeroBitCount
+        let filterCount = typeCount + query.scopes.count + (query.cleared ? 1 : 0)
+            + (query.vipOnly ? 1 : 0) + (query.senders == .all ? 0 : 1)
         let historyUnknown = !query.cleared && !query.unreadOnly && (importingHistory || (showsMentionHistory && olderMentions.mayHaveMore))
         let historyNotice = importingHistory && !query.cleared ? L10n.activityInboxImportingHistory() : mentionHistoryNotice
         let failureMessage = actionFailure?.message ?? (readFailed ? L10n.activityInboxLoadFailed() : nil)
@@ -627,7 +657,7 @@ final class ActivityInboxController: NSViewController {
                 checkedCount: count, pageCheck: selection, canMarkRead: matchingUnread,
                 isLoading: page == nil && failureMessage == nil, canLoadMore: !readFailed && !loadingMore && page?.more != nil, query: search,
                 emptyTitle: failureMessage ?? (!search.isEmpty ? L10n.activityInboxNoMatches() : query.cleared ? L10n.activityInboxNoCleared()
-                    : (historyUnknown ? L10n.activityInboxNoVisible() : search.isEmpty && query.types.isEmpty && query.scopes.isEmpty
+                    : (historyUnknown ? L10n.activityInboxNoVisible() : search.isEmpty && filterCount == 0
                        ? L10n.activityInboxCaughtUp() : L10n.activityInboxNoMatches())),
                 emptyMessage: emptyMessage,
                 filteredRowCount: page?.matchingGroups,
@@ -720,11 +750,18 @@ extension ActivityInboxController {
             ("direct", L10n.railDirectMessages(), .direct), ("mentions", L10n.railMentions(), .mentions),
             ("threads", L10n.menuThreads(), .thread), ("posts", L10n.activityInboxRoomPosts(), .roomPost),
             ("reactions", L10n.activityInboxReactions(), .reaction), ("invitations", L10n.activityInboxInvitations(), .invitation),
+            ("apps", L10n.activityInboxApps(), .app), ("reminders", L10n.activityInboxReminders(), .reminder),
         ]
         let leaves: [(String, String, ActivityReasons)] = [
             ("personal", L10n.activityInboxFilterYou(), .personalMention), ("broadcast", L10n.activityInboxFilterEveryone(), .roomMention),
             ("keyword", L10n.activityInboxFilterKeywords(), .keyword), ("highlight", L10n.activityInboxFilterOtherHighlights(), .otherHighlight),
         ]
+        let symbols = ["mentions": "at", "posts": "number", "invitations": "paperplane"]
+        let glyphs: [String: ActivityFilterLook.Glyph] = ["threads": .thread, "reactions": .reaction, "apps": .apps, "reminders": .reminder]
+        /// Applies the filter menu’s optical size to a template symbol.
+        func icon(_ name: String) -> NSImage? {
+            NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: ActivityFilterLook.glyphSize, weight: .regular))
+        }
         let baseline = baseline(of: selected).types
         let controller = ActivityFiltersController(style: feedStyle)
         var expanded = false
@@ -733,15 +770,20 @@ extension ActivityInboxController {
             for (key, label, mask) in options where baseline.isEmpty || !baseline.intersection(mask).isEmpty {
                 let checks = query.types.intersection(mask)
                 let state: NSControl.StateValue = checks.isEmpty ? .off : checks == mask ? .on : .mixed
-                values.append(ActivityFacetOption(id: key, title: label, state: state, expanded: key == "mentions" ? expanded : nil))
+                values.append(ActivityFacetOption(id: key, title: label, state: state, expanded: key == "mentions" ? expanded : nil,
+                                                  icon: key == "direct" ? SlackGlyph.directMessages.image(label: "") : (glyphs[key]?.image ?? symbols[key].flatMap(icon))))
                 if key == "mentions", expanded {
                     for (id, title, leaf) in leaves where baseline.isEmpty || baseline.contains(leaf) {
                         values.append(ActivityFacetOption(id: id, title: title, state: query.types.contains(leaf) ? .on : .off, indentation: 1))
                     }
                 }
             }
-            values.append(ActivityFacetOption(id: "cleared", title: L10n.activityInboxCleared(), state: query.cleared ? .on : .off))
-            controller.show(values)
+            let extras = [
+                ActivityFacetOption(id: "vip", title: L10n.activityInboxVIP(), state: query.vipOnly ? .on : .off,
+                                    icon: ActivityFilterLook.vipGlyph, help: L10n.activityInboxVIPHelp()),
+                ActivityFacetOption(id: "cleared", title: L10n.activityInboxCleared(), state: query.cleared ? .on : .off, icon: ActivityFilterLook.Glyph.cleared.image),
+            ]
+            controller.show(values, extras: extras, senders: Int(query.senders.rawValue), canCreate: query != ActivityQuery() || !baseline.isEmpty)
         }
         update(query, in: controller)
         controller.checklist.onDisclosure = { [weak self, weak controller] id in
@@ -754,12 +796,22 @@ extension ActivityInboxController {
             if id == "cleared" {
                 self.query.cleared.toggle()
                 self.query.unreadOnly = false
+            } else if id == "vip" {
+                self.query.vipOnly.toggle()
             } else if let mask = (options + leaves).first(where: { $0.0 == id })?.2 {
                 if self.query.types.contains(mask) { self.query.types.subtract(mask) } else { self.query.types.formUnion(mask) }
             }
             update(self.query, in: controller)
-            self.changedQuery()
+            self.changedQuery(keepingPage: true)
         }
+        controller.additional.onCheck = controller.checklist.onCheck
+        controller.onSender = { [weak self, weak controller] index in
+            guard let self, let controller, let senders = ActivitySenderFilter(rawValue: Int64(index)) else { return }
+            self.query.senders = senders
+            update(self.query, in: controller)
+            self.changedQuery(keepingPage: true)
+        }
+        controller.onCreate = { [weak self] in self?.saveView() }
         controller.onChangePicker = { [weak self] in self?.showScopePicker() }
         showPopover(controller, at: feed.filterAnchor)
     }
@@ -799,7 +851,7 @@ extension ActivityInboxController {
             let scope = ActivityScope(storedID: id)
             if self.query.scopes.remove(scope) == nil { self.query.scopes.insert(scope) }
             update(self.query.scopes, picker: picker)
-            self.changedQuery()
+            self.changedQuery(keepingPage: true)
         }
         showPopover(picker, at: feed.filterAnchor)
         picker.focusSearch()
@@ -886,11 +938,32 @@ extension ActivityInboxController {
 
     private func showPopover(_ content: NSViewController, at anchor: NSView) {
         guard let session else { return }
-        popover?.close()
-        let popup = CardPopover(content: content)
+        if let filters = content as? ActivityFiltersController, let window = FormKit.window(of: anchor), let screen = window.screen {
+            let anchorFrame = window.convertToScreen(anchor.convert(anchor.bounds, to: nil))
+            filters.maximumHeight = max(180, anchorFrame.minY - screen.visibleFrame.minY - CardPopover.gap - 4)
+        }
+        let existing = popover.flatMap { $0.content is ActivityFiltersController && content is ActivityFiltersController ? $0 : nil }
+        if existing == nil {
+            popover?.close()
+            if content is ActivityFiltersController { FormKit.window(of: anchor)?.makeFirstResponder(anchor) }
+        }
+        let popup = existing ?? CardPopover(content: content)
+        if let filters = content as? ActivityFiltersController {
+            feed.filtersPresented = true
+            popup.togglesFromAnchor = true
+            filters.onResize = { [weak popup] size in popup?.resizeContent(to: size) }
+            filters.onClose = { [weak popup] in popup?.close() }
+        }
+        if existing != nil {
+            popup.replaceContent(with: content)
+            return
+        }
         popover = popup
         session.ui.show(popup, relativeTo: anchor.bounds, of: anchor, placement: .below, as: .activityInbox) { [weak self, weak popup] in
-            if self?.popover === popup { self?.popover = nil }
+            if self?.popover === popup {
+                self?.popover = nil
+                self?.feed.filtersPresented = false
+            }
         }
     }
 

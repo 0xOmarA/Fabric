@@ -8706,6 +8706,36 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Release discovery works, but the user must download the installer.
     case updatesDiscoveryOnly
 
+    /// Activity filter popover: Additional Filters
+    case activityInboxAdditional
+
+    /// Activity filter popover: Notifications from
+    case activityInboxFrom
+
+    /// Activity filter popover: People, apps, and agents
+    case activityInboxAllSenders
+
+    /// Activity filter popover: People
+    case activityInboxPeople
+
+    /// Activity filter popover: Apps and agents
+    case activityInboxAutomated
+
+    /// Activity filter popover: Apps
+    case activityInboxApps
+
+    /// Activity filter popover: Reminders
+    case activityInboxReminders
+
+    /// Activity filter popover: VIP
+    case activityInboxVIP
+
+    /// Activity filter popover: People whose direct conversations are in your Favourites.
+    case activityInboxVIPHelp
+
+    /// Activity filter popover: Create Custom View
+    case activityInboxCreateView
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -20685,7 +20715,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .activityInboxRoomPosts:
             return L10nTemplate(segments: [
-                .literal("Rooms set to all new posts"),
+                .literal("Channels set to \"all new posts\""),
             ])
         case .activityInboxReactions:
             return L10nTemplate(segments: [
@@ -20713,7 +20743,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .activityInboxScopePicker:
             return L10nTemplate(segments: [
-                .literal("Specific conversation or section"),
+                .literal("Specific channel or section"),
             ])
         case .activityInboxScopeSearch:
             return L10nTemplate(segments: [
@@ -21265,6 +21295,46 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .updatesDiscoveryOnly:
             return L10nTemplate(segments: [
                 .literal("This build checks for updates. Download new versions from GitHub Releases."),
+            ])
+        case .activityInboxAdditional:
+            return L10nTemplate(segments: [
+                .literal("Additional Filters"),
+            ])
+        case .activityInboxFrom:
+            return L10nTemplate(segments: [
+                .literal("Notifications from"),
+            ])
+        case .activityInboxAllSenders:
+            return L10nTemplate(segments: [
+                .literal("People, apps, and agents"),
+            ])
+        case .activityInboxPeople:
+            return L10nTemplate(segments: [
+                .literal("People"),
+            ])
+        case .activityInboxAutomated:
+            return L10nTemplate(segments: [
+                .literal("Apps and agents"),
+            ])
+        case .activityInboxApps:
+            return L10nTemplate(segments: [
+                .literal("Apps"),
+            ])
+        case .activityInboxReminders:
+            return L10nTemplate(segments: [
+                .literal("Reminders"),
+            ])
+        case .activityInboxVIP:
+            return L10nTemplate(segments: [
+                .literal("VIP"),
+            ])
+        case .activityInboxVIPHelp:
+            return L10nTemplate(segments: [
+                .literal("People whose direct conversations are in your Favourites."),
+            ])
+        case .activityInboxCreateView:
+            return L10nTemplate(segments: [
+                .literal("Create Custom View"),
             ])
         }
     }
@@ -45696,5 +45766,85 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func updatesDiscoveryOnly(resolver: L10nResolver = .main) -> String {
         resolver.render(.updatesDiscoveryOnly, arguments: [])
+    }
+
+    /// Activity filter popover: Additional Filters
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxAdditional(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxAdditional, arguments: [])
+    }
+
+    /// Activity filter popover: Notifications from
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxFrom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxFrom, arguments: [])
+    }
+
+    /// Activity filter popover: People, apps, and agents
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxAllSenders(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxAllSenders, arguments: [])
+    }
+
+    /// Activity filter popover: People
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxPeople(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxPeople, arguments: [])
+    }
+
+    /// Activity filter popover: Apps and agents
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxAutomated(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxAutomated, arguments: [])
+    }
+
+    /// Activity filter popover: Apps
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxApps(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxApps, arguments: [])
+    }
+
+    /// Activity filter popover: Reminders
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxReminders(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxReminders, arguments: [])
+    }
+
+    /// Activity filter popover: VIP
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxVIP(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxVIP, arguments: [])
+    }
+
+    /// Activity filter popover: People whose direct conversations are in your Favourites.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxVIPHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxVIPHelp, arguments: [])
+    }
+
+    /// Activity filter popover: Create Custom View
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxCreateView(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxCreateView, arguments: [])
     }
 }

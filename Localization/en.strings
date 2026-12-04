@@ -8808,7 +8808,7 @@
 "activityInboxLocation" = "Location";
 
 /* Activity inbox RoomPosts. */
-"activityInboxRoomPosts" = "Rooms set to all new posts";
+"activityInboxRoomPosts" = "Channels set to \"all new posts\"";
 
 /* Activity inbox Reactions. */
 "activityInboxReactions" = "Reactions";
@@ -8829,7 +8829,7 @@
 "activityInboxFilterBy" = "Filter by";
 
 /* Activity inbox button that chooses one or more scopes. */
-"activityInboxScopePicker" = "Specific conversation or section";
+"activityInboxScopePicker" = "Specific channel or section";
 
 /* Activity inbox scoped chooser entry. */
 "activityInboxScopeSearch" = "Find a conversation or section";
@@ -9187,3 +9187,33 @@
 
 /* Release discovery works, but the user must download the installer. */
 "updatesDiscoveryOnly" = "This build checks for updates. Download new versions from GitHub Releases.";
+
+/* Activity filter popover: Additional Filters */
+"activityInboxAdditional" = "Additional Filters";
+
+/* Activity filter popover: Notifications from */
+"activityInboxFrom" = "Notifications from";
+
+/* Activity filter popover: People, apps, and agents */
+"activityInboxAllSenders" = "People, apps, and agents";
+
+/* Activity filter popover: People */
+"activityInboxPeople" = "People";
+
+/* Activity filter popover: Apps and agents */
+"activityInboxAutomated" = "Apps and agents";
+
+/* Activity filter popover: Apps */
+"activityInboxApps" = "Apps";
+
+/* Activity filter popover: Reminders */
+"activityInboxReminders" = "Reminders";
+
+/* Activity filter popover: VIP */
+"activityInboxVIP" = "VIP";
+
+/* Activity filter popover: People whose direct conversations are in your Favourites. */
+"activityInboxVIPHelp" = "People whose direct conversations are in your Favourites.";
+
+/* Activity filter popover: Create Custom View */
+"activityInboxCreateView" = "Create Custom View";

@@ -28,7 +28,7 @@ package final class CardPopover {
     private static var shown: [ObjectIdentifier: CardPopover] = [:]
 
     /// The content.
-    package let content: NSViewController
+    package private(set) var content: NSViewController
     /// The frame drawn round it.
     package let frame: CardPopoverFrame
     /// Called once, when the card closes.
@@ -37,8 +37,16 @@ package final class CardPopover {
     package private(set) var isClosed = false
     /// The panel, while shown.
     package private(set) var panel: CardPopoverPanel?
+    /// A toggle anchor dismisses an already-open panel on mouse-down without reopening it on mouse-up.
+    package var togglesFromAnchor = false
     /// The local monitor of clicks outside the card.
     private var monitor: Any?
+    /// The presenting control used for placement and click-again dismissal.
+    private weak var anchorView: NSView?
+    /// The original anchor in the presenting view’s local coordinates.
+    private var anchorRect = CGRect.zero
+    /// The edge used again whenever the open card changes size.
+    private var placement = Placement.below
     /// The application's deactivation and the window's closing.
     private var observations: [NotificationObservation] = []
     /// The contrast the frame's look reads.
@@ -87,7 +95,64 @@ package final class CardPopover {
         guard !isClosed, panel == nil, let window = FormKit.window(of: view) else {
             return
         }
-        let anchor = window.convertToScreen(view.convert(rect, to: nil))
+        anchorView = view
+        anchorRect = rect
+        self.placement = placement
+        let panel = CardPopoverPanel(contentRect: panelRect(size: size, view: view, window: window))
+        panel.appearance = view.effectiveAppearance
+        panel.contentView = frame
+        panel.cancelled = { [weak self] in
+            self?.close()
+        }
+        self.panel = panel
+        Self.shown[ObjectIdentifier(self)] = self
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+            let consumed = MainActor.assumeIsolated {
+                guard let self, let panel = self.panel else { return false }
+                if self.togglesFromAnchor, event.type == .leftMouseDown, let anchor = self.anchorView,
+                   let parent = panel.parent, let eventWindow = event.window, eventWindow === parent || eventWindow === panel {
+                    let screenPoint = eventWindow.convertPoint(toScreen: event.locationInWindow)
+                    let point = anchor.convert(parent.convertPoint(fromScreen: screenPoint), from: nil)
+                    if anchor.bounds.contains(point) {
+                        self.close()
+                        return true
+                    }
+                }
+                if event.window !== panel { self.close() }
+                return false
+            }
+            return consumed ? nil : event
+        }
+        observations = [
+            NotificationObservation(center: .default, names: [NSApplication.didResignActiveNotification], object: nil, delivery: .duringPost) { [weak self] in
+                self?.close()
+            },
+            NotificationObservation(center: .default, names: [NSWindow.willCloseNotification], object: window, delivery: .duringPost) { [weak self] in
+                self?.close()
+            },
+        ]
+        window.addChildWindow(panel, ordered: .above)
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    /// Switches between pages of the same menu without dismissing its window or transferring focus to its parent.
+    package func replaceContent(with controller: NSViewController) {
+        content = controller
+        frame.replaceContent(with: controller.view)
+        resizeContent(to: controller.preferredContentSize)
+        frame.layoutSubtreeIfNeeded()
+    }
+
+    /// Resizes the open panel in place, preserving its key view and anchoring its top to the same control.
+    package func resizeContent(to contentSize: CGSize) {
+        let size = CardPopoverFrame.size(for: contentSize)
+        guard let panel, let view = anchorView, let window = panel.parent, panel.frame.size != size else { return }
+        panel.setFrame(panelRect(size: size, view: view, window: window), display: true, animate: false)
+    }
+
+    /// Positions the card against its original anchor and keeps it on the available screen.
+    private func panelRect(size: CGSize, view: NSView, window: NSWindow) -> CGRect {
+        let anchor = window.convertToScreen(view.convert(anchorRect, to: nil))
         let margin = CardPopoverFrame.margin
         var origin: CGPoint
         switch placement {
@@ -100,32 +165,7 @@ package final class CardPopover {
             origin.x = min(max(origin.x, visible.minX - margin), visible.maxX - size.width + margin)
             origin.y = min(max(origin.y, visible.minY - margin), visible.maxY - size.height + margin)
         }
-        let panel = CardPopoverPanel(contentRect: CGRect(origin: origin, size: size))
-        panel.appearance = view.effectiveAppearance
-        panel.contentView = frame
-        panel.cancelled = { [weak self] in
-            self?.close()
-        }
-        self.panel = panel
-        Self.shown[ObjectIdentifier(self)] = self
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
-            MainActor.assumeIsolated {
-                if let self, event.window !== self.panel {
-                    self.close()
-                }
-            }
-            return event
-        }
-        observations = [
-            NotificationObservation(center: .default, names: [NSApplication.didResignActiveNotification], object: nil, delivery: .duringPost) { [weak self] in
-                self?.close()
-            },
-            NotificationObservation(center: .default, names: [NSWindow.willCloseNotification], object: window, delivery: .duringPost) { [weak self] in
-                self?.close()
-            },
-        ]
-        window.addChildWindow(panel, ordered: .above)
-        panel.makeKeyAndOrderFront(nil)
+        return CGRect(origin: origin, size: size)
     }
 
     /// Closes the card, as a click outside it does: it hides, and `onClose` hears it once.

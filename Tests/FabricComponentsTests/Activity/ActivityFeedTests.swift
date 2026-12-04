@@ -40,7 +40,7 @@ struct ActivityFeedTests {
         var actions: [ActivityFeedAction] = []
         row.show(.init(id: "dm", sender: "Kai", context: "Direct message", preview: "Ready?", time: "09:21", unread: 2, total: 3),
                  density: .detailed, style: .system, cleared: false, selecting: true, focused: false) { actions.append($0) }
-        let checkbox = try #require(row.subviews.compactMap { $0 as? NSButton }.first { $0.accessibilityLabel() == "Select notification" })
+        let checkbox = try #require(row.subviews.compactMap { $0 as? NSButton }.first { $0.accessibilityLabel() == "Select notification, Kai, Direct message" })
         // Act
         checkbox.performClick(nil)
         let activated = row.accessibilityPerformPress()

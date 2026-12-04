@@ -14,7 +14,7 @@ import rows_a17
 import rows_b4_b5
 import rows_d7
 import rows_h
-from rows_k7 import Picture
+from rows_k7 import Picture, inside
 from rows_k25 import relative
 import steps
 
@@ -1051,7 +1051,7 @@ def activity_mention_facets(t):
     alice, bob = server.register("alice"), server.register("bob")
     room = bob.create_room("Activity filters", invite=[alice.user_id])
     alice.join(room)
-    app = launch(t)
+    app = launch(t, env={"FABRIC_SUITE_DELAY_ACTIVITY_FILTERS": "1"})
     steps.sign_in(t, app, server, alice)
     steps.wait_listed(t, app, "Activity filters")
     rail = t.wait("Activity rail", lambda: activity_tile(app), 15)
@@ -1070,18 +1070,59 @@ def activity_mention_facets(t):
     except kit.Fail:
         capture(app, "activity-filter-disclosure-unavailable")
         raise
-    app.press(f"path={expand['path']}")
+    app.click("role=AXButton;exact=Filters")
+    t.wait("clicking the open filter button dismisses its panel", lambda: not app.find(role="AXCheckBox", exact="Threads"), 8)
+    app.click("role=AXButton;exact=Filters")
+    expand = app.wait_for("the filter button reopens the checklist", 10, role="AXDisclosureTriangle", exact="Expand Mentions")
+    capture(app, "activity-filter-open", window_of="role=AXCheckBox;exact=Threads")
+    app.click(f"path={expand['path']}")
     you = app.wait_for("the personal mentions facet", 15, role="AXCheckBox", exact="You")
-    app.press(f"path={you['path']}")
+    window = next(n for n in app.tree(30) if n["role"] == "AXWindow" and n.get("title") == "Activity")
+    def feed_pixels(phase):
+        name = "activity-filter-frame-" + phase
+        shot = app.in_app_picture(name, name, window_of="role=AXTable;exact=Activity notifications")
+        picture = Picture(Path(shot["path"]), window["frame"])
+        return [picture.region(relative(row["frame"], window["frame"]), step=3) for row in feed_rows(app)]
+    before = feed_pixels("before")
+    app.click(f"path={you['path']}")
+    t.check({row["identifier"] for row in feed_rows(app)} == preset, "both old rows stay painted while the filter read is held")
+    t.check(tab(app, "Mentions")["description"] == "Mentions, 2 unread", "badge stays painted during the read")
+    t.check(not local_search_field(app) and not app.find(role="AXTextField", exact="Find a conversation or section"),
+            "the click kept the filter checklist open without starting a search")
+    for index in range(3):
+        t.check(feed_pixels(str(index)) == before, "the painted rows stay pixel-stable while the replacement read is held")
+    capture(app, "activity-filter-pending")
     t.wait("the You facet matches only the personal mention", lambda: len(feed_rows(app)) == 1 and includes(app, [personal]), 15)
     parent = app.wait_for("the Mentions parent is mixed", 15, role="AXCheckBox", exact="Mentions")
     t.check(str(parent["value"]).casefold() in ("2", "mixed"), "the parent Accessibility state names the partial selection")
     t.check(tab(app, "Mentions")["description"] == "Mentions, 2 unread", "refining All keeps the saved Mentions badge")
     capture(app, "activity-filter-expanded-mixed")
     capture(app, "activity-filter-mixed-popover", window_of="role=AXCheckBox;exact=Everyone")
-    app.press(f"path={parent['path']}")
+    app.click(f"path={parent['path']}", at=(20, parent["frame"][3] / 2))
     t.wait("the parent selects every mention type", lambda: {row["identifier"] for row in feed_rows(app)} == preset, 15)
     capture(app, "activity-all-with-mentions-filter")
+    app.click("role=AXDisclosureTriangle;exact=Collapse Mentions")
+    for title in ("DMs", "Threads", 'Channels set to "all new posts"', "Reactions", "Invitations", "Apps", "Reminders", "VIP", "Cleared items"):
+        selector = "role=AXCheckBox;exact=" + title
+        cell = app.wait_for(title + " in the filter menu", 8, role="AXCheckBox", exact=title)
+        app.click(selector, at=(cell["frame"][2] - 8, cell["frame"][3] / 2))
+        t.check(str(app.find(role="AXCheckBox", exact=title)["value"]) == "1", title + " toggled through the empty side of its row")
+        app.click(selector, at=(75, cell["frame"][3] / 2))
+        t.check(str(app.find(role="AXCheckBox", exact=title)["value"]) == "0", title + " toggled back through its label")
+    t.wait("the last predicate wins after rapid clicks", lambda: {r["identifier"] for r in feed_rows(app)} == preset, 10)
+    notice = "Automated build finished"
+    send(bob, room, {"msgtype": "m.notice", "body": notice, "m.mentions": {"user_ids": [alice.user_id]}})
+    t.wait("an automated mention joins the two personal messages", lambda: len(feed_rows(app)) == 3, 15)
+    source = app.wait_for("Notifications from", 10, role="AXPopUpButton", label="Notifications from")
+    for choice, expected in (("Apps and agents", 1), ("People", 2)):
+        app.in_app_menu(f"path={source['path']}", choice, "choose the Activity notification source")
+        t.wait("the source choice filters the feed", lambda: len(feed_rows(app)) == expected and includes(app, [notice] if expected == 1 else [personal, broadcast]), 12)
+    t.check(not local_search_field(app) and not app.find(role="AXList", exact="Search suggestions")
+            and not app.find(role="AXTextField", exact="Find a conversation or section"), "both workspace and Activity search stayed closed")
+    capture(app, "activity-filter-checked", window_of="role=AXCheckBox;exact=Mentions")
+    app.click("role=AXButton;exact=Create Custom View")
+    app.wait_for("name the filtered custom view", 10, role="AXTextField", label="View name")
+
 
 
 @kit.row("V980", "Activity intersects notification types with searchable conversation, section, tag and space scopes", unlocked=True)
@@ -1113,7 +1154,7 @@ def activity_scope_filters(t):
     t.wait("the two independent mentions", lambda: len(feed_rows(app)) == 2 and includes(app, [blue_text, red_text]), 20)
     press_tab(t, app, "Mentions")
     app.press("role=AXButton;exact=Filters")
-    button = app.wait_for("the scope chooser button", 15, role="AXButton", exact="Specific conversation or section")
+    button = app.wait_for("the scope chooser button", 15, role="AXButton", exact="Specific channel or section")
     app.press(f"path={button['path']}")
     search = "role=AXTextField;exact=Find a conversation or section"
 
@@ -1136,6 +1177,9 @@ def activity_scope_filters(t):
     app.in_app_step("set", search, "clear the scope search", "")
     app.wait_for("the scope list returned after clearing", 12, role="AXCheckBox", exact="Blue Horizon")
     capture(app, "activity-restored-scopes", window_of=search)
+    choice = app.wait_for("a visible scope to click", 10, role="AXCheckBox", exact="Blue Horizon")
+    panel = next(n for n in app.tree(30) if n["role"] == "AXWindow" and choice["path"].startswith(n["path"] + "/"))
+    t.check(choice["frame"][2] > 80 and inside(choice["frame"], panel["frame"]), "the scope rows are painted inside the panel")
     choose("Blue", "Blue Horizon")
     t.wait("the room scope matches only the Blue mention", lambda: shows_only(blue_text), 15)
     capture(app, "activity-room-scope-picker", window_of=search)
@@ -1151,8 +1195,21 @@ def activity_scope_filters(t):
     t.check(kit.name_of(activity_tile(app)) == "Activity, 2 unread notifications", "scope changes leave account attention alone")
     capture(app, "activity-space-scope-picker", window_of=search)
     app.press("role=AXButton;exact=Back to filters")
-    app.in_app_step("keys", "role=AXButton;exact=Specific conversation or section", "dismiss the Activity filters", "escape")
+    app.in_app_step("keys", "role=AXButton;exact=Specific channel or section", "dismiss the Activity filters", "escape")
     capture(app, "activity-scoped-mentions")
+    cara = server.register("cara")
+    bob.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(blue)}/invite", {"user_id": cara.user_id})
+    cara.join(blue)
+    dm = bob.create_room("Direct with Bob", invite=[alice.user_id], direct=True)
+    alice.join(dm)
+    alice.call("PUT", f"/_matrix/client/v3/user/{matrix.quote(alice.user_id)}/account_data/m.direct", {bob.user_id: [dm]})
+    alice.call("PUT", f"/_matrix/client/v3/user/{matrix.quote(alice.user_id)}/rooms/{matrix.quote(dm)}/tags/m.favourite", {})
+    send(cara, blue, {"msgtype": "m.text", "body": "A mention from Cara", "m.mentions": {"user_ids": [alice.user_id]}})
+    press_tab(t, app, "All")
+    t.wait("both senders before the VIP filter", lambda: includes(app, [blue_text, red_text, "A mention from Cara"]), 15)
+    app.press("role=AXButton;exact=Filters")
+    app.click("role=AXCheckBox;exact=VIP")
+    t.wait("VIP keeps the favourite person's mentions across rooms", lambda: len(feed_rows(app)) == 2 and includes(app, [blue_text, red_text]), 15)
 
 
 @kit.row("V981", "Activity states when older Mentions coverage is incomplete and imports only justified history", unlocked=True)
@@ -1727,7 +1784,7 @@ def no_activity_scopes(t):
     steps.sign_in(t, app, server, alice)
     app.press("role=AXRadioButton;label=Activity")
     app.press("role=AXButton;exact=Filters")
-    app.press("role=AXButton;exact=Specific conversation or section")
+    app.press("role=AXButton;exact=Specific channel or section")
     app.wait_for("an empty account can return to filters", 12, role="AXStaticText", label="No conversations or sections available")
     capture(app, "activity-empty-scope-catalog", window_of="role=AXButton;exact=Back to filters")
     app.press("role=AXButton;exact=Back to filters")
@@ -1771,7 +1828,7 @@ def compact_active_filters(t):
     app.press("role=AXButton;exact=Filters")
     for name in ("DMs", "Reactions"):
         app.press("role=AXCheckBox;exact=" + name)
-    app.in_app_step("keys", "role=AXButton;exact=Specific conversation or section", "close the active filters", "escape")
+    app.in_app_step("keys", "role=AXButton;exact=Specific channel or section", "close the active filters", "escape")
     app.resize(472, 480)
     app.wait_for("the compact control retains its active count", 10, role="AXButton", exact="Filters (2)")
     capture(app, "activity-compact-two-filters")

@@ -218,7 +218,7 @@ package struct ActivityFeedStyle {
     /// Scaled typography for the heading in an anchored Activity filter card.
     package var filterHeadingFont: NSFont { font(14, emphasized: true) }
 
-    func font(_ size: CGFloat, emphasized: Bool = false) -> NSFont {
+    package func font(_ size: CGFloat, emphasized: Bool = false) -> NSFont {
         let body = NSFontManager.shared.convert(baseFont, toSize: size * scale)
         return emphasized ? NSFontManager.shared.convert(body, toHaveTrait: .boldFontMask) : body
     }

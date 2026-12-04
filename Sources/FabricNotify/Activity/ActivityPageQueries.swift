@@ -2,8 +2,8 @@ internal import FabricCore
 internal import FabricStore
 internal import FabricSync
 
-/// Enabled reasons, requested reason mask, cleared, unread-only, and optional JSON list of room nids.
-typealias ActivityFilterBindings = Parameters<Int64, Int64, Int, Int, String?>
+/// Visible reasons, requested reasons, disposition, unread, rooms, signed sender mask, and optional VIP actor IDs.
+typealias ActivityFilterBindings = Parameters<Int64, Int64, Int, Int, String?, Int64, String?>
 
 enum ActivityGroupQuery: StoreQuery {
     case page
@@ -21,16 +21,18 @@ enum ActivityGroupQuery: StoreQuery {
           WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
             AND cleared = ?3 AND (?4 = 0 OR unread = 1)
             AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
+            AND (?6 = 0 OR (?6 > 0 AND (reasons & ?6) <> 0) OR (?6 < 0 AND (reasons & -?6) = 0))
+            AND (?7 IS NULL OR actor_nid IN (SELECT value FROM json_each(?7)))
         )
         SELECT group_key, origin_ts, occurrence_id FROM matched WHERE newest = 1
-          AND (?7 IS NULL OR (?6 = 0 AND (origin_ts, occurrence_id, group_key) < (?7, ?8, ?9))
-                          OR (?6 = 1 AND (origin_ts, occurrence_id, group_key) > (?7, ?8, ?9)))
+          AND (?9 IS NULL OR (?8 = 0 AND (origin_ts, occurrence_id, group_key) < (?9, ?10, ?11))
+                          OR (?8 = 1 AND (origin_ts, occurrence_id, group_key) > (?9, ?10, ?11)))
         ORDER BY
-          CASE WHEN ?6 = 0 THEN origin_ts END DESC, CASE WHEN ?6 = 0 THEN occurrence_id END DESC,
-          CASE WHEN ?6 = 0 THEN group_key END DESC,
-          CASE WHEN ?6 = 1 THEN origin_ts END, CASE WHEN ?6 = 1 THEN occurrence_id END,
-          CASE WHEN ?6 = 1 THEN group_key END
-        LIMIT ?10
+          CASE WHEN ?8 = 0 THEN origin_ts END DESC, CASE WHEN ?8 = 0 THEN occurrence_id END DESC,
+          CASE WHEN ?8 = 0 THEN group_key END DESC,
+          CASE WHEN ?8 = 1 THEN origin_ts END, CASE WHEN ?8 = 1 THEN occurrence_id END,
+          CASE WHEN ?8 = 1 THEN group_key END
+        LIMIT ?12
         """
     }
 }
@@ -56,9 +58,11 @@ enum ActivityMembersQuery: StoreQuery {
         """
         SELECT occurrence_id, room_nid, target_nid, actor_nid, root_nid, reasons & ?1, origin_ts, unread, reaction, invitation_outcome
         FROM activity_visible
-        WHERE group_key = ?6 AND (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
+        WHERE group_key = ?8 AND (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
           AND cleared = ?3 AND (?4 = 0 OR unread = 1)
           AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
+          AND (?6 = 0 OR (?6 > 0 AND (reasons & ?6) <> 0) OR (?6 < 0 AND (reasons & -?6) = 0))
+          AND (?7 IS NULL OR actor_nid IN (SELECT value FROM json_each(?7)))
         ORDER BY origin_ts DESC, occurrence_id DESC
         """
     }
@@ -82,7 +86,9 @@ enum ActivitySearchCandidates: StoreQuery {
         WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
           AND cleared = ?3 AND (?4 = 0 OR unread = 1)
           AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
-          AND (?6 IS NULL OR (SELECT first_seen_commit FROM activity_occurrence WHERE occurrence_id = visible.occurrence_id) <= ?6)
+          AND (?6 = 0 OR (?6 > 0 AND (reasons & ?6) <> 0) OR (?6 < 0 AND (reasons & -?6) = 0))
+          AND (?7 IS NULL OR actor_nid IN (SELECT value FROM json_each(?7)))
+          AND (?8 IS NULL OR (SELECT first_seen_commit FROM activity_occurrence WHERE occurrence_id = visible.occurrence_id) <= ?8)
         ORDER BY origin_ts DESC, occurrence_id DESC
         """
     }
@@ -147,6 +153,8 @@ enum ActivityGroupCount: StoreQuery {
         WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
           AND cleared = ?3 AND (?4 = 0 OR unread = 1)
           AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
+          AND (?6 = 0 OR (?6 > 0 AND (reasons & ?6) <> 0) OR (?6 < 0 AND (reasons & -?6) = 0))
+          AND (?7 IS NULL OR actor_nid IN (SELECT value FROM json_each(?7)))
         """
     }
 }
@@ -163,7 +171,9 @@ enum ActivityMatchingQuery: StoreQuery {
         WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
           AND cleared = ?3 AND (?4 = 0 OR unread = 1)
           AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
-          AND (?6 IS NULL OR (SELECT first_seen_commit FROM activity_occurrence WHERE occurrence_id = visible.occurrence_id) <= ?6)
+          AND (?6 = 0 OR (?6 > 0 AND (reasons & ?6) <> 0) OR (?6 < 0 AND (reasons & -?6) = 0))
+          AND (?7 IS NULL OR actor_nid IN (SELECT value FROM json_each(?7)))
+          AND (?8 IS NULL OR (SELECT first_seen_commit FROM activity_occurrence WHERE occurrence_id = visible.occurrence_id) <= ?8)
         """
     }
 }
@@ -236,12 +246,14 @@ enum ActivitySavedBadgeQuery: StoreQuery {
     /// Reads the saved definition's unread subset before grouping.
     var sql: StaticString {
         """
-        SELECT count(*) FILTER (WHERE (reasons & ?1 & ?6) <> 0),
-               count(*) FILTER (WHERE (reasons & ?1 & ?7) <> 0 AND (reasons & ?1 & ?6) = 0)
+        SELECT count(*) FILTER (WHERE (reasons & ?1 & ?8) <> 0),
+               count(*) FILTER (WHERE (reasons & ?1 & ?9) <> 0 AND (reasons & ?1 & ?8) = 0)
         FROM activity_visible
         WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
           AND cleared = ?3 AND (?4 = 0 OR unread = 1)
           AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
+          AND (?6 = 0 OR (?6 > 0 AND (reasons & ?6) <> 0) OR (?6 < 0 AND (reasons & -?6) = 0))
+          AND (?7 IS NULL OR actor_nid IN (SELECT value FROM json_each(?7)))
         """
     }
 }
@@ -278,5 +290,27 @@ struct ActivitySourcesRow: Sendable, SQLRowDecodable {
         settings.suggestions = try row.int64(3) != 0
         settings.countThreadReplies = try row.int64(4) != 0
         value = settings
+    }
+}
+
+/// The people the account has put in Favourites through their direct conversations.
+enum ActivityVIPs: StoreQuery {
+    /// Returns people currently represented by a favourite direct conversation.
+    case people
+    /// The persisted favourites section code.
+    typealias Bindings = Int64
+    /// The account-local numeric user identity.
+    typealias Row = Int64
+    /// Uses the notification reader’s account snapshot.
+    var module: SchemaModuleID { .notify }
+    /// Resolves validated direct-room mappings against the current room list.
+    var sql: StaticString {
+        """
+        SELECT DISTINCT u.user_nid FROM room_list_entry AS l
+        JOIN room_ref AS r USING (room_nid)
+        JOIN direct_entry AS d ON d.room_key = r.room_id AND d.validity = 1
+        JOIN user_ref AS u ON u.user_id = d.user_key
+        WHERE l.section = ?1
+        """
     }
 }

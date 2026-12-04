@@ -3,47 +3,70 @@ internal import FabricComponents
 internal import FabricStrings
 internal import FabricUI
 
-/// A bounded popover keeps the heading visible while expanded filters scroll underneath.
+/// The menu sizes to its rows. Short screens scroll the document; checking a row keeps the panel and its controls alive.
 final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
     let checklist = ActivityFacetChecklist()
+    /// VIP and cleared filters have independent state from the type checklist.
+    let additional = ActivityFacetChecklist()
     var onChangePicker: () -> Void = {}
+    /// Dismissal returns to the Activity toolbar.
+    var onClose: () -> Void = {}
+    /// Names a saved view using the selected filters.
+    var onCreate: () -> Void = {}
+    /// Receives the sender menu index when a person chooses a source.
+    var onSender: (Int) -> Void = { _ in }
     var onSearch: (String) -> Void = { _ in }
+    /// Reports a change in preferred size to the existing child window.
+    var onResize: (CGSize) -> Void = { _ in }
+    /// Available space below the presenting control on its display.
+    var maximumHeight = ActivityFilterLook.maximumHeight
+
     private let scroll = NSScrollView()
+    /// Owns the spacing and measured height of each menu page.
+    private let document = FilterDocument()
+    /// Only the scope choices scroll when the catalogue is long.
+    private let scopeList = NSScrollView()
+    /// Constrains the viewport independently of its document.
+    private var scopeListHeight: NSLayoutConstraint?
+    /// The largest list displayed this visit, capped to keep the search field still while typing.
+    private var scopeCapacity: CGFloat = 0
     private let explanation = NSTextField(wrappingLabelWithString: "")
     private let style: ActivityFeedStyle
     private let seeksScopes: Bool
     private let search = NSSearchField()
+    /// Sender eligibility applies alongside the chosen notification types.
+    private let source = PrefsSelectButton()
+    /// Enabled as soon as the choices can define a custom view.
+    private let create = FormButton(title: L10n.activityInboxCreateView(), style: .green)
 
     init(style: ActivityFeedStyle, seeksScopes: Bool = false) {
         self.style = style
         self.seeksScopes = seeksScopes
         super.init(nibName: nil, bundle: nil)
-        preferredContentSize = ActivityInboxMetrics.filtersSize
+        preferredContentSize = CGSize(width: ActivityInboxMetrics.filtersSize.width * max(1, min(1.4, style.scale)), height: ActivityInboxMetrics.filtersSize.height)
     }
 
     required init?(coder: NSCoder) { nil }
 
     override func loadView() {
         view = NSView(frame: NSRect(origin: .zero, size: preferredContentSize))
-        let heading = NSTextField(labelWithString: seeksScopes ? L10n.activityInboxScopePicker() : L10n.activityInboxFilterBy())
-        heading.font = style.filterHeadingFont
-        heading.textColor = style.ink
-        heading.setVoiceOverRole(.headingRole)
+        scroll.frame = view.bounds
+        scroll.autoresizingMask = [.width, .height]
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
-        scroll.documentView = checklist
-        checklist.autoresizingMask = .width
-        let toggle = ActionButtonView(frame: .zero)
-        toggle.title = seeksScopes ? L10n.activityInboxScopeBack() : L10n.activityInboxScopePicker()
-        toggle.target = self
-        toggle.action = #selector(changePicker)
-        let stack = NSStackView(views: seeksScopes ? [heading, search, explanation, scroll, toggle] : [heading, scroll, toggle])
+        scroll.documentView = document
+        view.addSubview(scroll)
+        let title = label(seeksScopes ? L10n.activityInboxScopePicker() : L10n.activityInboxFilterBy(), size: ActivityFilterLook.headingSize, bold: true)
+        title.setVoiceOverRole(.headingRole)
+        let close = FormButton(symbol: SymbolUse(.xmark, 14, .regular), label: L10n.settingsClose(), ink: .metaText)
+        close.target = self
+        close.action = #selector(closeMenu)
+        let heading = NSStackView(views: [title, NSView(), close])
+        heading.alignment = .centerY
+        close.widthAnchor.constraint(equalToConstant: ActivityFilterLook.headerControl).isActive = true
+        document.append(heading, inset: ActivityFilterLook.edge, gap: 12, height: max(ActivityFilterLook.headerControl, title.intrinsicContentSize.height))
         if seeksScopes {
-            explanation.isHidden = true
-            explanation.textColor = style.metadata
-            explanation.font = style.timeFont ?? style.baseFont
-            explanation.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
             search.placeholderString = L10n.activityInboxScopeSearch()
             search.setVoiceOverLabel(L10n.activityInboxScopeSearch())
             search.setAccessibilityIdentifier("activity-scope-search")
@@ -51,51 +74,159 @@ final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
             search.target = self
             search.action = #selector(searchChanged)
             search.sendsSearchStringImmediately = true
-            search.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+            explanation.textColor = style.metadata
+            explanation.font = style.font(ActivityFilterLook.captionSize)
+            explanation.isHidden = true
+            document.append(search, inset: ActivityFilterLook.edge, gap: 10)
+            document.append(explanation, inset: ActivityFilterLook.edge, gap: 8)
             checklist.setAccessibilityLabel(L10n.activityInboxScopePicker())
+            scopeList.drawsBackground = false
+            scopeList.hasVerticalScroller = true
+            scopeList.autohidesScrollers = true
+            scopeList.documentView = checklist
+            scopeListHeight = scopeList.heightAnchor.constraint(equalToConstant: 0)
+            scopeListHeight?.isActive = true
+            document.append(scopeList, gap: 8)
+            document.append(scopeButton(), inset: ActivityFilterLook.edge, gap: 4, height: ActivityFilterLook.rowHeight)
+        } else {
+            let caption = label(L10n.activityInboxFrom(), size: ActivityFilterLook.captionSize)
+            document.append(caption, inset: ActivityFilterLook.edge, gap: 14)
+            source.addItems(withTitles: [L10n.activityInboxAllSenders(), L10n.activityInboxPeople(), L10n.activityInboxAutomated()])
+            source.setVoiceOverLabel(L10n.activityInboxFrom())
+            source.target = self
+            source.action = #selector(senderChanged)
+            document.append(source, inset: ActivityFilterLook.edge, gap: 9, height: ActivityFilterLook.sourceHeight)
+            document.append(checklist, gap: 13)
+            let rule = NSBox()
+            rule.boxType = .separator
+            document.append(rule, gap: 12, height: ActivityFilterLook.rule)
+            document.append(label(L10n.activityInboxAdditional(), size: ActivityFilterLook.captionSize), inset: ActivityFilterLook.edge, gap: 14)
+            additional.setAccessibilityLabel(L10n.activityInboxAdditional())
+            document.append(additional, gap: 9)
+            document.append(scopeButton(), inset: ActivityFilterLook.edge, height: ActivityFilterLook.rowHeight)
+            create.setColours { native, state, enabled in
+                let appearance = DesignAppearance(native)
+                let fill = enabled ? ContentButtonLook.fill(of: .green, in: ContentButtonState(state), appearance: appearance)
+                    : FabricColor.resolved(.prefsEmptyFill, in: appearance).color
+                return ContentButtonColours(fill: fill, ink: FabricColor.resolved(enabled ? .onPrimary : .primaryDisabledText, in: appearance).color,
+                                           keepsInkWhenDisabled: true)
+            }
+            create.target = self
+            create.action = #selector(createView)
+            document.append(create, inset: ActivityFilterLook.edge, gap: 11, height: ActivityFilterLook.footerHeight)
         }
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = ActivityInboxMetrics.formSpacing
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(stack)
-        let inset = ActivityInboxMetrics.formInset
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset),
-            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -inset),
-            stack.topAnchor.constraint(equalTo: view.topAnchor, constant: inset),
-            stack.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -inset),
-            scroll.widthAnchor.constraint(equalTo: stack.widthAnchor),
-        ])
+        document.finish(bottom: ActivityFilterLook.edge)
     }
 
-    /// Updates the stable checked controls and grows only the scrollable document.
-    func show(_ values: [ActivityFacetOption], emptyMessage: String = "") {
+    /// Applies the feed typeface and text-size preference to menu headings and captions.
+    private func label(_ title: String, size: CGFloat, bold: Bool = false) -> NSTextField {
+        let field = ActivityFilterLabel(labelWithString: title)
+        field.font = style.font(size, emphasized: bold)
+        field.textColor = bold ? style.ink : style.metadata
+        return field
+    }
+
+    /// Opens the scope chooser or returns to the type checklist.
+    private func scopeButton() -> NSButton {
+        let title = seeksScopes ? L10n.activityInboxScopeBack() : L10n.activityInboxScopePicker()
+        let button = ActionButtonView(frame: .zero)
+        button.title = title
+        button.setVoiceOverLabel(title)
+        button.font = style.font(ActivityFilterLook.headingSize)
+        button.isBordered = false
+        button.alignment = .natural
+        button.image = NSImage(systemSymbolName: seeksScopes ? "chevron.backward" : "number", accessibilityDescription: nil)
+        button.imagePosition = .imageLeading
+        button.imageHugsTitle = true
+        button.contentTintColor = style.ink
+        let text = NSAttributedString(string: " " + title, attributes: [.font: style.font(ActivityFilterLook.headingSize), .foregroundColor: style.ink])
+        button.attributedTitle = text
+        button.reach = .local
+        button.target = self
+        button.action = #selector(changePicker)
+        return button
+    }
+
+    /// Reconciles both groups and sender selection without replacing the controls being tracked.
+    func show(_ values: [ActivityFacetOption], extras: [ActivityFacetOption] = [], senders: Int = 0, canCreate: Bool = false, emptyMessage: String = "") {
         _ = view
+        checklist.show(values, style: style)
+        additional.show(extras, style: style)
+        create.isEnabled = canCreate
+        source.selectItem(at: senders)
         explanation.stringValue = emptyMessage
         explanation.isHidden = emptyMessage.isEmpty
-        checklist.show(values, style: style)
-        resizeChecklist()
+        resizeDocument()
     }
 
     override func viewDidLayout() {
         super.viewDidLayout()
-        resizeChecklist()
+        resizeDocument()
     }
 
-    /// The clip view excludes the scroller's column when the system uses non-overlay scrollbars.
-    private func resizeChecklist() {
-        let size = CGSize(width: scroll.contentSize.width, height: checklist.intrinsicContentSize.height)
-        if checklist.frame.size != size { checklist.setFrameSize(size) }
+    /// Measures the content and bounds its visible height to the presenting display.
+    private func resizeDocument() {
+        let width = scroll.contentSize.width
+        guard width > 0 else { return }
+        if seeksScopes {
+            let natural = checklist.intrinsicContentSize.height
+            scopeCapacity = min(max(0, maximumHeight - 175), 205, max(scopeCapacity, natural))
+            if scopeListHeight?.constant != scopeCapacity { scopeListHeight?.constant = scopeCapacity }
+            let size = CGSize(width: scopeList.contentSize.width, height: natural)
+            if checklist.frame.size != size { checklist.setFrameSize(size) }
+        }
+        let height = document.fit(width: width)
+        let size = CGSize(width: preferredContentSize.width, height: min(maximumHeight, height))
+        if size != preferredContentSize {
+            preferredContentSize = size
+            onResize(size)
+        }
     }
 
-    /// The follow-up chooser edits its search without changing the inbox's main search field.
+    /// Refreshes matching scopes while the search field keeps its editor.
     func controlTextDidChange(_ notification: Notification) { searchChanged() }
 
+    /// Commits the selected sender group after menu tracking ends.
+    @objc private func senderChanged() { onSender(source.indexOfSelectedItem) }
     @objc private func searchChanged() { onSearch(search.stringValue) }
-
-    /// The scope picker's search field is ready when the user opens it.
-    func focusSearch() { FormKit.window(of: search)?.makeFirstResponder(search) }
-
     @objc private func changePicker() { onChangePicker() }
+    /// Handles the heading’s close button.
+    @objc private func closeMenu() { onClose() }
+    /// Starts naming the currently displayed filter combination.
+    @objc private func createView() { onCreate() }
+    /// Gives the scope page its own editor after presentation.
+    func focusSearch() { FormKit.window(of: search)?.makeFirstResponder(search) }
+}
+
+/// A flipped scrolling document whose own constraints supply both the menu height and all of its hit regions.
+private final class FilterDocument: NSView {
+    /// The preceding row anchors the next row and the document’s bottom edge.
+    private var previous: NSView?
+    /// Rows descend from the top of the scroll view.
+    override var isFlipped: Bool { true }
+
+    /// Connects an item to the previous row and to the document’s horizontal margins.
+    func append(_ item: NSView, inset: CGFloat = 0, gap: CGFloat = 0, height: CGFloat? = nil) {
+        item.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(item)
+        NSLayoutConstraint.activate([
+            item.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
+            item.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
+            item.topAnchor.constraint(equalTo: previous?.bottomAnchor ?? topAnchor, constant: gap),
+        ])
+        if let height { item.heightAnchor.constraint(equalToConstant: height).isActive = true }
+        item.setContentCompressionResistancePriority(.required, for: .vertical)
+        previous = item
+    }
+
+    /// Closes the chain of constraints so fitting height includes the footer inset.
+    func finish(bottom: CGFloat) { previous?.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -bottom).isActive = true }
+
+    /// Sizes the scrollable document to its contents at the viewport width.
+    func fit(width: CGFloat) -> CGFloat {
+        let height = ceil(fittingSize.height)
+        let size = CGSize(width: width, height: height)
+        if frame.size != size { setFrameSize(size) }
+        return height
+    }
 }

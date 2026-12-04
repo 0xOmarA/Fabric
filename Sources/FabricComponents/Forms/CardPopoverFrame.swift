@@ -8,7 +8,7 @@ package final class CardPopoverFrame: NSView {
     package static let margin: CGFloat = 24
 
     /// The content, filling the card.
-    package let content: NSView
+    package private(set) var content: NSView
     /// The card: its fill, its edge, and the clip of the content to its corners.
     package let card = NSView()
     /// The card's edge, drawn over the content.
@@ -65,6 +65,15 @@ package final class CardPopoverFrame: NSView {
         card.addSubview(content)
         addSubview(card)
         layer?.addSublayer(edge)
+    }
+
+    /// Swaps menu pages within the existing card so its fill, border and shadow stay on screen.
+    package func replaceContent(with view: NSView) {
+        view.translatesAutoresizingMaskIntoConstraints = true
+        view.frame = card.bounds
+        card.replaceSubview(content, with: view)
+        content = view
+        needsLayout = true
     }
 
     /// Frames are built in code only.

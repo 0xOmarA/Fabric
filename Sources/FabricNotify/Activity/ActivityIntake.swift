@@ -150,6 +150,9 @@ struct ActivityIntake {
         source.follow = state?.follow ?? .inherit
         source.participated = state?.participation.map { !OrderBytes.precedes(post.placement.key, $0) } ?? false
         source.followEveryThread = context.interest?.everyThread ?? false
+        let payload = readable.content["m.new_content"] ?? readable.content
+        let messageType = try? payload["msgtype"]?.string()
+        source.fromConfiguredApp = messageType == "m.notice" || messageType == "m.server_notice"
         source.addressed = addressed
         source.delivery = context.delivery
         source.enrolledRoom = context.interest?.allPosts ?? (context.setting == .allMessages)

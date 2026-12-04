@@ -210,7 +210,7 @@ nonisolated package enum ContentButtonState: CaseIterable, Hashable, Sendable {
     case pressed
 
     /// Adapts a native kit button's state to the existing caller-facing type.
-    init(_ state: ButtonFaceState) {
+    package init(_ state: ButtonFaceState) {
         switch state {
         case .rest: self = .rest
         case .hovered: self = .hovered

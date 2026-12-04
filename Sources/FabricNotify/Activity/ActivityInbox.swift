@@ -84,12 +84,26 @@ package struct ActivityTabCounts: Sendable, Equatable {
     package let threads: ActivityBadge
 }
 
+/// Sender classification is independent of the reasons an occurrence matched.
+package enum ActivitySenderFilter: Int64, Sendable, CaseIterable {
+    /// Allows both human and automated occurrences.
+    case all = 0
+    /// Excludes occurrences classified as automated.
+    case people = 1
+    /// Requires an automated source reason.
+    case apps = 2
+}
+
 /// Filter at member level before grouping. A nil scope allows all joined or invited rooms.
 package struct ActivityQuery: Sendable, Equatable {
     package var types: ActivityReasons = []
     package var rooms: Set<RoomId>?
     /// Live scope choices are alternatives within this dimension and intersect the fixed room predicate.
     package var scopes: Set<ActivityScope> = []
+    /// A sender predicate applied before occurrences are grouped.
+    package var senders = ActivitySenderFilter.all
+    /// Restricts senders to people in the account’s favourite direct conversations.
+    package var vipOnly = false
     package var unreadOnly = false
     package var cleared = false
     package var oldestFirst = false
@@ -173,7 +187,7 @@ package struct ActivityInbox: Sendable {
     ) throws(StoreFailure) -> [(String, ActivityPreview)] {
         let sources = try ActivityPreferences.sources(in: snapshot)
         let visible = try Self.visibleReasons(sources: sources, in: snapshot)
-        let bindings: ActivityFilterBindings = Parameters(visible.rawValue, 0, 1, 0, nil)
+        let bindings: ActivityFilterBindings = Parameters(visible.rawValue, 0, 1, 0, nil, 0, nil)
         let requested = Set(group.members)
         let rows = try snapshot.query(ActivityMembersQuery.group, Parameters(bindings, group.id))
         let builder = previewBuilder
@@ -338,7 +352,16 @@ package struct ActivityInbox: Sendable {
         let scope = matched.map { values in
             "[\(values.map { String($0.value) }.sorted().joined(separator: ","))]"
         }
-        return Parameters(visible.rawValue, query.types.rawValue, query.cleared ? 1 : 0, query.unreadOnly && !query.cleared ? 1 : 0, scope)
+        let vipUsers = query.vipOnly ? try snapshot.query(ActivityVIPs.people, ListSection.favourites.rawValue) : nil
+        let actors = vipUsers.map { "[" + $0.map(String.init).joined(separator: ",") + "]" }
+        let appRoles = ActivityReasons([.app, .reminder]).rawValue
+        let senderMask: Int64 = switch query.senders {
+        case .all: 0
+        case .people: -appRoles
+        case .apps: appRoles
+        }
+        return Parameters(visible.rawValue, query.types.rawValue, query.cleared ? 1 : 0, query.unreadOnly && !query.cleared ? 1 : 0,
+                          scope, senderMask, actors)
     }
 
     private func target(for member: ActivityMember, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ActivityTarget? {

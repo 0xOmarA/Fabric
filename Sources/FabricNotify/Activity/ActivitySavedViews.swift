@@ -26,6 +26,8 @@ package struct ActivitySavedView: Sendable, Equatable {
         hidden = row.hidden
         var query = ActivityQuery()
         query.types = ActivityReasons(rawValue: try definition["types"]?.int64() ?? 0)
+        query.senders = ActivitySenderFilter(rawValue: try definition["senders"]?.int64() ?? 0) ?? .all
+        query.vipOnly = try definition["vip"]?.bool() ?? false
         query.cleared = try definition["cleared"]?.bool() ?? false
         query.unreadOnly = try definition["unread"]?.bool() ?? false
         query.oldestFirst = try definition["oldest"]?.bool() ?? false
@@ -43,6 +45,8 @@ package struct ActivitySavedView: Sendable, Equatable {
             JSONObject.Member(key: "title", value: title.storedJSON()),
             JSONObject.Member(key: "types", value: .number(JSONNumber(query.types.rawValue))),
             JSONObject.Member(key: "unread", value: .bool(query.unreadOnly)),
+            JSONObject.Member(key: "senders", value: .number(JSONNumber(query.senders.rawValue))),
+            JSONObject.Member(key: "vip", value: .bool(query.vipOnly)),
             JSONObject.Member(key: "cleared", value: .bool(query.cleared)),
             JSONObject.Member(key: "oldest", value: .bool(query.oldestFirst)),
         ]

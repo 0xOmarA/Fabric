@@ -184,6 +184,8 @@ struct ActivityInboxTests {
         // Arrange
         let owner = try await LedgerFixture.make(projectsActivity: true)
         var filter = ActivityQuery()
+        filter.senders = .apps
+        filter.vipOnly = true
         filter.types = [.direct, .personalMention]
         filter.rooms = [Self.release]
         filter.scopes = [.conversation(Self.release), .tag("u.release/notes"), .unavailable("future/example")]
