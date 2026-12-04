@@ -227,7 +227,8 @@ package final class TimelineModel: Observable {
             storedFocus = .placing(event)
         }
         echoChanges = context.feed.subscribe([.outgoing, .trust])
-        let warmWindow = anchor == .liveEnd && visibility == .everything ? context.warm.window(for: TimelineKey(account: context.account, room: room, thread: thread)) : nil
+        let warmWindow = Self.warmStart(
+            of: TimelineKey(account: context.account, room: room, thread: thread), at: anchor, visibility: visibility, in: context.warm)
         if let warmWindow {
             storedContent = .loaded(warmWindow)
         }
@@ -263,6 +264,32 @@ package final class TimelineModel: Observable {
         }
         clockSet = NotificationObservation(center: .default, names: [.NSSystemClockDidChange], object: nil, delivery: .mainQueue) { [weak self] in
             self?.showEchoes()
+        }
+    }
+
+    /// The window a timeline opened at `anchor` shows while its first read runs: its warm window (the conversation's last
+    /// window at its live end) when it opens at the live end, or when it opens around a message that window draws as a
+    /// row (a search result, a link or a notification to a recent message), whose rows the list then draws without
+    /// waiting for the read, centred on the message, rather than an empty list under the conversation's header until the
+    /// read around it answers (a search result's conversation opened beside the results with no rows for 110 ms,
+    /// 2026-12-05). None for a message the window does not draw, or while activity lines are hidden, since the window was
+    /// read with them.
+    private static func warmStart(
+        of key: TimelineKey, at anchor: TimelineAnchor, visibility: ActivityLineVisibility, in warm: WarmTimelines
+    ) -> LoadedTimeline? {
+        guard visibility == .everything else {
+            return nil
+        }
+        switch anchor {
+        case .liveEnd:
+            return warm.window(for: key)
+        case .around(let event):
+            guard case .main = key.thread, let window = warm.window(for: key), window.output.items.contains(where: { $0.shownEvent == event }) else {
+                return nil
+            }
+            return window
+        case .before, .after, .readPosition, .threadBefore, .threadAfter:
+            return nil
         }
     }
 

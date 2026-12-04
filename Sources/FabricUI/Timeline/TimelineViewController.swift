@@ -1169,22 +1169,23 @@ package final class TimelineViewController: NSViewController, FrameClient {
         return displayed.allSatisfy { $0.id == root.id }
     }
 
-    /// The rows a first display shows, around its restored offset or up from the live end.
+    /// The rows a first display shows: around its restored offset; centred on the message a timeline opened around
+    /// (`LiveEdgePin.centering`) while none of its rows shows yet, so those rows, not the newest screen's, are typeset
+    /// before its first frame and none shows without its text; or up from the live end, as the screen at the list's end
+    /// an update fills once rows show.
     private func firstScreen(
         of target: [TimelineItem], width: LayoutWidth, model: TimelineModel, restoring place: ReadingPlace? = nil
     ) -> [TimelineItem] {
         let viewport = max(scrollView.contentSize.height, firstScreenHeight, 1)
-        if let place, !place.pinned, let anchor = place.anchors.first(where: { saved in target.contains { $0.id == saved.row } }) {
-            var offsets: [CGFloat] = [0]
-            for item in target {
-                offsets.append(offsets[offsets.count - 1] + height(of: item, width: width, key: model.key))
-            }
-            if let index = target.firstIndex(where: { $0.id == anchor.row }), let end = offsets.last {
-                let top = min(max(offsets[index] - anchor.offset, 0), max(end - viewport, 0))
-                return target.indices.compactMap { row in
-                    offsets[row + 1] >= top && offsets[row] <= top + viewport ? target[row] : nil
-                }
-            }
+        if let place, !place.pinned, let anchor = place.anchors.first(where: { saved in target.contains { $0.id == saved.row } }),
+            let index = target.firstIndex(where: { $0.id == anchor.row })
+        {
+            let offsets = rowTops(of: target, width: width, model: model)
+            return Self.rows(of: target, at: offsets, top: offsets[index] - anchor.offset, viewport: viewport)
+        }
+        if place == nil, showsNoWindowRow, case .around(let event) = model.anchor, let index = target.firstIndex(where: { Self.shows(event, $0) }) {
+            let offsets = rowTops(of: target, width: width, model: model)
+            return Self.rows(of: target, at: offsets, top: (offsets[index] + offsets[index + 1] - viewport) / 2, viewport: viewport)
         }
         var filled: CGFloat = 0
         var rows: [TimelineItem] = []
@@ -1196,6 +1197,23 @@ package final class TimelineViewController: NSViewController, FrameClient {
             rows.append(item)
         }
         return rows
+    }
+
+    /// The top of each of `target`'s rows at `width`, then the foot of the last.
+    private func rowTops(of target: [TimelineItem], width: LayoutWidth, model: TimelineModel) -> [CGFloat] {
+        var offsets: [CGFloat] = [0]
+        for item in target {
+            offsets.append(offsets[offsets.count - 1] + height(of: item, width: width, key: model.key))
+        }
+        return offsets
+    }
+
+    /// The rows of `target`, their tops at `offsets`, that a viewport `viewport` high shows from `top`, kept within them.
+    private static func rows(of target: [TimelineItem], at offsets: [CGFloat], top: CGFloat, viewport: CGFloat) -> [TimelineItem] {
+        let top = min(max(top, 0), max(offsets[offsets.count - 1] - viewport, 0))
+        return target.indices.compactMap { row in
+            offsets[row + 1] >= top && offsets[row] <= top + viewport ? target[row] : nil
+        }
     }
 
     /// The rows of `target` an update inserts or changes where the person sees them: new or changed rows now on screen,
