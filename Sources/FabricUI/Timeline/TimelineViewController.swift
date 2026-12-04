@@ -449,6 +449,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package let jumpStatus = TimelineJumpStatusView(retryTitle: L10n.timelineJumpTryAgain(), ink: FabricColor.color(.metaText))
     /// The loading line waiting out `jumpLoadingGrace` before it shows, if any.
     var jumpLoadingReveal: ModelTask?
+    /// The root of `jumpLoadingReveal`, apart from `tasks` as `loadStateDelay` is: a wait on the window's clock is no work
+    /// of the timeline's, and only the frame that shows the message ends it early, so a wait for the timeline's tasks to
+    /// end before the next frame (a test's settle, on a clock it does not move) would wait for that frame forever.
+    let jumpLoadingDelay: ModelTasks
     /// What the conversation's transcript says while it has no row to show: its messages loading, or why they could not
     /// be loaded, with Retry (`TranscriptLoadState`).
     package let loadState = TranscriptLoadStateView(
@@ -488,6 +492,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package init(environment: TimelineEnvironment) {
         self.environment = environment
         tasks = ModelTasks(census: environment.census)
+        jumpLoadingDelay = ModelTasks(census: environment.census)
         rowContext = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: environment.textLayout.mentionNames, locale: environment.locale)
         super.init(nibName: nil, bundle: nil)
         environment.publisher.observeAttendance { [weak self] _ in

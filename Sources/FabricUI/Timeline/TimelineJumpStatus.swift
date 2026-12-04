@@ -67,7 +67,7 @@ extension TimelineViewController {
         }
         let clock = environment.clock
         let deadline = clock.now().advanced(by: Self.jumpLoadingGrace)
-        jumpLoadingReveal = tasks.spawnCancellable { [weak self] in
+        jumpLoadingReveal = jumpLoadingDelay.spawnCancellable { [weak self] in
             do {
                 try await clock.sleep(until: deadline)
             } catch {
