@@ -19,8 +19,8 @@ package enum DesignContrast: String, Sendable, CaseIterable {
     case high
 }
 
-/// The sets of the render matrix (DESIGN.md 5.3, revision 3); a render names the set that asked for it, so the
-/// critic packet can group a surface's renders the way the rubric reads them.
+/// The sets of the render matrix (DESIGN.md 5.3, revision 3); a render names the set that asked for it, so a surface's
+/// renders can be grouped the way the rubric reads them.
 package enum RenderSet: String, Sendable, CaseIterable {
     /// Every row of every state table of section 3, light and dark, at 1440 x 900.
     case a = "A"

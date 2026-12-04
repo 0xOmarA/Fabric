@@ -16,7 +16,7 @@ import Testing
 /// `DesignScene`, light and dark: the empty composer of an encrypted conversation and of one without encryption, one
 /// line typed, text that wraps into two rows, the formatting row, the reply row, Reply in Thread's row, the notice row,
 /// attachment chips, the narrow card's two rows, and the invite bar in the composer's place; each render with the
-/// composer's audits and the surface's critic packet.
+/// composer's audits.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ComposerRenders {
@@ -28,7 +28,6 @@ struct ComposerRenders {
     @Test func composerRendersDesignReviewsStates() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "composer")
-        let references = ReferenceLibrary.open(ReferenceLibrary.defaultRoot(repository: DesignRepository.root, environment: ProcessInfo.processInfo.environment))
         let files = try Self.attachmentFiles()
 
         // Act
@@ -123,16 +122,12 @@ struct ComposerRenders {
                 }
             }
             outputs += try await Self.renderBoth("narrow", size: .small, in: scene, window: window, into: folder)
-            let findings = try DesignAudits.write(outputs.map(\.output), surface: "s11-composer", context: .other, into: folder)
-            let packet = try CriticPacketBuilder.build(
-                CriticPacketRequest(
-                    surface: "s11", subjects: ["s11"], specSections: ["DESIGN.md 3.11", "DESIGN.md C44", "DESIGN.md C55", "DESIGN.md C56", "DESIGN.md C60"], run: folder,
-                    references: references, repository: DesignRepository.root, findings: findings))
-            return ComposerRun(renders: outputs, packet: packet)
+            _ = try DesignAudits.write(outputs.map(\.output), surface: "s11-composer", context: .other, into: folder)
+            return outputs
         }
 
         // Assert
-        let renders = run.value.renders
+        let renders = run.value
         #expect(renders.count == 24)
         let pollSizes = Set(renders.filter { $0.state == "poll-editor-maximum" }.map { $0.output.sidecar.render.size })
         #expect(pollSizes == [.standard, .small])
@@ -140,8 +135,6 @@ struct ComposerRenders {
             let problems = Self.problems(of: render)
             #expect(problems.isEmpty, "\(render.output.sidecar.render): \(problems)")
         }
-        let packed = Set(run.value.packet.renders.map { $0.png.lastPathComponent })
-        #expect(packed.isSuperset(of: renders.map { $0.output.png.lastPathComponent }))
     }
 
     /// Three or twenty answers leave the question, actions and at least 96 pt of transcript in the minimum window.
@@ -809,14 +802,6 @@ struct ComposerRender {
     let output: RenderOutput
     /// Whether Send was tinted.
     let tinted: Bool
-}
-
-/// What the composer's run produced.
-struct ComposerRun {
-    /// The renders.
-    let renders: [ComposerRender]
-    /// The critic packet.
-    let packet: CriticPacket
 }
 
 /// One render of the edit and focus states.

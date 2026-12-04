@@ -42,9 +42,6 @@ struct ShellRightToLeftRenders {
         let sidecars = try keys.map { key in
             try RenderSidecar(json: JSONDocument.parse(Array(try Data(contentsOf: key.sidecarURL(in: folder.url)))).root)
         }
-        for (key, reference) in zip(keys, ["owner/01-dm-messages-light.jpg", "owner/02-dm-composer-dark.png"]) {
-            try Self.sideBySide(key, in: folder.url, reference: reference)
-        }
 
         // Assert
         #expect(child.status == 0, "\(child.log)")
@@ -115,19 +112,6 @@ struct ShellRightToLeftRenders {
             let send = try #require(frame("fabric.part.composer-send"))
             #expect(send.x < card.x + 60, "\(send)")
         }
-    }
-
-    /// Writes the render of `key` beside the owner's capture at `reference` (relative to the Slack references), next to
-    /// the render, when the capture is on this Mac: Slack has no right-to-left layout, so the pair shows the mirrored
-    /// shell against the left-to-right one it mirrors.
-    static func sideBySide(_ key: RenderKey, in folder: URL, reference: String) throws {
-        let capture = DesignPaths.mainCheckout(of: DesignRepository.root).appending(path: ".build/design-refs/slack/\(reference)")
-        guard FileManager.default.fileExists(atPath: capture.path(percentEncoded: false)) else {
-            return
-        }
-        let render = key.pngURL(in: folder)
-        let name = "\(key.state).\(key.appearance.rawValue).side-by-side.png"
-        try SideBySide.write(reference: capture, render: render, to: render.deletingLastPathComponent().appending(path: name))
     }
 
     /// A window launched in a right-to-left language puts the ring mirror over the list pane (DESIGN.md 3.25.3): its

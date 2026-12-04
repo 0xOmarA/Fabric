@@ -17,8 +17,7 @@ import Testing
 /// The new results page (DESIGN.md 3.6.8.3, C64 when built) in the assembled window, light and dark, over the stand-in
 /// source and the yardstick's generated company (10,000 messages): the question "search" at the usual and the
 /// minimum width, and at 1,280 and 960, where the results take the list pane's place (3.6.8.3); a question whose first hits carry files and a thread's replies; three filters chosen as a hit has
-/// them; and the From and In popovers open. The dark pages are written beside Slack's `search/022` and `search/023`,
-/// the light popovers beside `search/038` and `search/036`.
+/// them; and the From and In popovers open.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SearchPageRenders {
@@ -80,17 +79,6 @@ struct SearchPageRenders {
         #expect(outputs.count == 16)
         #expect(fullWidthHeader)
         #expect(minimumWidthHeader)
-        for output in outputs {
-            let render = output.sidecar.render
-            switch (render.state, render.appearance) {
-            case ("page-unfiltered", .dark) where render.size == .standard:
-                try CallReplica.sideBySide(output, reference: "search/022-results-messages-unfiltered-dark.png")
-            case ("page-filtered", .dark): try CallReplica.sideBySide(output, reference: "search/023-results-messages-filters-active-dark.png")
-            case ("page-from-popover", .light): try CallReplica.sideBySide(output, reference: "search/038-filters-from-dropdown-open-light.png")
-            case ("page-in-popover", .light): try CallReplica.sideBySide(output, reference: "search/036-filters-in-dropdown-open-light.png")
-            default: break
-            }
-        }
         let inset = WorkspaceCollectionMetrics.inset
         #expect(wide.width > narrow.width)
         #expect(wide.left == inset && abs(wide.right - inset) <= 1)

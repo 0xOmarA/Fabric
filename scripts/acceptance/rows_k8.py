@@ -1,7 +1,7 @@
 """K8: THIS ROW JUDGES LAYOUT, NOT PIXELS. The assembled real window's frame, as Accessibility reports each part's
 place and size, against DESIGN.md's numbers (principle 1, D1, D7, D38), at two window sizes. No picture of the screen is
-taken (the owner's rule: no capture), so colour, type, glass and the likeness to Slack's pixels are the design renders'
-(`Tests/FabricDesignTests/Scene/SlackReplicaRenders.swift`), not this row's.
+taken (the owner's rule: no capture), so colour, type, glass and the likeness to Slack's pixels are the design renders',
+not this row's.
 
 The numbers are DESIGN.md's metrics table (2.10), which the shell's code reads (`FabricMetric`); where principle 1
 (line 172) and D38 (line 980) still say a 78 pt header and 8 pt gutters, the table is the newer statement and the one

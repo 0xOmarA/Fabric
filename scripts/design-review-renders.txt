@@ -6,21 +6,19 @@
 #                                              scripts/design-shards.txt)
 #   screen <glob>[,<glob>...] <description>    a screen: the pictures whose path in the run folder
 #                                              (`<surface>/<file>.png`) matches a glob, and what the index calls it
-#   screen-light <glob>[,<glob>...] <desc.>    a screen judged in light only (Slack's captures of it are light)
+#   screen-light <glob>[,<glob>...] <desc.>    a screen judged in light only
 #
 # A screen added here needs a render that writes it; a suite added here needs a shard.
 
 suite ShellRenders
 suite StoreFailureShellRenders
 suite AssembledWindowRenders
-suite SlackReplicaRenders
 suite SidebarRenders
 suite RailPreviewRenders
 suite SearchRenders
 suite SearchPageRenders
 suite DetailsRenders
 suite ProfileVariantRenders
-suite PeopleReplicaRenders
 suite MembersInvitationRenders
 suite PinsTabRenders
 suite ThreadsTabRenders
@@ -28,19 +26,16 @@ suite FilesTabRenders
 suite MediaViewerRenders
 suite SettingsRenders
 suite SettingsRowTextRenders
-suite SettingsReplicaRenders
 suite SettingsSheetRenders
 suite NotificationPaneStateRenders
 suite ActivityLinesRenders
 suite SecuritySettingsRenders
 suite CallWindowRenders
 suite CallCorpusRenders
-suite CallReplicaRenders
 suite FormsRenders
 suite LogExportSheetRenders
 suite AppKitFormSurfaceRenders
 suite AdministrationFormRenders
-suite FormsReplicaRenders
 suite HealthRenders
 suite OutgoingStandingRenders
 suite AuthenticationDialogRenders
@@ -51,32 +46,31 @@ suite AccessibilityRenders
 suite DisplaySettingsRenders
 suite SmallestTileRenders
 suite ComposerRenders
-suite SignInReplicaRenders
 suite SetupWindowRenders
 
 screen s3/shell-design-review.*.standard.760x480.png The main window at the smallest size (760 x 480)
 screen s3/shell-design-review.*.standard.1440x900.png,s3/assembled-design-review.*,s3/assembled-alice-direct.*,s3/assembled-composer-text.* The main window at the default size (1440 x 900)
 screen s3/shell-design-review.*.standard.1680x1050.png The main window at a large size (1680 x 1050)
 screen s3/shell-new-account.* A new account's window once its first sync has ended with no conversation: the empty Home list and the conversation card's first-conversation state
-screen s3/assembled-design-review-thread.*,s9/thread-card.*,s3/shell-right-card.*,replica/gallery-channel-thread.* A thread open beside the conversation
+screen s3/assembled-design-review-thread.*,s9/thread-card.*,s3/shell-right-card.* A thread open beside the conversation
 screen s8/smallest-tile.* Picture tiles at their smallest, 48 pt: drawn, Load and Try Again
-screen s4-search/results-*,people-replica/gallery-search.* Search with results
-screen s13/group-about.*,s13/group-about-admin.*,s13/group-settings.*,s13/space-about.*,people-replica/slack-039-about.*,people-replica/slack-043-settings.* The details panel: About and Settings tabs
+screen s4-search/results-* Search with results
+screen s13/group-about.*,s13/group-about-admin.*,s13/group-settings.*,s13/space-about.* The details panel: About and Settings tabs
 screen s13/group-settings-directory-unreadable.*,s13/group-settings-directory-reading.*,s13/group-settings-acl-unblocking.*,s13/group-settings-upgrade-waiting.* Room Settings: the directory card once the server refused its read and while Try Again reads it again, a blocked server while its unblock waits, and an upgrade waiting for the server
 screen s3/design-review-pins.*,s3/design-review-files-*.*,s3/design-review-threads.*,s3/glass-experiments-threads-empty.* The details tabs in the header: Pins, Files and Threads (and the Threads tab empty)
 screen c71/fitted.*,c71/zoomed.*,c71/loading.*,c71/failed.*,c71/failed-bright-permanent.*.standard.760x480.png,c71/failed-bright-permanent.*.high.760x480.png,c71/video-loading.*,c71/video.*,c71/video-failed.* The media viewer over the window: fitted, zoomed, loading, failed and paused or unreadable video (C71)
-screen s13/group-members*,people-replica/slack-041-members.* The details panel's Members tab (the member list)
-screen s13/person-*,people-replica/slack-024-profile-card.*,people-replica/gallery-profile.* A profile (panel, page and card)
-screen s24/*,s24-replica/*,s24-this-mac/* Every Settings pane
+screen s13/group-members* The details panel's Members tab (the member list)
+screen s13/person-* A profile (panel, page and card)
+screen s24/*,s24-this-mac/* Every Settings pane
 screen c-settings-row-text/* Calls and Messages and Media status actions
-screen s25/ring-*,s25/row23-ben-ringing.*,replica/replica-invitation.* The call ringing
-screen s25/video-connected.*,s25/sharing-with-camera-minimum.*,s25/audio-connected.*,s25/row23-call-window.*,replica/replica-huddle-window.*,replica/replica-mini-window-connected.* The call window live
+screen s25/ring-*,s25/row23-ben-ringing.* The call ringing
+screen s25/video-connected.*,s25/sharing-with-camera-minimum.*,s25/audio-connected.*,s25/row23-call-window.* The call window live
 screen s25/ended.*,s25/ended-call-back.* The call window ended
-screen s25/row23-alice-call.*,replica/replica-mini-window.* The docked call bar in the main window
+screen s25/row23-alice-call.* The docked call bar in the main window
 screen s24-sheets/report-sending.*,s24-sheets/report-refused-reason-kept.*,s24-sheets/report-timed-out.*,s24-sheets/report-sent.*,s24-sheets/report-taken-back.*,s24-sheets/report-too-late.* A report after Report is pressed: sending, refused with the reason kept, still on its way past the limit, sent, taken back and too late
 screen s24-sheets/jump-to-date.*,s24-sheets/custom-range.* The date sheets: Jump to date with its month calendar, and Custom Range with From and To
 screen s24-sheets/policy-checking.*,s24-sheets/policy-offered.*,s24-sheets/policy-needs-member.*,s24-sheets/policy-unreachable.*,s24-sheets/policy-members-unread.*,s24-sheets/policy-not-offered.* Set Policy Server as its check answers: checking, the key offered, who must join, unreachable, members unread, none offered
-screen s15/*,s17/*,s17-replica/*,s18/*,s24-sheets/*,s22-dialogs/*,s8/delete-modal.* Each sheet
+screen s15/*,s17/*,s18/*,s24-sheets/*,s22-dialogs/*,s8/delete-modal.* Each sheet
 screen s16/directory-loading.* Browse Public Rooms while its first read is on its way, skeleton rows where the list will be
 screen s16/preview-join-joining.*,s16/preview-join-retrying.*,s16/preview-join-refused-limit.* A preview's Join in the window: held, retried, then refused for an account limit at the Join
 screen s30/*,s24-failures/*,s20/* Each alert and notice
@@ -92,8 +86,6 @@ screen s4/home*,s4/dms.*,s4/space.*,s3/rail-* The list pane and the rail
 screen s11/new-message-empty.*,s11/new-message-selected.*,s11/new-message-invalid.*,s11/new-message-suspended.* New Message's recipient and restriction states at the minimum window size
 screen s11/chip-remove-hover.*,s11/chip-remove-held.*,s11/chip-remove-release-away.*,s11/chip-remove-focus.* The attachment Remove action during hover, hold, release away and keyboard focus
 screen s11/* The message box
-screen replica/owner-01-dm-messages.*,replica/owner-02-dm-composer.* The owner's two Slack pictures side by side
-screen-light signin-replica/* Sign-in and first run beside Slack (light only, as Slack's captures)
 screen s22/* Standalone sign-in, registration and password reset
 screen s23/* First run and recovery setup
 screen s26/document-ready.*,s26/document-loading.*,s26/document-unavailable.*,s26/document-retried.* Quick Look follows the selected document through loading, failure and retry (3.26.2)

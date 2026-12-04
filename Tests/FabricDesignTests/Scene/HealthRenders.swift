@@ -178,11 +178,11 @@ struct HealthRenders {
         }
     }
 
-    /// The quit dialog [S30] in Slack's confirm anatomy (`states/046`) with one reason (its sentence, Slack's "Don't ask
+    /// The quit dialog [S30] in Slack's confirm anatomy with one reason (its sentence, Slack's "Don't ask
     /// again" checkbox, its fix, Cancel and Quit Anyway) and with two (a row per reason), each the dialog's own window
     /// rendered light and dark at the size it lays itself out at: no system alert view or app icon, the title in 22 pt
     /// Bold, the dialog's fill `cardBackground` (white in light, dark in dark), and Quit Anyway in Slack's red as the
-    /// default. One reason's render is written beside Slack's confirm dialog (`states/046`).
+    /// default.
     @Test func quitAlertRendersOneAndSeveralReasons() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "health")
@@ -206,11 +206,7 @@ struct HealthRenders {
                 window.contentView?.layoutSubtreeIfNeeded()
                 let size = DesignSize(width: Int(window.frame.width.rounded()), height: Int(window.frame.height.rounded()))
                 let key = try RenderKey(surface: "s30", state: state, appearance: appearance, size: size)
-                let output = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
-                outputs.append(output)
-                if state == "quit-one-reason", appearance == .light {
-                    _ = try CallReplica.sideBySide(output, reference: "states/046-confirm-delete-message-light.png")
-                }
+                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
             }
         }
 
@@ -228,27 +224,25 @@ struct HealthRenders {
         }
     }
 
-    /// The window's questions and messages [S30] as Slack's own confirm dialogs (`states/046`, `states/051`, `states/058`),
+    /// The window's questions and messages [S30] as Slack's own confirm dialogs,
     /// never the system's alert: Leave this room? (Cancel and Slack's green Leave), Remove this guest account? (its
     /// checkbox and line, Cancel and Slack's red Remove) and a message with one green OK, each the sheet's own window
     /// rendered light and dark at the size it lays itself out at. Every word
-    /// is drawn with ink in Lato, no run is in the system font, and no `NSAlert` view is drawn. Remove's render is written
-    /// beside Slack's archive confirm (`states/051`), the message's beside Slack's OK alert (`states/058`).
+    /// is drawn with ink in Lato, no run is in the system font, and no `NSAlert` view is drawn.
     @Test func promptSheetsRenderAsSlacksConfirmDialogs() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "health")
-        let cases: [(state: String, sheet: PromptSheet, reference: String?)] = [
-            ("prompt-leave", PromptSheet(question: PromptQuestion(title: AppCopy.leaveQuestion, detail: AppCopy.leaveDetail, confirm: AppCopy.leaveConfirm, cancel: AppCopy.cancel)), nil),
+        let cases: [(state: String, sheet: PromptSheet)] = [
+            ("prompt-leave", PromptSheet(question: PromptQuestion(title: AppCopy.leaveQuestion, detail: AppCopy.leaveDetail, confirm: AppCopy.leaveConfirm, cancel: AppCopy.cancel))),
             (
                 "prompt-remove-guest",
                 PromptSheet(
                     question: PromptQuestion(
                         title: AppCopy.removeGuestQuestion.message, detail: AppCopy.removeGuestQuestion.detail, confirm: AppCopy.removeGuestQuestion.confirmTitle,
                         cancel: AppCopy.cancel, destructive: true),
-                    option: PromptOption(title: AppCopy.leaveConversationsOption.title, line: AppCopy.leaveConversationsOption.line, isOn: true)),
-                "states/051-confirm-archive-channel-light.png"
+                    option: PromptOption(title: AppCopy.leaveConversationsOption.title, line: AppCopy.leaveConversationsOption.line, isOn: true))
             ),
-            ("prompt-inform", PromptSheet(message: "That link doesn't lead to anything Fabric can open.", ok: AppCopy.ok), "states/058-alert-limit-reached-ok-light.png"),
+            ("prompt-inform", PromptSheet(message: "That link doesn't lead to anything Fabric can open.", ok: AppCopy.ok)),
         ]
 
         // Act
@@ -265,11 +259,7 @@ struct HealthRenders {
                 window.contentView?.layoutSubtreeIfNeeded()
                 let size = DesignSize(width: Int(window.frame.width.rounded()), height: Int(window.frame.height.rounded()))
                 let key = try RenderKey(surface: "s30", state: entry.state, appearance: appearance, size: size)
-                let output = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
-                outputs.append(output)
-                if let reference = entry.reference, appearance == .light {
-                    _ = try CallReplica.sideBySide(output, reference: reference)
-                }
+                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
             }
         }
 

@@ -1,10 +1,13 @@
 import AppKit
+import FabricAPI
 import FabricAppRole
 import FabricCore
+import FabricJSON
 import FabricPresentation
 import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestServer
 import FabricUI
 import Foundation
 import Testing
@@ -36,7 +39,7 @@ struct AssembledWindowRenders {
 
         // Act
         let run = try await DesignScene.run(seeding: Self.parts, beforeLaunch: { scene in
-            ReplicaWorld.present([(CorpusPerson.alice.userID, "online")], on: scene.worlds.org.server)
+            Self.present([(CorpusPerson.alice.userID, "online")], on: scene.worlds.org.server)
         }) { scene, corpus in
             let session = corpus.session
             let manifest = corpus.manifest
@@ -79,6 +82,15 @@ struct AssembledWindowRenders {
             let problems = Self.problems(of: render)
             #expect(problems.isEmpty, "\(render.output.sidecar.render): \(problems)")
         }
+    }
+
+    /// Every `/sync` of `server` from now on reports each user's presence (`online`, `unavailable`), as a homeserver's
+    /// top-level `presence`.
+    static func present(_ users: [(String, String)], on server: MemoryHomeserver) {
+        let events: [JSONValue] = users.map { user, state in
+            ["type": "m.presence", "sender": .string(user), "content": ["presence": .string(state), "currently_active": .bool(state == "online"), "last_active_ago": 0]]
+        }
+        server.shape(RequestPattern(.get, pathPrefix: "/_matrix/client/v3/sync"), .setting(JSONPath(.key("presence")), ["events": .array(events)]))
     }
 
     /// Whether every loaded message row of `timeline` shows its text: a render taken before a row's lines arrive

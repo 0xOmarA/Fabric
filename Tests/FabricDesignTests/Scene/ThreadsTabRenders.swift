@@ -13,9 +13,8 @@ import Testing
 /// The conversation header's Threads tab in the production main window over the design corpus (DESIGN.md C54, the
 /// owner's report of 2026-11-17 that the tab did not look or work like Slack's Threads view): Design Review's thread,
 /// Ava's root with four replies, shows as one card holding the root and Priya's newest reply as the conversation's own
-/// rows with "Show 3 more replies" between them. Each appearance of
-/// set A renders beside its sidecar; the light one is also written side by side with Slack's Threads view
-/// (`threads/028`), and the audits of DESIGN.md 5.5 run over the renders.
+/// rows with "Show 3 more replies" between them. Each appearance of set A renders beside its sidecar, and the audits of
+/// DESIGN.md 5.5 run over the renders.
 @MainActor
 @Suite(.serialized, .scratchDirectory, .designTemplates([.seeded(ThreadsTabTemplate.recipe), .seeded(ThreadsTabTemplate.emptyRecipe)]))
 struct ThreadsTabRenders {
@@ -27,14 +26,10 @@ struct ThreadsTabRenders {
     static let newestReplyWords = "Late to this: +1 on the overflow menu."
     /// The link to the replies the card does not show.
     static let moreWords = "Show 3 more replies"
-    /// Slack's Threads view with one thread card, under `.build/design-refs/slack/` of the main checkout.
-    static let reference = "threads/028-threads-view-thread-card-light.png"
-    /// Slack's empty Threads list (Activity's Threads tab, dark), the empty state's reference.
-    static let emptyReference = "threads/040-activity-threads-tab-empty-dark.png"
 
     /// Each appearance of set A renders the window with the Threads tab chosen: one card, the root above "Show 3 more
     /// replies" above the newest reply, both drawn by `TimelineRowView`; the audits'
-    /// findings are written beside the renders and the light render beside Slack's.
+    /// findings are written beside the renders.
     @Test func threadsTabRendersOneCardPerThreadInLightAndDark() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "threads-tab")
@@ -63,12 +58,6 @@ struct ThreadsTabRenders {
         }
         let outputs = run.value
         _ = try DesignAudits.write(outputs, surface: "threads-tab", context: .other, into: folder)
-        let reference = DesignPaths.mainCheckout(of: DesignRepository.root).appending(path: ".build/design-refs/slack/\(Self.reference)")
-        let referenced = FileManager.default.fileExists(atPath: reference.path(percentEncoded: false))
-        if referenced, let light = outputs.first {
-            let sideBySide = light.png.deletingLastPathComponent().appending(path: "design-review-threads.side-by-side.png")
-            try SideBySide.write(reference: reference, render: light.png, to: sideBySide)
-        }
 
         // Assert
         #expect(outputs.count == RenderSet.a.appearances.count)
@@ -89,7 +78,7 @@ struct ThreadsTabRenders {
     }
 
     /// The owner's report of 2026-11-24: the card's reply field is rendered live, light and dark, after it was read at
-    /// rest. Its box keeps the resting field's top and sides, which stand at the avatars' edge (Slack's `threads/028`).
+    /// rest. Its box keeps the resting field's top and sides, which stand at the avatars' edge.
     @Test func threadsTabRendersTheCardsReplyBoxLive() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "threads-tab")
@@ -140,9 +129,8 @@ struct ThreadsTabRenders {
         return rest.convert(rest.bounds, to: tab.table)
     }
 
-    /// Glass Experiments has no thread: each appearance of set A renders the tab's empty state as Slack's `threads/040`
-    /// (C38's emoji state), 🧵 above the line, both centred in the tab; the dark render, as 040 is dark, is written
-    /// beside Slack's, and the audits of DESIGN.md 5.5 run over the renders.
+    /// Glass Experiments has no thread: each appearance of set A renders the tab's empty state as Slack's (C38's emoji
+    /// state), 🧵 above the line, both centred in the tab, and the audits of DESIGN.md 5.5 run over the renders.
     @Test func threadsTabEmptyStateRendersAsSlacksInLightAndDark() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "threads-tab-empty")
@@ -164,13 +152,6 @@ struct ThreadsTabRenders {
         }
         let outputs = run.value
         _ = try DesignAudits.write(outputs, surface: "threads-tab-empty", context: .other, into: folder)
-        let reference = DesignPaths.mainCheckout(of: DesignRepository.root).appending(path: ".build/design-refs/slack/\(Self.emptyReference)")
-        if FileManager.default.fileExists(atPath: reference.path(percentEncoded: false)),
-            let dark = outputs.first(where: { $0.png.lastPathComponent.contains(".dark.") })
-        {
-            let sideBySide = dark.png.deletingLastPathComponent().appending(path: "glass-experiments-threads-empty.side-by-side.png")
-            try SideBySide.write(reference: reference, render: dark.png, to: sideBySide)
-        }
 
         // Assert
         #expect(outputs.count == RenderSet.a.appearances.count)

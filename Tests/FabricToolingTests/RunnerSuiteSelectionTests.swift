@@ -521,13 +521,13 @@ enum SampleTests {
     static let designRender = TestID(
         module: "FabricDesignTests", suites: ["DesignSceneTests"],
         function: "renderOfTodaysWindowIsNotBlank()", file: "DesignSceneTests.swift")
-    /// W14.2's design critic test in FabricDesignTests, which only `design` runs.
-    static let designCritic = TestID(
-        module: "FabricDesignTests", suites: ["CriticPacketTests"],
-        function: "packetListsEveryRender()", file: "CriticPacketTests.swift")
+    /// The design audits' writing test in FabricDesignTests, which only `design` runs.
+    static let designAudits = TestID(
+        module: "FabricDesignTests", suites: ["DesignAuditsWriteTests"],
+        function: "designAuditsWriteEveryAuditsFindings()", file: "DesignAuditsWriteTests.swift")
 
     /// The design samples.
-    static let design = [designRender, designCritic]
+    static let design = [designRender, designAudits]
 
     /// GlassScreenCheck's light half on the probe shell, which only `platform --opt-in` runs: it captures the screen.
     static let glassScreenCheck = TestID(

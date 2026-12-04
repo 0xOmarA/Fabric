@@ -8,11 +8,10 @@ import Foundation
 import Testing
 
 /// The production main window over the design corpus, rendered with its sidecars, every sidecar and pixel audit of
-/// DESIGN.md 5.5 and the critic packet of the window surface (5.3 to 5.6): the harness proven end to end on the
-/// deterministic scene before the redrawn shell exists. The window predates revision 3, so its audits report findings;
-/// the test checks that every render shows what it is of (the shown room's rows, words, name and media, or with nothing
-/// selected the list alone), that every sidecar, findings file and packet is written, and that the packet names the
-/// window's mapped Slack captures where they are, never in the run.
+/// DESIGN.md 5.5: the harness proven end to end on the deterministic scene before the redrawn shell exists. The window
+/// predates revision 3, so its audits report findings; the test checks that every render shows what it is of (the shown
+/// room's rows, words, name and media, or with nothing selected the list alone), and that every sidecar and findings
+/// file is written.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MainWindowRenders {
@@ -39,14 +38,11 @@ struct MainWindowRenders {
     /// Each case renders in light and dark at 1440 x 900 (set A) through `DesignScene`, each PNG beside its sidecar; a
     /// conversation's renders have timeline rows, the room's own words among them, its name drawn and each medium it
     /// holds read by its own ID and answered 200; with nothing selected, the window has no timeline table and the list
-    /// pane shows its rows. The audits of its renders are written to `findings/s3-<state>.json`, and the critic packet
-    /// lists the renders and, first, the window's mapped captures in the mapping's order, none of them inside the run
-    /// (the builder refuses a library in the tracked tree).
+    /// pane shows its rows. The audits of its renders are written to `findings/s3-<state>.json`.
     @Test(arguments: MainWindowRenders.conversations)
-    func mainWindowRendersTheCorpusWithAuditsAndPacket(_ conversation: MainWindowConversation) async throws {
+    func mainWindowRendersTheCorpusWithAudits(_ conversation: MainWindowConversation) async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "main-window")
-        let references = ReferenceLibrary.open(ReferenceLibrary.defaultRoot(repository: DesignRepository.root, environment: ProcessInfo.processInfo.environment))
 
         // Act
         let run = try await DesignScene.run(seeding: conversation.parts) { scene, corpus in
@@ -60,12 +56,8 @@ struct MainWindowRenders {
                 let key = try RenderKey(surface: "s3", state: conversation.state, appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
-            let findings = try DesignAudits.write(outputs, surface: "s3-\(conversation.state)", context: .other, into: folder)
-            let packet = try CriticPacketBuilder.build(
-                CriticPacketRequest(
-                    surface: "s3", subjects: ["s3", "s4", "s7", "s8"], specSections: ["DESIGN.md 3.3", "DESIGN.md 3.4", "DESIGN.md 3.7", "DESIGN.md 3.8"],
-                    run: folder, references: references, repository: DesignRepository.root, findings: findings))
-            return MainWindowRun(outputs: outputs, packet: packet, manifest: manifest, mediaReads: scene.mediaReads(), interest: scene.mediaInterestReport())
+            _ = try DesignAudits.write(outputs, surface: "s3-\(conversation.state)", context: .other, into: folder)
+            return MainWindowRun(outputs: outputs, manifest: manifest, mediaReads: scene.mediaReads(), interest: scene.mediaInterestReport())
         }
 
         // Assert
@@ -78,10 +70,6 @@ struct MainWindowRenders {
             #expect(problems.isEmpty, "\(output.sidecar.render): \(problems); media interest \(run.value.interest)")
         }
         #expect(FileManager.default.fileExists(atPath: folder.url.appending(path: "findings/s3-\(conversation.state).json").path))
-        #expect(Set(run.value.packet.renders.map(\.png.lastPathComponent)).isSuperset(of: outputs.map(\.png.lastPathComponent)))
-        let window = ReferenceMapping.captures(for: "s3").map(\.id)
-        #expect(Array(run.value.packet.captures.map(\.id).prefix(window.count)) == window, "\(run.value.packet.captures.map(\.id))")
-        #expect(run.value.packet.capturePaths.allSatisfy { !DesignPaths.isInside($0, folder.url) })
     }
 }
 
@@ -129,8 +117,6 @@ enum MainWindowShows: Sendable {
 struct MainWindowRun {
     /// The renders.
     let outputs: [RenderOutput]
-    /// The window surface's critic packet.
-    let packet: CriticPacket
     /// What the corpus seeded.
     let manifest: CorpusManifest
     /// The media reads.

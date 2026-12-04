@@ -34,10 +34,10 @@ struct DesignRenderIndexTests {
         #"{"render":{"surface":"s4","state":"\#(state)","appearance":"\#(appearance)","contrast":"standard","size":{"width":\#(width),"height":\#(height)}}}"#
     }
 
-    /// Every suite on the review list is a suite of a design shard, every one of the six side-by-side replica suites is on
-    /// it, and the list names a screen for each surface of the owner's review (the main window at three sizes, thread,
-    /// search, details and members, profile, Settings, call window and docked bar, sheets and alerts, hover bar and
-    /// message menu, emoji picker, the narrowest list pane and long names).
+    /// Every suite on the review list is a suite of a design shard, and the list names a screen for each surface of the
+    /// owner's review (the main window at three sizes, thread, search, details and members, profile, Settings, call
+    /// window and docked bar, sheets and alerts, hover bar and message menu, emoji picker, the narrowest list pane and
+    /// long names).
     @Test func reviewListNamesShardedSuitesAndEveryReviewScreen() throws {
         // Arrange
         let text = try String(contentsOf: Tooling.script("design-review-renders.txt"), encoding: .utf8)
@@ -50,8 +50,6 @@ struct DesignRenderIndexTests {
 
         // Assert
         #expect(suites.allSatisfy(sharded.contains), "\(suites.filter { !sharded.contains($0) })")
-        let replicas = ["SlackReplicaRenders", "SettingsReplicaRenders", "PeopleReplicaRenders", "CallReplicaRenders", "SignInReplicaRenders", "FormsReplicaRenders"]
-        #expect(replicas.allSatisfy(suites.contains), "\(replicas.filter { !suites.contains($0) })")
         let wanted = [
             "smallest", "default", "large", "thread", "search", "details", "members", "profile", "Settings", "call window", "docked call bar", "sheet",
             "alert", "hover bar", "menu", "ringing", "emoji picker", "narrowest", "long names",
@@ -62,7 +60,7 @@ struct DesignRenderIndexTests {
     }
 
     /// The index lists each picture with its screen, its state, its size in points and pixels and its appearance (a
-    /// side-by-side taking its state's one appearance), and passes when every review screen has a light and a dark
+    /// picture without a sidecar taking its state's one appearance), and passes when every review screen has a light and a dark
     /// picture; with a screen's dark picture taken out, it fails and names that screen and the appearance it lacks.
     @Test func indexListsEachPictureAndFailsOnAScreenWithoutDark() async throws {
         // Arrange
@@ -70,7 +68,7 @@ struct DesignRenderIndexTests {
         try Self.picture(run.appending(path: "s4/narrowest.light.standard.760x480.png"), width: 1520, height: 960, sidecar: Self.key("narrowest", "light", 760, 480))
         try Self.picture(run.appending(path: "s4/narrowest.dark.standard.760x480.png"), width: 1520, height: 960, sidecar: Self.key("narrowest", "dark", 760, 480))
         try Self.picture(run.appending(path: "s4/other.light.standard.1440x900.png"), width: 2880, height: 1800, sidecar: Self.key("other", "light", 1440, 900))
-        try Self.picture(run.appending(path: "s4/other.side-by-side.png"), width: 4000, height: 1800)
+        try Self.picture(run.appending(path: "s4/other.png"), width: 4000, height: 1800)
         try Self.picture(run.appending(path: "s4/narrowest.mask.dark.png"), width: 1520, height: 2)
         let screens = run.deletingLastPathComponent().appending(path: "screens.txt")
         try Data("suite SidebarRenders\nscreen s4/narrowest.* The narrowest list pane\n".utf8).write(to: screens)
@@ -84,7 +82,7 @@ struct DesignRenderIndexTests {
         // Assert
         #expect(passed.status == 0, "\(passed.standardError)")
         #expect(index.contains("| [s4/narrowest.dark.standard.760x480.png](s4/narrowest.dark.standard.760x480.png) | The narrowest list pane | narrowest | render | 760 x 480 pt, 1520 x 960 px | dark |"), "\(index)")
-        #expect(index.contains("| [s4/other.side-by-side.png](s4/other.side-by-side.png) | s4 | other | side-by-side with Slack | 4000 x 1800 px | light |"), "\(index)")
+        #expect(index.contains("| [s4/other.png](s4/other.png) | s4 | other | render | 4000 x 1800 px | light |"), "\(index)")
         #expect(index.contains("None: every review screen has a picture in light and in dark."), "\(index)")
         #expect(index.contains("## Diagnostic images"))
         #expect(index.contains("| diagnostic | 1520 x 2 px | dark |"))

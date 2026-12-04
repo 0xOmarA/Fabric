@@ -19,10 +19,7 @@ import Testing
 /// `FormHosting.reauthentication`) in the production sheet window (`FormHosting.dialogWindow`). Each render is checked:
 /// 520 pt wide and exactly as tall as the page asks (a window that also counted its title bar would be 28 pt taller), the
 /// page's title, its sentence and the quiet Cancel at the foot drawn (read from the sidecar), Slack's 400 by 44 pt
-/// aubergine primary, and nothing glass. The light password stage and Sign In Again are also written beside Slack's
-/// sign-in page (`preferences/072`, a 1x capture cropped to the sheet's width around its 400 pt column and resampled to
-/// 2x, top-aligned), so a point measures the same on both sides; a Mac without the capture gets the renders alone
-/// (DESIGN.md 5.6). Slack has no dark capture of its sign-in page, so the dark renders stand alone.
+/// aubergine primary, and nothing glass.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct AuthenticationDialogRenders {
@@ -307,8 +304,8 @@ struct AuthenticationDialogRenders {
         #expect(RenderedText.buttons(titled: AuthCopy.continueInBrowserButton, in: retry.output.sidecar).count == 1)
     }
 
-    /// Renders `controller` in the sheet window the app begins (`FormHosting.dialogWindow`) in `appearance`, writes the
-    /// side-by-side of the light password stage and Sign In Again, and reads what the checks need.
+    /// Renders `controller` in the sheet window the app begins (`FormHosting.dialogWindow`) in `appearance` and reads
+    /// what the checks need.
     private static func render(
         _ controller: NSViewController, state: String, title: String, said: String, appearance: FabricTestHarness.DesignAppearance,
         into folder: RenderRunFolder
@@ -319,9 +316,6 @@ struct AuthenticationDialogRenders {
         pageView.layoutSubtreeIfNeeded()
         let key = try RenderKey(surface: "s22-dialogs", state: state, appearance: appearance)
         let output = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
-        if appearance == .light, state == "sign-in-again" {
-            try sideBySide(output, state: state)
-        }
         return DialogSheetRender(
             window: window, output: output, title: title, said: said, asked: controller.preferredContentSize, primary: pageView.trailingButton?.frame)
     }
@@ -352,16 +346,6 @@ struct AuthenticationDialogRenders {
         #expect(RenderedText.contains(SetupCopy.cancelButton, in: sidecar), "\(name) draws no Cancel")
         #expect(render.primary.map { $0.width == 400 && $0.height == 44 } == true, "\(name) primary: \(String(describing: render.primary))")
         #expect(GlassAudit.findings(in: sidecar).isEmpty, "\(name)")
-    }
-
-    /// Writes the side-by-side PNG of `output` beside Slack's sign-in page (`preferences/072`, 1x), cropped to the sheet's
-    /// 520 pt around its 400 pt column and resampled to 2x, when the capture is on this Mac.
-    private static func sideBySide(_ output: RenderOutput, state: String) throws {
-        let capture = DesignPaths.mainCheckout(of: DesignRepository.root).appending(path: ".build/design-refs/slack/preferences/072-sign-in-email-entry-light.jpg")
-        let target = output.png.deletingLastPathComponent().appending(path: "\(state).light.side-by-side.png")
-        if FileManager.default.fileExists(atPath: capture.path(percentEncoded: false)) {
-            try CroppedSideBySide.write(reference: capture, crop: CGRect(x: 153, y: 0, width: 520, height: 586), scale: 2, render: output.png, to: target)
-        }
     }
 
     /// Two terms policies, a privacy policy and terms of service, in English.

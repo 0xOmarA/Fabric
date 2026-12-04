@@ -98,9 +98,6 @@ enum DesignTemplateRecipe: Sendable, Hashable, CustomStringConvertible {
     /// `catchUpCount` messages into Status Feed, the world holding her syncs (`DesignCorpus.holdCatchUp()`), so each clone
     /// launches into the catch-up.
     case catchUp
-    /// A replica scene's account: Noor's account renamed `ownName` and signed in through the window's form, sharing keys
-    /// with people without cross-signing, nothing else (`ReplicaWorld.signIn()`).
-    case replica(String)
 
     /// The recipe's name in the template's data root.
     var name: String {
@@ -112,7 +109,6 @@ enum DesignTemplateRecipe: Sendable, Hashable, CustomStringConvertible {
         case .unverifiedMac: "unverified-mac"
         case .largeAccount: "large-account"
         case .catchUp: "catch-up"
-        case .replica(let name): "replica-\(name)"
         }
     }
 
@@ -188,10 +184,6 @@ enum DesignTemplateRecipe: Sendable, Hashable, CustomStringConvertible {
             _ = try await corpus.seed(parts: [.row(.health)], entering: false, skipping: [.catchUp])
             try await corpus.holdCatchUp()
             return (corpus.snapshot(), nil)
-        case .replica(let name):
-            let world = ReplicaWorld(scene: scene, ownName: name)
-            try await world.signIn()
-            return (try world.corpusSnapshot(), nil)
         case .largeAccount:
             let account = try await DesignCorpus.makeLargeAccount(in: scene)
             let image = try TestScratch.processFolder().appending(path: "design-templates/large-account-skeleton", directoryHint: .isDirectory)

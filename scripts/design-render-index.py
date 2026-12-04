@@ -7,9 +7,8 @@ Usage: design-render-index.py RUN_FOLDER [--screens FILE]
 The first form writes RUN_FOLDER/index.md: one line per PNG under the folder, with its screen, its state, its size in
 points and pixels, and its appearance, the review screens first in the order FILE lists them
 (scripts/design-review-renders.txt by default), then every other render. Each render's size and appearance come from
-its sidecar (`<state>.<appearance>.<contrast>.<size>[.<variant>].json` beside it); a side-by-side PNG (`.side-by-side.`)
-or a cropped capture (`.reference.`) has no sidecar and takes its appearance from its name or from the one appearance its
-state was rendered in. It exits 1, naming them, when a review screen has no picture in light or none in dark (a
+its sidecar (`<state>.<appearance>.<contrast>.<size>[.<variant>].json` beside it); a PNG without a sidecar takes its
+appearance from its name or from the one appearance its state was rendered in. It exits 1, naming them, when a review screen has no picture in light or none in dark (a
 `screen-light` screen: none in light), and 2 on a usage error.
 
 The second form prints the name of the folder for the repository's commit: its short hash, with `-modified` when the
@@ -37,7 +36,7 @@ def run_name(repository):
 
 def read_screens(path):
     """The review screens of `path`: (description, [glob, ...], appearances) for each `screen <glob>[,<glob>...]
-    <description>` line (light and dark) and each `screen-light` line (light only: Slack's captures of it are light)."""
+    <description>` line (light and dark) and each `screen-light` line (light only)."""
     screens = []
     with open(path, encoding="utf-8") as lines:
         for number, line in enumerate(lines, 1):
@@ -86,10 +85,6 @@ def describe(folder, relative):
             return entry
         except (OSError, ValueError, AttributeError):
             pass
-    for marker, kind in ((".side-by-side", "side-by-side with Slack"), (".reference", "Slack capture, cropped")):
-        if marker in name:
-            entry["kind"] = kind
-            entry["state"] = name.split(marker)[0]
     parts = name.split(".")
     for appearance in ("light", "dark"):
         if appearance in parts:
@@ -125,7 +120,7 @@ def main(arguments):
                 pictures.append(os.path.relpath(os.path.join(root, name), folder))
     entries = [describe(folder, relative) for relative in sorted(pictures)]
 
-    # A side-by-side or crop with no appearance in its name takes the one appearance its state's renders have.
+    # A picture with no appearance in its name takes the one appearance its state's renders have.
     by_state = {}
     for entry in entries:
         if entry["kind"] == "render" and entry.get("appearance"):
@@ -133,7 +128,7 @@ def main(arguments):
     for entry in entries:
         if not entry.get("appearance"):
             known = by_state.get((os.path.dirname(entry["path"]), entry["state"]), set())
-            entry["appearance"] = next(iter(known)) if len(known) == 1 else "the capture's"
+            entry["appearance"] = next(iter(known)) if len(known) == 1 else "unknown"
 
     for entry in entries:
         entry["screen"] = None

@@ -15,16 +15,13 @@
 # The review screens are the `screen` lines of scripts/design-review-renders.txt: the main window at the smallest, the
 # default and a large size, a thread, search, the details panel and its tabs, a profile, Settings, the call window and
 # the docked bar, the sheets and alerts, the hover bar and a message's menu, the emoji picker, the narrowest list pane
-# and long names, each beside Slack where a side-by-side replica exists. The run takes the shards of
-# scripts/design-shards.txt that hold those suites (`scripts/test.sh design --shard ...`), so their test processes run
-# side by side. The renders come from `scripts/test.sh design`, so they run like every other design test: in process,
+# and long names. The run takes the shards of scripts/design-shards.txt that hold those suites
+# (`scripts/test.sh design --shard ...`), so their test processes run side by side. The renders come from `scripts/test.sh design`, so they run like every other design test: in process,
 # over the corpus's MemoryHomeserver worlds and in-process peers on one manual clock (no tuwunel, nio or other
 # process), offscreen, never showing a window, reading the screen or asking for a permission.
 # FABRIC_DESIGN_RENDERS tells the render tests to write into the run folder instead of their scratch folders (which the
 # run deletes at its end): `<run>/<surface>/<state>.<appearance>.<contrast>.<size>[.<variant>].png` with its sidecar
-# JSON beside it, each replica's `<state>[.<appearance>].side-by-side.png`, and `<run>/critic/<surface>/packet.json`
-# for each surface. Packets name the reference captures where they are (outside the repository) and never copy one
-# (DESIGN.md 5.6). Then scripts/design-render-index.py writes `<run>/index.md` (each picture, its screen, its size and
+# JSON beside it. Then scripts/design-render-index.py writes `<run>/index.md` (each picture, its screen, its size and
 # its appearance) and fails the run, naming it, when a review screen has no picture in light or in dark.
 # `scripts/test.sh design --keep-renders` keeps the renders of a whole design run the same way.
 set -uo pipefail

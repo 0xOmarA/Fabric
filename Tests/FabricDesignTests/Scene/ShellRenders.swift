@@ -11,8 +11,8 @@ import Testing
 
 /// The revision 3 shell (DESIGN.md 3.3, C30, C31, C35) rendered over the design corpus through `DesignScene`: the
 /// window with nothing selected, with design-review shown at set B's window sizes, with the right card open, with the
-/// list pane collapsed and in Increase Contrast, each in light and dark, with the shell's audits and critic packet (right
-/// to left is `ShellRightToLeftRenders`', in a process of its own).
+/// list pane collapsed and in Increase Contrast, each in light and dark, with the shell's audits (right to left is
+/// `ShellRightToLeftRenders`', in a process of its own).
 /// Each render draws the field, the rail, the list pane and the conversation card; a shown conversation draws its
 /// header.
 @MainActor
@@ -95,15 +95,13 @@ struct ShellRenders {
 
     /// design-review shown at every set B window size, light and dark, then with the right card opened on the room's
     /// threads at 1440 x 900 and at 1099 x 800 (opened at that size, so it collapses the list pane), with the list pane
-    /// collapsed, and in Increase Contrast; every render draws the shell's regions and the conversation header, and the
-    /// critic packet lists them. Set C's renders inject Increase Contrast into Fabric's drawing (5.3): their sidecars
+    /// collapsed, and in Increase Contrast; every render draws the shell's regions and the conversation header. Set C's renders inject Increase Contrast into Fabric's drawing (5.3): their sidecars
     /// record it, and the conversation card carries its 1 pt `cardEdge` in light and dark (2.9.6,
     /// `cardsCarryTheirSeparation`), which a render that only names the high-contrast appearance never draws offscreen.
     /// In every render the header and the rail draw at the render's contrast (`expectShellFollowsTheContrast`).
     @Test func shellRendersTheConversationAcrossTheMatrix() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "shell")
-        let references = ReferenceLibrary.open(ReferenceLibrary.defaultRoot(repository: DesignRepository.root, environment: ProcessInfo.processInfo.environment))
 
         // Act
         let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
@@ -148,22 +146,17 @@ struct ShellRenders {
                 let key = try RenderKey(surface: "s3", state: "shell-list-collapsed", appearance: appearance)
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
-            let findings = try DesignAudits.write(outputs, surface: "s3-shell", context: .other, into: folder)
-            let packet = try CriticPacketBuilder.build(
-                CriticPacketRequest(
-                    surface: "s3", subjects: ["s3", "s7"], specSections: ["DESIGN.md 3.3", "DESIGN.md C30", "DESIGN.md C31", "DESIGN.md C35"], run: folder,
-                    references: references, repository: DesignRepository.root, findings: findings))
-            return ShellRun(outputs: outputs, packet: packet)
+            _ = try DesignAudits.write(outputs, surface: "s3-shell", context: .other, into: folder)
+            return outputs
         }
 
         // Assert
-        let outputs = run.value.outputs
+        let outputs = run.value
         #expect(outputs.count == DesignSize.setB.count * 2 + 2 + 4 + 2)
         for output in outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
             #expect(Self.regions(of: output.sidecar).isSuperset(of: [.field, .rail, .listPane, .card, .conversationHeader]), "\(output.sidecar.render)")
         }
-        #expect(Set(run.value.packet.renders.map(\.png.lastPathComponent)).isSuperset(of: outputs.map(\.png.lastPathComponent)))
         let increased = outputs.filter { $0.sidecar.render.contrast == .high }
         #expect(increased.map(\.sidecar.render.appearance).sorted { $0.rawValue < $1.rawValue } == [.dark, .light])
         for output in increased {
@@ -269,12 +262,4 @@ struct ShellRenders {
     static func headerHidden(in sidecar: RenderSidecar) -> Bool {
         sidecar.views.filter { $0.region == .conversationHeader }.allSatisfy { $0.visibility != .shown }
     }
-}
-
-/// What the conversation's run produced.
-struct ShellRun {
-    /// The renders.
-    let outputs: [RenderOutput]
-    /// The shell's critic packet.
-    let packet: CriticPacket
 }

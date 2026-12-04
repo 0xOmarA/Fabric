@@ -81,11 +81,10 @@ struct CallWindowRenders {
 
     /// Each call window state renders in light and dark: the window is dark in both (the stage reads near-black at its
     /// centre in the light render too), the video window's controls sit in `call-controls`, the audio window's in
-    /// `call-audio-controls` and the ended window's in `call-ended-actions`, and the critic packet lists every render.
+    /// `call-audio-controls` and the ended window's in `call-ended-actions`.
     @Test func callWindowRendersEachStateInLightAndDark() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "calls")
-        let references = ReferenceLibrary.open(ReferenceLibrary.defaultRoot(repository: DesignRepository.root, environment: ProcessInfo.processInfo.environment))
         var outputs: [RenderOutput] = []
 
         // Act
@@ -102,11 +101,7 @@ struct CallWindowRenders {
                 outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
             }
         }
-        let findings = try DesignAudits.write(outputs, surface: "s25-call-window", context: .other, into: folder)
-        let packet = try CriticPacketBuilder.build(
-            CriticPacketRequest(
-                surface: "s25", subjects: ["s25"], specSections: ["DESIGN.md 3.25"], run: folder, references: references, repository: DesignRepository.root,
-                findings: findings))
+        _ = try DesignAudits.write(outputs, surface: "s25-call-window", context: .other, into: folder)
 
         // Assert
         #expect(outputs.count == Self.states.count * 2)
@@ -123,7 +118,6 @@ struct CallWindowRenders {
             let corner = output.pixels.colour(x: 4 * output.pixels.scale, y: output.pixels.height / 2)
             #expect(!dark || corner.map { max($0.red, $0.green, $0.blue) < 0.3 } == true, "\(output.sidecar.render) is not dark at its leading edge: \(String(describing: corner))")
         }
-        #expect(Set(packet.renders.map(\.png.lastPathComponent)).isSuperset(of: outputs.map(\.png.lastPathComponent)))
     }
 
     /// The ring mirror renders over a list pane's foot in light and dark for a video call, a call placed by sharing, a

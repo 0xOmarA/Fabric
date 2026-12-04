@@ -1,7 +1,7 @@
 package import FabricJSON
 
 /// One thing an audit of DESIGN.md 5.5 found wrong in a render: which audit, which render and view, and what is wrong
-/// in data, so a test asserts the exact finding and the critic packet lists it.
+/// in data, so a test asserts the exact finding and the run's audit report lists it.
 package struct DesignFinding: Sendable, Equatable, CustomStringConvertible {
     /// The audit that found it.
     package let audit: DesignAuditName
@@ -225,7 +225,7 @@ package enum FeaturePlace: String, Sendable, Equatable {
     case menuItem = "menu item"
 }
 
-/// Findings in JSON, as the critic packet and the run's audit report list them.
+/// Findings in JSON, as the run's audit report lists them.
 extension DesignFinding: JSONEncodable {
     /// Writes the finding.
     package func jsonValue() -> JSONValue {

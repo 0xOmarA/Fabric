@@ -19,10 +19,8 @@ import Testing
 struct CallCorpusRenders {
     /// Alice's call window, then the main window with the docked bar, the live call row and the mirror, in light and dark: the
     /// call window reads Alice's name and her call's controls in `call-controls` or `call-audio-controls`, the docked bar
-    /// spans the window's foot in `call-capsule`, the mirror 8 pt after the rail in `ring-mirror`. The
-    /// main window renders are written beside Slack's main window while a huddle's window is hidden, with its docked bar
-    /// and green header button (`huddles/038`, light; `huddles/032`, dark). Then Ben's conversation while his call rings,
-    /// light and dark, with the header's Join pill, Slack's mint ringing state, written beside `huddles/039`.
+    /// spans the window's foot in `call-capsule`, the mirror 8 pt after the rail in `ring-mirror`. Then Ben's
+    /// conversation while his call rings, light and dark, with the header's Join pill, Slack's mint ringing state.
     @Test func rowTwentyThreeRendersTheCallSurfacesOverAlicesCall() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "calls")
@@ -59,12 +57,6 @@ struct CallCorpusRenders {
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
             _ = try DesignAudits.write(outputs, surface: "s25-row23", context: .other, into: folder)
-            for output in outputs.suffix(2) {
-                let light = output.sidecar.render.appearance == .light
-                try CallReplica.sideBySide(
-                    output,
-                    reference: light ? "huddles/038-docked-bar-main-window-joined-header-active-light.png" : "huddles/032-mini-window-floating-with-docked-bar-dark.png")
-            }
             await scene.show(ben, in: session)
             try await scene.settle("Ben's header offers Join") {
                 scene.composition.window?.header.content?.call == .join(JoinItem(purpose: .answer, enablement: .enabled))
@@ -72,11 +64,7 @@ struct CallCorpusRenders {
             for appearance in RenderSet.a.appearances {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s25", state: "row23-ben-ringing", appearance: appearance)
-                let output = try await scene.render(RenderRequest(key: key), into: folder)
-                if appearance == .light {
-                    try CallReplica.sideBySide(output, reference: "huddles/039-channel-timeline-huddle-live-join-button-not-joined-light.png")
-                }
-                ringing.append(output)
+                ringing.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
             return (outputs + ringing, placed)
         }
