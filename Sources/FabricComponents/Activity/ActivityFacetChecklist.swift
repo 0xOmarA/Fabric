@@ -117,7 +117,7 @@ package final class ActivityFacetChecklist: NSView {
         var checkAction: () -> Void = {}
         var disclosureAction: () -> Void = {}
         private let check = FacetButton(frame: .zero)
-        private let disclosure = ActivityIconButton(frame: .zero)
+        private let disclosure = ActionButtonView(frame: .zero)
         private var indentation: CGFloat = 0
         private var rowHeight: CGFloat = 26
 

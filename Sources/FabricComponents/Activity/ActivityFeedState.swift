@@ -185,11 +185,14 @@ package struct ActivityFeedStyle {
     package var messageFont: NSFont?
     package var timeFont: NSFont?
     package var tabUnderline: NSColor?
+    /// The header's, toolbar's and rows' icon buttons.
+    package var icon: IconButtonColours
 
     package init(
         surface: NSColor, ink: NSColor, metadata: NSColor, border: NSColor, accent: NSColor,
         selection: NSColor, hover: NSColor, baseFont: NSFont, headingFont: NSFont, scale: CGFloat = 1,
-        senderFont: NSFont? = nil, messageFont: NSFont? = nil, timeFont: NSFont? = nil, tabUnderline: NSColor? = nil
+        senderFont: NSFont? = nil, messageFont: NSFont? = nil, timeFont: NSFont? = nil, tabUnderline: NSColor? = nil,
+        icon: IconButtonColours = IconButtonColours(ink: .controlTextColor)
     ) {
         self.surface = surface
         self.ink = ink
@@ -205,6 +208,7 @@ package struct ActivityFeedStyle {
         self.messageFont = messageFont
         self.timeFont = timeFont
         self.tabUnderline = tabUnderline
+        self.icon = icon
     }
 
     /// The default dynamic AppKit colours follow the window appearance.

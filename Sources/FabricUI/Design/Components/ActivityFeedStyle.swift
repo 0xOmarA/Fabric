@@ -23,7 +23,31 @@ extension ActivityFeedStyle {
             senderFont: scaled(.senderName),
             messageFont: scaled(.messageBody),
             timeFont: scaled(.messageTime),
-            tabUnderline: FabricColor.color(ThemeColourRole.tabUnderline))
+            tabUnderline: FabricColor.color(ThemeColourRole.tabUnderline),
+            icon: iconColours(contrast: contrast))
+    }
+
+    /// The feed's icon buttons: in dark Slack's #B9BABD glyph, #F8F8F8 on its #E8E8E8 wash while hovered; in light the
+    /// native control glyph with no plate, as the feed's light look has always had.
+    private static func iconColours(contrast: ContrastSetting) -> IconButtonColours {
+        IconButtonColours(
+            ink: inDark(.iconButtonGlyph, light: .controlTextColor, contrast: contrast),
+            hoverInk: inDark(.iconButtonGlyphHover, light: .controlTextColor, contrast: contrast),
+            hover: inDark(.iconButtonHover, light: .clear, contrast: contrast),
+            pressed: inDark(.glassFill, light: .clear, contrast: contrast))
+    }
+
+    /// `role` where the drawing appearance is dark, `light` (a native colour, resolved in that appearance) elsewhere.
+    private static func inDark(_ role: ColourRole, light: NSColor, contrast: ContrastSetting) -> NSColor {
+        NSColor(name: nil) { native in
+            let appearance = DesignAppearance(native, contrast: contrast)
+            guard !appearance.isDark else {
+                return FabricColor.resolved(role, in: appearance).color
+            }
+            var resolved = light
+            native.performAsCurrentDrawingAppearance { resolved = light.usingColorSpace(.sRGB) ?? light }
+            return resolved
+        }
     }
 }
 

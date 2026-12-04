@@ -17,19 +17,19 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     package var surfaceFill: NSColor { style.surface }
 
     private let heading = NSTextField(labelWithString: "Activity")
-    private let settings = ActivityIconButton(frame: .zero)
-    private let addView = ActivityIconButton(frame: .zero)
-    private let viewOverflow = NSButton(title: "", target: nil, action: nil)
+    private let settings = ActivityFeedPane.iconButton()
+    private let addView = ActivityFeedPane.iconButton()
+    private let viewOverflow = ActivityFeedPane.iconButton()
     private let tabs: TabStripView
     private let rule = NSBox()
     private let pageCheck = NSButton(title: "Select page", target: nil, action: nil)
     private let unread = NSButton(checkboxWithTitle: "Unreads", target: nil, action: nil)
     private let filters = ActivityFilterTrigger(frame: .zero)
-    private let search = NSButton(title: "", target: nil, action: nil)
+    private let search = ActivityFeedPane.iconButton()
     private let reset = NSButton(title: "Reset", target: nil, action: nil)
     private let density = SegmentedControlView()
-    private let sort = NSButton(title: "", target: nil, action: nil)
-    private let overflow = NSButton(title: "", target: nil, action: nil)
+    private let sort = ActivityFeedPane.iconButton()
+    private let overflow = ActivityFeedPane.iconButton()
     private let scope = NSTextField(labelWithString: "")
     private let bulk = ActivityBulkSelectionBar(frame: .zero)
     private let expand = NSButton(title: "", target: nil, action: nil)
@@ -51,10 +51,17 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     private weak var hostingWindow: NSWindow?
     private var scrollObservation: NotificationObservation?
     private var actions: [NSView] { [pageCheck, unread, filters, search, reset, sort, density, scope, overflow] }
+    private var iconButtons: [IconButtonView] { [settings, addView, viewOverflow, search, sort, overflow, bulk.cancel] }
+    /// Gives each icon button, the rows' too, the host's pointer hover and pointing hand.
+    private let installIconButton: (IconButtonView) -> Void
 
-    package init(style: ActivityFeedStyle = .system, labels: ActivityFeedLabels = .init()) {
+    /// A feed in `style` with `labels`; `installIconButton` gives every icon button the host's hover by pointer reach.
+    package init(
+        style: ActivityFeedStyle = .system, labels: ActivityFeedLabels = .init(), installIconButton: @escaping (IconButtonView) -> Void = { _ in }
+    ) {
         self.labels = labels
         self.style = style
+        self.installIconButton = installIconButton
         tabs = TabStripView(
             style: TabStripStyle(font: style.font(13, emphasized: true), spacing: 18, underlineGap: 6, underlineHeight: 2, underlineRadius: 1)
         ) { _ in TabStripColours(rest: style.metadata, selected: style.ink, underline: style.tabUnderline ?? style.accent) }
@@ -67,6 +74,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         for view in [heading, settings, tabs, addView, viewOverflow, rule, bulk, expand, query, scroll, emptyState, notice, olderMentions] + actions {
             addSubview(view)
         }
+        iconButtons.forEach(installIconButton)
         updateStyle(style)
     }
 
@@ -298,6 +306,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         filters.show(count: state.activeFilterCount, label: filterTitle, style: style)
         sort.toolTip = sortTitle
         sort.setAccessibilityLabel(sortTitle)
+        sort.cell?.setAccessibilityLabel(sortTitle)
         scope.stringValue = state.scope ?? ""
         density.show([StripItem(id: "detailed", title: labels.detailed), StripItem(id: "dense", title: labels.dense)],
                      selected: state.density == .detailed ? "detailed" : "dense") { [weak self] id in
@@ -316,8 +325,11 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         layer?.backgroundColor = style.surface.cgColor
         heading.font = style.headingFont
         heading.textColor = style.ink
-        for control: NSControl in [pageCheck, unread, filters, search, sort, reset, density, expand] {
+        for control: NSControl in [pageCheck, unread, filters, reset, density, expand] {
             control.font = style.font(13)
+        }
+        for button in iconButtons {
+            button.colours = style.icon
         }
         emptyHeading.font = style.font(17, emphasized: true)
         emptyHeading.textColor = style.ink
@@ -372,7 +384,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         if index == state.rows.count && state.hasHistoryFooter { return historyFooter }
         let identifier = NSUserInterfaceItemIdentifier("activity-row")
         let cell = (tableView.makeView(withIdentifier: identifier, owner: self) as? ActivityNotificationRowView)
-            ?? ActivityNotificationRowView(style: style)
+            ?? ActivityNotificationRowView(style: style, installIconButton: installIconButton)
         cell.identifier = identifier
         configure(cell, index: index)
         return cell
@@ -650,21 +662,18 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         button.action = action
     }
 
-    private func icon(_ button: NSButton, _ symbol: String, _ title: String, _ action: Selector) {
+    private func icon(_ button: IconButtonView, _ symbol: String, _ title: String, _ action: Selector) {
         button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-        button.imagePosition = .imageOnly
-        button.isBordered = false
         button.setAccessibilityLabel(title)
+        button.cell?.setAccessibilityLabel(title)
         button.toolTip = title
         bind(button, action)
     }
-}
 
-/// VoiceOver reaches the same icon action as a pointer click.
-final class ActivityIconButton: ActionButtonView {
-    /// The button reports whether its target handled the action.
-    override func accessibilityPerformPress() -> Bool {
-        isEnabled && sendAction(action, to: target)
+    /// One of the header's or toolbar's icon buttons (Slack's 28 pt `c-icon_button` with 8 pt corners); its glyph and
+    /// action come with `icon(_:_:_:_:)`, its colours with the style.
+    private static func iconButton() -> IconButtonView {
+        IconButtonView(image: nil, label: "", shape: .header, colours: ActivityFeedStyle.system.icon)
     }
 }
 

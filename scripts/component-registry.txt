@@ -11,7 +11,7 @@
 # component, a part, or a surface, never legacy. The cleanup classifies the legacy types, merges the duplicates into
 # kit types, and lowers the cap below as it goes. The cap never goes up.
 #
-# legacy-cap: 820
+# legacy-cap: 819
 
 # Sources/FabricAppRole/Window
 ActivityFiltersController legacy
@@ -48,7 +48,6 @@ ActivityFeedTable legacy
 ActivityFilterLabel legacy
 ActivityFilterTrigger legacy
 ActivityHistoryFooter legacy
-ActivityIconButton legacy
 ActivityNotificationRowView legacy
 Choice legacy
 FacetButton legacy

@@ -14,7 +14,7 @@ internal import FabricWork
 final class ActivityInboxController: NSViewController {
     private weak var session: AccountSession?
     private let inbox: ActivityInbox
-    private let feed = ActivityFeedPane(labels: .localized)
+    private let feed = ActivityFeedPane(labels: .localized) { $0.attachPointer() }
     private let timeSource: TimeSource
     private let tasks: ModelTasks
     private var selected = "all"

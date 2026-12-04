@@ -11,9 +11,9 @@ package final class ActivityNotificationRowView: NSTableCellView {
     private let timestamp = NSTextField(labelWithString: "")
     private let stateLabel = NSTextField(labelWithString: "")
     private let checkbox = NotificationCheckbox(checkboxWithTitle: "", target: nil, action: nil)
-    private let mark = NSButton(title: "", target: nil, action: nil)
-    private let clear = NSButton(title: "", target: nil, action: nil)
-    private let more = NSButton(title: "", target: nil, action: nil)
+    private let mark = ActivityNotificationRowView.actionButton()
+    private let clear = ActivityNotificationRowView.actionButton()
+    private let more = ActivityNotificationRowView.actionButton()
     private var row: ActivityFeedRow?
     private var density: ActivityFeedDensity = .detailed
     private var isCleared = false
@@ -23,7 +23,8 @@ package final class ActivityNotificationRowView: NSTableCellView {
     private var onAction: ((ActivityFeedAction) -> Void)?
     private var style: ActivityFeedStyle
 
-    package init(style: ActivityFeedStyle = .system) {
+    /// A row in `style`; `installIconButton` gives its actions the host's hover by pointer reach.
+    package init(style: ActivityFeedStyle = .system, installIconButton: (IconButtonView) -> Void = { _ in }) {
         self.style = style
         super.init(frame: .zero)
         avatar.imageScaling = .scaleProportionallyUpOrDown
@@ -50,6 +51,10 @@ package final class ActivityNotificationRowView: NSTableCellView {
         }
         checkbox.setAccessibilityLabel("Select notification")
         Self.icon(more, symbol: "ellipsis", label: "More actions")
+        for button in [mark, clear, more] {
+            installIconButton(button)
+            button.colours = style.icon
+        }
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .inVisibleRect, .activeInKeyWindow], owner: self))
@@ -68,6 +73,8 @@ package final class ActivityNotificationRowView: NSTableCellView {
 
     private static let denseInlineWidth: CGFloat = 560
     private static let actionWidth: CGFloat = 24
+    /// A row action's plate: the row's 24 pt slot with the 4 pt corners of Slack's small icon buttons.
+    private static let actionShape = IconButtonShape(side: actionWidth, radius: 4)
     private static let reasonWidth: CGFloat = 16
 
     private static func hasInlineTime(width: CGFloat, scale: CGFloat) -> Bool {
@@ -122,6 +129,9 @@ package final class ActivityNotificationRowView: NSTableCellView {
         self.row = row
         self.density = density
         self.style = style
+        for button in [mark, clear, more] {
+            button.colours = style.icon
+        }
         isCleared = cleared
         isSelecting = selecting
         keyboardFocused = focused
@@ -189,12 +199,16 @@ package final class ActivityNotificationRowView: NSTableCellView {
             selection: style.selection, focus: .keyboardFocusIndicatorColor, unread: style.accent)
     }
 
-    private static func icon(_ button: NSButton, symbol: String, label: String) {
-        button.isBordered = false
-        button.imagePosition = .imageOnly
+    private static func icon(_ button: IconButtonView, symbol: String, label: String) {
         button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         button.toolTip = label
         button.setAccessibilityLabel(label)
+        button.cell?.setAccessibilityLabel(label)
+    }
+
+    /// One of the row's actions; its glyph and name come with `icon(_:symbol:label:)`, its colours with the style.
+    private static func actionButton() -> IconButtonView {
+        IconButtonView(image: nil, label: "", shape: actionShape, colours: ActivityFeedStyle.system.icon)
     }
 
     private func initialsOf(_ name: String) -> String {

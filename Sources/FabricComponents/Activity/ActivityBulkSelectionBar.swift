@@ -6,18 +6,16 @@ package final class ActivityBulkSelectionBar: NSView {
     private let count = NSTextField(labelWithString: "")
     private let read = NSButton(title: "Mark as Read", target: nil, action: nil)
     private let clear = NSButton(title: "Clear", target: nil, action: nil)
-    private let cancel = NSButton(title: "", target: nil, action: nil)
+    /// Deselect All, an icon button the feed gives its hover.
+    package let cancel = IconButtonView(
+        image: NSImage(systemSymbolName: "xmark", accessibilityDescription: nil), label: "Deselect all", shape: .header,
+        colours: ActivityFeedStyle.system.icon)
     private var onAction: ((ActivityFeedAction) -> Void)?
 
     package override init(frame: CGRect) {
         super.init(frame: frame)
         check.allowsMixedState = true
         check.setAccessibilityLabel("Select this page")
-        cancel.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: nil)
-        cancel.imagePosition = .imageOnly
-        cancel.isBordered = false
-        cancel.setAccessibilityLabel("Deselect all")
-        cancel.toolTip = "Deselect all"
         count.setAccessibilityRole(.staticText)
         count.lineBreakMode = .byTruncatingTail
         put([check, count, read, clear, cancel])
@@ -39,7 +37,9 @@ package final class ActivityBulkSelectionBar: NSView {
         count.stringValue = labels.selected(state.checkedCount)
         read.title = labels.markRead
         cancel.setAccessibilityLabel(labels.deselect)
+        cancel.cell?.setAccessibilityLabel(labels.deselect)
         cancel.toolTip = labels.deselect
+        cancel.colours = style.icon
         check.state = state.pageCheck
         read.isEnabled = state.canMarkRead && !state.isLoading
         clear.isEnabled = !state.isLoading
@@ -58,6 +58,8 @@ package final class ActivityBulkSelectionBar: NSView {
             stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            cancel.widthAnchor.constraint(equalToConstant: cancel.shape.side),
+            cancel.heightAnchor.constraint(equalToConstant: cancel.shape.side),
         ])
     }
 
