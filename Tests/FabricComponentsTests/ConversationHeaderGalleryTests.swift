@@ -36,9 +36,10 @@ struct ConversationHeaderGalleryTests {
         countArea.addSubview(label)
         box.contentView = countArea
         box.showHover(true)
-        let glyph = HeaderGlyphControl(hoverColour: { _ in .quaternaryLabelColor })
-        glyph.image = NSImage(systemSymbolName: "bell", accessibilityDescription: "Notifications")
-        glyph.showHover(true)
+        let glyph = IconButtonView(
+            image: NSImage(systemSymbolName: "bell", accessibilityDescription: "Notifications"), label: "Notifications", shape: .header,
+            colours: IconButtonColours(ink: .labelColor, hover: .quaternaryLabelColor))
+        glyph.setHovered(true, animated: false)
         let title = ConversationHeaderChrome.label("Design review")
         title.font = NSFont.systemFont(ofSize: 18, weight: .black)
         let titleButton = HeaderFocusControl(transparentTitle: true)

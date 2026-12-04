@@ -161,8 +161,8 @@ private final class StationaryHoverWindow: NSWindow {
 private final class Scene {
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
     let scope = ListScopeButton(frame: NSRect(x: 10, y: 460, width: 160, height: 28))
-    let listButton = ListHeaderButton()
-    let glyph = HeaderGlyphButton()
+    let listButton = IconButton(image: nil, label: "Filter")
+    let glyph = IconButton(image: nil, label: "Star")
     let box = HeaderButtonBox()
     let title = HeaderTitleButton()
     let pill = DetailsPillButton(symbol: .xmark, title: "Mute")

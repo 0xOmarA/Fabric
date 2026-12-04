@@ -790,7 +790,8 @@ struct HeaderInkTests {
         #expect(header.topic.frame.maxY <= ConversationHeaderView.titleRow)
     }
 
-    /// The bell, Find, More, the member count and the unselected tabs take Slack's grey `headerGlyph`, not the label
+    /// The bell, Find and More take the icon button's grey (`iconButtonGlyph`, in light the message box's grey, 2/255
+    /// bluer than `headerGlyph`), the member count and the unselected tabs Slack's grey `headerGlyph`, not the label
     /// colour or the body text's, and the bell and Find are Slack's 17 pt.
     @Test func headerButtonsTakeSlacksGrey() throws {
         // Arrange
@@ -814,7 +815,8 @@ struct HeaderInkTests {
 
         // Assert
         let grey = [0x45, 0x45, 0x45]
-        #expect(tints == [grey, grey, grey, grey])
+        let iconGrey = [0x45, 0x44, 0x47]
+        #expect(tints == [iconGrey, iconGrey, iconGrey, grey])
         #expect(label == grey)
         #expect((header.bell.image?.size.height ?? 0) >= 20)
         #expect((header.find.image?.size.width ?? 0) >= 21)

@@ -884,8 +884,8 @@ struct SidebarListTests {
         header.layoutSubtreeIfNeeded()
 
         // Act
-        let compose = try #require(header.newMessage.symbolInk)
-        let filter = try #require(header.filter.symbolInk)
+        let compose = try #require(header.symbolInk(of: header.newMessage))
+        let filter = try #require(header.symbolInk(of: header.filter))
 
         // Assert
         #expect(abs(compose.width - 18) <= 0.75 && abs(compose.height - 18) <= 1, "\(compose)")
@@ -1283,9 +1283,9 @@ struct SidebarListTests {
 
         // Act
         header.show(ListHeaderContent(title: "Home", topic: nil, filter: nil))
-        let off = (header.filter.symbol, header.filter.emphasised, header.filter.toolTip)
+        let off = (header.filterSymbol, header.filterOn, header.filter.toolTip)
         header.show(ListHeaderContent(title: "Home", topic: nil, filter: L10n.menuUnreadFilter()))
-        let on = (header.filter.symbol, header.filter.emphasised, header.filter.toolTip)
+        let on = (header.filterSymbol, header.filterOn, header.filter.toolTip)
 
         // Assert
         #expect(off.0 == .line3HorizontalDecrease && !off.1 && off.2 == L10n.listFilter())

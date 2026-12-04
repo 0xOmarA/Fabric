@@ -143,53 +143,6 @@ open class HeaderButtonOutline: NSView {
     }
 }
 
-/// A header button drawn as Slack's bare glyph (C35): the star, the bell, Find and More. No bezel, no box and no fill at
-/// rest; `rowHover` with 6 pt corners behind the glyph while the pointer is over it.
-open class HeaderGlyphControl: ActionButtonView {
-    /// Whether the pointer is over the button.
-    package private(set) var isHovered = false {
-        didSet { refreshHover() }
-    }
-    /// The host's hover tint for the current appearance.
-    package var hoverColour: @MainActor (NSAppearance) -> NSColor {
-        didSet { refreshHover() }
-    }
-
-    /// Updates the passed pointer reach.
-    package func showHover(_ hovered: Bool) { isHovered = hovered }
-
-    /// A bare button with ready-to-use hover chrome.
-    package init(hoverColour: @escaping @MainActor (NSAppearance) -> NSColor) {
-        self.hoverColour = hoverColour
-        super.init(frame: .zero)
-        isBordered = false
-        imagePosition = .imageOnly
-        title = ""
-        wantsLayer = true
-        layer?.cornerRadius = HeaderControlMetrics.glyphRadius
-        layer?.cornerCurve = .continuous
-    }
-
-    /// Buttons are built in code only.
-    public required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The hover fill behind the glyph, in the button's appearance; none at rest or while disabled.
-    private func refreshHover() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = isHovered && isEnabled ? hoverColour(effectiveAppearance).cgColor : nil
-        }
-    }
-
-    /// The hover fill follows the new appearance.
-    override public func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        refreshHover()
-    }
-
-}
-
 /// A header button over a drawn shape (the facepile's and the call split button's box, the Join pill, the in-call
 /// button): its keyboard focus ring follows that shape, `ringRadius` at the corners, since a transparent button, or one
 /// with neither image nor title, gives AppKit no shape to ring (3.32.5). The call controls refuse the first click from

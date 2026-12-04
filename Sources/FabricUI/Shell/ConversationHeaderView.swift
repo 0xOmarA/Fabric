@@ -309,7 +309,7 @@ package final class ConversationHeaderView: NSView {
     /// The title and tab rows' parts, mirrored in a right-to-left language.
     private var mirrored = MirroredParts()
     /// Closes a conversation opened from Activity or Search.
-    package let closeControl = HeaderGlyphButton()
+    package let closeControl = IconButton(image: nil, label: "")
     /// Returns from the conversation to the feed that opened it.
     package var onClose: () -> Void = {}
     /// Whether this conversation can be dismissed back to its owning feed.
@@ -369,7 +369,7 @@ package final class ConversationHeaderView: NSView {
         }
     }
     /// The star button: a bare glyph, as Slack's.
-    package let star = HeaderGlyphButton()
+    package let star = IconButton(image: nil, label: "")
     /// A room's kind glyph: `lock` for a room people must be invited to.
     private let kindGlyph = ConversationHeaderChrome.symbol()
     /// A room's "#", in the title's face.
@@ -427,11 +427,11 @@ package final class ConversationHeaderView: NSView {
     /// The chevron segment, which opens the call menu.
     package let callChevron = HeaderShapedButton()
     /// The notification level's button: a bare glyph, as Slack's.
-    package let bell = HeaderGlyphButton()
+    package let bell = IconButton(image: nil, label: "")
     /// Find in Conversation: a bare glyph, as Slack's.
-    package let find = HeaderGlyphButton()
+    package let find = IconButton(image: nil, label: "")
     /// The header menu: a bare vertical ellipsis.
-    package let more = HeaderGlyphButton()
+    package let more = IconButton(image: nil, label: "")
     /// The tab buttons, in `HeaderTab`'s order.
     package let tabs: [NSButton] = HeaderTab.allCases.map { _ in HeaderTabButton() }
     /// The selected tab's underline: a view, so it draws over the hairline in every rendering, offscreen included.
@@ -1284,11 +1284,9 @@ package final class ConversationHeaderView: NSView {
             kindMark.textColor = roleColour(.nameText)
             kindGlyph.contentTintColor = roleColour(.nameText)
             chevron.contentTintColor = roleColour(.nameText)
-            star.contentTintColor = content?.star == .on ? roleColour(.favouriteStar) : roleColour(.bodyText)
+            star.tint = content?.star == .on ? .favouriteStar : .bodyText
             memberCount.textColor = roleColour(.headerGlyph)
-            for button in [bell, find, callChevron, more, closeControl] {
-                button.contentTintColor = roleColour(.headerGlyph)
-            }
+            callChevron.contentTintColor = roleColour(.headerGlyph)
             callDivider.show(roleColour(.headerButtonEdge))
             switch content?.call {
             case .join(let join) where join.purpose == .answer:
@@ -1486,41 +1484,6 @@ package final class HeaderButtonBox: HeaderButtonOutline, PointerHoverable {
                 edge: FabricColor.resolved(.headerButtonEdge, in: design).color,
                 hover: FabricColor.resolved(.rowHover, in: design).color)
         }
-    }
-
-    /// Applies the pointer's current reach.
-    package func pointerHoverChanged(_ hovered: Bool) { showHover(hovered) }
-
-    /// Installs reach-aware tracking using the shell's overlays.
-    override package func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        pointerHover.install(on: self)
-    }
-}
-
-/// Connects a glyph control to pointer reach and keyboard navigation in the shell.
-package final class HeaderGlyphButton: HeaderGlyphControl, PointerHoverable {
-    /// The display-options contrast for the hover state.
-    package var contrast = ContrastSetting.standard {
-        didSet { hoverColour = Self.palette(contrast: contrast) }
-    }
-    /// Tracks only the button's reachable area.
-    private let pointerHover = PointerHover()
-    /// Supplies the shell's pointing-hand cursor.
-    private let pointerHand = PointerHand()
-
-    /// A glyph button bound to the shell's input policies.
-    init() {
-        super.init(hoverColour: Self.palette(contrast: .standard))
-        KeyStopButton.installShellInput(on: self, pointerHand: pointerHand)
-    }
-
-    /// Buttons are built in code.
-    package required init?(coder: NSCoder) { nil }
-
-    /// Resolves the shell's hover role.
-    private static func palette(contrast: ContrastSetting) -> @MainActor (NSAppearance) -> NSColor {
-        { FabricColor.resolved(.rowHover, in: DesignAppearance($0, contrast: contrast)).color }
     }
 
     /// Applies the pointer's current reach.

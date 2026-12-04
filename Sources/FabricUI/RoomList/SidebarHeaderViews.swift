@@ -254,7 +254,6 @@ package final class ListHeaderView: NSView {
     package var sidebarPalette = SidebarPalette.workspace {
         didSet {
             guard sidebarPalette != oldValue else { return }
-            newMessage.sidebarPalette = sidebarPalette
             unreadSwitch.sidebarPalette = sidebarPalette
             restyle()
         }
@@ -270,10 +269,15 @@ package final class ListHeaderView: NSView {
     private var styledTitles: (full: NSAttributedString, compact: NSAttributedString?)?
     /// A space's topic.
     private let topic = RowLabel()
-    /// The Filter button.
-    package let filter = ListHeaderButton()
-    /// The New Message button.
-    package let newMessage = ListHeaderButton()
+    /// The Filter button (C32): a plain symbol in `listText`, `listTextUnread` while a filter is on, on a `listHover`
+    /// plate while hovered.
+    package let filter = IconButton(image: nil, label: "")
+    /// The New Message button, as Filter.
+    package let newMessage = IconButton(image: nil, label: "")
+    /// Filter's symbol: the filled circle while a filter is on.
+    package private(set) var filterSymbol = SymbolName.line3HorizontalDecrease
+    /// Whether a filter is on.
+    package private(set) var filterOn = false
     /// The switch bound to the window's Unread filter.
     package let unreadSwitch = ListSwitch()
     /// The switch's label.
@@ -320,7 +324,6 @@ package final class ListHeaderView: NSView {
         name.setVoiceOverElement(true)
         name.setVoiceOverRole(.staticText)
         topic.setVoiceOverElement(true)
-        newMessage.symbol = .squareAndPencil
         newMessage.toolTip = L10n.menuNewMessage()
         newMessage.setVoiceOverLabel(L10n.menuNewMessage())
         restyle()
@@ -406,8 +409,8 @@ package final class ListHeaderView: NSView {
         topic.isHidden = content.topic == nil
         filter.isHidden = content.kind == .directMessages
         unreadSwitch.state = content.unread ? .on : .off
-        filter.symbol = content.filter == nil ? .line3HorizontalDecrease : .line3HorizontalDecreaseCircleFill
-        filter.emphasised = content.filter != nil
+        filterSymbol = content.filter == nil ? .line3HorizontalDecrease : .line3HorizontalDecreaseCircleFill
+        filterOn = content.filter != nil
         let label = content.filter.map { L10n.listFilterOn(filter: $0) } ?? L10n.listFilter()
         filter.toolTip = label
         filter.setVoiceOverLabel(label)
@@ -416,6 +419,7 @@ package final class ListHeaderView: NSView {
 
     /// Applies fonts and colours.
     private func restyle() {
+        styleButtons()
         let appearance = sidebarPalette.appearance(effectiveAppearance)
         let titleInk = sidebarPalette.color(.listTextUnread, in: appearance)
         let titleStyle = FabricFont.attributes(.listScopeName).merging([.foregroundColor: titleInk]) { _, ink in ink }
@@ -765,88 +769,32 @@ package final class ListSwitch: NSControl {
     }
 }
 
-/// A list header button (C32): a 26 x 24 pt plain symbol in `listText` (`listTextUnread` while emphasised) with a
-/// `listHover` fill on hover.
-package final class ListHeaderButton: KeyStopButton, PointerHoverable {
-    /// Ink and hover fill take their colors from the sidebar's destination.
-    var sidebarPalette = SidebarPalette.workspace {
-        didSet { if sidebarPalette != oldValue { restyle() } }
+/// The list header's icon buttons and what tests read of them.
+extension ListHeaderView {
+    /// The symbol of `button`, Filter's or New Message's, at its point size: Slack's compose glyph is 18 pt across
+    /// (owner-02, sidebar/046), which `square.and.pencil` draws at 18.5 pt; Filter keeps 15 pt, Slack's 14 x 10 pt
+    /// filter glyph.
+    private func symbol(of button: IconButton) -> SymbolUse {
+        let name = button === newMessage ? SymbolName.squareAndPencil : filterSymbol
+        return SymbolUse(name, SidebarHeaderLayout.glyphSize(compose: name == .squareAndPencil), .regular)
     }
-    /// The symbol.
-    package var symbol = SymbolName.line3HorizontalDecrease {
-        didSet { restyle() }
-    }
-    /// Whether the button shows a state that is on (a filter).
-    package var emphasised = false {
-        didSet { restyle() }
-    }
-    /// Whether the pointer is over the button.
-    private var hovered = false
-    /// The hover: only where the pointer is over the view and a click there would reach it.
-    private let pointerHover = PointerHover()
-    /// Shows or drops the hover look as the pointer hover changed.
-    package func pointerHoverChanged(_ hovered: Bool) {
-        self.hovered = hovered
-        restyle()
-        if hovered {
-            pointerCursor.follow(.pointingHand)
-        } else {
-            pointerCursor.leave()
+
+    /// Gives Filter and New Message their symbols and the sidebar's colours.
+    fileprivate func styleButtons() {
+        let palette = sidebarPalette
+        for button in [filter, newMessage] {
+            let emphasised = button === filter && filterOn
+            button.image = FabricSymbol.image(symbol(of: button))
+            button.colours = IconButton.colours(
+                ink: { palette.color(emphasised ? .listTextUnread : .listText, in: palette.appearance($0)) },
+                hover: { palette.color(.listHover, in: palette.appearance($0)) })
         }
     }
 
-    /// The pointer's shape over the button: the pointing hand while it is hovered, as over anything a click acts on.
-    package let pointerCursor = PointerCursor()
-
-    /// A plain button.
-    package init() {
-        super.init(frame: .zero)
-        isBordered = false
-        bezelStyle = .regularSquare
-        imagePosition = .imageOnly
-        title = ""
-        setButtonType(.momentaryChange)
-        wantsLayer = true
-        restyle()
+    /// The drawn ink of `button`'s symbol, in points (tests read it back).
+    package func symbolInk(of button: IconButton) -> CGRect? {
+        button.image.map { GlyphInk.bounds(of: $0, key: symbol(of: button)) }
     }
-
-    /// Buttons are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The symbol's point size: Slack's compose glyph is 18 pt across (owner-02, sidebar/046), which `square.and.pencil`
-    /// draws at 18.5 pt; Filter keeps 15 pt, Slack's 14 x 10 pt filter glyph.
-    package var symbolSize: CGFloat {
-        SidebarHeaderLayout.glyphSize(compose: symbol == .squareAndPencil)
-    }
-
-    /// The symbol's drawn ink, in points (tests read it back).
-    package var symbolInk: CGRect? {
-        image.map { GlyphInk.bounds(of: $0, key: SymbolUse(symbol, symbolSize, .regular)) }
-    }
-
-    /// Applies the symbol and its colour.
-    private func restyle() {
-        let appearance = sidebarPalette.appearance(effectiveAppearance)
-        image = FabricSymbol.image(SymbolUse(symbol, symbolSize, .regular))
-        contentTintColor = sidebarPalette.color(emphasised ? .listTextUnread : .listText, in: appearance)
-        SidebarHeaderLayout.applyHover(
-            to: self, hovered: hovered, fill: sidebarPalette.color(.listHover, in: appearance), radius: RoomListRowView.pillRadius(.compact))
-    }
-
-    /// Re-resolves colours in the new appearance.
-    package override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        restyle()
-    }
-
-    /// Tracks the pointer for the hover fill.
-    package override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        pointerHover.install(on: self)
-    }
-
 }
 
 /// The sidebar's header rule with the app's inset and ink.

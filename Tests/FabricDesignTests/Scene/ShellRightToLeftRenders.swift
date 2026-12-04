@@ -85,14 +85,14 @@ struct ShellRightToLeftRenders {
             #expect(placeholder.frame.x >= search.x + 22, "\(placeholder.frame) \(search)")
             let scope = try #require(runs("example.org").first { $0.view.frame.y < 100 }).view.frame
             #expect(abs(scope.x + scope.width - 2 - (list.x + list.width - 20)) < 0.5, "\(scope) \(list)")
-            let headerButtons = views.filter { $0.className.hasSuffix(".ListHeaderButton") }
+            let headerButtons = views.filter { $0.className.hasSuffix(".IconButton") && $0.frame.x >= list.x && $0.frame.x + $0.frame.width <= list.x + list.width && $0.frame.y < 100 }
             #expect(headerButtons.count == 2 && headerButtons.allSatisfy { $0.frame.x + $0.frame.width <= list.x + 70 }, "\(headerButtons.map(\.frame))")
             let rowNames = views.filter { $0.className.hasSuffix(".RowLabel") && $0.frame.y > 100 && $0.frame.x >= list.x && !$0.textRuns.isEmpty }
             let namesAt48 = rowNames.filter { abs($0.frame.x + $0.frame.width - 2 - (list.x + list.width - 48)) < 0.5 }
             let namesAt20 = rowNames.filter { abs($0.frame.x + $0.frame.width - 2 - (list.x + list.width - 20)) < 0.5 }
             #expect(namesAt48.count > namesAt20.count && namesAt48.count + namesAt20.count == rowNames.count, "\(rowNames.map(\.frame))")
             let title = try #require(runs("Design Review").first { $0.view.className == "NSTextField" && $0.view.frame.y < card.y + 40 }).view.frame
-            let glyphButtons = views.filter { $0.className.hasSuffix(".HeaderGlyphButton") && $0.frame.y < card.y + 40 }.map(\.frame)
+            let glyphButtons = views.filter { $0.className.hasSuffix(".IconButton") && $0.frame.x >= card.x && $0.frame.y < card.y + 40 }.map(\.frame)
             let star = try #require(glyphButtons.max { $0.x < $1.x })
             #expect(title.x >= card.x && title.x + title.width < star.x && star.x + star.width > card.x + card.width - 40, "\(title) \(star)")
             let tabs = views.filter { $0.className.hasSuffix(".HeaderTabButton") }
