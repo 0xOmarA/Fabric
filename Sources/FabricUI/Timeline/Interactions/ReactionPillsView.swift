@@ -410,6 +410,10 @@ final class AddReactionPill: KeyStopButton, PointerFollowing {
         title = ""
         imagePosition = .imageOnly
         image = FabricSymbol.image(SymbolUse(.fabricFaceSmilingBadgePlus, 16))
+        /* Disabled only while the room's rules are not read yet (adding refused hides it): it keeps its look and takes a
+         press once they are, rather than drawing dimmed until then and brightening a few frames after its row showed
+         (a search result's conversation, 2026-12-05). */
+        (cell as? NSButtonCell)?.imageDimsWhenDisabled = false
         setVoiceOverLabel(L10n.actionsAddReaction())
         /* The cell is what VoiceOver reads, an element of its own now that the pill shows at rest, and the custom symbol
          gives it no description to fall back to. */

@@ -201,6 +201,28 @@ struct ReactionHoverCardTests {
         #expect(add.toolTip == "Add Reaction", "the audit's tooltip, which starts with the label")
     }
 
+    /// The Add Reaction pill looks the same while the room's rules are not read as once they allow adding; it only takes
+    /// no press until then. Drawn dimmed meanwhile, it brightened a few frames after a conversation's rows showed (a
+    /// search result's conversation, 2026-12-05).
+    @Test func theAddReactionPillKeepsItsLookWhileTheRoomsRulesAreRead() throws {
+        // Arrange
+        let allowed = try Scene(Self.reactions())
+        defer { allowed.close() }
+        let reading = try Scene(Self.reactions(), room: .notRead)
+        defer { reading.close() }
+        let offered = try #require(allowed.row.pills.addReactionPill as? AddReactionPill)
+        let waiting = try #require(reading.row.pills.addReactionPill as? AddReactionPill)
+
+        // Act
+        let offeredLook = try Self.picture(of: offered)
+        let waitingLook = try Self.picture(of: waiting)
+
+        // Assert
+        #expect(offered.isEnabled)
+        #expect(!waiting.isEnabled && !waiting.isHidden)
+        #expect(waitingLook == offeredLook, "the pill waiting for the room's rules draws dimmed")
+    }
+
     /// A hover never acts: resting on every pill and the Add Reaction pill, and leaving, sends no toggle and opens no
     /// picker.
     @Test func aHoverNeverActs() throws {
@@ -260,6 +282,13 @@ struct ReactionHoverCardTests {
         try pixel(of: view, at: CGPoint(x: 4, y: view.bounds.midY))
     }
 
+    /// `view` rendered on its own, as a PNG.
+    static func picture(of view: NSView) throws -> Data {
+        let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: rep)
+        return try #require(rep.representation(using: .png, properties: [:]))
+    }
+
     /// The colour of `view`'s pixel at `point`, rendered on its own.
     static func pixel(of view: NSView, at point: CGPoint) throws -> String {
         let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
@@ -277,8 +306,8 @@ struct ReactionHoverCardTests {
         fileprivate let handler = HoverRecordingRowHandler()
         let context: TimelineRowContext
 
-        init(_ reactions: [ReactionItem]) throws {
-            context = try WhoReactedTests.context()
+        init(_ reactions: [ReactionItem], room: RowRoomCapabilities? = nil) throws {
+            context = try WhoReactedTests.context(room: room)
             let item = WhoReactedTests.item(reactions)
             let width = WhoReactedTests.width
             let textWidth = TimelineRowMetrics.textWidth(inTableOf: width)
