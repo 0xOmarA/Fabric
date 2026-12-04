@@ -1,0 +1,6 @@
+L52 scripts/component-registry.txt:3: HeaderIconButton is a second kit type for icon-button, which IconButton already implements: extend IconButton or make HeaderIconButton its part
+L52 scripts/component-registry.txt:6: GoneView is listed but no file of FabricComponents, FabricUI or FabricAppRole declares it as a view type
+L52 scripts/component-registry.txt:7: LoosePart is listed but no file of FabricComponents, FabricUI or FabricAppRole declares it as a view type
+L52 scripts/component-registry.txt:7: LoosePart is a part of Missing, which is not listed
+L52 Sources/FabricUI/Buttons.swift:10: NewBadge is a view type missing from scripts/component-registry.txt: list it as the kit type of a new component, a part of the kit type it belongs to, or a surface, after checking the registry's kit types for one that already does this job
+L52 scripts/component-registry.txt:6: 3 legacy lines, more than the cap of 1: a new type is never legacy

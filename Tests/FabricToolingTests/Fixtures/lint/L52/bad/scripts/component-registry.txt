@@ -1,0 +1,7 @@
+# legacy-cap: 1
+IconButton kit:icon-button
+HeaderIconButton kit:icon-button
+OldPill legacy
+OldChip legacy
+GoneView legacy
+LoosePart part:Missing

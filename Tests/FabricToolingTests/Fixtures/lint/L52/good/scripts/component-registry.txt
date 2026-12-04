@@ -1,0 +1,5 @@
+# legacy-cap: 1
+Plate kit:row-plate
+PlateHighlight part:Plate
+SidebarPlate part:Plate
+SettingsPane surface
