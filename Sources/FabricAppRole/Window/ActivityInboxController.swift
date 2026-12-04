@@ -106,6 +106,14 @@ final class ActivityInboxController: NSViewController {
         changedQuery()
     }
 
+    /// Reads the first page while the feed is not shown yet (the window calls it as it shows the account), so the feed's
+    /// first frame on its first visit shows the rows, as every later visit does, never the loading line. A failed read
+    /// here shows nothing: `resume` reads again and reports its own failure.
+    func prepare() {
+        guard page == nil, following == nil, reading == nil else { return }
+        refresh(quietly: true)
+    }
+
     func resume() {
         guard following == nil, let session, session.ui.isLive else { return }
         let subscription = session.surface.feed.subscribe([.activityInbox, .membership, .summary, .accountData, .trust, .redactions, .roomListOrder, .spaceGraph])
@@ -212,7 +220,7 @@ final class ActivityInboxController: NSViewController {
         render()
     }
 
-    private func refresh(more: Bool = false) {
+    private func refresh(more: Bool = false, quietly: Bool = false) {
         guard let session, session.ui.isLive else { return }
         revision += 1
         let read = revision
@@ -273,7 +281,7 @@ final class ActivityInboxController: NSViewController {
                     self.stepActivity(.next, unreadOnly: unreadOnly)
                 }
             } catch {
-                guard let self, !Task.isCancelled, read == self.revision else { return }
+                guard let self, !Task.isCancelled, read == self.revision, !quietly else { return }
                 if self.replacingFilterResults {
                     self.groups = []
                     self.page = nil

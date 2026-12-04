@@ -1068,6 +1068,7 @@ package final class MainWindowController: NSWindowController {
         followUndecryptableRemedies(of: session)
         statistics.sessionsShown += 1
         followShownConversation()
+        prepareActivityFeed(for: session)
         return true
     }
 

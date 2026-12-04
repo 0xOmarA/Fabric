@@ -56,6 +56,15 @@ extension MainWindowController {
         refreshShell()
     }
 
+    /// Builds the account's inbox and reads its first page before it is first shown, so Activity's first visit opens on
+    /// its rows rather than its loading line.
+    func prepareActivityFeed(for session: AccountSession) {
+        guard session.ui.isLive, lockedSlots.state == .active else { return }
+        let controller = session.activityPage ?? makeActivityInbox(in: session)
+        session.activityPage = controller
+        controller.prepare()
+    }
+
     func leaveActivityInbox() {
         activityReplySource = nil
         if let controller = activityInbox {
