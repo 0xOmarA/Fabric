@@ -217,6 +217,16 @@ package final class CardPopoverPanel: NSPanel {
         false
     }
 
+    /// The key belongs to the panel even just after navigating away from its search field.
+    /// A composing input method gets its usual first Escape to discard marked text.
+    override package func sendEvent(_ event: NSEvent) {
+        if ShellWindow.isEscape(event), (firstResponder as? any NSTextInputClient)?.hasMarkedText() != true {
+            cancelOperation(nil)
+            return
+        }
+        super.sendEvent(event)
+    }
+
     /// Escape closes the card.
     override package func cancelOperation(_ sender: Any?) {
         cancelled()

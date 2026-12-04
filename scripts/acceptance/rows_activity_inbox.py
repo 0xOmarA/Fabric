@@ -1196,6 +1196,7 @@ def activity_scope_filters(t):
     capture(app, "activity-space-scope-picker", window_of=search)
     app.press("role=AXButton;exact=Back to filters")
     app.in_app_step("keys", "role=AXButton;exact=Specific channel or section", "dismiss the Activity filters", "escape")
+    t.wait("Escape closed the checklist after returning from its search editor", lambda: not app.find(role="AXCheckBox", exact="VIP"), 8)
     capture(app, "activity-scoped-mentions")
     cara = server.register("cara")
     bob.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(blue)}/invite", {"user_id": cara.user_id})
@@ -1208,6 +1209,7 @@ def activity_scope_filters(t):
     press_tab(t, app, "All")
     t.wait("both senders before the VIP filter", lambda: includes(app, [blue_text, red_text, "A mention from Cara"]), 15)
     app.press("role=AXButton;exact=Filters")
+    app.wait_for("the reopened filter menu", 8, role="AXCheckBox", exact="VIP")
     app.click("role=AXCheckBox;exact=VIP")
     t.wait("VIP keeps the favourite person's mentions across rooms", lambda: len(feed_rows(app)) == 2 and includes(app, [blue_text, red_text]), 15)
 
