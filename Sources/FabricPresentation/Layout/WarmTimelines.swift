@@ -12,6 +12,8 @@ package final class WarmTimelines {
 
     /// The windows, least recently used first.
     private var store = RecencyStore<TimelineKey, LoadedTimeline>(capacity: WarmTimelines.rooms)
+    /// The conversation intros last read for the same rooms, so a room shown again draws its intro with its rows.
+    private var intros = RecencyStore<TimelineKey, TranscriptIntro>(capacity: WarmTimelines.rooms)
 
     /// An empty cache.
     package init() {}
@@ -24,6 +26,16 @@ package final class WarmTimelines {
     /// The warm window of `timeline`, marking it recently used; nil when the room is cold.
     package func window(for timeline: TimelineKey) -> LoadedTimeline? {
         store.touch(timeline)
+    }
+
+    /// Keeps `intro` as the last intro read for `timeline`.
+    package func remember(_ intro: TranscriptIntro, for timeline: TimelineKey) {
+        intros.set(intro, for: timeline)
+    }
+
+    /// The last intro read for `timeline`, marking it recently used; nil when none is kept.
+    package func intro(for timeline: TimelineKey) -> TranscriptIntro? {
+        intros.touch(timeline)
     }
 
     /// The rooms held.

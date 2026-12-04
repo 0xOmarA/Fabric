@@ -66,6 +66,13 @@ package final class TimelineMediaInterest {
         tiles[row] ?? .waiting
     }
 
+    /// What `row`, showing `media`, draws as it is configured: what its source said, else the picture the source still
+    /// keeps from an earlier showing, so a row drawn before its interest is registered never shows its placeholder
+    /// first; waiting otherwise.
+    package func tile(for row: TimelineRowID, showing media: MediaItem) -> MediaTileState {
+        tiles[row] ?? source.keptTile(for: media) ?? .waiting
+    }
+
     /// The blurred preview `media`'s message carries for `row`, drawn while the row waits; decoded once per row while the
     /// row holds interest (a 32-pixel picture, no request).
     package func preview(for row: TimelineRowID, of media: MediaItem) -> CGImage? {
@@ -145,6 +152,12 @@ package final class TimelineMediaInterest {
             }
             held[row] = HeldMedia(token: token, media: media.media, kind: media.kind, serial: serial)
             statistics.subscriptions += 1
+            // A picture already delivered once (the conversation shown again) shows in this frame, not a frame later
+            // after its placeholder.
+            if tiles[row] == nil, let kept = source.keptTile(for: media) {
+                tiles[row] = kept
+                onTile(row, kept)
+            }
         }
         for row in held.keys where !inRange.contains(row) && !kept.contains(row) {
             releaseInterest(of: row)
@@ -192,6 +205,16 @@ package final class TimelineMediaInterest {
         guard held[row]?.serial == serial else {
             return
         }
+        // A picture already shown stays while its source says it is still on its way: the kept picture a row showed
+        // at once never turns back into the placeholder.
+        if case .waiting = tile, case .picture? = tiles[row] {
+            return
+        }
+        // The same picture again (the repository's decode of the picture a row already shows from what was kept) is
+        // not swapped in: a new image's first frame can draw empty while Core Animation prepares it.
+        if case .picture(let new) = tile, case .picture(let shown)? = tiles[row], new.width == shown.width, new.height == shown.height {
+            return
+        }
         tiles[row] = tile
         onTile(row, tile)
     }
@@ -226,8 +249,17 @@ package protocol MediaInterestSource: AnyObject {
     func subscribe(_ media: MediaItem, priority: RequestPriority, deliver: @escaping (MediaTileState) -> Void) -> MediaInterestToken
     /// Ends the interest of `token`.
     func release(_ token: MediaInterestToken)
+    /// What `media`'s tile can show before the source answers: a picture already delivered and still kept, or nil.
+    func keptTile(for media: MediaItem) -> MediaTileState?
     /// The person pressed Try Again or Load on the tile of `token`.
     func retry(_ token: MediaInterestToken)
+}
+
+extension MediaInterestSource {
+    /// A source that keeps nothing shows every tile's placeholder until it answers.
+    package func keptTile(for media: MediaItem) -> MediaTileState? {
+        nil
+    }
 }
 
 /// One registered interest.

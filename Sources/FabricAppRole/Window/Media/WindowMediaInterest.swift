@@ -63,6 +63,11 @@ package final class WindowMediaInterest: MediaInterestSource {
         statistics.released += 1
     }
 
+    /// The shown account's kept picture for `media`, if any.
+    package func keptTile(for media: MediaItem) -> MediaTileState? {
+        current?.keptTile(for: media)
+    }
+
     /// Passes the person's Try Again or Load to the source that issued `token`.
     package func retry(_ token: MediaInterestToken) {
         guard let interest = issued[token] else {

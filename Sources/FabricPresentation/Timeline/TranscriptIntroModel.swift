@@ -100,13 +100,23 @@ package final class TranscriptIntroModel: Observable {
     private let reading: IntroRead
     /// Whether the listener runs.
     private var listening = ReadStart.whenAsked
+    /// Where the last intro read is kept for the next time the room shows, and under which timeline; nil keeps nothing.
+    private let warm: (cache: WarmTimelines, key: TimelineKey)?
 
     /// The intro of `room` for the account `own`, its title in `locale`, read through `reader` and woken by `feed`, from
-    /// now or, with `start` `.whenAsked`, from the first `start()`.
-    package init(room: RoomId, own: UserId, locale: Locale, reader: any SnapshotReading, feed: ChangeFeed, start: ReadStart = .atOnce) {
+    /// now or, with `start` `.whenAsked`, from the first `start()`. With `warm`, it starts from the intro last read for
+    /// that timeline, so a room shown again draws its intro in its first frame, and keeps each intro it reads there.
+    package init(
+        room: RoomId, own: UserId, locale: Locale, reader: any SnapshotReading, feed: ChangeFeed, start: ReadStart = .atOnce,
+        warm: (cache: WarmTimelines, key: TimelineKey)? = nil
+    ) {
         tasks = ModelTasks(census: feed.census)
         subscription = feed.subscribe([.summary, .roomState])
         reading = IntroRead(room: room, own: own, locale: locale, reader: reader)
+        self.warm = warm
+        if let warm, let kept = warm.cache.intro(for: warm.key) {
+            stored = .known(kept)
+        }
         if start == .atOnce {
             self.start()
         }
@@ -142,6 +152,9 @@ package final class TranscriptIntroModel: Observable {
         }
         registrar.withMutation(of: self, keyPath: \.state) {
             stored = state
+        }
+        if case .known(let intro) = state, let warm {
+            warm.cache.remember(intro, for: warm.key)
         }
     }
 }

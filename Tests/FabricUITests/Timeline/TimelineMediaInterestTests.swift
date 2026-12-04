@@ -177,4 +177,86 @@ struct TimelineMediaInterestTests {
         window.close()
         await store.release()
     }
+    /// A source that keeps one picture by address, as `RepositoryMediaInterest` keeps those it delivered, and hands each
+    /// row's deliveries to the test.
+    final class KeepingMedia: MediaInterestSource {
+        /// The kept pictures, by plain address.
+        var kept: [String: CGImage] = [:]
+        /// Where each row's tile states go.
+        private(set) var deliveries: [TimelineRowID: (MediaTileState) -> Void] = [:]
+        /// The number of the last token.
+        private var last: UInt64 = 0
+
+        /// Records the subscription.
+        func subscribe(_ media: MediaItem, priority: RequestPriority, deliver: @escaping (MediaTileState) -> Void) -> MediaInterestToken {
+            last += 1
+            deliveries[TimelineRowID.item(.event(media.header.event))] = deliver
+            return MediaInterestToken(value: last)
+        }
+
+        /// Nothing to release.
+        func release(_ token: MediaInterestToken) {}
+
+        /// Nothing to retry.
+        func retry(_ token: MediaInterestToken) {}
+
+        /// The kept picture of `media`'s address.
+        func keptTile(for media: MediaItem) -> MediaTileState? {
+            media.media.url.flatMap { kept[$0.rawValue] }.map(MediaTileState.picture)
+        }
+    }
+
+    /// A 1 by 1 picture, decoded from a PNG.
+    static func picture() throws -> CGImage {
+        try RoomListAvatarTests.image()
+    }
+
+    /// A conversation shown again draws its pictures in its first frame: a row configured before its interest is
+    /// registered takes the picture its source still keeps, registering the interest hands that picture to the row at
+    /// once, and neither the source's later "still on its way" nor its decode of the same picture replaces it. A
+    /// picture nobody kept waits as before.
+    @Test func aKeptPictureShowsAtOnceAndWaitingNeverReplacesIt() async throws {
+        // Arrange
+        let media = KeepingMedia()
+        let interest = TimelineMediaInterest(source: media)
+        let store = try await ListsStore.make(named: "kept")
+        try await store.join(Self.room, name: "Media", members: [ListsStore.alice])
+        try await store.sync((0..<2).map(Self.photo))
+        let window = TimelineWindow(store: store)
+        _ = await window.show(Self.room)
+        let photos: [(TimelineItem, MediaItem)] = window.timeline.displayed.compactMap { item in
+            if case .media(let message) = item.content { (item, message) } else { nil }
+        }
+        window.close()
+        await store.release()
+        try #require(photos.count == 2)
+        let image = try Self.picture()
+        media.kept["mxc://example.org/h0"] = image
+        var arrived: [TimelineRowID: [MediaTileState]] = [:]
+        interest.onTile = { row, tile in arrived[row, default: []].append(tile) }
+        let (keptItem, keptMedia) = photos[0]
+        let (otherItem, otherMedia) = photos[1]
+        let frames = photos.enumerated().map { index, photo in
+            RowFrame(item: photo.0, rect: NSRect(x: 0, y: CGFloat(index) * 200, width: 600, height: 200))
+        }
+
+        // Act
+        let configured = interest.tile(for: keptItem.id, showing: keptMedia)
+        let otherConfigured = interest.tile(for: otherItem.id, showing: otherMedia)
+        interest.viewportChanged(frames: frames, viewport: NSRect(x: 0, y: 0, width: 600, height: 600))
+        let handedAtOnce = arrived[keptItem.id] ?? []
+        media.deliveries[keptItem.id]?(.waiting)
+        let afterWaiting = interest.tile(for: keptItem.id)
+        media.deliveries[keptItem.id]?(.picture(try Self.picture()))
+        let afterSameSize = interest.tile(for: keptItem.id)
+
+        // Assert
+        #expect(configured == .picture(image))
+        #expect(otherConfigured == .waiting)
+        #expect(handedAtOnce == [.picture(image)])
+        #expect(afterWaiting == .picture(image))
+        #expect(afterSameSize == .picture(image), "the same-size decode replaced the picture shown")
+        #expect(arrived[keptItem.id] == [.picture(image)])
+        #expect(arrived[otherItem.id] == nil)
+    }
 }

@@ -110,6 +110,33 @@ struct TranscriptPlacementTests {
         await store.release()
     }
 
+    /// A room shown again draws its intro in its first frame (Lens's recording of 2026-12-04: "Start of conversation"
+    /// appeared four frames after the rows): a model of a room whose intro was read before starts with that intro known,
+    /// before its rows are shown and before any read, and a room never shown starts unknown, as before.
+    @Test func aRoomShownAgainKnowsItsIntroBeforeAnyRead() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        let plain = try RoomId("!plain:example.org")
+        let other = try RoomId("!other:example.org")
+        try await store.join(plain, name: "Plain", members: [PresentationStore.alice])
+        try await store.join(other, name: "Other", members: [PresentationStore.alice])
+        let frames = TestFrames()
+        let warm = WarmTimelines()
+        let first = TimelineModel(context: store.timelineContext(frames: frames, warm: warm), room: plain, thread: .main)
+        first.rowsShown()
+        let read = await Self.known(first)
+
+        // Act
+        let again = TimelineModel(context: store.timelineContext(frames: frames, warm: warm), room: plain, thread: .main)
+        let never = TimelineModel(context: store.timelineContext(frames: frames, warm: warm), room: other, thread: .main)
+
+        // Assert
+        #expect(read != nil)
+        #expect(again.intro?.state == read.map(TranscriptIntroState.known))
+        #expect(never.intro?.state == .unknown)
+        await store.release()
+    }
+
     /// The intro `model` shows once it is known, waiting on its observation.
     static func known(_ model: TimelineModel) async -> TranscriptIntro? {
         while true {

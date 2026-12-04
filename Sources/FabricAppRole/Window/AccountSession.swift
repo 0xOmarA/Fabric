@@ -300,7 +300,8 @@ package final class AccountSession {
             sends: surface.sends, owner: surface.owner, inbox: surface.inbox,
             conversationReceipts: { room in receiptSwitches.value(.readReceipts, of: room, account: receiptAccount) })
         mediaInterest = RepositoryMediaInterest(
-            repository: surface.media.repository, scale: services.pane.hostWindow?.backingScaleFactor ?? 2, limit: services.downloadLimit)
+            repository: surface.media.repository, scale: services.pane.hostWindow?.backingScaleFactor ?? 2, limit: services.downloadLimit,
+            kept: KeptPictures(following: surface.media.repository.decodedPurges, cap: KeptPictures.timelineCap))
         inlineImages = RepositoryInlineImages(repository: surface.media.repository)
         linkPreviews = RepositoryLinkPreviews(
             previews: surface.media.repository, files: surface.media.repository, scale: services.pane.hostWindow?.backingScaleFactor ?? 2)

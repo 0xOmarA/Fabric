@@ -8,9 +8,12 @@ internal import Synchronization
 /// the profile card, the profile panel and the room preview draw the kept one at once, then the sharper size when it
 /// arrives.
 ///
+/// The timeline's media rows keep their pictures in a second one (`RepositoryMediaInterest`), so a conversation shown
+/// again draws its pictures in its first frame instead of their placeholders.
+///
 /// One picture per address, the largest decoded so far, costed by the bytes of its pixels (`bytesPerRow × height`) and
-/// held under `byteCap`, the repository's own avatar cap: the least recently kept or read go first, and a picture larger
-/// than the whole cap is not kept. It follows the purges of the repository's decoded-image cache (`DecodedPurges`): a
+/// held under `cap`, by default `byteCap`, the repository's own avatar cap: the least recently kept or read go first,
+/// and a picture larger than the whole cap is not kept. It follows the purges of the repository's decoded-image cache (`DecodedPurges`): a
 /// memory warning or a critical event empties it, the app hidden halves it. It lives with the account's window session
 /// and goes with it.
 ///
@@ -20,14 +23,20 @@ internal import Synchronization
 /// if let image = kept.picture(of: uri) { card.show(photo: image) }
 /// ```
 nonisolated package final class KeptPictures: DecodedPurgeListener {
-    /// The most bytes kept: the repository's avatar pool (`DecodedCacheCaps.standard`), 32 MiB.
+    /// The most bytes kept by default: the repository's avatar pool (`DecodedCacheCaps.standard`), 32 MiB.
     package static let byteCap = 32 << 20
+    /// The most bytes kept by the timeline's pictures: 64 MiB, a quarter of the repository's largest content pool.
+    package static let timelineCap = 64 << 20
+
+    /// The most bytes this one keeps.
+    package let cap: Int
 
     /// The pictures and their order of use.
     private let state = Mutex(KeptState())
 
-    /// Nothing kept, following `purges` when given (the account's repository's).
-    package init(following purges: DecodedPurges? = nil) {
+    /// Nothing kept, at most `cap` bytes, following `purges` when given (the account's repository's).
+    package init(following purges: DecodedPurges? = nil, cap: Int = KeptPictures.byteCap) {
+        self.cap = cap
         purges?.follow(self)
     }
 
@@ -39,10 +48,10 @@ nonisolated package final class KeptPictures: DecodedPurgeListener {
     /// Keeps `image` for `uri` unless a larger one is kept, then drops the least recently used while over the cap.
     package func keep(_ image: CGImage, for uri: MxcUri) {
         let cost = image.bytesPerRow * image.height
-        guard cost <= Self.byteCap else {
+        guard cost <= cap else {
             return
         }
-        state.withLock { $0.keep(image, cost: cost, for: uri, cap: Self.byteCap) }
+        state.withLock { $0.keep(image, cost: cost, for: uri, cap: cap) }
     }
 
     /// How many addresses are kept (tests).
@@ -60,7 +69,7 @@ nonisolated package final class KeptPictures: DecodedPurgeListener {
         let target: Int =
             switch pressure {
             case .warning, .critical: 0
-            case .appHidden: Self.byteCap / 2
+            case .appHidden: cap / 2
             }
         state.withLock { $0.trim(to: target) }
     }

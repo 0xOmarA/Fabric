@@ -35,12 +35,20 @@ package final class RepositoryMediaInterest: MediaInterestSource {
     private var followed: [MediaInterestToken: FollowedPicture] = [:]
     /// The number of the last token.
     private var lastToken: UInt64 = 0
+    /// The still pictures delivered, by address, so a row asked for again (its conversation shown again) draws its
+    /// picture in its first frame (`keptTile(for:)`), not its placeholder.
+    private let kept: KeptPictures
 
-    /// A source over `repository`, decoding for `scale` points per pixel, fetching originals up to `limit`.
-    package init(repository: any MediaFiles, scale: CGFloat, limit: AutomaticDownloadLimit = AutomaticDownloadLimit()) {
+    /// A source over `repository`, decoding for `scale` points per pixel, fetching originals up to `limit`, keeping the
+    /// pictures it delivers in `kept`.
+    package init(
+        repository: any MediaFiles, scale: CGFloat, limit: AutomaticDownloadLimit = AutomaticDownloadLimit(),
+        kept: KeptPictures = KeptPictures(cap: KeptPictures.timelineCap)
+    ) {
         self.repository = repository
         self.scale = scale
         self.limit = limit
+        self.kept = kept
         limit.observe { [weak self] in
             self?.limitChanged()
         }
@@ -76,7 +84,15 @@ package final class RepositoryMediaInterest: MediaInterestSource {
         let isVideo = picture.media.kind == .video
         let automaticLimit = limit.bytes
         let candidates = TimelineImageSources.sources(of: picture.media, pixels: picture.target, automaticLimit: automaticLimit, priority: picture.priority)
-        let deliver = picture.deliver
+        let kept = kept
+        let address = Self.address(of: picture.media)
+        let deliverTile = picture.deliver
+        let deliver: (MediaTileState) -> Void = { tile in
+            if case .picture(let image) = tile, let address {
+                kept.keep(image, for: address)
+            }
+            deliverTile(tile)
+        }
         guard !candidates.isEmpty else {
             Self.logSources(candidates, limit: automaticLimit)
             if !isVideo {
@@ -196,6 +212,21 @@ package final class RepositoryMediaInterest: MediaInterestSource {
                 }
             }
             follow(token)
+        }
+    }
+
+    /// The still picture last delivered for `media`'s address, if it is still kept: what its tile can show at once,
+    /// before the repository answers.
+    package func keptTile(for media: MediaItem) -> MediaTileState? {
+        Self.address(of: media).flatMap(kept.picture(of:)).map(MediaTileState.picture)
+    }
+
+    /// The address a picture is kept under: its file's, encrypted or not.
+    private static func address(of media: MediaItem) -> MxcUri? {
+        switch media.media.source {
+        case .plain(let uri)?: uri
+        case .encrypted(let file)?: file.url
+        case nil: nil
         }
     }
 

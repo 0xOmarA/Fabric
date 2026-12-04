@@ -1708,10 +1708,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// What `item`'s picture tile shows now: the picture, the preview, Load, or why not.
     func mediaTile(of item: TimelineItem) -> MediaTileShown? {
-        guard let media = environment.media, case .media = item.content else {
+        guard let media = environment.media, case .media(let message) = item.content else {
             return nil
         }
-        return MediaTileShown(media.tile(for: item.id), preview: mediaPreview(of: item))
+        return MediaTileShown(media.tile(for: item.id, showing: message), preview: mediaPreview(of: item))
     }
 
     /// The clip view scrolled: visibility, history, preparation and media follow the viewport, and the sticky date pill.

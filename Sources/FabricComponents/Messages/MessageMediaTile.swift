@@ -64,6 +64,10 @@ package enum MessageMediaTile {
         layer?.borderWidth = edge
         layer?.contentsGravity = .resizeAspect
         picture.contentsGravity = .resize
+        // The picture appears, moves and changes at once: Core Animation's default actions would fade it in from blank
+        // on every show, a visible flicker when a conversation is shown again.
+        picture.actions = ["hidden": NSNull(), "contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "cornerRadius": NSNull(),
+                           "borderColor": NSNull(), "opacity": NSNull()]
         picture.cornerCurve = .continuous
         picture.masksToBounds = true
         picture.borderWidth = edge
