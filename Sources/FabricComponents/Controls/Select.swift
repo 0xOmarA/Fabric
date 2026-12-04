@@ -79,6 +79,9 @@ open class MenuPickerView: NSPopUpButton {
     /// Whether the select paints the custom exterior ring.
     package private(set) var showsFocus = false
 
+    /// Transparent menus use grayscale antialiasing to keep text at the weight of neighbouring labels.
+    package var usesGrayscaleText = false
+
     /// A native picker displaying the selected option from its menu.
     package init(
         glyph: NSImage?, font: NSFont, attributes: @escaping (NSAppearance, Bool) -> [NSAttributedString.Key: Any],
@@ -169,9 +172,13 @@ open class MenuPickerView: NSPopUpButton {
         outline.lineWidth = SelectMetrics.outlineWidth
         outline.stroke()
         let title = NSAttributedString(string: titleOfSelectedItem ?? "", attributes: titleAttributes(effectiveAppearance, isEnabled))
+        let context = usesGrayscaleText ? NSGraphicsContext.current?.cgContext : nil
+        context?.saveGState()
+        context?.setAllowsFontSmoothing(false)
         title.draw(
             with: metrics.titleFrame(in: face, height: title.size().height, pixelAligned: false),
             options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+        context?.restoreGState()
         drawGlyph(in: face, ink: palette.ink)
     }
 

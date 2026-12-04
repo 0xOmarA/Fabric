@@ -274,10 +274,15 @@ private final class FacetButton: ActionButtonView {
 package final class ActivityFilterLabel: NSTextField {
     /// Keep the letter strokes at their designed weight when the window uses a transparent backing store.
     package override func draw(_ dirtyRect: NSRect) {
+        Self.drawMenuText { super.draw(dirtyRect) }
+    }
+
+    /// Matches the labels and controls drawn together on a transparent menu surface.
+    package static func drawMenuText(_ draw: () -> Void) {
         let context = NSGraphicsContext.current?.cgContext
         context?.saveGState()
         defer { context?.restoreGState() }
         context?.setAllowsFontSmoothing(false)
-        super.draw(dirtyRect)
+        draw()
     }
 }

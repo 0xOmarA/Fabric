@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 
 /// Shared typography, geometry and artwork for the Activity filter menu.
 package enum ActivityFilterLook {
@@ -121,4 +122,34 @@ package enum ActivityFilterLook {
         image.isTemplate = true
         return image
     }
+}
+
+extension ActivityFilterLook {
+    /// The sender field has a stronger outline than an idle preferences control.
+    package static func senderPicker(font: NSFont) -> PrefsSelectButton {
+        let picker = PrefsSelectButton()
+        picker.usesGrayscaleText = true
+        picker.setColours(attributes: { appearance, _ in
+            [.font: font, .foregroundColor: FabricColor.resolved(.bodyText, in: DesignAppearance(appearance)).color]
+        }, colours: { appearance, focused in
+            let palette = DesignAppearance(appearance)
+            let link = FabricColor.resolved(.link, in: palette).color
+            return SelectColours(fill: FabricColor.resolved(.cardBackground, in: palette).color,
+                                 edge: focused ? link : FabricColor.resolved(.metaText, in: palette).color.withAlphaComponent(0.8),
+                                 ink: FabricColor.resolved(.bodyText, in: palette).color, halo: link.withAlphaComponent(SlackFocus.haloOpacity))
+        })
+        return picker
+    }
+}
+
+/// AppKit normally dims a disabled button title again after the palette resolves its accessible ink.
+package final class ActivityCreateViewButton: FormButton {
+    /// The common content-button cell draws the palette’s final disabled ink.
+    package override class var cellClass: AnyClass? {
+        get { ContentButtonCell.self }
+        set {}
+    }
+
+    /// Keeps text rendering consistent with the neighbouring menu items.
+    package override func draw(_ dirtyRect: NSRect) { ActivityFilterLabel.drawMenuText { super.draw(dirtyRect) } }
 }

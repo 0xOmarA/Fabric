@@ -35,13 +35,14 @@ final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
     private let seeksScopes: Bool
     private let search = NSSearchField()
     /// Sender eligibility applies alongside the chosen notification types.
-    private let source = PrefsSelectButton()
+    private let source: PrefsSelectButton
     /// Enabled as soon as the choices can define a custom view.
-    private let create = FormButton(title: L10n.activityInboxCreateView(), style: .green)
+    private let create = ActivityCreateViewButton(title: L10n.activityInboxCreateView(), style: .green)
 
     init(style: ActivityFeedStyle, seeksScopes: Bool = false) {
         self.style = style
         self.seeksScopes = seeksScopes
+        source = ActivityFilterLook.senderPicker(font: style.font(ActivityFilterLook.headingSize))
         super.init(nibName: nil, bundle: nil)
         preferredContentSize = CGSize(width: ActivityInboxMetrics.filtersSize.width * max(1, min(1.4, style.scale)), height: ActivityInboxMetrics.filtersSize.height)
     }
@@ -129,7 +130,7 @@ final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
     /// Opens the scope chooser or returns to the type checklist.
     private func scopeButton() -> NSButton {
         let title = seeksScopes ? L10n.activityInboxScopeBack() : L10n.activityInboxScopePicker()
-        let button = ActionButtonView(frame: .zero)
+        let button = ScopeLinkButton(frame: .zero)
         button.title = title
         button.setVoiceOverLabel(title)
         button.font = style.font(ActivityFilterLook.headingSize)
@@ -229,4 +230,10 @@ private final class FilterDocument: NSView {
         if frame.size != size { setFrameSize(size) }
         return height
     }
+}
+
+/// The scope link remains one native button for its glyph and localized label.
+private final class ScopeLinkButton: ActionButtonView {
+    /// Draws the link at the same apparent weight as the checkboxes next to it.
+    override func draw(_ dirtyRect: NSRect) { ActivityFilterLabel.drawMenuText { super.draw(dirtyRect) } }
 }
