@@ -146,7 +146,7 @@ nonisolated package struct StorageRetentionFacts: Sendable, Equatable {
 }
 
 /// Settings › Storage (3.24.11): the space each account uses on this Mac, then the damaged interface data, drawn only
-/// while a damaged file is kept or the list is being read.
+/// while a damaged file is kept, an outcome is shown or an operation runs on a file.
 ///
 /// ```swift
 /// StoragePane(model: storage, accounts: figures)
@@ -205,9 +205,17 @@ struct StoragePane {
         return .help(StorageCopy.notice(notice))
     }
 
-    /// Whether the damaged section is drawn: while a file is kept, the list is being read, or an outcome is shown.
+    /// Whether the damaged section is drawn: while a file is kept, an outcome is shown, or an operation runs on a file.
+    /// Reading the list shows nothing new. On the first visit the section would otherwise flash, with its explanation
+    /// that damaged data was found, before the read finds there is none (Lens's round-3 recording, 2026-12-04).
     private var showsDamaged: Bool {
-        !model.state.files.isEmpty || model.state.notice != nil || model.state.activity != .idle
+        if !model.state.files.isEmpty || model.state.notice != nil {
+            return true
+        }
+        switch model.state.activity {
+        case .idle, .loading: return false
+        case .recovering, .confirmingRemoval, .removing: return true
+        }
     }
 
     /// The list remains mounted during recovery and the removal question. Its renderer keeps focus by filename.
