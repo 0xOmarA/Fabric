@@ -43,9 +43,9 @@ struct ThreadCardSlackTests {
         #expect(closed.row == .closed)
     }
 
-    /// The card's header is Slack's title row and nothing under it (`threads/002`, `threads/009`): "Thread" and the
-    /// thread's room after it, level with the conversation's title row, with no room row and no rule, so the thread's
-    /// root starts right under it.
+    /// The card's header is Slack's title row and nothing under it: "Thread" alone, as Slack's thread pane names no
+    /// conversation while the thread's own shows beside it, level with the conversation's title row, with no room row
+    /// and no rule, so the thread's rows start right under it.
     @Test func threadHeaderIsSlacksTitleRowOnly() async throws {
         // Arrange
         let open = try await ThreadCardCompositionTests.launch()
@@ -57,16 +57,13 @@ struct ThreadCardSlackTests {
         let header = window.threadCard.headerSlot.view
         let headerFrame = header.frame
         let bodyTop = window.sideCard.body.view.frame.minY
-        let texts = header.subviews.filter { !$0.isHidden }.compactMap { ($0 as? NSTextField)?.stringValue ?? ($0 as? ContentLinkButton)?.title }
-        let roomName = window.header.content?.name
+        let texts = header.subviews.filter { !$0.isHidden }.compactMap { ($0 as? NSTextField)?.stringValue }
         await open.close()
 
         // Assert
         #expect(headerFrame.minY == 0 && headerFrame.height == 51)
         #expect(bodyTop == 51)
-        #expect(texts.first == L10n.threadCardTitle())
-        #expect(texts.count == 2)
-        #expect(roomName.map { texts.last?.hasSuffix($0) == true } == true, "\(texts)")
+        #expect(texts == [L10n.threadCardTitle()])
     }
 
     /// A conversation row and a reply use the current body ink in light, in dark, back in light and after a theme switch.

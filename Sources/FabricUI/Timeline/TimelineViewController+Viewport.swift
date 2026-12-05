@@ -373,6 +373,23 @@ extension TimelineViewController: TimelineRowHandling {
         environment.actions.open(target, in: model.key)
     }
 
+    /// The root's time in its own thread card is Slack's "Open in channel": a link to the root in the conversation.
+    package func timeIsLink(of item: TimelineItem) -> Bool {
+        guard case .thread(let root) = model?.key.thread else {
+            return false
+        }
+        return item.shownEvent == root
+    }
+
+    /// The thread card's root's time was clicked: the conversation shows the root, through the same path as a link to
+    /// that message, so it scrolls to it.
+    package func timeClicked(of item: TimelineItem) {
+        guard let model, case .thread(let root) = model.key.thread, item.shownEvent == root else {
+            return
+        }
+        open(.mention(.event(.id(model.key.room), root, via: []), action: nil))
+    }
+
     /// Records which row an assistive application focused.
     package func accessibilityFocusChanged(_ row: TimelineRowID, focus change: RowFocus) {
         defer { placeUnreadLandingCover() }

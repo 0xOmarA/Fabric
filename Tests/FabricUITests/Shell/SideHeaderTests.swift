@@ -4,8 +4,8 @@ import FabricCore
 import FabricUI
 import Testing
 
-/// The right card's headers as Slack's thread pane heads it (DESIGN.md 3.7.1's note, C54; threads/002, /006, /009): a
-/// title row with no rule under it, and the thread's room after "Thread" on its baseline.
+/// The right card's headers as Slack's thread pane heads it (DESIGN.md 3.7.1's note, C54): a title row with no rule
+/// under it, and "Thread" alone in it, since Slack names no conversation there while the thread's own shows beside it.
 @MainActor
 struct SideHeaderTests {
     /// The thread header for `kind`, 420 pt wide in light on a white card, drawn at 2x.
@@ -27,64 +27,43 @@ struct SideHeaderTests {
         }
     }
 
-    /// The thread header names the thread's room after the title as threads/009 does: "# design-review" in 13 pt
-    /// `headerSecondary`, its ink 11 pt after the title's, on the title's baseline; a private room shows Slack's padlock
-    /// and the name. Nothing is drawn under the title row: Slack's thread pane has no rule there. The ink runs read are
-    /// "Thread", "#" and "design-review".
-    @Test func threadHeaderNamesItsRoomAfterTheTitleWithNoRule() throws {
+    /// Whatever the thread's room, the header draws "Thread" alone before its buttons, in 15 pt as Slack's thread pane
+    /// header does, and nothing under the title row: Slack's thread pane has no rule there. The room is the header's
+    /// VoiceOver value, and none while its name is not read.
+    @Test(arguments: [ThreadRoomKind.channel, .privateRoom, .directMessage, .unknown])
+    func threadHeaderDrawsTheTitleAloneWithNoRule(kind: ThreadRoomKind) throws {
         // Arrange
         let leading = FabricMetric[.headerLeading]
 
         // Act
-        let (channel, grid) = try Self.thread(.channel)
-        let runs = HeaderInkTests.inkRuns(grid, rows: 10...40, from: leading - 4, to: 300, gap: 2.5)
-        let (lock, _) = try Self.thread(.privateRoom)
-        var colour: UInt32?
-        channel.effectiveAppearance.performAsCurrentDrawingAppearance {
-            let ink = (try? AttributedString(channel.room.attributedTitle, including: \.appKit))?.runs.first?.appKit.foregroundColor
-            colour = ink?.usingColorSpace(.sRGB).map { SRGBValue(red: $0.redComponent, green: $0.greenComponent, blue: $0.blueComponent).hex }
-        }
-        let titleBaseline = channel.title.frame.minY + channel.title.firstBaselineOffsetFromTop
-        let roomBaseline = channel.room.frame.minY + channel.room.firstBaselineOffsetFromTop
+        let (header, grid) = try Self.thread(kind)
+        let runs = HeaderInkTests.inkRuns(grid, rows: 10...40, from: leading - 4, to: header.more.frame.minX - 1, gap: 2.5)
+        let (unnamed, _) = try Self.thread(kind, name: "")
 
         // Assert
-        try #require(runs.count >= 3, "\(runs)")
-        #expect(abs((runs[1].lowerBound - runs[0].upperBound) - 11) <= 0.75, "\(runs)")
-        #expect(channel.room.title == "# design-review" && channel.room.titleFont.pointSize == 13)
-        #expect(colour == 0x616061)
-        #expect(abs(roomBaseline - titleBaseline) <= 0.5)
-        #expect(lock.room.title == "design-review" && !lock.padlock.isHidden && channel.padlock.isHidden)
-        #expect(lock.padlock.frame.minX >= lock.title.frame.maxX && lock.room.frame.minX >= lock.padlock.frame.maxX)
+        #expect(runs.count == 1 && runs.allSatisfy { $0.upperBound <= header.title.frame.maxX + 0.5 }, "\(runs) \(header.title.frame)")
+        #expect(header.title.font?.pointSize == 15)
+        #expect(header.accessibilityValue() as? String == "design-review")
+        #expect(unnamed.accessibilityValue() == nil)
         #expect(Self.markedRowsUnderTheTitle(grid).isEmpty, "a rule under the title row")
     }
 
-    /// A thread in a one-to-one conversation names the person alone, as Slack's thread pane never puts a padlock on a
-    /// DM, and its reply box has no glyph either; before the room's facts are read (no name, its kind not known) the
-    /// header shows nothing after "Thread", padlock included, and a private room whose name is not read yet shows no
-    /// lone padlock.
-    @Test func threadHeaderPutsNoPadlockOnADirectMessageOrAnUnnamedRoom() throws {
+    /// ⋮ and close sit as Slack's thread pane header sets its two 28 pt buttons: close 12 pt from the trailing edge, ⋮
+    /// 4 pt before it, both centred in the title row; and a thread in a one-to-one conversation gives its reply box no
+    /// glyph, as Slack never puts a padlock on a DM.
+    @Test func threadHeaderSetsItsButtonsAsSlacksDoes() throws {
         // Arrange
-        let leading = FabricMetric[.headerLeading]
-
-        // Act
-        let (direct, directGrid) = try Self.thread(.directMessage, name: "Ava Chen")
-        let directRuns = HeaderInkTests.inkRuns(directGrid, rows: 10...40, from: leading - 4, to: 300, gap: 2.5)
-        let (unknown, unknownGrid) = try Self.thread(.unknown, name: "")
-        let unknownRuns = HeaderInkTests.inkRuns(unknownGrid, rows: 10...40, from: leading - 4, to: 300, gap: 2.5)
-        let (unnamed, _) = try Self.thread(.privateRoom, name: "")
-        let (unnamedChannel, _) = try Self.thread(.channel, name: "")
-        let titleInkEnd = unknown.title.frame.maxX
         let subject = ThreadCardContent(
             room: try RoomId("!r:example.org"), root: try EventId("$root"), roomName: "Ava Chen", kind: .directMessage, notEncrypted: false,
             repliesWords: "4 replies")
 
+        // Act
+        let (header, _) = try Self.thread(.channel)
+        let top = ((ConversationHeaderView.titleRow - 28) / 2).rounded()
+
         // Assert
-        #expect(direct.padlock.isHidden && direct.room.title == "Ava Chen")
-        #expect(directRuns.count >= 2 && directRuns[1].lowerBound >= direct.room.frame.minX - 0.5, "\(directRuns) \(direct.room.frame)")
-        #expect(unknown.padlock.isHidden && unknown.room.title.isEmpty)
-        #expect(unknownRuns.allSatisfy { $0.upperBound <= titleInkEnd + 0.5 }, "\(unknownRuns)")
-        #expect(unnamed.padlock.isHidden)
-        #expect(unnamedChannel.room.title.isEmpty)
+        #expect(header.close.frame == CGRect(x: 420 - 12 - 28, y: top, width: 28, height: 28))
+        #expect(header.more.frame == CGRect(x: 420 - 12 - 28 - 4 - 28, y: top, width: 28, height: 28))
         #expect(subject.composerSubject.glyph == nil)
     }
 

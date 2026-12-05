@@ -887,8 +887,8 @@ extension ThreadListViewController: TimelineRowHandling {
     }
 
     /// A card's message times are links, as Slack's are.
-    package var timesAreLinks: Bool {
-        true
+    package func timeIsLink(of item: TimelineItem) -> Bool {
+        item.shownEvent != nil
     }
 
     /// A click on a message's time goes to the message in the conversation: the Messages tab at it, flashed.

@@ -1,7 +1,14 @@
 internal import AppKit
 
-/// The C54 thread panel's close glyph inside the standard header target.
+/// The C54 thread panel's header: its close glyph and the spacing of its two buttons, as Slack's thread pane header
+/// (`p-flexpane_header--smaller`) spaces them.
 nonisolated enum ThreadHeaderTokens {
     /// The 16 pt xmark shares the conversation's header glyph weight.
     static let closeGlyph: CGFloat = 16
+    /// The thread header's xmark: 18 pt, whose ink is the 14 pt of Slack's 20 pt close icon.
+    static let threadCloseGlyph: CGFloat = 18
+    /// Close's trailing inset: Slack's header pads its end 12 pt.
+    static let trailing: CGFloat = 12
+    /// The gap between ⋮ and close: Slack's 4 pt.
+    static let buttonGap: CGFloat = 4
 }

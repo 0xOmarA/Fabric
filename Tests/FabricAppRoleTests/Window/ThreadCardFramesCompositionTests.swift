@@ -78,8 +78,9 @@ struct ThreadCardFramesCompositionTests {
         return views
     }
 
-    /// The root with three replies opens and closes at both the default and a remembered wide width. The card's rows
-    /// only grow while it opens, it goes in one frame, and every message row on screen keeps its view.
+    /// The root with three replies opens and closes at both the default and a remembered wide width, in a window wide
+    /// enough for the wide card beside the list pane's share and the conversation's minimum. The card's rows only grow
+    /// while it opens, it goes in one frame, and every message row on screen keeps its view.
     @Test(arguments: [CGFloat(400), 650])
     func openingAndClosingTheThreadCardShowsItWholeOrNotAtAll(width: CGFloat) async throws {
         // Arrange
@@ -88,7 +89,7 @@ struct ThreadCardFramesCompositionTests {
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
         let nsWindow = try #require(window.window)
-        nsWindow.setContentSize(NSSize(width: 1440, height: 900))
+        nsWindow.setContentSize(NSSize(width: 1600, height: 900))
         nsWindow.layoutIfNeeded()
         window.split.preferredRightCardWidth = width
         let account = try #require(window.session?.surface.key)

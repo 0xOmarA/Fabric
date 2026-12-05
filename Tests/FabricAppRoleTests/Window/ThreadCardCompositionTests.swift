@@ -174,7 +174,7 @@ struct ThreadCardCompositionTests {
     /// A thread requested before its room's facts are read names its room in the first frame with its root (3.7.1: the header
     /// never names a conversation other than the one shown, so it names the new room from its list row while the facts
     /// are read): the card takes that name, keeps the name and kind the header shows once the facts are read, and its
-    /// header draws them after "Thread".
+    /// header gives the name to VoiceOver.
     @Test func cardTakesTheRoomsNameFromTheHeaderAtOnce() async throws {
         // Arrange
         let open = try await Self.launch()
@@ -197,7 +197,7 @@ struct ThreadCardCompositionTests {
         await open.scene.settle { open.window.shownFacts?.room == open.rooms[0] }
         let header = open.window.header.content
         let named = open.window.threadCard.content
-        let drawn = open.window.threadCard.header.room.title
+        let spoken = open.window.threadCard.header.accessibilityValue() as? String
         await open.close()
 
         // Assert
@@ -205,7 +205,7 @@ struct ThreadCardCompositionTests {
         #expect(firstRoot == Self.root)
         #expect(named?.roomName == header?.name && header?.name == "Room 0")
         #expect(named?.kind == (header?.kind == .publicRoom ? .channel : .privateRoom))
-        #expect(drawn.hasSuffix(header?.name ?? "-"))
+        #expect(spoken == header?.name)
     }
 
     /// Reply in Thread on the selected root opens the card; its composer sends a thread message of the root and the card
@@ -310,19 +310,28 @@ struct ThreadCardCompositionTests {
         #expect(goneAfterStatus)
     }
 
-    /// With the root scrolled out of the conversation by later messages, a click on the thread card's room name (C54)
-    /// shows the root in the conversation card again, and the thread card stays open beside it.
-    @Test func roomNameShowsTheRootInTheConversation() async throws {
+    /// With the root scrolled out of the conversation by later messages, a click on the root's time in the thread card
+    /// (C54, Slack's "Open in channel") shows the root in the conversation card again, and the thread card stays open
+    /// beside it. A reply's time is no link.
+    @Test func rootTimeShowsTheRootInTheConversation() async throws {
         // Arrange
         let open = try await Self.launch(laterMessages: 60)
         try await Self.openFromRepliesBar(open)
         let conversation = open.window.timeline
         conversation.view.layoutSubtreeIfNeeded()
         let shownBefore = conversation.showsTop(of: .item(.event(Self.root)))
-        let room = open.window.threadCard.header.room
+        let card = open.window.threadCard.timeline
+        card.view.layoutSubtreeIfNeeded()
+        let rootIndex = try #require(card.displayed.firstIndex { $0.id == .item(.event(Self.root)) })
+        let replyIndex = try #require(card.displayed.firstIndex { $0.shownEvent != nil && $0.shownEvent != Self.root })
+        let rootRow = try #require(card.table.rowView(atRow: rootIndex, makeIfNecessary: true) as? TimelineRowView)
+        let replyRow = try #require(card.table.rowView(atRow: replyIndex, makeIfNecessary: true) as? TimelineRowView)
+        let time = rootRow.timeLink
+        let linked = time.onActivate != nil && !time.isHidden
+        let replyLinked = replyRow.timeLink.onActivate != nil
 
         // Act
-        await open.scene.settled { room.performClick(nil) }
+        await open.scene.settled { time.onActivate?() }
         await open.scene.settle { conversation.showsTop(of: .item(.event(Self.root))) }
         conversation.view.layoutSubtreeIfNeeded()
         let shownAfter = conversation.showsTop(of: .item(.event(Self.root)))
@@ -330,6 +339,8 @@ struct ThreadCardCompositionTests {
         await open.close()
 
         // Assert
+        #expect(linked)
+        #expect(!replyLinked)
         #expect(!shownBefore)
         #expect(shownAfter)
         #expect(cardOpen)

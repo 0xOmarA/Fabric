@@ -150,21 +150,21 @@ struct FirstClickTests {
         #expect(takes == [true, true])
     }
 
-    @Test func theThreadCardsMoreCloseAndRoomNameTakeTheFirstClick() async throws {
+    @Test func theThreadCardsMoreAndCloseTakeTheFirstClick() async throws {
         // Arrange
         let open = try await ThreadCardCompositionTests.launch()
         try await ThreadCardCompositionTests.openFromRepliesBar(open)
         let window = try #require(open.window.window)
         window.layoutIfNeeded()
         let card = try #require(Self.views(of: ThreadCardHeader.self, in: window.contentView).first)
-        let buttons: [(String, NSView)] = [("⋮", card.more), ("close", card.close), ("room name", card.room)]
+        let buttons: [(String, NSView)] = [("⋮", card.more), ("close", card.close)]
 
         // Act
         let answers = buttons.filter { !$0.1.isHiddenOrHasHiddenAncestor }.map { Self.answer($0.0, $0.1) }
         await open.close()
 
         // Assert
-        #expect(answers.count == 3 && answers.filter { !$0.holds }.isEmpty, "\(answers)")
+        #expect(answers.count == 2 && answers.filter { !$0.holds }.isEmpty, "\(answers)")
     }
 
     @Test func theSettingsPaneListsRowsTakeTheFirstClick() async throws {

@@ -285,7 +285,7 @@ struct WindowFocusOrderTests {
         // Assert
         #expect(regions == [.rightCard])
         if keyboardNavigation {
-            #expect((cardStop as? NSView).map { $0 is KeyStopButton && $0.isDescendant(of: threadHeader) } == true, "\(String(describing: cardStop))")
+            #expect((cardStop as? NSView).map { $0 is IconButton && $0.isDescendant(of: threadHeader) } == true, "\(String(describing: cardStop))")
         } else {
             #expect(cardStop === threadTranscript, "\(String(describing: cardStop))")
         }

@@ -114,8 +114,10 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case headerTitle
     /// headerTopic: 13 regular, one line ([C35]; [SM23]).
     case headerTopic
-    /// headerSubtitle (the thread card's "# design-review"): 13 regular, one line ([C54]).
+    /// headerSubtitle (a Threads tab card's people line): 13 regular, one line ([C54]).
     case headerSubtitle
+    /// threadTitle (the thread card's "Thread"): 15 black, one line, as Slack's thread pane header ([C54]).
+    case threadTitle
     /// headerTab: 13 bold, one line ([C35]; [SM24]).
     case headerTab
     /// headerTabCount: 13 medium, one line ([C35]).
@@ -371,6 +373,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .headerTitle: TextStyle(18, .black, lines: .atMost(1))
         case .headerTopic: TextStyle(13, .regular, lines: .atMost(1))
         case .headerSubtitle: TextStyle(13, .regular, lines: .atMost(1))
+        case .threadTitle: TextStyle(15, .black, lines: .atMost(1))
         case .headerTab: TextStyle(13, .bold, lines: .atMost(1))
         case .headerTabCount: TextStyle(13, .medium, lines: .atMost(1))
         case .facepileCount: TextStyle(13, .semibold, design: .monospacedDigits)
@@ -528,6 +531,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .headerTitle: .role(.fixed(.nameText))
         case .headerTopic: .role(.fixed(.headerSecondary))
         case .headerSubtitle: .role(.fixed(.headerSecondary))
+        case .threadTitle: .role(.fixed(.bodyText))
         case .headerTab: .role(.fixed(.headerGlyph))
         case .headerTabCount: .role(.fixed(.metaText))
         case .facepileCount: .glass

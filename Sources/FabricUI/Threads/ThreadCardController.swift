@@ -8,7 +8,7 @@ internal import FabricTextLayout
 internal import FabricStrings
 
 /// The thread card (DESIGN.md C54, Slack's thread pane): a second card beside the conversation, holding one thread: its
-/// header (Slack's title row: "Thread", the room's name after it, ⋮ and close) for the right card's header slot, the root and every
+/// header (Slack's title row: "Thread", ⋮ and close) for the right card's header slot, the root and every
 /// reply in a timeline of their own, and a composer that belongs to the thread (`ComposerModel(timeline: .thread(root:))`), so everything typed there
 /// goes into the thread. Nothing dims: both cards stay live.
 ///
@@ -142,9 +142,6 @@ package final class ThreadCardController: NSViewController {
         }
         header.onMore = { [weak self] anchor in
             self?.onMore(anchor)
-        }
-        header.onShowRoot = { [weak self] in
-            self?.showRootInConversation()
         }
         container.setAccessibilityElement(true)
         container.setAccessibilityRole(.group)
@@ -349,8 +346,8 @@ package final class ThreadCardController: NSViewController {
         rootState.show(line) { line.height(forWidth: $0) }
     }
 
-    /// Names the thread's room again in the header and the reply box: its facts were read after the card opened, or
-    /// they changed.
+    /// Names the thread's room again to VoiceOver in the header and in the reply box: its facts were read after the card
+    /// opened, or they changed.
     package func retitle(roomName: String, kind: ThreadRoomKind) {
         guard let content else {
             return
@@ -555,23 +552,14 @@ package final class ThreadCardController: NSViewController {
         fallback?.open(target, in: key)
     }
 
-    /// The header's room name was clicked (C54): the window shows the thread's root in the conversation card, through
-    /// the same path as a link to that message, so the conversation scrolls to it.
-    package func showRootInConversation() {
-        guard let content, let key = timeline.model?.key else {
-            return
-        }
-        fallback?.open(.mention(.event(.id(content.room), content.root, via: []), action: nil), in: key)
-    }
-
     /// Relays a composer host call the card does not answer itself.
     fileprivate var host: (any ComposerHost)? {
         composerHost
     }
 }
 
-/// What the thread card shows: the thread's room and root, and the room's name and kind for the header's room after
-/// "Thread" and the reply box.
+/// What the thread card shows: the thread's room and root, and the room's name and kind for the header's VoiceOver
+/// value and the reply box.
 nonisolated package struct ThreadCardContent: Sendable, Equatable {
     /// The room.
     package let room: RoomId

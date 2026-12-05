@@ -891,9 +891,10 @@ package final class TimelineRowView: TranscriptRowChrome {
             }
             timeTip.frame = time.frame
             timeTip.isHidden = false
-            // Where the handler makes times links (the Threads tab's cards), a click on the time goes to the message.
+            // Where the handler makes a time a link (the Threads tab's cards, a thread card's root), a click on it goes
+            // to the message.
             let handler = configuration.handler
-            timeTip.onActivate = handler?.timesAreLinks == true && item.shownEvent != nil ? { [weak handler] in handler?.timeClicked(of: item) } : nil
+            timeTip.onActivate = handler?.timeIsLink(of: item) == true ? { [weak handler] in handler?.timeClicked(of: item) } : nil
             timeTip.setAccessibilityLabel(time.text)
         } else {
             timeTip.isHidden = true
@@ -1927,8 +1928,9 @@ package protocol TimelineRowHandling: AnyObject {
     /// area outside its buttons), or VoiceOver's press on it: answers whether the handler acted. The Threads tab's cards
     /// open the message's thread (DESIGN.md C54); the conversation does nothing, as Slack's does.
     func messageClicked(_ row: TimelineRowView) -> Bool
-    /// Whether a message's time is a link to the message (the Threads tab's cards, as Slack's time links are).
-    var timesAreLinks: Bool { get }
+    /// Whether `item`'s time is a link to the message, as Slack's times are: the Threads tab's cards' times, and the
+    /// root's in its own thread card (Slack's "Open in channel").
+    func timeIsLink(of item: TimelineItem) -> Bool
     /// A drag selection that started in `row`'s message is at `windowPoint`: the host extends it through the messages
     /// it reaches and answers true, or false while the pointer is still on the message it started in (B-130).
     func dragSelection(from row: TimelineRowView, to windowPoint: NSPoint) -> Bool
@@ -1938,7 +1940,7 @@ package protocol TimelineRowHandling: AnyObject {
     func dragSelectionEnded()
     /// Copy while a selection spans messages: the host writes the passage and answers true.
     func copySpanningSelection() -> Bool
-    /// The time of `item` was clicked, where `timesAreLinks`.
+    /// The time of `item` was clicked, where it is a link.
     func timeClicked(of item: TimelineItem)
 }
 
@@ -1974,7 +1976,7 @@ extension TimelineRowHandling {
     }
 
     /// Times are no links.
-    package var timesAreLinks: Bool {
+    package func timeIsLink(of item: TimelineItem) -> Bool {
         false
     }
 

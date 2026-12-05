@@ -480,8 +480,8 @@ extension MainWindowController {
             } else {
                 ""
             }
-        // The header names the thread's room only once it shows that room: while another room's header is still up
-        // (the room was chosen and its facts are not read yet) its name and kind belong to the other room.
+        // The card names the thread's room only once the header shows that room: while another room's header is still
+        // up (the room was chosen and its facts are not read yet) its name and kind belong to the other room.
         let shown = header.content.flatMap { $0.conversation == timeline.room.rawValue ? $0 : nil }
             ?? Self.headerWhileReading(
                 timeline.room, item: session.list.displayed.first { $0.id == timeline.room }, locale: parts.locale,
@@ -566,7 +566,7 @@ extension MainWindowController {
         }
     }
 
-    /// The kind the thread card's header gives a room the conversation header shows as `kind`: a number sign for a
+    /// The kind the thread card's reply box gives a room the conversation header shows as `kind`: a number sign for a
     /// public room, the padlock for a private one, no glyph for a one-to-one conversation (Slack never puts a padlock
     /// on a DM) or while the room's kind is not known yet.
     package static func threadKind(_ kind: HeaderKind?) -> ThreadRoomKind {
@@ -637,8 +637,9 @@ extension MainWindowController {
         inspector.clear()
     }
 
-    /// Names the open thread's room in the card's header from the conversation header's `content` of `room`, once the
-    /// room's facts are read: a card opened before them (a notification switching rooms) is named then.
+    /// Names the open thread's room in the card (its header's VoiceOver value and its reply box) from the conversation
+    /// header's `content` of `room`, once the room's facts are read: a card opened before them (a notification switching
+    /// rooms) is named then.
     func retitleThreadCard(from content: ConversationHeaderContent, of room: RoomId) {
         guard case .thread(let threadRoom, _) = inspector.content, threadRoom == room else {
             return

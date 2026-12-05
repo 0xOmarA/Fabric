@@ -9,43 +9,33 @@ import Testing
 
 @testable import FabricUI
 
-/// The thread card's header and the link preview card react as Slack's do (hover batch B11): the header's room name is a
-/// link to the root, ⋮, close and the room name show the pointing hand and take the first click from another app, the
-/// preview card takes the first click, and its Hide Preview × shows while it holds keyboard focus. Each state is set
-/// through the entry point AppKit calls (the pointer hover's change, the cursor update, focus arriving and leaving) and
-/// what the control then draws is read; nothing reaches the screen or the real pointer.
+/// The thread card's header and the link preview card react as Slack's do (hover batch B11): ⋮ and close show the
+/// pointing hand and take the first click from another app, the preview card takes the first click, and its Hide
+/// Preview × shows while it holds keyboard focus. Each state is set through the entry point AppKit calls (the pointer
+/// hover's change, the cursor update, focus arriving and leaving) and what the control then draws is read; nothing
+/// reaches the screen or the real pointer.
 @MainActor
 struct ThreadHeaderAndPreviewReachTests {
-    /// The room's name is a link in `headerSecondary`: underlined while hovered and not after the pointer leaves, and a
-    /// click on it asks for the root; VoiceOver reads it as a link with the room's name, ⋮ and close keep their names.
-    @Test func roomNameIsALinkToTheRoot() throws {
+    /// ⋮ and close keep their names for VoiceOver, and the header gives the thread's room as its value, since it draws
+    /// no room name.
+    @Test func headerButtonsKeepTheirNamesAndTheHeaderNamesTheRoom() throws {
         // Arrange
         let header = ThreadCardHeader()
         let window = Self.window(holding: header)
         header.show(ThreadCardContent(room: try RoomId("!r:example.org"), root: try EventId("$root"), roomName: "design-review", kind: .channel, notEncrypted: false, repliesWords: "1 reply"))
         header.layoutSubtreeIfNeeded()
-        var shown = 0
-        header.onShowRoot = { shown += 1 }
 
         // Act
-        let rest = header.room.isUnderlined
-        header.room.pointerHoverChanged(true)
-        let hovered = header.room.isUnderlined
-        header.room.pointerHoverChanged(false)
-        let left = header.room.isUnderlined
-        header.room.performClick(nil)
         let names = (header.more.accessibilityLabel(), header.close.accessibilityLabel())
+        let value = header.accessibilityValue() as? String
         window.close()
 
         // Assert
-        #expect(header.room.title == "# design-review")
-        #expect(!rest && hovered && !left)
-        #expect(shown == 1)
-        #expect(header.room.cell?.accessibilityRole() == .link)
         #expect(names == (L10n.threadCardMore(), L10n.threadCardClose()))
+        #expect(value == "design-review")
     }
 
-    /// ⋮, close and the room's name show the pointing hand at their middles and take the first click from another app.
+    /// ⋮ and close show the pointing hand at their middles and take the first click from another app.
     @Test(arguments: ThreadHeaderControl.allCases)
     func headerControlsShowTheHandAndTakeTheFirstClick(control: ThreadHeaderControl) throws {
         // Arrange
@@ -129,23 +119,20 @@ struct ThreadHeaderAndPreviewReachTests {
 enum ThreadHeaderControl: CaseIterable, CustomStringConvertible {
     case more
     case close
-    case room
 
     var description: String {
         switch self {
         case .more: "More"
         case .close: "Close"
-        case .room: "room name"
         }
     }
 
     /// The control in `header`.
     @MainActor
-    func button(of header: ThreadCardHeader) -> KeyStopButton {
+    func button(of header: ThreadCardHeader) -> IconButton {
         switch self {
         case .more: header.more
         case .close: header.close
-        case .room: header.room
         }
     }
 }
