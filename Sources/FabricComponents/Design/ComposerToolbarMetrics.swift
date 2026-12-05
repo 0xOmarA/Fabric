@@ -4,8 +4,8 @@ package import Foundation
 nonisolated package enum ComposerToolbarMetrics {
     /// The top formatting band and its leading inset.
     package static let formattingHeight: CGFloat = 39
-    /// The first format's leading edge.
-    package static let formattingLeading: CGFloat = 8
+    /// The first format's leading edge, Slack's 5 pt from the box's outer edge.
+    package static let formattingLeading: CGFloat = 5
     /// Space on each side of a formatting separator.
     package static let formattingRuleGap: CGFloat = 6
     /// The tool band, including the lower edge.
@@ -14,8 +14,10 @@ nonisolated package enum ComposerToolbarMetrics {
     package static let cell: CGFloat = 28
     /// Space between consecutive tools.
     package static let gap: CGFloat = 4
-    /// Leading space before Add.
-    package static let leading: CGFloat = 9
+    /// Leading space before Add, Slack's 7 pt.
+    package static let leading: CGFloat = 7
+    /// Space between Add and the tool after it, Slack's 2 pt; the other tools keep `gap`.
+    package static let addGap: CGFloat = 2
     /// A rule between groups in the formatting bar.
     package static let rule = CGSize(width: 1, height: 20)
     /// The composer uses a 32 pt wide Send action.

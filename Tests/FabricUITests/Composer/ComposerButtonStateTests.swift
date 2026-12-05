@@ -79,11 +79,12 @@ struct ComposerButtonStateTests {
         #expect(shapes.shown == [.pointingHand, .arrow])
     }
 
-    /// Available formatting buttons keep 3:1 contrast against the measured bars with the editor unfocused.
+    /// Available formatting buttons keep 3:1 contrast against the bars with the editor unfocused: in dark the box's
+    /// #212428 body, under a clear band.
     @Test func unfocusedFormattingStillReadsAsAvailable() {
         // Arrange
         let samples: [(DesignAppearance, UInt32)] = [
-            (.light, 0xF8F8F8), (.dark, 0x25282D), (.highContrastLight, 0xF8F8F8), (.highContrastDark, 0x25282D),
+            (.light, 0xF8F8F8), (.dark, 0x212428), (.highContrastLight, 0xF8F8F8), (.highContrastDark, 0x25282D),
         ]
         let row = ComposerFormattingRow(target: nil, action: #selector(NSResponder.selectAll(_:)))
 

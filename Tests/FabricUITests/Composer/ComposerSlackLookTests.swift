@@ -210,8 +210,8 @@ struct ComposerSlackLookTests {
         // Assert
         #expect(bar.shownCount == 7)
         #expect(bar.cells.map(\.isHidden) == Array(repeating: false, count: 7) + Array(repeating: true, count: 3))
-        #expect(!bar.moreRule.isHidden && bar.moreRule.frame.minX == 237 + 6 && bar.moreRule.frame.size == CGSize(width: 1, height: 20))
-        #expect(!bar.more.isHidden && bar.more.frame.minX == 250 && bar.more.frame.maxX <= 316 - 8)
+        #expect(!bar.moreRule.isHidden && bar.moreRule.frame.minX == 234 + 6 && bar.moreRule.frame.size == CGSize(width: 1, height: 20))
+        #expect(!bar.more.isHidden && bar.more.frame.minX == 247 && bar.more.frame.maxX <= 316 - 8)
         #expect(menu.items.map(\.title) == [ComposerFormat.quote, .inlineCode, .codeBlock].map(\.label))
         let side = CGSize(width: 16, height: 16)
         #expect(images[0] == side && images[2] == side && images[1] != side, "\(images)")
@@ -248,8 +248,8 @@ struct ComposerSlackLookTests {
         }
     }
 
-    /// In dark the box's glass holds Slack's graphite body under everything else in it, spanning the box at its radius
-    /// (owner/02: Slack's #222224 box over its #1A1D21 pane), so the glass keeps its rim but reads as Slack's box; in light
+    /// In dark the box's glass holds Slack's composer fill under everything else in it, spanning the box at its radius:
+    /// #212428 (`--dt_color-ctr-sec`), opaque, a step lighter than the #1A1D21 pane whatever the glass picks up; in light
     /// the body is clear and the glass over the white card is Slack's white.
     @Test func boxBodyIsSlacksGraphiteInDarkAndClearInLight() {
         // Arrange
@@ -265,7 +265,7 @@ struct ComposerSlackLookTests {
         #expect(surface.body.frame == CGRect(origin: .zero, size: surface.glassContainer.frame.size))
         surface.body.updateLayer()
         #expect(surface.body.layer?.cornerRadius == ComposerLayout.radius)
-        #expect(dark.hex == 0x1A1D21 && abs(dark.alpha - 0.6) < 0.001, "\(dark)")
+        #expect(dark.hex == 0x212428 && dark.alpha == 1, "\(dark)")
         #expect(light.alpha == 0)
     }
 

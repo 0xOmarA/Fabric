@@ -168,7 +168,8 @@ struct ComposerFieldGalleryTests {
     }
 
 
-    /// More and Send keep the same measured targets in a wide or narrow field.
+    /// More and Send keep the same measured targets in a wide or narrow field: Add 7 pt in with Slack's 2 pt after it, the
+    /// other tools 4 pt apart.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func toolsKeepTheirMeasuredTargetsAtEveryWidth(appearance: ComponentGalleryAppearance) throws {
         // Arrange
@@ -192,10 +193,10 @@ struct ComposerFieldGalleryTests {
         _ = try #require(ComponentGallery.bitmap(size: narrow.size, appearance: appearance) { _ in host })
 
         // Assert
-        #expect(regular.0 == CGRect(x: 137, y: 84, width: 28, height: 28))
+        #expect(regular.0 == CGRect(x: 133, y: 84, width: 28, height: 28))
         #expect(regular.1 == CGRect(x: 582, y: 84, width: 32, height: 28))
-        #expect(disc.frame == CGRect(x: 363, y: 84, width: 28, height: 28))
-        #expect(more.frame == CGRect(x: 235, y: 84, width: 28, height: 28))
+        #expect(disc.frame == CGRect(x: 365, y: 84, width: 28, height: 28))
+        #expect(more.frame == CGRect(x: 239, y: 84, width: 28, height: 28))
         #expect(send.frame == CGRect(x: 6, y: 84, width: 32, height: 28))
     }
 

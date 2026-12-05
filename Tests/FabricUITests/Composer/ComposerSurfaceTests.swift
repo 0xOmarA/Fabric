@@ -31,7 +31,7 @@ struct ComposerLayoutTests {
         #expect(ComposerLayout.textTop(under: [.formatting]) == 47)
     }
 
-    /// The formatting bar's cells keep their pitch and the rules between groups.
+    /// The formatting bar's cells keep their pitch and the rules between groups, Bold 5 pt in as Slack's.
     @MainActor
     @Test func formattingCellsKeepTheirPitchAndGroups() {
         // Arrange
@@ -42,8 +42,8 @@ struct ComposerLayoutTests {
             count: items, groupStarts: ComposerFormattingRow.groupStarts, leading: ComposerLayout.formattingLeading, ruleGap: ComposerLayout.formattingRuleGap)
 
         // Assert
-        #expect(bar.cells == [8, 40, 72, 104, 145, 177, 209, 250, 282, 314])
-        #expect(bar.rules == [138, 243])
+        #expect(bar.cells == [5, 37, 69, 101, 142, 174, 206, 247, 279, 311])
+        #expect(bar.rules == [135, 240])
         #expect(ComposerFormattingRow.items == [.bold, .italic, .underline, .strikethrough, .link, .numberedList, .bulletedList, .quote, .inlineCode, .codeBlock])
         #expect(ComposerLayout.sendLeading(glassWidth: 860) == 822)
     }
@@ -416,10 +416,10 @@ struct ComposerSurfaceTests {
     }
 
     /// Slack's geometry in a 900 pt card: the box in line with the avatars (20 pt from the sides) and 20 pt above the
-    /// bottom, 118 pt with the formatting bar; the bar's band on top with Bold 8 pt in; the text 13 pt in under the bar
+    /// bottom, 118 pt with the formatting bar; the bar's band on top with Bold 5 pt in; the text 13 pt in under the bar
     /// (the placeholder's label frame 2 pt wider each side, as a label insets its text); the tool row along the bottom
-    /// with + 9 pt in, More after Mention and Send 32 x 28 pt 6 pt from the trailing edge; the strip 4 pt under the
-    /// box. A second line adds its laid-out height (A118); hiding the bar takes a one-line box to 80 pt.
+    /// with + 7 pt in and Aa 2 pt after it, More after Mention and Send 32 x 28 pt 6 pt from the trailing edge; the strip
+    /// 4 pt under the box. A second line adds its laid-out height (A118); hiding the bar takes a one-line box to 80 pt.
     @Test func composerGeometryMatchesSpec() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
@@ -442,11 +442,11 @@ struct ComposerSurfaceTests {
         #expect(shown.height == 118 + 20 as CGFloat)
         #expect(shown.glass == CGRect(x: 20, y: 0, width: 860, height: 118))
         #expect(shown.bar == CGRect(x: 0, y: 0, width: 860, height: 39))
-        #expect(shown.bold == CGRect(x: 8, y: 6, width: 28, height: 28))
+        #expect(shown.bold == CGRect(x: 5, y: 6, width: 28, height: 28))
         #expect(shown.text == CGRect(x: 13 - 2, y: 47, width: 834 + 4, height: 22))
-        #expect(shown.plus == CGRect(x: 9, y: 84, width: 28, height: 28))
-        #expect(shown.aa == CGRect(x: 41, y: 84, width: 28, height: 28))
-        #expect(shown.more == CGRect(x: 137, y: 84, width: 28, height: 28))
+        #expect(shown.plus == CGRect(x: 7, y: 84, width: 28, height: 28))
+        #expect(shown.aa == CGRect(x: 37, y: 84, width: 28, height: 28))
+        #expect(shown.more == CGRect(x: 133, y: 84, width: 28, height: 28))
         #expect(shown.send == CGRect(x: 822, y: 84, width: 32, height: 28))
         #expect(shown.strip == CGRect(x: 0, y: 122, width: 900, height: 16))
         #expect((40...44).contains(secondLineBottom))

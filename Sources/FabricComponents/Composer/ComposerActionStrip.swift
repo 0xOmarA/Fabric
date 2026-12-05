@@ -57,7 +57,8 @@ nonisolated package enum ComposerActionStrip {
         return visible
     }
 
-    /// Places the tools and More, with the independent Send control at the opposite edge.
+    /// Places the tools and More, Add first with Slack's 2 pt after it, with the independent Send control at the opposite
+    /// edge.
     @MainActor package static func placeTools(
         in bounds: CGRect, leadingTools: [NSView], addDisc: NSView, more: NSView, send: NSView,
         direction: NSUserInterfaceLayoutDirection, sendWidth: CGFloat = ComposerToolbarMetrics.sendSize.width,
@@ -67,10 +68,10 @@ nonisolated package enum ComposerActionStrip {
         let side = ComposerToolbarMetrics.cell
         let rtl = direction == .rightToLeft
         var x = ComposerToolbarMetrics.leading
-        for control in leadingTools + [more] {
+        for (index, control) in (leadingTools + [more]).enumerated() {
             let cell = CGSize(width: toolWidths[ObjectIdentifier(control)] ?? side, height: side)
             control.frame = frame(x: x, midY: centre, size: cell, width: bounds.width, rtl: rtl)
-            x += cell.width + ComposerToolbarMetrics.gap
+            x += cell.width + (index == 0 && !leadingTools.isEmpty ? ComposerToolbarMetrics.addGap : ComposerToolbarMetrics.gap)
         }
         if let add = leadingTools.first {
             addDisc.frame = add.frame

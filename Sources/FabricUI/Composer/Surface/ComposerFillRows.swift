@@ -71,10 +71,10 @@ package final class ComposerReplyRow: ComposerBandView {
 
 /// The formatting bar (DESIGN.md 3.11.8, Slack's toolbar: `composer/016`, `composer/018`, the owner's
 /// `02-dm-composer-dark`): Slack's band across the top of the box with the Format menu's items as 28 pt cells 4 pt apart,
-/// grouped as Slack groups them by 1 x 20 pt rules: Bold, Italic, Underline, Strikethrough | Add Link, Numbered List,
-/// Bulleted List | Quote, Inline Code, Code Block. While the field has the keyboard focus the glyphs are
+/// grouped as Slack groups them by `composerRule` rules 1 x 20 pt: Bold, Italic, Underline, Strikethrough | Add Link,
+/// Numbered List, Bulleted List | Quote, Inline Code, Code Block. While the field has the keyboard focus the glyphs are
 /// `composerFormatGlyph` and a format covering the selection shows its cell pressed in `composerText`; without the
-/// focus every glyph greys to `composerGlyphIdle`, as Slack greys its bar. Cells that don't fit the box's width go into
+/// focus every glyph greys to `composerFormatQuietGlyph`, as Slack dims its bar, and the rules stay as they are. Cells that don't fit the box's width go into
 /// a "More Formatting" menu at the bar's end. The edit box (C61, `message-actions/033`) shows the same bar along its top.
 package final class ComposerFormattingRow: ComposerBandView {
     /// How a row draws and orders its cells.
@@ -117,7 +117,7 @@ package final class ComposerFormattingRow: ComposerBandView {
     private var separators: [ComposerFillView] = []
     /// The rule before the "More Formatting" cell in a row with rules, which Slack keeps when it cuts its bar
     /// (`B I U S | link ol ul | ⋯`).
-    package let moreRule = ComposerFillView(fill: .composerEdge, radius: 0)
+    package let moreRule = ComposerFillView(fill: .composerRule, radius: 0)
     /// The cell holding the items that don't fit.
     package let more: IconButton
     /// The cells' action and target, which the overflow menu's items share.
@@ -147,7 +147,7 @@ package final class ComposerFormattingRow: ComposerBandView {
         fill = style.band
         for (index, item) in style.formats.enumerated() {
             if style.groupStarts.contains(index) {
-                let line = ComposerFillView(fill: .composerEdge, radius: 0)
+                let line = ComposerFillView(fill: .composerRule, radius: 0)
                 separators.append(line)
                 addSubview(line)
             }

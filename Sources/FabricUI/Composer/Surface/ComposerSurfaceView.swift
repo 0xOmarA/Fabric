@@ -102,9 +102,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The native editor's pass-through placeholder.
     package let placeholderField = ComposerPlaceholderLabel.overlay()
     /// The + circle's disc.
-    private let plusDisc = ComposerFillView(fill: .glassFill, radius: ComposerLayout.cell / 2)
+    private let plusDisc = ComposerFillView(fill: .composerAddFill, radius: ComposerLayout.cell / 2)
     /// The + button.
-    package let plusButton = IconButton(symbol: SymbolUse(.plus, ComposerSurfaceView.toolSymbol), tint: .iconButtonGlyph, label: L10n.composerAdd(), shape: .composer)
+    package let plusButton = IconButton(symbol: SymbolUse(.plus, ComposerSurfaceView.toolSymbol), tint: .iconButtonGlyph, label: L10n.composerAdd(), shape: .circle)
     /// Aa.
     package let formattingButton = IconButton(
         symbol: SymbolUse(.textformat, ComposerSurfaceView.toolSymbol), tint: .iconButtonGlyph, label: L10n.composerFormatting(), tooltip: L10n.composerHideFormatting(), shape: .composer)

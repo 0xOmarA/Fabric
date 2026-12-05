@@ -244,20 +244,28 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case placeholder
     /// 2.6.10; used by C55 Send without content, C56
     case disabledGlyph
-    /// 2.6.10; used by C55 + circle, C56 fill rows
+    /// 2.6.10; used by C56 fill rows, a pressed icon button, and the message box's + circle in light (`composerAddFill`)
     case glassFill
     /// 2.6.10; used by C55: the message box's 1 pt edge while its field doesn't have the keyboard focus (Slack's); opaque,
-    /// so the glass's rim never shows through it and all four sides read Slack's #E2E2E2 in light and #4A4C50 in dark
+    /// so the glass's rim never shows through it and all four sides read Slack's #E2E2E2 in light and #565856 in dark
     case composerEdge
     /// 2.6.10; used by C55: the formatting bar's band and the fill rows' band at the top of the message box (Slack's)
     case composerBand
+    /// The 1 x 20 pt rules between the formatting bar's groups: `composerEdge` in light, Slack's `--dt_color-otl-pry` at
+    /// 30% on the box in dark, which Slack keeps at full strength while its glyphs dim.
+    case composerRule
+    /// The message box's + circle at rest: `glassFill`, and in dark Slack's #E8E8E8 at 6%, which the circle's hover plate
+    /// brightens as Slack's does.
+    case composerAddFill
     /// 2.6.10; used by C55: the message box's tool glyphs (+, Aa, Emoji, Mention, Commands) and the fill rows' glyphs
     case composerGlyph
-    /// 2.6.10; used by C55: the formatting bar's glyphs while the field has the keyboard focus
+    /// 2.6.10; used by C55: the formatting bar's glyphs while the field has the keyboard focus, in dark Slack's icon button
+    /// ink
     case composerFormatGlyph
-    /// An available format while the editor has no focus.
+    /// An available format while the editor has no focus. In dark, Slack's #B9BABD at 49% on the #212428 box: Slack dims
+    /// its bar to 30%, and 49% is the dimmest that keeps 3:1.
     case composerFormatQuietGlyph
-    /// 2.6.10; used by C55: Send with nothing to send and disabled tools
+    /// 2.6.10; used by C55: Send with nothing to send, in dark Slack's #F8F8F8 at 30% on the box
     case composerGlyphIdle
     /// The icon button's glyph (Slack's `c-icon_button`, #B9BABD in dark): the message box's tools and the header,
     /// pane and dialog icon buttons.
@@ -279,11 +287,11 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case messageActionGlyph
     /// A message action's plate while hovered (Slack's #E8E8E8 at 4% in dark).
     case messageActionHover
-    /// 2.6.10; used by C55: the message box's placeholder (Slack's)
+    /// 2.6.10; used by C55: the message box's placeholder (Slack's; in dark `--dt_color-content-ter`)
     case composerPlaceholder
     /// 2.6.10; used by C55 and C61: the message box's and the edit box's 1 pt edge while their text has the keyboard focus
-    /// (Slack's: light `composer/020`, dark `dark-extra/003`); opaque, as `composerEdge` is, so all four sides read one
-    /// colour
+    /// (Slack's: light `composer/020`, dark `--dt_color-otl-pry`); opaque, as `composerEdge` is, so all four sides read
+    /// one colour
     case composerEdgeFocused
     /// 2.6.10; used by C55: the text typed in the message box, Slack's message text
     case composerText
@@ -310,7 +318,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case pickerFooter
     /// 2.6.10; used by C58: the autocomplete list's fill, Slack's (`message-actions/060`, `composer/005`)
     case suggestionFill
-    /// 2.6.10; used by C58: the keyboard-chosen row of the autocomplete list, full-bleed, Slack's blue
+    /// 2.6.10; used by C58: the keyboard-chosen row of the autocomplete list, full-bleed, Slack's blue (in dark
+    /// `--dt_color-base-inv-hgl-1`, as a menu card's highlight)
     case suggestionSelection
     /// 2.6.10; used by C58: behind the typed part of a row's name, Slack's pale yellow
     case suggestionMatch
@@ -318,8 +327,9 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case suggestionMatchSelected
     /// 2.6.10; used by C58: the typed part of the chosen row's name, Slack's dark blue on `suggestionMatchSelected`
     case suggestionMatchSelectedText
-    /// 2.6.10; used by C55: the plain body inside the message box's glass, which in dark keeps the box at Slack's graphite
-    /// (the owner's `02-dm-composer-dark`); none in light, where the glass over the white card is Slack's white
+    /// 2.6.10; used by C55: the plain body inside the message box's glass. In dark it is Slack's composer fill
+    /// (`--dt_color-ctr-sec`), opaque, so the box reads a step lighter than the pane whatever the glass picks up; none in
+    /// light, where the glass over the white card is Slack's white
     case composerBody
     /// 2.6.10; used by C56: Slack's upload toast above the message box (`composer/020`)
     case uploadPill
@@ -535,12 +545,14 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .placeholder: ColourDefinition(.system(.secondaryLabel), .system(.secondaryLabel), .system(.secondaryLabel), .system(.secondaryLabel))
         case .disabledGlyph: ColourDefinition(.system(.tertiaryLabel), .system(.tertiaryLabel), .system(.tertiaryLabel), .system(.tertiaryLabel))
         case .glassFill: ColourDefinition(.system(.quaternarySystemFill), .system(.quaternarySystemFill), .system(.tertiarySystemFill), .system(.tertiarySystemFill))
-        case .composerEdge: ColourDefinition(.hex(0xE2E2E2), .hex(0x4A4C50), .hex(0x1D1C1D, alpha: 0.4), .hex(0xE8E8E8, alpha: 0.45))
+        case .composerEdge: ColourDefinition(.hex(0xE2E2E2), .hex(0x565856), .hex(0x1D1C1D, alpha: 0.4), .hex(0xE8E8E8, alpha: 0.45))
         case .composerBand: ColourDefinition(.hex(0x1D1C1D, alpha: 0.03), .white(0), .hex(0x1D1C1D, alpha: 0.06), .white(0))
+        case .composerRule: ColourDefinition(.role(.composerEdge), .hex(0x3C3F43), .role(.composerEdge), .role(.composerEdge))
+        case .composerAddFill: ColourDefinition(.role(.glassFill), .hex(0xE8E8E8, alpha: 0.06), .role(.glassFill), .role(.glassFill))
         case .composerGlyph: ColourDefinition(.hex(0x454447), .hex(0xABABAD), .hex(0x2C2B2D), .hex(0xD1D2D3))
-        case .composerFormatGlyph: ColourDefinition(.hex(0x5E5E5E), .hex(0x9A9B9E), .hex(0x3F3F3F), .hex(0xC4C5C7))
-        case .composerFormatQuietGlyph: ColourDefinition(.hex(0x858487), .hex(0x7E7F83), .hex(0x68676A), .hex(0xA6A7AA))
-        case .composerGlyphIdle: ColourDefinition(.hex(0xC3C2C3), .hex(0x545558), .hex(0x8A898B), .hex(0x8A8B8E))
+        case .composerFormatGlyph: ColourDefinition(.hex(0x5E5E5E), .hex(0xB9BABD), .hex(0x3F3F3F), .hex(0xC4C5C7))
+        case .composerFormatQuietGlyph: ColourDefinition(.hex(0x858487), .hex(0x6B6E71), .hex(0x68676A), .hex(0xA6A7AA))
+        case .composerGlyphIdle: ColourDefinition(.hex(0xC3C2C3), .hex(0x616366), .hex(0x8A898B), .hex(0x8A8B8E))
         case .iconButtonGlyph: ColourDefinition(.hex(0x454447), .hex(0xB9BABD), .hex(0x2C2B2D), .hex(0xD1D2D3))
         case .iconButtonGlyphHover: ColourDefinition(.role(.iconButtonGlyph), .hex(0xF8F8F8), .role(.iconButtonGlyph), .hex(0xF8F8F8))
         case .iconButtonHover: ColourDefinition(.hex(0x1D1C1D, alpha: 0.03), .hex(0xE8E8E8, alpha: 0.06), .hex(0x1D1C1D, alpha: 0.06), .white(0.06))
@@ -549,8 +561,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .quietIconGlyph: ColourDefinition(.role(.metaText), .role(.iconButtonGlyph), .role(.metaText), .role(.metaText))
         case .messageActionGlyph: ColourDefinition(.system(.label), .hex(0xABABAD), .system(.label), .system(.label))
         case .messageActionHover: ColourDefinition(.hex(0x1D1C1D, alpha: 0.03), .hex(0xE8E8E8, alpha: 0.04), .hex(0x1D1C1D, alpha: 0.06), .white(0.06))
-        case .composerPlaceholder: ColourDefinition(.hex(0x616061), .hex(0x8C8D90), .hex(0x454447), .hex(0xABABAD))
-        case .composerEdgeFocused: ColourDefinition(.hex(0xB6B6B7), .hex(0x7D7F83), .hex(0x1D1C1D, alpha: 0.6), .hex(0xE8E8E8, alpha: 0.6))
+        case .composerPlaceholder: ColourDefinition(.hex(0x616061), .hex(0x9A9B9E), .hex(0x454447), .hex(0xABABAD))
+        case .composerEdgeFocused: ColourDefinition(.hex(0xB6B6B7), .hex(0x797C81), .hex(0x1D1C1D, alpha: 0.6), .hex(0xE8E8E8, alpha: 0.6))
         case .composerText: ColourDefinition(.hex(0x1D1C1D), .hex(0xD1D2D3), .hex(0x000000), .hex(0xE3E4E5))
         case .composerFocusRing: ColourDefinition(.hex(0x46CFE7), .hex(0x46CFE7), .hex(0x1D9BD1), .hex(0x6FDDF0))
         case .composerFocusHalo:
@@ -563,11 +575,11 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .pickerSearchEdge: ColourDefinition(.hex(0x7C7A7F), .hex(0x75777A), .hex(0x5E5D60), .hex(0x9A9C9E))
         case .pickerFooter: ColourDefinition(.hex(0x1D1C1D, alpha: 0.03), .white(0.03), .hex(0x1D1C1D, alpha: 0.06), .white(0.06))
         case .suggestionFill: ColourDefinition(.hex(0xF8F8F8), .hex(0x222529), .hex(0xF8F8F8), .hex(0x222529))
-        case .suggestionSelection: ColourDefinition(.hex(0x1264A3), .hex(0x1164A3), .hex(0x0B4F84), .hex(0x0B4F84))
+        case .suggestionSelection: ColourDefinition(.hex(0x1264A3), .hex(0x0A77A7), .hex(0x0B4F84), .hex(0x0B4F84))
         case .suggestionMatch: ColourDefinition(.hex(0xF4E5BA), .hex(0xF2C744, alpha: 0.25), .hex(0xF0D98F), .hex(0xF2C744, alpha: 0.35))
         case .suggestionMatchSelected: ColourDefinition(.hex(0xECC75D), .hex(0xECC75D), .hex(0xECC75D), .hex(0xECC75D))
         case .suggestionMatchSelectedText: ColourDefinition(.hex(0x1E4D87), .hex(0x1E4D87), .hex(0x0B3A70), .hex(0x0B3A70))
-        case .composerBody: ColourDefinition(.white(0), .hex(0x1A1D21, alpha: 0.6), .white(0), .hex(0x1A1D21, alpha: 0.6))
+        case .composerBody: ColourDefinition(.white(0), .hex(0x212428), .white(0), .hex(0x1A1D21, alpha: 0.6))
         case .uploadPill: ColourDefinition(.hex(0x2E639E), .hex(0x2E639E), .hex(0x1E4D80), .hex(0x1E4D80))
         case .fileTilePDF: ColourDefinition(.hex(0xE12861), .hex(0xE12861), .hex(0xB8134A), .hex(0xB8134A))
         case .fileTileGeneric: ColourDefinition(.hex(0x4A99CC), .hex(0x4A99CC), .hex(0x2B76A8), .hex(0x2B76A8))
