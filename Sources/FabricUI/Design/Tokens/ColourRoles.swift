@@ -308,6 +308,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case reactionHoverEdge
     /// The Add Reaction pill's smiling face at rest
     case addReactionGlyph
+    /// The fill inside the Add Reaction pill's face while hovered: Slack's yellow in light, none in dark
+    case addReactionFaceHover
     /// The file name line's collapse caret over media
     case fileCaret
     /// "(edited)" after a message's last word
@@ -812,6 +814,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .reactionCountOwn: ColourDefinition(.hex(0x135C98), .hex(0xF8F8F8), .hex(0x0B4F84), .hex(0xFFFFFF))
         case .reactionHoverEdge: ColourDefinition(.hex(0x1D1C1D, alpha: 0.3), .hex(0x797C81), .hex(0x3A343F), .white(0.7))
         case .addReactionGlyph: ColourDefinition(.role(.bodyText), .hex(0x9A9B9E), .role(.bodyText), .role(.bodyText))
+        case .addReactionFaceHover: ColourDefinition(.role(.warningGlyph), .hex(0x000000, alpha: 0), .role(.warningGlyph), .hex(0x000000, alpha: 0))
         case .fileCaret: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .role(.metaText))
         case .editedMarkText: ColourDefinition(.role(.metaText), .hex(0x818385), .role(.metaText), .role(.metaText))
         case .datePillText: ColourDefinition(.role(.bodyText), .hex(0xF8F8F8), .role(.bodyText), .role(.bodyText))

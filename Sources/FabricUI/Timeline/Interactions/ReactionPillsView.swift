@@ -395,7 +395,7 @@ final class ReactionPill: NSControl, PointerFollowing, SuiteNontrackingPress {
 }
 
 /// The pill that opens the reaction picker. While the pointer rests on it, it shows Slack's hover look (no fill, a
-/// `reactionHoverEdge` ring, the symbol brightened) and Slack's dark tip "Add reaction…" (`HoverCard`); AppKit's own
+/// `reactionHoverEdge` ring, the face filled in light, the symbol brightened) and Slack's dark tip "Add reaction…" (`HoverCard`); AppKit's own
 /// tooltip is not set, so two never show.
 final class AddReactionPill: KeyStopButton, PointerFollowing {
     /// Whether the pointer is on it now.
@@ -405,13 +405,13 @@ final class AddReactionPill: KeyStopButton, PointerFollowing {
     /// The hover's tracking area.
     private var tracking: NSTrackingArea?
 
-    /// A borderless pill with the custom smiling face and plus in body ink, as Slack's (`messages/030`).
+    /// A borderless pill with Slack's smiling face and plus (`messages/030`).
     init() {
         super.init(frame: .zero)
         isBordered = false
         title = ""
         imagePosition = .imageOnly
-        image = FabricSymbol.image(SymbolUse(.fabricFaceSmilingBadgePlus, 16))
+        image = SlackComposerGlyph.reactionAddPill.image(side: HoverBarMetrics.slackGlyph)
         /* Disabled only while the room's rules are not read yet (adding refused hides it): it keeps its look and takes a
          press once they are, rather than drawing dimmed until then and brightening a few frames after its row showed
          (a search result's conversation, 2026-12-05). */
@@ -519,6 +519,14 @@ final class AddReactionPill: KeyStopButton, PointerFollowing {
             ReactionPillFace.drawAddBackground(in: bounds, fill: .clear, edge: FabricColor.color(.reactionHoverEdge))
         } else {
             ReactionPillFace.drawAddBackground(in: bounds, fill: FabricColor.color(.reactionFill))
+        }
+        let faceFill = FabricColor.color(.addReactionFaceHover)
+        if isHovered, faceFill.alphaComponent > 0 {
+            let side = HoverBarMetrics.slackGlyph
+            let face = InteractionInk.tinted(SlackComposerGlyph.reactionAddPillFace.image(side: side), faceFill)
+            face.draw(
+                in: NSRect(x: (bounds.width - side) / 2, y: (bounds.height - side) / 2, width: side, height: side), from: .zero,
+                operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         }
         contentTintColor = FabricColor.color(isHovered ? .iconButtonGlyphHover : .addReactionGlyph)
         super.draw(dirtyRect)

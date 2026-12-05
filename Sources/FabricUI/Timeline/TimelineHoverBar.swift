@@ -46,7 +46,7 @@ extension TimelineHoverBar {
             return CellContent(L10n.actionsReactWith(key: key))
         case .addReaction:
             let title = L10n.actionsAddReaction()
-            return CellContent(title, hint: L10n.actionsTooltipWithKeys(action: title, keys: "⌘T"), image: FabricSymbol.image(SymbolUse(.fabricFaceSmilingBadgePlus, size)))
+            return CellContent(title, hint: L10n.actionsTooltipWithKeys(action: title, keys: "⌘T"), image: SlackComposerGlyph.addReaction.image(side: HoverBarMetrics.slackGlyph))
         case .reply:
             let title = L10n.actionReply()
             return CellContent(title, hint: L10n.actionsTooltipWithKeys(action: title, keys: "⌘R"), image: FabricSymbol.image(SymbolUse(.arrowshapeTurnUpLeft, size)))

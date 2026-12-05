@@ -67,6 +67,9 @@ package enum SlackComposerGlyph: CaseIterable, Sendable {
     case emojiSymbols
     case emojiFlag
     case clock
+    case addReaction
+    case reactionAddPill
+    case reactionAddPillFace
 
     /// One outline step in canvas points from the top left.
     enum Step {
@@ -104,7 +107,7 @@ package enum SlackComposerGlyph: CaseIterable, Sendable {
     /// Whether the outline fills by the even-odd rule.
     private var usesEvenOdd: Bool {
         switch self {
-        case .italic, .strikethrough, .link, .numberedList, .bulletedList, .quote, .inlineCode, .codeBlock, .attach, .formatting, .emoji, .mention, .inlineHash, .inlineLock, .channelFilled, .person, .personFilled, .rooms, .roomsFilled, .edit, .table, .menu, .ellipsisVertical, .directMessages, .mentions, .threads, .plusFilled, .markAsUnread, .refine, .markSelectedRead, .entityInChannel, .caretDownFilled, .user, .channelChip, .linkChip, .threadsChip, .calendar, .home, .openInWindow, .emojiSmileys, .emojiFood, .emojiActivities, .emojiObjects, .emojiSymbols, .clock: true
+        case .italic, .strikethrough, .link, .numberedList, .bulletedList, .quote, .inlineCode, .codeBlock, .attach, .formatting, .emoji, .mention, .inlineHash, .inlineLock, .channelFilled, .person, .personFilled, .rooms, .roomsFilled, .edit, .table, .menu, .ellipsisVertical, .directMessages, .mentions, .threads, .plusFilled, .markAsUnread, .refine, .markSelectedRead, .entityInChannel, .caretDownFilled, .user, .channelChip, .linkChip, .threadsChip, .calendar, .home, .openInWindow, .emojiSmileys, .emojiFood, .emojiActivities, .emojiObjects, .emojiSymbols, .clock, .addReaction, .reactionAddPill: true
         default: false
         }
     }
@@ -805,6 +808,41 @@ package enum SlackComposerGlyph: CaseIterable, Sendable {
             .curve(5.029, 1, 1, 5.029, 1, 10), .curve(1, 14.971, 5.029, 19, 10, 19), .move(10, 5), .curve(9.586, 5, 9.25, 5.336, 9.25, 5.75),
             .line(9.25, 10.5), .curve(9.25, 10.914, 9.586, 11.25, 10, 11.25), .line(13.75, 11.25), .curve(14.164, 11.25, 14.5, 10.914, 14.5, 10.5),
             .curve(14.5, 10.086, 14.164, 9.75, 13.75, 9.75), .line(10.75, 9.75), .line(10.75, 5.75), .curve(10.75, 5.336, 10.414, 5, 10, 5),
+        ]
+        case .addReaction: [
+            .move(14.75, 1.75), .curve(14.75, 1.336, 15.086, 1, 15.5, 1), .curve(15.914, 1, 16.25, 1.336, 16.25, 1.75), .line(16.25, 3.75),
+            .line(18.25, 3.75), .curve(18.664, 3.75, 19, 4.086, 19, 4.5), .curve(19, 4.914, 18.664, 5.25, 18.25, 5.25), .line(16.25, 5.25),
+            .line(16.25, 7.25), .curve(16.25, 7.664, 15.914, 8, 15.5, 8), .curve(15.086, 8, 14.75, 7.664, 14.75, 7.25), .line(14.75, 5.25),
+            .line(12.75, 5.25), .curve(12.336, 5.25, 12, 4.914, 12, 4.5), .curve(12, 4.086, 12.336, 3.75, 12.75, 3.75), .line(14.75, 3.75),
+            .close, .move(9, 3), .curve(5.689, 3, 2.721, 5.039, 1.533, 8.129), .curve(0.345, 11.219, 1.183, 14.722, 3.641, 16.94),
+            .curve(6.099, 19.157, 9.669, 19.632, 12.621, 18.134), .curve(15.573, 16.635, 17.297, 13.473, 16.958, 10.18), .curve(16.936, 9.91, 16.769, 9.672, 16.522, 9.559), .curve(16.275, 9.447, 15.987, 9.476, 15.768, 9.636),
+            .curve(15.549, 9.797, 15.433, 10.063, 15.466, 10.332), .curve(15.488, 10.554, 15.499, 10.777, 15.5, 11), .curve(15.499, 13.69, 13.842, 16.101, 11.332, 17.066), .curve(8.821, 18.031, 5.975, 17.35, 4.174, 15.353),
+            .curve(2.372, 13.356, 1.987, 10.455, 3.204, 8.057), .curve(4.421, 5.658, 6.99, 4.257, 9.666, 4.533), .curve(9.935, 4.566, 10.201, 4.45, 10.362, 4.231), .curve(10.522, 4.012, 10.551, 3.724, 10.439, 3.477),
+            .curve(10.326, 3.23, 10.088, 3.063, 9.818, 3.041), .curve(9.546, 3.013, 9.273, 3, 9, 3), .move(6.75, 10.5), .curve(7.44, 10.5, 8, 9.94, 8, 9.25),
+            .curve(8, 8.56, 7.44, 8, 6.75, 8), .curve(6.06, 8, 5.5, 8.56, 5.5, 9.25), .curve(5.5, 9.94, 6.06, 10.5, 6.75, 10.5), .move(11.25, 10.5),
+            .curve(11.94, 10.5, 12.5, 9.94, 12.5, 9.25), .curve(12.5, 8.56, 11.94, 8, 11.25, 8), .curve(10.56, 8, 10, 8.56, 10, 9.25), .curve(10, 9.94, 10.56, 10.5, 11.25, 10.5),
+            .move(9, 15), .curve(10.277, 15, 11.553, 14.276, 12.06, 12.827), .curve(12.208, 12.401, 11.851, 12, 11.4, 12), .line(6.6, 12),
+            .curve(6.148, 12, 5.792, 12.4, 5.94, 12.827), .curve(6.448, 14.276, 7.724, 15, 9, 15),
+        ]
+        case .reactionAddPill: [
+            .move(15.5, 1), .curve(15.914, 1, 16.25, 1.336, 16.25, 1.75), .line(16.25, 3.75), .line(18.25, 3.75),
+            .curve(18.664, 3.75, 19, 4.086, 19, 4.5), .curve(19, 4.914, 18.664, 5.25, 18.25, 5.25), .line(16.25, 5.25), .line(16.25, 7.25),
+            .curve(16.25, 7.664, 15.914, 8, 15.5, 8), .curve(15.086, 8, 14.75, 7.664, 14.75, 7.25), .line(14.75, 5.25), .line(12.75, 5.25),
+            .curve(12.336, 5.25, 12, 4.914, 12, 4.5), .curve(12, 4.086, 12.336, 3.75, 12.75, 3.75), .line(14.75, 3.75), .line(14.75, 1.75),
+            .curve(14.75, 1.336, 15.086, 1, 15.5, 1), .close, .move(2.5, 11), .curve(2.5, 9.16, 3.28, 7.406, 4.646, 6.174),
+            .curve(6.012, 4.941, 7.836, 4.345, 9.666, 4.534), .curve(10.078, 4.576, 10.447, 4.276, 10.488, 3.863), .curve(10.53, 3.451, 10.23, 3.083, 9.818, 3.041), .curve(6.45, 2.695, 3.229, 4.506, 1.775, 7.564),
+            .curve(0.321, 10.621, 0.949, 14.263, 3.344, 16.656), .curve(5.738, 19.05, 9.379, 19.678, 12.437, 18.223), .curve(15.494, 16.769, 17.305, 13.548, 16.958, 10.18), .curve(16.909, 9.774, 16.544, 9.483, 16.137, 9.524),
+            .curve(15.731, 9.566, 15.432, 9.925, 15.466, 10.332), .curve(15.489, 10.554, 15.5, 10.777, 15.5, 11), .curve(15.5, 14.59, 12.59, 17.5, 9, 17.5), .curve(5.41, 17.5, 2.5, 14.59, 2.5, 11),
+            .close, .move(6.75, 10.5), .curve(7.44, 10.5, 8, 9.94, 8, 9.25), .curve(8, 8.56, 7.44, 8, 6.75, 8),
+            .curve(6.06, 8, 5.5, 8.56, 5.5, 9.25), .curve(5.5, 9.94, 6.06, 10.5, 6.75, 10.5), .close, .move(11.25, 10.5),
+            .curve(11.94, 10.5, 12.5, 9.94, 12.5, 9.25), .curve(12.5, 8.56, 11.94, 8, 11.25, 8), .curve(10.56, 8, 10, 8.56, 10, 9.25), .curve(10, 9.94, 10.56, 10.5, 11.25, 10.5),
+            .close, .move(9, 15), .curve(10.277, 15, 11.553, 14.276, 12.06, 12.827), .curve(12.208, 12.401, 11.851, 12, 11.4, 12),
+            .line(6.6, 12), .curve(6.148, 12, 5.792, 12.4, 5.94, 12.827), .curve(6.448, 14.276, 7.724, 15, 9, 15), .close,
+        ]
+        case .reactionAddPillFace: [
+            .move(10.28, 4.117), .curve(7.265, 3.557, 4.236, 5.025, 2.807, 7.739), .curve(1.379, 10.453, 1.883, 13.78, 4.052, 15.949), .curve(6.221, 18.118, 9.548, 18.622, 12.262, 17.194),
+            .curve(14.976, 15.765, 16.444, 12.736, 15.884, 9.721), .curve(15.162, 9.833, 14.428, 9.624, 13.873, 9.149), .curve(13.319, 8.674, 13, 7.98, 13, 7.25), .line(13, 6.999),
+            .line(12.749, 6.999), .curve(12.019, 6.999, 11.326, 6.68, 10.851, 6.126), .curve(10.376, 5.571, 10.167, 4.837, 10.279, 4.116), .close,
         ]
         }
     }
