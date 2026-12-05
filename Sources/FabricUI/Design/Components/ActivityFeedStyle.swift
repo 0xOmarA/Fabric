@@ -36,6 +36,7 @@ extension ActivityFeedStyle {
             actionRing: FabricColor.color(.fixed(.activityActionRing), contrast: contrast),
             checkboxFill: FabricColor.color(.fixed(.activityCheckboxFill), contrast: contrast),
             checkboxEdge: FabricColor.color(.fixed(.activityCheckboxEdge), contrast: contrast),
+            checkboxChecked: FabricColor.color(.fixed(.checkboxChecked), contrast: contrast),
             quickFilterFill: FabricColor.color(.fixed(.activityQuickFilterFill), contrast: contrast),
             quickFilterInk: FabricColor.color(.fixed(.activityQuickFilterInk), contrast: contrast))
     }

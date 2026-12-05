@@ -219,6 +219,8 @@ package struct ActivityFeedStyle {
     /// The page checkbox's fill and edge.
     package var checkboxFill: NSColor
     package var checkboxEdge: NSColor
+    /// The ticked checkbox's fill; its tick takes the unticked fill.
+    package var checkboxChecked: NSColor
     /// The Unreads button's fill, and its edge, glyph and words, while on.
     package var quickFilterFill: NSColor
     package var quickFilterInk: NSColor
@@ -230,7 +232,7 @@ package struct ActivityFeedStyle {
         icon: IconButtonColours = IconButtonColours(ink: .controlTextColor), rowText: NSColor? = nil, rowMeta: NSColor? = nil,
         unreadText: NSColor? = nil, toolbarText: NSColor? = nil, link: NSColor? = nil, pillFill: NSColor? = nil,
         toggleTrack: NSColor? = nil, toggleEdge: NSColor? = nil, actionRing: NSColor? = nil, checkboxFill: NSColor? = nil,
-        checkboxEdge: NSColor? = nil, quickFilterFill: NSColor? = nil, quickFilterInk: NSColor? = nil
+        checkboxEdge: NSColor? = nil, checkboxChecked: NSColor? = nil, quickFilterFill: NSColor? = nil, quickFilterInk: NSColor? = nil
     ) {
         self.rowText = rowText ?? ink
         self.rowMeta = rowMeta ?? metadata
@@ -243,6 +245,7 @@ package struct ActivityFeedStyle {
         self.actionRing = actionRing ?? border
         self.checkboxFill = checkboxFill ?? surface
         self.checkboxEdge = checkboxEdge ?? border
+        self.checkboxChecked = checkboxChecked ?? accent
         self.quickFilterFill = quickFilterFill ?? accent.withAlphaComponent(0.09)
         self.quickFilterInk = quickFilterInk ?? accent
         self.surface = surface

@@ -41,6 +41,7 @@ package enum SlackComposerGlyph: CaseIterable, Sendable {
     case markAsUnread
     case refine
     case eraser
+    case markSelectedRead
 
     /// One outline step in canvas points from the top left.
     enum Step {
@@ -78,7 +79,7 @@ package enum SlackComposerGlyph: CaseIterable, Sendable {
     /// Whether the outline fills by the even-odd rule.
     private var usesEvenOdd: Bool {
         switch self {
-        case .italic, .strikethrough, .link, .numberedList, .bulletedList, .quote, .inlineCode, .codeBlock, .attach, .formatting, .emoji, .mention, .inlineHash, .inlineLock, .channelFilled, .person, .personFilled, .rooms, .roomsFilled, .edit, .table, .menu, .ellipsisVertical, .directMessages, .mentions, .threads, .plusFilled, .markAsUnread, .refine: true
+        case .italic, .strikethrough, .link, .numberedList, .bulletedList, .quote, .inlineCode, .codeBlock, .attach, .formatting, .emoji, .mention, .inlineHash, .inlineLock, .channelFilled, .person, .personFilled, .rooms, .roomsFilled, .edit, .table, .menu, .ellipsisVertical, .directMessages, .mentions, .threads, .plusFilled, .markAsUnread, .refine, .markSelectedRead: true
         default: false
         }
     }
@@ -465,6 +466,16 @@ package enum SlackComposerGlyph: CaseIterable, Sendable {
             .curve(15.616, 15.076, 15.185, 14.877, 15.041, 14.488), .curve(14.897, 14.099, 15.096, 13.668, 15.485, 13.524), .close, .move(12.038, 4.54),
             .curve(11.689, 4.191, 11.123, 4.191, 10.774, 4.54), .line(6.46, 8.854), .line(11.5, 13.894), .line(15.815, 9.58),
             .curve(16.164, 9.231, 16.164, 8.665, 15.815, 8.316), .close,
+        ]
+        case .markSelectedRead: [
+            .move(17.15, 2.76), .curve(16.824, 2.505, 16.354, 2.562, 16.098, 2.887), .line(12.526, 7.434), .line(11.131, 6.054),
+            .curve(10.834, 5.78, 10.373, 5.791, 10.089, 6.078), .curve(9.805, 6.365, 9.8, 6.826, 10.077, 7.12), .line(12.07, 9.092), .curve(12.212, 9.232, 12.404, 9.31, 12.604, 9.308),
+            .curve(12.804, 9.306, 12.995, 9.225, 13.134, 9.082), .line(13.187, 9.022), .line(17.277, 3.812), .curve(17.532, 3.487, 17.476, 3.016, 17.151, 2.76),
+            .move(2.563, 4.856), .line(2.563, 15.149), .curve(2.563, 16.392, 3.57, 17.399, 4.813, 17.399), .line(15.17, 17.399),
+            .curve(16.413, 17.399, 17.42, 16.392, 17.42, 15.149), .line(17.42, 8.767), .curve(17.42, 8.353, 17.084, 8.017, 16.67, 8.017), .curve(16.256, 8.017, 15.92, 8.353, 15.92, 8.767),
+            .line(15.92, 15.149), .curve(15.92, 15.563, 15.584, 15.899, 15.17, 15.899), .line(4.812, 15.899), .curve(4.398, 15.899, 4.062, 15.563, 4.062, 15.149),
+            .line(4.062, 4.856), .curve(4.062, 4.442, 4.398, 4.106, 4.812, 4.106), .line(12.229, 4.106), .curve(12.643, 4.106, 12.979, 3.77, 12.979, 3.356),
+            .curve(12.979, 2.942, 12.643, 2.606, 12.229, 2.606), .line(4.811, 2.606), .curve(3.569, 2.607, 2.562, 3.614, 2.562, 4.856),
         ]
         }
     }

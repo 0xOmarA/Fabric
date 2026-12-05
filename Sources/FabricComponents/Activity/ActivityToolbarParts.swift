@@ -104,7 +104,7 @@ final class ActivitySelectSplit: NSView {
         }
     }
 
-    /// Slack's checkbox in `box` of a flipped view: outlined when off, filled with a white mark when on or mixed.
+    /// Slack's checkbox in `box` of a flipped view: outlined when off, filled with a mark in the unticked fill when on or mixed.
     static func drawCheckbox(_ state: NSControl.StateValue, in box: CGRect, style: ActivityFeedStyle) {
         let square = NSBezierPath(roundedRect: box, xRadius: 3.5, yRadius: 3.5)
         if state == .off {
@@ -115,7 +115,7 @@ final class ActivitySelectSplit: NSView {
             style.checkboxEdge.setStroke()
             edge.stroke()
         } else {
-            style.quickFilterInk.setFill()
+            style.checkboxChecked.setFill()
             square.fill()
             let mark = NSBezierPath()
             mark.lineWidth = 1.75
@@ -129,7 +129,7 @@ final class ActivitySelectSplit: NSView {
                 mark.line(to: CGPoint(x: box.minX + 6.5, y: box.maxY - 4.25))
                 mark.line(to: CGPoint(x: box.maxX - 3.5, y: box.minY + 4.25))
             }
-            NSColor.white.setStroke()
+            style.checkboxFill.setStroke()
             mark.stroke()
         }
     }

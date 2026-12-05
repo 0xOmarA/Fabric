@@ -26,17 +26,6 @@ enum ActivityFeedGlyphs {
     static func directMessages() -> NSImage { SlackComposerGlyph.directMessages.image(side: 16) }
     static func mentions() -> NSImage { SlackComposerGlyph.mentions.image(side: 16) }
     static func threads() -> NSImage { SlackComposerGlyph.threads.image(side: 16) }
-    /// Mark selected as read, a stand-in until Slack's square-with-check outline is captured.
-    static func markRead(side: CGFloat = 16) -> NSImage {
-        let configuration = NSImage.SymbolConfiguration(pointSize: side - 4, weight: .regular)
-        let inner = NSImage(systemSymbolName: "checkmark.square", accessibilityDescription: nil)?.withSymbolConfiguration(configuration)
-        let image = NSImage(size: CGSize(width: side, height: side), flipped: false) { rect in
-            guard let inner else { return true }
-            let s = inner.size
-            inner.draw(in: CGRect(x: (rect.width - s.width) / 2, y: (rect.height - s.height) / 2, width: s.width, height: s.height))
-            return true
-        }
-        image.isTemplate = true
-        return image
-    }
+    /// Mark selected as read (Slack's square with a tick).
+    static func markRead(side: CGFloat = 16) -> NSImage { SlackComposerGlyph.markSelectedRead.image(side: side) }
 }
