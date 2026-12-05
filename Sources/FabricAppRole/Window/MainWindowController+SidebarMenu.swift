@@ -236,7 +236,10 @@ extension MainWindowController {
             guard let source = fileMenuSource(row.action), !source.isHidden else {
                 return nil
             }
-            return NSMenuItem(title: row.title, action: row.action.selector, keyEquivalent: "")
+            let item = NSMenuItem(title: row.title, action: row.action.selector, keyEquivalent: "")
+            // This window's router, so the items answer for the window whose sidebar opened them.
+            item.target = router
+            return item
         }
         return Self.menu(of: [items])
     }
