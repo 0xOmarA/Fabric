@@ -81,6 +81,11 @@ nonisolated package enum TextScaling: Sendable, Hashable {
     package static func roundedToHalf(_ value: CGFloat) -> CGFloat {
         (value * 2).rounded() / 2
     }
+
+    /// `value` rounded up to the next 0.5 pt: the room that holds text laid out on 22.5 pt lines, whole lines and no more.
+    package static func roundedUpToHalf(_ value: CGFloat) -> CGFloat {
+        (value * 2).rounded(.up) / 2
+    }
 }
 
 /// The weights Fabric uses (2.2: Lato's Regular to Black, nothing lighter).

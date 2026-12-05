@@ -447,7 +447,7 @@ extension ComposerTextView {
         for _ in 0..<2 {
             guard let caret = insertionToReveal() else { return }
             if frame.height < caret.maxY {
-                setFrameSize(CGSize(width: frame.width, height: ceil(caret.maxY)))
+                setFrameSize(CGSize(width: frame.width, height: TextScaling.roundedUpToHalf(caret.maxY)))
             }
             let visible = clip.bounds
             let rect = clip.convert(caret, from: self)

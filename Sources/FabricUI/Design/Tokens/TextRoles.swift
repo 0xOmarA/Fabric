@@ -2,15 +2,15 @@ internal import QuartzCore
 
 /// Named typography roles for UI text.
 nonisolated package enum TextRole: String, CaseIterable, Sendable {
-    /// senderName: 15 black, one line, line height 22 ([C40]; [SM29]).
+    /// senderName: 15 black, one line, line height 22.5, Slack's 1.5 ([C40]; [SM29]; the reference Slack, 2026-12-05).
     case senderName
-    /// messageBody: 15 regular, line height 22 ([C41]; [SM30]).
+    /// messageBody: 15 regular, line height 22.5, Slack's 1.5 ([C41]; [SM30]; the reference Slack, 2026-12-05).
     case messageBody
     /// messageEmojiOnly: 28 regular, line height 34; one to three emoji or emotes and nothing else ([C41]; rich-content/024).
     case messageEmojiOnly
-    /// messageEmote (m.emote): 15 regular italic, line height 22; the sender's display name is its first word ([C41]).
+    /// messageEmote (m.emote): 15 regular italic, line height 22.5; the sender's display name is its first word ([C41]).
     case messageEmote
-    /// messageNotice (m.notice): 15 regular, line height 22 ([C41]).
+    /// messageNotice (m.notice): 15 regular, line height 22.5 ([C41]).
     case messageNotice
     /// messageTime: 12 regular, monospaced digits, one line ([C40]; [SM31]).
     case messageTime
@@ -84,7 +84,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case datePill
     /// newLabel ("New"): 11.5 bold, one line ([C45]; [SM42]).
     case newLabel
-    /// composerText: 15 regular, line height 22 ([C55]).
+    /// composerText: 15 regular, line height 22.5, as Slack's message input sets it ([C55]; the reference Slack, 2026-12-05).
     case composerText
     /// composerFillRow ("Replying to Ava Chen", notices, "Uploading …"): 12.5 regular, one line; names 12.5 semibold ([C56]).
     case composerFillRow
@@ -331,12 +331,12 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     /// The role's size, weight, design, scaling, lines, line height and kern.
     package var style: TextStyle {
         switch self {
-        case .senderName: TextStyle(15, .black, scaling: .transcript, lines: .atMost(1), lineHeight: .exact(22))
-        case .messageBody: TextStyle(15, .regular, scaling: .transcript, lineHeight: .exact(22))
+        case .senderName: TextStyle(15, .black, scaling: .transcript, lines: .atMost(1), lineHeight: .exact(22.5))
+        case .messageBody: TextStyle(15, .regular, scaling: .transcript, lineHeight: .exact(22.5))
         case .messageEmojiOnly:
             TextStyle(28, .regular, scaling: .transcript, lineHeight: .exact(34))
-        case .messageEmote: TextStyle(15, .regular, slant: .italic, scaling: .transcript, lineHeight: .exact(22))
-        case .messageNotice: TextStyle(15, .regular, scaling: .transcript, lineHeight: .exact(22))
+        case .messageEmote: TextStyle(15, .regular, slant: .italic, scaling: .transcript, lineHeight: .exact(22.5))
+        case .messageNotice: TextStyle(15, .regular, scaling: .transcript, lineHeight: .exact(22.5))
         case .messageTime: TextStyle(12, .regular, design: .monospacedDigits, scaling: .transcript, lines: .atMost(1))
         case .gutterTime: TextStyle(12, .regular, design: .monospacedDigits, scaling: .transcript, lines: .atMost(1))
         case .editedMark: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1))
@@ -373,7 +373,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .failureLine: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(2))
         case .datePill: TextStyle(13, .bold, scaling: .transcript, lines: .atMost(1))
         case .newLabel: TextStyle(11.5, .bold, scaling: .transcript, lines: .atMost(1))
-        case .composerText: TextStyle(15, .regular, scaling: .transcript, lineHeight: .exact(22))
+        case .composerText: TextStyle(15, .regular, scaling: .transcript, lineHeight: .exact(22.5))
         case .composerFillRow: TextStyle(12.5, .regular, scaling: .transcript, lines: .atMost(1))
         case .composerFillQuote: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(1))
         case .composerReplyQuote: TextStyle(14, .regular, scaling: .transcript, lines: .atMost(1))

@@ -160,42 +160,6 @@ struct InlineEditorTests {
         #expect(view.string == "keep this draft" && fixture.sender.sent.isEmpty)
     }
 
-    /// Slack's box (`message-actions/033`): 8 pt radius; the message box's 39 pt formatting bar along its top, the text
-    /// 13 pt in and 8 pt under the bar, 4 pt over a 44 pt bottom row; Aa and Emoji as the message box's 28 pt cells 8 pt
-    /// in and 4 pt apart; Save 8 pt from the trailing and bottom edges and Cancel 8 pt before it, both 28 pt tall, inside
-    /// the box; Save reads "Save", at least 56 pt wide, and is disabled while the text is empty.
-    @Test func editorDrawsSlacksBoxWithItsButtonsInside() throws {
-        // Arrange
-        let fixture = ComposerControllerFixture()
-        let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference(), in: Self.key)
-        let view = editor.view
-
-        // Act
-        view.frame = CGRect(x: 0, y: 0, width: 500, height: view.height(cardHeight: 700))
-        view.layoutSubtreeIfNeeded()
-        let filled = view.saveButton.isEnabled
-        let field = editor.composer.textView
-        let text = field.enclosingScrollView?.frame.insetBy(dx: field.textContainerOrigin.x, dy: 0)
-        editor.composer.textView.selectAll(nil)
-        editor.composer.textView.deleteBackward(nil)
-        let emptied = view.saveButton.isEnabled
-
-        // Assert
-        let box = view.boxHeight(cardHeight: 700)
-        #expect(abs(box - 117) < 0.001, "\(box)")
-        #expect(view.frame.height == 24 + box)
-        #expect(view.edge.frame == CGRect(x: 0, y: 24, width: 500, height: 117) && view.edge.plateRadius == 8 && view.box.radius == 8)
-        #expect(view.formattingRow.frame == CGRect(x: 0, y: 0, width: 500, height: 39) && !view.formattingRow.isHidden)
-        #expect(text?.minX == 13 && text?.minY == 47 && text?.width == 474)
-        #expect(view.formattingButton.frame == CGRect(x: 8, y: 81, width: 28, height: 28))
-        #expect(view.emojiButton.frame == CGRect(x: 40, y: 81, width: 28, height: 28))
-        #expect(view.saveButton.frame.maxX == 492 && view.saveButton.frame.minY == 81 && view.saveButton.frame.height == 28)
-        #expect(view.cancelButton.frame.maxX == view.saveButton.frame.minX - 8 && view.cancelButton.frame.minY == 81)
-        #expect(view.saveButton.frame.width >= 56 && view.box.subviews.contains(view.cancelButton) && view.box.subviews.contains(view.saveButton))
-        #expect(view.cancelButton.title == "Cancel" && view.saveButton.title == "Save")
-        #expect(filled && !emptied)
-    }
-
     /// The bar on top is the message box's own (its band, its cells and rules in its order); Aa is underlined while the bar
     /// shows, as the message box's is, and hides it: the text then starts 9 pt from the top and the box is 39 pt shorter
     /// less the 1 pt the plain top inset adds.

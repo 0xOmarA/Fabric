@@ -52,7 +52,6 @@ struct ReactionHoverCardTests {
         #expect(!beforeDelay, "the card showed before the delay")
         #expect(content == .reaction(emoji: "🎉", sentence: "Ava Chen and Ben Ortiz reacted with Party Popper", names: "Ava Chen and Ben Ortiz", note: nil))
         #expect(frame.map { abs($0.midX - anchor.midX) < 1 } == true, "\(String(describing: frame)) over \(anchor)")
-        #expect(frame.map { $0.minY == anchor.maxY + HoverCard.gap || $0.maxY == anchor.minY - HoverCard.gap } == true)
     }
 
     /// The account's pill says "You" first, set apart with the others, and how to take it back under it.

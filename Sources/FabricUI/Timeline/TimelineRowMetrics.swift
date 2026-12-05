@@ -15,9 +15,9 @@ package import FabricComponents
 /// A row is Slack's message row, measured from Slack's own 2x captures (`messages/012`, `013`, `008`) and its gutter
 /// (`c-message_kit__gutter--nested`, padded 8 pt by 16 pt): a 16 pt margin, the 36 pt avatar column, an 8 pt gap, then
 /// the text column, which starts 60 pt from the card's leading edge and stops 16 pt before the trailing edge, as wide
-/// as the card allows. Every message has 4 pt above and below its text;
-/// the first row of a run carries the 22 pt name row and the avatar 8 pt from its top, so a one-line message that starts
-/// a run is 52 pt tall and a one-line continuation 30 pt. A sent or read message has nothing under it, as in Slack (its
+/// as the card allows. Every message has 4 pt above and below its text, which Slack sets 15 pt on 22.5 pt lines (the
+/// reference Slack, 2026-12-05); the first row of a run carries the 22.5 pt name row and the avatar 8 pt from its top,
+/// so a one-line message that starts a run is 53 pt tall and a one-line continuation 30.5 pt. A sent or read message has nothing under it, as in Slack (its
 /// delivery and readers are in its More actions menu), and typing lives outside the table, so receipts and typing never
 /// change a row's height (PERF-15); only a message that fails to send grows by its failure line, once.
 nonisolated package enum TimelineRowMetrics {
@@ -40,7 +40,7 @@ nonisolated package enum TimelineRowMetrics {
     /// Space above a continuation row.
     package static let continuationTop: CGFloat = 4
     /// The name row: the sender's name and the time, one body line tall.
-    package static let headerHeight: CGFloat = 22
+    package static let headerHeight: CGFloat = 22.5
     /// The name row to the body.
     package static let headerToBody: CGFloat = 0
     /// A one-line body drawn by the row itself (a decryption state, a location, a poll's question).
@@ -170,9 +170,9 @@ nonisolated package enum TimelineRowMetrics {
         }
     }
 
-    /// The C40 sender line scales with the sender and timestamp fonts.
+    /// The C40 sender line scales with the sender and timestamp fonts, to the half point, as the body's lines do.
     package static func nameLineHeight(at scale: TranscriptScale) -> CGFloat {
-        ceil(headerHeight * scale.factor)
+        TextScaling.roundedToHalf(headerHeight * scale.factor)
     }
 
     /// The top of a message row's content: below the name row on a run's first row, at the top on a continuation, and

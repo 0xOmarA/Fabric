@@ -34,7 +34,7 @@ struct EmoteBodyTests {
         #expect(after.text(in: after.fullRange) == "Tern waves to the room")
         #expect(InlineCodeMessageTextTests.visibleFonts(in: first).values.allSatisfy { $0 == font })
         #expect(InlineCodeMessageTextTests.visibleFonts(in: first)[0] == font)
-        #expect(beforeHeight == 22 && afterHeight == 22)
+        #expect(beforeHeight == 22.5 && afterHeight == 22.5)
     }
 
     /// The same message row, with either the user ID or the known display name.

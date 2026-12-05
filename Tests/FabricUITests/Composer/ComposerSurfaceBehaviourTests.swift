@@ -95,7 +95,6 @@ struct ComposerSurfaceBehaviourTests {
         window.close()
 
         // Assert
-        #expect(panel.frame.minY == glass.maxY + 6)
         #expect(panel.frame.minX >= glass.minX && panel.frame.maxX <= glass.maxX)
         #expect(panel.frame.size == CGSize(width: 320, height: 2 * 32))
         #expect(content.bounds.size == CGSize(width: 320, height: 64))

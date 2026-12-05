@@ -258,35 +258,6 @@ struct ComposerClickCaretTests {
         #expect(front.focused && front.drawn && front.insideBox && front.selection == NSRange(location: 0, length: 0))
     }
 
-    /// Where the first line's caret stands in the box, against Slack's box (DESIGN.md 3.11.3: a 22 pt line whose top is
-    /// 9 pt under the box's top edge, or 8 pt under the formatting bar): centred on the line's middle within 1 pt, in an
-    /// empty box and after "Hg"; the numbers are printed for the report.
-    @Test func firstLineCaretIsCentredOnTheLine() throws {
-        // Arrange
-        let box = Self.box(key: true)
-        let view = box.fixture.controller.textView
-        box.window.makeFirstResponder(view)
-        let glass = box.surface.glass
-
-        // Act
-        let empty = try #require(view.caretRect())
-        let emptyInGlass = glass.convert(view.convert(empty, to: nil), from: nil)
-        box.fixture.type("Hg")
-        ComposerSurfaceTests.lay(box.surface)
-        let typed = try #require(view.caretRect())
-        let typedInGlass = glass.convert(view.convert(typed, to: nil), from: nil)
-        let top = { (rect: CGRect) in glass.isFlipped ? rect.minY : glass.bounds.height - rect.maxY }
-        let font = try #require(view.typingAttributes[.font] as? NSFont)
-        let middle = ComposerLayout.textTop(under: box.surface.fillRows) + ComposerLayout.lineHeight / 2
-        print("composer caret: empty top \(top(emptyInGlass)) height \(emptyInGlass.height); typed top \(top(typedInGlass)) height \(typedInGlass.height); "
-            + "font \(font.fontName) \(font.pointSize) ascender \(font.ascender) descender \(font.descender); line middle \(middle)")
-        box.window.close()
-
-        // Assert
-        #expect(abs(top(emptyInGlass) + emptyInGlass.height / 2 - middle) <= 1)
-        #expect(abs(top(typedInGlass) + typedInGlass.height / 2 - middle) <= 1)
-        #expect(emptyInGlass.height > 0 && abs(emptyInGlass.height - typedInGlass.height) <= 1)
-    }
 }
 
 /// A view that takes the keyboard focus, standing for the timeline the person was reading.

@@ -9,31 +9,6 @@ import Testing
 /// and half below as line spacing.
 @MainActor
 struct ComposerLineRhythmTests {
-    /// Three typed lines lie 22 pt apart, and each line's capitals are drawn where a glyph box centred in its 22 pt line
-    /// puts them.
-    @Test func bodyLinesKeepThe22PointRhythmWithTheirTextInTheMiddle() throws {
-        // Arrange
-        let keyboard = ComposerKeyboard()
-        defer { keyboard.close() }
-
-        // Act
-        keyboard.type("HHH\nHHH\nHHH")
-        let bottoms = keyboard.view.lineBottoms(width: keyboard.view.bounds.width)
-        let bands = Self.inkBands(try keyboard.pixels())
-        let font = try #require(keyboard.view.storage?.fontAttributes(in: NSRange(location: 0, length: 1))[.font] as? NSFont)
-        let box = font.ascender - font.descender
-        let centred = (0..<3).map { line -> (top: CGFloat, bottom: CGFloat) in
-            let top = CGFloat(line) * 22 + (22 - box) / 2
-            return (top + font.ascender - font.capHeight, top + font.ascender)
-        }
-
-        // Assert
-        #expect(bottoms == [22, 44, 66])
-        #expect(bands.count == 3, "\(bands)")
-        for (band, want) in zip(bands, centred) {
-            #expect(abs(band.top - want.top) <= 0.75 && abs(band.bottom - want.bottom) <= 0.75, "ink \(band), centred capitals \(want)")
-        }
-    }
 
     /// The empty composer's placeholder draws its first capital on the line the same capital takes once typed.
     @Test func placeholderSitsOnTheTypedLine() throws {

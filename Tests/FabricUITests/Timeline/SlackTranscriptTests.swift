@@ -322,7 +322,7 @@ struct SlackTranscriptTests {
 
     /// A room change is Slack's sender row (`messages/029`, `033`, `034`, the 2026 gallery's "joined #social."): the
     /// actor's 36 pt avatar at Slack's inset, the bold name and the time on the name row, and the change without its
-    /// actor as the row's grey text, which wraps as a message's does; a one-line change is Slack's 52 pt. A run of
+    /// actor as the row's grey text, which wraps as a message's does; a one-line change is Slack's 53 pt. A run of
     /// membership changes still folds into one quiet row.
     @Test func roomChangeIsSlacksSenderRow() throws {
         // Arrange
@@ -338,21 +338,21 @@ struct SlackTranscriptTests {
         let run = TimelineItem(id: .readMarker, content: .collapsedRun(CollapsedRun(changes: [], hiddenEvents: 2, time: "9:00 AM")))
         let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), style: .standard)
         let width = try LayoutWidth(points: Double(TimelineRowMetrics.textWidth(inTableOf: Self.width)))
-        let row = TimelineRowView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 52))
+        let row = TimelineRowView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 53))
         let handler = QuietRowHandler()
 
         // Act
-        let drawing = TimelineRowLines.drawing(for: join, width: Self.width, height: 52, context: TranscriptRowTests.context(), reveal: .resting)
+        let drawing = TimelineRowLines.drawing(for: join, width: Self.width, height: 53, context: TranscriptRowTests.context(), reveal: .resting)
         let joinText = layout.textRow(for: join, width: width)
         let topicText = layout.textRow(for: topic, width: width)
-        row.configure(TimelineRowConfiguration(item: join, prepared: nil, textHeight: 22, image: nil, context: TranscriptRowTests.context(), handler: handler))
+        row.configure(TimelineRowConfiguration(item: join, prepared: nil, textHeight: 22.5, image: nil, context: TranscriptRowTests.context(), handler: handler))
         row.layoutSubtreeIfNeeded()
 
         // Assert
         #expect(TimelineRowMetrics.kind(of: join) == .roomChange)
         #expect(TimelineRowMetrics.kind(of: run) == .compact)
-        #expect(TimelineRowMetrics.height(of: join, textHeight: 22, textWidth: 600) == 52)
-        #expect(TimelineRowMetrics.height(of: join, textHeight: 44, textWidth: 600) == 74)
+        #expect(TimelineRowMetrics.height(of: join, textHeight: 22.5, textWidth: 600) == 53)
+        #expect(TimelineRowMetrics.height(of: join, textHeight: 45, textWidth: 600) == 75.5)
         #expect(drawing.avatar?.user == TranscriptRowTests.alice.rawValue)
         #expect(drawing.avatar?.frame == NSRect(x: 16, y: 8, width: 36, height: 36))
         #expect(drawing.lines.map(\.style) == [.sender, .secondary])

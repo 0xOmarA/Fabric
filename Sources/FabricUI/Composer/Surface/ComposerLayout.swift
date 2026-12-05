@@ -81,7 +81,7 @@ nonisolated package enum ComposerLayout {
     package static let stripHeight: CGFloat = ComposerFieldMetrics.stripHeight
     /// The strip's bottom edge on the card's bottom edge, so it starts 4 pt under the box.
     package static let stripBottom: CGFloat = ComposerFieldMetrics.stripBottom
-    /// One line of text, the 22 pt line of `composerText`.
+    /// One line of text, the 22.5 pt line of `composerText`.
     package static let lineHeight: CGFloat = ComposerFieldMetrics.lineHeight
     /// The text from the box's top edge with no band above it.
     package static let textTop: CGFloat = ComposerFieldMetrics.textTop

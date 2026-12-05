@@ -207,7 +207,7 @@ package final class InlineEditorView: ComposerFlippedView {
         let bodyLine = composer.textView.typography.lineHeight(of: nil)
         let visible = ComposerLayout.visibleTextLines(bottoms, room: available, bodyLineHeight: bodyLine)
         let bottom = visible == 0 ? bodyLine : bottoms[visible - 1]
-        return fixed + max(bodyLine, ceil(bottom))
+        return fixed + max(bodyLine, TextScaling.roundedUpToHalf(bottom))
     }
 
     /// The height of a failed save's reason with its gap above, in a view `width` wide; zero with none.

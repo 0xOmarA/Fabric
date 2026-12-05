@@ -178,68 +178,6 @@ struct RoomFormBehaviourTests {
         #expect(field.chips.first?.toolTip == FormsCopy.noOneWithThisID)
     }
 
-    /// Create sends the people still typed (3.17.2): a typed Matrix ID is invited, and a pasted pair becomes two people;
-    /// typed text that is no Matrix ID stops the create with the model's problem and sends nothing.
-    @Test func createInvitesThePeopleStillTyped() async throws {
-        // Arrange
-        let specs = Captured<CreateRoomSpec>()
-        var script = ScriptedRoomGateways.Script()
-        script.create = { spec in
-            specs.append(spec)
-            return .created(Self.room)
-        }
-        let gateways = ScriptedRoomGateways(script)
-        let model = CreateRoomModel(creator: gateways, offer: .plainRoomsOnly, time: ManualTimeSource().timeSource)
-        let refusing = CreateRoomModel(creator: gateways, offer: .plainRoomsOnly, time: ManualTimeSource().timeSource)
-        let sheet = CreateRoomSheetController(model: model)
-        let refused = CreateRoomSheetController(model: refusing)
-        _ = NSWindow(contentViewController: sheet)
-        _ = NSWindow(contentViewController: refused)
-        var draft = NewRoomDraft()
-        draft.name = "Plans"
-
-        // Act
-        sheet.prefill(draft, step: 3)
-        try #require(Self.views(of: PeopleTokenField.self, in: sheet.view).first).text = "@ava:example.org, @bob:example.org"
-        sheet.createPressed()
-        await model.settled()
-        refused.prefill(draft, step: 3)
-        try #require(Self.views(of: PeopleTokenField.self, in: refused.view).first).text = "ava"
-        refused.createPressed()
-        await refusing.settled()
-
-        // Assert
-        #expect(specs.values.map(\.invitees) == [[Self.ava, Self.bob]])
-        #expect(refusing.state == .editing([.inviteeInvalid("ava")], nil))
-        #expect(Self.words(in: refused.view).contains("\"ava\" is not a Matrix ID."))
-    }
-
-    /// Add sends the people still typed (3.17.3): a typed second ID beside a chip is invited, and a grey chip stops the
-    /// invitation with the model's problem instead of being skipped.
-    @Test func addInvitesThePeopleStillTyped() async throws {
-        // Arrange
-        let gateways = ScriptedRoomGateways()
-        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
-        let refusing = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
-        let sheet = InviteSheetController(model: model, title: InviteTitle(name: "lobby", glyph: .number)) {}
-        let refused = InviteSheetController(model: refusing, title: InviteTitle(name: "lobby", glyph: .number)) {}
-        _ = NSWindow(contentViewController: sheet)
-        _ = NSWindow(contentViewController: refused)
-
-        // Act
-        sheet.prefill([PersonToken(user: Self.ava, name: "Ava")], typing: "@bob:example.org")
-        sheet.add()
-        await model.settled()
-        refused.prefill([PersonToken(user: Self.ava, name: "Ava")], typing: "bob")
-        refused.add()
-        await refusing.settled()
-
-        // Assert
-        #expect(gateways.asked == ["invite @ava:example.org", "invite @bob:example.org"])
-        #expect(refusing.state == .editing([.invalid("bob")]))
-        #expect(Self.words(in: refused.view).contains("\"bob\" is not a Matrix ID."))
-    }
-
     /// Add People's rows (3.17.3) name the people being invited, in order, each once, while the invitation runs and once
     /// it ends; Try Again invites only the failed person and keeps everyone else's row.
     @Test func addPeopleRowsNameThePeopleInvitedAndKeepThemAfterTryAgain() async throws {

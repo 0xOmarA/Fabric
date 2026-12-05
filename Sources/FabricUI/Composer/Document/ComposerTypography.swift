@@ -144,18 +144,20 @@ package struct ComposerTypography {
         return style
     }
 
-    /// A line's height in `block`: the composer's 22 pt line for body text (DESIGN.md C55), scaled with a heading's
-    /// text; a code block's line is the sent message's (`CodeType.blockLineHeight(besideBody:)`). TextKit 2 keeps a fixed line height only while the text carries no baseline offset, so the glyphs are
-    /// centred by the paragraph style instead (`paragraphStyle(for:)`).
+    /// A line's height in `block`: the composer's 22.5 pt line for body text (DESIGN.md C55; Slack's message input sets
+    /// 15 pt text on 22.5 pt lines, the reference Slack, 2026-12-05), scaled with a heading's text and rounded to the
+    /// half point; a code block's line is the sent message's (`CodeType.blockLineHeight(besideBody:)`). TextKit 2 keeps a
+    /// fixed line height only while the text carries no baseline offset, so the glyphs are centred by the paragraph style
+    /// instead (`paragraphStyle(for:)`).
     package func lineHeight(of block: ComposerBlock?) -> Double {
         if case .codeBlock = block {
             return CodeType.blockLineHeight(besideBody: pointSize)
         }
-        return (Double(Self.bodyLine) * (pointSize / Self.standard.pointSize) * Self.scale(of: block)).rounded()
+        return Double(TextScaling.roundedToHalf(CGFloat(Self.bodyLine * (pointSize / Self.standard.pointSize) * Self.scale(of: block))))
     }
 
     /// The body line, the one the composer's box counts in.
-    static let bodyLine = 22
+    static let bodyLine = 22.5
 
     /// How far a fixed line height of `line` puts `font`'s glyphs below the line's middle: the line's extra space
     /// lies above the glyphs, so half of it is the distance to lift them.

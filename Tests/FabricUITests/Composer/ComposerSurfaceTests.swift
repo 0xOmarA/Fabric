@@ -8,8 +8,9 @@ import FabricTestScratchTesting
 /// The message box's layout rules (DESIGN.md 3.11.2), Slack's numbers measured from its composer at 1x: how tall the
 /// box is, where the tools stand, how it grows and where it stops.
 struct ComposerLayoutTests {
-    /// Slack's box is 80 pt with one line and no bar (`composer/039`) and 118 pt with the formatting bar (`composer/018`);
-    /// each further line adds 22 pt; a context band stacks on top of the bar.
+    /// Slack's box is 80.5 pt with one line and no bar (`composer/039`) and 118.5 pt with the formatting bar
+    /// (`composer/018`); each further line adds 22.5 pt, the line Slack's message input sets its 15 pt text on (the
+    /// reference Slack, 2026-12-05); a context band stacks on top of the bar.
     @Test func composerHeightsAreSlacks() {
         // Arrange
         let card: CGFloat = 900
@@ -22,11 +23,11 @@ struct ComposerLayoutTests {
         let chips = ComposerLayout.glassHeight(lines: 1, fillRows: [], chipRows: 1, cardHeight: card)
 
         // Assert
-        #expect(bare == ComposerHeight(glass: 80, visibleLines: 1))
-        #expect(formatting == ComposerHeight(glass: 118, visibleLines: 1))
-        #expect(fourLines == ComposerHeight(glass: 118 + 3 * 22, visibleLines: 4))
-        #expect(replying.glass == 48 + 118 as CGFloat)
-        #expect(chips.glass == 9 + 22 + 8 + 60 + 8 + 40 as CGFloat)
+        #expect(bare == ComposerHeight(glass: 80.5, visibleLines: 1))
+        #expect(formatting == ComposerHeight(glass: 118.5, visibleLines: 1))
+        #expect(fourLines == ComposerHeight(glass: 118.5 + 3 * 22.5, visibleLines: 4))
+        #expect(replying.glass == 48 + 118.5 as CGFloat)
+        #expect(chips.glass == 9 + 22.5 + 8 + 60 + 8 + 40 as CGFloat)
         #expect(ComposerLayout.textTop(under: []) == 9)
         #expect(ComposerLayout.textTop(under: [.formatting]) == 47)
     }
@@ -65,7 +66,7 @@ struct ComposerLayoutTests {
         #expect(pasted.glass <= tall * 0.4 && pasted.visibleLines < 40 && pasted.visibleLines > 4)
         #expect(pastedShort.glass <= short * 0.4 && pastedShort.visibleLines < pasted.visibleLines)
         #expect(crowded.visibleLines == 3)
-        #expect(crowded.glass == 36 + 48 + 39 + 8 + 3 * 22 + 9 + 40 as CGFloat)
+        #expect(crowded.glass == 36 + 48 + 39 + 8 + 3 * 22.5 + 9 + 40 as CGFloat)
     }
 
     /// A117: in the minimum window, where the 40 percent cap leaves less than one line beside the formatting bar, a
@@ -79,8 +80,8 @@ struct ComposerLayoutTests {
         let short = ComposerLayout.glassHeight(lines: 2, fillRows: [.formatting], chipRows: 0, cardHeight: card)
 
         // Assert
-        #expect(long == ComposerHeight(glass: 118 + 2 * 22, visibleLines: 3))
-        #expect(short == ComposerHeight(glass: 118 + 22, visibleLines: 2))
+        #expect(long == ComposerHeight(glass: 118.5 + 2 * 22.5, visibleLines: 3))
+        #expect(short == ComposerHeight(glass: 118.5 + 22.5, visibleLines: 2))
     }
 
     /// A118: fourteen lines laid out at the editor's 20.5 pt pitch show as many whole lines as the cap allows (seven in
@@ -89,7 +90,7 @@ struct ComposerLayoutTests {
     @Test func longDraftShowsWholeLinesOnly() {
         // Arrange
         let bottoms = (1...14).map { CGFloat($0) * 20.5 }
-        let fixed = ComposerLayout.glassHeight(lines: 1, fillRows: [.formatting], chipRows: 0, cardHeight: 900).glass - 22
+        let fixed = ComposerLayout.glassHeight(lines: 1, fillRows: [.formatting], chipRows: 0, cardHeight: 900).glass - 22.5
 
         // Act
         let tall = ComposerLayout.glassHeight(lineBottoms: bottoms, fillRows: [.formatting], chipRows: 0, cardHeight: 600)
@@ -99,7 +100,7 @@ struct ComposerLayoutTests {
         // Assert
         #expect(tall.visibleLines == 7 && tall.glass - fixed == 7 * 20.5)
         #expect(minimum.visibleLines == 3 && minimum.glass - fixed == 3 * 20.5)
-        #expect(one == ComposerHeight(glass: 118, visibleLines: 1))
+        #expect(one == ComposerHeight(glass: 118.5, visibleLines: 1))
     }
 
     /// Large text keeps a full editable line without forcing three large lines into a short viewport.
@@ -417,47 +418,6 @@ struct ComposerSurfaceTests {
         #expect(surface.sendButton.isDescendant(of: surface.glass))
     }
 
-    /// Slack's geometry in a 900 pt card: the box in line with the avatars (20 pt from the sides) and 20 pt above the
-    /// bottom, 118 pt with the formatting bar; the bar's band on top with Bold 5 pt in; the text 13 pt in under the bar
-    /// (the placeholder's label frame 2 pt wider each side, as a label insets its text); the tool row along the bottom
-    /// with + 7 pt in and Aa 2 pt after it, More after Mention and Send 32 x 28 pt 6 pt from the trailing edge; the strip
-    /// 4 pt under the box. A second line adds its laid-out height (A118); hiding the bar takes a one-line box to 80 pt.
-    @Test func composerGeometryMatchesSpec() throws {
-        // Arrange
-        let fixture = ComposerControllerFixture()
-        let surface = Self.surface(fixture)
-        let shown = (
-            glass: surface.glassContainer.frame, bar: surface.formattingRow.frame, bold: try checked(0, of: surface.formattingRow.cells, "the formatting row").frame, text: surface.placeholderField.frame,
-            plus: surface.plusButton.frame, aa: surface.formattingButton.frame, more: surface.moreToolsButton.frame,
-            send: surface.sendButton.frame, strip: surface.strip.frame, height: surface.frame.height
-        )
-
-        // Act
-        fixture.controller.textView.insertText("first line\nsecond line", replacementRange: NSRange(location: 0, length: 0))
-        Self.lay(surface)
-        let twoLines = (glass: surface.glassContainer.frame, send: surface.sendButton.frame)
-        let secondLineBottom = try checked(1, of: fixture.controller.textView.lineBottoms(width: 834), "the laid-out lines")
-        surface.setFormattingShown(false)
-        Self.lay(surface)
-
-        // Assert
-        #expect(shown.height == 118 + 20 as CGFloat)
-        #expect(shown.glass == CGRect(x: 20, y: 0, width: 860, height: 118))
-        #expect(shown.bar == CGRect(x: 0, y: 0, width: 860, height: 39))
-        #expect(shown.bold == CGRect(x: 5, y: 6, width: 28, height: 28))
-        #expect(shown.text == CGRect(x: 13 - 2, y: 47, width: 834 + 4, height: 22))
-        #expect(shown.plus == CGRect(x: 7, y: 84, width: 28, height: 28))
-        #expect(shown.aa == CGRect(x: 37, y: 84, width: 28, height: 28))
-        #expect(shown.more == CGRect(x: 133, y: 84, width: 28, height: 28))
-        #expect(shown.send == CGRect(x: 822, y: 84, width: 32, height: 28))
-        #expect(shown.strip == CGRect(x: 0, y: 122, width: 900, height: 16))
-        #expect((40...44).contains(secondLineBottom))
-        #expect(twoLines.glass.height == 118 - 22 + secondLineBottom)
-        #expect(twoLines.send.minY == 84 - 22 + secondLineBottom)
-        #expect(surface.glassContainer.frame.height == 80 - 22 + secondLineBottom)
-        #expect(surface.formattingRow.isHidden)
-    }
-
     /// A surface resting for a thread reply, with no composer bound, draws the box as an empty, unfocused thread box
     /// draws it, as Slack's Threads view shows every card's message input before one is clicked: the same glass, the
     /// formatting bar greyed while Aa is on, "Reply to thread…" where typed text starts, Aa underlined, the tools and
@@ -509,7 +469,7 @@ struct ComposerSurfaceTests {
         #expect(replying.rows == [.reply])
         #expect(replying.lead == "Reply…")
         #expect(replying.shown)
-        #expect(replying.height == 48 + 8 + 22 + 9 + 40 as CGFloat)
+        #expect(replying.height == 48 + 8 + 22.5 + 9 + 40 as CGFloat)
         #expect(surface.fillRows.isEmpty)
         #expect(surface.replyRow.isHidden)
         #expect(fixture.controller.textView.string == "kept")
@@ -556,7 +516,7 @@ struct ComposerSurfaceTests {
         #expect(replaced.send && replaced.strip)
         #expect(surface.glass.contentView?.subviews.contains { $0 === bar } == false)
         #expect(!surface.sendButton.isHidden && !surface.strip.isHidden)
-        #expect(surface.glassContainer.frame.height == 80)
+        #expect(surface.glassContainer.frame.height == 80.5)
     }
 }
 

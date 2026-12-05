@@ -57,7 +57,8 @@ struct LayoutBehaviourTests {
         #expect(wideText.lines.allSatisfy { $0.origin.x + $0.metrics.width - CTLineGetTrailingWhitespaceWidth($0.line) <= 600.5 })
     }
 
-    /// Lines are stacked without overlap and the height is the bottom of the last line rounded up to a point.
+    /// Lines are stacked without overlap and the height is the bottom of the last line rounded up to the half point, a
+    /// 2x display's pixel.
     @Test func linesStackDownwardsAndHeightCoversTheLastLine() throws {
         // Arrange
         let request = try LayoutFixtures.request(html: LayoutFixtures.varied[4], width: 160)
@@ -70,7 +71,9 @@ struct LayoutBehaviourTests {
         #expect(prepared.lines.count > 4)
         #expect(zip(prepared.lines, prepared.lines.dropFirst()).allSatisfy { $0.bottom <= $1.top + 0.001 })
         #expect(tops == tops.sorted())
-        #expect(prepared.size.height == (prepared.lines.last?.bottom ?? 0).rounded(.up))
+        let bottom = prepared.lines.last?.bottom ?? 0
+        #expect(prepared.size.height * 2 == (prepared.size.height * 2).rounded(), "\(prepared.size.height)")
+        #expect(prepared.size.height >= bottom - 0.000_001 && prepared.size.height - bottom < 0.5, "\(prepared.size.height) for \(bottom)")
     }
 
     /// A Hebrew paragraph is flush right and an English one flush left, each paragraph by its own first strong

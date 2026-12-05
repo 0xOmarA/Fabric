@@ -17,7 +17,7 @@ nonisolated package enum ComposerFieldMetrics {
     /// Text inset from the bottom of the last context row.
     package static let textUnderBand: CGFloat = 8
     /// Editor and placeholder line height.
-    package static let lineHeight: CGFloat = 22
+    package static let lineHeight: CGFloat = 22.5
     /// AppKit's label inset on both sides of the placeholder.
     package static let placeholderInset: CGFloat = 2
     /// The glass sits above the conversation card edge.

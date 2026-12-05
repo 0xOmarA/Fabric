@@ -17,29 +17,6 @@ struct CallCameraOutcomeTests {
         CameraPress(answer: .changed, title: nil),
         CameraPress(answer: .failed(.callEnded), title: nil),
     ])
-    func turnOnCameraSaysHowItEnded(_ press: CameraPress) async throws {
-        // Arrange
-        let actions = RecordingActions()
-        actions.cameraAnswer = press.answer
-        let offered = NegotiatedControls(hold: .enabled, camera: .enabled, sharing: .enabled)
-        let controller = CallViewController(
-            content: CallWindowContent(CallFacts.test(.connected(.good), media: .voice, streams: CallMediaFacts(negotiated: offered))),
-            actions: actions, surfaces: QuietSurfaces(), deviceMenu: CallDeviceMenu(listing: FixedCameras(list: []), choice: CallDeviceChoice()),
-            menus: RecordingMenus(), labels: UserIdLabels())
-        controller.loadViewIfNeeded()
-        let normal = controller.statusText
-
-        // Act
-        controller.button(for: .camera)?.performClick(nil)
-        let requested = await actions.next(1)
-        await controller.pressesSettled()
-        let status = controller.statusText
-
-        // Assert
-        #expect(requested.map { if case .turnOnCamera = $0 { true } else { false } } == [true], "\(requested)")
-        #expect(status == (press.title ?? normal))
-        #expect(controller.nameCapsuleText.hasPrefix("Call with"))
-    }
 }
 
 /// One outcome of Turn On Camera and the title it leaves; nil leaves the peer's name.

@@ -134,7 +134,7 @@ private struct LineStack {
 
     /// Adds a line whose leading edge is at `x` below the content so far. A line shorter than `lineHeight` takes that
     /// height with the difference split evenly above and below its glyphs, as a CSS line height centres the text in
-    /// its line box (Slack's 15 pt body on a 22 pt line).
+    /// its line box (Slack's 15 pt body on a 22.5 pt line).
     mutating func add(_ line: CTLine, x: Double, range: TextRange, lineHeight: Double, exactHeight: Bool, offsets: LineTextOffsets?) {
         let metrics = CoreTextBridge.metrics(of: line)
         /// Whether the line contains at least one chip edge.
@@ -154,8 +154,11 @@ private struct LineStack {
     }
 
     /// The finished stack, its height reaching the last line's bottom as `PreparedLine` computes it (a padded line's
-    /// bottom is summed in another order than `y`, so it can lie one rounding step below it).
+    /// bottom is summed in another order than `y`, so it can lie one rounding step below it), rounded up to the half
+    /// point, a 2x display's pixel, so text on Slack's 22.5 pt lines keeps its height; a sum's rounding error of a few
+    /// billionths of a point never adds a pixel.
     func finish() -> TypesetText {
-        TypesetText(lines: lines, frames: frames, height: max(y, lines.last?.bottom ?? 0).rounded(.up))
+        let bottom = max(y, lines.last?.bottom ?? 0)
+        return TypesetText(lines: lines, frames: frames, height: (bottom * 2 - 1e-6).rounded(.up) / 2)
     }
 }

@@ -42,7 +42,7 @@ struct HoverFollowsScrollTests {
         let target = try #require(
             Self.names(in: window).min { abs($0.convert($0.bounds, to: nil).midY - shown.midY) < abs($1.convert($1.bounds, to: nil).midY - shown.midY) })
         let frame = target.convert(target.bounds, to: nil)
-        let resting = CGPoint(x: frame.minX + 3, y: frame.midY)
+        let resting = CGPoint(x: frame.minX + 3, y: frame.midY + 0.25)
         let pointer = PointerPath(window: window.window)
         pointer.move(to: resting)
         window.timeline.pointerSource = { resting }

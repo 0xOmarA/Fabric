@@ -101,7 +101,7 @@ struct RowInteractionKindsTests {
             #expect(row.openableQuote?.event == Self.original)
         }
         #expect(lines > 0)
-        #expect(headerAndLine == 52)
+        #expect(headerAndLine == 53)
         #expect(TimelineRowMetrics.height(of: location, textHeight: 0, textWidth: textWidth) == headerAndCard + lines)
         #expect(
             TimelineRowMetrics.height(of: poll, textHeight: 0, textWidth: textWidth)

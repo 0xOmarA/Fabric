@@ -31,7 +31,7 @@ nonisolated package struct TranscriptNoticeLayout {
     }
 
     /// The height of the body line used by message notices.
-    package static let bodyLineHeight: CGFloat = 22
+    package static let bodyLineHeight: CGFloat = 22.5
     /// The space above the history explanation.
     package static let historyGap: CGFloat = 4
     /// The neutral mark's box.

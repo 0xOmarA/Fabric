@@ -867,7 +867,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             cardHeight: max(cardHeight - uploadBandHeight, 0), bodyLineHeight: lineHeight)
         let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fills, chipRows: chipRows)
         let textHeight = max(height.glass - fixed, minimumTextHeight)
-        return ComposerMeasure(glassHeight: fixed + textHeight, textHeight: textHeight, documentHeight: max(textHeight, ceil(bottoms.last ?? 0)), chipRows: chipRows)
+        return ComposerMeasure(glassHeight: fixed + textHeight, textHeight: textHeight, documentHeight: max(textHeight, TextScaling.roundedUpToHalf(bottoms.last ?? 0)), chipRows: chipRows)
     }
 
     /// Places the glass, its content and the strip.

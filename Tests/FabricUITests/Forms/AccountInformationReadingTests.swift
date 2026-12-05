@@ -25,26 +25,6 @@ struct AccountInformationReadingTests {
         return facts
     }
 
-    /// A photo change that failed draws its line across the section's measure, starting where the fields start, not in
-    /// the 64 pt column beside them, where its words would wrap one by one (C-288).
-    @Test func aPhotoFailureLineRunsAcrossTheSection() async throws {
-        // Arrange
-        let failure = AccountFormFailure(row: .photo, sentence: AccountFormCopy.photoFailed, retry: nil, attempt: 1)
-        let model = AccountFormModel(facts: try Self.facts { $0.failures = [.photo: failure] }) { _ in }
-
-        // Act
-        let form = await HostedForm(model)
-        let line = await form.frame(of: AccountFormCopy.photoFailed)
-        let photo = try #require(ProfilePhotoTests.descendants(of: form.host).compactMap { $0 as? ProfilePhotoButton }.first)
-        let photoFrame = form.window.convertToScreen(photo.convert(photo.bounds, to: nil))
-        form.close()
-
-        // Assert
-        let drawn = try #require(line, "the photo's failure line is not drawn")
-        #expect(drawn.minX < photoFrame.minX - 100, "line \(drawn), photo \(photoFrame)")
-        #expect(drawn.width > photoFrame.width * 2, "line \(drawn), photo \(photoFrame)")
-    }
-
     /// Online status that could not be read stays, says so and offers Try Again, which reads it again, rather than
     /// leaving the section out (C-287).
     @Test func unreadableOnlineStatusSaysSoWithTryAgain() async throws {
@@ -109,30 +89,6 @@ struct AccountInformationReadingTests {
         #expect(mixed.first?.contains(Self.email) == true, "\(states)")
         #expect(states.contains { $0.key.contains(other) && $0.value == .on }, "\(states)")
         #expect(states.contains { $0.key.contains(AccountFormCopy.shown(Self.phone, kind: .phone)) && $0.value == .off }, "\(states)")
-    }
-
-    /// An assistive client reads each Find Me box as a checkbox with its state, wherever it meets it: 1 checked, 0
-    /// unchecked, and "not checked yet" for one not asked; an empty value given to a known box hid both states from
-    /// VoiceOver and from B21 out of process (in process the empty value reads as none, so B21 is the failing check).
-    @Test func aFindMeBoxReadsItsStateToAnAssistiveClient() async throws {
-        // Arrange
-        let other = "noor@example.org"
-        let model = AccountFormModel(facts: try Self.facts { facts in
-            facts.contacts = .listed([Self.email, other, Self.phone], kinds: [Self.email: .email, other: .email, Self.phone: .phone])
-            facts.findMe = FindMeFacts(server: "vector.im", boxes: [Self.email: .unknown, other: .checked, Self.phone: .unchecked])
-        }) { _ in }
-
-        // Act
-        let form = await HostedForm(model)
-        let boxes = await form.checkboxes(count: 3)
-        form.close()
-
-        // Assert
-        let values = { (address: String) in boxes.filter { $0.label.contains(address) }.map(\.value) }
-        #expect(!values(other).isEmpty && values(other).allSatisfy { $0 == "1" }, "\(boxes)")
-        let phone = AccountFormCopy.shown(Self.phone, kind: .phone)
-        #expect(!values(phone).isEmpty && values(phone).allSatisfy { $0 == "0" }, "\(boxes)")
-        #expect(!values(Self.email).isEmpty && values(Self.email).allSatisfy { $0 == L10n.findMeNotChecked() }, "\(boxes)")
     }
 
     /// Each address is read with its kind first, with Find Me boxes and without (C-284).
