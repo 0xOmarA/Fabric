@@ -1,17 +1,15 @@
 package import AppKit
 
 /// The template glyphs of the rail's Create menu's tiles that no Slack glyph of the frame already draws, each 16 pt of
-/// ink with Slack's 1.5 pt round strokes: Slack's hash, measured on 2x captures of the reference Slack's Create menu
-/// (2026-12-05), and the space's grid and the public rooms' globe drawn to match it.
+/// ink with Slack's 1.5 pt round strokes, drawn to match Slack's hash (`SlackGlyph.hash`, measured on 2x captures of
+/// the reference Slack's Create menu, 2026-12-05): the space's grid and the public rooms' globe.
 ///
 /// ```swift
-/// item.image = CreateMenuSymbols.image(.hash)
+/// item.image = CreateMenuSymbols.image(.grid)
 /// ```
 package enum CreateMenuSymbols {
     /// One of the glyphs.
     package enum Symbol: Sendable, CaseIterable {
-        /// Slack's Channel glyph: two posts leaning forward, crossed by two bars shifted along their lean.
-        case hash
         /// A space: four rounded squares in a square.
         case grid
         /// The public rooms: a circle, its meridian and its equator.
@@ -43,15 +41,6 @@ package enum CreateMenuSymbols {
     private static func path(_ symbol: Symbol) -> NSBezierPath {
         let path = NSBezierPath()
         switch symbol {
-        case .hash:
-            for (top, foot) in [(CGPoint(x: 7.05, y: 0.75), CGPoint(x: 4.45, y: 15.25)), (CGPoint(x: 11.85, y: 0.75), CGPoint(x: 9.25, y: 15.25))] {
-                path.move(to: top)
-                path.line(to: foot)
-            }
-            for (start, end) in [(CGPoint(x: 1.75, y: 4.75), CGPoint(x: 15.25, y: 4.75)), (CGPoint(x: 0.75, y: 11.75), CGPoint(x: 14.25, y: 11.75))] {
-                path.move(to: start)
-                path.line(to: end)
-            }
         case .grid:
             for x in [0.75, 9.75] as [CGFloat] {
                 for y in [0.75, 9.75] as [CGFloat] {

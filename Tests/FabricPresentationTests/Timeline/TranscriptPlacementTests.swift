@@ -110,6 +110,35 @@ struct TranscriptPlacementTests {
         await store.release()
     }
 
+    /// The intro reads who may join the room as the sidebar does, for the glyph before its name: a room anyone may join
+    /// takes the hash, one whose state holds no readable join rule the padlock.
+    @Test func introReadsWhoMayJoinTheRoom() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        let open = try RoomId("!open:example.org")
+        let closed = try RoomId("!closed:example.org")
+        try await store.join(
+            open, name: "Open", members: [PresentationStore.alice],
+            state: [
+                #"{"event_id":"$open-rules","type":"m.room.join_rules","state_key":"","sender":"@alice:example.org","origin_server_ts":1700000000000,"content":{"join_rule":"public"}}"#
+            ])
+        try await store.join(closed, name: "Closed", members: [PresentationStore.alice])
+        let frames = TestFrames()
+        let openModel = TimelineModel(context: store.timelineContext(frames: frames), room: open, thread: .main)
+        let closedModel = TimelineModel(context: store.timelineContext(frames: frames), room: closed, thread: .main)
+
+        // Act
+        openModel.rowsShown()
+        closedModel.rowsShown()
+        let openIntro = await Self.known(openModel)
+        let closedIntro = await Self.known(closedModel)
+
+        // Assert
+        #expect(openIntro?.access == .open)
+        #expect(closedIntro?.access == .closed)
+        await store.release()
+    }
+
     /// A room shown again draws its intro in its first frame (Lens's recording of 2026-12-04: "Start of conversation"
     /// appeared four frames after the rows): a model of a room whose intro was read before starts with that intro known,
     /// before its rows are shown and before any read, and a room never shown starts unknown, as before.

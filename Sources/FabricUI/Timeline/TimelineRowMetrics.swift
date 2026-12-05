@@ -70,9 +70,6 @@ nonisolated package enum TimelineRowMetrics {
     package static let introHeight: CGFloat = 210
     /// The intro's sides: Slack's foreword is padded 20 pt, 4 pt inside the messages' 16 pt gutter.
     package static let introInset = FabricMetric[.space20]
-    /// The short room introduction aligns with the conversation's message column.
-    static let roomIntroInset = FabricMetric[.space12]
-    static let roomIntroLine = FabricMetric[.space20]
     /// The intro's avatar (Slack's 100 pt).
     package static let introAvatarSide: CGFloat = 100
     /// An invitation's intro portrait (DESIGN 3.15.2, C39's room intro: 72 pt).

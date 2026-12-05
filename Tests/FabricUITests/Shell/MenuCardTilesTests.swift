@@ -30,7 +30,7 @@ struct MenuCardTilesTests {
         menu.identifier = MenuCard.tiles
         menu.addItem(MenuCard.headingItem("Create"))
         menu.addItem(row("Message", line: "Start a conversation in a DM", tile: .message, glyph: SlackGlyph.compose.image(label: "")))
-        menu.addItem(row("Group or room", line: "Start a conversation around a topic", tile: .room, glyph: CreateMenuSymbols.image(.hash)))
+        menu.addItem(row("Group or room", line: "Start a conversation around a topic", tile: .room, glyph: SlackGlyph.hash.image(label: "")))
         menu.addItem(row("Space", line: "Gather groups and rooms around a team", tile: .space, glyph: CreateMenuSymbols.image(.grid)))
         menu.addItem(.separator())
         menu.addItem(row("Browse public rooms", line: nil, tile: .plain, glyph: CreateMenuSymbols.image(.globe)))
@@ -109,10 +109,10 @@ struct MenuCardTilesTests {
     /// Each glyph of the Create menu is 16 pt of ink, as Slack's hash.
     @Test func theTileGlyphsAreSixteenPoints() throws {
         // Arrange
-        let symbols = CreateMenuSymbols.Symbol.allCases
+        let glyphs = [SlackGlyph.hash.image(label: "")] + CreateMenuSymbols.Symbol.allCases.map(CreateMenuSymbols.image)
 
         // Act
-        let inks = try symbols.map { try #require(SymbolInk.bounds(of: CreateMenuSymbols.image($0))) }
+        let inks = try glyphs.map { try #require(SymbolInk.bounds(of: $0)) }
 
         // Assert
         #expect(inks.allSatisfy { abs($0.width - 16) <= 0.5 && abs($0.height - 16) <= 0.5 }, "\(inks)")

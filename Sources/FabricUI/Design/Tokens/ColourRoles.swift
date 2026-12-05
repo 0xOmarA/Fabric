@@ -25,6 +25,9 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     /// 2.6.6; used by C39 the direct conversation intro's sentence (Slack's `owner/02`: the body's colour in light, the
     /// metadata's in dark)
     case introSentenceText
+    /// A room intro's sentence and the room's name and glyph in it: Slack's `--dt_color-content-pry`, the foreword
+    /// description's colour (the reference Slack, 2026-12-05: #F8F8F8 in dark)
+    case roomIntroText
     /// 2.6.6; used by C35, C37, C40, C42 to C45, C47, C50, C51, C53 to C58, C62, C64, C67 to C70
     case hairline
     /// 2.6.6; used by C35, C40, C50, C57, C61, C67
@@ -508,6 +511,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .headerGlyph: ColourDefinition(.hex(0x454545), .hex(0xABABAD), .hex(0x2E2E2E), .hex(0xC4C5C7))
         case .headerSecondary: ColourDefinition(.hex(0x616061), .hex(0xABABAD), .hex(0x454245), .hex(0xC4C5C7))
         case .introSentenceText: ColourDefinition(.hex(0x1D1C1D), .hex(0xABABAD), .hex(0x000000), .hex(0xC4C5C7))
+        case .roomIntroText: ColourDefinition(.hex(0x1D1C1D), .hex(0xF8F8F8), .hex(0x000000), .hex(0xFFFFFF))
         case .hairline: ColourDefinition(.hex(0x1D1C1D, alpha: 0.13), .white(0.11), .hex(0x1D1C1D, alpha: 0.3), .white(0.26))
         case .rowHover: ColourDefinition(.hex(0x1D1C1D, alpha: 0.03), .white(0.035), .hex(0x1D1C1D, alpha: 0.06), .white(0.06))
         case .tileFill: ColourDefinition(.hex(0x2D1437, alpha: 0.06), .white(0.08), .hex(0x2D1437, alpha: 0.09), .white(0.12))

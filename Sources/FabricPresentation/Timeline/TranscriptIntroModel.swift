@@ -28,6 +28,9 @@ nonisolated package struct TranscriptIntro: Sendable, Equatable {
     /// Whether a direct conversation has more than one other member joined or invited: a group, whose intro names the
     /// conversation as a room's does, never one person.
     package var group = false
+    /// Who may join the room, by its join rule as the sidebar reads it: a room's intro puts the sidebar's hash or padlock
+    /// before its name, as Slack's channel foreword does.
+    package var access = RoomAccessGlyph.open
     /// Who invited the account, while the conversation is an invitation it has not answered (DESIGN 3.15.2): the intro
     /// then says "Sam Taylor (@sam:example.org) invited you" where a joined conversation says where it begins. Read
     /// through the lookup the sidebar's invitation rows use, so the two always name the same person.
@@ -228,6 +231,7 @@ nonisolated private struct IntroRead: Sendable {
                     room: room, title: title, direct: direct, encryption: IntroEncryption(summary.encryption), person: person, personAvatar: personAvatar,
                     personName: personName)
                 intro.group = group
+                intro.access = RoomAccessGlyph(joinRule: try facts.joinRule(of: room, in: snapshot))
                 intro.invitation = try facts.invitingPerson(of: room, in: snapshot).map(InviterName.init)
                 return .known(intro)
             }.value

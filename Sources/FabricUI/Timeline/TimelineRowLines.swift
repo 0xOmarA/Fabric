@@ -926,10 +926,12 @@ nonisolated package enum TimelineRowLines {
         for run in systemLines(summary: summary, time: time, textWidth: textWidth).runs {
             let baseline = firstBaseline + CGFloat(run.line) * compactLine
             let runFont = run.style.font
+            // A point past the run's measured width, so the words drawn as one string never cut short where their widths
+            // were measured word by word.
             let frame =
                 run.style == .secondary
-                ? NSRect(x: leading + run.x, y: top(of: runFont, onBaseline: baseline), width: run.width, height: ceil(runFont.ascender - runFont.descender) + 1)
-                : NSRect(x: leading + run.x, y: top(of: font, onBaseline: baseline), width: run.width, height: ceil(font.ascender - font.descender) + 1)
+                ? NSRect(x: leading + run.x, y: top(of: runFont, onBaseline: baseline), width: run.width + 1, height: ceil(runFont.ascender - runFont.descender) + 1)
+                : NSRect(x: leading + run.x, y: top(of: font, onBaseline: baseline), width: run.width + 1, height: ceil(font.ascender - font.descender) + 1)
             drawing.lines.append(RowLine(text: run.text, frame: frame, style: run.style))
         }
         return drawing
@@ -1067,8 +1069,8 @@ nonisolated package enum TimelineRowLines {
     }
 
     /// The conversation intro at the top of history (DESIGN 3.8.1): a direct conversation's is Slack's DM intro
-    /// (`directIntro`); a room's is the 100 pt avatar with the title beside it, the sentence that says where the
-    /// conversation starts and the one line about encryption, absent while the encryption is unknown.
+    /// (`directIntro`), an invitation's says who invited the account (`invitationIntro`), and a room's is Slack's
+    /// channel foreword (`roomIntro`).
     private static func introRow(textWidth: CGFloat, context: TimelineRowContext) -> RowDrawing {
         var drawing = RowDrawing()
         guard case .known(let intro) = context.intro else {
@@ -1083,13 +1085,79 @@ nonisolated package enum TimelineRowLines {
             directIntro(intro, title: title, presence: context.introPresence, textWidth: textWidth, into: &drawing)
             return drawing
         }
+        roomIntro(intro, title: title, textWidth: textWidth, into: &drawing)
+        return drawing
+    }
+
+    /// A room's intro as Slack draws its channel foreword (`RoomIntroTokens`, the reference Slack 2026-12-05): the
+    /// room's hash, or its padlock while people must be invited or ask, and its name in 28 pt Black `bodyText`; under it
+    /// "This is the very beginning of the # name room." in `roomIntroText`, the glyph and the name, in Bold, one piece
+    /// that never breaks; then the one line about encryption, absent while the encryption is unknown. A private room's
+    /// title starts 6 pt before the sentence, as Slack's does.
+    private static func roomIntro(_ intro: TranscriptIntro, title: String, textWidth: CGFloat, into drawing: inout RowDrawing) {
         let leading = TimelineRowMetrics.introInset
         let width = TimelineRowMetrics.introWidth(textWidth: textWidth)
-        let top = TimelineRowMetrics.roomIntroInset
-        drawing.lines.append(RowLine(
-            text: L10n.timelineIntroStart(), frame: NSRect(x: leading, y: top, width: width, height: TimelineRowMetrics.roomIntroLine), style: .notice))
-        encryptionLine(intro.encryption, x: leading, top: top + 22, width: width, into: &drawing)
-        return drawing
+        let glyph: SlackGlyph = intro.access == .closed ? .padlock : .hash
+        let box = RoomIntroTokens.titleBox
+        let boxX = leading - (glyph == .padlock ? RoomIntroTokens.privateTitleShift : 0)
+        let lineTop = RoomIntroTokens.top
+        let lineHeight = RoomIntroTokens.titleLine
+        drawing.marks.append(
+            RowMark(
+                frame: NSRect(x: boxX, y: lineTop + (lineHeight - box) / 2, width: box, height: box),
+                shape: .slackGlyph(glyph, width: RoomIntroTokens.glyphWidth(glyph, box: box), colour: .bodyText)))
+        let nameX = boxX + box + RoomIntroTokens.boxToName
+        drawing.lines.append(
+            RowLine(
+                text: title, frame: NSRect(x: nameX, y: lineTop, width: max(leading + width - nameX, 0), height: lineHeight), style: .roomIntroTitle,
+                baseline: lineTop + RoomIntroTokens.titleBaseline))
+        let sentenceTop = lineTop + lineHeight + RoomIntroTokens.titleToSentence
+        let lines = roomIntroSentence(naming: title, glyph: glyph, x: leading, top: sentenceTop, width: width, into: &drawing)
+        let encryptionTop = sentenceTop + CGFloat(lines) * RoomIntroTokens.sentenceLine + RoomIntroTokens.sentenceToEncryption
+        encryptionLine(intro.encryption, x: leading, top: encryptionTop, width: width, into: &drawing)
+    }
+
+    /// A room intro's sentence: the words before the room, its glyph in a box the words' size and 2 pt after it its name
+    /// in Bold, as one piece that moves to the next line whole, and the words after it, every word wrapping at its spaces
+    /// onto 26.4 pt lines from `top`, each on Slack's baseline. Returns how many lines it took.
+    @discardableResult
+    private static func roomIntroSentence(naming room: String, glyph: SlackGlyph, x: CGFloat, top: CGFloat, width: CGFloat, into drawing: inout RowDrawing) -> Int {
+        let parts = roomIntroSentenceParts(naming: room)
+        let box = RoomIntroTokens.sentenceBox
+        let lineHeight = RoomIntroTokens.sentenceLine
+        var pieces: [InlineFlow.Piece] = [.words(parts.before, .roomIntroSentence)]
+        if !parts.name.isEmpty {
+            let gap = parts.before.isEmpty || parts.before.hasSuffix(" ") ? InlineFlow.spaceWidth(in: RowLineStyle.roomIntroSentence.font) : 0
+            pieces.append(.unbroken(parts.name, .roomIntroName, gap: gap, lead: box + RoomIntroTokens.boxToName))
+        }
+        pieces.append(.words(parts.after, .roomIntroSentence))
+        let laid = InlineFlow(pieces: pieces).lines(width: width)
+        for run in laid.runs {
+            let lineTop = top + CGFloat(run.line) * lineHeight
+            if run.lead > 0 {
+                drawing.marks.append(
+                    RowMark(
+                        frame: NSRect(x: x + run.x, y: lineTop + (lineHeight - box) / 2, width: box, height: box),
+                        shape: .slackGlyph(glyph, width: RoomIntroTokens.glyphWidth(glyph, box: box), colour: .roomIntroText)))
+            }
+            drawing.lines.append(
+                RowLine(
+                    text: run.text, frame: NSRect(x: x + run.x + run.lead, y: lineTop, width: max(run.width - run.lead, 0) + 1, height: lineHeight),
+                    style: run.style, baseline: lineTop + RoomIntroTokens.sentenceBaseline))
+        }
+        return laid.count
+    }
+
+    /// The room sentence's words before the room's name, the name, and the words after it; the whole sentence after an
+    /// empty name when a translation leaves the name out. The sentence is written around a stand-in, so a name that
+    /// also appears in the words ("is" in "This is") splits it where the name stands.
+    private static func roomIntroSentenceParts(naming room: String) -> (before: String, name: String, after: String) {
+        let standIn = "\u{FFFC}"
+        let sentence = L10n.timelineIntroRoom(room: UserText(standIn))
+        guard let range = sentence.range(of: standIn) else {
+            return ("", "", L10n.timelineIntroRoom(room: UserText(room)))
+        }
+        return (String(sentence[..<range.lowerBound]), room, String(sentence[range.upperBound...]))
     }
 
     /// An invitation's intro (DESIGN 3.15.2 with C39's room intro, A80): the 72 pt portrait, the inviter's face for a
@@ -1288,21 +1356,26 @@ nonisolated package enum TimelineRowLines {
         return (String(sentence[..<range.lowerBound]), name, String(sentence[range.upperBound...]))
     }
 
-    /// The height of the intro row at `textWidth` (DESIGN 3.8.1): a room's, and a direct conversation's as `directIntro`
-    /// lays it out, with its sentence's lines, its encryption line while the encryption is known and its View Profile
-    /// button while the person is, and 40 pt under it, so the button sits 60 pt over the day divider's hairline as in
-    /// `owner/02`.
+    /// The height of the intro row at `textWidth` (DESIGN 3.8.1): a room's as `roomIntro` lays it out, with its
+    /// sentence's lines and its encryption line while the encryption is known, to the whole point; and a direct
+    /// conversation's as `directIntro` lays it out, with its sentence's lines, its encryption line while the encryption is
+    /// known and its View Profile button while the person is, and 40 pt under it, so the button sits 60 pt over the day
+    /// divider's hairline as in `owner/02`.
     package static func introHeight(of state: TranscriptIntroState, textWidth: CGFloat, locale: Locale) -> CGFloat {
         if case .known(let intro) = state, intro.invitation != nil {
             let layout = invitationLayout(intro)
             return layout.bottom + TimelineRowMetrics.invitationInsets.bottom
         }
         guard case .known(let intro) = state else { return TimelineRowMetrics.introHeight }
-        if !intro.isOneToOne {
-            return TimelineRowMetrics.roomIntroInset * 2 + (intro.encryption == .unknown ? 20 : 40)
-        }
         var drawing = RowDrawing()
         let width = TimelineRowMetrics.introWidth(textWidth: textWidth)
+        if !intro.isOneToOne {
+            let lines = roomIntroSentence(
+                naming: introTitle(intro.title, locale: locale), glyph: .hash, x: TimelineRowMetrics.introInset, top: 0, width: width, into: &drawing)
+            let sentenceBottom = RoomIntroTokens.top + RoomIntroTokens.titleLine + RoomIntroTokens.titleToSentence + CGFloat(lines) * RoomIntroTokens.sentenceLine
+            let encryption = intro.encryption == .unknown ? 0 : RoomIntroTokens.sentenceToEncryption + RoomIntroTokens.encryptionLine
+            return (sentenceBottom + encryption + RoomIntroTokens.bottom).rounded(.up)
+        }
         let lines = introSentence(naming: introTitle(intro.title, locale: locale), x: TimelineRowMetrics.introInset, top: 0, width: width, into: &drawing)
         var height = TimelineRowMetrics.introAvatarTop + TimelineRowMetrics.introAvatarSide + TimelineRowMetrics.introSentenceGap + CGFloat(lines) * 22
         if intro.encryption != .unknown {

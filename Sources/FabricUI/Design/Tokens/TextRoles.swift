@@ -110,6 +110,14 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case introPersonTitle
     /// introButton (the direct conversation intro's View Profile): 15 bold, one line ([C39]; [SM67]).
     case introButton
+    /// roomIntroTitle (a room intro's name, after its hash or padlock): 28 black, one line, line height 35, as Slack's
+    /// channel foreword title (`.p-message_pane__foreword__title`, the reference Slack 2026-12-05).
+    case roomIntroTitle
+    /// roomIntroSentence (a room intro's "This is the very beginning of the … room."): 17.6 regular, line height 26.4,
+    /// as Slack's foreword description (1.1rem on 1.5).
+    case roomIntroSentence
+    /// roomIntroName (the room's name in that sentence): 17.6 bold, one line, as Slack's channel mention there.
+    case roomIntroName
     /// headerTitle (conversation and right-card titles): 18 black, one line ([C35]; [SM22]).
     case headerTitle
     /// headerTopic: 13 regular, one line ([C35]; [SM23]).
@@ -374,6 +382,9 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .introEncryption: TextStyle(13, .regular, lines: .atMost(1))
         case .introPersonTitle: TextStyle(18, .bold, lines: .atMost(1))
         case .introButton: TextStyle(15, .bold, lines: .atMost(1))
+        case .roomIntroTitle: TextStyle(28, .black, lines: .atMost(1), lineHeight: .exact(35))
+        case .roomIntroSentence: TextStyle(17.6, .regular, lineHeight: .exact(26.4))
+        case .roomIntroName: TextStyle(17.6, .bold, lines: .atMost(1))
         case .headerTitle: TextStyle(18, .black, lines: .atMost(1))
         case .headerTopic: TextStyle(13, .regular, lines: .atMost(1))
         case .headerSubtitle: TextStyle(13, .regular, lines: .atMost(1))
@@ -534,6 +545,8 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .introEncryption: .role(.fixed(.metaText))
         case .introPersonTitle: .role(.fixed(.bodyText))
         case .introButton: .role(.fixed(.nameText))
+        case .roomIntroTitle: .role(.fixed(.bodyText))
+        case .roomIntroSentence, .roomIntroName: .role(.fixed(.roomIntroText))
         case .headerTitle: .role(.fixed(.nameText))
         case .headerTopic: .role(.fixed(.headerSecondary))
         case .headerSubtitle: .role(.fixed(.headerSecondary))

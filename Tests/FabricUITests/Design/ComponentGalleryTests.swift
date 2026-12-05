@@ -245,7 +245,7 @@ struct GalleryRenderCase: Sendable, CustomTestStringConvertible {
         case .states: 6
         case .sheets: 2
         case .preferencesRows: 6
-        case .typography: 10
+        case .typography: 11
         case .colours: bands(ofSmallCells: ColourRole.allCases.count + ThemeColourRole.allCases.count)
         case .symbols: bands(ofSmallCells: SymbolName.allCases.count)
         }

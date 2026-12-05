@@ -684,7 +684,7 @@ extension MainWindowController: MenuBarFacts {
         menu.addItem(MenuCard.headingItem(L10n.createMenuHeading()))
         let rows: [(action: FabricMenuAction, title: String, line: String?, tile: MenuCardTile, glyph: NSImage)] = [
             (.newMessage, L10n.createMenuMessage(), L10n.createMenuMessageLine(), .message, SlackGlyph.compose.image(label: "")),
-            (.newGroupOrRoom, L10n.createMenuRoom(), L10n.createMenuRoomLine(), .room, CreateMenuSymbols.image(.hash)),
+            (.newGroupOrRoom, L10n.createMenuRoom(), L10n.createMenuRoomLine(), .room, SlackGlyph.hash.image(label: "")),
             (.createSpace, L10n.createMenuSpace(), L10n.createMenuSpaceLine(), .space, CreateMenuSymbols.image(.grid)),
             (.browsePublicRooms, L10n.createMenuBrowse(), nil, .plain, CreateMenuSymbols.image(.globe)),
         ]

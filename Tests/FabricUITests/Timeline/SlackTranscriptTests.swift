@@ -163,7 +163,8 @@ struct SlackTranscriptTests {
         let glyph = try #require(drawing.marks.first)
         let baseline = sentence.frame.minY + sentence.font.ascender
         #expect(TranscriptRowTests.withoutIsolates(sentence.text) == words[2])
-        #expect(sentence.frame.minX == 60 && time.text == "4:42 PM" && abs(time.frame.minX - sentence.frame.maxX - 6) < 0.5)
+        let wordsEnd = sentence.frame.minX + TimelineRowLines.measure(sentence.text, font: sentence.font)
+        #expect(sentence.frame.minX == 60 && time.text == "4:42 PM" && abs(time.frame.minX - wordsEnd - 6) < 0.5, "\(time.frame.minX - wordsEnd)")
         #expect(abs(baseline - (time.frame.minY + time.font.ascender)) < 0.5)
         #expect(abs(glyph.frame.midY - (baseline - sentence.font.xHeight / 2)) < 0.5)
     }

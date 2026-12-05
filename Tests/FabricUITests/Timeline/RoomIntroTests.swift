@@ -1,0 +1,138 @@
+import AppKit
+import FabricCore
+import FabricPresentation
+import FabricRichText
+import FabricStore
+import FabricStrings
+import FabricSync
+import Foundation
+import Testing
+
+@testable import FabricUI
+
+/// A room's intro as Slack draws its channel foreword (measured on 2x captures of the reference Slack, 2026-12-05): 88 pt
+/// down, the room's hash or padlock and its name in 28 pt Black on a 35 pt line; 8 pt under it "This is the very
+/// beginning of the # name room." on 26.4 pt lines, the glyph and the name, in Bold, one piece that never breaks; then the
+/// encryption line, and the foreword's 25 pt over the day divider.
+@MainActor
+struct RoomIntroTests {
+    /// The table's width.
+    static let width: CGFloat = 900
+
+    /// A room's intro titled `name`, with `access` and `encryption`.
+    static func intro(_ name: String, access: RoomAccessGlyph, encryption: IntroEncryption = .notEncrypted) throws -> TranscriptIntro {
+        var intro = TranscriptIntro(room: try RoomId("!room:fabric.test"), title: .plain(UserText(name)), direct: false, encryption: encryption)
+        intro.access = access
+        return intro
+    }
+
+    /// The intro row of `intro` in a table `width` wide, and its height.
+    static func drawn(_ intro: TranscriptIntro, width: CGFloat = width) -> (drawing: RowDrawing, height: CGFloat) {
+        let item = TimelineItem(id: .readMarker, content: .boundary(.roomStart))
+        let locale = TranscriptRowTests.locale
+        let context = TimelineRowContext(backward: .idle, freshness: .live, names: NoMentionNames(), locale: locale, intro: .known(intro))
+        let height = TimelineRowLines.introHeight(of: .known(intro), textWidth: TimelineRowMetrics.textWidth(inTableOf: width), locale: locale)
+        return (TimelineRowLines.drawing(for: item, width: width, height: height, context: context, reveal: .resting), height)
+    }
+
+    /// The glyph and its width that `mark` draws, when it draws one of Slack's glyphs.
+    static func glyph(of mark: RowMark) -> (glyph: SlackGlyph, width: CGFloat, colour: ColourRole)? {
+        guard case .slackGlyph(let glyph, let width, let colour) = mark.shape else {
+            return nil
+        }
+        return (glyph, width, colour)
+    }
+
+    /// A public room's intro: the hash's 22.4 pt of ink in a 28 pt box 20 pt in, centred on the title's line, the name
+    /// 2 pt after the box on Slack's baseline; the sentence's words, the hash in its 17.6 pt box 2 pt before the name in
+    /// Bold, and "room." after it, all on the first line's baseline 151.5 pt down; the encryption line; and a row that
+    /// ends 25 pt under it, on the whole point.
+    @Test func aPublicRoomsIntroIsSlacksChannelForeword() throws {
+        // Arrange
+        let intro = try Self.intro("design-review", access: .open)
+
+        // Act
+        let (drawing, height) = Self.drawn(intro)
+
+        // Assert
+        let marks = drawing.marks.compactMap { mark in Self.glyph(of: mark).map { (mark.frame, $0) } }
+        #expect(marks.count == 2, "\(drawing.marks)")
+        let title = try #require(marks.first)
+        #expect(title.0 == NSRect(x: 20, y: 91.5, width: 28, height: 28))
+        #expect(title.1.glyph == .hash && title.1.colour == .bodyText)
+        #expect(abs(SlackGlyph.hash.size(width: title.1.width).width - 22.4) < 0.01)
+        let name = try #require(drawing.lines.first { $0.style == .roomIntroTitle })
+        #expect(name.text == "design-review" && name.frame.minX == 50 && name.baseline == 116.5)
+        let sentence = drawing.lines.filter { [.roomIntroSentence, .roomIntroName].contains($0.style) }
+        #expect(sentence.map(\.style) == [.roomIntroSentence, .roomIntroName, .roomIntroSentence], "\(sentence.map(\.text))")
+        #expect(sentence.first?.text.hasPrefix("This is the very beginning of the") == true)
+        #expect(sentence.last?.text.hasSuffix("room.") == true)
+        #expect(sentence.allSatisfy { $0.baseline == 151.5 })
+        let inline = try #require(marks.last)
+        let bold = sentence[1]
+        #expect(bold.text == "design-review")
+        #expect(inline.1.glyph == .hash && inline.1.colour == .roomIntroText && inline.0.width == 17.6)
+        #expect(abs(inline.0.maxX + 2 - bold.frame.minX) < 0.01 && abs(inline.0.midY - 144.2) < 0.01)
+        #expect(drawing.lines.contains { $0.text == L10n.timelineIntroNotEncrypted() })
+        #expect(height == 207)
+    }
+
+    /// A private room's intro takes the padlock, its title starting 6 pt before the sentence as Slack's does, so the
+    /// padlock's ink stands 2 pt before the words under it; the padlock is Slack's 20.2 x 23.5 pt in the title and the
+    /// header's at the sentence's size in it.
+    @Test func aPrivateRoomsTitleStartsSixPointsBeforeItsSentence() throws {
+        // Arrange
+        let intro = try Self.intro("design-reference", access: .closed)
+
+        // Act
+        let (drawing, _) = Self.drawn(intro)
+
+        // Assert
+        let marks = drawing.marks.compactMap { mark in Self.glyph(of: mark).map { (mark.frame, $0) } }
+        let title = try #require(marks.first)
+        #expect(title.0.minX == 14 && title.1.glyph == .padlock)
+        let ink = SlackGlyph.padlock.size(width: title.1.width)
+        #expect(abs(ink.width - 20.2) < 0.1 && ink.height == 23.5, "\(ink)")
+        #expect(drawing.lines.first { $0.style == .roomIntroTitle }?.frame.minX == 44)
+        let inline = try #require(marks.last)
+        #expect(inline.1.glyph == .padlock && abs(SlackGlyph.padlock.size(width: inline.1.width).width - 12.7) < 0.05)
+    }
+
+    /// In a narrow column the sentence wraps at its spaces and the glyph and the name move to the next line together;
+    /// each line takes 26.4 pt more, and the encryption line and the row follow the last.
+    @Test func theRoomsGlyphAndNameMoveToTheNextLineTogether() throws {
+        // Arrange
+        let intro = try Self.intro("quarterly-planning-and-review", access: .open)
+
+        // Act
+        let wide = Self.drawn(intro)
+        let narrow = Self.drawn(intro, width: 420)
+
+        // Assert
+        let bold = try #require(narrow.drawing.lines.first { $0.style == .roomIntroName })
+        let first = try #require(narrow.drawing.lines.first { $0.style == .roomIntroSentence })
+        #expect(bold.frame.minY > first.frame.minY)
+        let inline = try #require(narrow.drawing.marks.last { Self.glyph(of: $0) != nil })
+        #expect(abs(inline.frame.maxX + 2 - bold.frame.minX) < 0.01 && inline.frame.minY > bold.frame.minY && inline.frame.maxY < bold.frame.maxY)
+        let lines = Set(narrow.drawing.lines.compactMap { [.roomIntroSentence, .roomIntroName].contains($0.style) ? $0.baseline : nil }).count
+        #expect(lines >= 2)
+        #expect(narrow.height == (wide.height - 207 + 206.4 + CGFloat(lines - 1) * 26.4).rounded(.up))
+    }
+
+    /// A room whose name is also one of the sentence's words ("is" in "This is") is named where the sentence names it,
+    /// never inside the word; with its encryption unknown the row has no encryption line and ends 25 pt under the
+    /// sentence.
+    @Test func aNameThatIsAlsoAWordIsNamedWhereTheSentenceNamesIt() throws {
+        // Arrange
+        let intro = try Self.intro("is", access: .open, encryption: .unknown)
+
+        // Act
+        let (drawing, height) = Self.drawn(intro)
+
+        // Assert
+        #expect(drawing.lines.first { $0.style == .roomIntroSentence }?.text.hasPrefix("This is the very beginning of the") == true)
+        #expect(drawing.lines.first { $0.style == .roomIntroName }?.text == "is")
+        #expect(!drawing.lines.contains { $0.text == L10n.timelineIntroNotEncrypted() || $0.text == L10n.timelineIntroEncrypted() })
+        #expect(height == 183)
+    }
+}

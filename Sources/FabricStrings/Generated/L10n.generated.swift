@@ -3971,7 +3971,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The VoiceOver label of the jump pill shown while unseen mentions of the account lie above the visible rows (DESIGN C62).
     case timelineMentionsAboveMany
 
-    /// The conversation intro at the top of a room's history (DESIGN 3.8.1); the argument is the room's name.
+    /// The sentence under a room's name at the top of its history, as Slack's channel foreword writes it (DESIGN 3.8.1); the argument is the room's name, drawn in bold after the room's hash or padlock.
     case timelineIntroRoom
 
     /// The conversation intro at the top of a one-to-one conversation's history (DESIGN 3.8.1), above its View Profile button, as Slack writes it; the argument is the other person's name as a mention.
@@ -3982,9 +3982,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The conversation intro's line in an encrypted conversation (DESIGN 3.8.1, owner decision 24).
     case timelineIntroEncrypted
-
-    /// The first line of a room's intro at the top of its history, above its encryption line (DESIGN 3.8.1).
-    case timelineIntroStart
 
     /// The conversation intro's line in a conversation without encryption (DESIGN 3.8.1, owner decision 24).
     case timelineIntroNotEncrypted
@@ -14567,9 +14564,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .timelineIntroRoom:
             return L10nTemplate(segments: [
-                .literal("This is the very beginning of "),
+                .literal("This is the very beginning of the "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal("."),
+                .literal(" room."),
             ])
         case .timelineIntroDirect:
             return L10nTemplate(segments: [
@@ -14584,10 +14581,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineIntroEncrypted:
             return L10nTemplate(segments: [
                 .literal("Messages here are end-to-end encrypted."),
-            ])
-        case .timelineIntroStart:
-            return L10nTemplate(segments: [
-                .literal("Start of conversation"),
             ])
         case .timelineIntroNotEncrypted:
             return L10nTemplate(segments: [
@@ -33033,7 +33026,7 @@ package enum L10n {
         resolver.render(.timelineMentionsAboveMany, arguments: [.integer(count)])
     }
 
-    /// The conversation intro at the top of a room's history (DESIGN 3.8.1); the argument is the room's name.
+    /// The sentence under a room's name at the top of its history, as Slack's channel foreword writes it (DESIGN 3.8.1); the argument is the room's name, drawn in bold after the room's hash or padlock.
     ///
     /// - Parameters:
     ///   - room: User text for `%1$@`, isolated for bidirectional rendering.
@@ -33065,14 +33058,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineIntroEncrypted(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineIntroEncrypted, arguments: [])
-    }
-
-    /// The first line of a room's intro at the top of its history, above its encryption line (DESIGN 3.8.1).
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineIntroStart(resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineIntroStart, arguments: [])
     }
 
     /// The conversation intro's line in a conversation without encryption (DESIGN 3.8.1, owner decision 24).

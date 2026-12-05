@@ -3,9 +3,9 @@ package import AppKit
 /// The frame's glyphs that SF Symbols has no match for, drawn as vectors to Slack's measurements (DESIGN.md 2.8): the
 /// header's padlock and headphones, the tab row's Messages bubble and push-pin, the rail's Home and DMs, the sidebar's
 /// section icons and section buttons, the list header's gear and compose glyph, the sidebar's find field glyph, the
-/// menu card's check and submenu arrow, and the header's ringing bell. Each is a template image exactly its ink's size,
-/// with no padding, so a view that centres it centres the ink, and it takes its colour from the view's tint as a symbol
-/// does.
+/// menu card's check and submenu arrow, the header's ringing bell, and a room's hash. Each is a template image exactly
+/// its ink's size, with no padding, so a view that centres it centres the ink, and it takes its colour from the view's
+/// tint as a symbol does.
 ///
 /// The numbers are points measured on Slack's 2x captures (shell/002, shell/063, channel-header/001, /009 and /011),
 /// y growing down from the ink's top edge. The section icons and buttons are measured on Slack's own 20-unit icons
@@ -68,6 +68,9 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
     /// The sidebar find field's glyph: a long line along the top, three short ones under it on the leading side, and a
     /// magnifier at the bottom trailing corner.
     case findField
+    /// A room anyone may join, Slack's channel icon: two posts leaning forward, crossed by two bars (the Create menu's
+    /// Group or room, a room intro's title and sentence).
+    case hash
 
     /// The ink's size.
     package var size: CGSize {
@@ -89,6 +92,7 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
         case .submenuArrow: Self.submenuArrowSize
         case .ringingBell: Self.ringingBellSize
         case .findField: Self.findFieldSize
+        case .hash: Self.hashSize
         }
     }
 
@@ -171,6 +175,7 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
         case .submenuArrow: Self.drawSubmenuArrow(context)
         case .ringingBell: Self.drawRingingBell(context)
         case .findField: Self.drawFindField(context)
+        case .hash: Self.drawHash(context)
         }
     }
 

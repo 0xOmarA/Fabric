@@ -14,7 +14,8 @@ nonisolated package struct RowLine: TranscriptInkLine {
     package let style: RowLineStyle
     /// How it aligns in its frame.
     package let alignment: RowLineAlignment
-    /// The shared baseline from the row's top for the history keys notice.
+    /// The baseline from the row's top, drawn on the nearest backing pixel: the history keys notice's shared one, a room
+    /// intro's on Slack's.
     package let baseline: CGFloat?
 
     /// An optional font resolved at the current transcript scale.
@@ -84,6 +85,12 @@ nonisolated package enum RowLineStyle: Equatable {
     case introSentence
     /// The direct conversation intro's View Profile title.
     case introButton
+    /// A room intro's name after its glyph, in 28 pt Black `bodyText` (Slack's channel foreword title).
+    case roomIntroTitle
+    /// A room intro's sentence (Slack's foreword description).
+    case roomIntroSentence
+    /// The room's name in that sentence, in Bold.
+    case roomIntroName
     /// A file card's name.
     case fileTitle
     /// A removed message's sentence, in the body's size and `metaText` (Slack's tombstone, `messages/020`).
@@ -127,6 +134,9 @@ nonisolated package enum RowLineStyle: Equatable {
         case .introPersonTitle: FabricFont.font(.introPersonTitle)
         case .introSentence: FabricFont.font(.messageBody)
         case .introButton: FabricFont.font(.introButton)
+        case .roomIntroTitle: FabricFont.font(.roomIntroTitle)
+        case .roomIntroSentence: FabricFont.font(.roomIntroSentence)
+        case .roomIntroName: FabricFont.font(.roomIntroName)
         case .fileTitle: FabricFont.font(.fileCardTitle)
         case .tombstone: FabricFont.font(.messageBody)
         case .highlightBadge: FabricFont.font(.messageTime)
@@ -147,6 +157,8 @@ nonisolated package enum RowLineStyle: Equatable {
         case .notice, .introPersonTitle, .highlightBadge: FabricColor.color(.bodyText)
         case .introSentence: FabricColor.color(.introSentenceText)
         case .introButton: FabricColor.color(.nameText)
+        case .roomIntroTitle: FabricColor.color(.bodyText)
+        case .roomIntroSentence, .roomIntroName: FabricColor.color(.roomIntroText)
         case .separator: FabricColor.color(.bodyText)
         case .secondary, .gutterTime, .summary, .placeholder, .status, .fileName, .tombstone: FabricColor.color(.metaText)
         case .marker: FabricColor.color(.newLine)

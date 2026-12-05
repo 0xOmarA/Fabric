@@ -4212,9 +4212,9 @@
 /* @args count:int */
 "timelineMentionsAboveMany" = "%1$d unseen mentions";
 
-/* The conversation intro at the top of a room's history (DESIGN 3.8.1); the argument is the room's name. */
+/* The sentence under a room's name at the top of its history, as Slack's channel foreword writes it (DESIGN 3.8.1); the argument is the room's name, drawn in bold after the room's hash or padlock. */
 /* @args room:user */
-"timelineIntroRoom" = "This is the very beginning of %1$@.";
+"timelineIntroRoom" = "This is the very beginning of the %1$@ room.";
 
 /* The conversation intro at the top of a one-to-one conversation's history (DESIGN 3.8.1), above its View Profile button, as Slack writes it; the argument is the other person's name as a mention. */
 /* @args person:user */
@@ -4225,9 +4225,6 @@
 
 /* The conversation intro's line in an encrypted conversation (DESIGN 3.8.1, owner decision 24). */
 "timelineIntroEncrypted" = "Messages here are end-to-end encrypted.";
-
-/* The first line of a room's intro at the top of its history, above its encryption line (DESIGN 3.8.1). */
-"timelineIntroStart" = "Start of conversation";
 
 /* The conversation intro's line in a conversation without encryption (DESIGN 3.8.1, owner decision 24). */
 "timelineIntroNotEncrypted" = "Messages here are not encrypted.";

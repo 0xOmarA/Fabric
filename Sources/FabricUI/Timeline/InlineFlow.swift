@@ -15,8 +15,9 @@ nonisolated package struct InlineFlow {
     package enum Piece {
         /// Words in a style, breakable at their spaces.
         case words(String, RowLineStyle)
-        /// Text in a style that never breaks, `gap` after what precedes it instead of a space.
-        case unbroken(String, RowLineStyle, gap: CGFloat)
+        /// Text in a style that never breaks, `gap` after what precedes it instead of a space, its text `lead` into the
+        /// piece, after room the row fills with a glyph (a room intro's hash or padlock before the room's name).
+        case unbroken(String, RowLineStyle, gap: CGFloat, lead: CGFloat = 0)
     }
 
     /// One laid-out run: text of one style on one line, from `x` (relative to the flow's start), `width` wide.
@@ -33,6 +34,8 @@ nonisolated package struct InlineFlow {
         package let width: CGFloat
         /// Whether the run is an unbroken piece (a pill), drawn on its own.
         package let unbroken: Bool
+        /// The room before the run's text that its piece keeps for a glyph; the text starts `lead` after `x`.
+        package let lead: CGFloat
     }
 
     /// The pieces in reading order.
@@ -53,8 +56,10 @@ nonisolated package struct InlineFlow {
         let space: CGFloat
         /// Whether it is a piece that never breaks.
         let unbroken: Bool
-        /// Its measured width.
+        /// Its measured width, its lead included.
         let width: CGFloat
+        /// The room before its text for a glyph.
+        let lead: CGFloat
     }
 
     /// The runs of the sentence on lines `width` wide, and how many lines they take (at least one).
@@ -64,10 +69,13 @@ nonisolated package struct InlineFlow {
         var line = 0
         var x: CGFloat = 0
         var lineHasText = false
-        var current: (text: String, style: RowLineStyle, x: CGFloat, end: CGFloat, unbroken: Bool)?
+        var current: (text: String, style: RowLineStyle, x: CGFloat, end: CGFloat, unbroken: Bool, lead: CGFloat)?
         func flush() {
             if let open = current {
-                runs.append(Run(line: line, text: open.text, style: open.style, x: open.x, width: min(open.end - open.x, max(width - open.x, 0)), unbroken: open.unbroken))
+                runs.append(
+                    Run(
+                        line: line, text: open.text, style: open.style, x: open.x, width: min(open.end - open.x, max(width - open.x, 0)), unbroken: open.unbroken,
+                        lead: open.lead))
             }
             current = nil
         }
@@ -80,14 +88,17 @@ nonisolated package struct InlineFlow {
                 lineHasText = false
             }
             let start = x + (lineHasText ? token.space : 0)
-            let end = start + token.width
+            var end = start + token.width
             if var open = current, open.style == token.style, !open.unbroken, !token.unbroken, lineHasText {
                 open.text += (token.space > 0 ? " " : "") + token.text
+                // The run is drawn as one string, which the font kerns round its spaces: it ends where that string does,
+                // not where its words measured one by one would.
+                end = open.x + Self.measure(open.text, font: open.style.font)
                 open.end = end
                 current = open
             } else {
                 flush()
-                current = (token.text, token.style, start, end, token.unbroken)
+                current = (token.text, token.style, start, end, token.unbroken, token.lead)
             }
             x = end
             lineHasText = true
@@ -96,7 +107,8 @@ nonisolated package struct InlineFlow {
         return (runs, line + 1)
     }
 
-    /// The sentence as tokens: each piece's words, each with the width of a space of its font before it.
+    /// The sentence as tokens: each piece's words, each with the width of a space of its font before it. Widths stay
+    /// unrounded, so a piece after many words starts where those words end, never a point on for each word.
     private func tokens() -> [Token] {
         var tokens: [Token] = []
         for piece in pieces {
@@ -108,10 +120,10 @@ nonisolated package struct InlineFlow {
                 let glued = !tokens.isEmpty && !text.hasPrefix(" ")
                 for (index, word) in text.split(separator: " ", omittingEmptySubsequences: true).enumerated() {
                     let before: CGFloat = index == 0 && glued ? 0 : space
-                    tokens.append(Token(text: String(word), style: style, space: before, unbroken: false, width: ceil(Self.measure(String(word), font: font))))
+                    tokens.append(Token(text: String(word), style: style, space: before, unbroken: false, width: Self.measure(String(word), font: font), lead: 0))
                 }
-            case .unbroken(let text, let style, let gap):
-                tokens.append(Token(text: text, style: style, space: gap, unbroken: true, width: ceil(Self.measure(text, font: style.font)) + 1))
+            case .unbroken(let text, let style, let gap, let lead):
+                tokens.append(Token(text: text, style: style, space: gap, unbroken: true, width: lead + Self.measure(text, font: style.font), lead: lead))
             }
         }
         return tokens
