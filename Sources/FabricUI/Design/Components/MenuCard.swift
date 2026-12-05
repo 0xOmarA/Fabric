@@ -7,7 +7,7 @@ internal import FabricStrings
 
 /// Slack's own menu card (DESIGN.md C65, `message-actions/015`, `018`, `026`), drawn in the window over its content as
 /// Slack draws its menus, for an `NSMenu` built as any other menu is (its items' titles, symbols, key equivalents,
-/// subtitles, submenus and actions): a 300 pt `menuCardFill` card with 6 pt corners, a 1 pt `hairline` edge and Slack's
+/// subtitles, submenus and actions): a 300 pt `menuCardFill` card with 4 pt corners, a 1 pt `hairline` edge and Slack's
 /// shadow, 12 pt above its first row and below its last; 28 pt rows of Lato 15 in `menuCardText` with the item's symbol
 /// at 20 pt 24 pt in and the title at 52 pt; the key hint right-aligned 24 pt in, in `menuCardMeta`, a single key as Slack
 /// writes it ("E", "L", "delete", "⌘C"); separators full-width hairlines with 8 pt either side; the highlighted row

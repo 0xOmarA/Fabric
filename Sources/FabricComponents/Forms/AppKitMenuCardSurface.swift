@@ -25,8 +25,8 @@ package enum AppKitMenuCardSurface {
     package static let plainTitleInset: CGFloat = 24
     /// The key hint's trailing inset.
     package static let trailingInset: CGFloat = 24
-    /// The card's corner radius.
-    package static let cornerRadius: CGFloat = 6
+    /// The card's corner radius: Slack's `--sk6-radius-base` on `.c-menu`, measured on the reference Slack (2026-12-05).
+    package static let cornerRadius: CGFloat = 4
     /// A section heading's row, as Slack heads "Filter conversations by:".
     package static let headingHeight: CGFloat = 24
     /// How far a heading's words sit below the middle of its row, as Slack's do.
