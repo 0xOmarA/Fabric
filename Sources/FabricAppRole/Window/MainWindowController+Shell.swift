@@ -426,6 +426,7 @@ extension MainWindowController: MenuBarFacts {
     /// - The star, the bell, the facepile, Find, the details and all four tabs follow the membership: joined shows them
     ///   (the star and the bell where the account may tag rooms and set alerts); held keeps the facepile, Find, the
     ///   details and the tabs; an invite or a preview shows the name as plain text and the Messages tab only.
+    /// - The bell rings while every message alerts (`alertingBell`), as Slack's header draws "All new posts".
     /// - The facepile's faces are the first three joined members, the user left out while three others exist, each with
     ///   their picture or named monogram; its count is the room's joined count and its requests the members asking to
     ///   join.
@@ -466,7 +467,7 @@ extension MainWindowController: MenuBarFacts {
             let mayAlert = capabilities.availability(of: .setRoomNotificationLevel) == .offered
             switch joined.alerts {
             case .read(.muted): alerts = mayAlert ? .hidden : .absent
-            case .read(.alerting): alerts = mayAlert ? .alerting : .absent
+            case .read(.alerting): alerts = mayAlert ? alertingBell(joined.notifications) : .absent
             case .loading: alerts = mayAlert ? .loading : .absent
             }
         case .held:
@@ -496,6 +497,16 @@ extension MainWindowController: MenuBarFacts {
             alerts: alerts, tabs: present ? .all : .messagesOnly, conversation: room.rawValue, details: present ? .offered : .none, find: present,
             call: call, callPeer: direct != nil ? name : peer?.rawValue, callPeerFace: peerFace, kindPresence: kindPresence,
             verifiedPerson: peerTrust.isVerified ? direct.map { $0.name ?? $0.user.rawValue } : nil, encrypted: stored?.encryption == .encrypted)
+    }
+
+    /// The bell of a room whose alerts show, as Slack's header picks it for the level (3.13.4): the ringing bell where
+    /// every message alerts, by the room's own rule or its default; the plain bell where only mentions and keywords do,
+    /// and before the level is read.
+    package static func alertingBell(_ state: RoomNotificationState?) -> HeaderAlerts {
+        guard let state else {
+            return .alerting
+        }
+        return DetailsPlan.notifications(state).level.ringsBell ? .ringing : .alerting
     }
 
     /// The facepile's members: the first three joined, the user left out while three others are joined.

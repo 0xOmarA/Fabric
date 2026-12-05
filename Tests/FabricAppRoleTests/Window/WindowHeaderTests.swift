@@ -5,6 +5,7 @@ import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricJSON
+import FabricNotify
 import FabricPresentation
 import FabricProtocol
 import FabricSearch
@@ -665,6 +666,33 @@ struct WindowHeaderTests {
         #expect(guest.star == .absent)
     }
 
+    /// The bell is the one Slack's header gives the level (3.13.4): it rings where every message alerts, by the room's
+    /// default or by its own rule over a mentions-only default, and is plain where only mentions and keywords alert, or
+    /// before the level is read.
+    @Test func theBellRingsWhileEveryMessageAlerts() throws {
+        // Arrange
+        let room = try RoomId("!room:fabric.test")
+        let header = StoredHeaderFacts(topic: nil, access: .restricted, joinedMembers: [AppScene.me], joinedCount: 1, encryption: .encrypted)
+        func state(_ setting: RoomNotificationSetting, _ level: RoomDefaultLevel) -> RoomNotificationState {
+            RoomNotificationState(room: room, setting: setting, defaultLevel: level)
+        }
+
+        // Act
+        let bells = [state(.defaultSetting, .everyMessage), state(.allMessages, .mentionsAndKeywordsOnly), state(.defaultSetting, .mentionsAndKeywordsOnly)]
+            .map(MainWindowController.alertingBell)
+        let unread = MainWindowController.alertingBell(nil)
+        let joined = JoinedConversationFacts(
+            tags: StoredRoomTags(names: []), placing: .refused(.notTwoMembers), alerts: .read(.alerting), notifications: state(.defaultSetting, .everyMessage))
+        let content = MainWindowController.headerContent(
+            name: "Room", room: room, me: AppScene.me,
+            facts: ShownConversationFacts(room: room, menu: .joined(joined), header: header, name: nil, directness: .notDirect), capabilities: .member,
+            call: .hidden)
+
+        // Assert
+        #expect(bells == [.ringing, .ringing, .alerting])
+        #expect(unread == .alerting)
+        #expect(content.alerts == .ringing)
+    }
 }
 
 extension OpenWindow {

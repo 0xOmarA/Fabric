@@ -145,7 +145,9 @@ nonisolated package enum HeaderAlerts: Sendable, Hashable {
     case absent
     /// The level is reading and the bell location is reserved.
     case loading
-    /// `bell`: the conversation alerts.
+    /// Slack's ringing bell, two short arcs at its shoulders: every message alerts (Slack's "All new posts").
+    case ringing
+    /// `bell`: the conversation alerts for mentions and keywords (Slack's "Just mentions"), or for a level not read.
     case alerting
     /// `bell.slash`: its alerts are hidden.
     case hidden
@@ -218,8 +220,10 @@ nonisolated package enum TabGlyph: Sendable, Hashable {
 /// Find as bare 28 pt glyph buttons, and More as a bare vertical ellipsis whose glyph is centred 25 pt from the trailing
 /// edge. The
 /// buttons' glyphs are Slack's 17 pt (the bell, Find and Slack's outlined headphones) in `headerGlyph`, Slack's grey, as
-/// are the member count, More and the unselected tabs. Nothing in the header is glass, as nothing in Slack's header is
-/// filled: a hovered button shows `rowHover` behind it.
+/// are the member count, More and the unselected tabs. The bell is the one Slack's header gives the level
+/// (`notifications-all-new-posts`, `notifications`, `notifications-off`): its ringing bell while every message alerts,
+/// the plain bell for mentions and keywords, and `bell.slash` while alerts are hidden. Nothing in the header is glass,
+/// as nothing in Slack's header is filled: a hovered button shows `rowHover` behind it.
 ///
 /// The star sends Add to Favourites' action and the bell Hide Alerts', and Find sends Find in Conversation's, each up
 /// the responder chain to the window's menu router, so each does what its menu item does under the item's gate. The
@@ -249,6 +253,18 @@ package final class ConversationHeaderView: NSView {
     package static let callMain: CGFloat = 28
     /// The call split button's chevron segment: Slack's 20 pt More Huddles options button.
     package static let callChevronWidth: CGFloat = 20
+    /// Slack's ringing bell in an image 1 pt taller than its ink, at the image's foot: the ink sits 0.5 pt under the
+    /// button's centre, where Slack's button, at a half point, puts it.
+    static func ringingBellImage() -> NSImage {
+        let glyph = SlackGlyph.ringingBell
+        let bell = glyph.image(label: "")
+        let image = NSImage(size: CGSize(width: glyph.size.width, height: glyph.size.height + 1), flipped: false) { _ in
+            bell.draw(in: CGRect(origin: .zero, size: glyph.size))
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
     /// A tab's underline reaches this far past its symbol's ink and its label's, as Slack's does (channel-header/009).
     package static let underlineOverhang: CGFloat = 8.5
     /// The first tab's symbol ink from the leading edge.
@@ -827,6 +843,7 @@ package final class ConversationHeaderView: NSView {
         star.setVoiceOverLabel(star.toolTip)
         switch content.alerts {
         case .absent, .loading: bell.image = nil
+        case .ringing: bell.image = Self.ringingBellImage()
         case .alerting: bell.image = FabricSymbol.image(SymbolUse(.bell, 17))
         case .hidden: bell.image = FabricSymbol.image(SymbolUse(.bellSlash, 17))
         }

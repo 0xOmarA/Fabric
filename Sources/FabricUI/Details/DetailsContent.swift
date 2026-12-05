@@ -150,8 +150,9 @@ nonisolated package enum DetailsNotificationLevel: Sendable, Hashable {
         }
     }
 
-    /// Whether every message notifies: the pill shows Slack's "All new posts" bell, two short arcs at its shoulders.
-    var ringsBell: Bool {
+    /// Whether every message notifies: the pill and the header show Slack's "All new posts" bell, two short arcs at its
+    /// shoulders.
+    package var ringsBell: Bool {
         switch self {
         case .defaultLevel(.everyMessage), .everyMessage: true
         case .defaultLevel(.mentionsAndKeywords), .mentionsAndKeywords, .hidden: false

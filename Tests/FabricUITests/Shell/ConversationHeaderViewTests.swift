@@ -5,19 +5,21 @@ import FabricStrings
 import FabricUI
 import Testing
 
-/// The conversation header's view (DESIGN.md C35, 3.7) as Slack's channel header: no glass, the facepile and the call
-/// split button outlined and the other buttons bare, every button lands on whole points, the tabs go back to Messages for another
-/// conversation with Slack's overhanging underline, the call split button follows its state, and a preview shows its
-/// name as plain text.
+/// The conversation header's view (DESIGN.md C35, 3.7) as Slack's channel header: no glass, every button bare, every
+/// button lands on whole points, the tabs go back to Messages for another conversation with Slack's overhanging
+/// underline, the call split button follows its state, the bell follows the level, and a preview shows its name as
+/// plain text.
 @MainActor
 struct ConversationHeaderViewTests {
     /// A room's header content with a facepile of `count` members, for the conversation `id`.
-    static func room(_ id: String, count: Int = 12, tabs: HeaderTabs = .all, call: CallToolbarItem = .hidden) -> ConversationHeaderContent {
+    static func room(
+        _ id: String, count: Int = 12, tabs: HeaderTabs = .all, call: CallToolbarItem = .hidden, alerts: HeaderAlerts = .alerting
+    ) -> ConversationHeaderContent {
         ConversationHeaderContent(
             name: "design-review", kind: .privateRoom, star: .off, notEncrypted: true, topic: "Weekly critique of the shell",
             members: HeaderMembers(
                 faces: ["@ava:example.org", "@ben:example.org", "@maya:example.org"].map { AvatarContent.person($0) }, count: count),
-            alerts: .alerting, tabs: tabs, conversation: id, details: tabs == .all ? .offered : .none, find: tabs == .all, call: call)
+            alerts: alerts, tabs: tabs, conversation: id, details: tabs == .all ? .offered : .none, find: tabs == .all, call: call)
     }
 
     /// While a conversation's facts are read its header holds the star's and the bell's places, empty: when they arrive
@@ -815,6 +817,28 @@ struct HeaderInkTests {
         #expect((header.bell.image?.size.height ?? 0) >= 20)
         #expect((header.find.image?.size.width ?? 0) >= 21)
         #expect(header.callButton.image?.size == SlackGlyph.headphones.size)
+    }
+
+    /// The bell is the one Slack's header gives the level, in one place: its ringing bell while every message alerts, ink
+    /// 17 pt wide and tall and wider than the plain bell's; the plain bell for mentions and keywords; and the slashed
+    /// bell while alerts are hidden.
+    @Test func theBellIsSlacksForTheLevel() throws {
+        // Arrange
+        let levels: [HeaderAlerts] = [.ringing, .alerting, .hidden]
+
+        // Act
+        let headers = levels.map { ConversationHeaderViewTests.header(showing: ConversationHeaderViewTests.room("!room", alerts: $0)) }
+        let bells = headers.map(\.bell)
+        let rep = try #require(bells[0].bitmapImageRepForCachingDisplay(in: bells[0].bounds))
+        let scale = CGFloat(rep.pixelsWide) / bells[0].bounds.width
+        let inks = try bells.map { try ConversationHeaderViewTests.inkBounds(of: $0) }.map { CGSize(width: $0.width / scale, height: $0.height / scale) }
+
+        // Assert
+        #expect(bells[0].image?.size == CGSize(width: 17, height: 18))
+        #expect(bells[0].image?.isTemplate == true)
+        #expect(abs(inks[0].width - 17) <= 1 && abs(inks[0].height - 17) <= 1, "\(inks)")
+        #expect(inks[0].width > inks[1].width, "\(inks)")
+        #expect(bells.allSatisfy { !$0.isHidden && $0.image != nil && $0.frame == bells[1].frame })
     }
 }
 
