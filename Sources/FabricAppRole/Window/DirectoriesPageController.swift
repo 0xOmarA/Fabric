@@ -946,7 +946,18 @@ private enum DirectoriesText {
         guard width > 0, !text.isEmpty else { return 0 }
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail
-        let string = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: ink, .paragraphStyle: paragraph])
+        let string = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: ink, .paragraphStyle: paragraph])
+        // AppKit's emoji fallback draws larger than Slack's at the same size, so emoji take a smaller face.
+        if let emoji = NSFont(name: "AppleColorEmoji", size: font.pointSize * 0.83) {
+            var offset = 0
+            for character in text {
+                let length = String(character).utf16.count
+                if character.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation || $0.value == 0xFE0F }) {
+                    string.addAttributes([.font: emoji, .baselineOffset: 1], range: NSRange(location: offset, length: length))
+                }
+                offset += length
+            }
+        }
         let rect = NSRect(x: x, y: baseline - font.ascender, width: width, height: ceil(font.ascender - font.descender))
         string.draw(with: rect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
         return min(ceil(string.size().width * 2) / 2, width)
