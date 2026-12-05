@@ -13,10 +13,13 @@ nonisolated extension FabricTheme {
                     ThemeGradientStop(colour: ThemeColour(0x3F0E40), location: 0.7),
                     ThemeGradientStop(colour: ThemeColour(0x3A0C3B), location: 1),
                 ]),
-                ThemeGradient(angle: 180, stops: [
-                    ThemeGradientStop(colour: ThemeColour(0x28062A), location: 0),
-                    ThemeGradientStop(colour: ThemeColour(0x260528), location: 1),
-                ]),
+                ThemeGradient(angle: 45, stops: [
+                    ThemeGradientStop(colour: ThemeColour(0x200221), location: 0),
+                    ThemeGradientStop(colour: ThemeColour(0x431349), location: 0.25),
+                    ThemeGradientStop(colour: ThemeColour(0x200221), location: 0.5),
+                    ThemeGradientStop(colour: ThemeColour(0x431349), location: 0.75),
+                    ThemeGradientStop(colour: ThemeColour(0x200221), location: 1),
+                ], conic: true),
                 ThemeGradient(angle: 100, stops: [
                     ThemeGradientStop(colour: ThemeColour(0x3F0E40), location: 0),
                     ThemeGradientStop(colour: ThemeColour(0x3A0C3B), location: 1),
@@ -29,15 +32,10 @@ nonisolated extension FabricTheme {
             lifts: AppearanceValues(
                 [],
                 [
+                    // Slack's centred circle, out to the far corners.
                     ThemeLift(
-                        centreX: 1440, centreY: 900, radiusX: 700, radiusY: 420, colour: ThemeColour(0x3A0E3E),
-                        stops: [ThemeAlphaStop(alpha: 0.85, location: 0), ThemeAlphaStop(alpha: 0, location: 0.8)]),
-                    ThemeLift(
-                        centreX: 330, centreY: -40, radiusX: 800, radiusY: 760, colour: ThemeColour(0x431249),
-                        stops: [
-                            ThemeAlphaStop(alpha: 1, location: 0), ThemeAlphaStop(alpha: 0.7, location: 0.4),
-                            ThemeAlphaStop(alpha: 0.33, location: 0.7), ThemeAlphaStop(alpha: 0, location: 0.95),
-                        ]),
+                        centreX: 720, centreY: 450, radiusX: 849.06, radiusY: 849.06, colour: ThemeColour(0x431349),
+                        stops: [ThemeAlphaStop(alpha: 1, location: 0), ThemeAlphaStop(alpha: 1, location: 0.2), ThemeAlphaStop(alpha: 0, location: 0.8)]),
                 ],
                 [], []),
             veil: ThemeVeil(brightness: 0.9, saturation: 0.85)),
@@ -97,9 +95,8 @@ nonisolated extension FabricTheme {
                 ThemeWashStop(colour: ThemeColour(0x4C164D, alpha: 0.88), location: 1),
             ]),
             .stops([
-                ThemeWashStop(colour: ThemeColour(0x1E1122, alpha: 0.86), location: 0),
-                ThemeWashStop(colour: ThemeColour(0x1C0F20, alpha: 0.87), location: 0.5),
-                ThemeWashStop(colour: ThemeColour(0x180D1C, alpha: 0.89), location: 1),
+                ThemeWashStop(colour: ThemeColour(0x101214, alpha: 0.6), location: 0),
+                ThemeWashStop(colour: ThemeColour(0x101214, alpha: 0.6), location: 1),
             ]),
             .opaque(ThemeColour(0x552557)),
             .stops([

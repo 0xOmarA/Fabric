@@ -86,7 +86,8 @@ nonisolated package struct FieldPainter: Sendable {
         let gradient = theme.field.base.value(in: conditions.baseAppearance)
         return ThemeGradient(
             angle: gradient.angle,
-            stops: gradient.stops.map { ThemeGradientStop(colour: ThemeColour(value: veiled($0.colour.value)), location: $0.location) })
+            stops: gradient.stops.map { ThemeGradientStop(colour: ThemeColour(value: veiled($0.colour.value)), location: $0.location) },
+            conic: gradient.conic)
     }
 
     /// The lifts drawn, in order, each mirrored and scaled to the window, the veil applied to its colour; none for the
@@ -145,10 +146,14 @@ nonisolated package struct FieldPainter: Sendable {
         if let rect {
             context.clip(to: rect)
         }
-        let line = gradientLine
         context.setFillColor(baseColour(at: CGPoint(x: bounds.midX, y: bounds.midY)).color.cgColor)
         context.fill(bounds)
-        GradientDrawing.linear(base.stops.map { GradientStop($0.colour.value, at: $0.location) }, from: line.start, to: line.end, in: context)
+        if base.conic == true {
+            drawConic(in: context)
+        } else {
+            let line = gradientLine
+            GradientDrawing.linear(base.stops.map { GradientStop($0.colour.value, at: $0.location) }, from: line.start, to: line.end, in: context)
+        }
         for lift in lifts {
             lift.draw(in: context)
         }
@@ -174,8 +179,45 @@ nonisolated package struct FieldPainter: Sendable {
         context.restoreGState()
     }
 
+    /// Draws the conic base as thin wedges round the centre (a `CGGradient` needs a pointer-taking initialiser).
+    @MainActor
+    private func drawConic(in context: CGContext) {
+        let steps = 720
+        let centre = CGPoint(x: size.width / 2, y: size.height / 2)
+        let reach = size.width + size.height
+        // CSS turns clockwise from up; this top-left space turns clockwise from the x axis.
+        let start = (base.angle - 90) * .pi / 180
+        let mirror: CGFloat = conditions.direction == .rightToLeft ? -1 : 1
+        context.saveGState()
+        context.setShouldAntialias(false)
+        for step in 0..<steps {
+            let from = start + CGFloat(step) / CGFloat(steps) * 2 * .pi
+            let to = start + CGFloat(step + 1) / CGFloat(steps) * 2 * .pi + 0.001
+            let wedge = CGMutablePath()
+            wedge.move(to: centre)
+            wedge.addLine(to: CGPoint(x: centre.x + mirror * cos(from) * reach, y: centre.y + sin(from) * reach))
+            wedge.addLine(to: CGPoint(x: centre.x + mirror * cos(to) * reach, y: centre.y + sin(to) * reach))
+            wedge.closeSubpath()
+            context.addPath(wedge)
+            context.setFillColor(conicColour(atFraction: (CGFloat(step) + 0.5) / CGFloat(steps)).color.cgColor)
+            context.fillPath()
+        }
+        context.restoreGState()
+    }
+
+    /// The conic base's colour a fraction of a turn past its start.
+    private func conicColour(atFraction fraction: CGFloat) -> SRGBValue {
+        Self.interpolate(base.stops.map { ($0.colour.value, $0.location) }, at: fraction)
+    }
+
     /// The base gradient's colour at a window point.
     package func baseColour(at point: CGPoint) -> SRGBValue {
+        if base.conic == true {
+            let x = conditions.direction == .rightToLeft ? size.width - point.x : point.x
+            let degrees = atan2(x - size.width / 2, size.height / 2 - point.y) * 180 / .pi
+            let turn = (degrees - base.angle).truncatingRemainder(dividingBy: 360)
+            return conicColour(atFraction: (turn < 0 ? turn + 360 : turn) / 360)
+        }
         let line = gradientLine
         let dx = line.end.x - line.start.x, dy = line.end.y - line.start.y
         let length = dx * dx + dy * dy

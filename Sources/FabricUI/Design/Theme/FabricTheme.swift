@@ -199,12 +199,15 @@ nonisolated package struct ThemeField: Codable, Equatable, Sendable {
     package let veil: ThemeVeil
 }
 
-/// A linear gradient: an angle in the CSS convention (0° points up, 90° to the trailing side) and its stops.
+/// A linear gradient: an angle in the CSS convention (0° points up, 90° to the trailing side) and its stops; or, when
+/// `conic`, a CSS conic gradient round the window's centre starting from the angle, its stops by fraction of a turn.
 nonisolated package struct ThemeGradient: Codable, Equatable, Sendable {
     /// The angle in degrees.
     package let angle: Double
     /// The stops, by location.
     package let stops: [ThemeGradientStop]
+    /// Whether the stops go round the centre rather than along a line.
+    package var conic: Bool? = nil
 }
 
 /// One stop of a linear gradient.
