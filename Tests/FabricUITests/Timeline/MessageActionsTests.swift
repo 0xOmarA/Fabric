@@ -459,8 +459,9 @@ struct MessageActionsTimelineTests {
     }
 
     /// The root of the thread open beside the conversation draws its 3 pt `threadRootBar` along the row's leading edge
-    /// with its tint (C40, G19), in the row's appearance, light and dark, at the right edge in a right-to-left language;
-    /// the jump flash's bar takes its place while it flashes, and closing the thread takes it away.
+    /// with its tint (C40, G19), in the row's appearance, light and dark (where the bar is clear, as Slack draws none), at
+    /// the right edge in a right-to-left language; the jump flash's bar takes its place while it flashes, and closing the
+    /// thread takes it away.
     @Test func openThreadRootDrawsItsBarAtTheLeadingEdge() async throws {
         // Arrange
         let store = try await ListsStore.make()

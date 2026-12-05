@@ -122,9 +122,11 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case prefsEmptyFill
     /// 2.6.7; used by C67 the checked checkbox of the details, the Settings tab and the profile (`channel-header/043`)
     case checkboxOn
-    /// 2.6.8; used by C40; C54 `openThreadRootIsTinted`
+    /// 2.6.8; used by C40; C54 `openThreadRootIsTinted`: across the root of the thread open beside the conversation, in
+    /// dark Slack's opaque `--dt_color-base-hgl-3`
     case threadRootTint
-    /// 2.6.8; used by C40; C54 `openThreadRootIsTinted`
+    /// 2.6.8; used by C40; C54 `openThreadRootIsTinted`: the open thread root's leading bar, clear in dark, where Slack
+    /// draws none
     case threadRootBar
     /// 2.6.8; used by C40
     case pinnedTint
@@ -482,8 +484,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .prefsDescriptionText: ColourDefinition(.hex(0x393839), .hex(0xC4C7CC), .hex(0x1D1A20), .hex(0xE3E4E5))
         case .prefsEmptyFill: ColourDefinition(.hex(0xEAEAEA), .hex(0x2C2F33), .hex(0xE0E0E0), .hex(0x34373B))
         case .checkboxOn: ColourDefinition(.hex(0x0076FF), .hex(0xA0C2F6), .hex(0x005FCC), .hex(0xB5D1FA))
-        case .threadRootTint: ColourDefinition(.hex(0xF2C744, alpha: 0.2), .hex(0xF2C744, alpha: 0.1), .hex(0xF2C744, alpha: 0.3), .hex(0xF2C744, alpha: 0.12))
-        case .threadRootBar: ColourDefinition(.hex(0x1264A3, alpha: 0.55), .hex(0x1D9BD1, alpha: 0.8), .hex(0x1264A3), .hex(0x1D9BD1))
+        case .threadRootTint: ColourDefinition(.hex(0xF2C744, alpha: 0.2), .hex(0x2F1E00), .hex(0xF2C744, alpha: 0.3), .hex(0xF2C744, alpha: 0.12))
+        case .threadRootBar: ColourDefinition(.hex(0x1264A3, alpha: 0.55), .white(0), .hex(0x1264A3), .hex(0x1D9BD1))
         case .pinnedTint: ColourDefinition(.hex(0xFCFAEF), .hex(0xE28F20, alpha: 0.08), .hex(0xFAF3DA), .hex(0xE28F20, alpha: 0.12))
         case .pinnedGlyph: ColourDefinition(.hex(0x946510), .hex(0xE8A23A), .hex(0x7A5300), .hex(0xF0B04C))
         // A mention of you is Slack's yellow highlight with dark ink, the same in the transcript and in Mentions (A149: in
