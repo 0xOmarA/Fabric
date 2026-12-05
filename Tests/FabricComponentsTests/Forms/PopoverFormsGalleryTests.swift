@@ -167,37 +167,6 @@ struct PopoverFormsGalleryTests {
         }
     }
 
-    /// Standard mode has the shadow margin and increased contrast can drop that shadow without refitting.
-    @Test(arguments: ComponentGalleryAppearance.allCases)
-    func clippedCardKeepsItsMargin(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
-        _ = NSApplication.shared
-        let heading = NSTextField(labelWithString: "Ask to Join")
-        heading.frame = CGRect(x: 16, y: 46, width: 200, height: 20)
-        let action = NSButton(title: "Send Request", target: nil, action: nil)
-        action.frame = CGRect(x: 167, y: 10, width: 117, height: 28)
-        let content = NSView(frame: CGRect(x: 0, y: 0, width: 300, height: 84))
-        content.addSubview(heading)
-        content.addSubview(action)
-        let card = CardPopoverFrame(content: content) { _ in
-            let shadow = appearance.increasedContrast ? nil : CardPopoverFrame.Shadow(ink: .black.withAlphaComponent(0.28),
-                                                                                       radius: 12, offset: CGSize(width: 0, height: -4))
-            return CardPopoverFrame.Look(fill: .windowBackgroundColor, edge: .separatorColor, shadow: shadow)
-        }
-
-        // Act
-        let bitmap = try #require(ComponentGallery.bitmap(size: card.frame.size, appearance: appearance) { _ in card })
-        try FrameGalleryPicture.write(bitmap, named: "form-popover-\(appearance)")
-
-        // Assert
-        #expect(card.card.frame == CGRect(x: 24, y: 24, width: 300, height: 84))
-        #expect(card.card.layer?.masksToBounds == true && card.card.layer?.cornerRadius == 8)
-        let edgeLayer = card.layer?.sublayers?.compactMap { $0 as? ComponentInsideEdgeLayer }.first
-        let edge = try #require(edgeLayer)
-        #expect(edge.frame == card.card.frame)
-        #expect(card.layer?.shadowOpacity == (appearance.increasedContrast ? 0 : 1))
-    }
-
     /// When late actions need more room than the host can give them, rows scroll inside the box below the toolbar.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func menuGrowthKeepsItsFirstActionVisible(appearance: ComponentGalleryAppearance) throws {

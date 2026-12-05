@@ -135,7 +135,7 @@ struct WhoReactedTests {
         #expect(
             tooltips == [
                 "Ava Chen and Ben Ortiz reacted with Party Popper",
-                "You, Ava Chen, and Ben Ortiz reacted with Fire\nClick to remove your reaction",
+                "You (click to remove), Ava Chen, and Ben Ortiz reacted with Fire",
             ])
     }
 
@@ -156,7 +156,7 @@ struct WhoReactedTests {
         #expect(
             tooltips == [
                 "Ava Chen, Ben Ortiz, Cy Park, and 4 others reacted with Thumbs Up",
-                "You, Ava Chen, Ben Ortiz, and 4 others reacted with Eyes\nClick to remove your reaction",
+                "You (click to remove), Ava Chen, Ben Ortiz, and 4 others reacted with Eyes",
                 "Ava Chen, Ben Ortiz, Cy Park, and 1 other reacted with Check Mark Button",
             ])
     }
@@ -200,7 +200,7 @@ struct WhoReactedTests {
         #expect(
             tooltips == [
                 "You and Ava Chen reacted with Party Popper\nYou can't remove your reactions in this conversation.",
-                "You reacted with Eyes\nClick to remove your reaction",
+                "You (click to remove) reacted with Eyes",
                 "3 people reacted with Fire",
             ])
     }

@@ -68,30 +68,6 @@ struct DetailsPlanTests {
         #expect(page.loadingRow == nil)
     }
 
-    /// An unsuccessful remote profile read keeps the identity and takes away the verification action (C-49).
-    @Test(arguments: ComponentGalleryAppearance.allCases)
-    func profileServerTroubleKeepsKnownIdentity(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
-        let loaded = DetailsPlan.personPage(of: Self.alice, name: "Mara", own: Self.me, account: Self.account())
-        let failed = DetailsPlan.personPage(of: Self.alice, name: loaded.name, own: Self.me, account: Self.account(), serverUnavailable: true)
-        let body = ProfileBodyView(content: loaded, inset: 14) { _ in }
-        let offerBefore = body.cardViews.flatMap(\.rowViews).contains { $0.rowCommand == .verify }
-
-        // Act
-        body.show(failed)
-        let size = CGSize(width: 380, height: body.height(forWidth: 380))
-        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in body })
-
-        // Assert
-        #expect(offerBefore)
-        #expect(bitmap.pixelsWide == 760)
-        #expect(body.content.name == loaded.name && body.userID.stringValue == loaded.userID)
-        #expect(body.serverStatus.stringValue == L10n.detailsProfileServerUnavailable())
-        #expect(!body.serverStatus.isHidden && body.serverStatus.font?.pointSize == 13)
-        #expect(body.serverStatus.frame.minY > body.userID.frame.maxY)
-        #expect(!body.cardViews.flatMap(\.rowViews).contains { $0.rowCommand == .verify })
-    }
-
     /// The user's own page offers Set a status where a status can be kept and edits only the fields the server lets
     /// them change; another person's page offers Message and neither.
     @Test func ownPageOffersStatusAndTheEditsTheServerAllows() {

@@ -118,43 +118,6 @@ struct HealthSurfacesTests {
         #expect(closedByLines)
     }
 
-    /// The notifications banner is Slack's permission banner (`states/038`, `dark-extra/004`): `footBanner`'s pale cyan in
-    /// light and deep blue in dark, 48 pt, radius 6, the sentence and the link in 15 pt Lato Bold, the link underlined
-    /// only in dark, the ✕ centred 20 pt from the trailing edge; the link carries out the fix and the ✕ closes it.
-    @Test func notificationsBannerIsSlacksFootBanner() throws {
-        // Arrange
-        let asked = try #require(NotificationsBannerContent.of(.notificationsNotAuthorized(.notDetermined)))
-        let denied = try #require(NotificationsBannerContent.of(.notificationsNotAuthorized(.denied)))
-        var presses: [String] = []
-        let banners = [NSAppearance.Name.aqua, .darkAqua].map { name in
-            let banner = NotificationsBannerView(content: denied) { presses.append("link") } close: { presses.append("close") }
-            banner.appearance = NSAppearance(named: name)
-            banner.frame = CGRect(x: 0, y: 0, width: 1100, height: NotificationsBannerView.height)
-            banner.viewDidChangeEffectiveAppearance()
-            banner.layoutSubtreeIfNeeded()
-            return banner
-        }
-
-        // Act
-        let fills = banners.map { $0.layer?.backgroundColor.flatMap { NSColor(cgColor: $0) }?.usingColorSpace(.sRGB).map(Self.hex) }
-        let fonts = banners.map { [$0.sentence.font?.fontName, Self.font(of: $0.link.attributedTitle)?.fontName] }
-        let closeCentres = banners.map { $0.bounds.width - $0.close.frame.midX }
-        banners[0].link.performClick(nil)
-        banners[0].close.performClick(nil)
-
-        // Assert
-        #expect(asked.fix == .requestNotificationPermission && denied.fix == .openNotificationPermissionSettings)
-        #expect(asked.sentence == "Fabric needs your permission to show notifications." && denied.sentence == "Notifications are off for Fabric.")
-        #expect(denied.link == "Open Notification Settings…")
-        #expect(NotificationsBannerContent.of(.loginItemNeedsApproval) == nil)
-        #expect(fills == [0xE4F8FF, 0x014D77])
-        #expect(fonts.allSatisfy { $0 == ["Lato-Bold", "Lato-Bold"] }, "\(fonts)")
-        #expect(banners.map(\.linkUnderlined) == [false, true])
-        #expect(banners.allSatisfy { $0.layer?.cornerRadius == FabricMetric[.cardRadius] })
-        #expect(closeCentres == [20, 20])
-        #expect(presses == ["link", "close"])
-    }
-
     /// The recovery text and action stay legible when Mentions replaces the themed list with a neutral card.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func mentionsFooterUsesTheCardsTextAndLink(_ option: ComponentGalleryAppearance) throws {

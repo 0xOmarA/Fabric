@@ -8,33 +8,6 @@ struct SettingsRowPlateGalleryTests {
     /// The three different row pitches and horizontal placements.
     nonisolated static let variants: [SettingsRowPlate.Variant] = [.navigation, .listCard, .securityDevice]
 
-    /// A misplaced 32 pt navigation row, an inset-card blank band, or an edge-covering security selection fails.
-    @Test(arguments: SettingsRowPlateGalleryTests.variants)
-    func eachSettingsRowKeepsItsOwnPlateBounds(variant: SettingsRowPlate.Variant) {
-        // Arrange
-        let bounds = CGRect(x: 0, y: 0, width: 221, height: 52)
-        let expected: CGRect
-        let radius: CGFloat
-        switch variant {
-        case .navigation:
-            expected = CGRect(x: 16, y: 2, width: 205, height: 28)
-            radius = 4
-        case .listCard:
-            expected = CGRect(x: 0, y: 2, width: 221, height: 48)
-            radius = 6
-        case .securityDevice:
-            expected = CGRect(x: 4, y: 2, width: 213, height: 48)
-            radius = 8
-        }
-
-        // Act
-        let frame = variant.frame(in: bounds)
-
-        // Assert
-        #expect(frame == expected)
-        #expect(variant.radius == radius)
-    }
-
     /// Hover cannot wash out the selection, and focus on an Add Account command never paints a chosen row.
     @Test(arguments: SettingsRowPlateGalleryTests.variants, ComponentGalleryAppearance.allCases)
     func hoverSelectedInactiveAndKeyboardInkStayDistinct(

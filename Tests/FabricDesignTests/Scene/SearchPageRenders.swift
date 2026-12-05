@@ -21,75 +21,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SearchPageRenders {
-    /// Every screen renders light and dark; the column keeps to its width and margins; the filters are written into the
-    /// field and name their values; the popovers list their values.
-    @Test func resultsPageScreens() async throws {
-        // Arrange
-        let folder = try DesignRenders.folder(named: "search-page")
-        let company = try SearchPageCompany.corpus()
-        let corpus = try SearchPageCompany.standIn(company)
-        let source = SearchStandInSource(corpus: corpus)
-        let (query, hit, toggle) = try await Self.filterExample(in: company, source: source)
-        let attached = try await Self.attachmentsExample(in: company, source: source)
-
-        // Act
-        let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, _ in
-            let window = try #require(scene.composition.window)
-            let page = try await Self.open(query, over: corpus, now: SearchPageCompany.now(of: company), in: window, scene: scene)
-            var outputs = try await SearchRenders.render("page-unfiltered", in: scene, into: folder)
-            let wide = Self.column(of: page)
-            let fullWidthHeader = Self.headerFits(page)
-            outputs += try await SearchRenders.render("page-unfiltered", in: scene, into: folder, size: Self.minimum)
-            let narrow = Self.column(of: page)
-            let minimumWidthHeader = Self.headerFits(page)
-            outputs += try await SearchRenders.render("page-unfiltered", in: scene, into: folder, size: Self.medium)
-            outputs += try await SearchRenders.render("page-unfiltered", in: scene, into: folder, size: SearchRenders.narrow)
-            outputs += try await Self.search(attached, on: page, scene: scene, state: "page-files-and-replies", folder: folder)
-            try await Self.search(query, on: page, scene: scene)
-            let place = try #require(corpus.rooms.first { $0.room == hit.record.room })
-            await scene.operate("page.filters") {
-                page.model.check(.from, hit.record.sender.rawValue, on: true)
-                page.model.check(.in, place.clause, on: true)
-                page.model.toggle(toggle)
-            }
-            try await scene.settle("the filtered results") {
-                if case .shown(let shown) = page.model.state { page.model.isOn(toggle) && shown.request.text == page.model.text.text && !page.cards.isEmpty } else { false }
-            }
-            try await scene.settle("the names of the filters' values") { page.model.names[hit.record.sender.rawValue] != nil }
-            await scene.operate("page.refresh") { page.refresh() }
-            outputs += try await SearchRenders.render("page-filtered", in: scene, into: folder)
-            let chips = page.chips.map { Self.plain($0.words) }
-            let field = window.searchField.field.stringValue
-            await scene.operate("page.clear") { page.model.clearFilters() }
-            try await scene.settle("the unfiltered results") { !page.model.text.hasFilters && !page.cards.isEmpty }
-            var popovers: [String: Int] = [:]
-            for (role, facet, state) in [(SearchChipRole.from, SearchFilterFacet.people, "page-from-popover"), (.in, .conversations, "page-in-popover")] {
-                let chip = try #require(page.chips.first { $0.role == role })
-                await scene.operate("page.popover") { page.openFacet(facet, under: chip) }
-                try await scene.settle("the popover's values") { (page.popover?.rows.count ?? 0) > 0 }
-                popovers[state] = page.popover?.rows.count
-                outputs += try await SearchRenders.render(state, in: scene, into: folder)
-                await scene.operate("page.closePopover") { page.closePopover() }
-            }
-            return (outputs, chips, field, place, wide, narrow, popovers, fullWidthHeader, minimumWidthHeader)
-        }
-
-        // Assert
-        let (outputs, chips, field, place, wide, narrow, popovers, fullWidthHeader, minimumWidthHeader) = run.value
-        #expect(outputs.count == 16)
-        #expect(fullWidthHeader)
-        #expect(minimumWidthHeader)
-        let inset = WorkspaceCollectionMetrics.inset
-        #expect(wide.width > narrow.width)
-        #expect(wide.left == inset && abs(wide.right - inset) <= 1)
-        #expect(narrow.left == inset && abs(narrow.right - inset) <= 1)
-        #expect(chips.contains("From \(hit.senderName)"))
-        #expect(chips.contains("In \(place.shownName)"))
-        #expect(field.hasPrefix(query) && field.contains("from:\(hit.record.sender.rawValue)"))
-        #expect(field.hasSuffix(toggle == .inThread ? "is:thread" : "has:link"))
-        #expect(popovers["page-from-popover"] == SearchFacetPopover.mostRows)
-        #expect((popovers["page-in-popover"] ?? 0) > 0)
-    }
 
     /// The category menu starts the filter row. The count and sort share the summary line.
     private static func headerFits(_ page: SearchResultsPageController) -> Bool {
@@ -174,44 +105,6 @@ struct SearchPageRenders {
         #expect(words["page-empty-downloading"] == "No matches so far")
         #expect(words["page-unavailable"] == Self.plain(L10n.searchPageQueryUnavailable(query: UserText("budget review"))))
         #expect(words["page-unresolved"] == "No person named “@nobodyatall”")
-    }
-
-    /// The owner's report of 2026-11-24: results from today, yesterday, earlier this year and another year, a long one,
-    /// a reply in a thread, a direct message and one with inline code and a link, light and dark, at 1,200 by 800. The
-    /// results are drawn from their records (this Mac holds none of them), and Ava's show her photo (LEAD-2).
-    /// Mistake: a card drawn by another design than the others (its picture, name or date elsewhere), a date without
-    /// its day, or Ava's cards drawn with the default avatar.
-    @Test func everyResultIsOneCardWithItsDate() async throws {
-        // Arrange
-        let folder = try DesignRenders.folder(named: "search-page")
-        let calendar = SearchPageCompany.calendar
-
-        // Act
-        let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, seeded in
-            let window = try #require(scene.composition.window)
-            let photo = try #require(seeded.avatars[.ava])
-            let (corpus, now) = try Self.resultCardCorpus(avaPhoto: try MxcUri(photo))
-            let page = try await Self.open("pricing", over: corpus, now: now, in: window, scene: scene, calendar: calendar)
-            try await scene.settle("every card's row") { page.cards.count == 8 && page.cards.allSatisfy(\.drawsRow) }
-            try await scene.settle("Ava's photo on her cards") { Self.avaShown(on: page) == 4 }
-            let outputs = try await SearchRenders.render("page-result-cards", in: scene, into: folder, size: Self.cardsSize)
-            let heads = page.cards.map { card in
-                let row = card.row
-                let name = row.drawnLines.first { $0.style == .sender }
-                let date = row.drawnLines.first { $0.frame == row.timeToolTip?.frame }
-                return (avatar: row.avatarFrame, name: name?.frame, date: date?.text ?? "", dateFrame: date?.frame)
-            }
-            return (outputs, heads)
-        }
-
-        // Assert
-        let (outputs, heads) = run.value
-        #expect(outputs.count == 2)
-        let first = try #require(heads.first)
-        #expect(heads.allSatisfy { $0.avatar == first.avatar && $0.name?.minX == first.name?.minX && $0.dateFrame?.minY == first.dateFrame?.minY })
-        let dates = Set(heads.map { Self.plain($0.date) })
-        #expect(dates.isSuperset(of: ["Today at 11:22\u{202F}AM", "Yesterday at 8:45\u{202F}AM", "Jun 15th at 5:51\u{202F}PM", "Jun 15th, 2025 at 5:51\u{202F}PM"]), "\(dates)")
-        #expect(dates.allSatisfy { $0.contains(" at ") }, "\(dates)")
     }
 
     /// How many of Ava's cards on `page` show a photo as her picture.

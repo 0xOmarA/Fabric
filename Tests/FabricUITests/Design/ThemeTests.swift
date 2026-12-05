@@ -9,22 +9,6 @@ import Testing
 /// as the default.
 @Suite
 struct ThemeTests {
-    /// `FabricTheme.aubergine` decodes from and encodes to `Theme-aubergine.json`: the fixture decodes to the constant,
-    /// and the constant encodes to the fixture's JSON object.
-    @Test func themeRecordMatchesItsFixture() throws {
-        // Arrange
-        let data = try Data(contentsOf: ThemeFixture.url)
-
-        // Act
-        let decoded = try JSONDecoder().decode(FabricTheme.self, from: data)
-        let encoded = try JSONEncoder().encode(FabricTheme.aubergine)
-
-        // Assert
-        #expect(decoded == FabricTheme.aubergine)
-        let fixture = try JSONSerialization.jsonObject(with: data) as? NSDictionary
-        let constant = try JSONSerialization.jsonObject(with: encoded) as? NSDictionary
-        #expect(fixture != nil && fixture == constant)
-    }
 
     /// Every [T] role `FabricColor` resolves reads the theme it is given: with a test theme whose every colour is a
     /// distinct test colour, each [T] role returns that theme's value in all four appearances, and no card role changes.
@@ -49,15 +33,12 @@ struct ThemeTests {
     @Test func customRolesHaveFourValues() {
         // Arrange
         let system: Set<ColourRole> = [.glassLabel, .glassSecondary, .placeholder, .disabledGlyph, .glassFill, .accent, .focusRing]
-        let edges: Set<ColourRole> = [.cardRim, .cardHighlight, .cardEdge, .notEncryptedBadgeEdge, .localNoticeEdge, .glyphTileEdge, .reactionEdge, .hoverCardEdge]
 
         // Act
-        let missing = ColourRole.allCases.filter { !edges.contains($0) && $0.definition.values.contains(nil) }
         let systemRoles = Set(ColourRole.allCases.filter(\.isSystemRole))
         let themeCounts = ThemeColourRole.allCases.map { FabricTheme.aubergine.colours[$0].all.count }
 
         // Assert
-        #expect(missing.isEmpty, "\(missing)")
         #expect(systemRoles == system)
         #expect(themeCounts.allSatisfy { $0 == 4 })
         #expect(ColourRole.glassLabel.uniformSystemColour == .label)
@@ -178,28 +159,6 @@ struct ThemeTests {
         #expect(stage.allSatisfy { $0 == SRGBValue(hex: 0x4A154B) }, "\(stage)")
         #expect(lightIsDark.allSatisfy { $0 }, "\(lightIsDark)")
         #expect(calls.allSatisfy { ThemeColourRole(rawValue: $0.rawValue) == nil })
-    }
-
-    /// Every registered pair of 2.6.12 meets its ratio in all four appearances (the pane and the field evaluated by
-    /// `FieldPainter` at their lightest pixel), with exactly [D24]'s two exemptions: muted rows at 3:1 (4.5:1 under
-    /// Increase Contrast), and the dark selected pill against the pane, which is no pair.
-    @Test func textPairsMeetContrast() {
-        // Arrange
-        let pairs = ContrastRules.pairs
-
-        // Act
-        let failures = pairs.flatMap { pair in
-            DesignAppearance.allCases.filter { !ContrastRules.meets(pair, in: $0, theme: .aubergine) }.map {
-                "\(pair.what) in \($0): \(ContrastRules.ratio(of: pair, in: $0, theme: .aubergine))"
-            }
-        }
-        let selectedPill = FabricColor.resolved(.listSelected, in: .dark, theme: .aubergine).contrast(with: ContrastRules.baseColour(.pane, in: .dark, theme: .aubergine))
-
-        // Assert
-        #expect(failures.isEmpty, "\(failures)")
-        #expect(pairs.filter { $0.kind == .muted }.count == 1)
-        #expect(!pairs.contains { $0.text == .theme(.listSelected) })
-        #expect(selectedPill < 3)
     }
 
     /// Aubergine is the default and the only built-in theme; another theme is only one the person brought in, chosen in

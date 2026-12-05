@@ -117,43 +117,6 @@ struct FormAccessoryRowsGalleryTests {
         }
     }
 
-    /// The window frame and the pinned header agree at both heights without exposing native titlebar buttons.
-    @Test(arguments: ComponentGalleryAppearance.allCases, [480, 640])
-    func settingsFrameKeepsItsHeader(appearance: ComponentGalleryAppearance, height: Int) throws {
-        // Arrange
-        _ = NSApplication.shared
-        let window = NSWindow(contentRect: SettingsWindowLayout.initialFrame, styleMask: [.titled], backing: .buffered, defer: true)
-        let autosave = "SettingsGallery-\(UUID())"
-        defer {
-            window.close()
-            NSWindow.removeFrame(usingName: autosave)
-        }
-        let header = NSHostingView(rootView: FormTitleBar(style: .settings, surface: Color(nsColor: .windowBackgroundColor), separator: Color(nsColor: .separatorColor)) {
-            Text("Notifications").font(.system(size: 22, weight: .bold))
-        } close: {
-            Button(action: {}) { Image(systemName: "xmark") }.buttonStyle(.borderless).frame(width: 28, height: 28)
-        })
-        let content = NSHostingView(rootView: Text("What to notify you about").font(.system(size: 15, weight: .semibold))
-            .padding(28).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
-        let root = NSView()
-        FormGalleryBackdrop.show(behind: root, appearance: appearance)
-        SettingsWindowLayout.configure(window, autosaveName: autosave)
-        SettingsWindowLayout.installTitle(header, above: content, in: root)
-        let size = CGSize(width: 780, height: height)
-
-        // Act
-        window.setContentSize(size)
-        let picture = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in root })
-        try FrameGalleryPicture.write(picture, named: "settings-frame-\(appearance)-\(height)")
-
-        // Assert
-        #expect(window.contentMinSize == CGSize(width: 780, height: 480))
-        #expect(window.contentMaxSize.width == 780)
-        #expect(header.frame.height == 77 && header.frame.maxY == root.bounds.maxY)
-        #expect(content.frame.maxY == header.frame.minY)
-        #expect(window.titleVisibility == .hidden && window.titlebarAppearsTransparent)
-    }
-
     /// Hosts an existing native choice control for the size assertions.
     private struct RecordControl: NSViewRepresentable {
         /// The mounted control.

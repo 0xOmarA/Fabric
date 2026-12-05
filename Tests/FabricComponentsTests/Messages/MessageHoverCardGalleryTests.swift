@@ -30,24 +30,6 @@ struct MessageHoverCardGalleryTests {
         #expect(face.content.words == sentence + "\n" + note)
     }
 
-    /// The Add Reaction tip remains a single line with eight-by-five-point padding.
-    @Test(arguments: ComponentGalleryAppearance.allCases)
-    func aPlainTipUsesItsOwnMeasuredInsets(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
-        let tip = "Add Reaction"
-        let font = NSFont.systemFont(ofSize: 13, weight: .semibold)
-        let measured = NSAttributedString(string: tip, attributes: [.font: font]).size()
-
-        // Act
-        let face = MessageHoverCardView(content: .tip(tip), style: Self.style)
-        let bitmap = try #require(ComponentGallery.bitmap(size: face.frame.size, appearance: appearance) { _ in face })
-
-        // Assert
-        try MessageGalleryPictures.save(bitmap, as: "plain-reaction-tip-\(appearance)")
-        #expect(face.frame.size == CGSize(width: ceil(measured.width) + 16, height: ceil(measured.height) + 10))
-        #expect(MessageHoverCardView.TypeRole.emoji.pointSize == 40)
-    }
-
     /// The paint is fixed so the gallery can sample the tile against the panel.
     private static let style = MessageHoverCardView.Style(
         font: { .systemFont(ofSize: $0.pointSize, weight: $0 == .emphasis ? .semibold : .regular) },

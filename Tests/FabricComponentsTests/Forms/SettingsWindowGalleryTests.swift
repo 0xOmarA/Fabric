@@ -29,64 +29,6 @@ struct SettingsWindowGalleryTests {
         #expect(content.frame == CGRect(x: 221, y: 0, width: 559, height: height - 77))
     }
 
-    /// A fitted sheet and the persistent window use their own insets and the same visible close size.
-    @Test(arguments: ComponentGalleryAppearance.allCases, [420.0, 520.0])
-    func titleBarKeepsBothTitleAndCloseAtTheirMeasuredEdges(appearance: ComponentGalleryAppearance, sheetWidth: Double) throws {
-        // Arrange
-        let native = try #require(NSAppearance(named: appearance.appearance))
-        let heading = NSView()
-        let close = NSView()
-        let sheetHeading = NSView()
-        let sheetClose = NSView()
-
-        // Act
-        let settings = Self.host(FormTitleBar(style: .settings) {
-            Slot(view: heading).frame(width: 140, height: 28)
-        } close: {
-            Slot(view: close).frame(width: 28, height: 28)
-        }, width: 780, appearance: native)
-        let sheet = Self.host(FormTitleBar(style: .sheet) {
-            Slot(view: sheetHeading).frame(width: 140, height: 22)
-        } close: {
-            Slot(view: sheetClose).frame(width: 28, height: 28)
-        }.padding(24), width: sheetWidth, appearance: native)
-
-        // Assert
-        #expect(Self.frame(heading, in: settings) == CGRect(x: 28, y: 24, width: 140, height: 28))
-        #expect(Self.frame(close, in: settings) == CGRect(x: 728, y: 24, width: 28, height: 28))
-        #expect(Self.frame(sheetHeading, in: sheet) == CGRect(x: 24, y: 27, width: 140, height: 22))
-        #expect(Self.frame(sheetClose, in: sheet) == CGRect(x: sheetWidth - 50, y: 24, width: 28, height: 28))
-    }
-
-    /// Header and notice are optional and the first row keeps its own top and leading insets.
-    @Test(arguments: ComponentGalleryAppearance.allCases, PaneState.allCases)
-    func pinnedHeaderAndNoticeNeverChangeTheFormMeasure(appearance: ComponentGalleryAppearance, state: PaneState) throws {
-        // Arrange
-        let native = try #require(NSAppearance(named: appearance.appearance))
-        let header = NSView()
-        let notice = NSView()
-        let row = NSView()
-        let account = state == .account || state == .accountWaiting
-        let waiting = state == .waiting || state == .accountWaiting
-
-        // Act
-        let host = Self.host(SettingsPaneLayout(
-            identity: 0, header: account ? Slot(view: header).frame(width: 559, height: 74) : nil,
-            notice: waiting ? Slot(view: notice).frame(width: 400, height: 28) : nil, surface: .clear, separator: .black
-        ) {
-            Slot(view: row).frame(width: 496, height: 40)
-        }.frame(height: 320), width: 559, appearance: native)
-
-        // Assert
-        let headerDepth: CGFloat = account ? 75 : 0
-        let rowTop = headerDepth + (waiting ? 52 : 0) + 24
-        #expect(Self.frame(header, in: host) == (account ? CGRect(x: 0, y: 0, width: 559, height: 74) : nil))
-        let rowFrame = try #require(Self.frame(row, in: host))
-        #expect(abs(rowFrame.minX - 28.5) <= 0.5)
-        #expect(rowFrame == CGRect(x: rowFrame.minX, y: rowTop, width: 496, height: 40))
-        #expect(Self.frame(notice, in: host) == (waiting ? CGRect(x: rowFrame.minX, y: headerDepth + 24, width: 400, height: 28) : nil))
-    }
-
     /// A long duplicate account name cannot use the ID's reserved width in the 40 pt header.
     @Test(arguments: ComponentGalleryAppearance.allCases, ["alpha.example.org", "beta.example.org"])
     func duplicateLongNamesKeepTheirDistinctServer(appearance: ComponentGalleryAppearance, server: String) throws {

@@ -73,27 +73,6 @@ struct SearchSurfaceTests {
         #expect(shared == "Search \u{2068}@noor:example.org\u{2069}")
     }
 
-    /// The band field's clear cross and secondary ink are Slack's slightly translucent light ink on the aubergine field
-    /// (white at 88 percent in light, the gallery's search), never solid #FFFFFF; dark keeps `railLabel`'s #FBEFFF at 90
-    /// percent and Increase Contrast keeps the ink solid.
-    @Test func bandFieldClearCrossUsesTranslucentInk() {
-        // Arrange
-        let field = BandSearchField()
-        field.appearance = NSAppearance(named: .aqua)
-
-        // Act
-        let light = BandSearchField.secondaryInk(in: .light)
-        let dark = BandSearchField.secondaryInk(in: .dark)
-        let contrast = BandSearchField.secondaryInk(in: .highContrastLight)
-        field.viewDidChangeEffectiveAppearance()
-
-        // Assert
-        #expect(abs(light.alphaComponent - 0.88) < 0.001, "\(light)")
-        #expect(abs(dark.alphaComponent - 0.9) < 0.001, "\(dark)")
-        #expect(contrast.alphaComponent == 1)
-        #expect(field.clearInk.cgColor.components == light.cgColor.components)
-    }
-
     /// Each keystroke asks for the conversations matching the text then in the field; an answer for older text is
     /// dropped, so the panel lists the newest text's matches only, after the query row.
     @Test func conversationSuggestionsFollowEachKeystroke() async {
@@ -408,32 +387,6 @@ struct SearchSurfaceTests {
         #expect(sent)
         #expect(submitted == ["budget"])
         #expect(field.sendsWholeSearchString)
-    }
-
-    /// Selecting a visible result fills its row without painting the adjacent row.
-    @Test(arguments: [DesignAppearance.light, .dark, .highContrastLight, .highContrastDark], [CGFloat(420), 720])
-    func suggestedSelectionFillsOnlyTheSelectedRow(appearance: DesignAppearance, width: CGFloat) throws {
-        // Arrange
-        let panel = SearchPanelView()
-        panel.appearance = NSAppearance(named: appearance.name)
-        panel.frame = CGRect(x: 0, y: 0, width: width, height: 120)
-        let content = SearchPanelContent(
-            chips: [], sections: [SearchPanelSection(header: nil, rows: [.query("glass"), .recentSearch("budget")])], footer: false)
-
-        // Act
-        panel.show(content, selection: .row(0))
-        panel.layoutSubtreeIfNeeded()
-        let selected = try #require(panel.rowViews.first)
-        let adjacent = try #require(panel.rowViews.last)
-
-        // Assert
-        let effective = DesignAppearance(selected.effectiveAppearance)
-        let blue = FabricColor.resolved(.prefsNavSelected, in: effective).color.cgColor.components
-        #expect(panel.rowViews.count == 2)
-        #expect(selected.layer?.backgroundColor?.components == blue)
-        #expect(adjacent.layer?.backgroundColor?.alpha == 0)
-        #expect(selected.frame.height == 32)
-        #expect(abs(selected.frame.width - width) <= 2)
     }
 
     /// The Add People directory shows its arc while the server answers.

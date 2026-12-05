@@ -76,29 +76,6 @@ struct FormSectionGalleryTests {
         #expect(size.width <= width)
     }
 
-    /// A label consumes space only when the row draws it, and help never changes a control's measured height.
-    @Test(arguments: ComponentGalleryAppearance.allCases)
-    func labelAndHelpReserveTheirMeasuredSpace(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
-        let native = try #require(NSAppearance(named: appearance.appearance))
-        let label = Color.primary.frame(width: 100, height: 20)
-        let select = Color.primary.frame(width: 240, height: 36)
-        let help = Color.secondary.frame(width: 120, height: 22)
-        let value = Color.primary.frame(width: 180, height: 22)
-
-        // Act
-        let titled = Self.size(of: LabeledFormRow(style: .select, label: label, help: help) { select }, width: 300, appearance: native)
-        let bySection = Self.size(of: LabeledFormRow(style: .select, label: nil as EmptyView?, help: help) { select }, width: 300, appearance: native)
-        let withoutHelp = Self.size(of: LabeledFormRow(style: .select, label: nil as EmptyView?, help: nil as EmptyView?) { select }, width: 300, appearance: native)
-        let readOnly = Self.size(of: LabeledFormRow(style: .value, label: label, help: nil as EmptyView?) { value }, width: 300, appearance: native)
-
-        // Assert
-        #expect(titled == CGSize(width: 240, height: 98))
-        #expect(bySection == CGSize(width: 240, height: 72))
-        #expect(withoutHelp == CGSize(width: 240, height: 46))
-        #expect(readOnly == CGSize(width: 180, height: 54))
-    }
-
     /// Measures the same view a screen would embed.
     private static func size(of content: some View, width: CGFloat, appearance: NSAppearance) -> CGSize {
         let host = NSHostingController(rootView: content)

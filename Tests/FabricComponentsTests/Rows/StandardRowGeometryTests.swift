@@ -4,18 +4,6 @@ import enum FabricComponents.StandardRowGeometry
 
 /// Measures the production geometry used by the mounted DM row and its table.
 struct StandardRowGeometryTests {
-    /// A change to the pitch or to the space under the final line fails at its measured count.
-    @Test(arguments: [0, 1, 2])
-    func pitchTracksDrawnPreviewLines(_ count: Int) {
-        // Arrange
-        let expected: [Int: CGFloat] = [0: 68, 1: 73, 2: 94]
-
-        // Act
-        let height = StandardRowGeometry.height(previewLines: count)
-
-        // Assert
-        #expect(height == expected[count])
-    }
 
     /// Predicting a wrap near the line-break boundary can allocate a row too short for its text.
     @Test

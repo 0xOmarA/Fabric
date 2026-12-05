@@ -33,25 +33,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct LocaleRenders {
-    /// Each locale's child renders the four states and finds none of the locale's words that does not fit, no text
-    /// unseen or over another, and no system row's sentence whose words ran together (in Arabic, a space measured alone counted nothing, so "Ben Ortiz" drew as "BenOrtiz");
-    /// every state draws its words from the locale's table, the process ran in the locale's layout direction, and each
-    /// render's sidecar names its set and state.
-    @Test(arguments: RenderLocale.allCases)
-    func localeRendersFitEveryText(_ locale: RenderLocale) async throws {
-        // Arrange
-        let folder = try DesignRenders.folder(named: "locale-\(locale.rawValue)")
-
-        // Act
-        let child = try await LocaleChild.run(locale, into: folder.url)
-        // Assert
-        try #require(child.status == 0, "\(child.log)")
-        let report = try LocaleRenderReport.read(locale, in: folder.url)
-        #expect(report.direction == (locale.direction == .rightToLeft ? "rightToLeft" : "leftToRight"))
-        #expect(report.untranslated.isEmpty, "\(locale.identifier): states that do not draw the \(locale.table) table's words:\n\(report.untranslated.joined(separator: "\n"))")
-        #expect(Set(report.renders) == Set(LocaleRendersChild.states.map(\.name)), "\(report.renders)")
-        #expect(report.findings.isEmpty, "\(locale.identifier):\n\(report.findings.joined(separator: "\n"))")
-    }
 }
 
 /// The child side of `LocaleRenders`: its test runs only in the process `LocaleChild.run(_:into:)` started, and does

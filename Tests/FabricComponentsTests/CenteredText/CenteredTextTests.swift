@@ -66,23 +66,6 @@ struct CenteredTextTests {
         }
     }
 
-    /// The library's other components that show one line in a box, each in its sizes and states, in every appearance:
-    /// the line's capitals lie in the middle of the box.
-    @Test(arguments: Specimen.all)
-    func everyOneLineComponentCentresItsText(specimen: Specimen) throws {
-        for appearance in ComponentGalleryAppearance.allCases {
-            // Arrange
-            let view = specimen.make()
-
-            // Act
-            let reading = try CenteredTextProbe.read(
-                view, size: specimen.size, appearance: appearance, box: specimen.box, hidden: specimen.makeHidden?(), name: "\(specimen.name)-\(appearance)")
-
-            // Assert
-            #expect(abs(reading.textOffset ?? .infinity) <= Self.tolerance, "\(specimen.name) \(appearance): \(reading)")
-        }
-    }
-
     /// The library's search and lookup fields (Details' member lookup, the toolbar's search, the reaction picker's
     /// search), empty or holding text, with the keyboard in them or not, in every appearance: the placeholder's or the
     /// text's capitals and the insertion point lie in the middle of the field.

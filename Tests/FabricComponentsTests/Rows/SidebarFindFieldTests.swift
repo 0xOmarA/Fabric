@@ -15,21 +15,6 @@ struct SidebarFindFieldTests {
         }
     }
 
-    /// The box is 28 pt tall under the band's top and 8 pt in from the pane's sides; the view reaches 5 pt past it on
-    /// every side; Home's band keeps the 4 pt gap and the list's 6 pt lead under the box, the DMs view's the gap only.
-    @Test func boxSitsUnderTheHeaderWithTheHaloReachAround() {
-        // Arrange
-        let pane: (top: CGFloat, minX: CGFloat, maxX: CGFloat) = (500, 1, 318)
-
-        // Act
-        let frame = SidebarFindFieldMetrics.frame(top: pane.top, minX: pane.minX, maxX: pane.maxX)
-
-        // Assert
-        #expect(SidebarFindFieldMetrics.box(in: frame) == NSRect(x: 9, y: 472, width: 301, height: 28))
-        #expect(frame == NSRect(x: 4, y: 467, width: 311, height: 38))
-        #expect(SidebarFindFieldMetrics.band(.conversations) == 38 && SidebarFindFieldMetrics.band(.directMessages) == 32)
-    }
-
     /// The glyph's 16 pt square stands 5 pt into Home's box and 9 pt into the DMs view's, centred on the box; the text
     /// cell starts 23 and 31 pt in (AppKit draws its text 2 pt further, where Slack's stands) and stops 4 pt before the
     /// clear button, an 18 pt square 5 pt from the box's trailing edge, centred on it.

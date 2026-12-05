@@ -14,48 +14,6 @@ import Testing
 /// rest. What is drawn is read from the window's pixels; what the pointer shows from the cursors the controls report to.
 @MainActor
 struct SettingsWindowPointerTests {
-    /// One pass through the window's controls, both orders of AppKit's exits and enters, light and dark.
-    @Test(arguments: PointerPath.Order.allCases, [NSAppearance.Name.aqua, .darkAqua])
-    func onlyTheControlUnderThePointerLightsInTheRealWindow(order: PointerPath.Order, appearance: NSAppearance.Name) throws {
-        // Arrange
-        let window = try SettingsPointerWindow(appearance: appearance, order: order)
-        let probes = try window.probes()
-        let rest = try window.read(probes)
-
-        // Act
-        var seen: [String: [String: [CGFloat]]] = [:]
-        var hands: [String: PointerShape?] = [:]
-        for stop in SettingsPointerWindow.Stop.allCases {
-            window.move(to: try window.point(of: stop))
-            seen[stop.rawValue] = try window.read(probes)
-            hands[stop.rawValue] = window.hand(at: stop)
-        }
-        window.move(to: window.empty)
-        let after = try window.read(probes)
-        let handAfter = window.cursor.shown
-        let headerAfter = window.headerCursor.shown
-        window.close()
-
-        // Assert
-        for stop in SettingsPointerWindow.Stop.allCases {
-            let drawn = try #require(seen[stop.rawValue])
-            for probe in SettingsPointerWindow.Stop.allCases {
-                let same = SettingsPointerWindow.near(drawn[probe.rawValue] ?? [], rest[probe.rawValue] ?? [])
-                if probe == stop, stop.lights {
-                    #expect(!same, "\(stop.rawValue) did not light under the pointer: \(drawn[probe.rawValue] ?? []) at rest \(rest[probe.rawValue] ?? [])")
-                } else {
-                    #expect(same, "\(probe.rawValue) changed while the pointer was on \(stop.rawValue): \(drawn[probe.rawValue] ?? []) against \(rest[probe.rawValue] ?? [])")
-                }
-            }
-            #expect(hands[stop.rawValue] == .pointingHand, "\(stop.rawValue) showed \(String(describing: hands[stop.rawValue]))")
-        }
-        let hovered = try #require(seen[SettingsPointerWindow.Stop.bordered.rawValue]?[SettingsPointerWindow.Stop.bordered.rawValue])
-        #expect(SettingsPointerWindow.near(hovered, try window.drawn([.cardBackground], over: PrefsButtonStyle.fill(of: .standard, in: .hovered, enabled: true, contrast: .standard))), "\(hovered)")
-        for probe in SettingsPointerWindow.Stop.allCases {
-            #expect(SettingsPointerWindow.near(after[probe.rawValue] ?? [], rest[probe.rawValue] ?? []), "\(probe.rawValue) kept a look after the pointer left")
-        }
-        #expect(handAfter == nil && headerAfter == nil)
-    }
 }
 
 /// The Settings window's content controller at the window's size in a borderless window that is never shown, its

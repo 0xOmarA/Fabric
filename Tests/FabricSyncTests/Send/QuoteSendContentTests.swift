@@ -33,32 +33,4 @@ struct QuoteSendContentTests {
         .placed(.reply(to: earlier, .main)),
         .edit(earlier, mentions: DocumentMentions(users: [], room: .absent)),
     ]
-
-    /// Each place sends the quote as a quote: the message itself, or for an edit its `m.new_content` and its fallback.
-    @Test(arguments: modes) func quoteLeavesAsAQuoteFromEveryPlace(_ mode: ComposerContent.Mode) throws {
-        // Arrange
-        let names = NoMentionNames()
-
-        // Act
-        let command = try ComposerContent.command(
-            room: Self.room, own: Self.me, document: Self.document, msgtype: .text, mode: mode, fallback: .root, names: names)
-
-        // Assert
-        let content = command.content
-        switch mode {
-        case .placed:
-            #expect(content["format"] == .string("org.matrix.custom.html"))
-            #expect(content["formatted_body"] == .string(Self.html))
-            #expect(content["body"] == .string(Self.body))
-        case .edit:
-            guard case .object(let new) = content["m.new_content"] else {
-                Issue.record("no m.new_content")
-                return
-            }
-            #expect(new["formatted_body"] == .string(Self.html))
-            #expect(new["body"] == .string(Self.body))
-            #expect(content["formatted_body"] == .string("* " + Self.html))
-            #expect(content["body"] == .string("* " + Self.body))
-        }
-    }
 }

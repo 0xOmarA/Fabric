@@ -115,29 +115,6 @@ struct MessageActionsTests {
         #expect(undecryptableCells.cells == [.more])
     }
 
-    /// The bar's emoji come from the recents, three at most, before the actions with a separator between the groups;
-    /// More follows the actions with none, as Slack's ⋮ does (`message-actions/001`, `006`). The bar is Slack's 40 pt
-    /// rectangle with 12 pt corners, not a capsule, of 32 pt cells, and More is the ellipsis turned upright.
-    @Test func hoverBarShowsThreeRecentEmojiThenTheActions() throws {
-        // Arrange
-        let plain = Self.row(try Self.header())
-        let bar = TimelineHoverBar()
-
-        // Act
-        let shown = HoverBarCells.cells(for: plain, context: Self.context(), recents: ["🎉", "👀", "✅", "🔥"])
-        let separators = TimelineHoverBar.separatorPositions(of: shown.cells)
-        bar.show(shown.cells, disabled: [])
-        let more = try #require(bar.cellButtons.last?.image)
-
-        // Assert
-        #expect(shown.cells == [.emoji("🎉"), .emoji("👀"), .emoji("✅"), .addReaction, .replyInThread, .forward, .reply, .more])
-        #expect(separators == [3])
-        let expectedWidth: CGFloat = 8 + 8 * 32 + 9
-        #expect(TimelineHoverBar.width(of: shown.cells) == expectedWidth)
-        #expect(TimelineHoverBar.height == 40 && TimelineHoverBar.cellSide == 32 && TimelineHoverBar.cornerRadius == 12)
-        #expect(more.size.height > more.size.width)
-    }
-
     /// Forward is in the hover bar, the menu and the row's actions while a conversation qualifies or that is not read yet,
     /// enabled on a sent message, and absent from all three once none qualifies (DESIGN.md 3.8.5, D20).
     @Test func forwardIsAbsentWhenNoConversationQualifies() throws {

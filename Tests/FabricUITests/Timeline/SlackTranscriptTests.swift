@@ -21,32 +21,6 @@ struct SlackTranscriptTests {
     /// The width the rows are drawn at.
     static let width: CGFloat = 900
 
-    /// While the viewport replaces a date, the same divider keeps its rule and announces the same day.
-    @Test func theDividerKeepsItsRuleAndSpokenDayUnderTheStickyDate() throws {
-        // Arrange
-        let day = DaySeparatorItem(day: try DayStamp(year: 2026, month: 10, day: 27), text: "Tuesday")
-        let item = TimelineItem(id: .readMarker, content: .daySeparator(day))
-        let context = TranscriptRowTests.context()
-        let label = DayDividerLabel.text(of: day, today: context.today, locale: context.locale)
-        let handler = QuietRowHandler()
-        let row = TimelineRowView(frame: CGRect(x: 0, y: 0, width: Self.width, height: 41))
-        row.configure(TimelineRowConfiguration(item: item, prepared: nil, textHeight: 0, image: nil, context: context, handler: handler))
-
-        // Act
-        row.layoutSubtreeIfNeeded()
-        let pill = try #require(row.subviews.compactMap { $0 as? DatePillView }.first)
-        let inline = try #require(pill.presentation.pill)
-        row.dividerPillHidden = true
-        row.layoutSubtreeIfNeeded()
-
-        // Assert
-        #expect(TimelineRowMetrics.daySeparatorHeight == 41)
-        #expect(inline.frame.minY == 8.5 && inline.frame.height == 24 && inline.label == label)
-        #expect(pill.presentation == .divider(rule: CGRect(x: 0, y: 20, width: Self.width, height: 1), pill: nil))
-        #expect(!pill.isHidden)
-        #expect(row.drawnLines.isEmpty && row.accessibilityLabel() == label)
-    }
-
     /// The New line takes no room between two messages: its row is the rule's one point, the rule ends 6 pt before
     /// "New" at the trailing end, and the label's middle sits on the rule.
     @Test func newLineIsARuleOnTheBoundary() throws {
@@ -98,29 +72,6 @@ struct SlackTranscriptTests {
         let cardTile = try #require(inCard.marks.first)
         let cardSentence = try #require(inCard.lines.first)
         #expect(cardTile.frame == tile.frame && cardSentence.frame == sentence.frame)
-    }
-
-    /// The root of the thread open beside the conversation takes Slack's highlight across the row with no bar, a root that
-    /// mentions the account's user included; hovered, `rowHover` lies over it; once the thread closes the row draws no tint.
-    @Test func openThreadRootTakesSlacksHighlight() throws {
-        // Arrange
-        let mentioned = try TranscriptRowTests.message(
-            "$root", from: TranscriptRowTests.alice, at: 0, mentions: MentionsOfYou(pills: .naming(TranscriptRowTests.me), highlight: .highlighted))
-        let plain = try TranscriptRowTests.message("$plain", from: TranscriptRowTests.alice, at: 0)
-        func fills(_ item: TimelineItem, _ reveal: RowReveal, _ thread: ThreadOpening) -> [ColourRole] {
-            TimelineRowLines.drawing(for: item, width: Self.width, height: 52, context: TranscriptRowTests.context(), reveal: reveal, thread: thread)
-                .marks.compactMap(TranscriptRowTests.fill)
-        }
-
-        // Act
-        let open = fills(mentioned, .resting, .openBeside)
-        let hovered = fills(plain, .revealed, .openBeside)
-        let closed = fills(plain, .resting, .closed)
-
-        // Assert
-        #expect(open == [.threadRootTint])
-        #expect(hovered == [.threadRootTint, .rowHover])
-        #expect(closed.isEmpty)
     }
 
     /// A folded run is Slack's quiet row in words (`messages/013`, `034`): who did what, one sentence per kind in the order

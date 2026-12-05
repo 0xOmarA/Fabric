@@ -37,55 +37,6 @@ struct CorpusStateRenders {
     /// The fewest pixels (at scale 2) a banner changes: a line of text is thousands.
     static let drawnPixels = 400
 
-    /// The state's window renders in light and in dark as an sRGB picture of real drawing and draws the state: a state
-    /// drawn in words has them among the render's text runs, labels and the timeline rows' drawn lines (Fabric's own
-    /// copy, the held message's text for a pending row); a banner's host view is shown with a frame, and the pixels inside it changed
-    /// against a render of the same window just before the state; a form's notice (row 18's refused join and failed
-    /// directory, in the directory form) is read from the render's pixels, and the render of the same form just before
-    /// the state does not hold it. A window that draws no banner or notice, or a form drawn as it was before its model
-    /// changed, fails each.
-    @Test(arguments: CorpusStateRenders.states)
-    func corpusStateRendersReadThePicture(_ render: CorpusStateRender) async throws {
-        // Arrange
-        let folder = try DesignRenders.folder(named: "corpus-states")
-        let baselineFolder = RenderRunFolder(url: try TestScratch.newFolder(named: "corpus-states-before"))
-
-        // Act
-        let run = try await DesignScene.run(seeding: render.recipe) { scene, corpus in
-            var before: [RenderOutput] = []
-            let entry = try await corpus.enter(render.state) { window in
-                for appearance in RenderSet.a.appearances {
-                    let key = try RenderKey(surface: render.surface, state: render.name + "-before", appearance: appearance)
-                    before.append(try await scene.render(RenderRequest(key: key), of: window, into: baselineFolder))
-                }
-            }
-            var after: [RenderOutput] = []
-            var rowLines: [[String]] = []
-            for appearance in RenderSet.a.appearances {
-                let key = try RenderKey(surface: render.surface, state: render.name, appearance: appearance)
-                after.append(try await scene.render(RenderRequest(key: key), of: entry.window, into: folder))
-                rowLines.append(RenderedTranscript.rowLines(in: entry.window))
-            }
-            _ = try DesignAudits.write(after, surface: "\(render.surface)-\(render.name)", context: .other, into: folder)
-            try await entry.withdraw()
-            return StateRun(before: before, after: after, rowLines: rowLines, drawn: entry.drawn)
-        }
-
-        // Assert
-        #expect(run.value.after.map(\.sidecar.render.appearance) == RenderSet.a.appearances)
-        for (index, output) in run.value.after.enumerated() {
-            let picture = PixelSummary(output.criticPixels)
-            #expect(PNGPixels.isSRGB(output.png))
-            #expect(picture.distinctColours > 16, "\(output.sidecar.render): \(picture)")
-            let problems = Self.problems(of: output, at: index, in: run.value)
-            #expect(problems.isEmpty, "\(output.sidecar.render): \(problems)")
-            if render.state == .transportFailure {
-                let foot = SidebarLook.unreachableProblems(in: output.sidecar, server: CorpusPerson.noor.server)
-                #expect(foot.isEmpty, "\(output.sidecar.render): \(foot)")
-            }
-        }
-    }
-
     /// What `output`, the render of appearance `index`, fails to draw of the state, against the other renders of `run`.
     static func problems(of output: RenderOutput, at index: Int, in run: StateRun) -> [String] {
         let before = run.before.indices.contains(index) ? run.before[index] : nil

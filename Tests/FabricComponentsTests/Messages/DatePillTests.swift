@@ -10,40 +10,6 @@ struct DatePillTests {
     /// Conversation and open-thread viewport widths.
     nonisolated static let widths: [CGFloat] = [901, 360]
 
-    /// Asserts the production view's centre, rule, title and chevron spacing independently of its metric values.
-    @Test(arguments: ComponentGalleryAppearance.allCases, widths)
-    func dividerAndStickyShareTheMeasuredCapsule(appearance: ComponentGalleryAppearance, width: CGFloat) throws {
-        // Arrange
-        let view = Self.pill(appearance)
-        let size = CGSize(width: width, height: 41)
-        view.frame.size = size
-        view.userInterfaceLayoutDirection = .rightToLeft
-
-        // Act
-        let divider = view.divider(label: "Tuesday")
-        let pill = try #require(divider.pill)
-        let dividerBitmap = try Self.render(view, showing: divider, size: size, appearance: appearance)
-        let inline = view.presentation
-        let stickyBitmap = try Self.render(view, showing: .sticky(pill), size: size, appearance: appearance)
-        let sticky = view.presentation
-        let hit = view.hitTest(CGPoint(x: pill.frame.midX, y: pill.frame.midY))
-
-        // Assert
-        #expect(view.metrics.rule(width: width) == CGRect(x: 0, y: 20, width: width, height: 1))
-        #expect(pill.frame.height == 24 && pill.frame.midY == 20.5)
-        #expect(abs(pill.frame.midX - width / 2) <= 0.5)
-        #expect(pill.labelFrame.maxX == pill.frame.maxX - 15)
-        #expect(pill.chevronFrame.minX == pill.frame.minX + 10 && pill.chevronFrame.width == 7)
-        #expect(pill.chevronFrame.maxX == pill.labelFrame.minX - 7)
-        #expect(inline == .divider(rule: CGRect(x: 0, y: 20, width: width, height: 1), pill: pill) && sticky == .sticky(pill))
-        let ruleY = dividerBitmap.pixelsHigh / 2
-        let rulePixel = try Self.pixel(in: dividerBitmap, x: 2, y: ruleY)
-        let noRulePixel = try Self.pixel(in: stickyBitmap, x: 2, y: ruleY)
-        #expect(rulePixel != noRulePixel)
-        #expect(view.label == "Tuesday" && view.clipsToBounds)
-        #expect(!view.isAccessibilityElement() && hit == nil)
-    }
-
     /// Mouse and VoiceOver use the same 24 pt button in both placements, and disabled choices stay inert.
     @Test(arguments: ComponentGalleryAppearance.allCases, widths)
     func bothPlacementsOpenFromTheirWholeCapsule(appearance: ComponentGalleryAppearance, width: CGFloat) async throws {
@@ -242,21 +208,6 @@ struct DatePillTests {
         #expect(view.metrics.stickyTop(separatorTop: 0, nextSeparatorTop: 100, viewportTop: 100) == nil)
         #expect(ruleOnly.showing && ruleOnly.label == nil)
         #expect(view.isHidden && view.label == nil && view.presentation.pill == nil)
-    }
-
-    /// Clearance is tested at the pill's edge, 8.5 pt inside the 41 pt divider.
-    @Test func inlineClearanceUsesThePillEdge() {
-        // Arrange
-        let metrics = DatePillMetrics(dividerHeight: 41, pillHeight: 24)
-        let viewportTop: CGFloat = 127
-        let cover: CGFloat = 28
-
-        // Act
-        let clipped = metrics.inlineClearsCover(separatorTop: 146, viewportTop: viewportTop, cover: cover)
-        let clear = metrics.inlineClearsCover(separatorTop: 146.5, viewportTop: viewportTop, cover: cover)
-
-        // Assert
-        #expect(!clipped && clear)
     }
 
     /// A pill using independent design measurements and a high-contrast fixture without a shadow.

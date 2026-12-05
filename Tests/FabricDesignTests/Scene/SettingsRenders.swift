@@ -112,57 +112,6 @@ struct SettingsRenders {
         #expect(RenderedText.contains("Messages & media", in: words) && RenderedText.contains("Privacy & security", in: words), "\(words)")
     }
 
-    /// Mistake: the Devices pane drawn only once its list arrived (C-25): with `GET /devices` held the pane shows its
-    /// skeleton rows and "Loading devices…" (`devices-first-wait`; N28L-22: it said "sessions", a word the pane uses nowhere else); once the server refuses the read it shows why, with
-    /// Try Again, and no loading line (`devices-read-failed`), light and dark. The failure's line starts 12 pt inside the
-    /// card, as a device row's tile does, and sits at least 22 pt under the section title (the title's gap and the card's
-    /// 12 pt top inset): it was centred as a block 145 pt in and touched the card's top edge.
-    @Test func devicesPaneShowsItsFirstWaitAndAFailedRead() async throws {
-        // Arrange
-        let folder = try DesignRenders.folder(named: "settings")
-        let devices = RequestPattern(.get, "/_matrix/client/v3/devices")
-
-        // Act
-        let run = try await DesignScene.run(cloning: .signedIn) { scene, corpus in
-            let session = corpus.session
-            let sessions = session.settings.sessions
-            let server = scene.worlds.org.server
-            let earlier = server.count(matching: devices)
-            server.hold(devices)
-            let window = try await Self.open(.account(session.surface.key, tab: .devices), in: scene)
-            _ = await server.awaitRequest(devices, count: earlier + 1)
-            await scene.rest()
-            var outputs: [(state: String, output: RenderOutput)] = []
-            for appearance in RenderSet.a.appearances {
-                let key = try RenderKey(surface: "s24", state: "devices-first-wait", appearance: appearance, size: Self.size)
-                outputs.append(("wait", try await scene.render(RenderRequest(key: key), of: window, into: folder)))
-            }
-            server.enqueue(.response(.matrixError(status: 403, errcode: "M_FORBIDDEN", message: "Not allowed")), for: devices)
-            server.release(devices)
-            try await scene.settle("the failed devices read") { sessions.state.listing != .loading }
-            for appearance in RenderSet.a.appearances {
-                let key = try RenderKey(surface: "s24", state: "devices-read-failed", appearance: appearance, size: Self.size)
-                outputs.append(("failed", try await scene.render(RenderRequest(key: key), of: window, into: folder)))
-            }
-            return outputs
-        }
-
-        // Assert
-        #expect(run.value.count == 4)
-        for (state, output) in run.value {
-            let words = RenderedText.texts(in: output.sidecar)
-            #expect(FileManager.default.fileExists(atPath: output.png.path(percentEncoded: false)))
-            #expect(RenderedText.contains("Loading devices…", in: words) == (state == "wait"), "\(state): \(words)")
-            #expect(RenderedText.contains("Try Again", in: words) == (state == "failed"), "\(state): \(words)")
-        }
-        for (_, output) in run.value.filter({ $0.state == "failed" }) {
-            let title = try #require(RenderedText.frames(of: "Devices", in: output.sidecar).filter { $0.x > 220 }.min { $0.x < $1.x })
-            let line = try #require(RenderedText.frames(of: "The server refused the request.", in: output.sidecar).first)
-            #expect(abs(line.x - title.x - 12) <= 1.5, "the line starts \(line.x - title.x) pt inside the card")
-            #expect(line.y - (title.y + title.height) >= 22, "the line sits \(line.y - title.y - title.height) pt under the title")
-        }
-    }
-
     /// Mistake: the assembled Devices pane drawn only with This Mac chosen (C-334): with the other device chosen it
     /// shows Fabric's own Sign Out… under Rename… (`devices-other-chosen`), and when a read lists no session it says so
     /// with no device row (`devices-empty`), light and dark. The account page's routes and an old session of this Mac

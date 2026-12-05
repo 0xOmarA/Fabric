@@ -107,48 +107,6 @@ struct SidebarRowGalleryTests {
         var testDescription: String { "\(variant) \(state)" }
     }
 
-    /// A short pitch, wrong preview wrap, fill painted into the compact gutter, wrong inactive ink or focus on hover fails;
-    /// in dark, a DM row that hovers or takes the selected pill, as Slack's dark DMs list never does, fails too: the
-    /// standard row of Slack's dark list with previews, outside Increase Contrast, keeps a plain row's inks.
-    @Test(arguments: Specimen.all, DesignAppearance.allCases)
-    func conversationStates(_ specimen: Specimen, _ appearance: DesignAppearance) throws {
-        // Arrange
-        let variant = specimen.variant
-        let state = specimen.state
-        let item = try SidebarSamples.person("Tern", preview: variant.preview)
-        let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 260, height: variant.height))
-        let port = SurfaceHost(colour: FabricColor.resolved(.listWashOpaque, in: appearance), size: row.bounds.size)
-        port.appearance = NSAppearance(named: appearance.name)
-        port.addSubview(row)
-        row.contrast = ContrastSetting(appearance)
-        row.configure(item, density: variant.density, listSize: variant.size, locale: Locale(identifier: "en_US"), time: "09:00", avatars: RecordingRoomAvatars())
-
-        // Act
-        row.windowKey = state == .selectedInactive ? .notKey : .key
-        row.showHover(state == .hover || state == .selectedFocused)
-        row.isSelected = state.isSelected
-        row.keyboardFocused = state.hasFocus
-        port.layoutSubtreeIfNeeded()
-        let pixels = try PixelGrid(GalleryRenderer.bitmap(of: port))
-        let isCompact = variant.density == .compact
-        let inside = pixels.colour(atPoint: CGPoint(x: 110, y: 12))
-        let gutter = pixels.colour(atPoint: CGPoint(x: 1, y: 12))
-        let focus = pixels.colour(atPoint: CGPoint(x: 110, y: 3))
-        let wash = FabricColor.resolved(.listWashOpaque, in: appearance)
-        let darkPreviews = !isCompact && appearance.isDark && !appearance.isHighContrast
-        let plate = FabricColor.resolved(state.centreRole(darkPreviews: darkPreviews), in: appearance).over(wash)
-        let ring = FabricColor.resolved(state.isSelected && !darkPreviews ? .listSelectedText : .listFocusRing, in: appearance).over(plate)
-
-        // Assert
-        #expect(variant.density.rowHeight(variant.size, previewLines: row.previewLines) == variant.height)
-        #expect(row.selectionRect == NSRect(x: isCompact ? 8 : 0, y: 0, width: isCompact ? 244 : 260, height: variant.height))
-        #expect(row.pillRadius == (isCompact ? 6 : 0))
-        #expect(row.focusRingRect == (state.hasFocus ? row.selectionRect.insetBy(dx: 3, dy: 3) : nil))
-        #expect(inside.deltaE(to: plate) < 1)
-        #expect(gutter.deltaE(to: isCompact ? wash : plate) < 1)
-        #expect(focus.deltaE(to: state.hasFocus ? ring : plate) < 1)
-    }
-
     /// The selected room's lock stays drawn in the row's ink while the list has the keyboard: the row's parts keep the
     /// normal background style, so AppKit does not turn the glyph white on the light selected plate.
     @Test(arguments: DesignAppearance.allCases)

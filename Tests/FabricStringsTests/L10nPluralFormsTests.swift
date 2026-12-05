@@ -22,6 +22,7 @@ struct L10nPluralFormsTests {
         .mediaViewerPosition,  // "3 of 12": a picture's place among the pictures
         .mediaViewerZoomed,  // "zoomed to 200 percent": percent reads the same for every number
         .pollEditorChoice,  // "Choice 1": a field's position, never a count
+        .draftsPageSelected,  // "Selected (3)": a count in brackets reads the same for every number
         .actionsMenuSeenBy,  // "Seen by 2"
         .actionsMenuSeenByShowAll,  // "Show All 21": shown only past twenty, never singular
         .seenByNewSince,  // "1 more since you opened this": "more" reads the same for every count

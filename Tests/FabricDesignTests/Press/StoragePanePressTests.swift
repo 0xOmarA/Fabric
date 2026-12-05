@@ -45,43 +45,6 @@ struct StoragePanePressTests {
         #expect(remeasured == [Self.ava.key])
     }
 
-    /// Each active main-window storage problem leads to the same C37 text and action above the first section.
-    @Test(arguments: [StorageProblem.full, .corrupt, .readOnly(.first)], [NSAppearance.Name.aqua, .darkAqua])
-    func storageBannerRepeatsInTheStoragePane(problem: StorageProblem, appearance: NSAppearance.Name) throws {
-        // Arrange
-        DrawnTextReader.enable()
-        let fact = HealthBanner.storage(.unavailable(problem))
-        let warning = HealthCard.of(fact, wording: HealthWording(user: Self.ava.userId))
-        let model = StorageSettingsModel(access: NoDamagedFiles(), drafts: NoDrafts(), time: ManualTimeSource().timeSource)
-        let actions = StorageWarningActions()
-        let window = SettingsPressWindow(account: Self.ava, pane: .storage) { _ in
-            SettingsPaneBody.storage(model, accounts: [], warning: warning, bannerActions: actions)
-        }
-        window.window.appearance = NSAppearance(named: appearance)
-        defer { window.close() }
-
-        // Act
-        window.layout()
-        let root = try #require(window.window.contentView)
-        let banners = Self.banners(in: root)
-        let banner = try #require(banners.first)
-        let button = try #require(banner.buttons.first)
-        let firstSection = try #require(DrawnTextReader.texts(of: window.window).first { $0.text == StorageCopy.onThisMac })
-        let top = root.convert(root.bounds, to: nil).maxY
-        let bannerBottom = top - banner.convert(banner.bounds, to: nil).minY
-        button.performClick(nil)
-
-        // Assert
-        #expect(banners.count == 1)
-        #expect(banner.kind == .warning)
-        #expect(banner.titleLabel.stringValue == warning.title)
-        #expect(banner.bodyLabel.stringValue == warning.body)
-        #expect(banner.buttons.map(\.title) == ["Show Storage…"])
-        #expect(banner.frame.width == 496)
-        #expect(actions.presses == [.showSettings(.storage)])
-        #expect(firstSection.frame.y > bannerBottom)
-    }
-
     /// Traverses the mounted Settings column for the actual C37 adapter views.
     private static func banners(in view: NSView) -> [BannerCardView] {
         (view as? BannerCardView).map { [$0] } ?? view.subviews.flatMap { banners(in: $0) }

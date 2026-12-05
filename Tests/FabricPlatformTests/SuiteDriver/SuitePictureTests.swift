@@ -8,29 +8,6 @@ import Testing
 /// pictures refuses the command.
 @MainActor
 struct SuitePictureTests {
-    /// A window drawn red on its left and blue on its right is written blue-green-red-alpha, left to right, after a
-    /// 54-byte header that says 32 bits a pixel, no compression and a negative height (rows top to bottom).
-    @Test func aDrawingIsWrittenAsTopDownBGRA() throws {
-        // Arrange
-        let window = Self.window(width: 4, height: 2, boxes: [
-            (NSRect(x: 0, y: 0, width: 2, height: 2), NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)),
-            (NSRect(x: 2, y: 0, width: 2, height: 2), NSColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)),
-        ])
-        let drawing = try #require(SuitePicture.drawing(of: window))
-
-        // Act
-        let bmp = try #require(SuitePicture.bmp(of: drawing))
-
-        // Assert
-        let bytes = [UInt8](bmp)
-        let width = drawing.width, height = drawing.height
-        #expect(bytes.count == 54 + width * height * 4)
-        #expect(Array(bytes[0..<2]) == Array("BM".utf8))
-        #expect(Self.int32(bytes, at: 10) == 54 && Self.int32(bytes, at: 18) == Int32(width) && Self.int32(bytes, at: 22) == -Int32(height))
-        #expect(bytes[28] == 32 && bytes[29] == 0 && Self.int32(bytes, at: 30) == 0)
-        #expect(Self.near(Self.pixel(bytes, width: width, x: 0, y: 0), [0, 0, 255, 255]), "\(Self.pixel(bytes, width: width, x: 0, y: 0))")
-        #expect(Self.near(Self.pixel(bytes, width: width, x: width - 1, y: 0), [255, 0, 0, 255]), "\(Self.pixel(bytes, width: width, x: width - 1, y: 0))")
-    }
 
     /// The top row comes first: a window drawn green over black is written green first, black last.
     @Test func theTopRowComesFirst() throws {

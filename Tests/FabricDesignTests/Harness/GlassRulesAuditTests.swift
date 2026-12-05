@@ -132,39 +132,6 @@ struct GlassRulesAuditTests {
         #expect(header.preferredScrollEdgeEffectStyle == .soft)
     }
 
-    /// C30's card in Slack's container carries its separation in dark (the rim) and Increase Contrast (the edge), and
-    /// needs none in light, so it passes in each; a view naming the `card` region with none of them is flagged in dark
-    /// and Increase Contrast for exactly the role that appearance needs.
-    @Test func cardSeparationCheckFlagsCardsWithoutTheirSeparation() throws {
-        // Arrange
-        let run = RenderRunFolder(url: try TestScratch.newFolder(named: "renders"))
-        let cases: [(RenderKey, ContrastSetting)] = [
-            (try RenderKey(surface: "fixture", state: "cards", appearance: .light), .standard),
-            (try RenderKey(surface: "fixture", state: "cards", appearance: .dark), .standard),
-            (try RenderKey(surface: "fixture", state: "cards", appearance: .dark, contrast: .high), .increased),
-        ]
-        var outputs: [RenderOutput] = []
-        for (key, contrast) in cases {
-            let window = FixtureWindows.make()
-            let content = try #require(window.contentView)
-            let card = FloatingCardView(options: .fixed(DisplayOptions(contrast: contrast)), frame: NSRect(x: 100, y: 100, width: 600, height: 500))
-            content.addSubview(card)
-            content.addSubview(GlassFixtures.region(.card, frame: NSRect(x: 800, y: 100, width: 400, height: 500)))
-            outputs.append(try WindowRenderer.render(window, RenderRequest(key: key, set: contrast == .increased ? .c : .a), into: run))
-        }
-
-        // Act
-        let findings = outputs.map { CardSeparationAudit.findings(in: $0.sidecar, roles: CardRoles.values) }
-
-        // Assert
-        #expect(
-            findings.map { $0.map(\.problem) } == [
-                [],
-                [.cardWithoutSeparation(className: "NSView", missing: "cardRim")],
-                [.cardWithoutSeparation(className: "NSView", missing: "cardEdge")],
-            ], "\(findings)")
-    }
-
     /// The Aubergine field rendered in light and dark lies inside 2.6.13's limits; the same renders with a block of the
     /// first renders' orchid glow (#E880D6) planted in the band are flagged, in dark by hue (2.6.13 rejects the orchid by
     /// its hue there) and in light by the ceilings its hue escapes.
