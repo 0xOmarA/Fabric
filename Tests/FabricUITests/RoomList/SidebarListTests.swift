@@ -38,12 +38,13 @@ struct SidebarListTests {
         RowUserTag(name: TagName(wireValue: "u.\(name)"), displayName: name, order: order)
     }
 
-    /// The section headers and room names of `rows`, top to bottom ("[Rooms]", "Design").
+    /// The section headers, room names and Add rows of `rows`, top to bottom ("[Rooms]", "Design", "+Rooms").
     static func outline(_ rows: [SidebarRow]) -> [String] {
         rows.map { row in
             switch row {
             case .header(let header): "[\(header.section.title)]"
             case .room(let item, _): RoomListText.title(item.title, locale: Locale(identifier: "en_US_POSIX"))
+            case .add(let section): "+\(section.title)"
             }
         }
     }
@@ -114,6 +115,35 @@ struct SidebarListTests {
 
         // Assert
         #expect(Self.outline(rows) == ["[Invitations]", "Invite", "[Rooms]", "Marked", "Muted", "Selected"])
+    }
+
+    /// With `adding` (the list's find field empty), the Rooms section ends in its Add row, as Slack's Channels end in Add
+    /// channels: after its last room, before the next section, and no other section has one; it goes while Rooms is
+    /// collapsed or a filter is on, and with Rooms itself when no room is in it; without `adding` there is none.
+    @Test func roomsEndInTheirAddRow() throws {
+        // Arrange
+        let items = [
+            try Self.item("Plain"), try Self.item("Design"), try Self.item("Unread", badge: .notify(.exact(1))), try Self.item("Bob", direct: true),
+            try Self.item("Fav", section: .favourites), try Self.item("Quiet", section: .lowPriority),
+        ]
+        let noRooms = [try Self.item("Bob", direct: true)]
+
+        // Act
+        let rows = SidebarLayout.rows(of: items, collapsed: [], selected: nil, filter: SidebarFilter(), adding: true)
+        let collapsed = SidebarLayout.rows(of: items, collapsed: [.rooms], selected: nil, filter: SidebarFilter(), adding: true)
+        let unread = SidebarLayout.rows(of: items, collapsed: [], selected: nil, filter: SidebarFilter(unread: true), adding: true)
+        let direct = SidebarLayout.rows(of: noRooms, collapsed: [], selected: nil, filter: SidebarFilter(), adding: true)
+        let finding = SidebarLayout.rows(of: items, collapsed: [], selected: nil, filter: SidebarFilter())
+
+        // Assert
+        #expect(
+            Self.outline(rows) == [
+                "[Favourites]", "Fav", "[Rooms]", "Design", "Plain", "Unread", "+Rooms", "[Direct messages]", "Bob", "[Low priority]", "Quiet",
+            ])
+        #expect(Self.outline(collapsed) == ["[Favourites]", "Fav", "[Rooms]", "Unread", "[Direct messages]", "Bob", "[Low priority]", "Quiet"])
+        #expect(Self.outline(unread) == ["[Rooms]", "Unread"])
+        #expect(Self.outline(direct) == ["[Direct messages]", "Bob"])
+        #expect(!finding.contains(.add(.rooms)))
     }
 
     /// Rooms tagged `u.work` with orders 0.7, 0 and 0.2 and unordered ones, in the room list's order (DC's sections

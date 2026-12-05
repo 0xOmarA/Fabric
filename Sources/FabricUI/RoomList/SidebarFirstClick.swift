@@ -79,6 +79,28 @@ extension SidebarSectionHeaderView {
     }
 }
 
+extension SidebarAddRowView {
+    /// The row itself under any point of it: its tile and words are decoration.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        super.hitTest(point) == nil ? nil : self
+    }
+
+    /// The first click on an inactive window opens the row's menu.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+
+    /// A click while the window is not the key window opens the row's menu, as the table's click does; otherwise the
+    /// table handles it.
+    override package func mouseDown(with event: NSEvent) {
+        guard SidebarFirstClick.takes(event, in: self) else {
+            super.mouseDown(with: event)
+            return
+        }
+        _ = onPress()
+    }
+}
+
 extension RailTileButton {
     /// The tile itself under any point of it: its avatar and letter are drawn, not clicked.
     override package func hitTest(_ point: NSPoint) -> NSView? {

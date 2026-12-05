@@ -3,9 +3,9 @@ package import AppKit
 /// The frame's glyphs that SF Symbols has no match for, drawn as vectors to Slack's measurements (DESIGN.md 2.8): the
 /// header's padlock and headphones, the tab row's Messages bubble and push-pin, the rail's Home and DMs, the sidebar's
 /// section icons and section buttons, the list header's gear and compose glyph, the sidebar's find field glyph, the
-/// menu card's check and submenu arrow, the header's ringing bell, and a room's hash. Each is a template image exactly
-/// its ink's size, with no padding, so a view that centres it centres the ink, and it takes its colour from the view's
-/// tint as a symbol does.
+/// Add rooms row's +, the menu card's check and submenu arrow, the header's ringing bell, and a room's hash. Each is a
+/// template image exactly its ink's size, with no padding, so a view that centres it centres the ink, and it takes its
+/// colour from the view's tint as a symbol does.
 ///
 /// The numbers are points measured on Slack's 2x captures (shell/002, shell/063, channel-header/001, /009 and /011),
 /// y growing down from the ink's top edge. The section icons and buttons are measured on Slack's own 20-unit icons
@@ -50,6 +50,8 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
     case starSection
     /// A section heading's +: two strokes crossing, with round ends.
     case plus
+    /// The sidebar's Add rooms tile's +: a smaller cross of the same strokes.
+    case addPlus
     /// A section heading's More actions: three dots in a column.
     case verticalEllipsis
     /// A menu card's check before its chosen option: a short arm down to a corner and a long one up to the trailing
@@ -85,6 +87,7 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
         case .directMessagesSection: Self.directMessagesSectionSize
         case .starSection: Self.starSectionSize
         case .plus: Self.plusSize
+        case .addPlus: Self.addPlusSize
         case .verticalEllipsis: Self.verticalEllipsisSize
         case .menuCheck: Self.menuCheckSize
         case .gear: Self.gearSize
@@ -168,6 +171,7 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
         case .directMessagesSection: Self.drawDirectMessagesSection(context)
         case .starSection: Self.drawStarSection(context)
         case .plus: Self.drawPlus(context)
+        case .addPlus: Self.drawAddPlus(context)
         case .verticalEllipsis: Self.drawVerticalEllipsis(context)
         case .menuCheck: Self.drawMenuCheck(context)
         case .gear: Self.drawGear(context)

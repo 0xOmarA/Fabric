@@ -853,6 +853,9 @@ RoomListRowView legacy
 RoomListTableView legacy
 RoomListViewController legacy
 SectionIconView part:SidebarSectionHeaderView
+SidebarAddAnchor part:SidebarAddRowView
+SidebarAddRowView kit:sidebar-add-row
+SidebarAddTile part:SidebarAddRowView
 SidebarSectionHeaderView legacy
 UnreadMentionsCapsuleButton legacy
 

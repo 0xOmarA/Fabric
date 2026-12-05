@@ -1663,6 +1663,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Tooltip and VoiceOver name of the More Actions button on a sidebar section's heading, which opens the section's menu.
     case sidebarSectionMoreActions
 
+    /// The row at the end of the sidebar's Rooms section, and its VoiceOver name: it opens a menu to create a room or browse public rooms, as Slack's Add channels ends its Channels.
+    case sidebarAddRooms
+
+    /// First item of the menu the sidebar's Add rooms row opens, which opens the New Group or Room form; worded as Slack's Create a new channel.
+    case sidebarAddRoomsCreate
+
+    /// Second item of the menu the sidebar's Add rooms row opens, which opens the public room directory; worded as Slack's Browse channels.
+    case sidebarAddRoomsBrowse
+
     /// Tooltip and VoiceOver name of the More Actions button over a hovered conversation in the DMs list, which opens the conversation's menu.
     case sidebarRowMoreActions
 
@@ -11164,6 +11173,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .sidebarSectionMoreActions:
             return L10nTemplate(segments: [
                 .literal("More Actions"),
+            ])
+        case .sidebarAddRooms:
+            return L10nTemplate(segments: [
+                .literal("Add rooms"),
+            ])
+        case .sidebarAddRoomsCreate:
+            return L10nTemplate(segments: [
+                .literal("Create a new group or room"),
+            ])
+        case .sidebarAddRoomsBrowse:
+            return L10nTemplate(segments: [
+                .literal("Browse public rooms"),
             ])
         case .sidebarRowMoreActions:
             return L10nTemplate(segments: [
@@ -26660,6 +26681,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func sidebarSectionMoreActions(resolver: L10nResolver = .main) -> String {
         resolver.render(.sidebarSectionMoreActions, arguments: [])
+    }
+
+    /// The row at the end of the sidebar's Rooms section, and its VoiceOver name: it opens a menu to create a room or browse public rooms, as Slack's Add channels ends its Channels.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarAddRooms(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarAddRooms, arguments: [])
+    }
+
+    /// First item of the menu the sidebar's Add rooms row opens, which opens the New Group or Room form; worded as Slack's Create a new channel.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarAddRoomsCreate(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarAddRoomsCreate, arguments: [])
+    }
+
+    /// Second item of the menu the sidebar's Add rooms row opens, which opens the public room directory; worded as Slack's Browse channels.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarAddRoomsBrowse(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarAddRoomsBrowse, arguments: [])
     }
 
     /// Tooltip and VoiceOver name of the More Actions button over a hovered conversation in the DMs list, which opens the conversation's menu.

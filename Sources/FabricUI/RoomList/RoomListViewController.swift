@@ -144,9 +144,14 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package private(set) var displayed: [RoomListItem] = []
     /// The rows the table shows: section headers and conversations.
     package private(set) var rows: [SidebarRow] = []
-    /// The section header that holds the keyboard cursor (C33: a header takes focus from Up and Down), if one does;
+    /// The row that holds the keyboard cursor in place of the selected row, if one does: a section header (C33: a header
+    /// takes focus from Up and Down) or the rooms section's Add row, on which Slack's arrows stop as on its Add channels;
     /// the selected row keeps its selection meanwhile.
-    package private(set) var focusedHeader: SidebarSectionID?
+    package private(set) var focusedMark: SidebarRowID?
+    /// The section header that holds the keyboard cursor, if one does.
+    package var focusedHeader: SidebarSectionID? {
+        if case .header(let section)? = focusedMark { section } else { nil }
+    }
     /// Local scope choices also work in a standalone sidebar without a window preferences store.
     private var rememberedDisclosures: [String: Set<String>] = [:]
     /// The account's relaunch storage supplied by the window.
@@ -281,7 +286,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         hover.elementKind = { row in
             switch row {
             case .header?: .header
-            case .room?: .row
+            case .room?, .add?: .row
             case nil: .none
             }
         }
@@ -624,11 +629,14 @@ package final class RoomListViewController: NSViewController, FrameClient {
         view.needsLayout = true
     }
 
-    /// The find field as the scope lays it out: Slack's "Find a DM…" in the DMs view, "Find a conversation…" elsewhere.
+    /// The find field as the scope lays it out: Slack's "Find a DM…" in the DMs view, "Find a conversation…" elsewhere,
+    /// which VoiceOver reads as the field's name.
     private func showFindScope() {
         let direct = scope == .directMessages
+        let words = direct ? L10n.listFindDirectMessage() : L10n.listFindConversation()
         findField.variant = direct ? .directMessages : .conversations
-        findField.placeholderString = direct ? L10n.listFindDirectMessage() : L10n.listFindConversation()
+        findField.placeholderString = words
+        findField.setVoiceOverLabel(words)
     }
 
     /// The field's text changed: the list shows the conversations whose names match, from its top.
@@ -656,9 +664,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return false
         }
         if case .header(let first) = rows[0] {
-            focus(first.section)
+            focus(.header(first.section))
             table.scrollRowToVisible(0)
-            announceHeaderFocus(at: 0)
+            announceFocus(at: 0)
         }
         return true
     }
@@ -789,6 +797,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// a row has the cursor or the section already is that way.
     package func disclose(_ disclosure: SectionDisclosure) -> Bool {
         guard canDisclose(disclosure), let section = sectionUnderCursor else { return false }
+        // The Add row folds away with its section's rooms: the cursor goes up to the section's header.
+        if case .add? = focusedMark {
+            focus(.header(section))
+        }
         toggle(section)
         return true
     }
@@ -799,20 +811,18 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return collapsed.contains(section) == (disclosure == .expand)
     }
 
-    /// The current section follows either the header cursor or the selected conversation.
+    /// The current section follows the header or Add row under the cursor, or else the selected conversation.
     private var sectionUnderCursor: SidebarSectionID? {
         let index = cursorIndex
         guard scope != .directMessages, rows.indices.contains(index) else { return nil }
-        switch rows[index] {
-        case .header(let header): return header.section
-        case .room(_, let owner): return owner
-        }
+        return rows[index].section
     }
 
-    /// Up or Down in the list: moves the keyboard cursor to the row or section header above or below it (C33), so a
-    /// collapsed section's header stays reachable whatever rows it lists. A header takes the cursor and leaves the
-    /// selection; a row is selected, which opens it as a keyboard selection does. With no cursor, Down starts at the
-    /// top and Up at the bottom. False in a list with no headers (the DMs view), where the table steps itself.
+    /// Up or Down in the list: moves the keyboard cursor to the row, section header or Add row above or below it (C33),
+    /// so a collapsed section's header stays reachable whatever rows it lists. A header or the Add row takes the cursor
+    /// and leaves the selection; a row is selected, which opens it as a keyboard selection does. With no cursor, Down
+    /// starts at the top and Up at the bottom. False in a list with no headers (the DMs view), where the table steps
+    /// itself.
     package func step(_ step: RowStep) -> Bool {
         guard rows.contains(where: { $0.item == nil }) else {
             return false
@@ -830,9 +840,13 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         switch rows[target] {
         case .header(let header):
-            focus(header.section)
+            focus(.header(header.section))
             table.scrollRowToVisible(target)
-            announceHeaderFocus(at: target)
+            announceFocus(at: target)
+        case .add(let section):
+            focus(.add(section))
+            table.scrollRowToVisible(target)
+            announceFocus(at: target)
         case .room:
             focus(nil)
             let reached = rows[target].id
@@ -846,8 +860,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return true
     }
 
-    /// Return in the list (3.4.10, ES 1.8.7): opens the conversation under the keyboard cursor, or collapses or
-    /// expands the section whose header has the cursor; false with no cursor.
+    /// Return in the list (3.4.10, ES 1.8.7): opens the conversation under the keyboard cursor, collapses or expands the
+    /// section whose header has the cursor, or opens the Add row's menu; false with no cursor.
     package func openUnderCursor() -> Bool {
         let index = cursorIndex
         guard rows.indices.contains(index) else {
@@ -858,54 +872,64 @@ package final class RoomListViewController: NSViewController, FrameClient {
             toggle(header.section)
         case .room(let item, _):
             environment.open(item.id, .keyboard)
+        case .add(let section):
+            openAddMenu(section)
         }
         return true
     }
 
-    /// Tells VoiceOver the keyboard cursor reached the section header at table row `index`, so it reads the header's
-    /// name and state before Left or Right collapse or expand that section.
-    private func announceHeaderFocus(at index: Int) {
-        guard let view = table.rowView(atRow: index, makeIfNecessary: true) as? SidebarSectionHeaderView else {
+    /// Tells VoiceOver the keyboard cursor reached the section header or Add row at table row `index`, so it reads the
+    /// header's name and state before Left or Right collapse or expand that section, or the Add row's name.
+    private func announceFocus(at index: Int) {
+        let target: NSView? =
+            switch table.rowView(atRow: index, makeIfNecessary: true) {
+            case let view as SidebarSectionHeaderView: view.pressTarget
+            case let view as SidebarAddRowView: view.pressTarget
+            default: nil
+            }
+        guard let target else {
             return
         }
-        environment.poster.post(.focusedUIElementChanged, for: view.pressTarget)
+        environment.poster.post(.focusedUIElementChanged, for: target)
     }
 
-    /// The row the keyboard cursor is on: the focused header, otherwise the selected row (-1 for none).
+    /// The row the keyboard cursor is on: the focused header or Add row, otherwise the selected row (-1 for none).
     private var cursorIndex: Int {
-        if let focusedHeader, let index = rows.firstIndex(where: { $0.id == .header(focusedHeader) }) {
+        if let focusedMark, let index = rows.firstIndex(where: { $0.id == focusedMark }) {
             return index
         }
         return table.selectedRow
     }
 
-    /// Moves the keyboard cursor onto `section`'s header, or off every header, and redraws the headers it left and
-    /// reached.
-    private func focus(_ section: SidebarSectionID?) {
-        guard focusedHeader != section else {
+    /// Moves the keyboard cursor onto a section's header or Add row (`mark`), or off every one, and redraws the rows it
+    /// left and reached.
+    private func focus(_ mark: SidebarRowID?) {
+        guard focusedMark != mark else {
             return
         }
-        focusedHeader = section
+        focusedMark = mark
         showKeyboardFocus()
     }
 
-    /// Tells each loaded header and room row whether it holds the keyboard cursor (only while the table has keyboard
-    /// focus), which draws its focus ring.
+    /// Tells each loaded header, Add row and room row whether it holds the keyboard cursor (only while the table has
+    /// keyboard focus), which draws its focus ring.
     private func showKeyboardFocus() {
-        let shown = table.showsKeyboardRing ? focusedHeader : nil
+        let shown = table.showsKeyboardRing ? focusedMark : nil
         table.enumerateAvailableRowViews { view, index in
             if let view = view as? SidebarSectionHeaderView {
-                view.keyboardFocused = view.header.map { $0.section == shown } ?? false
+                view.keyboardFocused = view.header.map { .header($0.section) == shown } ?? false
+            } else if let view = view as? SidebarAddRowView {
+                view.keyboardFocused = view.section.map { .add($0) == shown } ?? false
             } else if let view = view as? RoomListRowView {
                 view.keyboardFocused = holdsKeyboardCursor(index)
             }
         }
     }
 
-    /// Whether the room row at `index` holds the list's keyboard cursor: the list has keyboard focus, no header has
-    /// the cursor, and the row is the selected one (C33, C34).
+    /// Whether the room row at `index` holds the list's keyboard cursor: the list has keyboard focus, no header or Add
+    /// row has the cursor, and the row is the selected one (C33, C34).
     private func holdsKeyboardCursor(_ index: Int) -> Bool {
-        table.showsKeyboardRing && focusedHeader == nil && index == table.selectedRow
+        table.showsKeyboardRing && focusedMark == nil && index == table.selectedRow
     }
 
     /// Restores and retains disclosure choices for the account owned by this sidebar.
@@ -1394,8 +1418,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
         previewLines = PreviewLineCounts(measuring: next, density: rowDensity, width: previewWidth, earlier: linesBefore)
         statistics.previewsTypeset += previewLines.typeset
         rows = next
-        if let focusedHeader, !rows.contains(where: { $0.id == .header(focusedHeader) }) {
-            self.focusedHeader = nil
+        if let focusedMark, !rows.contains(where: { $0.id == focusedMark }) {
+            self.focusedMark = nil
         }
         restoringSelection = .restoring
         rowMotion = foldingSection == nil ? .none : .slide(seconds: MotionToken.standard.seconds)
@@ -1419,6 +1443,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
             case (.header(let header), let view as SidebarSectionHeaderView):
                 let turn = header.section == foldingSection ? MotionToken.quick.seconds : 0
                 view.configure(header, listSize: environment.listSize, caretTurn: turn)
+            case (.add(let section), let view as SidebarAddRowView):
+                view.configure(section, listSize: environment.listSize)
             default:
                 break
             }
@@ -1436,6 +1462,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
                     return before != header.first
                 case .room(let item, _):
                     return linesBefore.lines(of: item.id).map { $0 != previewLines.lines(of: item.id) } ?? false
+                case .add:
+                    return false
                 }
             })
         if !resized.isEmpty {
@@ -1533,7 +1561,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
                 ? SidebarLayout.directMessageRows(of: items, selected: self.selectedRoom, filter: self.filter)
                 : SidebarLayout.rows(
                     of: items, collapsed: collapsed, selected: self.selectedRoom, selectedIn: section, filter: self.filter, space: self.space,
-                    locale: self.environment.locale)
+                    locale: self.environment.locale, adding: self.findText.isEmpty)
         }
         var next = layout(selectedSection)
         guard let room = selectedRoom else {
@@ -1920,10 +1948,15 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return true
     }
 
-    /// A click on a row: a section header collapses or expands its section, and a click on the conversation the arrows
-    /// highlighted opens it (its selection did not change, so the selection change opened nothing).
+    /// A click on a row: a section header collapses or expands its section, the Add row opens its menu, and a click on
+    /// the conversation the arrows highlighted opens it (its selection did not change, so the selection change opened
+    /// nothing).
     @objc private func rowClicked(_ sender: Any?) {
         let index = table.clickedRow
+        if rows.indices.contains(index), case .add(let section) = rows[index] {
+            openAddMenu(section)
+            return
+        }
         if rows.indices.contains(index), case .room(let item, let section) = rows[index], item.id != selectedRoom || selectionCovered {
             cursorRoom = nil
             selectedRoom = item.id
@@ -1953,6 +1986,25 @@ package final class RoomListViewController: NSViewController, FrameClient {
         } else {
             toggle(section)
         }
+    }
+
+    /// Opens the Add row's menu under the row's pill, the card's trailing edge at the pill's, as Slack opens its Add
+    /// channels menu; false when the list shows no such row or it has no menu. The row draws no hover while the card
+    /// shows, and the hover is decided again when it closes, where the pointer is then.
+    @discardableResult
+    private func openAddMenu(_ section: SidebarSectionID) -> Bool {
+        guard let index = rows.firstIndex(where: { $0.id == .add(section) }),
+            let view = table.rowView(atRow: index, makeIfNecessary: true) as? SidebarAddRowView, let menu = rowMenu(.add(section))
+        else {
+            return false
+        }
+        let card = MenuCard.show(menu, from: view.menuAnchor, placement: .flushBelowTrailing, least: SidebarRowMetrics.addMenuWidth) {
+            [weak self, weak view] _ in
+            view?.menuShown = false
+            self?.hover.recompute(.layout)
+        }
+        view.menuShown = card != nil
+        return card != nil
     }
 
     /// Opens the gear's card under the gear, as Slack opens its sidebar header's gear menu.
@@ -2061,7 +2113,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
                 view.caret.pause = { try await clock.sleep(until: clock.now().advanced(by: $0)) }
             }
             view.configure(header, listSize: environment.listSize)
-            view.keyboardFocused = table.showsKeyboardRing && focusedHeader == header.section
+            view.keyboardFocused = table.showsKeyboardRing && focusedMark == .header(header.section)
             view.onToggle = { [weak self] section in
                 self?.activateSidebarHeader(section)
             }
@@ -2096,6 +2148,16 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             }
             view.showHover(rows[row].id == hover.current)
             view.keyboardFocused = holdsKeyboardCursor(row)
+            view.alphaValue = dragAlpha(of: rows[row])
+            return view
+        case .add(let section):
+            let view = tableView.makeView(withIdentifier: SidebarAddRowView.reuseIdentifier, owner: nil) as? SidebarAddRowView ?? SidebarAddRowView()
+            view.configure(section, listSize: environment.listSize)
+            view.keyboardFocused = table.showsKeyboardRing && focusedMark == .add(section)
+            view.onPress = { [weak self] in
+                self?.openAddMenu(section) ?? false
+            }
+            view.showHover(rows[row].id == hover.current)
             view.alphaValue = dragAlpha(of: rows[row])
             return view
         }
@@ -2232,6 +2294,8 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             return heights.height(of: header.first ? .firstHeader : .header, density: rowDensity, listSize: environment.listSize)
         case .room(let item, _):
             return heights.height(of: .room, density: rowDensity, listSize: environment.listSize, previewLines: previewLines.lines(of: item.id) ?? 0)
+        case .add:
+            return heights.height(of: .add, density: rowDensity, listSize: environment.listSize)
         }
     }
 
@@ -2326,6 +2390,8 @@ nonisolated package enum RowHeightKind: Sendable, Hashable {
     case firstHeader
     /// Every other section's header, with the gap above it.
     case header
+    /// The rooms section's Add row.
+    case add
 }
 
 /// The row heights by kind, density and list size, computed once each (3.4.1: the height method is a lookup).
@@ -2352,6 +2418,7 @@ nonisolated package struct RowHeightCache: Sendable {
             case .room: density.rowHeight(listSize, previewLines: lines)
             case .firstHeader: SidebarSectionHeaderView.height(first: true, listSize: listSize)
             case .header: SidebarSectionHeaderView.height(first: false, listSize: listSize)
+            case .add: RoomListDensity.compact.rowHeight(listSize)
             }
         heights[key] = height
         return height
@@ -2645,7 +2712,7 @@ extension RoomListViewController {
     }
 
     /// The opacity of `row` while a drag is under way: 50 percent for the lifted row and for a refusing section's
-    /// header and rows; full otherwise.
+    /// header, rows and Add row; full otherwise.
     fileprivate func dragAlpha(of row: SidebarRow) -> CGFloat {
         guard let source = dragSource else {
             return 1
@@ -2655,6 +2722,8 @@ extension RoomListViewController {
             return refusingSections.contains(header.section) ? 0.5 : 1
         case .room(let item, let section):
             return refusingSections.contains(section) || (item.id == source.room && section == source.section) ? 0.5 : 1
+        case .add(let section):
+            return refusingSections.contains(section) ? 0.5 : 1
         }
     }
 
@@ -2677,12 +2746,7 @@ extension RoomListViewController {
         else {
             return nil
         }
-        let members = rows.indices.filter { index in
-            switch rows[index] {
-            case .header(let header): header.section == landing.section
-            case .room(_, let section): section == landing.section
-            }
-        }
+        let members = rows.indices.filter { rows[$0].section == landing.section }
         guard let first = members.first, let last = members.last else {
             return nil
         }
@@ -2693,7 +2757,9 @@ extension RoomListViewController {
             case .before(let room):
                 lineY = rows.indices.first { rows[$0].id == .room(room, landing.section) }.map { table.rect(ofRow: $0).minY }
             case .end:
-                lineY = table.rect(ofRow: last).maxY
+                // The line goes under the section's last room, above an Add row.
+                let listed = members.last { if case .add = rows[$0] { false } else { true } } ?? last
+                lineY = table.rect(ofRow: listed).maxY
             }
         }
         return SidebarDropProposal(
@@ -2702,13 +2768,16 @@ extension RoomListViewController {
     }
 
     /// The section and place under a drop at table row `row`: on a header, that section's end; above a room's row,
-    /// before it in its section (past the lifted row itself); above a header or below the last row, the end of the
-    /// section above.
+    /// before it in its section (past the lifted row itself); on or above an Add row, its section's end; above a header
+    /// or below the last row, the end of the section above.
     private func landing(row: Int, operation: NSTableView.DropOperation, lifted: SidebarDragSource)
         -> (section: SidebarSectionID, place: SidebarDropPlace, tableRow: Int, operation: NSTableView.DropOperation)?
     {
         if operation == .on, rows.indices.contains(row), case .header(let header) = rows[row] {
             return (header.section, .end, row, .on)
+        }
+        if rows.indices.contains(row), case .add(let section) = rows[row] {
+            return (section, .end, row, .above)
         }
         if rows.indices.contains(row), case .room(_, let section) = rows[row] {
             var next = row
@@ -2724,10 +2793,7 @@ extension RoomListViewController {
         guard rows.indices.contains(above) else {
             return nil
         }
-        switch rows[above] {
-        case .header(let header): return (header.section, .end, row, .above)
-        case .room(_, let section): return (section, .end, row, .above)
-        }
+        return (rows[above].section, .end, row, .above)
     }
 }
 

@@ -122,7 +122,7 @@ struct WindowCommandsTests {
         await open.commandsSettled()
         open.session.showNoRoom()
         let list = open.session.list
-        await open.scene.settle { list.rows.contains { $0.id == .header(.userTag("work")) } && list.rows.count == 8 }
+        await open.scene.settle { list.rows.contains { $0.id == .header(.userTag("work")) } && list.rows.count == 9 }
         let drawn: [SidebarRowID?] = list.rows.filter { $0.item != nil }.map(\.id)
         let selected = { list.rows.indices.contains(list.table.selectedRow) ? list.rows[list.table.selectedRow].id : nil }
 

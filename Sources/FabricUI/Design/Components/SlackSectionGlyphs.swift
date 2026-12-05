@@ -22,6 +22,8 @@ nonisolated extension SlackGlyph {
     static let starSectionSize = CGSize(width: 17.15, height: 16.55)
     /// The +'s ink.
     static let plusSize = CGSize(width: 15, height: 15)
+    /// The Add rooms tile's +'s ink, in points.
+    static let addPlusSize = CGSize(width: 8.4, height: 8.4)
     /// The More actions dots' ink.
     static let verticalEllipsisSize = CGSize(width: 3.5, height: 16)
     /// The find field glyph's square, in points: the glyph is drawn into the whole square, so its image lands on whole
@@ -98,6 +100,16 @@ nonisolated extension SlackGlyph {
         let half = stroke / 2
         context.addLines(between: [CGPoint(x: 7.5, y: half), CGPoint(x: 7.5, y: 15 - half)])
         context.addLines(between: [CGPoint(x: half, y: 7.5), CGPoint(x: 15 - half, y: 7.5)])
+        context.strokePath()
+    }
+
+    /// The Add rooms tile's +, measured in points on the reference Slack's 4x capture of its Add channels row
+    /// (2026-12-05): a level and an upright stroke of 1.5 with round ends crossing at the middle, each 8.4 end to end.
+    static func drawAddPlus(_ context: CGContext) {
+        let half = stroke / 2
+        let side = addPlusSize.width
+        context.addLines(between: [CGPoint(x: side / 2, y: half), CGPoint(x: side / 2, y: side - half)])
+        context.addLines(between: [CGPoint(x: half, y: side / 2), CGPoint(x: side - half, y: side / 2)])
         context.strokePath()
     }
 

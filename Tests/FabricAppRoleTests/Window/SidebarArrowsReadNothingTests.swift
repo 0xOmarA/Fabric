@@ -22,10 +22,10 @@ struct SidebarArrowsReadNothingTests {
     /// The three conversations Alice wrote in, each with one message the account has not read.
     nonisolated static let rooms = ["!arrow-a:fabric.test", "!arrow-b:fabric.test", "!arrow-c:fabric.test"]
 
-    /// Down past three unread conversations, each held for twice the receipt gate's dwell: no conversation opens, no
-    /// receipt or read marker reaches the server and every conversation still counts unread. Return then opens the one
-    /// under the highlight. Fails if an arrow opens what it passes (each would be receipted and lose its count), or if
-    /// Return no longer opens.
+    /// Down from the Rooms header across three unread conversations, each held for twice the receipt gate's dwell: no
+    /// conversation opens, no receipt or read marker reaches the server and every conversation still counts unread.
+    /// Return then opens the last one, under the highlight (one more Down would reach Rooms' Add row). Fails if an arrow
+    /// opens what it passes (each would be receipted and lose its count), or if Return no longer opens.
     @Test func arrowsAcrossUnreadConversationsSendNothingAndReturnOpens() async throws {
         // Arrange
         let open = try await Self.launch()
@@ -37,7 +37,7 @@ struct SidebarArrowsReadNothingTests {
         window.window?.makeFirstResponder(table)
 
         // Act
-        for _ in 0..<5 {
+        for _ in 0..<4 {
             table.keyDown(with: try Self.key(NSDownArrowFunctionKey, code: 125))
             await open.scene.time.advance(by: AttentionFacts.seenDwell * 2)
             _ = await open.scene.rest()

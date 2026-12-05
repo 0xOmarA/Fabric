@@ -155,18 +155,30 @@ nonisolated package struct SidebarSpace: Sendable, Equatable {
     }
 }
 
-/// One row of the sectioned list: a section header or a conversation in a section.
+/// One row of the sectioned list: a section header, a conversation in a section, or the row that adds rooms to one.
 nonisolated package enum SidebarRow: Sendable, Identifiable, Equatable {
     /// A section header.
     case header(SidebarHeader)
     /// A conversation in a section.
     case room(RoomListItem, in: SidebarSectionID)
+    /// The row at the end of an expanded section that adds rooms to it, as Slack's Add channels ends its Channels: only
+    /// the rooms section has one.
+    case add(SidebarSectionID)
 
     /// The row's identity: a room listed in two tag sections is two rows.
     package var id: SidebarRowID {
         switch self {
         case .header(let header): .header(header.section)
         case .room(let item, let section): .room(item.id, section)
+        case .add(let section): .add(section)
+        }
+    }
+
+    /// The section the row is in.
+    package var section: SidebarSectionID {
+        switch self {
+        case .header(let header): header.section
+        case .room(_, let section), .add(let section): section
         }
     }
 
@@ -185,6 +197,8 @@ nonisolated package enum SidebarRowID: Sendable, Hashable {
     case header(SidebarSectionID)
     /// A room in a section.
     case room(RoomId, SidebarSectionID)
+    /// A section's Add row.
+    case add(SidebarSectionID)
 }
 
 /// A section header as drawn (C33).
@@ -356,10 +370,12 @@ nonisolated package enum SidebarLayout {
     /// selected row and its Bold (unread, alerts on) rows; under `filter`, sections keep only unread rows (and
     /// invitations) and the selected row, a tag filter showing that tag's section alone; sections left empty are not
     /// shown. The selected row is `selected`'s copy in `selectedIn` (a room in two sections is selected in one of
-    /// them), or every copy of it while the section is not known.
+    /// them), or every copy of it while the section is not known. With `adding` (the list's find field empty), the
+    /// rooms section ends in its Add row while it is expanded and no filter is on, as Slack's Channels end in Add
+    /// channels.
     package static func rows(
         of items: [RoomListItem], collapsed: Set<SidebarSectionID>, selected: RoomId?, selectedIn: SidebarSectionID? = nil, filter: SidebarFilter,
-        space: SidebarSpace = .none, locale: Locale = .autoupdatingCurrent
+        space: SidebarSpace = .none, locale: Locale = .autoupdatingCurrent, adding: Bool = false
     ) -> [SidebarRow] {
         var rows: [SidebarRow] = []
         for (section, rooms) in sections(of: items, tagFilter: filter.tag, space: space, locale: locale) {
@@ -377,6 +393,9 @@ nonisolated package enum SidebarLayout {
             let unread = listed.contains(where: RowNameWeight.isBold)
             rows.append(.header(SidebarHeader(section: section, collapsed: isCollapsed, first: rows.isEmpty, count: listed.count, unread: unread)))
             rows += shown.map { .room($0, in: section) }
+            if adding, section == .rooms, !isCollapsed, !filter.isOn {
+                rows.append(.add(section))
+            }
         }
         return rows
     }

@@ -11,7 +11,8 @@ import Foundation
 import Testing
 
 /// The sidebar's menus through the production composition (DESIGN.md 3.4.4, 3.5.2): the space menu a tile and the list
-/// header open, its items under the gates of the space's Space Info, and the Home list's Slack rows with no density item.
+/// header open, its items under the gates of the space's Space Info, the Rooms section's Add row's menu, and the Home
+/// list's Slack rows with no density item.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SidebarMenusCompositionTests {
@@ -71,6 +72,27 @@ struct SidebarMenusCompositionTests {
         #expect(plainHeader == [L10n.menuSpaceDetails(), L10n.spaceMenuBrowse(), L10n.detailsLeaveSpace()])
         #expect(tiles == plainHeader)
         #expect(guestHeader == [L10n.menuSpaceDetails(), L10n.detailsLeaveSpace()])
+    }
+
+    /// The composed list ends Rooms in its Add row, whose menu is Slack's Add channels menu in Fabric's words (the
+    /// reference Slack, 2026-12-05): Create a new group or room and Browse public rooms, sending the File menu's New
+    /// Group or Room… and Browse Public Rooms… actions through the responder chain, with no keys shown.
+    @Test func addRoomsRowOffersCreateAndBrowse() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2)
+        let list = open.session.list
+        await open.scene.settle { list.rows.contains { $0.id == .add(.rooms) } }
+
+        // Act
+        let items = list.rowMenu(.add(.rooms))?.items ?? []
+        let last = list.rows.last { $0.section == .rooms }?.id
+        await open.close()
+
+        // Assert
+        #expect(items.map(\.title) == [L10n.sidebarAddRoomsCreate(), L10n.sidebarAddRoomsBrowse()])
+        #expect(items.map(\.action) == [FabricMenuAction.newGroupOrRoom.selector, FabricMenuAction.browsePublicRooms.selector])
+        #expect(items.allSatisfy { $0.keyEquivalent.isEmpty && $0.target == nil && !$0.isHidden })
+        #expect(last == .add(.rooms))
     }
 
     /// The Home list draws Slack's rows (DESIGN.md 3.4.4, round 3 of the Slack match): one-line 28 pt rows, never the

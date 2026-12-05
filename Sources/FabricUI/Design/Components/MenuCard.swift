@@ -78,6 +78,9 @@ package final class MenuCard {
         case besideLeading
         /// Under `anchor`, the card's trailing edge at the anchor's (a header's ⋯)
         case belowTrailing
+        /// Under `anchor` with no gap, the card's trailing edge at the anchor's, or over it where it does not fit below,
+        /// as Slack opens its Add channels menu under the row's pill (the reference Slack, 2026-12-05).
+        case flushBelowTrailing
         /// Under `anchor`, the card's leading edge at the anchor's (the rail's account tile, the list's scope name).
         case belowLeading
         /// Under a glyph button, 10 pt clear of it, the card's first title 4 pt inside the button's leading edge, where
@@ -248,6 +251,9 @@ package final class MenuCard {
         case .belowTrailing:
             let y = MenuCardViewport.openingY(
                 downFrom: lower(anchorBottom, 4), upTo: lower(anchorTop, -4), height: size.height, in: bounds, flipped: flipped)
+            origin = NSPoint(x: anchorFrame.maxX - size.width, y: y)
+        case .flushBelowTrailing:
+            let y = MenuCardViewport.openingY(downFrom: anchorBottom, upTo: anchorTop, height: size.height, in: bounds, flipped: flipped)
             origin = NSPoint(x: anchorFrame.maxX - size.width, y: y)
         case .belowLeading:
             let y = MenuCardViewport.openingY(

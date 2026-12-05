@@ -24,4 +24,10 @@ nonisolated enum SidebarRowMetrics {
     static let standardNameFloor: CGFloat = 64
     /// The name width the draft pencil never takes: below it the pencil goes before any other mark (C-241).
     static let draftNameFloor: CGFloat = 80
+    /// The Add rooms row's tile, Slack's Add channels' 16 px icon box: the glyph column's width, square.
+    static let addTile: CGFloat = 16
+    /// The tile's corners, Slack's 4 px.
+    static let addTileRadius: CGFloat = 4
+    /// The narrowest the Add rooms row's menu card is, Slack's Add channels menu's 200 px.
+    static let addMenuWidth: CGFloat = 200
 }

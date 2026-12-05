@@ -19,7 +19,8 @@ internal import os
 /// on the row's own room, whatever the window shows; an item whose fact does not hold is left out, never disabled, and a
 /// separator with nothing after it goes too.
 extension MainWindowController {
-    /// The context menu of the sidebar row `row`: a room's or a section header's; nil for a row that has none.
+    /// The context menu of the sidebar row `row`: a room's, a section header's or an Add row's; nil for a row that has
+    /// none.
     func sidebarMenu(for row: SidebarRow) -> NSMenu? {
         guard let session, lockedSlots.state == .active else {
             return nil
@@ -27,6 +28,7 @@ extension MainWindowController {
         switch row {
         case .room(let item, let section): return roomMenu(of: item, in: section, session: session)
         case .header(let header): return sectionMenu(of: header.section, session: session)
+        case .add(let section): return addMenu(of: section)
         }
     }
 
@@ -218,6 +220,24 @@ extension MainWindowController {
             }
         let items = creating.compactMap { fileMenuItem($0) }.filter { !$0.isHidden }
         return Self.menu(of: [items, markAllAsRead(in: section, session: session)])
+    }
+
+    /// The menu of a section's Add row, as Slack's Add channels opens it (the reference Slack, 2026-12-05): for the rooms
+    /// Create a new group or room and Browse public rooms, each sending its File menu item's action (New Group or Room…,
+    /// Browse Public Rooms…), so it is enabled and gated as that item is; with no keys shown, as Slack shows none there.
+    private func addMenu(of section: SidebarSectionID) -> NSMenu? {
+        let rows: [(action: FabricMenuAction, title: String)] =
+            switch section {
+            case .rooms: [(.newGroupOrRoom, L10n.sidebarAddRoomsCreate()), (.browsePublicRooms, L10n.sidebarAddRoomsBrowse())]
+            case .invitations, .favourites, .userTag, .subspace, .directMessages, .lowPriority: []
+            }
+        let items = rows.compactMap { row -> NSMenuItem? in
+            guard let source = fileMenuSource(row.action), !source.isHidden else {
+                return nil
+            }
+            return NSMenuItem(title: row.title, action: row.action.selector, keyEquivalent: "")
+        }
+        return Self.menu(of: [items])
     }
 
     /// Mark All as Read for `section` while one of its rooms is unread and the account may mark rooms read; else nothing.

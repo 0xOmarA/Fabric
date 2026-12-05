@@ -708,7 +708,7 @@ extension MainWindowController: MenuBarFacts {
     }
 
     /// The File menu's item for `action`; nil where the File menu has none.
-    private func fileMenuSource(_ action: FabricMenuAction) -> NSMenuItem? {
+    func fileMenuSource(_ action: FabricMenuAction) -> NSMenuItem? {
         menuBar.menu(.file)?.items.first { $0.action == action.selector }
     }
 

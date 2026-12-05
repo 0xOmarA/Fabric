@@ -1745,6 +1745,15 @@
 /* Tooltip and VoiceOver name of the More Actions button on a sidebar section's heading, which opens the section's menu. */
 "sidebarSectionMoreActions" = "More Actions";
 
+/* The row at the end of the sidebar's Rooms section, and its VoiceOver name: it opens a menu to create a room or browse public rooms, as Slack's Add channels ends its Channels. */
+"sidebarAddRooms" = "Add rooms";
+
+/* First item of the menu the sidebar's Add rooms row opens, which opens the New Group or Room form; worded as Slack's Create a new channel. */
+"sidebarAddRoomsCreate" = "Create a new group or room";
+
+/* Second item of the menu the sidebar's Add rooms row opens, which opens the public room directory; worded as Slack's Browse channels. */
+"sidebarAddRoomsBrowse" = "Browse public rooms";
+
 /* Tooltip and VoiceOver name of the More Actions button over a hovered conversation in the DMs list, which opens the conversation's menu. */
 "sidebarRowMoreActions" = "More Actions";
 

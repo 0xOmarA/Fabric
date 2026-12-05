@@ -38,7 +38,9 @@ struct SidebarHoverTests {
     static func lit(_ list: RoomListViewController) -> [SidebarRowID] {
         var ids: [SidebarRowID] = []
         list.table.enumerateAvailableRowViews { view, index in
-            let shows = (view as? RoomListRowView)?.hovered == true || (view as? SidebarSectionHeaderView)?.hovered == true
+            let shows =
+                (view as? RoomListRowView)?.hovered == true || (view as? SidebarSectionHeaderView)?.hovered == true
+                || (view as? SidebarAddRowView)?.hovered == true
             if shows, list.rows.indices.contains(index) {
                 ids.append(list.rows[index].id)
             }

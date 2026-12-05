@@ -619,6 +619,7 @@ struct SidebarListControllerTests {
             switch row {
             case .header(let header): sections.append((header.section.title, []))
             case .room(let item, _): sections[sections.count - 1].1.insert(item.id)
+            case .add: break
             }
         }
         let chevron = list.header.chevronShown
@@ -1102,7 +1103,8 @@ struct SidebarListControllerTests {
     }
 
     /// The table's height delegate is a lookup: over every row the table asks for, each row kind's height is computed
-    /// once, and the rows take C33's and C34's heights.
+    /// once (the header's, a room's and the Rooms section's Add row's), and the rows take C33's and C34's heights, the
+    /// Add row a compact row's.
     @Test func heightOfRowIsALookupThroughTheTable() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -1115,7 +1117,8 @@ struct SidebarListControllerTests {
         // Act
         list.table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<list.rows.count))
         list.table.reloadData()
-        let heights = (list.table.rect(ofRow: 0).height, list.table.rect(ofRow: 1).height)
+        let add = try #require(list.rows.firstIndex { $0.id == .add(.rooms) })
+        let heights = (list.table.rect(ofRow: 0).height, list.table.rect(ofRow: 1).height, list.table.rect(ofRow: add).height)
         let lookups = list.statistics.heightLookups
         let computed = list.heights.computed
         window.close()
@@ -1123,8 +1126,8 @@ struct SidebarListControllerTests {
 
         // Assert
         #expect(lookups >= list.rows.count * 2)
-        #expect(computed == 2)
-        #expect(heights == (28, 68))
+        #expect(computed == 3)
+        #expect(heights == (28, 68, 28))
     }
 
     /// A standard row is as tall as its preview through the table itself (C34): one line 73 pt; a new message that
