@@ -1,5 +1,4 @@
 package import AppKit
-internal import ObjectiveC
 
 /// A pointer and a window focus that exist only inside a test copy, so its hover and active-window looks can be drawn
 /// and pictured while the copy stays in the background and the person's own pointer and keyboard are never touched.
@@ -103,9 +102,7 @@ package enum SuitePointer {
             event = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                        windowNumber: window.windowNumber, context: nil, eventNumber: eventNumber, clickCount: 0, pressure: 0)
         } else {
-            event = unsafe NSEvent.enterExitEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                           windowNumber: window.windowNumber, context: nil, eventNumber: eventNumber,
-                                           trackingNumber: 0, userData: nil)
+            event = SuiteDriverIsland.enterExitEvent(type, at: point, in: window, number: eventNumber, timestamp: ProcessInfo.processInfo.systemUptime)
         }
         guard let event, let owner = area.owner as? NSResponder else { return }
         switch type {
@@ -119,7 +116,7 @@ package enum SuitePointer {
 
     /// Every view of the window, the frame view's included, that is shown.
     private static func views(of window: NSWindow) -> [NSView] {
-        guard let root = unsafe window.contentView?.superview ?? window.contentView else { return [] }
+        guard let root = SuitePicture.frameView(of: window) else { return [] }
         var found: [NSView] = []
         var stack = [root]
         while let view = stack.popLast() {
@@ -138,7 +135,7 @@ package enum SuitePointer {
     }
 
     private static func redraw(_ window: NSWindow) {
-        guard let root = unsafe window.contentView?.superview ?? window.contentView else { return }
+        guard let root = SuitePicture.frameView(of: window) else { return }
         var stack = [root]
         while let view = stack.popLast() {
             view.needsDisplay = true
@@ -165,8 +162,7 @@ package enum SuitePointer {
 
     /// Exchanges two instance methods of `type` (a metaclass for class methods).
     private static func exchange(_ type: AnyClass?, _ original: Selector, _ replacement: Selector) {
-        guard let a = unsafe class_getInstanceMethod(type, original), let b = unsafe class_getInstanceMethod(type, replacement) else { return }
-        unsafe method_exchangeImplementations(a, b)
+        SuiteDriverIsland.exchange(type, original, replacement)
     }
 }
 

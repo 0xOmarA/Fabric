@@ -1,5 +1,4 @@
 internal import AppKit
-internal import ObjectiveC
 internal import Synchronization
 
 /// Fields gathered inside a drawing-appearance block.
@@ -98,8 +97,7 @@ nonisolated enum SuiteTextRecording {
         var runs: [[String: Any]] = []
         var index = 0
         while index < text.length {
-            var range = NSRange(location: 0, length: 0)
-            let attributes = unsafe text.attributes(at: index, longestEffectiveRange: &range, in: NSRange(location: index, length: text.length - index))
+            let (attributes, range) = SuiteDriverIsland.attributes(of: text, at: index)
             var run: [String: Any] = ["text": (text.string as NSString).substring(with: range)]
             if let font = attributes[.font] as? NSFont { run.merge(fontFields(font)) { a, _ in a } }
             if let colour = attributes[.foregroundColor] as? NSColor { run["colour"] = components(colour) }

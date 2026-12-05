@@ -51,6 +51,8 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
   do {
    let pid = pid_t(CommandLine.arguments[1]); let duration = Double(CommandLine.arguments[2])!
    let output = URL(fileURLWithPath: CommandLine.arguments[3])
+   // Without the Screen Recording grant the capture would raise the system's prompt; the preflight never prompts.
+   guard CGPreflightScreenCaptureAccess() else { fputs("capture refused: Screen Recording is not granted\n", stderr); exit(2) }
    let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
    guard let w = content.windows.filter({ $0.owningApplication?.processID == pid && $0.frame.width > 400 && $0.frame.height > 300 }).max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) else { throw NSError(domain:"no test window",code:3) }
    let filter = SCContentFilter(desktopIndependentWindow: w)

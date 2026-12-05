@@ -1,5 +1,4 @@
 internal import AppKit
-internal import ObjectiveC
 
 /// The in-app driver's `inventory` read: what the first normal-level window draws, as numbers to set against another
 /// app's computed styles. It draws the window once into a bitmap, as `picture` does, while it records every string
@@ -19,7 +18,7 @@ package enum SuiteInventory {
     /// `rect`, in the coordinates of the view drawing now, as a window frame from the top left in points; nil when no
     /// view is drawing or no inventory is being taken.
     static func windowFrame(of rect: CGRect) -> [Double]? {
-        guard let root = rootView, let view = NSView.focusView, unsafe view.window === root.window else { return nil }
+        guard let root = rootView, let view = NSView.focusView, view.isDescendant(of: root) else { return nil }
         let box = view.convert(rect, to: root)
         let top = root.isFlipped ? box.minY : root.bounds.height - box.maxY
         return [Double(box.minX), Double(top), Double(box.width), Double(box.height)]
@@ -127,8 +126,7 @@ package enum SuiteInventory {
              #selector(NSString.suiteDraw(with:options:attributes:context:))),
         ]
         for (owner, original, replacement): (any AnyObject.Type, Selector, Selector) in pairs {
-            guard let a = unsafe class_getInstanceMethod(owner, original), let b = unsafe class_getInstanceMethod(owner, replacement) else { continue }
-            unsafe method_exchangeImplementations(a, b)
+            SuiteDriverIsland.exchange(owner, original, replacement)
         }
     }
 }

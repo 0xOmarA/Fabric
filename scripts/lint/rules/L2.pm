@@ -32,6 +32,7 @@ our @ISLAND_FILES = (
     'Sources/FabricTestDriver/Accessibility/AccessibilityCalls.swift',
     'Sources/FabricTestDriver/Capture/CaptureColourIsland.swift',
     'Sources/FabricPlatform/SuiteDriver/MenuPopUpIsland.swift',
+    'Sources/FabricPlatform/SuiteDriver/SuiteDriverIsland.swift',
     'Sources/FabricUI/Frame/DisplayIdentity.swift',
     'Sources/FabricUI/Accessibility/AccessibilityNotificationIsland.swift',
     'Sources/FabricUI/Focus/KeyViewLinkIsland.swift',
