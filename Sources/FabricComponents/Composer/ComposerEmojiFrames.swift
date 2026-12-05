@@ -1,88 +1,115 @@
 package import AppKit
 
-/// Fits the emoji picker's search, preview, categories and native tone chooser (DESIGN C50).
+/// Fits the emoji picker's tabs, search, list, footer and tone chooser as Slack's picker lays them out.
 nonisolated package struct ComposerEmojiFrames {
-    /// Search and grid side clearance.
-    package static let inset: CGFloat = 14
-    /// The chooser's native search face.
+    /// The card's size.
+    package static let size = CGSize(width: 361, height: 454)
+    /// The card's corner radius.
+    package static let radius: CGFloat = 6
+    /// The tab strip's height.
+    package static let stripHeight: CGFloat = 42
+    /// The footer's height.
+    package static let footerHeight: CGFloat = 60
+    /// A tab glyph's side.
+    package static let tabGlyph: CGFloat = 20
+    /// The search field's height.
     package static let searchHeight: CGFloat = 36
-    /// Category symbol size.
-    package static let categoryGlyph: CGFloat = 16
-    /// Native search input and its prompt size.
+    /// The search field's corner radius.
+    package static let searchRadius: CGFloat = 8
+    /// The search field's text size.
     package static let searchTextSize: CGFloat = 15
-    /// The footer's current preview glyph.
-    package static let previewGlyphSize: CGFloat = 28
-    /// The compact hand in the toggle.
-    package static let toneGlyphSize: CGFloat = 16
+    /// The halo's reach outside the search field's focus ring.
+    package static let searchHalo: CGFloat = 4
+    /// The footer preview's emoji size.
+    package static let previewGlyphSize: CGFloat = 32
+    /// The toggle's hand size.
+    package static let toneGlyphSize: CGFloat = 22
     /// A choice's larger hand.
     package static let toneChoiceSize: CGFloat = 22
-    /// Extra width around the toggle's picture and title.
-    package static let toneButtonPadding: CGFloat = 8
     /// The rounded box enclosing the tones.
     package static let chooserRadius: CGFloat = 8
+    /// The section headings' and the grid's inset in the list.
+    package static let cellsLeading: CGFloat = 15
 
-    /// The measured category tabs in their spoken order.
+    /// The tabs in their spoken order.
     package let tabs: [CGRect]
-    /// The rule across the category strip.
+    /// The rule across the foot of the strip.
     package let tabRule: CGRect
-    /// The accent under the active category.
+    /// The underline under the shown tab.
     package let activeTab: CGRect
-    /// The entire search plate.
+    /// The search field's box.
     package let searchBox: CGRect
-    /// The native editor inside the search plate.
+    /// The editor inside the search box.
     package let search: CGRect
-    /// The grid viewport.
+    /// The list's viewport.
     package let grid: CGRect
-    /// The message shown in place of the grid when no emoji match.
+    /// The pinned heading over the list's top.
+    package let stickyHeading: CGRect
+    /// The pinned heading's words, in its own frame.
+    package let stickyTitle: CGRect
+    /// The message shown in place of the list when no emoji match.
     package let empty: CGRect
-    /// The preview and tone toggle across the footer.
+    /// The footer band.
     package let footer: CGRect
-    /// The glyph preview.
+    /// The previewed emoji, in the footer.
     package let glyph: CGRect
-    /// The readable name of the previewed emoji.
+    /// The previewed emoji's name, in the footer.
     package let name: CGRect
-    /// The emoji's shortcode.
+    /// The previewed emoji's shortcode, in the footer.
     package let shortcode: CGRect
-    /// The footer's tone toggle.
+    /// Skin Tone's toggle, in the footer.
     package let tone: CGRect
-    /// The opened panel above that toggle.
+    /// The toggle's hand, in the footer.
+    package let toneHand: CGRect
+    /// The toggle's title, in the footer.
+    package let toneTitle: CGRect
+    /// The opened chooser above the toggle.
     package let chooser: CGRect
-    /// The heading inside the opened panel.
+    /// The heading inside the opened chooser.
     package let chooserTitle: CGRect
-    /// The individual tone buttons inside that panel.
+    /// The tone buttons inside the chooser.
     package let toneChoices: [CGRect]
 
-    /// Uses the same picker token for both the tab underline and the grid's scrolling viewport.
-    package init(size: CGSize, stripHeight: CGFloat, footerHeight: CGFloat, underline: CGFloat, categories: Int, selected: Int, toneWidth: CGFloat, tones: Int) {
-        let inset = Self.inset
-        let edge = ComposerFieldMetrics.edge
+    /// The frames for `categories` tabs, `selected` underlined, and `tones` choices.
+    package init(size: CGSize = Self.size, categories: Int, selected: Int, tones: Int) {
         let width = size.width
-        let interior = max(width - 2 * inset, 0)
-        let tabWidth = interior / CGFloat(max(categories, 1))
-        tabs = (0..<categories).map { CGRect(x: inset + CGFloat($0) * tabWidth, y: 0, width: tabWidth, height: stripHeight - underline) }
-        tabRule = CGRect(x: 0, y: stripHeight - edge, width: width, height: edge)
-        activeTab = CGRect(x: inset + CGFloat(selected) * tabWidth, y: stripHeight - underline, width: tabWidth, height: underline)
-        searchBox = CGRect(x: inset, y: stripHeight + inset, width: interior, height: Self.searchHeight)
-        search = CGRect(x: 12, y: (Self.searchHeight - 20) / 2, width: max(interior - 24, 0), height: 20)
-        let gridTop = searchBox.maxY + 10
-        let footerTop = size.height - footerHeight
-        grid = CGRect(x: 0, y: gridTop, width: width, height: max(footerTop - gridTop, 0))
-        empty = CGRect(x: inset, y: gridTop + 24, width: interior, height: 18)
-        footer = CGRect(x: 0, y: footerTop, width: width, height: footerHeight)
+        let count = CGFloat(max(categories, 1))
+        let pitch = (width - 18) / count
+        let glyphCentre = (pitch - 34.3) / 2 + 15.8
+        tabs = (0..<categories).map { CGRect(x: 8 + CGFloat($0) * pitch, y: 4, width: glyphCentre * 2, height: 28) }
+        tabRule = CGRect(x: 0, y: Self.stripHeight - 1, width: width, height: 1)
+        activeTab = CGRect(x: 8 + CGFloat(selected) * pitch, y: Self.stripHeight - 2, width: pitch, height: 2)
+        searchBox = CGRect(x: 17.5, y: 56, width: width - 35, height: Self.searchHeight)
+        search = CGRect(x: 10.5, y: 9.2, width: searchBox.width - 23, height: 20)
+        let footerTop = size.height - Self.footerHeight
+        grid = CGRect(x: 0, y: 99, width: width, height: max(footerTop - 99, 0))
+        stickyHeading = CGRect(x: 6, y: grid.minY, width: width - 24, height: 26)
+        stickyTitle = CGRect(x: 12, y: 5, width: stickyHeading.width - 26, height: 16)
+        empty = CGRect(x: Self.cellsLeading, y: grid.minY + 40, width: width - 2 * Self.cellsLeading, height: 18)
+        footer = CGRect(x: 0, y: footerTop, width: width, height: Self.footerHeight)
 
-        let centre = footerHeight / 2
-        glyph = CGRect(x: inset, y: centre - 17, width: 36, height: 34)
-        tone = CGRect(x: width - inset - toneWidth, y: centre - 14, width: toneWidth, height: 28)
-        let textLeading = inset + 44
-        let textWidth = max(tone.minX - 8 - textLeading, 0)
-        name = CGRect(x: textLeading, y: centre - 19, width: textWidth, height: 20)
-        shortcode = CGRect(x: textLeading, y: centre + 1, width: textWidth, height: 17)
+        glyph = CGRect(x: 11, y: 13.2, width: 36, height: 40)
+        tone = CGRect(x: width - 116.33, y: 17.5, width: 97.33, height: 28)
+        toneHand = CGRect(x: tone.minX + 1, y: 18.2, width: 24, height: 30)
+        toneTitle = CGRect(x: tone.minX + 27, y: 23, width: 70, height: 17)
+        name = CGRect(x: 55.2, y: 13.8, width: max(tone.minX - 63, 0), height: 18)
+        shortcode = CGRect(x: 55.2, y: 29.5, width: max(tone.minX - 63, 0), height: 16)
 
         let choiceWidth: CGFloat = 34
         let chooserWidth = CGFloat(tones) * choiceWidth + 24
         let chooserHeight: CGFloat = 80
-        chooser = CGRect(x: width - inset - chooserWidth, y: footerTop - chooserHeight + 8, width: chooserWidth, height: chooserHeight)
+        chooser = CGRect(x: width - 14 - chooserWidth, y: footerTop - chooserHeight + 8, width: chooserWidth, height: chooserHeight)
         chooserTitle = CGRect(x: 12, y: 10, width: chooserWidth - 24, height: 16)
         toneChoices = (0..<tones).map { CGRect(x: 12 + CGFloat($0) * choiceWidth, y: 34, width: choiceWidth, height: 36) }
+    }
+
+    /// Where the card goes in its window (window points, y up), from the frame of the button that opened it: Slack's
+    /// offset from the button, kept inside `area` with `margin` to spare, on whole points so its edges stay sharp.
+    package static func placement(size: CGSize = Self.size, anchor: CGRect, in area: CGRect, margin: CGFloat = 8) -> CGRect {
+        var x = anchor.minX + 127.33
+        var y = anchor.maxY + 40.5
+        x = min(max(x, area.minX + margin), area.maxX - margin - size.width)
+        y = max(min(y, area.maxY - margin - size.height), area.minY + margin)
+        return CGRect(origin: CGPoint(x: x.rounded(), y: y.rounded()), size: size)
     }
 }

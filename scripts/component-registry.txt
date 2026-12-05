@@ -525,6 +525,8 @@ ConversationDropHighlight legacy
 ConversationDropView legacy
 
 # Sources/FabricUI/Composer/Emoji
+ComposerEmojiPickerView part:EmojiPickerController
+ComposerEmojiScroller part:ComposerEmojiPickerView
 EmojiPickerController legacy
 
 # Sources/FabricUI/Composer/Input

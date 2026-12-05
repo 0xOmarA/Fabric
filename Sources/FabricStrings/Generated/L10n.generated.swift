@@ -2998,6 +2998,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Heading of the emoji picker's grid while a search is typed.
     case emojiPickerResults
 
+    /// Heading of the emoji picker's first section: the emoji the account used last.
+    case emojiPickerFrequentlyUsed
+
     /// Shown in the emoji picker's grid when no emoji matches the search.
     case emojiPickerNoMatch
 
@@ -13289,7 +13292,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .emojiPickerResults:
             return L10nTemplate(segments: [
-                .literal("Search Results"),
+                .literal("Search results"),
+            ])
+        case .emojiPickerFrequentlyUsed:
+            return L10nTemplate(segments: [
+                .literal("Frequently Used"),
             ])
         case .emojiPickerNoMatch:
             return L10nTemplate(segments: [
@@ -30799,6 +30806,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func emojiPickerResults(resolver: L10nResolver = .main) -> String {
         resolver.render(.emojiPickerResults, arguments: [])
+    }
+
+    /// Heading of the emoji picker's first section: the emoji the account used last.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiPickerFrequentlyUsed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiPickerFrequentlyUsed, arguments: [])
     }
 
     /// Shown in the emoji picker's grid when no emoji matches the search.

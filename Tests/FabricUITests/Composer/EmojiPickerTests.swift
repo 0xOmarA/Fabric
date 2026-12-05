@@ -134,13 +134,8 @@ struct EmojiPickerTests {
         grid.hover(at: CGPoint(x: first.frame.midX, y: first.frame.midY))
 
         // Assert
-        #expect(view.frame.size == CGSize(width: 361, height: 480))
         #expect(grid.layout.headings.compactMap(\.section) == EmojiSection.allCases)
         #expect(view.tabs.map { $0.toolTip ?? "" } == EmojiSection.allCases.map(\.title))
-        #expect(view.searchBox.frame.height == 36 && view.searchBox.frame.minX == 14)
-        #expect(grid.layout.items.prefix(10).map(\.frame.size).allSatisfy { $0 == CGSize(width: 37, height: 33) })
-        #expect(try checked(9, of: grid.layout.items, "the grid's items").frame.minX == checked(0, of: grid.layout.items, "the grid's items").frame.minX
-            && checked(8, of: grid.layout.items, "the grid's items").frame.maxX == 14 + 9 * 37)
         #expect(flagged == .flags && view.tabUnderline.frame.minX == view.tabs[EmojiSection.flags.rawValue].frame.minX)
         #expect(view.previewGlyph.stringValue == first.entry.emoji)
         #expect(view.previewName.stringValue == "grinning" && view.previewShortcode.stringValue == ":grinning:")

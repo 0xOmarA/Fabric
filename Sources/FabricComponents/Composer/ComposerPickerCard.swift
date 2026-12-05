@@ -4,20 +4,30 @@ public import AppKit
 open class ComposerPickerCard: NSView {
     /// Sharpens the outside edge on the half-point grid.
     private static let inset: CGFloat = 0.5
-    /// Matches the compact menu card.
-    private static let radius: CGFloat = 8
+    /// The card's corner radius.
+    private let radius: CGFloat
     /// Resolves the card's existing role as the picker changes appearance.
     private let fill: () -> NSColor
     /// The optional perimeter ink for a picker over another card.
     private let edge: (() -> NSColor)?
+    /// The 1 pt ring drawn just outside the card, as a CSS spread shadow is, when the edge lies outside.
+    private let ring: CAShapeLayer?
 
-    /// Surrounds a picker with a card and its native shadow.
-    package init(size: CGSize, shadow: NSShadow, edge: (() -> NSColor)? = nil, fill: @escaping () -> NSColor) {
+    /// Surrounds a picker with a card and its native shadow; `edgeOutside` draws the edge around the card, not inside it.
+    package init(size: CGSize, shadow: NSShadow, radius: CGFloat = 8, edge: (() -> NSColor)? = nil, edgeOutside: Bool = false, fill: @escaping () -> NSColor) {
         self.fill = fill
         self.edge = edge
+        self.radius = radius
+        ring = edge != nil && edgeOutside ? CAShapeLayer() : nil
         super.init(frame: CGRect(origin: .zero, size: size))
         wantsLayer = true
+        layer?.masksToBounds = false
         self.shadow = shadow
+        if let ring {
+            ring.fillColor = nil
+            ring.lineWidth = 1
+            layer?.addSublayer(ring)
+        }
     }
 
     /// Pickers install this card in code.
@@ -26,23 +36,44 @@ open class ComposerPickerCard: NSView {
     /// Lays out the picker's bands from the top.
     override public var isFlipped: Bool { true }
 
+    /// The card's rounded outline, which a picker's own bands clip to.
+    public var outline: NSBezierPath {
+        let frame = ring == nil ? bounds.insetBy(dx: Self.inset, dy: Self.inset) : bounds
+        return NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius)
+    }
+
     /// Draws one card beneath the live grid and controls.
-    override public func draw(_ dirtyRect: NSRect) {
+    override open func draw(_ dirtyRect: NSRect) {
         fill().setFill()
-        let frame = bounds.insetBy(dx: Self.inset, dy: Self.inset)
-        let outline = NSBezierPath(roundedRect: frame, xRadius: Self.radius, yRadius: Self.radius)
+        let outline = outline
         outline.fill()
-        if let edge {
+        if let edge, ring == nil {
             edge().setStroke()
             outline.lineWidth = 1
             outline.stroke()
         }
     }
 
+    /// Keeps the outside ring around the card.
+    override open func layout() {
+        super.layout()
+        updateRing()
+    }
+
     /// Repaints the card when its appearance changes.
     override public func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         needsDisplay = true
+        updateRing()
+    }
+
+    /// Places and colours the outside ring.
+    private func updateRing() {
+        guard let ring, let edge else { return }
+        ring.frame = bounds
+        let outer = radius + Self.inset
+        ring.path = NSBezierPath(roundedRect: bounds.insetBy(dx: -Self.inset, dy: -Self.inset), xRadius: outer, yRadius: outer).cgPath
+        effectiveAppearance.performAsCurrentDrawingAppearance { ring.strokeColor = edge().cgColor }
     }
 }
 

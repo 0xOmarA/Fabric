@@ -2129,3 +2129,6 @@ nonisolated package enum LinkJoinAnswer: Sendable, Equatable {
     /// The user agreed, and the join ended so: shown, refused and said, not recorded and said, or no longer waited for.
     case agreed(LinkJoin)
 }
+
+/// The window offers its account's recent reactions to its composers' emoji pickers.
+extension MainWindowController: RecentReactionsOwner {}

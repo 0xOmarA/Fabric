@@ -3154,7 +3154,10 @@
 "emojiPickerSearch" = "Search all emoji";
 
 /* Heading of the emoji picker's grid while a search is typed. */
-"emojiPickerResults" = "Search Results";
+"emojiPickerResults" = "Search results";
+
+/* Heading of the emoji picker's first section: the emoji the account used last. */
+"emojiPickerFrequentlyUsed" = "Frequently Used";
 
 /* Shown in the emoji picker's grid when no emoji matches the search. */
 "emojiPickerNoMatch" = "No emoji match your search";

@@ -467,11 +467,45 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case composerEditRow
     /// 2.6.10; used by C61: the 1 pt outline of the edit's Cancel, Slack's small outlined button (`message-actions/033`)
     case composerEditButtonEdge
-    /// 2.6.10; used by C50: the emoji picker's hovered or keyboard-chosen cell, Slack's lilac (`message-actions/052`, `057`)
-    case pickerCellHover
+    /// The emoji picker's hovered or keyboard-chosen cell, Slack's first of six fills taken in turn across the grid.
+    case pickerCellGreen
+    /// The emoji picker's second cell fill.
+    case pickerCellBlue
+    /// The emoji picker's third cell fill.
+    case pickerCellYellow
+    /// The emoji picker's fourth cell fill.
+    case pickerCellPink
+    /// The emoji picker's fifth cell fill.
+    case pickerCellOrange
+    /// The emoji picker's sixth cell fill.
+    case pickerCellLilac
+    /// The emoji picker's ring around its card.
+    case pickerRing
+    /// The emoji picker's rule across the foot of its tab strip.
+    case pickerTabRule
+    /// An emoji picker tab's glyph while its section is not shown.
+    case pickerTabGlyph
+    /// The band behind the emoji picker's pinned section heading.
+    case pickerHeadingBand
+    /// The emoji picker search field's 1 pt focus ring.
+    case pickerSearchFocus
+    /// The halo outside the emoji picker search field's focus ring.
+    case pickerSearchHalo
+    /// The words typed in the emoji picker's search field.
+    case pickerSearchText
+    /// The emoji picker's Skin Tone title.
+    case pickerSkinTone
+    /// The rule across the top of the emoji picker's footer.
+    case pickerFooterRule
+    /// The emoji picker list's scroller track.
+    case pickerScrollTrack
+    /// The 1 pt edge on the leading side of the emoji picker list's scroller track.
+    case pickerScrollTrackEdge
+    /// The emoji picker list's scroller knob.
+    case pickerScrollKnob
     /// 2.6.10; used by C50: the 1 pt edge of the emoji picker's search field while it lacks the focus (`composer/033`)
     case pickerSearchEdge
-    /// 2.6.10; used by C50: the emoji picker's footer band, Slack's grey under the preview (`composer/033`)
+    /// The emoji picker's footer band, Slack's grey under the preview.
     case pickerFooter
     /// 2.6.10; used by C58: the autocomplete list's fill, Slack's (`message-actions/060`, `composer/005`)
     case suggestionFill
@@ -821,9 +855,26 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .composerEditEdge: ColourDefinition(.hex(0xDDDDDD), .hex(0x4A4C50), .hex(0xA5A4A5), .hex(0x7B7D7F))
         case .composerEditRow: ColourDefinition(.hex(0xF2C744, alpha: 0.2), .hex(0xF2C744, alpha: 0.2), .hex(0xF2C744, alpha: 0.3), .hex(0xF2C744, alpha: 0.3))
         case .composerEditButtonEdge: ColourDefinition(.hex(0x1D1C1D, alpha: 0.24), .hex(0xE8E8E8, alpha: 0.3), .hex(0x1D1C1D, alpha: 0.5), .hex(0xE8E8E8, alpha: 0.55))
-        case .pickerCellHover: ColourDefinition(.hex(0xECC3F9), .hex(0xAE80B6), .hex(0xD9A3EC), .hex(0xC49ACB))
+        case .pickerCellGreen: ColourDefinition(.hex(0x9BDF58, alpha: 0.7), .hex(0x9BDF58, alpha: 0.7), .hex(0x9BDF58, alpha: 0.7), .hex(0x9BDF58, alpha: 0.7))
+        case .pickerCellBlue: ColourDefinition(.hex(0x95D3FE, alpha: 0.7), .hex(0x95D3FE, alpha: 0.7), .hex(0x95D3FE, alpha: 0.7), .hex(0x95D3FE, alpha: 0.7))
+        case .pickerCellYellow: ColourDefinition(.hex(0xF7E922, alpha: 0.7), .hex(0xF7E922, alpha: 0.7), .hex(0xF7E922, alpha: 0.7), .hex(0xF7E922, alpha: 0.7))
+        case .pickerCellPink: ColourDefinition(.hex(0xEEA6FC, alpha: 0.7), .hex(0xEEA6FC, alpha: 0.7), .hex(0xEEA6FC, alpha: 0.7), .hex(0xEEA6FC, alpha: 0.7))
+        case .pickerCellOrange: ColourDefinition(.hex(0xFFD58F, alpha: 0.7), .hex(0xFFD58F, alpha: 0.7), .hex(0xFFD58F, alpha: 0.7), .hex(0xFFD58F, alpha: 0.7))
+        case .pickerCellLilac: ColourDefinition(.hex(0xD3D1FF, alpha: 0.7), .hex(0xD3D1FF, alpha: 0.7), .hex(0xD3D1FF, alpha: 0.7), .hex(0xD3D1FF, alpha: 0.7))
+        case .pickerRing: ColourDefinition(.role(.hairline), .hex(0xE8E8E8, alpha: 0.13), .role(.hairline), .role(.hairline))
+        case .pickerTabRule: ColourDefinition(.role(.hairline), .hex(0x797C81, alpha: 0.3), .role(.hairline), .role(.hairline))
+        case .pickerTabGlyph: ColourDefinition(.role(.iconButtonGlyph), .hex(0x818385), .role(.iconButtonGlyph), .role(.iconButtonGlyph))
+        case .pickerHeadingBand: ColourDefinition(.hex(0xFFFFFF, alpha: 0.95), .hex(0x1A1D21, alpha: 0.95), .hex(0xFFFFFF, alpha: 0.95), .hex(0x1A1D21, alpha: 0.95))
+        case .pickerSearchFocus: ColourDefinition(.role(.composerFocusRing), .hex(0x2BA5CE), .role(.composerFocusRing), .role(.composerFocusRing))
+        case .pickerSearchHalo: ColourDefinition(.role(.composerFocusHalo), .hex(0x2BA5CE, alpha: 0.3), .role(.composerFocusHalo), .role(.composerFocusHalo))
+        case .pickerSearchText: ColourDefinition(.role(.composerText), .hex(0xF8F8F8), .role(.composerText), .role(.composerText))
+        case .pickerSkinTone: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .role(.metaText))
+        case .pickerFooterRule: ColourDefinition(.role(.hairline), .hex(0x000000, alpha: 0.15), .role(.hairline), .role(.hairline))
+        case .pickerScrollTrack: ColourDefinition(.role(.threadsField), .hex(0x2D2D2D), .role(.threadsField), .role(.threadsField))
+        case .pickerScrollTrackEdge: ColourDefinition(.role(.hairline), .hex(0x3D3D3D), .role(.hairline), .role(.hairline))
+        case .pickerScrollKnob: ColourDefinition(.role(.controlEdge), .hex(0x6B6B6B), .role(.controlEdge), .role(.controlEdge))
         case .pickerSearchEdge: ColourDefinition(.hex(0x7C7A7F), .hex(0x75777A), .hex(0x5E5D60), .hex(0x9A9C9E))
-        case .pickerFooter: ColourDefinition(.hex(0x1D1C1D, alpha: 0.03), .white(0.03), .hex(0x1D1C1D, alpha: 0.06), .white(0.06))
+        case .pickerFooter: ColourDefinition(.hex(0xF8F8F8), .hex(0x212428), .hex(0xF8F8F8), .hex(0x212428))
         case .suggestionFill: ColourDefinition(.hex(0xF8F8F8), .hex(0x222529), .hex(0xF8F8F8), .hex(0x222529))
         case .suggestionSelection: ColourDefinition(.hex(0x1264A3), .hex(0x0A77A7), .hex(0x0B4F84), .hex(0x0B4F84))
         case .suggestionMatch: ColourDefinition(.hex(0xF4E5BA), .hex(0xF2C744, alpha: 0.25), .hex(0xF0D98F), .hex(0xF2C744, alpha: 0.35))
