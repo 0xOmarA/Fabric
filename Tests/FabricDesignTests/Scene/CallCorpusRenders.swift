@@ -85,7 +85,7 @@ struct CallCorpusRenders {
         }
         #expect(placed.count == 2)
         #expect(placed.first?.minX == 0 && placed.first?.width == CGFloat(DesignSize.standard.width) && placed.first?.height == 56)
-        #expect(placed.last?.minX == 80)
+        #expect(placed.last?.minX == FabricMetric[.railWidth] + 8)
     }
 
     /// Ben's ring mirror drawn where the window's ring anchor puts its panel: the production panel is placed again for
