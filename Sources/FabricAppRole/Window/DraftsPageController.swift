@@ -1227,7 +1227,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
         let side = SlackCheckboxView.side
         // Slack aligns the box on the card's baseline, which lands it half a point under the middle.
         checkbox.frame = NSRect(x: Self.inset, y: card.midY - side / 2 + 0.5, width: side, height: side)
-        let content = card.minX + pad + 48
+        let content = card.minX + pad + (deletes ? 46 : 48)
         avatar.frame = NSRect(x: card.minX + pad, y: card.minY + 16, width: 36, height: 36)
         tileGlyph.frame = avatar.frame.insetBy(dx: 10.5, dy: 10.5)
         time.sizeToFit()
