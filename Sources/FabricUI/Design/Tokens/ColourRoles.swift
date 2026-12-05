@@ -288,6 +288,10 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     /// The divider's rule: Slack's tertiary outline (`p-threads_flexpane__separator_line`, #797C81 at 30%) in dark; light
     /// and increased contrast keep the hairline.
     case threadDividerRule
+    /// The 1 pt divider down the leading edge of a card that follows another card (the thread card after the
+    /// conversation): Slack's tertiary outline (`p-view_contents--secondary`'s `border-left`, #797C81 at 30%) in dark;
+    /// light keeps the hairline, which it draws there instead.
+    case paneDivider
     /// An icon button drawn in body text in light and with increased contrast, Slack's icon button glyph in dark: the
     /// profile card's Back and Close, the conversation header's star while it is off.
     case bodyIconGlyph
@@ -571,6 +575,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .threadHeaderIconHover: ColourDefinition(.role(.iconButtonHover), .white(0.18), .role(.iconButtonHover), .role(.iconButtonHover))
         case .threadDividerCount: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .role(.metaText))
         case .threadDividerRule: ColourDefinition(.role(.hairline), .hex(0x797C81, alpha: 0.3), .role(.hairline), .role(.hairline))
+        case .paneDivider: ColourDefinition(.role(.hairline), .hex(0x797C81, alpha: 0.3), .role(.hairline), .role(.hairline))
         case .bodyIconGlyph: ColourDefinition(.role(.bodyText), .role(.iconButtonGlyph), .role(.bodyText), .role(.bodyText))
         case .quietIconGlyph: ColourDefinition(.role(.metaText), .role(.iconButtonGlyph), .role(.metaText), .role(.metaText))
         case .messageActionGlyph: ColourDefinition(.system(.label), .hex(0xABABAD), .system(.label), .system(.label))

@@ -32,6 +32,8 @@ package struct FloatingCardPaint {
     package let edgeWidth: CGFloat
     /// Whether the preceding card already supplies the leading rim.
     package let openLeadingEdge: Bool
+    /// Whether the following card's divider stands in for the trailing rim.
+    package let openTrailingEdge: Bool
     /// The leading divider or free-standing highlight, where each is visible.
     package let seam: CGColor?
     /// The highlighted top edge.
@@ -44,13 +46,14 @@ package struct FloatingCardPaint {
     /// A complete card appearance from the active window's theme and placement.
     package init(
         fill: CGColor, radii: CornerRadii, edge: CGColor?, edgeWidth: CGFloat,
-        openLeadingEdge: Bool, seam: CGColor?, highlight: CGColor?, lineWidth: CGFloat, shadows: [FloatingCardShadow]
+        openLeadingEdge: Bool, openTrailingEdge: Bool = false, seam: CGColor?, highlight: CGColor?, lineWidth: CGFloat, shadows: [FloatingCardShadow]
     ) {
         self.fill = fill
         self.radii = radii
         self.edge = edge
         self.edgeWidth = edgeWidth
         self.openLeadingEdge = openLeadingEdge
+        self.openTrailingEdge = openTrailingEdge
         self.seam = seam
         self.highlight = highlight
         self.lineWidth = lineWidth
@@ -159,8 +162,10 @@ open class FloatingCardSurface: NSView {
 
         surface.borderWidth = 0
         edge.placeEdge(in: bounds, width: paint.edgeWidth, colour: paint.edge) { inset, half in
-            if paint.openLeadingEdge {
-                return Self.path(in: inset, radii: radii.shrunk(by: half), flipped: flipped, leftToRight: leftToRight, openLeading: half)
+            if paint.openLeadingEdge || paint.openTrailingEdge {
+                return Self.path(
+                    in: inset, radii: radii.shrunk(by: half), flipped: flipped, leftToRight: leftToRight, openLeading: paint.openLeadingEdge ? half : nil,
+                    openTrailing: paint.openTrailingEdge ? half : nil)
             }
             return radii.isUniform
                 ? ComponentShapes.continuousRoundedRect(inset, radius: max(0, radii.topLeading - half))
@@ -190,23 +195,35 @@ open class FloatingCardSurface: NSView {
         }
     }
 
-    /// The card's outline with `radii` without its leading side: from the leading end of the top edge, `overshoot`
-    /// past it so the line reaches the card's edge, round the trailing corners to the same point of the bottom edge.
-    nonisolated package static func path(in rect: CGRect, radii: CornerRadii, flipped: Bool, leftToRight: Bool, openLeading overshoot: CGFloat) -> CGPath {
+    /// The card's outline with `radii` without the sides given an overshoot: an open side's top and bottom edges run
+    /// that far past it so the lines reach the card's edge, and the closed side keeps its corners. With both sides
+    /// open, the top and bottom edges alone.
+    nonisolated package static func path(
+        in rect: CGRect, radii: CornerRadii, flipped: Bool, leftToRight: Bool, openLeading: CGFloat?, openTrailing: CGFloat? = nil
+    ) -> CGPath {
         let right = leftToRight ? (top: radii.topTrailing, bottom: radii.bottomTrailing) : (top: radii.topLeading, bottom: radii.bottomLeading)
         let left = leftToRight ? (top: radii.topLeading, bottom: radii.bottomLeading) : (top: radii.topTrailing, bottom: radii.bottomTrailing)
+        let open = leftToRight ? (left: openLeading, right: openTrailing) : (left: openTrailing, right: openLeading)
         let topY = flipped ? rect.minY : rect.maxY, bottomY = flipped ? rect.maxY : rect.minY
         let path = CGMutablePath()
-        if leftToRight {
+        switch (open.left, open.right) {
+        case (let leftOvershoot?, let rightOvershoot?):
+            for y in [topY, bottomY] {
+                path.move(to: CGPoint(x: rect.minX - leftOvershoot, y: y))
+                path.addLine(to: CGPoint(x: rect.maxX + rightOvershoot, y: y))
+            }
+        case (let overshoot?, nil):
             path.move(to: CGPoint(x: rect.minX - overshoot, y: topY))
             path.addArc(tangent1End: CGPoint(x: rect.maxX, y: topY), tangent2End: CGPoint(x: rect.maxX, y: bottomY), radius: right.top)
             path.addArc(tangent1End: CGPoint(x: rect.maxX, y: bottomY), tangent2End: CGPoint(x: rect.minX, y: bottomY), radius: right.bottom)
             path.addLine(to: CGPoint(x: rect.minX - overshoot, y: bottomY))
-        } else {
+        case (nil, let overshoot?):
             path.move(to: CGPoint(x: rect.maxX + overshoot, y: topY))
             path.addArc(tangent1End: CGPoint(x: rect.minX, y: topY), tangent2End: CGPoint(x: rect.minX, y: bottomY), radius: left.top)
             path.addArc(tangent1End: CGPoint(x: rect.minX, y: bottomY), tangent2End: CGPoint(x: rect.maxX, y: bottomY), radius: left.bottom)
             path.addLine(to: CGPoint(x: rect.maxX + overshoot, y: bottomY))
+        case (nil, nil):
+            return Self.path(in: rect, radii: radii, flipped: flipped, leftToRight: leftToRight)
         }
         return path
     }

@@ -24,10 +24,11 @@ nonisolated package struct CardPlacement: Sendable, Hashable {
     /// The separation 2.9.12 gives the card in this placement. Above the narrow width the list pane and the cards are
     /// one container, as Slack's sidebar and conversation are: in light nothing separates them but a 1 pt `hairline`
     /// along the leading edge of a card that follows another card (the thread card after the conversation); in dark
-    /// each card carries its 1 pt `cardRim` inside its outline, which draws Slack's dark divider and rim, except along
-    /// the leading edge of a card that follows the list pane or another card, where the pane or card before it draws
-    /// the one divider in its own last column, as Slack's sidebar draws its `border-right` (x 388 at 1399 pt, the
-    /// conversation from 389). Edge to edge nothing against the list pane, and the same hairline after another card;
+    /// each card carries its 1 pt `cardRim` inside its outline, which draws Slack's dark rim, except along the leading
+    /// edge of a card that follows the list pane, which draws the one divider in its own last column, as Slack's
+    /// sidebar draws its `border-right` (x 388 at 1399 pt, the conversation from 389), and of a card that follows
+    /// another card, which draws Slack's grey pane divider (`paneDivider`) there instead, the card before leaving its
+    /// trailing edge open. Edge to edge nothing against the list pane, and the same hairline after another card;
     /// `cardEdge` under Increase Contrast in every layout.
     package func separation(in appearance: DesignAppearance) -> CardSeparation {
         if appearance.isHighContrast {
@@ -36,10 +37,27 @@ nonisolated package struct CardPlacement: Sendable, Hashable {
         switch layout {
         case .floating, .fullScreen:
             if appearance.isDark {
-                return follows == .field ? .rim : .rimAfterNeighbour
+                switch follows {
+                case .field: return .rim
+                case .listPane: return .rimAfterNeighbour
+                case .card: return .rimAfterCard
+                }
             }
             return follows == .card ? .leadingHairline : .none
         case .edgeToEdge: return follows == .card ? .leadingHairline : .none
+        }
+    }
+
+    /// Whether the card leaves its trailing edge to the card after it: in dark, in Slack's container, a card another
+    /// card follows (the conversation while the thread card is open) draws no rim there, as that card's grey divider
+    /// stands between them.
+    package func opensTrailingEdge(in appearance: DesignAppearance) -> Bool {
+        guard appearance.isDark, !appearance.isHighContrast, !isTrailingPane else {
+            return false
+        }
+        switch layout {
+        case .floating, .fullScreen: return true
+        case .edgeToEdge: return false
         }
     }
 
@@ -86,9 +104,12 @@ nonisolated package enum CardSeparation: Sendable, Hashable {
     case leadingHairline
     /// Dark, in the container, as its leading pane: the 1 pt `cardRim` inside the outline, no shadow and no highlight.
     case rim
-    /// Dark, in the container, after the list pane or another card: the rim along every edge but the leading one, which
-    /// the pane or card before draws, so the divider between them is one rim wide.
+    /// Dark, in the container, after the list pane: the rim along every edge but the leading one, which the pane draws,
+    /// so the divider between them is one rim wide.
     case rimAfterNeighbour
+    /// Dark, in the container, after another card: the rim along every edge but the leading one, where Slack's 1 pt
+    /// `paneDivider` runs instead, the card before leaving its trailing edge open.
+    case rimAfterCard
     /// Increase Contrast: a 1 pt `cardEdge` all round, in every layout.
     case edge
 }
@@ -211,10 +232,15 @@ package final class FloatingCardView: FloatingCardSurface {
         appliedSeparation = separation
         let role: ColourRole? = switch separation {
         case .edge: .cardEdge
-        case .floating, .rim, .rimAfterNeighbour: FabricColor.draws(.cardRim, in: appearance) ? .cardRim : nil
+        case .floating, .rim, .rimAfterNeighbour, .rimAfterCard: FabricColor.draws(.cardRim, in: appearance) ? .cardRim : nil
         case .none, .leadingHairline: nil
         }
-        let seam = separation == .leadingHairline ? FabricColor.resolved(.hairline, in: appearance).color.cgColor : nil
+        let seamRole: ColourRole? = switch separation {
+        case .leadingHairline: .hairline
+        case .rimAfterCard: .paneDivider
+        case .floating, .none, .rim, .rimAfterNeighbour, .edge: nil
+        }
+        let seam = seamRole.map { FabricColor.resolved($0, in: appearance).color.cgColor }
         let highlight = separation == .floating && FabricColor.draws(.cardHighlight, in: appearance)
             ? FabricColor.resolved(.cardHighlight, in: appearance).color.cgColor : nil
         let shadows = separation == .floating ? CardShadow.shadows(in: appearance).map { value in
@@ -224,7 +250,8 @@ package final class FloatingCardView: FloatingCardSurface {
         applyPaint(FloatingCardPaint(
             fill: FabricColor.resolved(.cardBackground, in: appearance).color.cgColor, radii: resolvedRadii,
             edge: role.map { FabricColor.resolved($0, in: appearance).color.cgColor },
-            edgeWidth: role.flatMap { $0.strokeWidth(in: appearance) } ?? 0, openLeadingEdge: separation == .rimAfterNeighbour,
+            edgeWidth: role.flatMap { $0.strokeWidth(in: appearance) } ?? 0,
+            openLeadingEdge: separation == .rimAfterNeighbour || separation == .rimAfterCard, openTrailingEdge: placement.opensTrailingEdge(in: appearance),
             seam: seam, highlight: highlight, lineWidth: ShellCardMetrics.overlayLineWidth, shadows: shadows))
     }
 }

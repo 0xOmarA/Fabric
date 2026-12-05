@@ -5,7 +5,8 @@ import Testing
 /// The conversation, right card and search results use the same clipped shell surface.
 @MainActor
 struct FloatingCardGalleryTests {
-    /// C30 preserves the leading divider and rounded trailing corners in each palette.
+    /// C30 preserves the leading divider and rounded trailing corners in each palette; a card another card follows can
+    /// leave its trailing side open too, its top and bottom edges running on to meet the next card's.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
     func floatingAndAdjoiningCardsShareTheMeasuredSurface(appearance: ComponentGalleryAppearance, rightToLeft: Bool) throws {
         // Arrange
@@ -33,10 +34,15 @@ struct FloatingCardGalleryTests {
         try FrameGalleryPicture.write(bitmap, named: "shell-cards-\(appearance)-\(rightToLeft)")
         let path = FloatingCardSurface.path(
             in: CGRect(x: 0, y: 0, width: 150, height: 80), radii: trailing, flipped: true, leftToRight: !rightToLeft)
+        let rect = CGRect(x: 0, y: 0, width: 150, height: 80)
+        let openTrailing = FloatingCardSurface.path(in: rect, radii: trailing, flipped: true, leftToRight: !rightToLeft, openLeading: nil, openTrailing: 0.5)
+        let openBoth = FloatingCardSurface.path(in: rect, radii: trailing, flipped: true, leftToRight: !rightToLeft, openLeading: 0.5, openTrailing: 0.5)
 
         // Assert
         #expect(path.contains(CGPoint(x: rightToLeft ? 149 : 1, y: 1)))
         #expect(!path.contains(CGPoint(x: rightToLeft ? 1 : 149, y: 1)))
+        #expect(openTrailing.boundingBox == CGRect(x: rightToLeft ? -0.5 : 0, y: 0, width: 150.5, height: 80))
+        #expect(openBoth.boundingBox == CGRect(x: -0.5, y: 0, width: 151, height: 80))
         #expect(bitmap.colorAt(x: 200, y: 110)?.alphaComponent == 1)
         #expect(bitmap.colorAt(x: 344, y: 110)?.alphaComponent == 0)
     }

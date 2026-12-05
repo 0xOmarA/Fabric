@@ -98,9 +98,10 @@ struct StateAndMarkTests {
     }
 
     /// 2.9.12 in Slack's container: above the narrow width and in full screen a card carries its rim in dark, open along
-    /// its leading edge after the list pane or another card (whose own rim is the divider), and nothing in light but a
-    /// hairline along its leading edge after another card; edge to edge nothing separates a card from the list pane, a
-    /// card after another card draws the hairline, and Increase Contrast keeps `cardEdge` everywhere.
+    /// its leading edge after the list pane (whose own rim is the divider) or another card (where Slack's grey divider
+    /// runs, the card before leaving its trailing edge open), and nothing in light but a hairline along its leading edge
+    /// after another card; edge to edge nothing separates a card from the list pane, a card after another card draws
+    /// the hairline, and Increase Contrast keeps `cardEdge` everywhere.
     @Test func edgeToEdgeCardsSeparateOnlyAtTheThreadSeam() {
         // Arrange
         let placements = [
@@ -114,6 +115,8 @@ struct StateAndMarkTests {
         let thread = CardPlacement(layout: .floating, isTrailingPane: true, follows: .card).separation(in: .light)
         let darkThread = CardPlacement(layout: .floating, isTrailingPane: true, follows: .card).separation(in: .dark)
         let darkLeading = CardPlacement(layout: .floating, isLeadingPane: true, follows: .field).separation(in: .dark)
+        let followed = CardPlacement(layout: .floating, isTrailingPane: false)
+        let opensTrailing = [DesignAppearance.dark, .light, .highContrastDark].map(followed.opensTrailingEdge(in:))
         let increased = placements.map { $0.separation(in: .highContrastLight) }
         let card = FloatingCardView(options: .fixed(.standard), frame: CGRect(x: 0, y: 0, width: 200, height: 120))
         card.appearance = NSAppearance(named: .darkAqua)
@@ -124,15 +127,17 @@ struct StateAndMarkTests {
         #expect(standard == [.rimAfterNeighbour, .rimAfterNeighbour, .none, .leadingHairline])
         #expect(light == [.none, .none, .none, .leadingHairline])
         #expect(thread == .leadingHairline)
-        #expect(darkThread == .rimAfterNeighbour && darkLeading == .rim)
+        #expect(darkThread == .rimAfterCard && darkLeading == .rim)
+        #expect(opensTrailing == [true, false, false])
+        #expect(!CardPlacement(layout: .floating).opensTrailingEdge(in: .dark))
         #expect(increased == [.edge, .edge, .edge, .edge])
         #expect(card.appliedSeparation == CardSeparation.none && card.edgeWidth == 0)
     }
 
-    /// 2.9.12 in dark: the divider between the conversation card and the thread card is one `cardRim`, 1 pt (2 px),
-    /// as Slack's: the conversation card draws its rim along its trailing edge, and the thread card draws none along
-    /// its leading edge, while it keeps its rim along the top.
-    @Test func darkCardsMeetOverOneRim() throws {
+    /// 2.9.12 in dark: the divider between the conversation card and the thread card is Slack's grey `paneDivider`,
+    /// 1 pt (2 px), in the thread card's first column: the conversation card draws no rim along its trailing edge and
+    /// the thread card none along its leading edge, while both keep their rims along the top.
+    @Test func darkCardsMeetOverSlacksPaneDivider() throws {
         // Arrange
         let red = SRGBValue(hex: 0xFF0000)
         let host = SurfaceHost(colour: SRGBValue(hex: 0x000000), size: CGSize(width: 240, height: 80))
@@ -154,11 +159,13 @@ struct StateAndMarkTests {
 
         // Assert
         let rim = FabricColor.resolved(.cardRim, in: .dark).over(red)
-        let isRim = divider.map { $0.deltaE(to: rim) < 1.5 }
+        let grey = FabricColor.resolved(.paneDivider, in: .dark).over(red)
+        let isGrey = divider.map { $0.deltaE(to: grey) < 1.5 }
         let isRed = divider.map { $0.deltaE(to: red) < 1 }
-        #expect(isRim == [false, false, true, true, false, false, false, false], "\(divider.map { String($0.hex, radix: 16) })")
-        #expect(isRed == [true, true, false, false, true, true, true, true])
+        #expect(isGrey == [false, false, false, false, true, true, false, false], "\(divider.map { String($0.hex, radix: 16) })")
+        #expect(isRed == [true, true, true, true, false, false, true, true])
         #expect(grid[x: 300, y: 0].deltaE(to: rim) < 1.5 && grid[x: 300, y: 1].deltaE(to: rim) < 1.5 && grid[x: 300, y: 2].deltaE(to: red) < 1)
+        #expect(grid[x: 236, y: 0].deltaE(to: rim) < 1.5 && grid[x: 236, y: 2].deltaE(to: red) < 1)
     }
 
     /// 2.9.6 and 2.9.12: the card's separation lines draw above whatever the card holds, in a render as on screen: an
