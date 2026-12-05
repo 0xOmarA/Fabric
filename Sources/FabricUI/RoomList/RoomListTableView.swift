@@ -34,8 +34,9 @@ package final class RoomListTableView: SidebarListTable, SuiteListDragging {
         super.init(identifier: identifier, updateTitle: L10n.roomListUpdate())
         routesFirstClick = { responder, event in
             guard let view = responder as? NSView else { return false }
-            // A section heading's + and More actions take their own clicks, so the table neither selects nor folds.
-            if view.identifier == SidebarSectionHeaderView.buttonIdentifier { return true }
+            // A section heading's + and More actions, and a row's actions bar, take their own clicks, so the table neither
+            // selects nor folds.
+            if view.identifier == SidebarSectionHeaderView.buttonIdentifier || view.identifier == RoomListRowView.actionsIdentifier { return true }
             guard view is RoomListRowView || view is SidebarSectionHeaderView else { return false }
             return SidebarFirstClick.takes(event, in: view)
         }

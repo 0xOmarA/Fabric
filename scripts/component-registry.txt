@@ -394,6 +394,7 @@ MemberListPane legacy
 MentionsEndCell legacy
 MentionsListPane legacy
 MentionsTable legacy
+RowActionsBar kit:row-actions-bar
 RowLabel legacy
 RowSwipeActionsView legacy
 SectionCaretView legacy

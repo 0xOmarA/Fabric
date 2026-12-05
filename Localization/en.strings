@@ -1721,6 +1721,9 @@
 /* Tooltip and VoiceOver name of the More Actions button on a sidebar section's heading, which opens the section's menu. */
 "sidebarSectionMoreActions" = "More Actions";
 
+/* Tooltip and VoiceOver name of the More Actions button over a hovered conversation in the DMs list, which opens the conversation's menu. */
+"sidebarRowMoreActions" = "More Actions";
+
 /* Title of the sheet that asks for a new tag's name. */
 "sidebarNewTagTitle" = "New Tag";
 

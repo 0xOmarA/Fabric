@@ -1639,6 +1639,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Tooltip and VoiceOver name of the More Actions button on a sidebar section's heading, which opens the section's menu.
     case sidebarSectionMoreActions
 
+    /// Tooltip and VoiceOver name of the More Actions button over a hovered conversation in the DMs list, which opens the conversation's menu.
+    case sidebarRowMoreActions
+
     /// Title of the sheet that asks for a new tag's name.
     case sidebarNewTagTitle
 
@@ -11073,6 +11076,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("New Group or Room"),
             ])
         case .sidebarSectionMoreActions:
+            return L10nTemplate(segments: [
+                .literal("More Actions"),
+            ])
+        case .sidebarRowMoreActions:
             return L10nTemplate(segments: [
                 .literal("More Actions"),
             ])
@@ -26459,6 +26466,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func sidebarSectionMoreActions(resolver: L10nResolver = .main) -> String {
         resolver.render(.sidebarSectionMoreActions, arguments: [])
+    }
+
+    /// Tooltip and VoiceOver name of the More Actions button over a hovered conversation in the DMs list, which opens the conversation's menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarRowMoreActions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarRowMoreActions, arguments: [])
     }
 
     /// Title of the sheet that asks for a new tag's name.

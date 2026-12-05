@@ -324,6 +324,12 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case messageActionGlyph
     /// A message action's plate while hovered (Slack's #E8E8E8 at 4% in dark).
     case messageActionHover
+    /// A message action's glyph while hovered or pressed: Slack's primary content (`--dt_color-content-pry`, #D1D2D3 in
+    /// dark), measured on the reference Slack (2026-12-05); used by C34's row actions.
+    case messageActionGlyphHover
+    /// The 1 pt ring outside Slack's floating actions bars (C34's row actions): its low foreground at 13%
+    /// (`0 0 0 1px rgba(var(--sk_foreground_low), .13)`).
+    case actionsBarRing
     /// 2.6.10; used by C55: the message box's placeholder (Slack's; in dark `--dt_color-content-ter`)
     case composerPlaceholder
     /// 2.6.10; used by C55 and C61: the message box's and the edit box's 1 pt edge while their text has the keyboard focus
@@ -611,6 +617,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .quietIconGlyph: ColourDefinition(.role(.metaText), .role(.iconButtonGlyph), .role(.metaText), .role(.metaText))
         case .messageActionGlyph: ColourDefinition(.system(.label), .hex(0xABABAD), .system(.label), .system(.label))
         case .messageActionHover: ColourDefinition(.hex(0x1D1C1D, alpha: 0.03), .hex(0xE8E8E8, alpha: 0.04), .hex(0x1D1C1D, alpha: 0.06), .white(0.06))
+        case .messageActionGlyphHover: ColourDefinition(.system(.label), .hex(0xD1D2D3), .system(.label), .system(.label))
+        case .actionsBarRing: ColourDefinition(.hex(0x1D1C1D, alpha: 0.13), .hex(0xE8E8E8, alpha: 0.13), .hex(0x1D1C1D, alpha: 0.3), .white(0.26))
         case .composerPlaceholder: ColourDefinition(.hex(0x616061), .hex(0x9A9B9E), .hex(0x454447), .hex(0xABABAD))
         case .composerEdgeFocused: ColourDefinition(.hex(0xB6B6B7), .hex(0x797C81), .hex(0x1D1C1D, alpha: 0.6), .hex(0xE8E8E8, alpha: 0.6))
         case .composerText: ColourDefinition(.hex(0x1D1C1D), .hex(0xD1D2D3), .hex(0x000000), .hex(0xE3E4E5))

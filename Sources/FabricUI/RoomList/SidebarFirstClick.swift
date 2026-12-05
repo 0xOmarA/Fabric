@@ -22,13 +22,17 @@ package enum SidebarFirstClick {
 }
 
 extension RoomListRowView {
-    /// Conversation rows handle the click through the full row. Mentions leaves its hit to the table.
+    /// Conversation rows handle the click through the full row, but for the swipe's actions and the actions bar, which
+    /// take their own. Mentions leaves its hit to the table.
     override package func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
         if isMention {
             return hit === self ? nil : hit
         }
         if let hit, let actions = swipeActionsView, hit !== actions, hit.isDescendant(of: actions) {
+            return hit
+        }
+        if let hit, hit.identifier == Self.actionsIdentifier {
             return hit
         }
         return hit == nil ? nil : self

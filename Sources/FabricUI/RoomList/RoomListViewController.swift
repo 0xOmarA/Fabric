@@ -2090,6 +2090,10 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
                 }
                 return Self.customActions(of: self.rowMenu(self.rows[index]))
             }
+            view.onMore = { [weak self, weak view] button in
+                guard let self, let view else { return }
+                openRowMenu(rowID, from: button, on: view)
+            }
             view.showHover(rows[row].id == hover.current)
             view.keyboardFocused = holdsKeyboardCursor(row)
             view.alphaValue = dragAlpha(of: rows[row])
@@ -2172,6 +2176,20 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         }
         onDrop(proposal.drop)
         return true
+    }
+
+    /// Opens a row's context menu from the More actions of its actions bar, under the bar with the card's trailing edge at
+    /// the button's, as Slack's DMs list opens it; the bar stays while the menu shows. When the menu closes, the hover
+    /// is decided again where the pointer is now, so the bar stays only over a row still under it.
+    private func openRowMenu(_ rowID: SidebarRowID, from button: NSView, on view: RoomListRowView) {
+        guard let index = rows.firstIndex(where: { $0.id == rowID }), let menu = rowMenu(rows[index]), let bar = view.actionsBoxInWindow else {
+            return
+        }
+        let card = MenuCard.show(menu, from: button, placement: .belowBar(bar)) { [weak self, weak view] _ in
+            self?.hover.recompute(.layout)
+            view?.holdsActions = false
+        }
+        view.holdsActions = card != nil
     }
 
     /// The VoiceOver actions of a row's context menu: each item that acts, by its title; a submenu's items by

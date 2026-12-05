@@ -19,7 +19,8 @@ package import FabricSync
 /// standard row is Slack's list with previews (its DMs list, sidebar/009 and 011): as tall as its preview
 /// (`StandardRowGeometry`), a 36 pt avatar at (16, 16), the name at x 60 with its 13 pt time and count on its line at
 /// the trailing end, up to two 15 pt preview lines on a 21 pt pitch under it, a hairline between rows, and full-width
-/// square selection and hover fills. The compact row's selection and hover pills fill the
+/// square selection and hover fills; under the pointer Slack's actions bar (`RowActionsBar`) lies over its trailing end in
+/// place of the time, its More actions opening the row's menu. The compact row's selection and hover pills fill the
 /// row's height, inset 8 pt from both sides, radius 6, in the list roles; nothing on the row is vibrant or glass (2.9.5).
 /// Mentions uses the same name and picture slots on the kit's neutral activity card (3.5.6).
 package final class RoomListRowView: NSTableRowView, HoverLook {
@@ -115,6 +116,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         }
         self.hovered = hovered
         needsDisplay = true
+        showActions()
     }
     /// Told when accessibility focus moves onto or off the row.
     package var onAccessibilityFocus: (RowFocus) -> Void = { _ in }
@@ -124,6 +126,79 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// Told when an assistive application presses the row (VoiceOver's VO-Space); answers whether it opened the row's
     /// conversation.
     package var onPress: () -> Bool = { false }
+
+    /// Slack's actions bar over the hovered row of the list with previews (C34), made the first time the row shows it.
+    private var actionsBar: RowActionsBar?
+    /// What the bar's More actions does, given the button to open the row's menu from; nil for a row without the bar.
+    package var onMore: ((NSView) -> Void)? {
+        didSet { showActions() }
+    }
+    /// Whether the bar stays wherever the pointer goes, while the menu its More actions opened shows, as Slack keeps it.
+    package var holdsActions = false {
+        didSet {
+            if holdsActions != oldValue { showActions() }
+        }
+    }
+    /// The identifier of the actions bar and its buttons, by which the list lets them take their own clicks.
+    package static let actionsIdentifier = NSUserInterfaceItemIdentifier("roomList.row.actions")
+
+    /// Whether the row shows its actions bar: a conversation of the list with previews that offers it, hovered or holding
+    /// the menu its More actions opened, and not part way through a swipe.
+    package var showsActions: Bool {
+        onMore != nil && density == .standard && item != nil && swipeActionsView == nil && (hovered || holdsActions)
+    }
+
+    /// The actions bar's box and buttons while it shows, the box in the row's coordinates (tests read them back).
+    package var shownActions: (box: NSRect, buttons: [NSButton])? {
+        guard let actionsBar, !actionsBar.isHidden else { return nil }
+        return (actionsBar.convert(actionsBar.box, to: self), actionsBar.buttons.compactMap { $0 as? NSButton })
+    }
+
+    /// The actions bar's box in the window while it shows, for the menu its More actions opens under it.
+    package var actionsBoxInWindow: NSRect? {
+        guard let actionsBar, !actionsBar.isHidden else { return nil }
+        return actionsBar.convert(actionsBar.box, to: nil)
+    }
+
+    /// Shows the actions bar over every other part of the row, or takes it away; layout places it and hides the time.
+    private func showActions() {
+        guard showsActions else {
+            guard let actionsBar, !actionsBar.isHidden else { return }
+            actionsBar.isHidden = true
+            needsLayout = true
+            return
+        }
+        let made = actionsBar == nil
+        let bar = actionsBar ?? makeActionsBar()
+        if subviews.last !== bar {
+            addSubview(bar, positioned: .above, relativeTo: nil)
+        }
+        if made || bar.isHidden {
+            bar.isHidden = false
+            needsLayout = true
+        }
+    }
+
+    /// The bar with Slack's More actions: its upright dots on a 32 pt message action, #ABABAD in dark, and Slack's
+    /// primary content on its 4% wash under the pointer and while pressed.
+    private func makeActionsBar() -> RowActionsBar {
+        let more = IconButton(image: RowActionsBar.moreGlyph(), tint: .messageActionGlyph, label: L10n.sidebarRowMoreActions(), shape: .messageAction)
+        more.colours = IconButtonColours(
+            ink: FabricColor.color(.messageActionGlyph), hoverInk: FabricColor.color(.messageActionGlyphHover),
+            hover: FabricColor.color(.messageActionHover), pressed: FabricColor.color(.messageActionHover))
+        more.identifier = Self.actionsIdentifier
+        more.target = self
+        more.action = #selector(moreClicked(_:))
+        let bar = RowActionsBar(buttons: [more], fill: FabricColor.color(.cardBackground), ring: FabricColor.color(.actionsBarRing))
+        bar.identifier = Self.actionsIdentifier
+        actionsBar = bar
+        return bar
+    }
+
+    /// More actions: the list opens the row's menu from the button.
+    @objc private func moreClicked(_ sender: NSButton) {
+        onMore?(sender)
+    }
 
     /// The exposed command strip. A closed row mounts no controls.
     package private(set) var swipeActionsView: RowSwipeActionsView?
@@ -163,6 +238,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         clipsBeforeSwipe = clipsToBounds
         clipsToBounds = true
         addSubview(strip, positioned: .above, relativeTo: nil)
+        showActions()
     }
 
     /// Moves the content and actions together to the gesture's current reveal position.
@@ -181,6 +257,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         swipeReveal = 0
         if let clipsBeforeSwipe { clipsToBounds = clipsBeforeSwipe }
         clipsBeforeSwipe = nil
+        showActions()
         needsLayout = true
         layoutSubtreeIfNeeded()
     }
@@ -789,6 +866,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             view.alphaValue = dimmed
         }
         pill?.alphaValue = 1
+        // The trailing glyphs were added again over the row: the actions bar goes back over them.
+        showActions()
         needsLayout = true
         needsDisplay = true
     }
@@ -1113,6 +1192,13 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let pitch = StandardRowGeometry.previewLineHeight
         place(preview, NSRect(x: labelX, y: StandardRowGeometry.previewTop, width: max(min(width, firstLineEnd - labelX), 0), height: pitch))
         place(previewTail, NSRect(x: labelX, y: StandardRowGeometry.previewTop + pitch, width: width, height: pitch))
+        // Slack's actions bar lies over the trailing end of the hovered row and takes its time away; the name keeps the
+        // width it had beside the time, so nothing moves under the pointer.
+        if let actionsBar, !actionsBar.isHidden {
+            let box = RowActionsBarMetrics.box(buttons: actionsBar.buttons.count, inRow: bounds)
+            place(actionsBar, RowActionsBarMetrics.frame(around: box))
+            time.isHidden = true
+        }
     }
 
     /// Lays the trailing slot out from the trailing inset leftwards around `centreY` (the count last, the glyphs before
@@ -1204,6 +1290,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         onPress = { false }
         onAccessibilityFocus = { _ in }
         pressTarget.actions = { nil }
+        holdsActions = false
+        onMore = nil
+        (actionsBar?.buttons.first as? IconButton)?.resetHover()
     }
 
     /// The stable list entry offered by the table.
