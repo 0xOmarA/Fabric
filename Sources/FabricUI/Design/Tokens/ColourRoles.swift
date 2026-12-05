@@ -95,6 +95,16 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case dangerButtonDisabled
     /// A disabled danger button's title, Slack's in dark; the meta text in light
     case dangerButtonDisabledText
+    /// A primary button's fill (a dialog's Next, Create), Slack's in dark; the primary green in light
+    case primaryButton
+    /// A dialog field's help line and a choice's second line, Slack's in dark; the meta text in light
+    case dialogHint
+    /// A dialog's outlined button edge (Back), Slack's in dark; the control edge in light
+    case dialogButtonEdge
+    /// A dialog field's resting edge, Slack's in dark; the control edge in light
+    case dialogFieldEdge
+    /// The ring just outside a modal over the scrim, Slack's in dark; the container rim in light
+    case modalRing
     /// A checkbox's box, the native dark one Slack's pages draw; the card background in light
     case checkboxFill
     /// A checkbox's 1 pt edge, the native dark one's; the control edge in light
@@ -316,8 +326,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case pollShareFill
     /// 2.6.10; used by C38, C55 Send, C60, C61 Save, C67; [D44]. C28 keeps monograms clear of it
     case primaryGreen
-    /// 2.6.10; used by C67, C69 a disabled primary button's fill, Slack's greyed-blue disabled Next
-    /// (`gallery-2026-11/03…/02-create-channel/02`); new role
+    /// 2.6.10; used by C67, C69 a disabled primary button's fill, Slack's disabled Next
     case primaryDisabledFill
     /// 2.6.10; used by C67, C69 a disabled primary button's title on `primaryDisabledFill`; new role
     case primaryDisabledText
@@ -684,6 +693,11 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .dangerButton: ColourDefinition(.role(.destructiveFill), .hex(0xD3305D), .role(.destructiveFill), .hex(0xD3305D))
         case .dangerButtonDisabled: ColourDefinition(.role(.threadsField), .hex(0x212428), .role(.threadsField), .hex(0x212428))
         case .dangerButtonDisabledText: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .hex(0xB9BABD))
+        case .primaryButton: ColourDefinition(.role(.primaryGreen), .hex(0x177E56), nil, nil)
+        case .dialogHint: ColourDefinition(.role(.metaText), .hex(0x9A9B9E), nil, nil)
+        case .dialogButtonEdge: ColourDefinition(.role(.controlEdge), .hex(0x797C81, alpha: 0.5), nil, nil)
+        case .dialogFieldEdge: ColourDefinition(.role(.controlEdge), .hex(0x797C81), nil, nil)
+        case .modalRing: ColourDefinition(.role(.containerRim), .hex(0xE8E8E8, alpha: 0.13), nil, nil)
         case .checkboxFill: ColourDefinition(.role(.cardBackground), .hex(0x3B3B3B), .role(.cardBackground), .hex(0x3B3B3B))
         case .checkboxEdge: ColourDefinition(.role(.controlEdge), .hex(0x858585), .role(.controlEdge), .hex(0x858585))
         case .checkboxChecked: ColourDefinition(.role(.link), .hex(0x99C8FF), .role(.link), .hex(0x99C8FF))
@@ -791,8 +805,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .quoteBar: ColourDefinition(.hex(0xD9D3DC), .white(0.22), .hex(0x8E8794), .white(0.5))
         case .pollShareFill: ColourDefinition(.hex(0x1264A3, alpha: 0.12), .hex(0x1D9BD1, alpha: 0.18), .hex(0x1264A3, alpha: 0.16), .hex(0x1D9BD1, alpha: 0.22))
         case .primaryGreen: ColourDefinition(.hex(0x007A5A), .hex(0x007A5A), .hex(0x006249), .hex(0x006249))
-        case .primaryDisabledFill: ColourDefinition(.hex(0xD1DFE8), .hex(0x1B3644), .hex(0xC2D3E0), .hex(0x24485A))
-        case .primaryDisabledText: ColourDefinition(.hex(0x4F4D4B), .hex(0xABABAD), .hex(0x2E2C2B), .hex(0xE3E4E5))
+        case .primaryDisabledFill: ColourDefinition(.hex(0xD1DFE8), .hex(0x212428), .hex(0xC2D3E0), .hex(0x24485A))
+        case .primaryDisabledText: ColourDefinition(.hex(0x4F4D4B), .hex(0xB9BABD), .hex(0x2E2C2B), .hex(0xE3E4E5))
         case .signInPrimary: ColourDefinition(.hex(0x4A154B), .hex(0x611F69), .hex(0x3F0E40), .hex(0x4A154B))
         case .signInPrimaryDisabled: ColourDefinition(.hex(0xDDDDDD), .white(0.16), .hex(0xC8C8C8), .white(0.2))
         case .signInSecondaryText: ColourDefinition(.hex(0x454245), .hex(0xD1D2D3), .hex(0x2C2A2C), .hex(0xE3E4E5))
@@ -899,7 +913,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .createMenuText: ColourDefinition(.hex(0x333133), .hex(0xD1D2D3), .hex(0x1D1C1D), .hex(0xE3E4E5))
         case .createTilePlainLitGlyph: ColourDefinition(.hex(0xEAEAEA), .hex(0x1A1D21), .hex(0xFFFFFF), .hex(0x121416))
         case .createMenuWash: ColourDefinition(.hex(0x454447, alpha: 0.059), .hex(0xF8F8F8, alpha: 0.078), .hex(0x454447, alpha: 0.12), .hex(0xF8F8F8, alpha: 0.14))
-        case .modalScrim: ColourDefinition(.hex(0x000000, alpha: 0.5), .hex(0x000000, alpha: 0.6), .hex(0x000000, alpha: 0.6), .hex(0x000000, alpha: 0.7))
+        case .modalScrim: ColourDefinition(.hex(0x000000, alpha: 0.5), .hex(0x101214, alpha: 0.6), .hex(0x000000, alpha: 0.6), .hex(0x000000, alpha: 0.7))
         case .destructiveButton: ColourDefinition(.hex(0xE01E5A), .hex(0xE01E5A), .hex(0xB5123F), .hex(0xB5123F))
         case .hoverCardFill: ColourDefinition(.hex(0x1D1C1D), .hex(0x222529), .hex(0x000000), .hex(0x1A1D21))
         case .hoverCardEdge: ColourDefinition(nil, .white(0.13), nil, .white(0.42))

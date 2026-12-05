@@ -167,8 +167,8 @@ struct RoomFormSheetsTests {
     }
 
     /// Step 1 carries Slack's help line under the name field (`channel-management/005`): two lines at most in 13 pt
-    /// `prefsDescriptionText` 18.5 pt apart, its frame 2 pt under the name field's edge (the box's frame reaches past it
-    /// for the focus halo), so its first glyphs sit 7.5 pt under the edge, and above the Topic label; space mode words it for spaces. The name field has no leading `#`.
+    /// `dialogHint` 18 pt apart, its frame 3 pt under the name field's edge (the box's frame reaches past it for the
+    /// focus halo), and above the Topic label; space mode words it for spaces. The name field's hash is a glyph, never a word.
     @Test func newGroupStepOneHasSlacksHelpLineUnderTheName() throws {
         // Arrange
         let model = CreateRoomModel(creator: ScriptedRoomGateways(), offer: .plainRoomsOnly, time: ManualTimeSource().timeSource)
@@ -192,11 +192,11 @@ struct RoomFormSheetsTests {
         let spaceWords = Self.words(in: space.view)
 
         // Assert
-        #expect(abs(gap - 2) < 0.5, "\(gap)")
+        #expect(abs(gap - 3) < 0.5, "\(gap)")
         #expect(helpAboveTopic)
         #expect(help.font?.pointSize == 13)
-        #expect(help.textColor == FabricColor.color(.prefsDescriptionText))
-        #expect(abs(helpFrame.height - 37) < 1, "two lines 18.5 pt apart: \(helpFrame.height)")
+        #expect(help.textColor == FabricColor.color(.dialogHint))
+        #expect(abs(helpFrame.height - 36) < 1, "two lines 18 pt apart: \(helpFrame.height)")
         #expect(help.maximumNumberOfLines == 2)
         #expect(!Self.words(in: sheet.view).contains("#"))
         #expect(spaceWords.contains(FormsCopy.spaceNameHelp))

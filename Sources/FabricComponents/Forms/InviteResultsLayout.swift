@@ -44,8 +44,8 @@ package enum InviteResultRowLayout {
 
 /// A native scrolling body inside a C67 sheet. Editing, progress and results keep the title and actions visible.
 package final class AppKitFormViewport: NSScrollView {
-    /// The height of a create room sheet across all three steps.
-    package static let steppedSheetHeight: CGFloat = 440
+    /// The height of New Group or Room's people step, which leaves room for the picker's suggestions.
+    package static let steppedSheetHeight: CGFloat = 398
     /// The viewport's height contract in the surrounding C67 sheet.
     package enum Sizing {
         /// Short content determines the height up to the parent-window limit.
@@ -187,6 +187,14 @@ package final class AppKitFormViewport: NSScrollView {
     package func fit(in sheet: NSView, parentHeight: CGFloat) {
         sheetChromeHeight = max(0, sheet.fittingSize.height - visibleHeight)
         fit(inParent: parentHeight)
+    }
+
+    /// Fits the viewport to its rows as laid out at its width, where wrapping lines take their real height.
+    package func fitLaidOut(inParent height: CGFloat) {
+        guard let heightRule, let column else { return }
+        layoutSubtreeIfNeeded()
+        let available = max(0, Self.formHeight(inParent: height) - sheetChromeHeight)
+        heightRule.constant = min(available, column.frame.height + 2 * fieldHalo)
     }
 
     /// Fits short results naturally and keeps the final row reachable when the body exceeds the available height.

@@ -100,8 +100,14 @@ package enum FormKit {
     /// A dialog's footer button (Next, Back, Create, Add, Save Changes, Join, Ask to Join, Join All): Slack's medium
     /// button, 36 pt tall, its title in 15 pt Bold 12 pt in, at least 80 pt wide (`channel-management/005`, `006`, `016`).
     package static func dialogButton(_ title: String, style: ContentButtonStyle) -> FormButton {
-        button(title, style: style, height: dialogButtonHeight, minimumWidth: dialogButtonMinimumWidth, font: dialogButtonFont)
+        let outlined = style.hasEdge
+        return button(
+            title, style: style, height: dialogButtonHeight, minimumWidth: dialogButtonMinimumWidth, font: dialogButtonFont,
+            radius: dialogButtonRadius, ink: outlined ? .nameText : nil, edge: outlined ? .dialogButtonEdge : nil)
     }
+
+    /// A dialog footer button's corner radius.
+    package static let dialogButtonRadius: CGFloat = 8
 
     /// A dialog footer button's height.
     package static let dialogButtonHeight: CGFloat = 36
@@ -137,8 +143,11 @@ package enum FormKit {
 
     /// A content button of `style` ([C67]) at `height`, wide enough for its title and at least `minimumWidth`, its title
     /// in `font` (the style's when nil).
-    package static func button(_ title: String, style: ContentButtonStyle, height: CGFloat = 28, minimumWidth: CGFloat = 0, font: NSFont? = nil) -> FormButton {
-        let button = FormButton(title: title, style: style, font: font)
+    package static func button(
+        _ title: String, style: ContentButtonStyle, height: CGFloat = 28, minimumWidth: CGFloat = 0, font: NSFont? = nil, radius: CGFloat? = nil,
+        ink: ColourRole? = nil, edge: ColourRole? = nil
+    ) -> FormButton {
+        let button = FormButton(title: title, style: style, font: font, radius: radius, ink: ink, edge: edge)
         button.translatesAutoresizingMaskIntoConstraints = false
         let width = max(minimumWidth, button.intrinsicContentSize.width)
         NSLayoutConstraint.activate([
@@ -217,6 +226,8 @@ package class FormButton: ContentButtonView, PointerHoverable {
     package let titleFont: NSFont
     /// The title's or symbol's role.
     package let ink: ColourRole
+    /// The edge's role, for the styles that draw one.
+    private let edgeRole: ColourRole
     /// The pointer can reach the button.
     package var isHovered: Bool { isHovering }
     /// The native button is tracking a press.
@@ -225,7 +236,7 @@ package class FormButton: ContentButtonView, PointerHoverable {
     package var litByRow = false {
         didSet {
             if litByRow != oldValue {
-                setColours(Self.palette(style: style, ink: ink, litByRow: litByRow))
+                setColours(Self.palette(style: style, ink: ink, edge: edgeRole, litByRow: litByRow))
             }
         }
     }
@@ -257,18 +268,32 @@ package class FormButton: ContentButtonView, PointerHoverable {
     /// The button face without the exterior focus ring.
     package var surface: CGRect { faceBounds }
 
-    /// A native text button with the placement's font and style.
-    package init(title: String, style: ContentButtonStyle, font: NSFont? = nil) {
+    /// A native text button with the placement's font and style; `radius`, `ink` and `edge` replace the style's own.
+    package init(title: String, style: ContentButtonStyle, font: NSFont? = nil, radius: CGFloat? = nil, ink: ColourRole? = nil, edge: ColourRole? = nil) {
         self.style = style
-        ink = style.ink
+        self.ink = ink ?? style.ink
+        edgeRole = edge ?? .controlEdge
         titleFont = font ?? style.font
-        let edge = InsideEdgeLayer()
+        let edgeLayer = InsideEdgeLayer()
         super.init(
-            .title(title, titleFont), metrics: Self.metrics(style), edgeLayer: edge,
+            .title(title, titleFont), metrics: Self.metrics(style, radius: radius), edgeLayer: edgeLayer,
             placeEdge: { bounds, metrics, colour in
-                edge.place(in: bounds, radius: metrics.radius, width: metrics.outlineWidth, colour: colour)
+                edgeLayer.place(in: bounds, radius: metrics.radius, width: metrics.outlineWidth, colour: colour)
             },
-            palette: ContentButtonPalette(Self.palette(style: style, ink: style.ink, litByRow: false))
+            palette: ContentButtonPalette(Self.palette(style: style, ink: ink ?? style.ink, edge: edge ?? .controlEdge, litByRow: false))
+        )
+        configurePointer()
+    }
+
+    /// An image-only button (a dialog's close ×) with the accessible name and matching tooltip, its face `radius` round.
+    package init(image: NSImage, label: String, ink: ColourRole, radius: CGFloat) {
+        style = .plain
+        self.ink = ink
+        edgeRole = .controlEdge
+        titleFont = ContentButtonStyle.plain.font
+        super.init(
+            .icon(image, label), metrics: Self.metrics(.plain, radius: radius, ringsItsFace: true),
+            palette: ContentButtonPalette(Self.palette(style: .plain, ink: ink, edge: .controlEdge, litByRow: false))
         )
         configurePointer()
     }
@@ -277,12 +302,13 @@ package class FormButton: ContentButtonView, PointerHoverable {
     package init(symbol: SymbolUse, label: String, ink: ColourRole = ContentButtonStyle.plain.ink) {
         style = .plain
         self.ink = ink
+        edgeRole = .controlEdge
         titleFont = ContentButtonStyle.plain.font
         // Keyboard focus rings the button's square, as on its text buttons, never the glyph's own shape, which drew a
         // page's focused Close × as a heavy blurred cross (N28M-3, N28M-6).
         super.init(
             .icon(FabricSymbol.image(symbol), label), metrics: Self.metrics(.plain, ringsItsFace: true),
-            palette: ContentButtonPalette(Self.palette(style: .plain, ink: ink, litByRow: false))
+            palette: ContentButtonPalette(Self.palette(style: .plain, ink: ink, edge: .controlEdge, litByRow: false))
         )
         configurePointer()
     }
@@ -291,9 +317,9 @@ package class FormButton: ContentButtonView, PointerHoverable {
     package required init?(coder: NSCoder) { nil }
 
     /// Conveys the app's C67 measurements to the shared button.
-    private static func metrics(_ style: ContentButtonStyle, ringsItsFace: Bool = false) -> ContentButtonMetrics {
+    private static func metrics(_ style: ContentButtonStyle, radius: CGFloat? = nil, ringsItsFace: Bool = false) -> ContentButtonMetrics {
         ContentButtonMetrics(
-            height: style.height, radius: style.radius, padding: style.padding, outlineWidth: style.edgeWidth,
+            height: style.height, radius: radius ?? style.radius, padding: style.padding, outlineWidth: style.edgeWidth,
             fixedWidth: style == .plain ? style.height : nil, followsFaceFocusShape: ringsItsFace
         )
     }
@@ -305,7 +331,7 @@ package class FormButton: ContentButtonView, PointerHoverable {
 
     /// Resolves the current appearance's roles for the shared title, plate, edge and focus ring.
     private static func palette(
-        style: ContentButtonStyle, ink: ColourRole, litByRow: Bool
+        style: ContentButtonStyle, ink: ColourRole, edge: ColourRole, litByRow: Bool
     ) -> @MainActor (NSAppearance, ButtonFaceState, Bool) -> ContentButtonColours {
         { native, state, enabled in
             let appearance = DesignAppearance(native)
@@ -318,7 +344,7 @@ package class FormButton: ContentButtonView, PointerHoverable {
             let title = disabledPrimary ? .primaryDisabledText : drawn == style ? ink : drawn.ink
             return ContentButtonColours(
                 fill: fill, ink: FabricColor.resolved(title, in: appearance).color,
-                edge: drawn.hasEdge ? FabricColor.resolved(.controlEdge, in: appearance).color : nil,
+                edge: drawn.hasEdge ? FabricColor.resolved(drawn == style ? edge : .controlEdge, in: appearance).color : nil,
                 focus: FabricColor.resolved(.link, in: appearance).color, opacity: enabled || disabledPrimary ? 1 : 0.45
             )
         }
@@ -471,13 +497,15 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
             guard isEditing != oldValue else {
                 return
             }
-            edge = isEditing && focusBand == 0 ? .link : restEdge
+            edge = !isEditing ? restEdge : focusBand == 0 ? .link : clearsEdgeOnFocus ? nil : restEdge
             showsHalo = isEditing
             needsDisplay = true
         }
     }
     /// The edge while the field is not being edited.
     private let restEdge: ColourRole
+    /// Whether the edge gives way to the focus ring outside it while editing, as Slack's dialog fields do.
+    private var clearsEdgeOnFocus = false
 
     /// A box with `text`, `placeholder`, an optional leading `glyph`, `lines` lines of text tall (one line is `height`
     /// tall: 45.5 pt in a sheet, 28 pt for a page's search field).
@@ -502,17 +530,45 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
         focusBand = ComponentSlackFocus.edge
     }
 
+    /// Slack's large dialog field (`c-input_text--large`), its edge giving way to the focus ring, with an optional `prefix`.
+    package convenience init(dialogText text: String, placeholder: String, prefix: NSImage? = nil) {
+        let icon = prefix.map { image -> NSImageView in
+            let view = NSImageView(image: image)
+            view.hideFromVoiceOver()
+            view.contentTintColor = FabricColor.color(.iconButtonGlyph)
+            view.imageScaling = .scaleNone
+            view.translatesAutoresizingMaskIntoConstraints = false
+            view.setContentHuggingPriority(.required, for: .horizontal)
+            view.setContentCompressionResistancePriority(.required, for: .horizontal)
+            return view
+        }
+        self.init(
+            text: text, placeholder: placeholder, icon: icon, iconGap: Self.dialogPrefixGap, restEdge: .dialogFieldEdge, placeholderInk: .placeholder,
+            lines: 1, height: Self.dialogHeight, radius: Self.dialogRadius, textInk: .nameText, font: FormKit.inputFont)
+        clearsEdgeOnFocus = true
+        focusBand = ComponentSlackFocus.edge
+        (field as? SheetLineTextField)?.caretInk = .nameText
+    }
+
+    /// Slack's large dialog field's height.
+    package static let dialogHeight: CGFloat = 44
+    /// Slack's large dialog field's corner radius.
+    package static let dialogRadius: CGFloat = 12
+    /// The space from a dialog field's prefix to its text.
+    static let dialogPrefixGap: CGFloat = 7
+
     /// The box of its parts.
     private init(
-        text: String, placeholder: String, icon: NSImageView?, iconGap: CGFloat?, restEdge: ColourRole, placeholderInk: ColourRole, lines: Int, height: CGFloat
+        text: String, placeholder: String, icon: NSImageView?, iconGap: CGFloat?, restEdge: ColourRole, placeholderInk: ColourRole, lines: Int, height: CGFloat,
+        radius: CGFloat = TextFieldChromeVariant.radius, textInk: ColourRole = .bodyText, font: NSFont? = nil
     ) {
         field = lines == 1 ? SheetLineTextField(string: text) : AccessibleTextField(wrappingLabelWithString: text)
         self.restEdge = restEdge
-        let font = height >= Self.sheetHeight || lines > 1 ? FormKit.inputFont : FormKit.bodyFont
-        super.init(fill: .cardBackground, edge: restEdge, radius: TextFieldChromeVariant.radius)
+        let font = font ?? (height >= Self.sheetHeight || lines > 1 ? FormKit.inputFont : FormKit.bodyFont)
+        super.init(fill: .cardBackground, edge: restEdge, radius: radius)
         AppKitFormLayout.installField(
             in: self, field: field, placeholder: placeholder, font: font,
-            textColour: FabricColor.color(.bodyText), placeholderColour: FabricColor.color(placeholderInk),
+            textColour: FabricColor.color(textInk), placeholderColour: FabricColor.color(placeholderInk),
             icon: icon, iconGap: iconGap, lines: lines, height: height
         )
         field.delegate = self
@@ -600,22 +656,23 @@ package final class FormChoiceRow: NSView {
     /// Where accessory views (a space's chips) go, under the line.
     package let accessory = NSStackView()
 
-    /// A row reading `title` over `line`, selected or not, sending `action` to `target` when chosen.
-    package init(title: String, line: String?, selected: Bool, target: AnyObject?, action: Selector?) {
-        let mark = FabricChoiceMark(kind: .radio, isOn: selected, label: line.map { "\(title), \($0)" } ?? title)
+    /// A radio row of `title` over `line` sending `action` to `target`; `slack` takes Slack's dialog radio look.
+    package init(title: String, line: String?, selected: Bool, target: AnyObject?, action: Selector?, slack: Bool = false) {
+        let mark = FabricChoiceMark(kind: .radio, isOn: selected, label: line.map { "\(title), \($0)" } ?? title, webLook: slack)
         radio = mark
         pointerHand = mark.pointerHand
         radio.target = target
         radio.action = action
         radio.toolTip = title
         label = FormKit.label(title, font: FormKit.bodyFont, ink: .bodyText)
-        self.line = line.map { FormKit.label($0, font: FormKit.descriptionFont, ink: .metaText, lines: 2) }
+        self.line = line.map { FormKit.label($0, font: FormKit.descriptionFont, ink: slack ? .dialogHint : .metaText, lines: 2) }
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         wordsHand.install(on: self) { [weak radio] in radio?.isEnabled ?? false }
         AppKitChoiceRows.installRadio(
-            in: self, mark: radio, side: PrefsChoiceMark.side, gap: PrefsChoiceMark.gap,
-            label: label, capHeight: FormKit.bodyFont.capHeight, help: self.line, accessory: accessory
+            in: self, mark: radio, side: PrefsChoiceMark.side, gap: slack ? AppKitChoiceRows.dialogMarkGap : PrefsChoiceMark.gap,
+            label: label, capHeight: FormKit.bodyFont.capHeight, help: self.line, accessory: accessory,
+            lineGap: slack ? AppKitChoiceRows.dialogLineGap : nil
         )
     }
 
@@ -779,16 +836,19 @@ package final class FormSheetView: FormSurfaceView {
 
     /// A sheet `width` wide titled `title` (made of `titleParts` when given), with an optional `subtitle` view, the
     /// `body` views `titleGap` under the title, the footer's `step` and `buttons`, and an optional `notice` above the
-    /// footer.
+    /// footer. `modal` lays it out in Slack's modal anatomy instead, the body `titleGap` from the header's foot.
     package init(
         width: CGFloat, title: String, titleParts: [NSView] = [], subtitle: NSView? = nil, body views: [NSView], spacing: CGFloat = 16, step: String? = nil,
         buttons: [FormButton], notice: NSView? = nil, closeLabel: String = FormsCopy.close, titleGap: CGFloat = FormKit.titleGap,
-        height: CGFloat? = nil
+        height: CGFloat? = nil, modal: Bool = false
     ) {
         // The whole title, on as many lines as it needs: a question is never cut mid-sentence (V1N-11, V1N-15).
-        titleLabel = FormKit.label(title, font: FabricFont.font(.sheetTitle), ink: .nameText, lines: 0)
+        let titleFont = modal ? Self.modalTitleFont : FabricFont.font(.sheetTitle)
+        titleLabel = FormKit.label(title, font: titleFont, ink: modal ? .bodyText : .nameText, lines: 0)
         titleLabel.setVoiceOverHeading()
-        close = FormButton(symbol: SymbolUse(.xmark, 15, .medium), label: closeLabel, ink: .metaText)
+        close = modal
+            ? FormButton(image: SlackDialogGlyph.close.image(side: Self.modalCloseGlyph), label: closeLabel, ink: .iconButtonGlyph, radius: FormKit.dialogButtonRadius)
+            : FormButton(symbol: SymbolUse(.xmark, 15, .medium), label: closeLabel, ink: .metaText)
         close.action = #selector(NSResponder.cancelOperation(_:))
         body = FormKit.column(views, spacing: spacing)
         self.buttons = buttons
@@ -808,11 +868,29 @@ package final class FormSheetView: FormSurfaceView {
             titleRow.setAccessibilityRole(VoiceOverHeading.role)
             titleRow.setAccessibilityLabel(title)
         }
-        widthConstraint = AppKitFormLayout.installSheet(
-            in: self, width: width, inset: FabricMetric[.sheetPadding], title: titleRow, subtitle: subtitle, close: close,
-            body: body, titleGap: titleGap, notice: notice, leading: self.step, actions: buttons, height: height
-        )
+        if modal {
+            widthConstraint = AppKitFormLayout.installModal(
+                in: self, width: width, title: titleRow, titleLine: Self.modalTitleLine, subtitle: subtitle, subtitleLine: Self.modalSubtitleLine,
+                close: close, body: body, bodyOffset: titleGap, notice: notice, leading: self.step, actions: buttons, height: height
+            )
+        } else {
+            widthConstraint = AppKitFormLayout.installSheet(
+                in: self, width: width, inset: FabricMetric[.sheetPadding], title: titleRow, subtitle: subtitle, close: close,
+                body: body, titleGap: titleGap, notice: notice, leading: self.step, actions: buttons, height: height
+            )
+        }
     }
+
+    /// A modal's title, in Slack's size and Black weight.
+    package static var modalTitleFont: NSFont {
+        FabricFont.font(size: 22, weight: .black, design: .standard)
+    }
+    /// The line box of a modal's title.
+    static let modalTitleLine: CGFloat = 27.5
+    /// The line box of a modal's subtitle.
+    static let modalSubtitleLine: CGFloat = 16.25
+    /// The close glyph's canvas side.
+    static let modalCloseGlyph: CGFloat = 20
 
     /// Uses the form's preferred width where it fits and keeps its insets at narrower widths.
     func fitWidth(to available: CGFloat) {
@@ -947,11 +1025,16 @@ package final class SheetLineTextField: AccessibleTextField {
 
     /// Called once the field takes the keyboard, before any edit begins.
     package var onFocus: (() -> Void)?
+    /// The caret's ink, the system's when nil; the window's field editor is shared, so every field sets it.
+    package var caretInk: ColourRole?
 
     /// Reports the focus, which draws the box's focused look before the first keystroke.
     override package func becomeFirstResponder() -> Bool {
         let took = super.becomeFirstResponder()
-        if took { onFocus?() }
+        if took {
+            (currentEditor() as? NSTextView)?.insertionPointColor = caretInk.map { FabricColor.color($0) } ?? .textInsertionPointColor
+            onFocus?()
+        }
         return took
     }
 }

@@ -26,6 +26,8 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
     package var presentsAtOnce = false
     /// Preferred size for a centered dialog, fitted inside its parent each time the parent resizes.
     package var centeredSize: CGSize?
+    /// Whether a centered dialog sits as Slack's modals do: centred in the window less the overlay's room, a ring outside it.
+    package var usesSlackOverlay = false
     /// The size of a form that takes the place of the previous dialog.
     private var replacementSize: CGSize?
     /// The preceding dialog, kept open for its operation while its replacement is visible.
@@ -43,6 +45,8 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
     private var presentedScrim: ModalScrimView?
     /// Follows the main window's size while the sheet shows at once.
     private var presentedResize: NotificationObservation?
+    /// Centres a Slack modal again when its content changes its height.
+    private var ownResize: NotificationObservation?
     /// The parent's focused control before this dialog took the keyboard.
     private weak var previousFocus: NSResponder?
     private weak var previousList: NSView?
@@ -242,6 +246,14 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
             guard let self, let shell else { return }
             self.placeOver(shell)
         }
+        if usesSlackOverlay {
+            ownResize = NotificationObservation(center: .default, names: [NSWindow.didResizeNotification], object: self, delivery: .duringPost) {
+                [weak self, weak shell] in
+                guard let self, let shell, let preferred = self.centeredSize, preferred.height != self.frame.height else { return }
+                self.centeredSize = CGSize(width: preferred.width, height: self.frame.height)
+                self.placeOver(shell)
+            }
+        }
         shell.addChildWindow(self, ordered: .above)
         NotificationCenter.default.post(name: NSWindow.willBeginSheetNotification, object: shell)
         if orderFront { makeKeyAndOrderFront(nil) }
@@ -267,16 +279,26 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
     /// Centres the sheet across `shell`, its top at the toolbar's foot (a sheet's own top where it has none).
     private func placeOver(_ shell: NSWindow) {
         if let preferred = centeredSize ?? replacementSize {
-            let available = root(of: shell).frame.insetBy(dx: 16, dy: 16)
+            let available = usesSlackOverlay ? slackOverlayRoom(in: root(of: shell).frame) : root(of: shell).frame.insetBy(dx: 16, dy: 16)
             let size = CGSize(width: min(preferred.width, available.width), height: min(preferred.height, available.height))
             (contentViewController as? FormSheetController)?.fitWidth(to: size.width)
             let fitted = NSRect(x: (available.midX - size.width / 2).rounded(), y: (available.midY - size.height / 2).rounded(),
                                 width: size.width, height: size.height)
             if frame != fitted { setFrame(fitted, display: true) }
+            if usesSlackOverlay, let scrim = presentedScrim {
+                scrim.ringAround = scrim.convert(shell.convertFromScreen(fitted), from: nil)
+            }
             return
         }
         let top = shell.frame.minY + shell.contentLayoutRect.maxY
         setFrameOrigin(NSPoint(x: (shell.frame.midX - frame.width / 2).rounded(), y: (top - frame.height).rounded()))
+    }
+
+    /// The part of `window` (screen coordinates) left once Slack's overlay takes its room.
+    private func slackOverlayRoom(in window: NSRect) -> NSRect {
+        let side = AppKitFormLayout.Modal.overlaySide
+        return NSRect(x: window.minX + side, y: window.minY + side, width: window.width - 2 * side,
+                      height: window.height - AppKitFormLayout.Modal.overlayTop - side)
     }
 
     /// Takes the sheet shown at once down in this turn, the dim with it, gives the main window the keyboard back and
@@ -292,6 +314,7 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
         presentedOver = nil
         replacementSize = nil
         presentedResize = nil
+        ownResize = nil
         presentedScrim?.removeFromSuperview()
         presentedScrim = nil
         shell.removeChildWindow(self)

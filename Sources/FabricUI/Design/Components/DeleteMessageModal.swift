@@ -205,6 +205,16 @@ package final class DeleteMessageModal {
 package final class ModalScrimView: AppKitFormSurface {
     /// Hears a click on the scrim itself.
     var onClick: () -> Void = {}
+    /// The modal the ring is drawn just outside, in the scrim's coordinates; nil for no ring.
+    package var ringAround: NSRect? {
+        didSet { if ringAround != oldValue { placeRing() } }
+    }
+    /// Slack's `modalRing`, outside the modal so the modal keeps its own edge.
+    private let ringLayer = CAShapeLayer()
+    /// Slack's modal shadow, drawn as an image around the modal so every capture of the window has it.
+    private let shadowLayer = CALayer()
+    /// The modal size and scale the shadow image was drawn for.
+    private var shadowDrawn: (size: CGSize, scale: CGFloat)?
 
     /// Dims the background with the current modal palette.
     package init() {
@@ -212,6 +222,63 @@ package final class ModalScrimView: AppKitFormSurface {
             (FabricColor.resolved(.modalScrim, in: DesignAppearance(appearance)).color, nil, nil)
         }
         translatesAutoresizingMaskIntoConstraints = true
+        ringLayer.fillColor = nil
+        ringLayer.lineWidth = 1
+        ringLayer.actions = ["path": NSNull(), "strokeColor": NSNull(), "bounds": NSNull(), "position": NSNull()]
+        shadowLayer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
+        layer?.addSublayer(shadowLayer)
+        layer?.addSublayer(ringLayer)
+    }
+
+    /// Paints the dim and the ring.
+    override package func updateLayer() {
+        super.updateLayer()
+        placeRing()
+    }
+
+    /// Strokes the ring half a point outside `ringAround`.
+    private func placeRing() {
+        ringLayer.frame = bounds
+        guard let modal = ringAround else {
+            ringLayer.path = nil
+            shadowLayer.contents = nil
+            shadowDrawn = nil
+            return
+        }
+        let radius = AppKitConfirmationLayout.radius + 0.5
+        ringLayer.path = ComponentShapes.roundedRect(modal.insetBy(dx: -0.5, dy: -0.5), radius: radius)
+        ringLayer.strokeColor = FabricColor.resolved(.modalRing, in: DesignAppearance(effectiveAppearance)).color.cgColor
+        let margin = AppKitFormLayout.Modal.shadowBlur + AppKitFormLayout.Modal.shadowDrop
+        shadowLayer.frame = modal.insetBy(dx: -margin, dy: -margin)
+        let scale = layer?.contentsScale ?? 2
+        if shadowDrawn?.size != modal.size || shadowDrawn?.scale != scale {
+            shadowLayer.contents = Self.shadowImage(around: modal.size, margin: margin, scale: scale)
+            shadowLayer.contentsScale = scale
+            shadowDrawn = (modal.size, scale)
+        }
+    }
+
+    /// Slack's modal shadow around a modal of `size`, `margin` from the image's edges, clear under the modal.
+    private static func shadowImage(around size: CGSize, margin: CGFloat, scale: CGFloat) -> CGImage? {
+        let width = Int(((size.width + 2 * margin) * scale).rounded(.up))
+        let height = Int(((size.height + 2 * margin) * scale).rounded(.up))
+        guard let rep = try? GalleryRenderer.blankBitmap(pixelsWide: width, pixelsHigh: height),
+              let context = NSGraphicsContext(bitmapImageRep: rep)?.cgContext
+        else { return nil }
+        let modal = ComponentShapes.roundedRect(
+            CGRect(x: margin * scale, y: margin * scale, width: size.width * scale, height: size.height * scale),
+            radius: AppKitConfirmationLayout.radius * scale)
+        context.setShadow(
+            offset: CGSize(width: 0, height: -AppKitFormLayout.Modal.shadowDrop * scale), blur: AppKitFormLayout.Modal.shadowBlur * scale,
+            color: CGColor(gray: 0, alpha: AppKitFormLayout.Modal.shadowOpacity))
+        context.addPath(modal)
+        context.setFillColor(CGColor(gray: 0, alpha: 1))
+        context.fillPath()
+        context.setShadow(offset: .zero, blur: 0, color: nil)
+        context.setBlendMode(.clear)
+        context.addPath(modal)
+        context.fillPath()
+        return rep.cgImage
     }
 
     /// Scrims open in response to a modal presentation.

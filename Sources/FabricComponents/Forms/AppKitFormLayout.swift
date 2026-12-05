@@ -19,9 +19,9 @@ package enum AppKitFormLayout {
     package static let actionGap: CGFloat = 10
 
     /// The room creation field's help begins close to its input.
-    package static let roomNameHelpGap: CGFloat = 2
+    package static let roomNameHelpGap: CGFloat = 3
     /// The measured gap between two lines of room creation help.
-    package static let roomNameHelpPitch: CGFloat = 18.5
+    package static let roomNameHelpPitch: CGFloat = 18
     /// The distance among the recipient field, its suggestions and hints.
     package static let fieldBodyGap: CGFloat = 8
     /// The space between consecutive entries of a form's scrolling list.
@@ -184,6 +184,106 @@ package enum AppKitFormLayout {
             view.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
         }
         return widthConstraint
+    }
+
+    /// Slack's modal anatomy (`c-sk-modal`): sides, header, close target and footer.
+    package enum Modal {
+        /// The side inset of the header, body and footer.
+        package static let side: CGFloat = 28
+        /// The header's least height.
+        package static let headerMinimum: CGFloat = 70
+        /// The space above and below the title block.
+        package static let headerPadding: CGFloat = 20
+        /// The title block's trailing room for the close target.
+        package static let titleTrailing: CGFloat = 76
+        /// The close target's side.
+        package static let closeSide: CGFloat = 36
+        /// The close target's distance from the top and trailing edges.
+        package static let closeInset: CGFloat = 20
+        /// The footer's height.
+        package static let footerHeight: CGFloat = 84
+        /// The space between footer buttons.
+        package static let actionGap: CGFloat = 12
+        /// The space between the body and a notice above the footer.
+        package static let noticeGap: CGFloat = 20
+        /// The overlay's room above a modal, which it centres in what is left.
+        package static let overlayTop: CGFloat = 41
+        /// The overlay's room on a modal's other sides.
+        package static let overlaySide: CGFloat = 28
+        /// The modal's shadow: how far it drops, its CSS blur and its black's opacity.
+        package static let shadowDrop: CGFloat = 18
+        package static let shadowBlur: CGFloat = 48
+        package static let shadowOpacity: CGFloat = 0.35
+    }
+
+    /// Lays a sheet out in Slack's modal anatomy, its title lines in CSS line boxes and the footer at the bottom.
+    @discardableResult
+    package static func installModal(
+        in surface: NSView, width: CGFloat, title: NSView, titleLine: CGFloat, subtitle: NSView?, subtitleLine: CGFloat, close: NSView,
+        body: NSStackView, bodyOffset: CGFloat, notice: NSView?, leading: NSView?, actions: [NSView], height: CGFloat?
+    ) -> NSLayoutConstraint {
+        let titleBox = lineBox(title, height: titleLine)
+        let block = column([titleBox] + [subtitle.map { lineBox($0, height: subtitleLine) }].compactMap { $0 }, spacing: 0)
+        let header = NSLayoutGuide()
+        surface.addLayoutGuide(header)
+        let footer = makeFooter(leading: leading, actions: actions)
+        footer.spacing = Modal.actionGap
+        let lower = notice.map { column([body, $0], spacing: Modal.noticeGap) } ?? body
+        close.translatesAutoresizingMaskIntoConstraints = false
+        for view in [block, lower, footer, close] { surface.addSubview(view) }
+        let widthConstraint = surface.widthAnchor.constraint(equalToConstant: width)
+        let snug = header.heightAnchor.constraint(equalToConstant: 0)
+        snug.priority = .defaultLow
+        NSLayoutConstraint.activate([
+            widthConstraint, snug,
+            header.topAnchor.constraint(equalTo: surface.topAnchor),
+            header.leadingAnchor.constraint(equalTo: surface.leadingAnchor),
+            header.trailingAnchor.constraint(equalTo: surface.trailingAnchor),
+            header.heightAnchor.constraint(greaterThanOrEqualToConstant: Modal.headerMinimum),
+            header.heightAnchor.constraint(greaterThanOrEqualTo: block.heightAnchor, constant: 2 * Modal.headerPadding),
+            block.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            block.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: Modal.side),
+            block.trailingAnchor.constraint(lessThanOrEqualTo: surface.trailingAnchor, constant: -Modal.titleTrailing),
+            close.widthAnchor.constraint(equalToConstant: Modal.closeSide),
+            close.heightAnchor.constraint(equalToConstant: Modal.closeSide),
+            close.topAnchor.constraint(equalTo: surface.topAnchor, constant: Modal.closeInset),
+            close.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -Modal.closeInset),
+            lower.topAnchor.constraint(equalTo: header.bottomAnchor, constant: bodyOffset),
+            lower.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: Modal.side),
+            lower.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -Modal.side),
+            lower.bottomAnchor.constraint(equalTo: footer.topAnchor),
+            body.widthAnchor.constraint(equalTo: lower.widthAnchor),
+            footer.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: Modal.side),
+            footer.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -Modal.side),
+            footer.heightAnchor.constraint(equalToConstant: Modal.footerHeight),
+            footer.bottomAnchor.constraint(equalTo: surface.bottomAnchor),
+        ])
+        if let height {
+            surface.heightAnchor.constraint(equalToConstant: height).isActive = true
+        }
+        if let notice {
+            notice.widthAnchor.constraint(lessThanOrEqualTo: lower.widthAnchor).isActive = true
+        }
+        for view in body.arrangedSubviews {
+            view.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
+        }
+        return widthConstraint
+    }
+
+    /// `view` centred in a box `height` tall (taller when the view wraps past it), as a CSS line box holds its text.
+    private static func lineBox(_ view: NSView, height: CGFloat) -> NSView {
+        let box = NSView()
+        box.translatesAutoresizingMaskIntoConstraints = false
+        view.translatesAutoresizingMaskIntoConstraints = false
+        box.addSubview(view)
+        let pad = max(0, (height - view.fittingSize.height) / 2)
+        NSLayoutConstraint.activate([
+            view.leadingAnchor.constraint(equalTo: box.leadingAnchor),
+            view.trailingAnchor.constraint(equalTo: box.trailingAnchor),
+            view.topAnchor.constraint(equalTo: box.topAnchor, constant: pad),
+            view.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -pad),
+        ])
+        return box
     }
 
     /// Aligns the close control with the title's centre line.

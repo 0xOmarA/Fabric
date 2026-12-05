@@ -133,6 +133,8 @@ package final class CreateRoomSheetController: FormSheetController {
     private weak var spacePhotos: (any RoomAvatarImages)?
     /// What is wrong with the address, shown under its field once Next found it.
     private var addressProblem: CreateRoomProblem?
+    /// The shown step's body, fitted to its content once laid out at the sheet's width (steps 1 and 2).
+    private weak var fittedBody: AppKitFormViewport?
     /// The name field on step 1.
     package private(set) var nameBox: FormTextBox?
     /// The topic field on step 1.
@@ -252,6 +254,7 @@ package final class CreateRoomSheetController: FormSheetController {
             first = creationLocked ? (sheet.close.isEnabled ? sheet.close : nil) : picker?.field.input
         }
         show(sheet, firstResponder: first)
+        fittedBody?.fitLaidOut(inParent: AppKitFormViewport.defaultParentHeight)
     }
 
     /// Draws the model's state on step 3 (creating, a refusal).
@@ -297,24 +300,46 @@ package final class CreateRoomSheetController: FormSheetController {
         context.isSpace ? FormsCopy.createSpaceTitle : FormsCopy.newGroupTitle
     }
 
-    /// The gap from the name field's edge (the stack lays out the box's surface, not its halo room) to its help line's
-    /// frame: with the line's 18.5 pt pitch its first glyphs start 7.5 pt under the edge, as Slack's help line does under
-    /// its name field (`channel-management/005`, 15 px at 2x).
+    /// The gap from the name field's edge to its help line, as Slack's `c-hint` under its field.
     static let nameHelpGap = AppKitFormLayout.roomNameHelpGap
 
-    /// Slack's help line under the name field: 13 pt in Slack's description ink (`prefsDescriptionText`, whose cores
-    /// measure #464646 in light and #C6C7CC in dark in `channel-management/005`, `010`), two lines at most, 18.5 pt apart.
+    /// Slack's help line under the name field, in its hint ink and line pitch, two lines at most.
     static func nameHelp(_ text: String) -> NSTextField {
-        let label = FormKit.label(text, font: FormKit.helpFont, ink: .prefsDescriptionText, lines: 2)
+        let label = FormKit.label(text, font: FormKit.helpFont, ink: .dialogHint, lines: 2)
         AppKitFormLayout.applyRoomNameHelpPitch(to: label)
         return label
     }
 
-    /// Step 1: Name over its field with Slack's help line under it, Topic over a two-line field; Next. The name field
-    /// has no leading `#`: a Matrix room's name is free text, not a handle, and its address is chosen on step 2.
+    /// The gap from a field label's frame to its field, as Slack's label line, padding and margin leave it.
+    static let labelFieldGap: CGFloat = 18
+    /// The gap between one labelled field's last line and the next label, as Slack's field margin leaves it.
+    static let sectionGap: CGFloat = 22
+    /// The body's offset from the header's foot: the label's half-leading less the viewport's halo room.
+    static let bodyOffset: CGFloat = -2
+    /// The room under the body: Slack's section margin less the viewport's halo room.
+    static let bodyTail: CGFloat = 16
+    /// The gap from the join rule question to its first rule, as Slack's legend line and margin leave it.
+    static let questionGap: CGFloat = 7
+    /// The gap between join rules' frames that leaves Slack's gap between radio rows' line boxes.
+    static let ruleGap: CGFloat = 2
+    /// The name field's hash, at Slack's icon size.
+    static let prefixSide: CGFloat = 18
+    /// The subtitle's glyph, at Slack's inline icon size.
+    static let subtitleGlyphSide: CGFloat = 13
+
+    /// A label over `field` with an optional `help` line under it, in Slack's dialog pitch.
+    static func dialogField(_ title: String, _ field: FormTextBox, help: NSTextField? = nil) -> NSStackView {
+        let stack = FormKit.labelled(title, field, after: [help].compactMap { $0 }, spacing: nameHelpGap)
+        stack.setCustomSpacing(labelFieldGap, after: stack.arrangedSubviews[0])
+        return stack
+    }
+
+    /// Step 1: Name (a room's led by its hash) with Slack's help line, Topic, and Next.
     private func stepOne() -> (sheet: FormSheetView, first: NSView) {
-        let name = FormTextBox(text: draft.name, placeholder: context.isSpace ? FormsCopy.spaceNamePlaceholder : FormsCopy.namePlaceholder)
-        let topic = FormTextBox(text: draft.topic, placeholder: FormsCopy.topicPlaceholder, lines: 2)
+        let prefix = context.isSpace ? nil : SlackDialogGlyph.hashLarge.image(side: Self.prefixSide)
+        let name = FormTextBox(
+            dialogText: draft.name, placeholder: context.isSpace ? FormsCopy.spaceNamePlaceholder : FormsCopy.namePlaceholder, prefix: prefix)
+        let topic = FormTextBox(dialogText: draft.topic, placeholder: FormsCopy.topicPlaceholder)
         name.onReturn = { [weak self] in self?.next() }
         nameBox = name
         topicBox = topic
@@ -323,10 +348,8 @@ package final class CreateRoomSheetController: FormSheetController {
         next.action = #selector(nextPressed)
         next.keyEquivalent = "\r"
         let help = Self.nameHelp(context.isSpace ? FormsCopy.spaceNameHelp : FormsCopy.nameHelp)
-        let body = [
-            FormKit.labelled(FormsCopy.nameLabel, name, after: [help], spacing: Self.nameHelpGap), FormKit.labelled(FormsCopy.topicLabel, topic),
-        ]
-        let sheet = stepSheet(body: body, step: 1, buttons: [next])
+        let body = [Self.dialogField(FormsCopy.nameLabel, name, help: help), Self.dialogField(FormsCopy.topicLabel, topic)]
+        let sheet = stepSheet(body: body, spacing: Self.sectionGap, step: 1, buttons: [next])
         return (sheet, name.field)
     }
 
@@ -374,7 +397,7 @@ package final class CreateRoomSheetController: FormSheetController {
             let row = FormChoiceRow(
                 title: FormsCopy.joinRuleLabel(rule, space: FormsCopy.allowedSpaces(spaces.map(\.name))),
                 line: FormsCopy.joinRuleLine(rule, space: spaces.first?.name, moreSpaces: spaces.count > 1),
-                selected: rule == draft.rule, target: self, action: #selector(rulePressed(_:)))
+                selected: rule == draft.rule, target: self, action: #selector(rulePressed(_:)), slack: true)
             row.radio.tag = index
             if rule == draft.rule, rule.namesSpace {
                 row.accessory.addArrangedSubview(spaceAllowList(spaces))
@@ -382,8 +405,8 @@ package final class CreateRoomSheetController: FormSheetController {
             return row
         }
         let label = FormKit.label(FormsCopy.whoCanJoin, font: FormKit.fieldLabelFont, ink: .bodyText)
-        let list = FormChoiceList(question: FormsCopy.whoCanJoin, rows: choices, spacing: AppKitChoiceRows.joinRuleGap)
-        return AppKitChoiceRows.joinRuleGroup(question: label, list: list)
+        let list = FormChoiceList(question: FormsCopy.whoCanJoin, rows: choices, spacing: Self.ruleGap)
+        return AppKitChoiceRows.joinRuleGroup(question: label, list: list, gap: Self.questionGap)
     }
 
     /// Selected spaces and the action that opens the shared native menu.
@@ -459,13 +482,13 @@ package final class CreateRoomSheetController: FormSheetController {
     /// Anyone's address ([C69]'s field): "Address" over a 36 pt field holding the local part, filled from the name until
     /// the person types one, the full address under it, and in its place what Next found wrong.
     private func addressField() -> NSView {
-        let box = FormTextBox(text: draft.address, placeholder: FormsCopy.addressFieldPlaceholder)
+        let box = FormTextBox(dialogText: draft.address, placeholder: FormsCopy.addressFieldPlaceholder)
         box.onChange = { [weak self] text in self?.addressChanged(text) }
         box.onReturn = { [weak self] in self?.next() }
         addressBox = box
         let line = FormKit.label(addressHelp, font: FormKit.helpFont, ink: .metaText, lines: 2)
         addressLine = line
-        return FormKit.labelled(FormsCopy.addressLabel, box, after: [line], spacing: 6)
+        return Self.dialogField(FormsCopy.addressLabel, box, help: line)
     }
 
     /// The line under the address field: what is wrong with it, else the full address.
@@ -572,17 +595,20 @@ package final class CreateRoomSheetController: FormSheetController {
         return [box, problem, picker.panel].compactMap { $0 }
     }
 
-    /// Keeps the shared header and footer at their original positions while the current step scrolls as needed.
+    /// A step in Slack's modal, as tall as its content; step 3 keeps a fixed height for the picker's suggestions.
     private func stepSheet(
         body: [NSView], spacing: CGFloat = 16, step: Int, buttons: [FormButton], subtitle: NSView? = nil, notice: NSView? = nil
     ) -> FormSheetView {
-        let viewport = AppKitFormViewport(spacing: spacing, sizing: .fillSheet, contents: .fields)
+        let fits = step < 3
+        let viewport = AppKitFormViewport(spacing: spacing, sizing: fits ? .fitParent : .fillSheet, contents: .fields)
         viewport.show(body, parentHeight: AppKitFormViewport.defaultParentHeight)
-        return FormSheetView(
-            width: SheetShellSize.standard.width, title: sheetTitle, subtitle: subtitle, body: [viewport],
-            step: FormsCopy.step(step, of: stepCount), buttons: buttons, notice: notice,
-            height: AppKitFormViewport.steppedSheetHeight
+        let sheet = FormSheetView(
+            width: SheetShellSize.standard.width, title: sheetTitle, subtitle: subtitle, body: [viewport, FormKit.gap(Self.bodyTail)], spacing: 0,
+            step: FormsCopy.step(step, of: stepCount), buttons: buttons, notice: notice, titleGap: Self.bodyOffset,
+            height: fits ? nil : AppKitFormViewport.steppedSheetHeight, modal: true
         )
+        fittedBody = fits ? viewport : nil
+        return sheet
     }
 
     /// Whether a person chip offers Co-creator: rooms only, on a version with additional creators (3.17.2).
@@ -606,8 +632,13 @@ package final class CreateRoomSheetController: FormSheetController {
         guard !draft.name.isEmpty else {
             return nil
         }
-        let glyph: SymbolName = draft.rule == .public ? .number : .lock
-        return FormKit.row([FormKit.symbol(glyph, size: 11, weight: .medium, ink: .metaText), FormKit.label(draft.name, font: FormKit.metaFont, ink: .metaText)], spacing: 3)
+        let glyph = NSImageView(image: (draft.rule == .public ? SlackComposerGlyph.inlineHash : .inlineLock).image(side: Self.subtitleGlyphSide))
+        glyph.hideFromVoiceOver()
+        glyph.contentTintColor = FabricColor.color(.nameText)
+        glyph.imageScaling = .scaleNone
+        glyph.translatesAutoresizingMaskIntoConstraints = false
+        glyph.setContentHuggingPriority(.required, for: .horizontal)
+        return FormKit.row([glyph, FormKit.label(draft.name, font: FormKit.metaFont, ink: .nameText)], spacing: 2)
     }
 
     /// The weather line for a refusal or a timeout, nil otherwise. An address the server refused (taken or not valid) or

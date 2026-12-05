@@ -54,7 +54,7 @@ nonisolated package enum ContentButtonStyle: Sendable, Hashable, CaseIterable {
     package var fill: ColourRole? {
         switch self {
         case .outlined, .smallOutlined: .cardBackground
-        case .green: .primaryGreen
+        case .green: .primaryButton
         case .destructive: .destructiveFill
         case .plain: nil
         }

@@ -16,8 +16,10 @@ package enum AppKitChoiceRows {
     /// The space from a switch row's symbol to the title.
     private static let symbolGap: CGFloat = 8
 
-    /// The space between New Group or Room's join rules.
-    package static let joinRuleGap: CGFloat = 8
+    /// The space from a dialog radio to its words.
+    package static let dialogMarkGap: CGFloat = 12
+    /// The space between a dialog radio's words and its second line.
+    package static let dialogLineGap: CGFloat = 4
     /// Caps long space names so one chip cannot take the whole row.
     package static let spaceNameMaximum: CGFloat = 120
     /// The Add action attached to a space rule.
@@ -25,11 +27,11 @@ package enum AppKitChoiceRows {
     /// Reserves room for the Add action beside the spaces in a standard sheet.
     private static let spacesStripMaximum: CGFloat = 380
     /// The space between the access question and its radio group.
-    private static let joinRuleQuestionGap: CGFloat = 10
+    package static let joinRuleQuestionGap: CGFloat = 10
 
     /// The access question above its radio group.
-    package static func joinRuleGroup(question: NSView, list: NSView) -> NSStackView {
-        AppKitFormLayout.column([question, list], spacing: joinRuleQuestionGap)
+    package static func joinRuleGroup(question: NSView, list: NSView, gap: CGFloat = joinRuleQuestionGap) -> NSStackView {
+        AppKitFormLayout.column([question, list], spacing: gap)
     }
 
     /// Keeps the selected spaces and the native Add action under the selected rule's description.
@@ -88,13 +90,15 @@ package enum AppKitChoiceRows {
 
     /// Places the supplied native radio on the title's first line and aligns help and accessories with that title.
     package static func installRadio(
-        in row: NSView, mark: NSView, side: CGFloat, gap: CGFloat, label: NSView, capHeight: CGFloat, help: NSView?, accessory: NSStackView
+        in row: NSView, mark: NSView, side: CGFloat, gap: CGFloat, label: NSView, capHeight: CGFloat, help: NSView?, accessory: NSStackView,
+        lineGap: CGFloat? = nil
     ) {
         mark.translatesAutoresizingMaskIntoConstraints = false
         accessory.orientation = .horizontal
         accessory.spacing = chipGap
         accessory.translatesAutoresizingMaskIntoConstraints = false
         let text = AppKitFormLayout.column([label] + [help].compactMap { $0 } + [accessory], spacing: labelGap)
+        text.setCustomSpacing(lineGap ?? labelGap, after: label)
         text.setCustomSpacing(accessoryGap, after: help ?? label)
         row.addSubview(mark)
         row.addSubview(text)

@@ -743,7 +743,10 @@ extension MainWindowController: MenuCommandHandling {
             sheet.standardWindowButton(button)?.isHidden = true
         }
         sheet.setContentSize(size)
-        if controller is CreateRoomSheetController { sheet.centeredSize = size }
+        if controller is CreateRoomSheetController {
+            sheet.centeredSize = size
+            sheet.usesSlackOverlay = true
+        }
         return sheet
     }
 
