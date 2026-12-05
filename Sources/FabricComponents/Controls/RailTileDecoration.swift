@@ -59,10 +59,12 @@ extension ActionButtonView {
             package let create: NSColor
             /// The optional increased-contrast selected border.
             package let selectedEdge: CGColor?
+            /// The account tile's thin ring at rest, where the theme draws one.
+            package let accountEdge: CGColor?
 
             /// Supplies the current rail roles.
             package init(glyph: NSColor, selected: NSColor, hover: NSColor, account: NSColor, initials: NSColor,
-                         dot: NSColor, create: NSColor, selectedEdge: CGColor?) {
+                         dot: NSColor, create: NSColor, selectedEdge: CGColor?, accountEdge: CGColor? = nil) {
                 self.glyph = glyph
                 self.selected = selected
                 self.hover = hover
@@ -71,6 +73,7 @@ extension ActionButtonView {
                 self.dot = dot
                 self.create = create
                 self.selectedEdge = selectedEdge
+                self.accountEdge = accountEdge
             }
         }
 
@@ -116,6 +119,8 @@ extension ActionButtonView {
         private let face = CALayer()
         /// The hover ring or chosen space plate.
         private let ring = CAShapeLayer()
+        /// The account tile's ring just outside its edge.
+        private let edge = CAShapeLayer()
         /// The press or hover fill above a tile.
         private let cover = CAShapeLayer()
         /// The keyboard halo.
@@ -177,6 +182,11 @@ extension ActionButtonView {
             } else {
                 button.layer?.addSublayer(ring)
             }
+            if kind == .account {
+                edge.fillColor = nil
+                edge.lineWidth = 1
+                button.layer?.addSublayer(edge)
+            }
             dot.isHidden = true
             button.layer?.addSublayer(dot)
             cover.isHidden = true
@@ -222,6 +232,7 @@ extension ActionButtonView {
             }
             ring.strokeColor = (kind == .account || kind == .profile) && (state.hovered || state.menuOpen) ? colours.hover.cgColor : nil
             ring.fillColor = kind == .space && state.selected ? colours.selected.cgColor : nil
+            edge.strokeColor = colours.accountEdge
             dot.fillColor = colours.dot.cgColor
             dot.isHidden = !state.unread
             cover.fillColor = colours.hover.cgColor
@@ -256,6 +267,8 @@ extension ActionButtonView {
             face.frame = bounds
             cover.frame = bounds
             cover.path = outline(bounds)
+            edge.frame = bounds
+            edge.path = Self.rounded(bounds.insetBy(dx: -0.5, dy: -0.5), radius: measure.radius + 0.5)
             plus.bounds = bounds
             plus.position = CGPoint(x: bounds.midX, y: bounds.midY)
             let focusOutset = Self.ringGap + Self.focusWidth / 2

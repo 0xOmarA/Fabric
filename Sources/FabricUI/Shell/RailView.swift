@@ -612,7 +612,8 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
                 colours: .init(
                     glyph: roleColour(.railGlyph), selected: roleColour(.railTileSelected), hover: roleColour(.railTileHover),
                     account: roleColour(.accountTile), initials: roleColour(.accountTileText), dot: roleColour(.railDot),
-                    create: roleColour(.railCreateFill), selectedEdge: edge),
+                    create: roleColour(.railCreateFill), selectedEdge: edge,
+                    accountEdge: FabricColor.draws(.railAccountEdge, in: appearance) ? FabricColor.resolved(.railAccountEdge, in: appearance).color.cgColor : nil),
                 image: glyph)
         }
     }

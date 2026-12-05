@@ -41,7 +41,7 @@ nonisolated extension FabricTheme {
             veil: ThemeVeil(brightness: 0.9, saturation: 0.85)),
         colours: ThemeColours(
             railGlyph: Four(ThemeColour(0xFFFFFF), ThemeColour(0xFBEFFF), ThemeColour(0xFFFFFF), ThemeColour(0xFFFFFF)),
-            railLabel: Four(ThemeColour(0xFFFFFF), ThemeColour(0xFBEFFF, alpha: 0.9), ThemeColour(0xFFFFFF), ThemeColour(0xFFFFFF)),
+            railLabel: Four(ThemeColour(0xFFFFFF), ThemeColour(0xF8F8F8), ThemeColour(0xFFFFFF), ThemeColour(0xFFFFFF)),
             railTileSelected: Four(.white(0.24), .white(0.22), .white(0.32), .white(0.26)),
             railTileSelectedEdge: Four(nil, nil, ThemeColour(0xFFFFFF), ThemeColour(0xFFFFFF)),
             bandSearchFill: Four(ThemeColour(0x6A416B), ThemeColour(0x704F74), ThemeColour(0x7A527B), ThemeColour(0x7D5C82)),

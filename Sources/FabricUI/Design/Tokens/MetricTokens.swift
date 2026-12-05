@@ -443,7 +443,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .cardGutter: [4, 0]
         case .cardSharedInset: [0]
         case .railAccountTop: [8]
-        case .railTabTop: [22]
+        case .railTabTop: [25.5]
         case .railLabelGap: [3]
         case .railSpaceTop: [6]
         case .railSpaceFade: [12]

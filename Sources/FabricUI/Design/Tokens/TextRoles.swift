@@ -422,7 +422,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .listEmptyLine: TextStyle(13, .regular, lines: .atMost(1))
         case .healthLine: TextStyle(12.5, .regular, lines: .atMost(1))
         case .unreadMentionsCapsule: TextStyle(12.5, .semibold, lines: .atMost(1))
-        case .railLabel: TextStyle(11, .semibold, lines: .atMost(1))
+        case .railLabel: TextStyle(11, .bold, lines: .atMost(1))
         case .railBadge: TextStyle(11, .bold, design: .monospacedDigits)
         case .accountTileInitial: TextStyle(20, .heavy)
         case .spaceTileInitial: TextStyle(20, .heavy)
