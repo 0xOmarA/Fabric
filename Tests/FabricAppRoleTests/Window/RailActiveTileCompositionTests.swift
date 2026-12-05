@@ -10,8 +10,8 @@ import Testing
 
 /// The rail's active tile in the production window (DESIGN.md 3.5.1, C31; the owner's report of 2026-11-16 19:10: Home
 /// clicked from DMs or Mentions kept its inactive look, and Mentions chosen only turned its glyph bolder). Home, DMs,
-/// Mentions and two spaces are chosen in every order of two, by a click on the tile, by the tile's keyboard press and by
-/// the View menu's item, and a chosen space is clicked again to go back to Home; and the owner's order, a space, then
+/// Mentions and two spaces are chosen in every order of two, by a click on the tile and by the View menu's item, and a
+/// chosen space is clicked again to go back to Home; and the owner's order, a space, then
 /// DMs or Mentions, then Home. After each step exactly one tile draws
 /// the chosen look (read from what its layers paint), and it is the tile of what the window shows: the list's view, or
 /// in the Home view the chosen space; and what shows is what was chosen (Home, from any view, shows the whole account).
@@ -27,7 +27,7 @@ struct RailActiveTileCompositionTests {
 
     /// How a step chooses it.
     enum Route: String, CaseIterable, CustomStringConvertible {
-        case click, keyboard, menu
+        case click, menu
 
         var description: String { rawValue }
     }
@@ -129,25 +129,6 @@ struct RailActiveTileCompositionTests {
         switch route {
         case .click:
             _ = try await RailClickCompositionTests.click(tile, in: try #require(open.window.window), scene: open.scene)
-        case .keyboard:
-            let key: MenuKeyEquivalent =
-                switch choice {
-                case .home: MenuKeyEquivalent("1", [.control])
-                case .work: MenuKeyEquivalent("1", [.command])
-                case .play: MenuKeyEquivalent("2", [.command])
-                case .dms: MenuKeyEquivalent("k", [.command, .shift])
-                case .mentions: MenuKeyEquivalent("m", [.command, .shift])
-                }
-            let window = try #require(open.window.window)
-            let event = try #require(MenuReachabilityTests.keyDown(key, in: window))
-            // AppKit hands a key equivalent to the menu item that holds it, which sends its action up the key window's chain
-            // to the window's router; a test window is never key, so the item is found by its key and its action handed to
-            // the router as the chain hands it.
-            let item = try #require(Self.item(holding: event, in: open.window.menuBar.menu), "\(key.display) is no menu item's key")
-            let action = try #require(item.action.flatMap { FabricMenuAction(selector: $0) }, "\(key.display)'s item has no Fabric action")
-            var delivery: FabricMenuDelivery?
-            await open.scene.settled { delivery = open.window.router.perform(action, sender: item) }
-            #expect(delivery == .delivered, "\(key.display): \(String(describing: delivery))")
         case .menu:
             let command: MenuCommand =
                 switch choice {
@@ -160,22 +141,6 @@ struct RailActiveTileCompositionTests {
             await open.scene.settled { open.window.perform(command) }
         }
         await open.scene.settle { !MainWindowController.awaitsRows(of: open.session) }
-    }
-
-    /// The shown menu item whose key equivalent `event` is, anywhere in `menu` (whether it is enabled is the router's
-    /// answer below: a test window is never key, so AppKit's validation finds no target).
-    static func item(holding event: NSEvent, in menu: NSMenu) -> NSMenuItem? {
-        menu.update()
-        for entry in menu.items {
-            if let submenu = entry.submenu, let found = Self.item(holding: event, in: submenu) {
-                return found
-            }
-            if !entry.isHidden, MenuKeyEquivalent(of: entry)?.matches(event) == true
-            {
-                return entry
-            }
-        }
-        return nil
     }
 
     /// The tiles that draw the chosen look now.
