@@ -220,8 +220,8 @@ package final class AppKitSettingsNavigationCell: NSView {
         let tint = NSImage.SymbolConfiguration(paletteColors: [ink])
         let configuration = symbol?.symbolConfiguration.applying(tint) ?? tint
         var coloured = symbol?.withSymbolConfiguration(configuration)
-        if coloured == nil, let symbol, symbol.isTemplate {
-            // A drawn template glyph, not a system symbol: fill its shape in the ink.
+        if let symbol, symbol.isTemplate, symbol.symbolConfiguration == NSImage.SymbolConfiguration() {
+            // A drawn template glyph, which a symbol configuration leaves black: fill its shape in the ink.
             coloured = NSImage(size: symbol.size, flipped: false) { rect in
                 symbol.draw(in: rect)
                 ink.set()

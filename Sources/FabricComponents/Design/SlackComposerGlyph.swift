@@ -79,6 +79,7 @@ package enum SlackComposerGlyph: CaseIterable, Sendable {
     case statusSmile
     case detailsCopy
     case detailsClose
+    case prefsAppearance
 
     /// One outline step in canvas points from the top left.
     enum Step {
@@ -116,7 +117,7 @@ package enum SlackComposerGlyph: CaseIterable, Sendable {
     /// Whether the outline fills by the even-odd rule.
     private var usesEvenOdd: Bool {
         switch self {
-        case .italic, .strikethrough, .link, .numberedList, .bulletedList, .quote, .inlineCode, .codeBlock, .attach, .formatting, .emoji, .mention, .inlineHash, .inlineLock, .channelFilled, .person, .personFilled, .rooms, .roomsFilled, .edit, .table, .menu, .ellipsisVertical, .directMessages, .mentions, .threads, .plusFilled, .markAsUnread, .refine, .markSelectedRead, .entityInChannel, .caretDownFilled, .user, .channelChip, .linkChip, .threadsChip, .calendar, .home, .openInWindow, .emojiSmileys, .emojiFood, .emojiActivities, .emojiObjects, .emojiSymbols, .clock, .addReaction, .reactionAddPill, .detailsCopy: true
+        case .italic, .strikethrough, .link, .numberedList, .bulletedList, .quote, .inlineCode, .codeBlock, .attach, .formatting, .emoji, .mention, .inlineHash, .inlineLock, .channelFilled, .person, .personFilled, .rooms, .roomsFilled, .edit, .table, .menu, .ellipsisVertical, .directMessages, .mentions, .threads, .plusFilled, .markAsUnread, .refine, .markSelectedRead, .entityInChannel, .caretDownFilled, .user, .channelChip, .linkChip, .threadsChip, .calendar, .home, .openInWindow, .emojiSmileys, .emojiFood, .emojiActivities, .emojiObjects, .emojiSymbols, .clock, .addReaction, .reactionAddPill, .detailsCopy, .prefsAppearance: true
         default: false
         }
     }
@@ -980,6 +981,25 @@ package enum SlackComposerGlyph: CaseIterable, Sendable {
             .line(10, 11.06), .line(4.53, 16.53), .curve(4.343, 16.731, 4.061, 16.813, 3.796, 16.745), .curve(3.53, 16.678, 3.322, 16.47, 3.255, 16.204),
             .curve(3.187, 15.939, 3.269, 15.657, 3.47, 15.47), .line(8.94, 10), .line(3.47, 4.53), .curve(3.269, 4.343, 3.187, 4.061, 3.255, 3.796),
             .curve(3.322, 3.53, 3.53, 3.322, 3.796, 3.255), .curve(4.061, 3.187, 4.343, 3.269, 4.53, 3.47), .line(10, 8.94), .close,
+        ]
+        case .prefsAppearance: [
+            .move(17.571, 1.246), .curve(17.912, 1.212, 18.346, 1.241, 18.705, 1.504), .line(18.853, 1.632), .line(18.981, 1.78),
+            .curve(19.244, 2.138, 19.272, 2.572, 19.239, 2.913), .curve(19.199, 3.317, 19.059, 3.759, 18.877, 4.197), .curve(18.509, 5.08, 17.893, 6.124, 17.202, 7.158), .curve(15.816, 9.23, 14.03, 11.407, 13.015, 12.422),
+            .curve(11.993, 13.444, 11.002, 14.051, 10.012, 14.143), .curve(9.908, 14.153, 9.805, 14.157, 9.704, 14.155), .curve(9.792, 14.722, 9.726, 15.351, 9.441, 16.041), .curve(8.901, 17.351, 7.794, 18.038, 6.683, 18.315),
+            .curve(5.589, 18.587, 4.413, 18.488, 3.553, 18.159), .curve(2.826, 17.877, 2.169, 17.442, 1.627, 16.882), .curve(1.427, 16.678, 1.246, 16.455, 1.086, 16.218), .curve(0.957, 16.034, 0.856, 15.832, 0.788, 15.618),
+            .curve(0.772, 15.561, 0.761, 15.502, 0.755, 15.443), .curve(0.742, 15.33, 0.753, 15.215, 0.788, 15.106), .curve(0.885, 14.795, 1.164, 14.577, 1.489, 14.559), .curve(1.606, 14.551, 1.722, 14.569, 1.744, 14.573),
+            .line(1.747, 14.573), .line(1.767, 14.576), .curve(1.799, 14.581, 1.819, 14.584, 1.842, 14.586), .line(1.844, 14.586),
+            .curve(1.901, 14.591, 2.072, 14.606, 2.384, 14.384), .curve(2.654, 14.192, 2.807, 13.89, 3.037, 13.33), .line(3.071, 13.247), .curve(3.275, 12.747, 3.553, 12.069, 4.131, 11.528),
+            .curve(4.805, 10.898, 5.645, 10.752, 6.391, 10.867), .line(6.407, 10.869), .curve(6.398, 10.745, 6.397, 10.62, 6.404, 10.496), .curve(6.461, 9.494, 7.031, 8.5, 8.064, 7.469),
+            .curve(9.078, 6.454, 11.254, 4.668, 13.326, 3.283), .curve(14.36, 2.591, 15.406, 1.975, 16.288, 1.607), .curve(16.725, 1.425, 17.167, 1.285, 17.571, 1.246), .move(17.717, 2.738),
+            .curve(17.527, 2.757, 17.242, 2.835, 16.864, 2.992), .curve(16.115, 3.304, 15.166, 3.856, 14.16, 4.529), .curve(12.691, 5.52, 11.285, 6.6, 9.949, 7.764), .curve(10.534, 8.072, 11.073, 8.462, 11.549, 8.922),
+            .curve(12.025, 9.39, 12.424, 9.93, 12.733, 10.522), .curve(13.892, 9.19, 14.968, 7.788, 15.955, 6.324), .curve(16.627, 5.318, 17.18, 4.369, 17.492, 3.62), .curve(17.649, 3.242, 17.727, 2.958, 17.746, 2.767),
+            .line(17.746, 2.736), .line(17.736, 2.736), .close, .move(7.901, 10.581),
+            .curve(7.924, 10.169, 8.141, 9.614, 8.798, 8.874), .curve(8.878, 8.907, 8.965, 8.947, 9.058, 8.993), .curve(9.477, 9.197, 10.012, 9.52, 10.502, 9.997), .curve(10.986, 10.475, 11.367, 11.048, 11.62, 11.68),
+            .curve(10.864, 12.36, 10.29, 12.61, 9.873, 12.65), .curve(9.445, 12.69, 9.028, 12.52, 8.566, 12.02), .curve(8.074, 11.489, 7.876, 11.033, 7.901, 10.58), .move(5.156, 12.623),
+            .curve(5.426, 12.371, 5.77, 12.288, 6.164, 12.348), .curve(6.574, 12.411, 6.981, 12.625, 7.256, 12.889), .curve(7.626, 13.246, 7.942, 13.595, 8.111, 13.997), .curve(8.265, 14.361, 8.321, 14.822, 8.055, 15.469),
+            .curve(7.743, 16.226, 7.102, 16.664, 6.32, 16.859), .curve(5.522, 17.057, 4.66, 16.975, 4.09, 16.757), .curve(3.591, 16.562, 3.138, 16.267, 2.758, 15.889), .curve(2.915, 15.819, 3.081, 15.728, 3.253, 15.605),
+            .curve(3.918, 15.134, 4.207, 14.429, 4.417, 13.919), .line(4.425, 13.9), .curve(4.658, 13.333, 4.825, 12.933, 5.156, 12.623),
         ]
         }
     }

@@ -332,7 +332,8 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
         case .calls: SlackComposerGlyph.prefsCalls.image(side: 15)
         case .privacyAndSecurity: SlackComposerGlyph.prefsPrivacy.image(side: 14)
         case .advanced: SlackComposerGlyph.prefsAdvanced.image(side: 15)
-        case .appearance, .shortcuts, .agents, .storage, .sync, .softwareUpdates: nil
+        case .appearance: SlackComposerGlyph.prefsAppearance.image(side: 15)
+        case .shortcuts, .agents, .storage, .sync, .softwareUpdates: nil
         }
     }
 

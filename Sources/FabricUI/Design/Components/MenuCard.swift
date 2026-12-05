@@ -675,7 +675,8 @@ package final class MenuCardView: NSView {
             submenuArrow: SlackGlyph.submenuArrow.image(scale: SlackGlyph.submenuArrowScale, label: ""),
             nameFont: FabricFont.font(size: 15, weight: .black, design: .standard), name: FabricColor.color(.bodyText),
             fieldFill: FabricColor.color(.cardBackground), placeholder: FabricColor.color(.menuCardPlaceholder),
-            fieldGlyph: SlackComposerGlyph.statusSmile.image(side: 20))
+            fieldGlyph: SlackComposerGlyph.statusSmile.image(side: 20), fieldEdge: FabricColor.color(.draftCardEdge),
+            fieldEdgeLit: FabricColor.color(.menuCardFieldEdgeLit))
         let tiles: AppKitMenuCardTiles.Look? =
             MenuCardLayout.isTiles(cardMenu)
             ? AppKitMenuCardTiles.Look(

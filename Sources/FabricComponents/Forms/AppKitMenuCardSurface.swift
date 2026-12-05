@@ -112,14 +112,21 @@ package enum AppKitMenuCardSurface {
         package let placeholder: NSColor?
         /// The template glyph at the status field's start.
         package let fieldGlyph: NSImage?
+        /// The status field's border; `edge` without one.
+        package let fieldEdge: NSColor?
+        /// The status field's border while lit; its rest border without one.
+        package let fieldEdgeLit: NSColor?
 
         /// Supplies the current type and colour roles when the card is drawn.
         package init(
             font: NSFont, hintFont: NSFont, chevronFont: NSFont, fill: NSColor, edge: NSColor,
             highlight: NSColor, selected: NSColor, body: NSColor, subtle: NSColor, destructive: NSColor,
             heading: NSColor, chosen: NSColor, check: NSImage?, submenuArrow: NSImage? = nil, nameFont: NSFont? = nil,
-            name: NSColor? = nil, fieldFill: NSColor? = nil, placeholder: NSColor? = nil, fieldGlyph: NSImage? = nil
+            name: NSColor? = nil, fieldFill: NSColor? = nil, placeholder: NSColor? = nil, fieldGlyph: NSImage? = nil,
+            fieldEdge: NSColor? = nil, fieldEdgeLit: NSColor? = nil
         ) {
+            self.fieldEdge = fieldEdge
+            self.fieldEdgeLit = fieldEdgeLit
             self.nameFont = nameFont
             self.name = name
             self.fieldFill = fieldFill
@@ -377,17 +384,18 @@ package enum AppKitMenuCardSurface {
         }
     }
 
-    /// Draws Slack's status field: a bordered box, its glyph, the title as its prompt and any key hint; lit, the box fills.
+    /// Draws Slack's status field: a bordered box, its glyph, the title as its prompt and any key hint; lit, border and words brighten.
     private static func drawField(_ item: Item, in rect: NSRect, look: Look) {
         let box = NSRect(x: fieldInset, y: rect.minY, width: rect.width - 2 * fieldInset, height: fieldHeight)
         let lit = item.isHighlighted && item.isEnabled
         let shape = NSBezierPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), xRadius: cornerRadius, yRadius: cornerRadius)
-        (lit ? look.highlight : look.fieldFill ?? look.fill).setFill()
+        (look.fieldFill ?? look.fill).setFill()
         shape.fill()
-        look.edge.setStroke()
+        let rest = look.fieldEdge ?? look.edge
+        (lit ? look.fieldEdgeLit ?? rest : rest).setStroke()
         shape.lineWidth = 1
         shape.stroke()
-        let ink = lit ? look.selected : item.isEnabled ? look.placeholder ?? look.subtle : look.subtle
+        let ink = lit ? look.name ?? look.body : item.isEnabled ? look.placeholder ?? look.subtle : look.subtle
         if let glyph = look.fieldGlyph {
             let size = glyph.size
             let slot = NSRect(x: box.minX + 1, y: box.minY, width: fieldGlyphSlot, height: box.height)
@@ -396,7 +404,7 @@ package enum AppKitMenuCardSurface {
         let leading = box.minX + 1 + fieldGlyphSlot
         var right = box.maxX - 12
         if let trailing = item.trailing {
-            let hint = NSAttributedString(string: trailing, attributes: [.font: look.hintFont, .foregroundColor: lit ? look.selected : look.subtle])
+            let hint = NSAttributedString(string: trailing, attributes: [.font: look.hintFont, .foregroundColor: look.subtle])
             let size = hint.size()
             hint.draw(at: NSPoint(x: right - size.width, y: box.minY + (box.height - size.height) / 2))
             right -= size.width + 12
