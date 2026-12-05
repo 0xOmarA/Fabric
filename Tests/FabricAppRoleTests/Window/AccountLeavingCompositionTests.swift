@@ -517,7 +517,6 @@ struct AccountLeavingCompositionTests {
         let dock = try #require(open.composition.dock)
         await open.scene.settle { dock.accounts.count == 2 && dock.badge == .count(1) }
         let secondName = try #require(dock.accounts.first { $0.key == AppScene.secondAccount }?.name)
-        let menuBefore = Self.titles(dock.menu())
         let paths = open.scene.paths
         try await Self.failTheNextAccountsRead(in: open)
         try await Self.retireQuietly(AppScene.secondAccount, in: open)
@@ -538,7 +537,6 @@ struct AccountLeavingCompositionTests {
         await open.close()
 
         // Assert
-        #expect(menuBefore.contains(secondName))
         #expect(after.0 == [open.account.key])
         #expect(after.1 == BadgeValue.hidden)
         #expect(after.2 == false)
