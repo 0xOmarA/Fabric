@@ -58,10 +58,10 @@ package enum AppKitFormLayout {
     /// Gap after the field's optional leading symbol.
     private static let fieldIconGap: CGFloat = 8
 
-    /// Sets up the native editor, naming its control and cell, and fits the field or text area in its plate.
+    /// Sets up the native editor and fits the field in its plate; `iconGap` replaces the gap after the leading symbol.
     package static func installField(
         in surface: AppKitFormSurface, field: NSTextField, placeholder: String, font: NSFont,
-        textColour: NSColor, placeholderColour: NSColor, icon: NSImageView?, lines: Int, height: CGFloat
+        textColour: NSColor, placeholderColour: NSColor, icon: NSImageView?, iconGap: CGFloat? = nil, lines: Int, height: CGFloat
     ) {
         field.isEditable = true
         field.isSelectable = true
@@ -95,7 +95,7 @@ package enum AppKitFormLayout {
                 icon.centerYAnchor.constraint(equalTo: surface.topAnchor, constant: lines > 1 ? multilineInset + multilinePitch / 2 : height / 2),
             ])
             leadingAnchor = icon.trailingAnchor
-            leadingInset = fieldIconGap
+            leadingInset = iconGap ?? fieldIconGap
         }
         NSLayoutConstraint.activate([
             field.leadingAnchor.constraint(equalTo: leadingAnchor, constant: leadingInset),

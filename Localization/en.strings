@@ -2653,6 +2653,52 @@
 /* The Drafts & sent page's line when its drafts or sent messages cannot be read. */
 "draftsPageReadFailed" = "Fabric couldn’t read your drafts and sent messages.";
 
+/* The title of the Directories page the Home list's Directories link opens: the people and the public rooms of the person's server; as Slack's Directories view's header. */
+"directoriesPageTitle" = "Directories";
+
+/* The Directories page's tab listing people, as Slack's. */
+"directoriesPageTabPeople" = "People";
+
+/* The Directories page's tab listing the server's public rooms, Slack's Channels tab. */
+"directoriesPageTabRooms" = "Rooms";
+
+/* The VoiceOver name of the Directories page's tabs. */
+"directoriesPageTabs" = "People and rooms";
+
+/* The placeholder of the People tab's search field, as Slack's. */
+"directoriesPageSearchPeople" = "Search for people";
+
+/* The placeholder of the Rooms tab's search field, Slack's "Search for channels". */
+"directoriesPageSearchRooms" = "Search for rooms";
+
+/* The Rooms tab's button beside its search field that starts a new room, Slack's Create Channel. */
+"directoriesPageCreateRoom" = "Create Room";
+
+/* The words after the person's own name on their People card, as Slack's. */
+"directoriesPageYou" = "(you)";
+
+/* The words after a room's name while the pointer is on its row, Slack's "View channel". */
+"directoriesPageViewRoom" = "View room";
+
+/* The VoiceOver name of the People tab's grid of people. */
+"directoriesPagePeople" = "People";
+
+/* The VoiceOver name of the Rooms tab's list of rooms. */
+"directoriesPageRooms" = "Rooms";
+
+/* The first row of the Rooms tab while its search field holds a room's address, alias or link: a click opens that room. */
+/* @args address:text */
+"directoriesPageOpenAddress" = "Open %1$@";
+
+/* The line under the Rooms tab's address row. */
+"directoriesPageOpenAddressDetail" = "Go to the room at this address";
+
+/* The People tab's words when nobody matches the search. */
+"directoriesPageNoPeople" = "No one matches your search";
+
+/* The line when the People tab's people cannot be read. */
+"directoriesPagePeopleFailed" = "Fabric couldn’t read the people you know.";
+
 /* The end of a Threads card's people line after two names: how many more took part (DESIGN.md C54, "Ava Chen, Ben Ortiz, and 4 others"). */
 /* @args count:int */
 "threadsTabPeopleOthers" = "%1$d others";

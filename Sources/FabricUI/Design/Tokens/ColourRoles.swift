@@ -82,6 +82,20 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     /// The tile a room's Drafts & sent row draws in its avatar's place, Slack's #35373B at 50% in dark; the hairline in
     /// light
     case listCardTile
+    /// A Directories row's meta line and the search field's magnifier, Slack's in dark; the meta text in light
+    case directoryDetail
+    /// The edges of the Directories page's room rows, Slack's in dark; the hairline in light
+    case directoryRowEdge
+    /// The ring round a Directories person card, Slack's in dark; the hairline in light
+    case directoryCardEdge
+    /// The square behind a Directories person card's photo, Slack's in dark; the Threads field in light
+    case directoryPhotoFill
+    /// A Directories person card's active dot, Slack's in dark; the online presence in light
+    case directoryPresence
+    /// The Directories search field's edge at rest, Slack's in dark; the control edge in light
+    case directoryFieldEdge
+    /// The Directories search field's placeholder, Slack's in dark; the placeholder in light
+    case directoryPlaceholder
     /// 2.6.6; used by C47
     case localNoticeFill
     /// 2.6.6; used by The 1 pt edge a local notice band gains under Increase Contrast (2.6.6).
@@ -560,6 +574,13 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .listCardHover: ColourDefinition(.role(.suggestionFill), .hex(0x222529), .role(.suggestionFill), .hex(0x222529))
         case .listCardDetail: ColourDefinition(.role(.metaText), .role(.metaText), .role(.metaText), .role(.metaText))
         case .listCardTile: ColourDefinition(.role(.hairline), .hex(0x35373B, alpha: 0.5), .role(.hairline), .hex(0x35373B, alpha: 0.5))
+        case .directoryDetail: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .role(.metaText))
+        case .directoryRowEdge: ColourDefinition(.role(.hairline), .hex(0xD1D2D3, alpha: 0.1), .role(.hairline), .role(.hairline))
+        case .directoryCardEdge: ColourDefinition(.role(.hairline), .hex(0xE8E8E8, alpha: 0.13), .role(.hairline), .role(.hairline))
+        case .directoryPhotoFill: ColourDefinition(.role(.threadsField), .hex(0x212428), .role(.threadsField), .role(.threadsField))
+        case .directoryPresence: ColourDefinition(.role(.presenceOnline), .hex(0x3DAA7C), .role(.presenceOnline), .role(.presenceOnline))
+        case .directoryFieldEdge: ColourDefinition(.role(.controlEdge), .hex(0x797C81, alpha: 0.3), .role(.controlEdge), .role(.controlEdge))
+        case .directoryPlaceholder: ColourDefinition(.role(.placeholder), .hex(0x9A9B9E), .role(.placeholder), .role(.placeholder))
         case .threadsUnreadTint: ColourDefinition(.hex(0xEDF5FA), .hex(0x1D9BD1, alpha: 0.12), .hex(0xDCEBF6), .hex(0x1D9BD1, alpha: 0.18))
         case .resultCardEdge: ColourDefinition(.role(.hairline), .white(0.14), .hex(0x6E6874), .white(0.42))
         case .selectedCardTint: ColourDefinition(.accent(alpha: 0.07), .accent(alpha: 0.09), .accent(alpha: 0.12), .accent(alpha: 0.14))

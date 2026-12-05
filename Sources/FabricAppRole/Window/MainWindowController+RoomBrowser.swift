@@ -5,6 +5,11 @@ internal import FabricCore
 internal import FabricAccount
 internal import FabricSync
 internal import FabricPresentation
+internal import FabricJSON
+internal import FabricProtocol
+internal import FabricRuntime
+internal import FabricSearch
+internal import FabricStore
 package import FabricUI
 
 /// The editor and list belong to the account; only the page currently mounted belongs to the window.
@@ -22,8 +27,8 @@ struct RoomBrowserPresence {
 
     /// The types of page the conversation card can show while browsing rooms.
     enum Page {
-        /// The account's public directory.
-        case directory(DirectoryPageController)
+        /// The account's people and public rooms (the Home list's Directories link, 3.4.3).
+        case directory(DirectoriesPageController)
         /// A read-only look at an unjoined room.
         case preview(RoomPreviewPageController)
         /// A space's conversations (Browse Conversations, 3.16.3).
@@ -58,7 +63,7 @@ struct RoomBrowserPresence {
 
 extension MainWindowController {
     /// The mounted directory, while it is the active page.
-    package var directoryPage: DirectoryPageController? {
+    package var directoryPage: DirectoriesPageController? {
         if case .directory(let page)? = roomBrowser?.page { return page }
         return nil
     }
@@ -87,42 +92,107 @@ extension MainWindowController {
         return nil
     }
 
-    /// File and the rail's Browse command both reveal the account's retained directory.
-    func presentDirectory() {
+    /// Shows the account's retained Directories page, on `tab` where one is given, else on the tab it showed last.
+    func presentDirectory(tab: DirectoriesPageController.Tab? = nil) {
         guard let session, session.drawsInWindow else { return }
-        if directoryPage != nil {
-            directoryPage?.focus()
+        if let directoryPage {
+            if let tab { directoryPage.show(tab) }
+            directoryPage.focus()
             return
         }
-        let page: DirectoryPageController
-        if let retained = session.directoryPage {
-            page = retained
-        } else {
-            let model = DirectoryModel(
-                directory: session.surface.forms.rooms(access: session.capabilities.current.tokenAccess),
-                capabilities: session.capabilities, time: parts.time)
-            let account = session.surface.key
-            page = DirectoryPageController(model: model, server: session.surface.account.userId.server.rawValue, presentation: parts.presentation)
-            page.openRoom = { [weak self, weak page] link in
+        let page = session.directoryPage ?? makeDirectoriesPage(in: session)
+        session.directoryPage = page
+        if let tab { page.show(tab) }
+        page.readJoinedRooms()
+        mountRoomBrowser(.directory(page), in: session)
+    }
+
+    /// Every joined room but one-to-one conversations and spaces, as Rooms lists them; nil when the store is unreadable.
+    nonisolated static func joinedDirectoryRooms(of user: UserId, readers: ReaderPool, locale: Locale) async -> [PublicRoomSummary]? {
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) -> [PublicRoomSummary] in
+                let facts = RoomFacts(account: user)
+                var rooms: [PublicRoomSummary] = []
+                for room in try ConversationMenuReads.joinedRooms(in: snapshot) {
+                    guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot), summary.kind != .space,
+                        summary.directness != .direct
+                    else { continue }
+                    let name = RoomListText.title(RoomTitle(summary.displayName, locale: locale), locale: locale)
+                    rooms.append(PublicRoomSummary(
+                        id: room, name: UserText(name), topic: try stateText("m.room.topic", "topic", of: room, facts: facts, in: snapshot).map { UserText($0) },
+                        alias: try stateText("m.room.canonical_alias", "alias", of: room, facts: facts, in: snapshot).flatMap { try? RoomAlias($0) },
+                        memberCount: try ConversationMenuReads.joinedCount(of: room, in: snapshot), worldReadable: false,
+                        joinRule: JoinRule(wireValue: try stateText("m.room.join_rules", "join_rule", of: room, facts: facts, in: snapshot) ?? "invite")))
+                }
+                return rooms
+            }.value
+        } catch {
+            return nil
+        }
+    }
+
+    /// The non-empty string at `key` of `room`'s current `type` state.
+    private nonisolated static func stateText(
+        _ type: String, _ key: JSONKey, of room: RoomId, facts: RoomFacts, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> String? {
+        guard case .content(let content) = try facts.state(type, of: room, in: snapshot) else { return nil }
+        return (try? content[key]?.string()).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// The Directories page of `session`'s account, with the preview and new-room sheet where the account may have them.
+    private func makeDirectoriesPage(in session: AccountSession) -> DirectoriesPageController {
+        let surface = session.surface
+        let account = surface.key
+        let own = surface.account.userId
+        let model = DirectoryModel(directory: surface.forms.rooms(access: session.capabilities.current.tokenAccess), capabilities: session.capabilities, time: parts.time)
+        let echo = parts.echoClock
+        let resolver = surface.searches.valueResolver(use: NoSearchUse(), visibility: .everyConversation, now: { TimeFormatter.date(of: echo.now()) })
+        let people = searchPeople(of: session)
+        let clock = OpenedClock.continuous(of: parts.time)
+        let sources = DirectoriesPageController.Sources(
+            own: own,
+            ownPerson: { [weak session] in
+                SearchPerson(user: own, name: session?.ownName?.revealForDisplay() ?? own.rawValue, photo: session?.ownPhoto)
+            },
+            knownPeople: { text in
+                do throws(StoreFailure) {
+                    return try await resolver.people(beginning: text, limit: 200).map { SearchPerson(user: $0.userID, name: $0.displayName) }
+                } catch {
+                    return nil
+                }
+            },
+            directoryPeople: { text in await people.directory(matching: text) },
+            joinedRooms: { [readers = surface.readers, locale = parts.locale] in
+                await Self.joinedDirectoryRooms(of: own, readers: readers, locale: locale) ?? []
+            },
+            presence: Self.memberPresence(in: session), photos: peoplePhotos,
+            sleep: { try await clock.sleep(for: $0) }, tasks: tasks)
+        weak var page: DirectoriesPageController?
+        let actions = DirectoriesPageController.Actions(
+            openRoom: { [weak self] link in
                 guard let self, let page, directoryPage === page else { return }
                 openLink(link, of: account, keepingRoomBrowser: true)
-            }
-            page.openPreview = mayPreview(in: session) ? { [weak self, weak session, weak page] room in
+            },
+            previewRoom: mayPreview(in: session) ? { [weak self, weak session] room in
                 guard let self, let session, let page, directoryPage === page else { return }
                 let via = page.model.state.query?.server.map { [$0] } ?? []
                 presentRoomPreview(.room(room.id), via: via, in: session, listed: room)
-            } : nil
-            if let upgrades = processParts?.guestUpgrades, upgrades.isFilled {
-                page.createAccount = { [weak self] in
+            } : nil,
+            openPerson: { [weak self, weak session] user in
+                guard let self, let session else { return }
+                openPersonPanel(of: user, in: session)
+            },
+            createRoom: offered(.createRoom, in: session) ? { [weak self] in self?.perform(.newRoom) } : nil,
+            createAccount: processParts.map(\.guestUpgrades).flatMap { upgrades in
+                upgrades.isFilled ? { [weak self] in
                     self?.closeRoomBrowser(restoringFocus: true)
                     upgrades.present(for: account)
-                }
-            }
-            page.close = { [weak self] in self?.leaveRoomBrowserPage() }
-            page.previewsUnjoinedRows = true
-            session.directoryPage = page
-        }
-        mountRoomBrowser(.directory(page), in: session)
+                } : nil
+            },
+            close: { [weak self] in self?.leaveRoomBrowserPage() })
+        let made = DirectoriesPageController(model: model, sources: sources, actions: actions)
+        page = made
+        return made
     }
 
     /// Replaces the conversation card’s overlay while leaving the sidebar interactive.

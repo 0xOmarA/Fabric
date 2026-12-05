@@ -471,26 +471,53 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
             guard isEditing != oldValue else {
                 return
             }
-            edge = isEditing ? .link : .controlEdge
+            edge = isEditing && focusBand == 0 ? .link : restEdge
             showsHalo = isEditing
             needsDisplay = true
         }
     }
+    /// The edge while the field is not being edited.
+    private let restEdge: ColourRole
 
     /// A box with `text`, `placeholder`, an optional leading `glyph`, `lines` lines of text tall (one line is `height`
     /// tall: 45.5 pt in a sheet, 28 pt for a page's search field).
-    package init(text: String = "", placeholder: String, glyph: SymbolName? = nil, lines: Int = 1, height: CGFloat = FormTextBox.sheetHeight) {
-        field = lines == 1 ? SheetLineTextField(string: text) : AccessibleTextField(wrappingLabelWithString: text)
+    package convenience init(text: String = "", placeholder: String, glyph: SymbolName? = nil, lines: Int = 1, height: CGFloat = FormTextBox.sheetHeight) {
         let font = height >= Self.sheetHeight || lines > 1 ? FormKit.inputFont : FormKit.bodyFont
-        super.init(fill: .cardBackground, edge: .controlEdge, radius: TextFieldChromeVariant.radius)
-        let leadingIcon = glyph.map { FormKit.symbol($0, size: font.pointSize - 2, ink: .metaText) }
+        let icon = glyph.map { FormKit.symbol($0, size: font.pointSize - 2, ink: .metaText) }
+        self.init(text: text, placeholder: placeholder, icon: icon, iconGap: nil, restEdge: .controlEdge, placeholderInk: .placeholder, lines: lines, height: height)
+    }
+
+    /// A one-line box led by the template `image`, focused as Slack's page search fields: edge kept, ring and halo outside.
+    package convenience init(
+        placeholder: String, image: NSImage, imageInk: ColourRole, imageGap: CGFloat, restEdge: ColourRole, placeholderInk: ColourRole, height: CGFloat
+    ) {
+        let icon = NSImageView(image: image)
+        icon.hideFromVoiceOver()
+        icon.contentTintColor = FabricColor.color(imageInk)
+        icon.imageScaling = .scaleNone
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        icon.setContentHuggingPriority(.required, for: .horizontal)
+        icon.setContentCompressionResistancePriority(.required, for: .horizontal)
+        self.init(text: "", placeholder: placeholder, icon: icon, iconGap: imageGap, restEdge: restEdge, placeholderInk: placeholderInk, lines: 1, height: height)
+        focusBand = ComponentSlackFocus.edge
+    }
+
+    /// The box of its parts.
+    private init(
+        text: String, placeholder: String, icon: NSImageView?, iconGap: CGFloat?, restEdge: ColourRole, placeholderInk: ColourRole, lines: Int, height: CGFloat
+    ) {
+        field = lines == 1 ? SheetLineTextField(string: text) : AccessibleTextField(wrappingLabelWithString: text)
+        self.restEdge = restEdge
+        let font = height >= Self.sheetHeight || lines > 1 ? FormKit.inputFont : FormKit.bodyFont
+        super.init(fill: .cardBackground, edge: restEdge, radius: TextFieldChromeVariant.radius)
         AppKitFormLayout.installField(
             in: self, field: field, placeholder: placeholder, font: font,
-            textColour: FabricColor.color(.bodyText), placeholderColour: FabricColor.color(.placeholder),
-            icon: leadingIcon, lines: lines, height: height
+            textColour: FabricColor.color(.bodyText), placeholderColour: FabricColor.color(placeholderInk),
+            icon: icon, iconGap: iconGap, lines: lines, height: height
         )
         field.delegate = self
         field.target = self
+        (field as? SheetLineTextField)?.onFocus = { [weak self] in self?.isEditing = true }
         field.action = #selector(confirmed(_:))
     }
 
@@ -916,6 +943,16 @@ package final class SheetLineTextField: AccessibleTextField {
     override package class var cellClass: AnyClass? {
         get { SheetLineCell.self }
         set {}
+    }
+
+    /// Called once the field takes the keyboard, before any edit begins.
+    package var onFocus: (() -> Void)?
+
+    /// Reports the focus, which draws the box's focused look before the first keystroke.
+    override package func becomeFirstResponder() -> Bool {
+        let took = super.becomeFirstResponder()
+        if took { onFocus?() }
+        return took
     }
 }
 

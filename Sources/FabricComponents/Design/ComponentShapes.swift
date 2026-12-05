@@ -96,6 +96,9 @@ nonisolated package enum ComponentSlackFocus {
 /// The halo of `ComponentSlackFocus` as a layer: a ring `ComponentSlackFocus.halo` wide just outside a rounded rectangle, drawn as a
 /// shape (not a layer shadow), so offscreen captures draw it as the screen does. Its host keeps `masksToBounds` off.
 nonisolated open class ComponentFocusHaloLayer: CAShapeLayer {
+    /// The solid band between the rectangle and the halo, for a halo placed with a ring.
+    private let ringLayer = CAShapeLayer()
+
     /// A hidden halo, never animated, drawn under its host's content.
     override package init() {
         super.init()
@@ -104,6 +107,11 @@ nonisolated open class ComponentFocusHaloLayer: CAShapeLayer {
         zPosition = -1
         isHidden = true
         actions = ["path": NSNull(), "fillColor": NSNull(), "bounds": NSNull(), "position": NSNull(), "hidden": NSNull()]
+        ringLayer.fillRule = .evenOdd
+        ringLayer.strokeColor = nil
+        ringLayer.isHidden = true
+        ringLayer.actions = actions
+        addSublayer(ringLayer)
     }
 
     /// The copy Core Animation makes for presentation.
@@ -116,20 +124,29 @@ nonisolated open class ComponentFocusHaloLayer: CAShapeLayer {
         nil
     }
 
-    /// Shows the ring around `rect`'s rounded rectangle of `radius` in `link` at the halo's opacity, or hides it.
-    package func placeHalo(around rect: CGRect, radius: CGFloat, link: CGColor?, shown: Bool) {
+    /// Shows the halo around `rect`, past a solid `ring` of `link` where one is given, or hides it.
+    package func placeHalo(around rect: CGRect, radius: CGFloat, link: CGColor?, shown: Bool, ring: CGFloat = 0) {
         guard shown, let link else {
             isHidden = true
             return
         }
         isHidden = false
-        let halo = ComponentSlackFocus.halo
-        let outer = rect.insetBy(dx: -halo, dy: -halo)
+        let reach = ComponentSlackFocus.halo + ring
+        let outer = rect.insetBy(dx: -reach, dy: -reach)
         frame = outer
+        let inner = CGRect(x: reach, y: reach, width: rect.width, height: rect.height)
         let path = CGMutablePath()
-        path.addPath(ComponentShapes.roundedRect(CGRect(origin: .zero, size: outer.size), radius: radius + halo))
-        path.addPath(ComponentShapes.roundedRect(CGRect(x: halo, y: halo, width: rect.width, height: rect.height), radius: radius))
+        path.addPath(ComponentShapes.roundedRect(CGRect(origin: .zero, size: outer.size), radius: radius + reach))
+        path.addPath(ComponentShapes.roundedRect(inner, radius: radius))
         self.path = path
         fillColor = link.copy(alpha: ComponentSlackFocus.haloOpacity)
+        ringLayer.isHidden = ring <= 0
+        guard ring > 0 else { return }
+        ringLayer.frame = CGRect(origin: .zero, size: outer.size)
+        let band = CGMutablePath()
+        band.addPath(ComponentShapes.roundedRect(inner.insetBy(dx: -ring, dy: -ring), radius: radius + ring))
+        band.addPath(ComponentShapes.roundedRect(inner, radius: radius))
+        ringLayer.path = band
+        ringLayer.fillColor = link
     }
 }

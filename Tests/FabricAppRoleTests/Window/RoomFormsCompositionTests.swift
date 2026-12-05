@@ -315,8 +315,7 @@ struct RoomFormsCompositionTests {
         #expect(reason == .string("I work on this"))
     }
 
-    /// File › Join Room's address band opens what it names through the window's link path: the directory closes and
-    /// the conversation the account is in shows (DESIGN.md 3.16.1).
+    /// A room address typed in Directories' Rooms field opens on Return through the window's link path (DESIGN.md 3.16.1).
     @Test func directoryOpenClosesItAndShowsTheRoomItNames() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2)
@@ -325,10 +324,12 @@ struct RoomFormsCompositionTests {
         open.scene.transport.answer(.get, "/_matrix/client/v3/publicRooms", status: 200, body: #"{"chunk":[]}"#)
         await open.scene.settled { open.window.perform(.joinRoom) }
         let page = try #require(open.window.directoryPage)
-        let link = RoomLink(room: .room(open.rooms[0]), event: nil, via: [], intent: .open)
 
         // Act
-        await open.scene.settled { page.openRoom?(link) }
+        await open.scene.settled {
+            page.roomsField.text = open.rooms[0].rawValue
+            page.roomsField.onReturn?()
+        }
         await open.scene.settle { open.window.timeline.model?.room == open.rooms[0] }
         let form = open.window.form
         let shown = open.window.timeline.model?.room
@@ -372,10 +373,11 @@ struct RoomFormsCompositionTests {
         }
         await open.scene.settle { model.state.rooms.count == 2 && model.state.activity == .idle && model.isSettled }
         let page = try #require(open.window.directoryPage)
+        page.view.updateConstraintsForSubtreeIfNeeded()
         let rooms = model.state.rooms.sorted { $0.id.rawValue < $1.id.rawValue }
         let offers = rooms.map(model.offer(for:))
         let captions = offers.map(DirectoryRowsText.caption)
-        let buttons = rooms.map { DirectoryRowsText.buttons(of: $0, offer: model.offer(for: $0), page: page) }
+        let rows = rooms.map { room in page.rooms.rows.first { $0.id == room.id.rawValue } }
         let standing = model.state.standing
         await open.close()
 
@@ -385,7 +387,8 @@ struct RoomFormsCompositionTests {
         #expect(standing[withdrawn] == nil)
         #expect(offers == [.requestNotAccepted, .askToJoin])
         #expect(captions == ["Your request to join wasn't accepted", nil])
-        #expect(buttons == [[FormsCopy.view], [FormsCopy.view]])
+        #expect(rows.map { $0?.action } == [.view, .view])
+        #expect(rows.map { $0?.detail.hasPrefix("Your request to join wasn't accepted") } == [true, false])
     }
 
     /// Cancel Request removes the pending visit after success and returns with a short confirmation.

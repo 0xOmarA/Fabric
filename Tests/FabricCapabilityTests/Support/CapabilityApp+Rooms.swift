@@ -286,7 +286,7 @@ extension CapabilityApp {
     // MARK: Directory
 
     /// Opens File › Join Room, the directory in the conversation card (A91), once it listed the server's rooms.
-    func openDirectory() async throws -> DirectoryPageController {
+    func openDirectory() async throws -> DirectoriesPageController {
         let window = try window
         await act { window.perform(.joinRoom) }
         try await settle("the directory listing") {
@@ -298,11 +298,9 @@ extension CapabilityApp {
         return page
     }
 
-    /// Types `text` into the directory's search field and presses Return; returns once the search answered.
-    func search(_ text: String, in page: DirectoryPageController) async throws {
-        guard let box = page.searchBox else {
-            throw CapabilityFailure.noForm("the directory's search field")
-        }
+    /// Types `text` into the directory's Rooms field and presses Return; returns once the search answered.
+    func search(_ text: String, in page: DirectoriesPageController) async throws {
+        let box = page.roomsField
         await act {
             Self.type(text, into: box)
             box.onReturn?()
@@ -310,11 +308,20 @@ extension CapabilityApp {
         try await settle("the directory's search for \(text)") { page.model.state.query?.text == text && page.model.state.activity == .idle }
     }
 
-    /// Types `address` into the directory's address band and presses Open.
-    func openAddress(_ address: String, in page: DirectoryPageController) async {
+    /// Types `address` into the directory's Rooms field and presses Return, which opens the room it names.
+    func openAddress(_ address: String, in page: DirectoriesPageController) async {
         await act {
-            Self.type(address, into: page.addressBox)
-            Self.press(page.openButton)
+            Self.type(address, into: page.roomsField)
+            page.roomsField.onReturn?()
+        }
+    }
+
+    /// Clicks the directory's row of the room named `name`, which previews a room the account is not in.
+    func pressRow(ofRoomNamed name: String, in page: DirectoriesPageController) async throws {
+        var pressed = false
+        await act { pressed = page.pressRow(named: name) }
+        guard pressed else {
+            throw CapabilityFailure.noForm("the directory's row of \(name)")
         }
     }
 
@@ -328,10 +335,14 @@ extension CapabilityApp {
         await act { Self.press(button) }
     }
 
-    /// Presses View on the row of the room named `name` and returns its preview, in the conversation card, once it
+    /// Opens the preview of the room named `name` from its row and returns it, in the conversation card, once it
     /// offers its action (B-88: an unjoined row previews; Join and Ask to Join are the preview's).
     func preview(ofRoomNamed name: String, in page: NSViewController) async throws -> RoomPreviewPageController {
-        try await pressRowButton(FormsCopy.view, ofRoomNamed: name, in: page)
+        if let directory = page as? DirectoriesPageController {
+            try await pressRow(ofRoomNamed: name, in: directory)
+        } else {
+            try await pressRowButton(FormsCopy.view, ofRoomNamed: name, in: page)
+        }
         let window = try window
         try await settle("the preview of \(name) with its action") {
             window.roomPreviewPage.map { preview in

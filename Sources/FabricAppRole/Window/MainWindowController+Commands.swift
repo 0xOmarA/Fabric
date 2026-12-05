@@ -136,7 +136,7 @@ extension MainWindowController: MenuCommandHandling {
         case .newMessage: askForNewMessage()
         case .newRoom: presentCreateRoom(isSpace: false)
         case .createSpace: presentCreateRoom(isSpace: true)
-        case .joinRoom: presentDirectory()
+        case .joinRoom: presentDirectory(tab: .rooms)
         case .openLink: askForLinkToOpen()
         case .searchAllRooms: showSearch()
         case .search:

@@ -46,7 +46,7 @@ struct RoomBrowserCompositionTests {
         let browse = try #require(open.window.createMenu().items.first { $0.action == FabricMenuAction.browsePublicRooms.selector })
         #expect(open.window.router.perform(.browsePublicRooms, sender: browse) == .delivered)
         let directory = try #require(open.window.directoryPage)
-        let search = try #require(directory.searchBox)
+        let search = directory.roomsField
 
         // Act
         let row = try await Self.firstResult(in: directory, open: open)
@@ -76,7 +76,7 @@ struct RoomBrowserCompositionTests {
         let closedBySelection = open.window.directoryPage == nil && open.window.roomPreviewPage == nil
         open.window.perform(.joinRoom)
         let reopened = open.window.directoryPage
-        let draft = reopened?.searchBox?.text
+        let draft = reopened?.roomsField.text
         let joins = open.scene.transport.count(.post, Self.joinPath)
         let knocks = open.scene.transport.count(.post, Self.knockPath)
         await open.close()
@@ -401,10 +401,12 @@ struct RoomBrowserCompositionTests {
     }
 
     /// Waits for the list model and row layout.
-    private static func firstResult(in directory: DirectoryPageController, open: OpenWindow) async throws -> RoomRowView {
+    private static func firstResult(in directory: DirectoriesPageController, open: OpenWindow) async throws -> NSTableRowView {
         await open.scene.settle { directory.model.state.rooms.count == 1 && directory.model.isSettled }
         open.window.window?.layoutIfNeeded()
-        return try #require(directory.roomRows.first)
+        directory.view.updateConstraintsForSubtreeIfNeeded()
+        directory.view.layoutSubtreeIfNeeded()
+        return try #require(directory.rooms.rowView(at: 0))
     }
 
     /// Waits for the room facts and the corresponding action.

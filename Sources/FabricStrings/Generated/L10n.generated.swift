@@ -2521,6 +2521,51 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Drafts & sent page's line when its drafts or sent messages cannot be read.
     case draftsPageReadFailed
 
+    /// The title of the Directories page the Home list's Directories link opens: the people and the public rooms of the person's server; as Slack's Directories view's header.
+    case directoriesPageTitle
+
+    /// The Directories page's tab listing people, as Slack's.
+    case directoriesPageTabPeople
+
+    /// The Directories page's tab listing the server's public rooms, Slack's Channels tab.
+    case directoriesPageTabRooms
+
+    /// The VoiceOver name of the Directories page's tabs.
+    case directoriesPageTabs
+
+    /// The placeholder of the People tab's search field, as Slack's.
+    case directoriesPageSearchPeople
+
+    /// The placeholder of the Rooms tab's search field, Slack's "Search for channels".
+    case directoriesPageSearchRooms
+
+    /// The Rooms tab's button beside its search field that starts a new room, Slack's Create Channel.
+    case directoriesPageCreateRoom
+
+    /// The words after the person's own name on their People card, as Slack's.
+    case directoriesPageYou
+
+    /// The words after a room's name while the pointer is on its row, Slack's "View channel".
+    case directoriesPageViewRoom
+
+    /// The VoiceOver name of the People tab's grid of people.
+    case directoriesPagePeople
+
+    /// The VoiceOver name of the Rooms tab's list of rooms.
+    case directoriesPageRooms
+
+    /// The first row of the Rooms tab while its search field holds a room's address, alias or link: a click opens that room.
+    case directoriesPageOpenAddress
+
+    /// The line under the Rooms tab's address row.
+    case directoriesPageOpenAddressDetail
+
+    /// The People tab's words when nobody matches the search.
+    case directoriesPageNoPeople
+
+    /// The line when the People tab's people cannot be read.
+    case directoriesPagePeopleFailed
+
     /// The end of a Threads card's people line after two names: how many more took part (DESIGN.md C54, "Ava Chen, Ben Ortiz, and 4 others").
     case threadsTabPeopleOthers
 
@@ -12497,6 +12542,67 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .draftsPageReadFailed:
             return L10nTemplate(segments: [
                 .literal("Fabric couldn’t read your drafts and sent messages."),
+            ])
+        case .directoriesPageTitle:
+            return L10nTemplate(segments: [
+                .literal("Directories"),
+            ])
+        case .directoriesPageTabPeople:
+            return L10nTemplate(segments: [
+                .literal("People"),
+            ])
+        case .directoriesPageTabRooms:
+            return L10nTemplate(segments: [
+                .literal("Rooms"),
+            ])
+        case .directoriesPageTabs:
+            return L10nTemplate(segments: [
+                .literal("People and rooms"),
+            ])
+        case .directoriesPageSearchPeople:
+            return L10nTemplate(segments: [
+                .literal("Search for people"),
+            ])
+        case .directoriesPageSearchRooms:
+            return L10nTemplate(segments: [
+                .literal("Search for rooms"),
+            ])
+        case .directoriesPageCreateRoom:
+            return L10nTemplate(segments: [
+                .literal("Create Room"),
+            ])
+        case .directoriesPageYou:
+            return L10nTemplate(segments: [
+                .literal("(you)"),
+            ])
+        case .directoriesPageViewRoom:
+            return L10nTemplate(segments: [
+                .literal("View room"),
+            ])
+        case .directoriesPagePeople:
+            return L10nTemplate(segments: [
+                .literal("People"),
+            ])
+        case .directoriesPageRooms:
+            return L10nTemplate(segments: [
+                .literal("Rooms"),
+            ])
+        case .directoriesPageOpenAddress:
+            return L10nTemplate(segments: [
+                .literal("Open "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .directoriesPageOpenAddressDetail:
+            return L10nTemplate(segments: [
+                .literal("Go to the room at this address"),
+            ])
+        case .directoriesPageNoPeople:
+            return L10nTemplate(segments: [
+                .literal("No one matches your search"),
+            ])
+        case .directoriesPagePeopleFailed:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn’t read the people you know."),
             ])
         case .threadsTabPeopleOthers:
             return L10nTemplate(segments: [
@@ -29207,6 +29313,127 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func draftsPageReadFailed(resolver: L10nResolver = .main) -> String {
         resolver.render(.draftsPageReadFailed, arguments: [])
+    }
+
+    /// The title of the Directories page the Home list's Directories link opens: the people and the public rooms of the person's server; as Slack's Directories view's header.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageTitle, arguments: [])
+    }
+
+    /// The Directories page's tab listing people, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageTabPeople(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageTabPeople, arguments: [])
+    }
+
+    /// The Directories page's tab listing the server's public rooms, Slack's Channels tab.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageTabRooms(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageTabRooms, arguments: [])
+    }
+
+    /// The VoiceOver name of the Directories page's tabs.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageTabs(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageTabs, arguments: [])
+    }
+
+    /// The placeholder of the People tab's search field, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageSearchPeople(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageSearchPeople, arguments: [])
+    }
+
+    /// The placeholder of the Rooms tab's search field, Slack's "Search for channels".
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageSearchRooms(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageSearchRooms, arguments: [])
+    }
+
+    /// The Rooms tab's button beside its search field that starts a new room, Slack's Create Channel.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageCreateRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageCreateRoom, arguments: [])
+    }
+
+    /// The words after the person's own name on their People card, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageYou, arguments: [])
+    }
+
+    /// The words after a room's name while the pointer is on its row, Slack's "View channel".
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageViewRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageViewRoom, arguments: [])
+    }
+
+    /// The VoiceOver name of the People tab's grid of people.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPagePeople(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPagePeople, arguments: [])
+    }
+
+    /// The VoiceOver name of the Rooms tab's list of rooms.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageRooms(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageRooms, arguments: [])
+    }
+
+    /// The first row of the Rooms tab while its search field holds a room's address, alias or link: a click opens that room.
+    ///
+    /// - Parameters:
+    ///   - address: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageOpenAddress(address: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageOpenAddress, arguments: [.plain(address)])
+    }
+
+    /// The line under the Rooms tab's address row.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageOpenAddressDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageOpenAddressDetail, arguments: [])
+    }
+
+    /// The People tab's words when nobody matches the search.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageNoPeople(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageNoPeople, arguments: [])
+    }
+
+    /// The line when the People tab's people cannot be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPagePeopleFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPagePeopleFailed, arguments: [])
     }
 
     /// The end of a Threads card's people line after two names: how many more took part (DESIGN.md C54, "Ava Chen, Ben Ortiz, and 4 others").

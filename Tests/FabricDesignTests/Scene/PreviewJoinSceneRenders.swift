@@ -45,7 +45,7 @@ extension FormsRenders {
             let summary = PublicRoomSummary(
                 id: room, name: UserText("Open Studio"), topic: UserText("Sketches anyone may join."), alias: nil, memberCount: 1,
                 worldReadable: false, joinRule: .public)
-            await scene.operate("scene.openPreview") { directory.openPreview?(summary) }
+            await scene.operate("scene.openPreview") { directory.open(room: summary) }
             do {
                 try await scene.settle("the preview offering Join") {
                     guard let page = window.roomPreviewPage else {

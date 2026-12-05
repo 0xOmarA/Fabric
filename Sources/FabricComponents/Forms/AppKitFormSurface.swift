@@ -39,6 +39,16 @@ open class AppKitFormSurface: NSView {
         return super.accessibilityChildren()
     }
 
+    /// A solid `link` band this wide between the surface and its halo while the halo shows.
+    package var focusBand: CGFloat = 0 {
+        didSet {
+            guard focusBand != oldValue, focusHaloOutset > 0 else { return }
+            focusHaloOutset = ComponentSlackFocus.halo + focusBand
+            invalidateIntrinsicContentSize()
+            needsDisplay = true
+        }
+    }
+
     /// Whether the focus halo shows.
     package var showsFocusHalo = false {
         didSet { if showsFocusHalo != oldValue { needsDisplay = true } }
@@ -77,7 +87,7 @@ open class AppKitFormSurface: NSView {
     /// Makes room for Slack's focus halo around the surface (fields and boxes that take focus).
     package func reserveHaloRoom() {
         guard focusHaloOutset == 0 else { return }
-        focusHaloOutset = ComponentSlackFocus.halo
+        focusHaloOutset = ComponentSlackFocus.halo + focusBand
         fillLayer.zPosition = -2
         fillLayer.actions = ["path": NSNull(), "fillColor": NSNull(), "bounds": NSNull(), "position": NSNull()]
         /* First in the layer's list: captures draw sublayers in list order, whatever their `zPosition`, so the fill
@@ -109,7 +119,7 @@ open class AppKitFormSurface: NSView {
             fillLayer.frame = bounds
             fillLayer.path = outline(in: surface, radius: radius)
             fillLayer.fillColor = colours.fill?.cgColor
-            haloLayer.placeHalo(around: surface, radius: radius, link: colours.focus?.cgColor, shown: showsFocusHalo)
+            haloLayer.placeHalo(around: surface, radius: radius, link: colours.focus?.cgColor, shown: showsFocusHalo, ring: focusBand)
         } else {
             layer?.cornerRadius = radius
             layer?.cornerCurve = cornerCurve

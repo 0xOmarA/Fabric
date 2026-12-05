@@ -12,7 +12,7 @@ internal import Observation
 
 /// The Drafts & sent page (DESIGN.md 3.4.3), which the Home list's Drafts & sent link opens in the conversation card's
 /// place, as Slack's Drafts & sent view: the page header over the Drafts and Sent tabs. Drafts lists every unsent draft of
-/// the account, the most recently saved first, in one card; a click opens its conversation or thread with the
+/// the account, the most recently saved first, each its own card; a click opens its conversation or thread with the
 /// draft in the message box, and the hovered card's Delete deletes it. Sent lists the messages the account sent, the
 /// newest first, one card per day under the day's name; a click opens the message, in its thread for a reply.
 ///
@@ -92,7 +92,9 @@ package final class DraftsPageController: NSViewController {
     }()
     /// The Drafts and Sent tabs.
     package let tabs = TabStripView(
-        style: TabStripStyle(font: FabricFont.font(size: 13, weight: .bold, design: .standard), spacing: 28, underlineGap: 6.5, underlineHeight: 2, underlineRadius: 0)
+        style: TabStripStyle(
+            font: FabricFont.font(size: 13, weight: .bold, design: .standard), spacing: 28, underlineGap: 6.5, underlineHeight: 2, underlineRadius: 0,
+            countFont: FabricFont.font(size: 13, weight: .regular, design: .standard))
     ) { appearance in
         let design = DesignAppearance(appearance)
         return TabStripColours(
@@ -105,6 +107,8 @@ package final class DraftsPageController: NSViewController {
     package let sent = DraftsPageList(kind: .sent)
     /// The tab shown.
     package private(set) var tab = Tab.drafts
+    /// The drafts listed, which the Drafts tab counts.
+    private var draftCount = 0
 
     /// Where the page reads.
     private let sources: Sources
@@ -182,13 +186,16 @@ package final class DraftsPageController: NSViewController {
     package func show(_ tab: Tab) {
         self.tab = tab
         _ = view
-        tabs.show(
-            [StripItem(id: Tab.drafts.rawValue, title: L10n.draftsPageTabDrafts()), StripItem(id: Tab.sent.rawValue, title: L10n.draftsPageTabSent())],
-            selected: tab.rawValue
-        ) { [weak self] id in
+        showTabs()
+        updateShown()
+    }
+
+    /// The tabs, Drafts with its count as Slack's reads.
+    private func showTabs() {
+        let drafts = StripItem(id: Tab.drafts.rawValue, title: L10n.draftsPageTabDrafts(), count: draftCount)
+        tabs.show([drafts, StripItem(id: Tab.sent.rawValue, title: L10n.draftsPageTabSent())], selected: tab.rawValue) { [weak self] id in
             self?.show(Tab(rawValue: id) ?? .drafts)
         }
-        updateShown()
     }
 
     /// The view taking the keyboard: the shown list.
@@ -224,19 +231,22 @@ package final class DraftsPageController: NSViewController {
         }
     }
 
-    /// Shows the drafts read in one card, as Sent shows a day's messages.
+    /// Shows the drafts read, each its own card.
     private func applyDrafts(_ listed: [DraftListing]?, destinations: [RoomId: ConversationDestination]) {
-        let shown = (listed ?? []).filter { destinations[$0.key.room] != nil }
-        let rows: [DraftsPageList.Row] = shown.enumerated().compactMap { index, draft in
+        let rows: [DraftsPageList.Row] = (listed ?? []).compactMap { draft in
             guard let destination = destinations[draft.key.room] else { return nil }
             var thread = false
             if case .thread = draft.key.thread { thread = true }
             return .card(DraftsPageCard(
                 id: "\(draft.key.room.rawValue) \(draft.key.thread)", destination: destination, name: name(of: destination), inThread: thread,
                 text: Self.oneLine(VisibleText.shown(of: draft.document)),
-                time: sources.formatter.time(of: ServerInstant(milliseconds: draft.savedAt)), place: .of(index, in: shown.count), target: .draft(draft.key)))
+                time: sources.formatter.time(of: ServerInstant(milliseconds: draft.savedAt)), place: .alone, target: .draft(draft.key)))
         }
         drafts.show(rows, failed: listed == nil)
+        if rows.count != draftCount {
+            draftCount = rows.count
+            showTabs()
+        }
         updateShown()
     }
 
@@ -515,7 +525,7 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
         rows.count
     }
 
-    /// A day's name over its card, or a card's row: the drafts' first with room above it.
+    /// A day's name over its card, or a card's row: a draft's with room above it.
     package func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         switch rows[row] {
         case .day: DraftsPageDayRowView.height
@@ -523,9 +533,9 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
         }
     }
 
-    /// The room above a row: the drafts' one card stands clear of the tabs, as Sent's cards stand under their day.
+    /// The room above a row: each draft's card stands clear of the one above it.
     private func topGap(_ card: DraftsPageCard) -> CGFloat {
-        kind == .drafts && (card.place == .alone || card.place == .first) ? DraftsPageRowView.draftGap : 0
+        kind == .drafts ? DraftsPageRowView.draftGap : 0
     }
 
     /// The row's view, asking for more rows near the end.
@@ -707,7 +717,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
     static let reuse = NSUserInterfaceItemIdentifier("draftsPage.card")
     /// A card row's height.
     static let cardHeight: CGFloat = 69
-    /// The room between the tabs and the drafts' card.
+    /// The room above each draft's card.
     static let draftGap: CGFloat = 16
     /// The list's inset on each side.
     static let inset: CGFloat = 20
@@ -910,11 +920,11 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
         let frame = cardFrame
         let top: CGFloat = card.place == .alone || card.place == .first ? Self.radius : 0
         let bottom: CGFloat = card.place == .alone || card.place == .last ? Self.radius : 0
-        let outer = Self.path(frame, top: top, bottom: bottom)
+        let outer = PageCardPath.make(frame, top: top, bottom: bottom)
         FabricColor.color(hovered ? .listCardHover : .cardBackground).setFill()
         outer.fill()
         let lined = top > 0 ? 1 : 0 as CGFloat
-        let inner = Self.path(
+        let inner = PageCardPath.make(
             NSRect(x: frame.minX + 1, y: frame.minY + lined, width: frame.width - 2, height: frame.height - 1 - lined),
             top: max(top - 1, 0), bottom: max(bottom - 1, 0))
         let edges = NSBezierPath()
@@ -929,8 +939,25 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
         }
     }
 
+    /// No selection look: the keyboard's row shows by VoiceOver and Return.
+    override func drawSelection(in dirtyRect: NSRect) {}
+
+    /// Redraws in the new appearance.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
+    /// Delete.
+    @objc private func deletePressed(_ sender: Any?) {
+        onDelete()
+    }
+}
+
+/// The outline of a card made of rows, as the Drafts & sent and Directories pages draw it.
+enum PageCardPath {
     /// A rectangle with `top` corners along its top and `bottom` corners along its bottom, in flipped coordinates.
-    private static func path(_ rect: NSRect, top: CGFloat, bottom: CGFloat) -> NSBezierPath {
+    static func make(_ rect: NSRect, top: CGFloat, bottom: CGFloat) -> NSBezierPath {
         let path = NSBezierPath()
         path.move(to: NSPoint(x: rect.minX, y: rect.minY + top))
         if top > 0 {
@@ -950,19 +977,5 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
         }
         path.close()
         return path
-    }
-
-    /// No selection look: the keyboard's row shows by VoiceOver and Return.
-    override func drawSelection(in dirtyRect: NSRect) {}
-
-    /// Redraws in the new appearance.
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true
-    }
-
-    /// Delete.
-    @objc private func deletePressed(_ sender: Any?) {
-        onDelete()
     }
 }

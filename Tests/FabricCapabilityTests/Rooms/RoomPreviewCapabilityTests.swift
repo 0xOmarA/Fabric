@@ -47,7 +47,7 @@ struct RoomPreviewCapabilityTests {
             _ = try await app.listener.addRule(ProxyMatch(method: .get, path: "^/_matrix/client/v3/events$"), .delay(Self.pollPause, at: .request))
 
             // Act
-            try await app.pressRowButton(FormsCopy.view, ofRoomNamed: name, in: page)
+            try await app.pressRow(ofRoomNamed: name, in: page)
             let preview = try await app.shownPreview(showing: "hello before you join")
             let before = try await scenario.server.membership(of: alice.userID, in: room, as: bob.account)
             _ = try await bob.sendText("said while you look", to: room)

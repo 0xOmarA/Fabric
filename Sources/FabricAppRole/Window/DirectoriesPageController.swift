@@ -1,0 +1,1449 @@
+package import AppKit
+internal import FabricAPI
+package import FabricComponents
+package import FabricCore
+package import FabricPresentation
+internal import FabricRuntime
+internal import FabricStrings
+package import FabricUI
+
+/// The Directories page (DESIGN.md 3.4.3), Slack's Directories view: People's grid of cards and Rooms' card of rows.
+package final class DirectoriesPageController: NSViewController {
+    /// The page's tabs, in Slack's order.
+    package enum Tab: String, CaseIterable {
+        /// The people.
+        case people
+        /// The public rooms.
+        case rooms
+    }
+
+    /// Where the page reads what it lists.
+    package struct Sources {
+        /// The account's user.
+        let own: UserId
+        /// The account's own name and photo, as its profile holds them.
+        let ownPerson: () -> SearchPerson
+        /// The known people matching the words, nil when they could not be read.
+        let knownPeople: (String) async -> [SearchPerson]?
+        /// The homeserver's people matching the words, nil where the account may not ask or the server failed.
+        let directoryPeople: (String) async -> [SearchPerson]?
+        /// The rooms the account is joined to, private ones included.
+        let joinedRooms: () async -> [PublicRoomSummary]
+        /// Each call reads the people's presence once.
+        let presence: @MainActor () -> (UserId) -> DetailsMemberPresence?
+        /// The people's pictures.
+        let photos: any RoomAvatarImages
+        /// Waits on the window's clock.
+        let sleep: (Duration) async throws -> Void
+        /// The window's tasks.
+        let tasks: ModelTasks
+
+        /// Sources from their parts.
+        package init(
+            own: UserId, ownPerson: @escaping () -> SearchPerson, knownPeople: @escaping (String) async -> [SearchPerson]?,
+            directoryPeople: @escaping (String) async -> [SearchPerson]?, joinedRooms: @escaping () async -> [PublicRoomSummary],
+            presence: @escaping @MainActor () -> (UserId) -> DetailsMemberPresence?,
+            photos: any RoomAvatarImages, sleep: @escaping (Duration) async throws -> Void, tasks: ModelTasks
+        ) {
+            self.own = own
+            self.ownPerson = ownPerson
+            self.knownPeople = knownPeople
+            self.directoryPeople = directoryPeople
+            self.joinedRooms = joinedRooms
+            self.presence = presence
+            self.photos = photos
+            self.sleep = sleep
+            self.tasks = tasks
+        }
+    }
+
+    /// What the page asks the window to do.
+    package struct Actions {
+        /// Opens a joined room, or the room a typed address names.
+        let openRoom: (RoomLink) -> Void
+        /// Previews an unjoined room; nil where the account may not preview.
+        let previewRoom: ((PublicRoomSummary) -> Void)?
+        /// Opens a person's profile.
+        let openPerson: (UserId) -> Void
+        /// Starts a new room; nil where the account may not make one.
+        let createRoom: (() -> Void)?
+        /// Offers a guest a full account; nil where the window has no upgrade.
+        let createAccount: (() -> Void)?
+        /// Leaves the page.
+        let close: () -> Void
+
+        /// Actions from their parts.
+        package init(
+            openRoom: @escaping (RoomLink) -> Void, previewRoom: ((PublicRoomSummary) -> Void)?, openPerson: @escaping (UserId) -> Void,
+            createRoom: (() -> Void)?, createAccount: (() -> Void)?, close: @escaping () -> Void
+        ) {
+            self.openRoom = openRoom
+            self.previewRoom = previewRoom
+            self.openPerson = openPerson
+            self.createRoom = createRoom
+            self.createAccount = createAccount
+            self.close = close
+        }
+    }
+
+    /// The public rooms' model.
+    package let model: DirectoryModel
+    /// The page's header.
+    package let header: PageHeaderView = {
+        let header = PageHeaderView(title: L10n.directoriesPageTitle())
+        header.showsBottomLine = false
+        return header
+    }()
+    /// The People and Rooms tabs.
+    package let tabs = TabStripView(
+        style: TabStripStyle(
+            font: FabricFont.font(size: 13, weight: .bold, design: .standard), spacing: 28, underlineGap: 6.5, underlineHeight: 2, underlineRadius: 0,
+            glyphGap: 4)
+    ) { appearance in
+        let design = DesignAppearance(appearance)
+        return TabStripColours(
+            rest: FabricColor.resolved(.pageTabText, in: design).color, selected: FabricColor.resolved(.pageTabSelected, in: design).color,
+            underline: FabricColor.resolved(.pageTabBar, in: design).color)
+    }
+    /// People's search field.
+    package let peopleField = DirectoriesPageController.searchField(L10n.directoriesPageSearchPeople())
+    /// Rooms' search field.
+    package let roomsField = DirectoriesPageController.searchField(L10n.directoriesPageSearchRooms())
+    /// The rooms.
+    package let rooms = DirectoriesRoomList()
+    /// The people.
+    package let people = DirectoriesPeopleGrid()
+    /// The tab shown.
+    package private(set) var tab = Tab.people
+
+    /// Where the page reads.
+    private let sources: Sources
+    /// What the page asks for.
+    private let actions: Actions
+    /// Follows the rooms' model.
+    private var follower: FormFollower?
+    /// The running people search.
+    private var peopleSearch: ModelTask?
+    /// Counts the people searches, so an older one's answer is dropped.
+    private var peopleSearches = 0
+    /// The homeserver's people of the last answer, kept where they still match while the next is asked.
+    private var serverPeople: [SearchPerson] = []
+    /// The words last typed in Rooms' field, which narrow the listed rooms until the server answers them.
+    private var typedRooms: String?
+    /// The words of Rooms' empty state shown.
+    private var roomsEmptyKey: String?
+    /// The rooms the account is joined to, as last read.
+    private var joinedRooms: [PublicRoomSummary] = []
+    /// The directory's joined rooms when the joined rooms were last read.
+    private var joinedSeen: Set<RoomId> = []
+    /// Whether a read of the joined rooms runs.
+    private var readingJoined = false
+    /// Create Room, where the account may make one.
+    private lazy var createButton: SidebarOutlinedButton? = actions.createRoom.map { _ in
+        let button = SidebarOutlinedButton(title: L10n.directoriesPageCreateRoom(), size: .medium)
+        button.target = self
+        button.action = #selector(createRoomPressed(_:))
+        return button
+    }
+
+    /// A page over `model` reading `sources` and asking `actions`.
+    package init(model: DirectoryModel, sources: Sources, actions: Actions) {
+        self.model = model
+        self.sources = sources
+        self.actions = actions
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    /// Controllers are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The header over the tabs over the field and the list.
+    override package func loadView() {
+        let root = DirectoriesPageView(
+            header: header, tabs: tabs, fields: [peopleField, roomsField], button: createButton, lists: [people.scroll, rooms.scroll])
+        root.joinedWindow = { [weak self] in self?.rooms.installHover() }
+        root.laidOut = { [weak self] in self?.people.fit() }
+        root.setAccessibilityElement(true)
+        root.setAccessibilityRole(.group)
+        root.setAccessibilityLabel(L10n.directoriesPageTitle())
+        tabs.setAccessibilityLabel(L10n.directoriesPageTabs())
+        rooms.open = { [weak self] row in self?.open(row) }
+        rooms.act = { [weak self] row in self?.act(row) }
+        rooms.loadMore = { [weak self] in self?.model.loadMore() }
+        people.photos = sources.photos
+        people.open = { [weak self] person in self?.actions.openPerson(person.user) }
+        for field in [peopleField, roomsField] {
+            field.onEscape = { [weak self] in
+                self?.actions.close()
+                return true
+            }
+        }
+        peopleField.onChange = { [weak self] _ in self?.searchPeople() }
+        roomsField.onChange = { [weak self] text in
+            self?.typedRooms = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            self?.model.typed(text)
+            self?.drawRooms()
+        }
+        roomsField.onReturn = { [weak self] in self?.searchRoomsNow() }
+        roomsField.onDown = { [weak self] in self?.rooms.focusFirst() ?? false }
+        view = root
+        show(tab)
+    }
+
+    /// Follows the model and, unless the model already holds a list, lists the account's server's rooms.
+    override package func viewDidLoad() {
+        super.viewDidLoad()
+        follower = FormFollower(host: view) { [weak self] in self?.drawRooms() }
+        if model.state.query == nil {
+            model.search(text: "", server: nil)
+        }
+        follower?.update()
+        searchPeople()
+        readJoinedRooms()
+    }
+
+    /// Applies the model's state in the constraint pass.
+    override package func updateViewConstraints() {
+        follower?.update()
+        super.updateViewConstraints()
+    }
+
+    /// Shows `tab`'s field and list.
+    package func show(_ tab: Tab) {
+        self.tab = tab
+        _ = view
+        tabs.show(
+            Tab.allCases.map { item in
+                StripItem(id: item.rawValue, title: Self.title(of: item), image: Self.glyph(of: item, selected: item == tab))
+            },
+            selected: tab.rawValue
+        ) { [weak self] id in
+            guard let self else { return }
+            show(Tab(rawValue: id) ?? .people)
+            focus()
+        }
+        (view as? DirectoriesPageView)?.showRooms(tab == .rooms)
+        if tab == .people {
+            people.refreshPresence(sources.presence())
+        }
+    }
+
+    /// The tab's name.
+    private static func title(of tab: Tab) -> String {
+        switch tab {
+        case .people: L10n.directoriesPageTabPeople()
+        case .rooms: L10n.directoriesPageTabRooms()
+        }
+    }
+
+    /// The tab's glyph: Slack's filled one while it is selected.
+    private static func glyph(of tab: Tab, selected: Bool) -> NSImage {
+        switch tab {
+        case .people: (selected ? SlackComposerGlyph.personFilled : SlackComposerGlyph.person).image(side: 13)
+        case .rooms: (selected ? SlackComposerGlyph.roomsFilled : SlackComposerGlyph.rooms).image(side: 13)
+        }
+    }
+
+    /// The view taking the keyboard: the shown tab's search field.
+    package var keyboardTarget: NSView {
+        (tab == .people ? peopleField : roomsField).field
+    }
+
+    /// Puts the keyboard in the shown tab's search field, on the next turn where the page has no window yet.
+    package func focus() {
+        _ = view
+        guard FormKit.window(of: view)?.makeFirstResponder(keyboardTarget) != true else { return }
+        sources.tasks.onNextTurn { [weak self] in
+            guard let self, let window = FormKit.window(of: view) else { return }
+            window.makeFirstResponder(keyboardTarget)
+        }
+    }
+
+    /// Reads the account's joined rooms again, then lists them.
+    package func readJoinedRooms() {
+        guard !readingJoined else { return }
+        readingJoined = true
+        joinedSeen = model.state.joined
+        let read = sources.joinedRooms
+        sources.tasks.spawn { [weak self] in
+            let rooms = await read()
+            guard let self else { return }
+            readingJoined = false
+            joinedRooms = rooms
+            drawRooms()
+        }
+    }
+
+    /// Whether the account is in `room`.
+    private func isJoined(_ room: PublicRoomSummary) -> Bool {
+        model.offer(for: room) == .joined || joinedRooms.contains { $0.id == room.id }
+    }
+
+    /// Commits field-editor contents locally before the page leaves its window.
+    package func keepFieldEdits() {
+        for box in [peopleField, roomsField] {
+            guard let editor = box.field.currentEditor() else { continue }
+            let text = editor.string
+            FormKit.window(of: view)?.endEditing(for: box.field)
+            box.text = text
+        }
+    }
+
+    /// Escape leaves the page.
+    override package func cancelOperation(_ sender: Any?) {
+        actions.close()
+    }
+
+    // MARK: Rooms
+
+    /// Draws the rooms the model holds, narrowed to the typed words until the server answers them.
+    private func drawRooms() {
+        guard isViewLoaded else { return }
+        let state = model.state
+        if state.joined != joinedSeen { readJoinedRooms() }
+        let typed = roomsField.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let directory = typedRooms.map { $0 == state.query?.text ? state.rooms : DirectoriesRoomText.filtered(state.rooms, by: $0) } ?? state.rooms
+        let joined = DirectoriesRoomText.filtered(joinedRooms, by: typedRooms ?? state.query?.text ?? "")
+        var items: [DirectoriesRoomRow.Kind] = []
+        if let link = DirectoryAddress.link(typed) {
+            items.append(.address(link, typed))
+        }
+        items += DirectoriesRoomText.merged(joined: joined, directory: directory).map { .room($0) }
+        if !items.isEmpty, let notice = listingNotice(state) {
+            items.append(.notice(notice.text, retries: notice.retries))
+        }
+        let rows = items.enumerated().map { index, kind in row(kind, place: .of(index, in: items.count), state: state) }
+        rooms.show(rows, more: state.hasMore && state.activity == .idle && state.listingRetry == nil)
+        let empty = rows.isEmpty ? roomsEmptyState(state, typed: typed) : nil
+        if empty?.key != roomsEmptyKey {
+            roomsEmptyKey = empty?.key
+            (view as? DirectoriesPageView)?.roomsEmpty = empty?.make()
+        }
+    }
+
+    /// What the directory failed to list, said after the rooms that do show.
+    private func listingNotice(_ state: DirectoryState) -> (text: String, retries: Bool)? {
+        if case .hiddenFromGuests(let server)? = state.notice { return (GuestCopy.directoryHidden(server), false) }
+        if let retry = state.listingRetry { return (RoomCopy.notice(retry.notice), state.activity == .idle) }
+        if let notice = state.notice, state.noticeRoom == nil { return (RoomCopy.notice(notice), false) }
+        return nil
+    }
+
+    /// The row of `kind` at `place`.
+    private func row(_ kind: DirectoriesRoomRow.Kind, place: DraftsPageCard.Place, state: DirectoryState) -> DirectoriesRoomRow {
+        switch kind {
+        case .address(_, let address):
+            return DirectoriesRoomRow(
+                id: "address", kind: kind, name: L10n.directoriesPageOpenAddress(address: address), locked: false, joined: false,
+                detail: L10n.directoriesPageOpenAddressDetail(), action: nil, place: place)
+        case .notice(let text, let retries):
+            return DirectoriesRoomRow(id: "notice", kind: kind, name: text, locked: false, joined: false, detail: "", action: retries ? .retry : nil, place: place)
+        case .room(let room):
+            let joined = isJoined(room)
+            let offer: DirectoryOffer = joined ? .joined : model.offer(for: room)
+            let refusal = state.noticeRoom == room.id ? state.notice.map(RoomCopy.notice) : nil
+            let action: DirectoriesRoomRow.Action? =
+                switch offer {
+                case .joined: nil
+                case .join: .join(enabled: state.activity != .joining(room.id))
+                default: actions.previewRoom == nil ? nil : .view
+                }
+            return DirectoriesRoomRow(
+                id: room.id.rawValue, kind: kind, name: DirectoriesRoomText.name(of: room), locked: JoinRuleGlyph.of(room.joinRule) != .number,
+                joined: joined, detail: refusal ?? DirectoriesRoomText.detail(of: room, caption: DirectoryRowsText.caption(offer)), action: action,
+                place: place)
+        }
+    }
+
+    /// What Rooms shows in place of an empty list, by its words, nil while it waits.
+    private func roomsEmptyState(_ state: DirectoryState, typed: String) -> (key: String, make: () -> ContentStateView)? {
+        let title: String
+        var detail: String?
+        var button: (title: String, action: Selector)?
+        if case .hiddenFromGuests(let server)? = state.notice {
+            title = GuestCopy.directoryHidden(server)
+            button = actions.createAccount == nil ? nil : (FormsCopy.createAccount, #selector(createAccountPressed(_:)))
+        } else if let retry = state.listingRetry {
+            title = RoomCopy.notice(retry.notice)
+            button = state.activity == .idle ? (FormsCopy.tryAgain, #selector(retryPressed(_:))) : nil
+        } else if let notice = state.notice {
+            title = RoomCopy.notice(notice)
+        } else if state.query != nil, state.activity == .idle {
+            title = FormsCopy.noResults
+            detail = typed.isEmpty ? nil : FormsCopy.noResultsBody
+        } else {
+            return nil
+        }
+        let key = [title, detail ?? "", button?.title ?? ""].joined(separator: "\n")
+        return (key, { [weak self] in
+            let pressable = button.map { button in
+                let view = SidebarOutlinedButton(title: button.title, size: .medium)
+                view.target = self
+                view.action = button.action
+                return view
+            }
+            return Self.emptyState(title: title, detail: detail, button: pressable)
+        })
+    }
+
+    /// Return in Rooms' field: the typed address's room opens, other words are searched at once.
+    private func searchRoomsNow() {
+        let typed = roomsField.text
+        if let link = DirectoryAddress.link(typed) {
+            actions.openRoom(link)
+        } else {
+            model.search(text: typed, server: model.state.query?.server)
+        }
+    }
+
+    /// A click on a row.
+    private func open(_ row: DirectoriesRoomRow) {
+        switch row.kind {
+        case .address(let link, _): actions.openRoom(link)
+        case .notice: return
+        case .room(let room): open(room: room)
+        }
+    }
+
+    /// What a click on `room`'s row does: a joined room opens, any other is previewed, or joined where the account may
+    /// not preview.
+    package func open(room: PublicRoomSummary) {
+        if isJoined(room) {
+            actions.openRoom(RoomLink(room: .room(room.id), event: nil, via: [], intent: .open))
+        } else if let preview = actions.previewRoom {
+            preview(room)
+        } else if model.offer(for: room) == .join {
+            model.join(room)
+        }
+    }
+
+    /// Does what a click on the row named `name` does, once the rows show the model's state; false where none is.
+    @discardableResult
+    package func pressRow(named name: String) -> Bool {
+        follower?.update()
+        guard let row = rooms.rows.first(where: { $0.name == name }) else { return false }
+        open(row)
+        return true
+    }
+
+    /// A row's button: Join joins, View previews, Try Again lists again.
+    private func act(_ row: DirectoriesRoomRow) {
+        switch (row.action, row.kind) {
+        case (.join?, .room(let room)): model.join(room)
+        case (.view?, .room(let room)): actions.previewRoom?(room)
+        case (.retry?, _): model.retryListing()
+        default: return
+        }
+    }
+
+    /// Try Again.
+    @objc private func retryPressed(_ sender: Any?) {
+        model.retryListing()
+    }
+
+    /// Create Account…, under a guest's refused directory.
+    @objc private func createAccountPressed(_ sender: Any?) {
+        actions.createAccount?()
+    }
+
+    /// Create Room.
+    @objc private func createRoomPressed(_ sender: Any?) {
+        actions.createRoom?()
+    }
+
+    // MARK: People
+
+    /// Lists the known people matching People's field at once, and the homeserver's once typing rests.
+    private func searchPeople() {
+        peopleSearch?.cancel()
+        peopleSearches += 1
+        let search = peopleSearches
+        let text = peopleField.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let sources = self.sources
+        peopleSearch = sources.tasks.spawnCancellable { [weak self] in
+            let known = await sources.knownPeople(text)
+            guard let self, search == peopleSearches else { return }
+            let kept = text.isEmpty ? [] : serverPeople.filter { DirectoriesPeople.matches($0, text: text) }
+            showPeople(known: known, directory: kept, text: text)
+            guard !text.isEmpty else { return }
+            do {
+                try await sources.sleep(.milliseconds(300))
+            } catch {
+                return
+            }
+            guard let directory = await sources.directoryPeople(text), search == peopleSearches else { return }
+            serverPeople = directory
+            showPeople(known: known, directory: directory, text: text)
+        }
+    }
+
+    /// Shows the people found for `text`.
+    private func showPeople(known: [SearchPerson]?, directory: [SearchPerson], text: String) {
+        let found = DirectoriesPeople.merge(own: sources.ownPerson(), known: known ?? [], directory: directory, text: text)
+        people.show(found, own: sources.own, presence: sources.presence())
+        let empty: ContentStateView? =
+            if !found.isEmpty { nil } else if known == nil { Self.emptyState(title: L10n.directoriesPagePeopleFailed(), detail: nil) } else if text.isEmpty { nil } else {
+                Self.emptyState(title: L10n.directoriesPageNoPeople(), detail: FormsCopy.noResultsBody)
+            }
+        (view as? DirectoriesPageView)?.peopleEmpty = empty
+    }
+
+    // MARK: Parts
+
+    /// A tab's search field, as Slack's: its magnifier, edge and placeholder.
+    private static func searchField(_ placeholder: String) -> FormTextBox {
+        let box = FormTextBox(
+            placeholder: placeholder, image: SlackComposerGlyph.search.image(side: 20), imageInk: .directoryDetail, imageGap: 16,
+            restEdge: .directoryFieldEdge, placeholderInk: .directoryPlaceholder, height: 36)
+        box.translatesAutoresizingMaskIntoConstraints = true
+        return box
+    }
+
+    /// An empty list's state: Slack's title, its words and its button.
+    private static func emptyState(title: String, detail: String?, button: NSButton? = nil) -> ContentStateView {
+        let heading = ContentStateView.makeLabel(styled(title, font: FabricFont.font(size: 18, weight: .black, design: .standard)))
+        let details = detail.map { [ContentStateView.makeLabel(styled(ContentStateView.keepingLastWordsTogether($0), font: FabricFont.font(size: 15, weight: .regular, design: .standard)))] } ?? []
+        return ContentStateView(
+            placement: .emptyPage, spokenText: ([title] + (detail.map { [$0] } ?? [])).joined(separator: " "), heading: heading, details: details,
+            actions: button.map { [$0] } ?? [])
+    }
+
+    /// `text` centred on Slack's body lines in `font` and the body ink.
+    private static func styled(_ text: String, font: NSFont) -> NSAttributedString {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.minimumLineHeight = 22.5
+        paragraph.maximumLineHeight = 22.5
+        paragraph.alignment = .center
+        return NSAttributedString(string: text, attributes: [
+            .font: font, .foregroundColor: FabricColor.color(.bodyText), .paragraphStyle: paragraph,
+            .baselineOffset: max((22.5 - (font.ascender - font.descender)) / 2, 0),
+        ])
+    }
+}
+
+/// What a Rooms row says: the room's name, and its member count and topic.
+nonisolated package enum DirectoriesRoomText {
+    /// Between the meta line's parts.
+    package static let separator = "  ·  "
+
+    /// The room's name, else its address, else its ID.
+    package static func name(of room: PublicRoomSummary) -> String {
+        room.name?.revealForDisplay() ?? room.alias?.rawValue ?? room.id.rawValue
+    }
+
+    /// The account's standing where it has one ("Your request to join wasn't accepted"), "N members", then the topic on
+    /// one line where the room has one.
+    package static func detail(of room: PublicRoomSummary, caption: String? = nil) -> String {
+        let topic = room.topic?.revealForDisplay().split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces) ?? ""
+        return ([caption].compactMap { $0 } + [FormsCopy.members(room.memberCount)] + (topic.isEmpty ? [] : [topic])).joined(separator: separator)
+    }
+
+    /// The joined rooms first, by name, as the directory lists them where it does, then the directory's others in order.
+    package static func merged(joined: [PublicRoomSummary], directory: [PublicRoomSummary]) -> [PublicRoomSummary] {
+        let listed = Dictionary(directory.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let joinedIDs = Set(joined.map(\.id))
+        let first = joined.map { listed[$0.id] ?? $0 }.sorted { name(of: $0).localizedStandardCompare(name(of: $1)) == .orderedAscending }
+        return first + directory.filter { !joinedIDs.contains($0.id) }
+    }
+
+    /// The rooms whose name, address or topic holds each typed word, case and accents aside, in their order.
+    package static func filtered(_ rooms: [PublicRoomSummary], by text: String) -> [PublicRoomSummary] {
+        let words = text.split(whereSeparator: \.isWhitespace).map { SearchPanelRules.fold(String($0)) }
+        guard !words.isEmpty else { return rooms }
+        return rooms.filter { room in
+            let haystack = SearchPanelRules.fold(
+                [room.name?.revealForDisplay(), room.alias?.rawValue, room.topic?.revealForDisplay()].compactMap { $0 }.joined(separator: "\n"))
+            return words.allSatisfy { haystack.contains($0) }
+        }
+    }
+}
+
+/// The people People lists.
+nonisolated package enum DirectoriesPeople {
+    /// The account's own card first where it matches, then the known people, then the homeserver's others; one card a
+    /// person, a known one taking the homeserver's photo where the store has none.
+    package static func merge(own: SearchPerson, known: [SearchPerson], directory: [SearchPerson], text: String) -> [SearchPerson] {
+        let photos = Dictionary(directory.compactMap { person in person.photo.map { (person.user, $0) } }, uniquingKeysWith: { first, _ in first })
+        let ownListed = known.first { $0.user == own.user } ?? directory.first { $0.user == own.user }
+        let ownShown = ownListed ?? (matches(own, text: text) ? own : nil)
+        var seen: Set<UserId> = []
+        return ([ownShown].compactMap { $0 } + known + directory).compactMap { person in
+            guard seen.insert(person.user).inserted else { return nil }
+            return SearchPerson(user: person.user, name: person.name, photo: person.photo ?? photos[person.user])
+        }
+    }
+
+    /// Whether each typed word begins a word of the person's name or of their user ID's local part.
+    package static func matches(_ person: SearchPerson, text: String) -> Bool {
+        let local = String(person.user.rawValue.dropFirst().prefix { $0 != ":" })
+        return text.split(whereSeparator: \.isWhitespace).allSatisfy { word in
+            SearchPanelRules.beginsAWord(of: person.name, with: String(word)) || SearchPanelRules.beginsAWord(of: local, with: String(word))
+        }
+    }
+}
+
+/// One row of Rooms' card.
+package struct DirectoriesRoomRow: Equatable {
+    /// What the row stands for.
+    package enum Kind: Equatable {
+        /// A public room.
+        case room(PublicRoomSummary)
+        /// The room a typed address names, with the words typed.
+        case address(RoomLink, String)
+        /// A failed read of more rooms; `retries` offers Try Again.
+        case notice(String, retries: Bool)
+    }
+
+    /// The button the hovered row shows.
+    package enum Action: Equatable {
+        /// Join, dimmed while the join runs.
+        case join(enabled: Bool)
+        /// View, which previews.
+        case view
+        /// Try Again, always shown.
+        case retry
+    }
+
+    /// The row's identity.
+    package let id: String
+    /// What it stands for.
+    package let kind: Kind
+    /// The name line's words.
+    package let name: String
+    /// Whether the room needs an invitation or a request: the padlock in the hash's place.
+    package let locked: Bool
+    /// Whether the account is in it.
+    package let joined: Bool
+    /// The meta line after Joined.
+    package let detail: String
+    /// The button.
+    package let action: Action?
+    /// Where the row stands in the card.
+    package let place: DraftsPageCard.Place
+}
+
+/// The page's content column: as wide as the pane allows up to Slack's widest, centred.
+enum DirectoriesPageLayout {
+    /// The column in a view `width` wide.
+    static func column(in width: CGFloat) -> (x: CGFloat, width: CGFloat) {
+        let column = max(min(968, width - 32), 0)
+        return ((width - column) / 2, column)
+    }
+}
+
+/// Rooms' list: its table, rows and hover.
+@MainActor
+package final class DirectoriesRoomList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+    /// The list's table.
+    package let table = MentionsTable()
+    /// Its scroll view.
+    package let scroll = ListScrollView()
+    /// The rows shown.
+    package private(set) var rows: [DirectoriesRoomRow] = []
+    /// Opens a row's room.
+    var open: (DirectoriesRoomRow) -> Void = { _ in }
+    /// Presses a row's button.
+    var act: (DirectoriesRoomRow) -> Void = { _ in }
+    /// Asks for more rooms.
+    var loadMore: () -> Void = {}
+    /// Whether the server holds more rooms.
+    private var more = false
+    /// The rows' one hover.
+    private let hover = HoverTracker<String>(container: .directory, clock: TimeSourceInstantClock(.system))
+    /// The scrolls the hover follows.
+    private var scrolled: NotificationObservation?
+
+    /// An empty list.
+    override package init() {
+        super.init()
+        table.dataSource = self
+        table.delegate = self
+        table.target = self
+        table.action = #selector(clicked(_:))
+        table.onReturn = { [weak self] row in self?.press(row) }
+        table.setAccessibilityLabel(L10n.directoriesPageRooms())
+        scroll.show(table, endInset: 16)
+        hover.element = { [weak self] point in self?.row(at: point) }
+        hover.elementKind = { $0 == nil ? .none : .row }
+        hover.changed = { [weak self] old, new in self?.showHover(old, new) }
+        scroll.contentView.postsBoundsChangedNotifications = true
+        scrolled = NotificationObservation(center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost) {
+            [weak self] in self?.hover.recompute(.scroll)
+        }
+    }
+
+    /// Puts the hover on the list's scroll view, in its window.
+    func installHover() {
+        hover.install(on: scroll)
+        hover.recompute(.layout)
+    }
+
+    /// Shows `rows`; `more` says the server holds more.
+    func show(_ rows: [DirectoriesRoomRow], more: Bool) {
+        self.more = more
+        guard rows != self.rows else { return }
+        self.rows = rows
+        hover.forget()
+        table.reloadData()
+        hover.install(on: scroll)
+        hover.recompute(.layout)
+    }
+
+    /// The view of the row at `index`, made if need be.
+    package func rowView(at index: Int) -> NSTableRowView? {
+        guard rows.indices.contains(index) else { return nil }
+        return table.rowView(atRow: index, makeIfNecessary: true)
+    }
+
+    /// Puts the keyboard on the first row; false where there is none.
+    func focusFirst() -> Bool {
+        guard !rows.isEmpty, let window = FormKit.window(of: table) else { return false }
+        window.makeFirstResponder(table)
+        table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        table.scrollRowToVisible(0)
+        return true
+    }
+
+    /// The row under `point` (window coordinates), by its identity.
+    private func row(at point: CGPoint) -> String? {
+        let index = table.row(at: table.convert(point, from: nil))
+        guard rows.indices.contains(index), let view = table.rowView(atRow: index, makeIfNecessary: false) as? DirectoriesRoomRowView,
+            view.cardFrame.contains(view.convert(point, from: nil))
+        else {
+            return nil
+        }
+        return rows[index].id
+    }
+
+    /// Moves the hover look from `old`'s row to `new`'s.
+    private func showHover(_ old: String?, _ new: String?) {
+        for id in [old, new].compactMap({ $0 }) {
+            guard let index = rows.firstIndex(where: { $0.id == id }),
+                let view = table.rowView(atRow: index, makeIfNecessary: false) as? DirectoriesRoomRowView
+            else { continue }
+            view.showHover(id == new)
+        }
+    }
+
+    /// The rows.
+    package func numberOfRows(in tableView: NSTableView) -> Int {
+        rows.count
+    }
+
+    /// A row's height: a joined room's meta line is taller, and the card's last row carries its bottom edge.
+    package func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+        DirectoriesRoomRowView.height(of: rows[row])
+    }
+
+    /// The row's view, asking for more rows near the end.
+    package func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        if more, row >= rows.count - 10 {
+            loadMore()
+        }
+        let item = rows[row]
+        let view = tableView.makeView(withIdentifier: DirectoriesRoomRowView.reuse, owner: nil) as? DirectoriesRoomRowView ?? DirectoriesRoomRowView()
+        view.show(item)
+        view.showHover(hover.current == item.id)
+        view.onPress = { [weak self] in self?.open(item) }
+        view.onAction = { [weak self] in self?.act(item) }
+        return view
+    }
+
+    /// The rows draw everything; no cell views.
+    package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        nil
+    }
+
+    /// A click on a row opens it.
+    @objc private func clicked(_ sender: Any?) {
+        press(table.clickedRow)
+    }
+
+    /// Opens the row at `index`.
+    private func press(_ index: Int) {
+        guard rows.indices.contains(index) else { return }
+        open(rows[index])
+    }
+}
+
+/// People's grid of cards, in its scroll view.
+@MainActor
+package final class DirectoriesPeopleGrid {
+    /// The scroll view.
+    package let scroll = ListScrollView()
+    /// The people shown.
+    package private(set) var people: [SearchPerson] = []
+    /// Opens a person.
+    var open: (SearchPerson) -> Void = { _ in }
+    /// The people's pictures.
+    var photos: (any RoomAvatarImages)?
+    /// The cards' document.
+    private let document = DirectoriesPeopleGridView()
+
+    /// An empty grid.
+    init() {
+        scroll.show(document)
+        document.setAccessibilityElement(true)
+        document.setAccessibilityRole(.list)
+        document.setAccessibilityLabel(L10n.directoriesPagePeople())
+    }
+
+    /// Shows `people`, `own` marked as the account's, with each one's presence.
+    func show(_ people: [SearchPerson], own: UserId, presence: (UserId) -> DetailsMemberPresence?) {
+        self.people = people
+        document.show(people, own: own, presence: presence, photos: photos) { [weak self] person in self?.open(person) }
+        fit()
+    }
+
+    /// Reads the shown people's presence again.
+    func refreshPresence(_ presence: (UserId) -> DetailsMemberPresence?) {
+        document.refreshPresence(presence)
+    }
+
+    /// Sizes the document to the scroll view's width and the cards' rows.
+    func fit() {
+        let width = scroll.contentSize.width
+        document.frame = NSRect(x: 0, y: 0, width: width, height: max(document.height(in: width), scroll.contentSize.height))
+        document.needsLayout = true
+    }
+}
+
+/// The page's view: the header, the tabs, the field and button, and the shown list or empty state.
+private final class DirectoriesPageView: NSView {
+    /// The tab strip's band.
+    static let stripHeight: CGFloat = 32.25
+    /// The first tab from the leading edge.
+    static let stripInset: CGFloat = 24
+    /// The room above and below the field.
+    static let bandGap: CGFloat = 16
+    /// The field's height.
+    static let fieldHeight: CGFloat = 36
+
+    /// The page's header.
+    private let header: PageHeaderView
+    /// The tabs.
+    private let tabs: TabStripView
+    /// People's and Rooms' fields.
+    private let fields: [FormTextBox]
+    /// Create Room.
+    private let button: NSView?
+    /// People's and Rooms' scroll views.
+    private let lists: [NSView]
+    /// Whether Rooms shows.
+    private var showsRooms = false
+    /// Hears the page join a window.
+    var joinedWindow: () -> Void = {}
+    /// Hears the page lay out its parts.
+    var laidOut: () -> Void = {}
+    /// People's empty state.
+    var peopleEmpty: NSView? {
+        didSet { replace(oldValue, with: peopleEmpty) }
+    }
+    /// Rooms' empty state.
+    var roomsEmpty: NSView? {
+        didSet { replace(oldValue, with: roomsEmpty) }
+    }
+
+    /// A page of these parts.
+    init(header: PageHeaderView, tabs: TabStripView, fields: [FormTextBox], button: NSView?, lists: [NSView]) {
+        self.header = header
+        self.tabs = tabs
+        self.fields = fields
+        self.button = button
+        self.lists = lists
+        super.init(frame: .zero)
+        for view in lists + fields + [header, tabs] + [button].compactMap({ $0 }) {
+            addSubview(view)
+        }
+    }
+
+    /// Views are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-left coordinates.
+    override var isFlipped: Bool {
+        true
+    }
+
+    /// The rooms' hover follows the new window.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if FormKit.window(of: self) != nil { joinedWindow() }
+    }
+
+    /// Shows Rooms' parts, or People's.
+    func showRooms(_ rooms: Bool) {
+        showsRooms = rooms
+        fields[0].isHidden = rooms
+        fields[1].isHidden = !rooms
+        button?.isHidden = !rooms
+        lists[0].isHidden = rooms || peopleEmpty != nil
+        lists[1].isHidden = !rooms || roomsEmpty != nil
+        peopleEmpty?.isHidden = rooms
+        roomsEmpty?.isHidden = !rooms
+        needsLayout = true
+    }
+
+    /// Puts `new` in `old`'s place.
+    private func replace(_ old: NSView?, with new: NSView?) {
+        guard old !== new else { return }
+        old?.removeFromSuperview()
+        if let new { addSubview(new) }
+        showRooms(showsRooms)
+    }
+
+    /// The header and the strip along the top, the field under them, the lists and empty states in the rest.
+    override func layout() {
+        super.layout()
+        let top = min(PageHeaderView.height, bounds.height)
+        header.frame = NSRect(x: 0, y: 0, width: bounds.width, height: top)
+        let tabsSize = tabs.intrinsicContentSize
+        tabs.frame = NSRect(x: Self.stripInset, y: ((top + Self.stripHeight - tabsSize.height) * 2).rounded() / 2, width: tabsSize.width, height: tabsSize.height)
+        let column = DirectoriesPageLayout.column(in: bounds.width)
+        let band = top + Self.stripHeight + Self.bandGap
+        var fieldWidth = column.width
+        if let button {
+            let width = max(button.intrinsicContentSize.width, 80)
+            button.frame = NSRect(x: column.x + column.width - width, y: band, width: width, height: Self.fieldHeight)
+            fieldWidth = max(column.width - width - Self.bandGap, 0)
+        }
+        fields[0].frame = fields[0].frame(forAlignmentRect: NSRect(x: column.x, y: band, width: column.width, height: Self.fieldHeight))
+        fields[1].frame = fields[1].frame(forAlignmentRect: NSRect(x: column.x, y: band, width: fieldWidth, height: Self.fieldHeight))
+        let listTop = band + Self.fieldHeight + Self.bandGap
+        let field = NSRect(x: 0, y: listTop, width: bounds.width, height: max(bounds.height - listTop, 0))
+        for view in lists + [peopleEmpty, roomsEmpty].compactMap({ $0 }) {
+            view.frame = field
+        }
+        laidOut()
+    }
+
+    /// The page's fill and the strip's bottom line.
+    override func draw(_ dirtyRect: NSRect) {
+        FabricColor.color(.cardBackground).setFill()
+        bounds.fill()
+        let top = min(PageHeaderView.height, bounds.height)
+        FabricColor.color(.paneDivider).setFill()
+        NSRect(x: 0, y: top + Self.stripHeight - 1, width: bounds.width, height: 1).fill(using: .sourceOver)
+    }
+
+    /// Redraws in the new appearance.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+}
+
+/// Text drawn on a baseline, as the page's rows and cards draw their words.
+@MainActor
+private enum DirectoriesText {
+    /// Draws `text` in `font` and `ink` from `x` on `baseline`, at most `width` wide, its tail cut; answers the width drawn.
+    @discardableResult
+    static func draw(_ text: String, font: NSFont, ink: NSColor, x: CGFloat, baseline: CGFloat, width: CGFloat) -> CGFloat {
+        guard width > 0, !text.isEmpty else { return 0 }
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        let string = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: ink, .paragraphStyle: paragraph])
+        let rect = NSRect(x: x, y: baseline - font.ascender, width: width, height: ceil(font.ascender - font.descender))
+        string.draw(with: rect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+        return min(ceil(string.size().width * 2) / 2, width)
+    }
+
+    /// Draws the template `image` in `ink` filling `rect`.
+    static func draw(_ image: NSImage, ink: NSColor, in rect: NSRect) {
+        ToolbarSearchField.tinted(image, ink).draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+    }
+}
+
+/// A Rooms row: the card's edges, the name line, the meta line and, under the pointer, View room and the row's button.
+private final class DirectoriesRoomRowView: NSTableRowView, HoverLook {
+    /// The reuse identifier.
+    static let reuse = NSUserInterfaceItemIdentifier("directoriesPage.room")
+    /// The corners of the card.
+    static let radius: CGFloat = 12
+    /// The name line's top.
+    static let nameTop: CGFloat = 17
+    /// The meta line's top.
+    static let metaTop: CGFloat = 43.5
+    /// The words' inset from the card's edges.
+    static let inset: CGFloat = 17
+
+    /// Join.
+    private let joinButton = SidebarOutlinedButton(title: FormsCopy.join, size: .medium)
+    /// View.
+    private let viewButton = SidebarOutlinedButton(title: FormsCopy.view, size: .medium)
+    /// Try Again.
+    private let retryButton = SidebarOutlinedButton(title: FormsCopy.tryAgain, size: .medium)
+    /// The element VoiceOver reads and presses.
+    private let pressTarget = RowPressTarget()
+    /// The row shown.
+    private var row: DirectoriesRoomRow?
+    /// Whether the pointer is over the card.
+    private var hovered = false
+    /// Opens the row.
+    var onPress: () -> Void = {}
+    /// Presses the row's button.
+    var onAction: () -> Void = {}
+
+    /// The row's height.
+    static func height(of row: DirectoriesRoomRow) -> CGFloat {
+        (row.joined ? 79.5 : 75.75) + (row.place == .last || row.place == .alone ? 1 : 0)
+    }
+
+    /// An empty row.
+    init() {
+        super.init(frame: .zero)
+        identifier = Self.reuse
+        for button in [joinButton, viewButton, retryButton] {
+            button.target = self
+            button.action = #selector(actionPressed(_:))
+            button.isHidden = true
+            addSubview(button)
+        }
+        pressTarget.install(in: self)
+        pressTarget.role = .button
+        pressTarget.read = { [weak self] in self?.spoken }
+        pressTarget.press = { [weak self] in
+            self?.onPress()
+            return true
+        }
+        pressTarget.actions = { [weak self] in self?.spokenActions }
+    }
+
+    /// Views are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-left coordinates.
+    override var isFlipped: Bool {
+        true
+    }
+
+    /// The row's button as VoiceOver's Actions offer it, though it shows only under the pointer.
+    private var spokenActions: [NSAccessibilityCustomAction]? {
+        let title: String? =
+            switch row?.action {
+            case .join(true)?: FormsCopy.join
+            case .view?: FormsCopy.view
+            case .retry?: FormsCopy.tryAgain
+            case .join(false)?, nil: nil
+            }
+        return title.map { title in
+            [NSAccessibilityCustomAction(name: title) { [weak self] in
+                self?.onAction()
+                return true
+            }]
+        }
+    }
+
+    /// The row takes the press itself, so the table runs no tracking of its own.
+    override func mouseDown(with event: NSEvent) {}
+
+    /// A release over the card opens the row.
+    override func mouseUp(with event: NSEvent) {
+        if cardFrame.contains(convert(event.locationInWindow, from: nil)) { onPress() }
+    }
+
+    /// A press opens the row, as a click does.
+    override func accessibilityPerformPress() -> Bool {
+        onPress()
+        return true
+    }
+
+    /// The card's part of the row.
+    var cardFrame: NSRect {
+        let column = DirectoriesPageLayout.column(in: bounds.width)
+        return NSRect(x: column.x, y: 0, width: column.width, height: bounds.height)
+    }
+
+    /// What VoiceOver reads.
+    private var spoken: String? {
+        guard let row else { return nil }
+        return ([row.name] + (row.joined ? [FormsCopy.joined] : []) + [row.detail.replacingOccurrences(of: DirectoriesRoomText.separator, with: ", ")])
+            .filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    /// Shows `row`.
+    func show(_ row: DirectoriesRoomRow) {
+        self.row = row
+        if case .join(let enabled)? = row.action { joinButton.isEnabled = enabled }
+        updateHover()
+        needsLayout = true
+        needsDisplay = true
+    }
+
+    /// Shows or drops the hover look; the list's one tracker decides which row has it.
+    func showHover(_ on: Bool) {
+        guard on != hovered else { return }
+        hovered = on
+        updateHover()
+        needsDisplay = true
+    }
+
+    /// The row's button under the pointer; Try Again always.
+    private func updateHover() {
+        let action = row?.action
+        let shown: SidebarOutlinedButton? =
+            switch action {
+            case .join?: hovered ? joinButton : nil
+            case .view?: hovered ? viewButton : nil
+            case .retry?: retryButton
+            case nil: nil
+            }
+        for button in [joinButton, viewButton, retryButton] {
+            button.isHidden = button !== shown
+        }
+    }
+
+    /// The button at the card's top right.
+    override func layout() {
+        super.layout()
+        let card = cardFrame
+        for button in [joinButton, viewButton, retryButton] {
+            let width = max(button.intrinsicContentSize.width, 80)
+            button.frame = NSRect(x: card.maxX - 16 - width, y: card.minY + 16, width: width, height: 36)
+        }
+    }
+
+    /// The card's edges and the row's words.
+    override func drawBackground(in dirtyRect: NSRect) {
+        guard let row else { return }
+        let card = cardFrame
+        let first = row.place == .alone || row.place == .first
+        let last = row.place == .alone || row.place == .last
+        let top: CGFloat = first ? Self.radius : 0
+        let bottom: CGFloat = last ? Self.radius : 0
+        let edges = NSBezierPath()
+        edges.append(PageCardPath.make(card, top: top, bottom: bottom))
+        edges.append(PageCardPath.make(
+            NSRect(x: card.minX + 1, y: card.minY + 1, width: card.width - 2, height: card.height - 1 - (last ? 1 : 0)),
+            top: max(top - 1, 0), bottom: max(bottom - 1, 0)))
+        edges.windingRule = .evenOdd
+        FabricColor.color(.directoryRowEdge).setFill()
+        edges.fill()
+        drawWords(of: row, in: card)
+    }
+
+    /// The name line and the meta line.
+    private func drawWords(of row: DirectoriesRoomRow, in card: NSRect) {
+        let bold = FabricFont.font(size: 15, weight: .bold, design: .standard)
+        let small = FabricFont.font(size: 13, weight: .regular, design: .standard)
+        let smallBold = FabricFont.font(size: 13, weight: .bold, design: .standard)
+        let detail = FabricColor.color(.directoryDetail)
+        let buttonEdge = [joinButton, viewButton, retryButton].first { !$0.isHidden }.map { $0.frame.minX - 16 } ?? card.maxX - Self.inset
+        var x = card.minX + Self.inset
+        let nameBaseline = Self.nameTop + 17.055
+        if case .notice = row.kind {} else {
+            let glyph = row.locked ? SlackComposerGlyph.inlineLock.image(side: 15) : SlackComposerGlyph.inlineHash.image(side: 15)
+            DirectoriesText.draw(glyph, ink: FabricColor.color(.bodyText), in: NSRect(x: x, y: Self.nameTop + 3.88, width: 15, height: 15))
+            x = card.minX + 34
+        }
+        let suffix = hovered && !isNotice(row) ? L10n.directoriesPageViewRoom() : ""
+        let suffixWidth = suffix.isEmpty ? 0 : ceil(NSAttributedString(string: suffix, attributes: [.font: small]).size().width) + 8
+        let nameWidth = DirectoriesText.draw(row.name, font: bold, ink: FabricColor.color(.bodyText), x: x, baseline: nameBaseline, width: buttonEdge - x - suffixWidth)
+        if !suffix.isEmpty {
+            DirectoriesText.draw(suffix, font: small, ink: detail, x: x + nameWidth + 8, baseline: nameBaseline, width: suffixWidth - 8)
+        }
+        var metaX = card.minX + Self.inset
+        let end = card.maxX - Self.inset
+        if row.joined {
+            let green = FabricColor.color(.primaryGreen)
+            let baseline = Self.metaTop + 14.33
+            DirectoriesText.draw(SlackComposerGlyph.joinedCheck.image(side: 13), ink: green, in: NSRect(x: metaX, y: Self.metaTop + 3.5, width: 13, height: 13))
+            metaX += 13 + 3.33
+            metaX += DirectoriesText.draw(FormsCopy.joined, font: smallBold, ink: green, x: metaX, baseline: baseline, width: end - metaX)
+            let rest = row.detail.isEmpty ? "" : DirectoriesRoomText.separator + row.detail
+            DirectoriesText.draw(rest, font: small, ink: detail, x: metaX, baseline: baseline, width: end - metaX)
+        } else {
+            DirectoriesText.draw(row.detail, font: small, ink: detail, x: metaX, baseline: Self.metaTop + 13.156, width: end - metaX)
+        }
+    }
+
+    /// Whether `row` is a failed read's notice.
+    private func isNotice(_ row: DirectoriesRoomRow) -> Bool {
+        if case .notice = row.kind { return true }
+        return false
+    }
+
+    /// No selection look: the keyboard's row shows by VoiceOver and Return.
+    override func drawSelection(in dirtyRect: NSRect) {}
+
+    /// Redraws in the new appearance.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
+    /// The row's button.
+    @objc private func actionPressed(_ sender: Any?) {
+        onAction()
+    }
+}
+
+/// People's cards in Slack's grid: as many columns as fit, the cards sharing the column's width.
+private final class DirectoriesPeopleGridView: NSView {
+    /// Between the cards.
+    static let gap: CGFloat = 16
+    /// A card's narrowest.
+    static let narrowest: CGFloat = 200
+    /// The words' band under a card's photo.
+    static let infoHeight: CGFloat = 84
+
+    /// The cards, one a person shown.
+    private var cards: [DirectoriesPersonCardView] = []
+
+    /// Top-left coordinates.
+    override var isFlipped: Bool {
+        true
+    }
+
+    /// Shows `people`, each card opening its person through `open`.
+    func show(
+        _ people: [SearchPerson], own: UserId, presence: (UserId) -> DetailsMemberPresence?, photos: (any RoomAvatarImages)?,
+        open: @escaping (SearchPerson) -> Void
+    ) {
+        while cards.count > people.count {
+            cards.removeLast().removeFromSuperview()
+        }
+        while cards.count < people.count {
+            let card = DirectoriesPersonCardView()
+            cards.append(card)
+            addSubview(card)
+        }
+        for (card, person) in zip(cards, people) {
+            card.show(person, own: person.user == own, presence: presence(person.user)?.presence, photos: photos)
+            card.onPress = { open(person) }
+        }
+        needsLayout = true
+    }
+
+    /// Reads the cards' presence again.
+    func refreshPresence(_ presence: (UserId) -> DetailsMemberPresence?) {
+        for card in cards {
+            card.showPresence(card.person.flatMap { presence($0.user)?.presence })
+        }
+    }
+
+    /// The columns, the cards' width and the column's leading edge in a view `width` wide.
+    private static func grid(in width: CGFloat) -> (columns: Int, card: CGFloat, x: CGFloat) {
+        let column = DirectoriesPageLayout.column(in: width)
+        let columns = max(1, Int((column.width + gap) / (narrowest + gap)))
+        let card = (column.width - gap * CGFloat(columns - 1)) / CGFloat(columns)
+        return (columns, max(card, 0), column.x)
+    }
+
+    /// The height the cards take in a view `width` wide, with the room after the last row.
+    func height(in width: CGFloat) -> CGFloat {
+        guard !cards.isEmpty else { return 0 }
+        let grid = Self.grid(in: width)
+        let rows = (cards.count + grid.columns - 1) / grid.columns
+        return 1 + CGFloat(rows) * (grid.card + Self.infoHeight + Self.gap) + 1
+    }
+
+    /// The cards on their grid, each frame reaching a point past the card for its ring.
+    override func layout() {
+        super.layout()
+        let grid = Self.grid(in: bounds.width)
+        for (index, card) in cards.enumerated() {
+            let column = index % grid.columns
+            let row = index / grid.columns
+            let x = grid.x + CGFloat(column) * (grid.card + Self.gap)
+            let y = 1 + CGFloat(row) * (grid.card + Self.infoHeight + Self.gap)
+            card.frame = NSRect(x: x - 1, y: y - 1, width: grid.card + 2, height: grid.card + Self.infoHeight + 2)
+        }
+    }
+}
+
+/// A person's card: the photo square on top, under it the name, "(you)" for the account's own and the presence dot.
+private final class DirectoriesPersonCardView: NSView {
+    /// The corners of the card and of the photo's top.
+    static let radius: CGFloat = 8
+
+    /// The photo's square, which clips it.
+    private let photoClip = NSView()
+    /// The ring and the rounded corners, over the photo.
+    private let ring = DirectoriesPersonRingView()
+    /// The photo, drawn past the clip so its own corners fall outside it.
+    private var avatar: AvatarView?
+    /// The person shown.
+    private(set) var person: SearchPerson?
+    /// Whether it is the account's own card.
+    private var own = false
+    /// Their presence.
+    private var presence: DetailsPresence?
+    /// The pictures' source.
+    private var photos: (any RoomAvatarImages)?
+    /// Opens the person.
+    var onPress: () -> Void = {}
+
+    /// An empty card.
+    init() {
+        super.init(frame: .zero)
+        photoClip.wantsLayer = true
+        photoClip.layer?.masksToBounds = true
+        addSubview(photoClip)
+        addSubview(ring)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+    }
+
+    /// Views are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-left coordinates.
+    override var isFlipped: Bool {
+        true
+    }
+
+    /// A new size lays the photo out again.
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        needsLayout = true
+        ring.needsDisplay = true
+    }
+
+    /// The card inside its ring.
+    private var cardFrame: NSRect {
+        bounds.insetBy(dx: 1, dy: 1)
+    }
+
+    /// Shows `person`; `own` marks the account's own card.
+    func show(_ person: SearchPerson, own: Bool, presence: DetailsPresence?, photos: (any RoomAvatarImages)?) {
+        let changed = person != self.person
+        self.person = person
+        self.own = own
+        self.presence = presence
+        self.photos = photos
+        setAccessibilityLabel(own ? "\(person.name) \(L10n.directoriesPageYou())" : person.name)
+        if changed { avatar?.show(person: person.user, photo: person.photo, from: photos) }
+        needsLayout = true
+        needsDisplay = true
+    }
+
+    /// Shows `presence`.
+    func showPresence(_ presence: DetailsPresence?) {
+        guard presence != self.presence else { return }
+        self.presence = presence
+        needsDisplay = true
+    }
+
+    /// The photo square across the card's top; a new avatar when the square's side changes.
+    override func layout() {
+        super.layout()
+        let card = cardFrame
+        photoClip.frame = NSRect(x: card.minX, y: card.minY, width: card.width, height: card.width)
+        ring.frame = bounds
+        let side = card.width.rounded()
+        let outset = ceil(FabricMetric.avatarRadius(side: side) * 0.4)
+        if avatar.map({ abs($0.frame.width - side - 2 * outset) > 0.5 }) ?? true, side > 0 {
+            avatar?.releasePhoto()
+            avatar?.removeFromSuperview()
+            let fresh = AvatarView(side: side + 2 * outset, surface: .card)
+            photoClip.addSubview(fresh)
+            avatar = fresh
+            if let person { fresh.show(person: person.user, photo: person.photo, from: photos) }
+        }
+        avatar?.frame = NSRect(x: (card.width - side) / 2 - outset, y: (card.width - side) / 2 - outset, width: side + 2 * outset, height: side + 2 * outset)
+    }
+
+    /// The fill, the photo's ground, and the name line.
+    override func draw(_ dirtyRect: NSRect) {
+        let card = cardFrame
+        FabricColor.color(.cardBackground).setFill()
+        NSBezierPath(roundedRect: card, xRadius: Self.radius, yRadius: Self.radius).fill()
+        FabricColor.color(.directoryPhotoFill).setFill()
+        PageCardPath.make(NSRect(x: card.minX, y: card.minY, width: card.width, height: card.width), top: Self.radius, bottom: 0).fill()
+        guard let person else { return }
+        let bold = FabricFont.font(size: 15, weight: .bold, design: .standard)
+        let ink = FabricColor.color(.bodyText)
+        let lineTop = card.minY + card.width + 10
+        let baseline = lineTop + 17.055
+        let you = own ? L10n.directoriesPageYou() : ""
+        let youWidth = you.isEmpty ? 0 : ceil(NSAttributedString(string: you, attributes: [.font: bold]).size().width * 2) / 2 + 4
+        let dot: CGFloat = presence == nil ? 0 : 20
+        let x = card.minX + 16
+        var end = x + DirectoriesText.draw(person.name, font: bold, ink: ink, x: x, baseline: baseline, width: card.width - 32 - youWidth - dot)
+        if !you.isEmpty {
+            end += 4
+            end += DirectoriesText.draw(you, font: bold, ink: ink, x: end, baseline: baseline, width: youWidth)
+        }
+        if let presence {
+            drawPresence(presence, centre: NSPoint(x: end + 10, y: lineTop + 11.38))
+        }
+    }
+
+    /// Slack's dot: filled while active, a ring otherwise.
+    private func drawPresence(_ presence: DetailsPresence, centre: NSPoint) {
+        let dot = NSRect(x: centre.x - 4.5, y: centre.y - 4.5, width: 9, height: 9)
+        if presence == .online {
+            FabricColor.color(.directoryPresence).setFill()
+            NSBezierPath(ovalIn: dot).fill()
+        } else {
+            FabricColor.color(.directoryDetail).setStroke()
+            let ring = NSBezierPath(ovalIn: dot.insetBy(dx: 0.75, dy: 0.75))
+            ring.lineWidth = 1.5
+            ring.stroke()
+        }
+    }
+
+    /// A click opens the person.
+    override func mouseUp(with event: NSEvent) {
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { onPress() }
+    }
+
+    /// The cards take clicks themselves.
+    override func mouseDown(with event: NSEvent) {}
+
+    /// VoiceOver's press opens the person.
+    override func accessibilityPerformPress() -> Bool {
+        onPress()
+        return true
+    }
+
+    /// Redraws in the new appearance.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+}
+
+/// A person card's ring over its photo, with the page's ground outside the corners, which rounds the photo's top.
+private final class DirectoriesPersonRingView: NSView {
+    /// Top-left coordinates.
+    override var isFlipped: Bool {
+        true
+    }
+
+    /// Clicks go to the card.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    /// The ground outside the card's corners and the ring a point outside the card.
+    override func draw(_ dirtyRect: NSRect) {
+        let card = bounds.insetBy(dx: 1, dy: 1)
+        let radius = DirectoriesPersonCardView.radius
+        let outside = NSBezierPath(rect: bounds)
+        outside.append(NSBezierPath(roundedRect: bounds, xRadius: radius + 1, yRadius: radius + 1))
+        outside.windingRule = .evenOdd
+        FabricColor.color(.cardBackground).setFill()
+        outside.fill()
+        let ring = NSBezierPath(roundedRect: bounds, xRadius: radius + 1, yRadius: radius + 1)
+        ring.append(NSBezierPath(roundedRect: card, xRadius: radius, yRadius: radius))
+        ring.windingRule = .evenOdd
+        FabricColor.color(.directoryCardEdge).setFill()
+        ring.fill()
+    }
+
+    /// Redraws in the new appearance.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+}

@@ -145,9 +145,15 @@ package struct TabStripStyle {
     package let underlineRadius: CGFloat
     /// The C35 distance from a decorative symbol to its title.
     package let glyphGap: CGFloat
+    /// The font of a count read as plain text after the title, as Slack's page tabs do; nil draws a badge.
+    package let countFont: NSFont?
 
     /// Applies an existing tab placement's title and underline measurements.
-    package init(font: NSFont, spacing: CGFloat, underlineGap: CGFloat, underlineHeight: CGFloat, underlineRadius: CGFloat, glyphGap: CGFloat = 6) {
+    package init(
+        font: NSFont, spacing: CGFloat, underlineGap: CGFloat, underlineHeight: CGFloat, underlineRadius: CGFloat, glyphGap: CGFloat = 6,
+        countFont: NSFont? = nil
+    ) {
+        self.countFont = countFont
         self.font = font
         self.spacing = spacing
         self.underlineGap = underlineGap
@@ -355,7 +361,13 @@ private final class StripTabButton: ActionButtonView {
     /// Whether the current mark paints a dot instead of digits.
     private var showsDot = false
     private let badgeGap: CGFloat = 6
-    private var badgeWidth: CGFloat { badge.map { $0.fittingSize.width + badgeGap } ?? 0 }
+    private var badgeWidth: CGFloat { badge.map { $0.fittingSize.width + badgeGap } ?? countWidth }
+    /// The count drawn as text after the title, for a style with a `countFont`.
+    private var textCount: NSAttributedString?
+    /// The gap before a text count.
+    private let textCountGap: CGFloat = 4
+    /// The room a text count takes after the title.
+    private var countWidth: CGFloat { textCount.map { textCountGap + $0.size().width } ?? 0 }
     /// Whether the shared cursor is installed over this native button.
     private var observesPointer = false
 
@@ -417,6 +429,12 @@ private final class StripTabButton: ActionButtonView {
     /// Updates the shared badge without replacing the native tab or its focus stop.
     private func showBadge(_ count: Int, dot: Bool) {
         showsDot = dot
+        if let font = style.countFont {
+            textCount = count > 0 ? NSAttributedString(string: String(count), attributes: [.font: font]) : nil
+            invalidateIntrinsicContentSize()
+            needsDisplay = true
+            return
+        }
         guard count > 0 || dot else {
             badge?.removeFromSuperview()
             badge = nil
@@ -495,6 +513,11 @@ private final class StripTabButton: ActionButtonView {
         let lineSpace = style.underlineHeight + style.underlineGap
         let centre = bounds.minY + lineSpace + (bounds.height - lineSpace) / 2
         title.draw(at: CGPoint(x: titleStart, y: centre - title.size().height / 2))
+        if let textCount {
+            let count = NSMutableAttributedString(attributedString: textCount)
+            count.addAttribute(.foregroundColor, value: ink, range: NSRange(location: 0, length: count.length))
+            count.draw(at: CGPoint(x: titleStart + title.size().width + textCountGap, y: centre - count.size().height / 2))
+        }
         if let image {
             drawGlyph(image, at: CGPoint(x: 0, y: centre - image.size.height / 2), ink: ink)
         }
