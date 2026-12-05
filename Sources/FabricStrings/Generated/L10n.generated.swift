@@ -4446,6 +4446,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The thread card's VoiceOver landmark label (DESIGN.md C54).
     case threadCardLabel
 
+    /// The time beside the sender of a message in the thread card sent today, as Slack's thread pane writes it (DESIGN.md C54).
+    case threadCardTimeToday
+
+    /// The time beside the sender of a message in the thread card sent the day before today, as Slack's thread pane writes it (DESIGN.md C54).
+    case threadCardTimeYesterday
+
+    /// The time beside the sender of an older message in the thread card, as Slack's thread pane writes it (DESIGN.md C54): its weekday within the past week ("Wednesday at 3:28 PM"), else its date ("Nov 27th at 3:28 PM", "Oct 31st, 2025 at 3:28 PM").
+    case threadCardTimeOnDay
+
     /// The message menu's item that opens the reaction picker (DESIGN.md C65).
     case actionsMenuAddReaction
 
@@ -15273,6 +15282,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Thread, "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .threadCardTimeToday:
+            return L10nTemplate(segments: [
+                .literal("Today at "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .threadCardTimeYesterday:
+            return L10nTemplate(segments: [
+                .literal("Yesterday at "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .threadCardTimeOnDay:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" at "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .actionsMenuAddReaction:
             return L10nTemplate(segments: [
@@ -34277,6 +34302,34 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func threadCardLabel(replies: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.threadCardLabel, arguments: [.plain(replies)])
+    }
+
+    /// The time beside the sender of a message in the thread card sent today, as Slack's thread pane writes it (DESIGN.md C54).
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadCardTimeToday(time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadCardTimeToday, arguments: [.plain(time)])
+    }
+
+    /// The time beside the sender of a message in the thread card sent the day before today, as Slack's thread pane writes it (DESIGN.md C54).
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadCardTimeYesterday(time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadCardTimeYesterday, arguments: [.plain(time)])
+    }
+
+    /// The time beside the sender of an older message in the thread card, as Slack's thread pane writes it (DESIGN.md C54): its weekday within the past week ("Wednesday at 3:28 PM"), else its date ("Nov 27th at 3:28 PM", "Oct 31st, 2025 at 3:28 PM").
+    ///
+    /// - Parameters:
+    ///   - day: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - time: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadCardTimeOnDay(day: String, time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadCardTimeOnDay, arguments: [.plain(day), .plain(time)])
     }
 
     /// The message menu's item that opens the reaction picker (DESIGN.md C65).

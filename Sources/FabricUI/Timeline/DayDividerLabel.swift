@@ -137,7 +137,7 @@ nonisolated package enum DayDividerLabel {
     }
 
     /// `number` as an ordinal in `locale` ("23rd").
-    private static func ordinal(_ number: Int, locale: Locale) -> String? {
+    static func ordinal(_ number: Int, locale: Locale) -> String? {
         let formatter = NumberFormatter()
         formatter.locale = locale
         formatter.numberStyle = .ordinal
@@ -162,7 +162,7 @@ nonisolated package enum DayDividerLabel {
     }
 
     /// The calendar the label names days in: the locale's own, in UTC like the stamp's date.
-    private static func shown(in locale: Locale) -> Calendar {
+    static func shown(in locale: Locale) -> Calendar {
         var calendar = locale.calendar
         calendar.locale = locale
         calendar.timeZone = utc
@@ -175,7 +175,7 @@ nonisolated package enum DayDividerLabel {
     }
 
     /// Noon of `stamp` in the Gregorian calendar.
-    private static func date(of stamp: DayStamp) -> Date? {
+    static func date(of stamp: DayStamp) -> Date? {
         gregorian.date(from: DateComponents(year: stamp.year, month: stamp.month, day: stamp.day, hour: 12))
     }
 }

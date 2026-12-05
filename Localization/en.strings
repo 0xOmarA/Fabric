@@ -4782,6 +4782,18 @@
 /* @args replies:text */
 "threadCardLabel" = "Thread, %1$@";
 
+/* The time beside the sender of a message in the thread card sent today, as Slack's thread pane writes it (DESIGN.md C54). */
+/* @args time:text */
+"threadCardTimeToday" = "Today at %1$@";
+
+/* The time beside the sender of a message in the thread card sent the day before today, as Slack's thread pane writes it (DESIGN.md C54). */
+/* @args time:text */
+"threadCardTimeYesterday" = "Yesterday at %1$@";
+
+/* The time beside the sender of an older message in the thread card, as Slack's thread pane writes it (DESIGN.md C54): its weekday within the past week ("Wednesday at 3:28 PM"), else its date ("Nov 27th at 3:28 PM", "Oct 31st, 2025 at 3:28 PM"). */
+/* @args day:text, time:text */
+"threadCardTimeOnDay" = "%1$@ at %2$@";
+
 /* The message menu's item that opens the reaction picker (DESIGN.md C65). */
 "actionsMenuAddReaction" = "Add reaction…";
 

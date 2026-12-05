@@ -1699,7 +1699,7 @@ package final class TimelineModel: Observable {
     private func stamp(of transaction: TransactionId) -> EchoStamp? {
         echoReadings[transaction].map { reading in
             let instant = echoClock.wallTime(of: reading)
-            return EchoStamp(instant: instant, time: formatter.time(of: instant))
+            return EchoStamp(instant: instant, time: formatter.time(of: instant), day: try? formatter.dayStamp(of: instant))
         }
     }
 

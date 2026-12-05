@@ -393,11 +393,15 @@ nonisolated package struct EchoStamp: Sendable, Hashable {
     package let instant: ServerInstant
     /// The time as shown.
     package let time: String
+    /// The local day of `instant` in the user's calendar and time zone, which a thread's view names the time by
+    /// ("Yesterday at 3:28 PM"); nil when the Gregorian calendar names no date for it.
+    package let day: DayStamp?
 
     /// A stamp from its parts.
-    package init(instant: ServerInstant, time: String) {
+    package init(instant: ServerInstant, time: String, day: DayStamp? = nil) {
         self.instant = instant
         self.time = time
+        self.day = day
     }
 }
 
@@ -415,6 +419,10 @@ nonisolated package struct EventHeader: Sendable, Equatable {
     package let timestamp: ServerInstant
     /// The time as shown.
     package var time: String
+    /// The local day of `timestamp` in the user's calendar and time zone, which a thread's view names the time by
+    /// ("Yesterday at 3:28 PM", C54); nil when the Gregorian calendar names no date for it or a header was built without
+    /// the timeline's read.
+    package var day: DayStamp? = nil
     /// Whether an edit replaced the content.
     package let edit: EditMark
     /// Reaction groups in first-seen order.

@@ -169,7 +169,8 @@ nonisolated package enum TimelineRowLines {
             tint(width: width, height: height, reveal: reveal, thread: thread, into: &drawing)
             nameRow(
                 of: item, sender: TimelineText.sender(header.senderLabel).revealForDisplay(), aside: header.senderAside?.text, user: header.sender.rawValue,
-                photo: header.senderAvatar, time: header.time, textWidth: textWidth, reveal: reveal, locale: context.locale, scale: scale, into: &drawing)
+                photo: header.senderAvatar, time: shownTime(header.time, day: header.day, context: context), textWidth: textWidth, reveal: reveal,
+                locale: context.locale, scale: scale, into: &drawing)
             badges(of: item, header: header, at: badgeSlot, scale: scale, into: &drawing)
             body(of: item, textWidth: textWidth, context: context, scale: scale, into: &drawing)
             // A reaction, edit or deletion of the message held for want of a connection: the unsent message's line.
@@ -185,7 +186,8 @@ nonisolated package enum TimelineRowLines {
             let sender = item.placement.ownSender.map { TimelineText.sender($0.label).revealForDisplay() } ?? L10n.timelineYou()
             nameRow(
                 of: item, sender: sender, user: item.placement.ownSender?.user.rawValue ?? sender, photo: item.placement.ownSender?.avatar,
-                time: echo.stamp?.time ?? "", textWidth: textWidth, reveal: reveal, locale: context.locale, scale: scale, into: &drawing)
+                time: echo.stamp.map { shownTime($0.time, day: $0.day, context: context) } ?? "", textWidth: textWidth, reveal: reveal, locale: context.locale,
+                scale: scale, into: &drawing)
             // An upload cancelled after its file reached the server: the quiet notice takes the message's place.
             if case .notice(let title, let text) = SendingState(echo) {
                 cancelNotice(
@@ -217,7 +219,8 @@ nonisolated package enum TimelineRowLines {
             var drawing = RowDrawing()
             nameRow(
                 of: item, sender: TimelineText.sender(header.senderLabel).revealForDisplay(), aside: header.senderAside?.text, user: header.sender.rawValue,
-                photo: header.senderAvatar, time: header.time, textWidth: textWidth, reveal: reveal, locale: context.locale, scale: scale, into: &drawing)
+                photo: header.senderAvatar, time: shownTime(header.time, day: header.day, context: context), textWidth: textWidth, reveal: reveal,
+                locale: context.locale, scale: scale, into: &drawing)
             return drawing
         case .compact:
             if case .call(let call) = item.content, TimelineRowMetrics.isCallStart(call) {
@@ -414,6 +417,15 @@ nonisolated package enum TimelineRowLines {
     package static func fullTime(of instant: ServerInstant, locale: Locale) -> String {
         let calendar = Calendar.autoupdatingCurrent
         return TimeFormatter.date(of: instant).formatted(Date.FormatStyle(date: .complete, time: .standard, locale: locale, calendar: calendar, timeZone: calendar.timeZone))
+    }
+
+    /// The time a run's first row shows beside its sender: in a thread's view with its day before it, as Slack's thread
+    /// pane writes it (`ThreadTimeLabel`); elsewhere the time alone, under the transcript's day dividers.
+    static func shownTime(_ time: String, day: DayStamp?, context: TimelineRowContext) -> String {
+        guard case .thread = context.thread else {
+            return time
+        }
+        return ThreadTimeLabel.text(time: time, day: day, today: context.today, locale: context.locale)
     }
 
     /// The name row of a run's first row (avatar, name, time) or a continuation's gutter time.

@@ -110,7 +110,7 @@ package struct TimelineRowDescription {
         guard let header = TimelineRowHeader.header(of: item.content) else {
             return TimelineText.summary(of: item.content, context: context)
         }
-        let heading = [SenderText.text(of: header.senderLabel).revealForDisplay(), header.time]
+        let heading = [SenderText.text(of: header.senderLabel).revealForDisplay(), TimelineRowLines.shownTime(header.time, day: header.day, context: context)]
         return (heading + eventDetails(of: item, header: header, context: context, spoilers: spoilers))
             .filter { !$0.isEmpty }.joined(separator: ", ")
     }
@@ -165,7 +165,9 @@ package struct TimelineRowDescription {
     /// sent" with the reason sentence, so a failure is never shown by colour and a glyph alone.
     private static func echoLabel(of item: TimelineItem, echo: OutgoingEchoItem, context: TimelineRowContext) -> String {
         let sender = item.placement.ownSender.map { SenderText.text(of: $0.label).revealForDisplay() } ?? L10n.timelineYou()
-        var parts = [sender, echo.stamp?.time ?? "", TimelineText.summary(of: item.content, context: context)]
+        var parts = [
+            sender, echo.stamp.map { TimelineRowLines.shownTime($0.time, day: $0.day, context: context) } ?? "", TimelineText.summary(of: item.content, context: context),
+        ]
         if let state = echoState(of: item, echo: echo) {
             parts.append(state)
         }
