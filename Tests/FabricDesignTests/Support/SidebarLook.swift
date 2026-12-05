@@ -4,7 +4,7 @@ import FabricUI
 import Foundation
 
 /// What the list pane draws, read from a render's sidecar (DESIGN.md 3.4.3, 3.4.8, 3.20.2): the section headers'
-/// carets, names and fonts, which must be one treatment in light and dark (`SidebarLook.sectionHeaderProblems`), and
+/// icons, carets, names and fonts, which must be one treatment in light and dark (`SidebarLook.sectionHeaderProblems`), and
 /// the footer lines [C36] at the pane's foot, each with its glyph and its whole sentence, never cut, never a bare
 /// status line beside them and never over the list's rows (`footerCoverProblems`). The text checks read the sidecar's
 /// text runs, never the pixels.
@@ -13,21 +13,26 @@ enum SidebarLook {
     /// The class names the checks look for.
     static let headerClass = "FabricUI.SidebarSectionHeaderView"
     static let caretClass = "FabricComponents.SectionCaretView"
+    static let iconClass = "FabricUI.SectionIconView"
     static let footerRowClass = "FabricUI.HealthLineRowView"
     static let listPaneClass = "FabricComponents.ListPaneView"
     static let tableClass = "FabricUI.RoomListTableView"
 
-    /// One section header as drawn: whether its caret shows and where, and its name's text, font, size and start.
+    /// One section header as drawn: whether its caret and its icon show and where, and its name's text, font, size and
+    /// start.
     struct Header: Equatable, CustomStringConvertible {
         let caretShown: Bool
         let caret: DesignRect?
+        let iconShown: Bool
+        let icon: DesignRect?
         let name: String
         let font: String
         let size: Double
         let nameX: Double
 
         var description: String {
-            "\(name): caret \(caretShown ? "shown" : "not shown") at \(caret.map { "\($0.x)" } ?? "none"), \(font) \(size) at x \(nameX)"
+            "\(name): caret \(caretShown ? "shown" : "not shown") at \(caret.map { "\($0.x)" } ?? "none"), icon \(iconShown ? "shown" : "not shown"), "
+                + "\(font) \(size) at x \(nameX)"
         }
     }
 
@@ -46,16 +51,19 @@ enum SidebarLook {
         return views.filter { $0.className == headerClass && $0.visibility == .shown && !$0.frame.intersection(scroll.frame).isEmpty }.sorted { $0.frame.y < $1.frame.y }.map { header in
             let children = views.filter { $0.parent == header.id }
             let caret = children.first { $0.className == caretClass }
+            let icon = children.first { $0.className == iconClass }
             let run = children.lazy.flatMap(\.textRuns).first
             return Header(
-                caretShown: caret?.visibility == .shown, caret: caret?.frame, name: run?.text ?? "", font: run?.font ?? "", size: run?.size ?? 0,
-                nameX: run?.frame.x ?? -1)
+                caretShown: caret?.visibility == .shown && (caret?.alpha ?? 0) > 0, caret: caret?.frame,
+                iconShown: icon?.visibility == .shown && (icon?.alpha ?? 0) > 0 && (icon?.frame.width ?? 0) > 0, icon: icon?.frame,
+                name: run?.text ?? "", font: run?.font ?? "", size: run?.size ?? 0, nameX: run?.frame.x ?? -1)
         }
     }
 
     /// `SidebarLook.sectionHeaderProblems` (3.4.3, C33): the light and the dark render of one state draw the same
-    /// headers in one treatment: every header's caret shows, and its caret, its name's font, size and start are the
-    /// same in both. A light form that hides the caret at rest, moves the name or draws it Bold fails.
+    /// headers in one treatment: every header shows its icon or, without one, its caret, and its caret, its icon, its
+    /// name's font, size and start are the same in both. A light form that hides both at rest, moves the name or draws
+    /// it Bold fails.
     static func sectionHeaderProblems(light: RenderSidecar, dark: RenderSidecar) -> [String] {
         let lit = headers(in: light), darkHeaders = headers(in: dark)
         var problems: [String] = []
@@ -65,10 +73,13 @@ enum SidebarLook {
         if lit.map(\.name) != darkHeaders.map(\.name) {
             problems.append("light draws \(lit.map(\.name)), dark \(darkHeaders.map(\.name))")
         }
-        for header in lit + darkHeaders where !header.caretShown {
-            problems.append("caret not shown: \(header)")
+        for header in lit + darkHeaders where header.caretShown == header.iconShown {
+            problems.append("not one of icon and caret shown: \(header)")
         }
-        for (light, dark) in zip(lit, darkHeaders) where light.caret != dark.caret || light.font != dark.font || light.size != dark.size || light.nameX != dark.nameX {
+        for (light, dark) in zip(lit, darkHeaders)
+        where light.caret != dark.caret || light.icon != dark.icon || light.iconShown != dark.iconShown || light.font != dark.font || light.size != dark.size
+            || light.nameX != dark.nameX
+        {
             problems.append("light \(light) differs from dark \(dark)")
         }
         return problems

@@ -1,4 +1,5 @@
 import AppKit
+import struct FabricComponents.SidebarRowPlate
 import enum FabricComponents.StandardRowGeometry
 import enum FabricComponents.UnreadMentionsDirection
 import FabricCore
@@ -502,8 +503,8 @@ struct SidebarListTests {
         // Act
         room.configure(try Self.item("Design", badge: .highlight(.exact(2))), density: .compact, locale: locale, avatars: RecordingRoomAvatars())
         standard.configure(try Self.item("Weekend Climbing", badge: .highlight(.exact(1))), density: .standard, locale: locale, time: "9:12 AM", avatars: RecordingRoomAvatars())
-        section.configure(SidebarHeader(section: .rooms, collapsed: true, first: true, count: 3))
-        lightSection.configure(SidebarHeader(section: .rooms, collapsed: true, first: true, count: 3))
+        section.configure(SidebarHeader(section: .lowPriority, collapsed: true, first: true, count: 3))
+        lightSection.configure(SidebarHeader(section: .lowPriority, collapsed: true, first: true, count: 3))
         header.show(ListHeaderContent(title: "example.org", topic: nil, filter: nil))
         for view in [room, standard, section, lightSection, header] as [NSView] {
             view.layoutSubtreeIfNeeded()
@@ -617,11 +618,12 @@ struct SidebarListTests {
             ])
     }
 
-    /// The section headers take one treatment in light and dark (DESIGN.md 3.4.3, C33; F01 of the W14.15 review): in
-    /// both, at rest, hovered and holding the keyboard cursor, the caret shows centred at x 24 and the name's text starts
-    /// at x 40 in 15 pt Regular `listText`; a collapsed section holding an unread row reads Bold in `listTextUnread`.
-    /// Only the colours are the appearance's own. A light form that hides the caret at rest, moves it, or draws the name
-    /// Bold fails. The room list's tracker decides which header shows its hover; here the look is set directly.
+    /// The section headers take one treatment in light and dark (DESIGN.md 3.4.3, C33; F01 of the W14.15 review), as
+    /// Slack's headings: at rest the rooms section shows Slack's Channels icon centred at x 24 and no caret; hovered and
+    /// holding the keyboard cursor, the caret shows there in its place; a section without an icon (Low priority) shows
+    /// its caret at rest. In every state the name's text starts at x 40 in 15 pt Regular `listText`, and a collapsed
+    /// section holding an unread row reads Bold in `listTextUnread`. Only the colours are the appearance's own. The room
+    /// list's tracker decides which header shows its hover; here the look is set directly.
     @Test func sectionHeadersLookTheSameInLightAndDark() throws {
         // Arrange
         let make = { (header: SidebarHeader, name: NSAppearance.Name) -> SidebarSectionHeaderView in
@@ -633,11 +635,12 @@ struct SidebarListTests {
         }
         let expanded = SidebarHeader(section: .rooms, collapsed: false, first: true, count: 2)
         let collapsedUnread = SidebarHeader(section: .rooms, collapsed: true, first: true, count: 2, unread: true)
+        let withoutIcon = SidebarHeader(section: .lowPriority, collapsed: false, first: true, count: 2)
         let regular = FabricFont.font(.listRow, list: .medium)
         let bold = FabricFont.font(.listSection, list: .medium)
 
         // Act
-        var drawn: [(DesignAppearance, look: [HeaderLook], unread: HeaderLook)] = []
+        var drawn: [(DesignAppearance, look: [HeaderLook], unread: HeaderLook, plain: HeaderLook)] = []
         for (name, design) in [(NSAppearance.Name.aqua, DesignAppearance.light), (.darkAqua, .dark)] {
             let view = make(expanded, name)
             let atRest = HeaderLook(view)
@@ -648,27 +651,34 @@ struct SidebarListTests {
             view.keyboardFocused = true
             view.layoutSubtreeIfNeeded()
             let focused = HeaderLook(view)
-            drawn.append((design, [atRest, hovered, focused], HeaderLook(make(collapsedUnread, name))))
+            drawn.append((design, [atRest, hovered, focused], HeaderLook(make(collapsedUnread, name)), HeaderLook(make(withoutIcon, name))))
         }
 
         // Assert
-        for (design, looks, unread) in drawn {
+        for (design, looks, unread, plain) in drawn {
+            #expect(looks[0].icon && !looks[0].caret && abs(looks[0].iconMidX - 24) <= 0.5, "\(design): \(looks[0])")
+            for look in looks.dropFirst() {
+                #expect(look.caret && !look.icon && abs(look.caretMidX - 24) <= 0.5, "\(design): \(look)")
+            }
             for look in looks {
-                #expect(look.caret && abs(look.caretMidX - 24) <= 0.5, "\(design): \(look)")
                 #expect(abs(look.titleMinX + 2 - 40) <= 0.5, "\(design): \(look)")
                 #expect(look.font == regular, "\(design): \(look)")
                 #expect(look.colour == FabricColor.resolved(.listText, in: design).color, "\(design): \(look)")
             }
-            #expect(unread.caret && abs(unread.caretMidX - 24) <= 0.5 && unread.font == bold, "\(design): \(unread)")
+            #expect(unread.icon && !unread.caret && unread.font == bold, "\(design): \(unread)")
             #expect(unread.colour == FabricColor.resolved(.listTextUnread, in: design).color, "\(design): \(unread)")
+            #expect(plain.caret && !plain.icon && abs(plain.caretMidX - 24) <= 0.5, "\(design): \(plain)")
         }
         #expect(drawn[0].look.map(\.geometry) == drawn[1].look.map(\.geometry))
     }
 
-    /// What a section header draws (tests): whether its caret shows and where, the name's start, font and colour.
+    /// What a section header draws (tests): whether its caret and its icon show and where, the name's start, font and
+    /// colour.
     struct HeaderLook: CustomStringConvertible {
         let caret: Bool
         let caretMidX: CGFloat
+        let icon: Bool
+        let iconMidX: CGFloat
         let titleMinX: CGFloat
         let font: NSFont?
         let colour: NSColor?
@@ -676,6 +686,8 @@ struct SidebarListTests {
         @MainActor init(_ view: SidebarSectionHeaderView) {
             caret = view.caretShown
             caretMidX = view.chevronFrame.midX
+            icon = view.iconShown
+            iconMidX = view.iconFrame.midX
             titleMinX = view.titleFrame.minX
             font = view.titleFont
             colour = view.titleColor
@@ -683,12 +695,69 @@ struct SidebarListTests {
 
         /// Everything but the colour, which is the appearance's own.
         var geometry: [String] {
-            ["\(caret)", "\(caretMidX)", "\(titleMinX)", font?.fontName ?? "none", "\(font?.pointSize ?? 0)"]
+            ["\(caret)", "\(caretMidX)", "\(icon)", "\(iconMidX)", "\(titleMinX)", font?.fontName ?? "none", "\(font?.pointSize ?? 0)"]
         }
 
         var description: String {
-            "caret \(caret) at \(caretMidX), name at \(titleMinX) in \(font?.fontName ?? "none") \(font?.pointSize ?? 0)"
+            "caret \(caret) at \(caretMidX), icon \(icon) at \(iconMidX), name at \(titleMinX) in \(font?.fontName ?? "none") \(font?.pointSize ?? 0)"
         }
+    }
+
+    /// Slack's section headings under the pointer (the reference Slack at 1302 pt, `p-channel_sidebar__section_heading`):
+    /// the rooms heading shows + and More actions, 20 pt boxes 4 pt apart, the last ending 8 pt inside the 4 pt plate,
+    /// itself 8 pt inside the row, centred on the 28 pt face below the gap; the name narrows to end at the first button.
+    /// Direct messages show the same two, + named New Message; favourites show More actions only while the section has a
+    /// menu; none show at rest. A point on a button reaches the button, and the list lets it take the press, so a click
+    /// there never folds the section; elsewhere the header takes it. Each section with an icon has Slack's: Channels,
+    /// Direct messages, Starred.
+    @Test func sectionHeadingsShowSlacksButtonsUnderThePointer() throws {
+        // Arrange
+        let make = { (section: SidebarSectionID, menu: Bool) -> SidebarSectionHeaderView in
+            let view = SidebarSectionHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 38))
+            view.appearance = NSAppearance(named: .darkAqua)
+            view.configure(SidebarHeader(section: section, collapsed: false, first: false, count: 2))
+            view.sectionMenu = { _ in menu ? NSMenu() : nil }
+            view.layoutSubtreeIfNeeded()
+            return view
+        }
+        let rooms = make(.rooms, true)
+        let direct = make(.directMessages, true)
+        let starred = make(.favourites, true)
+        let quiet = make(.favourites, false)
+        let table = RoomListTableView(identifier: "test")
+        let press = try #require(
+            NSEvent.mouseEvent(
+                with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0,
+                clickCount: 1, pressure: 1))
+
+        // Act
+        let atRest = rooms.shownButtons.count
+        for view in [rooms, direct, starred, quiet] {
+            view.showHover(true)
+            view.layoutSubtreeIfNeeded()
+        }
+        let buttons = rooms.shownButtons
+        let add = try #require(buttons.first)
+        let more = try #require(buttons.last)
+        let onAdd = rooms.hitTest(NSPoint(x: add.frame.midX, y: add.frame.midY))
+        let onName = rooms.hitTest(NSPoint(x: rooms.titleFrame.midX, y: rooms.titleFrame.midY))
+        let plate = try #require(rooms.plate)
+
+        // Assert
+        #expect(atRest == 0)
+        #expect(buttons.count == 2)
+        #expect(more.frame == NSRect(x: 224, y: 14, width: 20, height: 20), "\(more.frame)")
+        #expect(add.frame == NSRect(x: 200, y: 14, width: 20, height: 20), "\(add.frame)")
+        #expect(plate.fillRect == NSRect(x: 8, y: 10, width: 244, height: 28) && plate.radius == 4)
+        #expect(rooms.titleFrame.maxX <= add.frame.minX, "\(rooms.titleFrame)")
+        #expect(direct.shownButtons.count == 2 && direct.shownButtons.first?.toolTip == L10n.menuNewMessage())
+        #expect(add.toolTip == L10n.sidebarSectionNewRoom() && more.toolTip == L10n.sidebarSectionMoreActions())
+        #expect(starred.shownButtons.map(\.frame) == [NSRect(x: 224, y: 14, width: 20, height: 20)])
+        #expect(quiet.shownButtons.isEmpty)
+        #expect(onAdd === add && onName === rooms)
+        #expect(table.validateProposedFirstResponder(add, for: press))
+        #expect([rooms, direct, starred].map(\.iconGlyph) == [.channelSection, .directMessagesSection, .starSection])
+        #expect(make(.lowPriority, false).iconGlyph == nil)
     }
 
     /// A one-to-one direct conversation's avatar shows its person's presence as Slack's DM rows do (owner-02, sidebar/036

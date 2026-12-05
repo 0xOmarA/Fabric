@@ -14,7 +14,7 @@ internal import FabricWork
 internal import os
 
 /// The sidebar's context menus (DESIGN.md 3.4.5): a room or direct message row's, in Slack's channel-menu order mapped to
-/// Fabric's items, and a section header's Mark All as Read; with the Tags › submenu, which the row's menu, Conversation ›
+/// Fabric's items, and a section header's create items and Mark All as Read; with the Tags › submenu, which the row's menu, Conversation ›
 /// Tags and the header's ⋯ copy all fill from `tagsMenu(of:in:)`, the one list of the account's user tags. Every item acts
 /// on the row's own room, whatever the window shows; an item whose fact does not hold is left out, never disabled, and a
 /// separator with nothing after it goes too.
@@ -206,10 +206,24 @@ extension MainWindowController {
 
     // MARK: A section's menu
 
-    /// A section header's menu: Mark All as Read while one of its rooms is unread.
+    /// A section header's menu, which its More actions button and a secondary click open, as Slack's section menu: for
+    /// the rooms New Group or Room… and Browse Public Rooms…, for direct messages New Message, each the File menu's own
+    /// item with its keys and gating; then Mark All as Read while one of the section's rooms is unread.
     private func sectionMenu(of section: SidebarSectionID, session: AccountSession) -> NSMenu? {
+        let creating: [FabricMenuAction] =
+            switch section {
+            case .rooms: [.newGroupOrRoom, .browsePublicRooms]
+            case .directMessages: [.newMessage]
+            case .invitations, .favourites, .userTag, .subspace, .lowPriority: []
+            }
+        let items = creating.compactMap { fileMenuItem($0) }.filter { !$0.isHidden }
+        return Self.menu(of: [items, markAllAsRead(in: section, session: session)])
+    }
+
+    /// Mark All as Read for `section` while one of its rooms is unread and the account may mark rooms read; else nothing.
+    private func markAllAsRead(in section: SidebarSectionID, session: AccountSession) -> [NSMenuItem] {
         guard session.capabilities.current.availability(of: .markRead) == .offered else {
-            return nil
+            return []
         }
         let unread = session.list.rows.compactMap { row -> RoomId? in
             guard case .room(let item, let rowSection) = row, rowSection == section, item.standing == .member, Self.isUnread(item.badge) else {
@@ -218,7 +232,7 @@ extension MainWindowController {
             return item.id
         }
         guard !unread.isEmpty else {
-            return nil
+            return []
         }
         let markAll = DetailsMenuItem(title: L10n.sidebarMarkAllAsRead()) { [weak self, weak session] in
             guard let session else {
@@ -228,7 +242,7 @@ extension MainWindowController {
                 self?.setRead(room, to: true, in: session)
             }
         }
-        return Self.menu(of: [[identify(markAll, as: .readSection)]])
+        return [identify(markAll, as: .readSection)]
     }
 
     // MARK: Tags

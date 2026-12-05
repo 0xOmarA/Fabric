@@ -33,6 +33,8 @@ nonisolated package struct IconButtonShape: Sendable, Equatable {
     package static let messageAction = Self(side: 32, radius: 8)
     /// A dialog's close (`c-dialog__close`, `c-sk-modal__close_button`).
     package static let dialogClose = Self(side: 36, radius: 8)
+    /// A sidebar section heading's + and More actions (`p-channel_sidebar__section_heading`'s section buttons).
+    package static let sectionHeading = Self(side: 20, radius: 4)
     /// The round button (`c-icon_button--circle`, 28.8 pt in Slack).
     package static let circle = circle(side: 28)
 
@@ -141,6 +143,8 @@ open class IconButtonView: ActionButtonView {
     package var disabledAlpha: CGFloat? {
         didSet { applyAlpha() }
     }
+    /// Whether a hover fades in and out over Slack's 80 ms; a section heading's buttons change at once, as Slack's do.
+    package var fadesHover = true
     /// Lets the host reveal a contextual action while this button holds keyboard focus.
     package var focusChanged: (Bool) -> Void = { _ in }
     /// The host's pointer and keyboard policy, kept as long as the button.
@@ -234,7 +238,7 @@ open class IconButtonView: ActionButtonView {
             return
         }
         isHovered = hovered
-        if animated, let layer, colours.plate(.hovered) != nil || colours.hoverInk != nil {
+        if animated, fadesHover, let layer, colours.plate(.hovered) != nil || colours.hoverInk != nil {
             let fade = CATransition()
             fade.type = .fade
             fade.duration = IconButtonMetrics.colourDuration

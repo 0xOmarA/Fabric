@@ -1,13 +1,15 @@
 package import AppKit
 
 /// The frame's glyphs that SF Symbols has no match for, drawn as vectors to Slack's measurements (DESIGN.md 2.8): the
-/// header's padlock and headphones, the tab row's Messages bubble and push-pin, and the
-/// rail's Home and DMs. Each is a template
+/// header's padlock and headphones, the tab row's Messages bubble and push-pin, the
+/// rail's Home and DMs, and the sidebar's section icons and section buttons. Each is a template
 /// image exactly its ink's size, with no padding, so a view that centres it centres the ink, and it takes its
 /// colour from the view's tint as a symbol does.
 ///
 /// The numbers are points measured on Slack's 2x captures (shell/002, shell/063, channel-header/001, /009 and /011),
-/// y growing down from the ink's top edge.
+/// y growing down from the ink's top edge. The section icons and buttons are measured on Slack's own 20-unit icons
+/// instead, which Slack draws at 0.8 (a 16 px icon) and 0.75 (a 15 px one), and drawn in the design kit
+/// (`SlackSectionGlyphs.swift`); `image(scale:label:)` draws them at those scales.
 ///
 /// ```swift
 /// button.image = SlackGlyph.padlock.image(label: "Private")
@@ -37,6 +39,18 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
     case pin
     /// The Pins tab while selected: the pin's head and flange filled.
     case pinFilled
+    /// The rooms section's icon, Slack's Channels heading's: a rounded square outlined round a hash whose posts lean
+    /// forward.
+    case channelSection
+    /// The direct messages section's icon: a small round bubble in front, its tail at the bottom leading corner, and a
+    /// larger one behind it, open where the front one lies, its tail at the bottom trailing corner.
+    case directMessagesSection
+    /// The favourites section's icon, Slack's Starred heading's: a five-point star outlined, its tips round.
+    case starSection
+    /// A section heading's +: two strokes crossing, with round ends.
+    case plus
+    /// A section heading's More actions: three dots in a column.
+    case verticalEllipsis
 
     /// The ink's size.
     package var size: CGSize {
@@ -47,6 +61,11 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
         case .chevron: CGSize(width: 6.5, height: 4)
         case .messages, .messagesFilled: CGSize(width: 14, height: 14)
         case .pin, .pinFilled: CGSize(width: 13.5, height: 13.5)
+        case .channelSection: Self.channelSectionSize
+        case .directMessagesSection: Self.directMessagesSectionSize
+        case .starSection: Self.starSectionSize
+        case .plus: Self.plusSize
+        case .verticalEllipsis: Self.verticalEllipsisSize
         }
     }
 
@@ -70,8 +89,21 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
     /// The glyph `width` wide (`size(width:)`) as a template image `label` describes to VoiceOver.
     @MainActor
     package func image(width: CGFloat, label: String) -> NSImage {
+        image(size: size(width: width), label: label)
+    }
+
+    /// The glyph at `scale` times its ink's size, both sides unrounded, as Slack draws its 20-unit section icons
+    /// (`sectionIconScale`) and section buttons (`sectionButtonScale`), so the stroke keeps Slack's width too.
+    @MainActor
+    package func image(scale: CGFloat, label: String) -> NSImage {
+        image(size: CGSize(width: size.width * scale, height: size.height * scale), label: label)
+    }
+
+    /// The glyph drawn into `size` as a template image `label` describes to VoiceOver.
+    @MainActor
+    private func image(size: CGSize, label: String) -> NSImage {
         let glyph = self
-        let image = NSImage(size: size(width: width), flipped: true) { rect in
+        let image = NSImage(size: size, flipped: true) { rect in
             guard let context = NSGraphicsContext.current?.cgContext else {
                 return false
             }
@@ -105,6 +137,11 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
         case .messagesFilled: Self.drawMessageBubble(context, filled: true)
         case .pin: Self.drawPin(context, filled: false)
         case .pinFilled: Self.drawPin(context, filled: true)
+        case .channelSection: Self.drawChannelSection(context)
+        case .directMessagesSection: Self.drawDirectMessagesSection(context)
+        case .starSection: Self.drawStarSection(context)
+        case .plus: Self.drawPlus(context)
+        case .verticalEllipsis: Self.drawVerticalEllipsis(context)
         }
     }
 

@@ -33,7 +33,10 @@ package final class RoomListTableView: SidebarListTable, SuiteListDragging {
     package init(identifier: String) {
         super.init(identifier: identifier, updateTitle: L10n.roomListUpdate())
         routesFirstClick = { responder, event in
-            guard let view = responder as? NSView, view is RoomListRowView || view is SidebarSectionHeaderView else { return false }
+            guard let view = responder as? NSView else { return false }
+            // A section heading's + and More actions take their own clicks, so the table neither selects nor folds.
+            if view.identifier == SidebarSectionHeaderView.buttonIdentifier { return true }
+            guard view is RoomListRowView || view is SidebarSectionHeaderView else { return false }
             return SidebarFirstClick.takes(event, in: view)
         }
         onFocusChanged = { [weak self] focused in self?.onKeyboardFocus(focused ? .focused : .unfocused) }

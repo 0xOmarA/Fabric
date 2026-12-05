@@ -181,8 +181,10 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case railSpaceTileRadius
     /// 2.4: the chosen space's 2 pt ring, its inner edge 2 pt outside the tile, concentric with it
     case railRingRadius
-    /// 2.4: hover, selection and drop pills of list rows; section header hover; list header buttons and the scope button
+    /// 2.4: hover, selection and drop pills of list rows; list header buttons and the scope button
     case listPillRadius
+    /// 2.4: a section heading's hover plate and its buttons' plates, as Slack's section headings round theirs
+    case listSectionRadius
     /// 2.4: a section's drop-target block, inset 4
     case dropTargetRadius
     /// 2.4: the hover fills of the header's bare buttons (the star, the bell, Find and More) and of its title button
@@ -503,6 +505,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .railSpaceTileRadius: [8]
         case .railRingRadius: [12]
         case .listPillRadius: [6, 8]
+        case .listSectionRadius: [4]
         case .dropTargetRadius: [8]
         case .headerButtonRadius: [6]
         case .tabUnderlineRadius: [1]

@@ -1633,6 +1633,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Sidebar section header menu item that marks every unread conversation of the section read.
     case sidebarMarkAllAsRead
 
+    /// Tooltip and VoiceOver name of the + on the rooms section's heading in the sidebar, which opens the New Group or Room form.
+    case sidebarSectionNewRoom
+
+    /// Tooltip and VoiceOver name of the More Actions button on a sidebar section's heading, which opens the section's menu.
+    case sidebarSectionMoreActions
+
     /// Title of the sheet that asks for a new tag's name.
     case sidebarNewTagTitle
 
@@ -11022,6 +11028,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .sidebarMarkAllAsRead:
             return L10nTemplate(segments: [
                 .literal("Mark All as Read"),
+            ])
+        case .sidebarSectionNewRoom:
+            return L10nTemplate(segments: [
+                .literal("New Group or Room"),
+            ])
+        case .sidebarSectionMoreActions:
+            return L10nTemplate(segments: [
+                .literal("More Actions"),
             ])
         case .sidebarNewTagTitle:
             return L10nTemplate(segments: [
@@ -26305,6 +26319,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func sidebarMarkAllAsRead(resolver: L10nResolver = .main) -> String {
         resolver.render(.sidebarMarkAllAsRead, arguments: [])
+    }
+
+    /// Tooltip and VoiceOver name of the + on the rooms section's heading in the sidebar, which opens the New Group or Room form.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarSectionNewRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarSectionNewRoom, arguments: [])
+    }
+
+    /// Tooltip and VoiceOver name of the More Actions button on a sidebar section's heading, which opens the section's menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarSectionMoreActions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarSectionMoreActions, arguments: [])
     }
 
     /// Title of the sheet that asks for a new tag's name.

@@ -51,9 +51,12 @@ extension RoomListRowView {
 }
 
 extension SidebarSectionHeaderView {
-    /// The header itself under any point of it.
+    /// The header itself under any point of it but its buttons, which take their own clicks.
     override package func hitTest(_ point: NSPoint) -> NSView? {
-        super.hitTest(point) == nil ? nil : self
+        guard let hit = super.hitTest(point) else {
+            return nil
+        }
+        return takesOwnClick(hit) ? hit : self
     }
 
     /// The first click on an inactive window collapses or expands the section.

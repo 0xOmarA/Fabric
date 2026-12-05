@@ -37,7 +37,7 @@ struct SidebarRenders {
     /// follow 3.4.3's order. Appearance changes colours, never content: the list holds the same sections after a state's
     /// light render as after its dark one, those scrolled out of view included. Read from the sidecars: each state's
     /// light and dark renders draw the same section headers in the list's visible rows, in one treatment
-    /// (`SidebarLook.sectionHeaderProblems`: the caret shown, the same caret, font and start), and no render holds glass
+    /// (`SidebarLook.sectionHeaderProblems`: the icon or the caret shown, the same icon, caret, font and start), and no render holds glass
     /// outside a host (`GlassAudit`: the capsule sits in the pane's `list-capsule-host`).
     /// The rail's active tile in the assembled window, light and dark (C31, 3.5.1; the owner's report of 2026-11-16):
     /// Home, DMs, Mentions and the Fabric Design space chosen in turn from the View menu, Home last after the space and

@@ -3,22 +3,38 @@ package import FabricComponents
 internal import FabricStrings
 
 /// A section header row of the list pane ([C33 Section header], DESIGN.md 3.4.3), Slack's: 28 pt, with 10 pt of space
-/// above every section but the first. One treatment in light and dark, as Slack's sidebar draws its sections in both
-/// (sidebar/042, sidebar/046, owner-02): Slack's filled caret (pointing down, right when collapsed) centred at x 24 inside
-/// the pane's rim, then the name in 15 pt Regular `listText` at x 40, each 16 pt before the rows' glyphs and names, as
-/// Slack's section headings stand out from the channels under them; a collapsed section that
-/// holds an unread row reads Bold in `listTextUnread`. Only the colours differ between the modes. A click anywhere on it
-/// collapses or expands the section; its menu (3.4.5) is the room list's. In a right-to-left language both are measured
-/// from the right edge and a collapsed section's caret points left, toward the name.
+/// above every section but the first, one treatment in light and dark but for the colours. The rooms, direct messages
+/// and favourites sections show Slack's Channels, Direct messages and Starred icons at rest, centred at x 24 inside the
+/// pane's rim; under the pointer or the keyboard cursor the icon fades into Slack's filled caret over 80 ms, and back
+/// when it leaves, as Slack's headings do (the caret pointing down, or right when collapsed). Every other section shows
+/// the caret at rest. The name follows in 15 pt Regular `listText` at x 40, each 16 pt before the rows' glyphs and
+/// names; a collapsed section that holds an unread row reads Bold in `listTextUnread`, and the icon and the caret take
+/// the name's colour.
+///
+/// Under the pointer the heading takes Slack's `listHover` plate with 4 pt corners and, at once, its buttons: 20 pt
+/// boxes 4 pt apart, the last 8 pt inside the plate's trailing edge, + on the rooms and direct messages sections (New
+/// Group or Room, New Message) and More actions where the section has a menu (3.4.5), which opens beside it and keeps
+/// the buttons shown until it closes; the name narrows to end where they begin. A click anywhere else collapses or
+/// expands the section. In a right-to-left language every part is measured from the right edge and a collapsed
+/// section's caret points left, toward the name.
 package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
     /// The disclosure caret.
     private let chevron = SectionCaretView()
+    /// The section's icon at rest, drawn only for a section that has one.
+    private let icon = SectionIconView()
     /// The name.
     private let label = RowLabel()
+    /// The + of the rooms and direct messages sections.
+    private let addButton: IconButton
+    /// More actions, which opens the section's menu.
+    private let moreButton: IconButton
     /// The header shown.
     package private(set) var header: SidebarHeader?
     /// Collapses or expands the section: VoiceOver's press on the header (3.4.10), as a click on it does.
     package var onToggle: (SidebarSectionID) -> Void = { _ in }
+    /// The section's menu (3.4.5), the one a secondary click on the heading opens; More actions shows only where there
+    /// is one, asked again each time the buttons appear (Mark All as Read comes and goes with the unread rows).
+    package var sectionMenu: (SidebarHeader) -> NSMenu? = { _ in nil }
     /// The list size.
     private var listSize = ListSize.medium
     /// Whether the pointer is over the header.
@@ -27,19 +43,23 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
     package var keyboardFocused = false {
         didSet {
             if keyboardFocused != oldValue {
-                restyle()
+                applyLook(animated: true)
             }
         }
     }
+    /// Whether the section's menu shows from More actions, which keeps the buttons shown until it closes.
+    package private(set) var menuShown = false
+    /// Whether More actions joins the buttons this time they show.
+    private var hasMenu = false
     /// Shows or drops the hover look; the room list's one tracker decides which row has it (`HoverTracker`).
     package func showHover(_ hovered: Bool) {
         guard hovered != self.hovered else {
             return
         }
         self.hovered = hovered
-        restyle()
+        applyLook(animated: true)
     }
-    /// The caret and the name, mirrored in a right-to-left language.
+    /// The parts mirrored in a right-to-left language.
     private var mirrored = MirroredParts()
     /// The element VoiceOver reads and presses for the header: a disclosure triangle named for the section and its
     /// count, expanded or not, whose press collapses or expands it.
@@ -49,13 +69,26 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
 
     /// The reuse identifier of section headers.
     package static let reuseIdentifier = NSUserInterfaceItemIdentifier("roomList.section")
+    /// The icon's and the caret's cross-fade, Slack's `opacity 80ms ease`.
+    nonisolated package static let crossFade: CFTimeInterval = 0.08
+    /// The key of the icon's and the caret's fades.
+    private static let fadeKey = "fabric.section-heading.fade"
+    /// The identifier of the heading's buttons, by which the list lets them take their own presses.
+    package static let buttonIdentifier = NSUserInterfaceItemIdentifier("roomList.section.button")
 
     /// An empty header.
     package override init(frame frameRect: NSRect) {
+        addButton = Self.button(SlackGlyph.plus, label: L10n.sidebarSectionNewRoom())
+        moreButton = Self.button(SlackGlyph.verticalEllipsis, label: L10n.sidebarSectionMoreActions())
         super.init(frame: frameRect)
         wantsLayer = true
-        addSubview(chevron)
-        addSubview(label)
+        for part in [icon, chevron, label, addButton, moreButton] as [NSView] {
+            addSubview(part)
+        }
+        addButton.target = self
+        addButton.action = #selector(addClicked(_:))
+        moreButton.target = self
+        moreButton.action = #selector(moreClicked(_:))
         identifier = Self.reuseIdentifier
         // VoiceOver reads and presses the header through its target (`RowPressTarget`): a press on the cell AppKit
         // makes of the row view answers failure out of process although it acts.
@@ -71,6 +104,20 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
     /// Views are built in code only.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// A section button: Slack's glyph at its 15 pt scale in `listText`, `listTextUnread` (Slack's #F8F8F8 in dark) on
+    /// a `listHover` plate under the pointer, which come and go at once; hidden until the heading is hovered.
+    private static func button(_ glyph: SlackGlyph, label: String) -> IconButton {
+        let button = IconButton(image: glyph.image(scale: SlackGlyph.sectionButtonScale, label: ""), label: label, shape: .sectionHeading)
+        let colour = { (role: ThemeColourRole) in
+            NSColor(name: nil) { FabricColor.resolved(role, in: DesignAppearance($0, contrast: .standard)).color }
+        }
+        button.colours = IconButtonColours(ink: colour(.listText), hoverInk: colour(.listTextUnread), hover: colour(.listHover), pressed: colour(.listHover))
+        button.fadesHover = false
+        button.identifier = buttonIdentifier
+        button.isHidden = true
+        return button
     }
 
     /// Subviews are framed from the top.
@@ -101,9 +148,20 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
         chevron.frame
     }
 
+    /// The icon's frame as laid out (tests read it back).
+    package var iconFrame: NSRect {
+        icon.frame
+    }
+
     /// The name's frame as laid out (tests read it back).
     package var titleFrame: NSRect {
         label.frame
+    }
+
+    /// The heading's plate in its bounds: below the gap, inset as the rows' pills, with Slack's 4 pt corners; nil before
+    /// a header is shown.
+    package var plate: SidebarRowPlate? {
+        header.map { SidebarRowPlate(.section(gap: $0.first ? 0 : FabricMetric[.listSectionGap]), in: bounds, metrics: SidebarRowMetrics.plate) }
     }
 
     /// Whether the caret points toward the name, for a collapsed section (tests read it back).
@@ -116,9 +174,24 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
         chevron
     }
 
-    /// Whether the caret shows (tests read it back).
+    /// Whether the caret shows, at the end of any fade under way (tests read it back).
     package var caretShown: Bool {
-        !chevron.isHidden
+        !chevron.isHidden && chevron.alphaValue > 0
+    }
+
+    /// The icon the heading shows at rest, if any (tests read it back).
+    package var iconGlyph: SlackGlyph? {
+        icon.glyph
+    }
+
+    /// Whether the icon shows, at the end of any fade under way (tests read it back).
+    package var iconShown: Bool {
+        icon.glyph != nil && icon.alphaValue > 0
+    }
+
+    /// The buttons shown, leading first (tests read them back).
+    package var shownButtons: [IconButton] {
+        [addButton, moreButton].filter { !$0.isHidden }
     }
 
     /// The name's font as drawn (tests read it back).
@@ -131,15 +204,28 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
         label.textColor
     }
 
+    /// Whether `view` is one of the heading's buttons, or inside one, which take their own clicks.
+    package func takesOwnClick(_ view: NSView) -> Bool {
+        [addButton, moreButton].contains { view === $0 || view.isDescendant(of: $0) }
+    }
+
     /// Shows `header`; a person's fold of the same section turns its caret over `caretTurn` seconds (B-24), every other
     /// change at once.
     package func configure(_ header: SidebarHeader, listSize: ListSize = .medium, caretTurn: TimeInterval = 0) {
         let turns = caretTurn > 0 && self.header?.section == header.section && self.header?.collapsed != header.collapsed
         let caretBefore = chevron.turn
+        let sectionChanged = self.header?.section != header.section
         self.header = header
         self.listSize = listSize
         label.stringValue = header.section.title
+        icon.glyph = header.section.headingIcon
+        if let add = header.section.headingAdd {
+            let name = add == .newMessage ? L10n.menuNewMessage() : L10n.sidebarSectionNewRoom()
+            addButton.toolTip = name
+            addButton.setVoiceOverLabel(name)
+        }
         restyle()
+        applyLook(animated: !sectionChanged)
         if turns {
             chevron.point(ahead: header.collapsed, turningFor: caretTurn, from: caretBefore)
         }
@@ -155,6 +241,7 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
         let colour = FabricColor.resolved(bold ? .listTextUnread : .listText, in: appearance).color
         chevron.pointsAhead = header.collapsed
         chevron.colour = colour
+        icon.colour = colour
         label.font = FabricFont.font(bold ? .listSection : .listRow, list: listSize)
         label.textColor = colour
         spokenLabel =
@@ -165,6 +252,50 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
         needsDisplay = true
     }
 
+    /// Applies the pointer's and the keyboard's looks: the buttons at once while hovered or while the menu shows, and
+    /// the caret in the icon's place while hovered or holding the keyboard cursor, faded over 80 ms when `animated`.
+    /// The plate follows in `drawBackground(in:)`.
+    private func applyLook(animated: Bool) {
+        guard let header else {
+            return
+        }
+        let showsButtons = hovered || menuShown
+        if showsButtons && shownButtons.isEmpty {
+            hasMenu = sectionMenu(header) != nil
+        }
+        addButton.isHidden = !(showsButtons && header.section.headingAdd != nil)
+        moreButton.isHidden = !(showsButtons && hasMenu)
+        let caretShows = icon.glyph == nil || hovered || keyboardFocused
+        fade(chevron, to: caretShows ? 1 : 0, animated: animated)
+        fade(icon, to: caretShows ? 0 : 1, animated: animated)
+        needsLayout = true
+        needsDisplay = true
+    }
+
+    /// Fades `part` to `alpha` from where it shows now, Slack's 80 ms `ease`, holding its first frame until the fade
+    /// begins (`ReachableHover.holdFirstFrame`); at once without `animated`.
+    private func fade(_ part: NSView, to alpha: CGFloat, animated: Bool) {
+        let shown = part.layer?.presentation()?.opacity ?? Float(part.alphaValue)
+        guard part.alphaValue != alpha else {
+            return
+        }
+        part.alphaValue = alpha
+        guard let layer = part.layer else {
+            return
+        }
+        layer.removeAnimation(forKey: Self.fadeKey)
+        guard animated else {
+            return
+        }
+        let fade = CABasicAnimation(keyPath: #keyPath(CALayer.opacity))
+        fade.fromValue = shown
+        fade.toValue = Float(alpha)
+        fade.duration = Self.crossFade
+        fade.timingFunction = CAMediaTimingFunction(name: .default)
+        ReachableHover.holdFirstFrame(fade)
+        layer.add(fade, forKey: Self.fadeKey)
+    }
+
     /// The direction changed: the caret and the name take the mirrored places.
     package override var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
         didSet {
@@ -173,34 +304,43 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
         }
     }
 
-    /// Frames the caret and the name in the bottom 28 pt, from the leading edge.
+    /// Frames the caret and the icon, the name and the buttons in the bottom 28 pt, from the leading edge.
     package override func layout() {
         super.layout()
         guard let header else {
             return
         }
-        mirrored.begin([chevron, label])
-        defer { mirrored.end([chevron, label], LayoutMirror(self)) }
+        let parts: [NSView] = [chevron, icon, label, addButton, moreButton]
+        mirrored.begin(parts)
+        defer { mirrored.end(parts, LayoutMirror(self)) }
         let gap = header.first ? 0 : FabricMetric[.listSectionGap]
         let pitch = bounds.height - gap
         let centreY = gap + pitch / 2
         let side = SectionCaretView.side
-        let caretCentre = FabricMetric[.listChevronCentre]
-        chevron.frame = NSRect(x: caretCentre - side / 2, y: (centreY - side / 2).rounded(), width: side, height: side)
+        let centreX = FabricMetric[.listChevronCentre]
+        chevron.frame = NSRect(x: centreX - side / 2, y: (centreY - side / 2).rounded(), width: side, height: side)
+        let glyph = icon.glyphSize
+        icon.frame = NSRect(x: centreX - glyph.width / 2, y: centreY - glyph.height / 2, width: glyph.width, height: glyph.height)
+        // The buttons fill the heading's trailing slot as a row's trailing items fill its own: the last ends where a
+        // count pill would, 8 inside the plate, as Slack's do.
+        let buttonSide = IconButtonShape.sectionHeading.side
+        var trailing = bounds.maxX - FabricMetric[.listTrailingInset]
+        for button in [moreButton, addButton] where !button.isHidden {
+            button.frame = NSRect(x: trailing - buttonSide, y: centreY - buttonSide / 2, width: buttonSide, height: buttonSide)
+            trailing = button.frame.minX - FabricMetric[.listTrailingGap]
+        }
+        let end = shownButtons.first?.frame.minX ?? bounds.width - FabricMetric[.listTrailingInset]
         let x = FabricMetric[.listSectionLabel] - SidebarRowMetrics.labelPadding
         label.sizeToFit()
         label.frame = NSRect(
-            x: x, y: (centreY - label.frame.height / 2).rounded(), width: min(label.frame.width, max(bounds.width - x - FabricMetric[.listTrailingInset], 0)),
-            height: label.frame.height)
+            x: x, y: (centreY - label.frame.height / 2).rounded(), width: min(label.frame.width, max(end - x, 0)), height: label.frame.height)
     }
 
-    /// The hover pill behind the header's line, and the focus ring on it while the header holds the keyboard cursor.
+    /// The hover plate behind the header's line, and the focus ring on it while the header holds the keyboard cursor.
     package override func drawBackground(in dirtyRect: NSRect) {
-        guard hovered || keyboardFocused, let header else {
+        guard hovered || keyboardFocused, let plate else {
             return
         }
-        let gap = header.first ? 0 : FabricMetric[.listSectionGap]
-        let plate = SidebarRowPlate(.section(gap: gap), in: bounds, metrics: SidebarRowMetrics.plate)
         let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
         if hovered {
             plate.drawFill(FabricColor.resolved(.listHover, in: appearance).color)
@@ -231,13 +371,116 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
         return true
     }
 
+    /// The +: New Group or Room for the rooms section, New Message for direct messages, through the responder chain as
+    /// the File menu sends them.
+    @objc private func addClicked(_ sender: NSButton) {
+        guard let action = header?.section.headingAdd else {
+            return
+        }
+        NSApplication.shared.sendAction(action.selector, to: nil, from: sender)
+    }
+
+    /// More actions: the section's menu as Slack's menu card beside the button, top edges aligned; the buttons stay
+    /// shown until it closes.
+    @objc private func moreClicked(_ sender: NSButton) {
+        guard let header, let menu = sectionMenu(header) else {
+            return
+        }
+        let card = MenuCard.show(menu, from: moreButton, placement: .besideTrailing) { [weak self] _ in
+            self?.menuShown = false
+            self?.applyLook(animated: false)
+        }
+        menuShown = card != nil
+        applyLook(animated: false)
+    }
+
     /// Forgets the header before reuse.
     package override func prepareForReuse() {
         super.prepareForReuse()
         header = nil
         hovered = false
         keyboardFocused = false
+        menuShown = false
+        hasMenu = false
         onToggle = { _ in }
+        sectionMenu = { _ in nil }
+        addButton.isHidden = true
+        moreButton.isHidden = true
+    }
+}
+
+/// A section heading's icon at rest: a Slack glyph at its 0.8 scale (`SlackGlyph.sectionIconScale`) in the name's
+/// colour, nothing for a section without one.
+final class SectionIconView: NSView {
+    /// The glyph, nil for a section without an icon.
+    var glyph: SlackGlyph? {
+        didSet { if glyph != oldValue { needsDisplay = true } }
+    }
+    /// The ink's colour, the name's.
+    var colour: NSColor? {
+        didSet { needsDisplay = true }
+    }
+
+    /// The glyph's size as drawn, zero without one.
+    var glyphSize: CGSize {
+        guard let glyph else {
+            return .zero
+        }
+        return CGSize(width: glyph.size.width * SlackGlyph.sectionIconScale, height: glyph.size.height * SlackGlyph.sectionIconScale)
+    }
+
+    /// An empty icon.
+    init() {
+        super.init(frame: .zero)
+        setAccessibilityElement(false)
+    }
+
+    /// Views are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-left coordinates, as the glyphs are drawn.
+    override var isFlipped: Bool {
+        true
+    }
+
+    /// Clicks reach the header.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    /// The glyph filling the bounds.
+    override func draw(_ dirtyRect: NSRect) {
+        guard let glyph, let colour, let context = NSGraphicsContext.current?.cgContext else {
+            return
+        }
+        colour.setFill()
+        colour.setStroke()
+        glyph.draw(in: context, rect: bounds)
+    }
+}
+
+extension SidebarSectionID {
+    /// Slack's icon for the section's heading, shown at rest: Channels for the rooms, Direct messages, Starred for the
+    /// favourites; none for the sections Slack has no heading icon for, whose caret always shows.
+    var headingIcon: SlackGlyph? {
+        switch self {
+        case .rooms: .channelSection
+        case .directMessages: .directMessagesSection
+        case .favourites: .starSection
+        case .invitations, .userTag, .subspace, .lowPriority: nil
+        }
+    }
+
+    /// The command the heading's + sends: New Group or Room for the rooms, New Message for direct messages, as Slack's
+    /// Channels + creates a channel and its Direct messages + opens a message; nil for a section with no +.
+    var headingAdd: FabricMenuAction? {
+        switch self {
+        case .rooms: .newGroupOrRoom
+        case .directMessages: .newMessage
+        case .invitations, .favourites, .userTag, .subspace, .lowPriority: nil
+        }
     }
 }
 

@@ -102,7 +102,7 @@ struct SidebarRowPlateGalleryTests {
         /// Supplies the token values used by the sidebar in the app.
         init(_ variant: SidebarRowPlate.Variant, size: CGSize) {
             let frame = CGRect(origin: .zero, size: size)
-            let metrics = SidebarRowPlate.Metrics(compactInset: 8, compactRadius: 6, focusMargin: 2, focusWidth: 2)
+            let metrics = SidebarRowPlate.Metrics(compactInset: 8, compactRadius: 6, sectionRadius: 4, focusMargin: 2, focusWidth: 2)
             plate = SidebarRowPlate(variant, in: frame, metrics: metrics)
             super.init(frame: frame)
         }

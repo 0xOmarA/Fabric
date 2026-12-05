@@ -1944,6 +1944,9 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             view.onToggle = { [weak self] section in
                 self?.activateSidebarHeader(section)
             }
+            view.sectionMenu = { [weak self] header in
+                self?.rowMenu(.header(header))
+            }
             view.showHover(rows[row].id == hover.current)
             view.alphaValue = dragAlpha(of: rows[row])
             return view

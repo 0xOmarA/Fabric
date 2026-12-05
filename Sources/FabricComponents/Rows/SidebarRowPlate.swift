@@ -18,15 +18,18 @@ nonisolated package struct SidebarRowPlate: Sendable {
         fileprivate let compactInset: CGFloat
         /// The corner radius of the compact fill.
         fileprivate let compactRadius: CGFloat
+        /// The corner radius of a section header's fill, Slack's 4 pt, smaller than a conversation's.
+        fileprivate let sectionRadius: CGFloat
         /// The clear space between the conversation's focus stroke and the fill edge.
         fileprivate let focusMargin: CGFloat
         /// The stroke width of either keyboard focus treatment.
         fileprivate let focusWidth: CGFloat
 
-        /// Uses the common sidebar inset, radius and focus tokens in every placement.
-        package init(compactInset: CGFloat, compactRadius: CGFloat, focusMargin: CGFloat, focusWidth: CGFloat) {
+        /// Uses the common sidebar inset, radii and focus tokens in every placement.
+        package init(compactInset: CGFloat, compactRadius: CGFloat, sectionRadius: CGFloat, focusMargin: CGFloat, focusWidth: CGFloat) {
             self.compactInset = compactInset
             self.compactRadius = compactRadius
+            self.sectionRadius = sectionRadius
             self.focusMargin = focusMargin
             self.focusWidth = focusWidth
         }
@@ -67,9 +70,9 @@ nonisolated package struct SidebarRowPlate: Sendable {
         case .section(let sectionGap):
             inset = metrics.compactInset
             gap = sectionGap
-            radius = metrics.compactRadius
+            radius = metrics.sectionRadius
             focusInset = 0
-            focusRadius = metrics.compactRadius
+            focusRadius = metrics.sectionRadius
             separatorRect = nil
         }
         fillRect = CGRect(x: bounds.minX + inset, y: bounds.minY + gap, width: max(bounds.width - 2 * inset, 0), height: max(bounds.height - gap, 0))

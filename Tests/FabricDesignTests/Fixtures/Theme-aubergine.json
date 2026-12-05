@@ -234,7 +234,7 @@
     },
     "listText": {
       "light": "#F7E0F9",
-      "dark": "#BCA8C3",
+      "dark": "#C1ADC8",
       "lightIC": "#FAEBFB",
       "darkIC": "#D3C6D8"
     },
@@ -246,7 +246,7 @@
     },
     "listHover": {
       "light": "#FFFFFF 6%",
-      "dark": "#FFFFFF 5%",
+      "dark": "#EFE1F5 8%",
       "lightIC": "#FFFFFF 9%",
       "darkIC": "#FFFFFF 8%"
     },

@@ -666,24 +666,33 @@ extension MainWindowController: MenuBarFacts {
     /// Rooms…, with their keys and actions, so each is enabled and gated as its File item is.
     package func createMenu() -> NSMenu {
         let menu = NSMenu()
-        let symbols: [FabricMenuAction: SymbolName] = [
-            .newMessage: .squareAndPencil, .newGroupOrRoom: .person2, .createSpace: .squareGrid2x2, .browsePublicRooms: .globe,
-        ]
-        let file = menuBar.menu(.file)?.items ?? []
         for action in [FabricMenuAction.newMessage, .newGroupOrRoom, .createSpace, .browsePublicRooms] {
-            guard let source = file.first(where: { $0.action == action.selector }) else {
+            guard let item = fileMenuItem(action) else {
                 continue
             }
-            let item = NSMenuItem(title: source.title, action: action.selector, keyEquivalent: source.keyEquivalent)
-            item.keyEquivalentModifierMask = source.keyEquivalentModifierMask
-            item.isHidden = source.isHidden
             if action == .browsePublicRooms && roomBrowser?.fromDirectory == true {
                 item.state = .on
             }
-            item.image = symbols[action].map { FabricSymbol.image(SymbolUse($0, 13.5)) } ?? nil
             menu.addItem(item)
         }
         return menu
+    }
+
+    /// A copy of the File menu's item for `action`, with its title, keys and visibility and its action sent through the
+    /// responder chain, so the copy is enabled and gated as the File item is, and the create menu's symbol for it; nil
+    /// where the File menu has no such item.
+    func fileMenuItem(_ action: FabricMenuAction) -> NSMenuItem? {
+        guard let source = menuBar.menu(.file)?.items.first(where: { $0.action == action.selector }) else {
+            return nil
+        }
+        let symbols: [FabricMenuAction: SymbolName] = [
+            .newMessage: .squareAndPencil, .newGroupOrRoom: .person2, .createSpace: .squareGrid2x2, .browsePublicRooms: .globe,
+        ]
+        let item = NSMenuItem(title: source.title, action: action.selector, keyEquivalent: source.keyEquivalent)
+        item.keyEquivalentModifierMask = source.keyEquivalentModifierMask
+        item.isHidden = source.isHidden
+        item.image = symbols[action].map { FabricSymbol.image(SymbolUse($0, 13.5)) } ?? nil
+        return item
     }
 
     /// Supplies View's Account submenu only while there is a choice of signed-in accounts.

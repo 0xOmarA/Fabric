@@ -9,7 +9,7 @@ nonisolated enum SidebarRowMetrics {
     static let compactPlateRadius = MetricToken.listPillRadius.numbers[0]
     /// The sidebar theme's spacing tokens for the shared fill and outline.
     static let plate = SidebarRowPlate.Metrics(
-        compactInset: FabricMetric[.listRowInset], compactRadius: compactPlateRadius,
+        compactInset: FabricMetric[.listRowInset], compactRadius: compactPlateRadius, sectionRadius: FabricMetric[.listSectionRadius],
         focusMargin: FabricMetric[.space2], focusWidth: FabricMetric[.space2])
     /// The measured baseline correction for a run-in status suffix.
     static let suffixBaselineAdjustment: CGFloat = 0.5

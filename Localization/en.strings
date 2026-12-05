@@ -1715,6 +1715,12 @@
 /* Sidebar section header menu item that marks every unread conversation of the section read. */
 "sidebarMarkAllAsRead" = "Mark All as Read";
 
+/* Tooltip and VoiceOver name of the + on the rooms section's heading in the sidebar, which opens the New Group or Room form. */
+"sidebarSectionNewRoom" = "New Group or Room";
+
+/* Tooltip and VoiceOver name of the More Actions button on a sidebar section's heading, which opens the section's menu. */
+"sidebarSectionMoreActions" = "More Actions";
+
 /* Title of the sheet that asks for a new tag's name. */
 "sidebarNewTagTitle" = "New Tag";
 
